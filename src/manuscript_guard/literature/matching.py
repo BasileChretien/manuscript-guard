@@ -13,17 +13,25 @@ where the evidence is not exact it is refused rather than guessed at (round 1 of
   first two pages, compared on letters and digits only, so that the line breaks, hyphens,
   capitals and accents of a typeset title do not matter. A title running on in a sentence is
   not a title: a paper whose abstract uses a cited review's title as a phrase was filed as the
-  review. A title shorter than twenty letters and digits ("Editorial") is no evidence.
+  review. A title shorter than twenty letters and digits ("Editorial") is no evidence. A line
+  `pdftotext -layout` sets two pieces of text on, two or more spaces apart, is read as a piece
+  under a piece, each going on in a piece under it on the next line: arXiv's identifier and a
+  publisher's notice, printed in the margin, set beside a title's first line, and a page's
+  second column beside each of its lines, hid it (athlete-leakage-study A6, Basile, 2026-12-11).
 
 And it is refused, whatever it shows, where
 
 * **its metadata names another DOI,** or its first page prints one: it is another work, which
-  names this one, or several;
+  names this one, or several. A first page that prints others only above the line where the
+  work's title begins, the end of the article before it in the issue, is the work's where the
+  work's own DOI is printed further on in the PDF, which is then read to its end (A6);
 * **its head says it is about the work rather than the work:** a supplement ("Supplementary
   Appendix", "Supplement to:", "Supporting Information"), a correction ("Correction to:",
   "Erratum", "Corrigendum", "Retraction"), a reply or a comment ("In reply", "Reply to",
   "Response to", "Comment on"), unless the cited work's own title says so; a journal's
-  label "Supplement Article", over an article of a supplement issue, is the work's;
+  label "Supplement Article", over an article of a supplement issue, is the work's. The head
+  is the lines above the title, the title's own and the three under them (round 1 of #1067),
+  and under the end of the article before it, the lines under that article's DOI;
 * **it is a preview:** fewer than half the pages `references.bib` gives the work (`preview`).
 
 Only the first two pages are read. A paper's reference list, which names other works' DOIs
@@ -33,10 +41,12 @@ article too.
 
 from __future__ import annotations
 
+import functools
 import re
 import shutil
 import subprocess
 import unicodedata
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -50,7 +60,12 @@ TITLE_LINES = 40
 TITLE_SPAN = 6
 #: Where a head saying what kind of document it is stands when no title is found: the top.
 HEAD_LINES = 12
+#: How many lines under a found title's own lines are read for what the document is about
+#: the work: a supplement's "Supporting Information" set under its title (round 1 of #1067).
+UNDER_TITLE = 3
 PDF_HEADER = b"%PDF-"
+#: A piece of a laid-out line: text whose words are one space apart.
+_PIECE = re.compile(r"[^ \t]+(?: [^ \t]+)*")
 
 #: A DOI where the XMP packet says which work a PDF is, mostly written uncompressed: an
 #: element's text or an attribute's value, which ends at `<` or a quote. Its brackets are
@@ -126,10 +141,28 @@ def first_pages(path: Path, pages: int = PAGES) -> str | None:
     then pypdf; neither is a dependency. Laid out as the page is: in reading order pdftotext
     runs the lines of a block into one, the journal's name, the title and the authors, and a
     title is known by the lines it makes up (`title_at`)."""
+    return _pages_text(path, 1, pages)
+
+
+def later_pages(path: Path) -> str | None:
+    """The text of a PDF's pages after the first `PAGES`, read as `first_pages` reads them;
+    None where there are none or nothing reads them."""
+    return _pages_text(path, PAGES + 1, None)
+
+
+def later_of(path: Path) -> Callable[[], str | None]:
+    """`later_pages(path)`, read the first time it is asked for and not again."""
+    return functools.cache(lambda: later_pages(path))
+
+
+def _pages_text(path: Path, first: int, last: int | None) -> str | None:
+    """The text of pages `first` to `last` (to the end where None), each ended by a form feed:
+    `pdftotext` first, then pypdf."""
     if shutil.which("pdftotext"):
+        upto = ["-l", str(last)] if last is not None else []
         try:
             finished = subprocess.run(
-                ["pdftotext", "-layout", "-f", "1", "-l", str(pages), "-enc", "UTF-8",
+                ["pdftotext", "-layout", "-f", str(first), *upto, "-enc", "UTF-8",
                  str(path), "-"],
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=60, check=False,
@@ -144,7 +177,10 @@ def first_pages(path: Path, pages: int = PAGES) -> str | None:
         return None
     try:
         reader = pypdf.PdfReader(str(path))
-        return "".join((page.extract_text() or "") + "\f" for page in reader.pages[:pages])
+        pages = reader.pages[first - 1:last]
+        text = "".join((page.extract_text() or "") + "\f" for page in pages)
+        # A PDF of no pages has no first pages, "", and no later ones, None (round 1 of #1067).
+        return text if text or first == 1 else None
     except Exception:  # noqa: BLE001 - pypdf raises a wide variety; the file is then unread
         return None
 
@@ -239,31 +275,102 @@ def _lines(page: str) -> list[str]:
     return [line for line in page.splitlines() if key_of(line)][:TITLE_LINES]
 
 
+def _is_title(joined: str, wanted: str) -> bool:
+    """Whether letters and digits are the title's, with at most a footnote's two digits after."""
+    rest = joined[len(wanted):]
+    return joined.startswith(wanted) and (not rest or (rest.isdigit() and len(rest) <= 2))
+
+
+#: How many pages' lines and pieces are kept: one PDF's, while each work's title is asked
+#: about it (`fetching`, `inbox`), and the next one's.
+_KEPT_PAGES = 64
+
+
+@functools.lru_cache(maxsize=_KEPT_PAGES)
+def _keyed(page: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A page's first lines (`_lines`) and their letters and digits, read once for every title
+    asked about the page."""
+    lines = tuple(_lines(page))
+    return lines, tuple(key_of(line) for line in lines)
+
+
+@functools.lru_cache(maxsize=_KEPT_PAGES)
+def _pieces_of(lines: tuple[str, ...]) -> tuple[tuple[tuple[int, int, str], ...], ...]:
+    """Each line's pieces (`_PIECE`) as (start, end, letters and digits), read once for every
+    title asked about the page."""
+    return tuple(tuple((found.start(), found.end(), key_of(found.group()))
+                       for found in _PIECE.finditer(line) if key_of(found.group()))
+                 for line in lines)  # fmt: skip
+
+
 def title_at(pages: list[str], wanted: str) -> tuple[int, int] | None:
-    """Where the title makes up whole lines near the top of a page, as (page, line): the
-    lines' letters and digits are the title's, with at most a footnote's two digits after."""
+    """Where the title makes up whole lines near the top of a page, or whole pieces of them,
+    as (page, line): the letters and digits of the lines, or of a piece and the pieces under
+    it (`_in_pieces`), are the title's, with at most a footnote's two digits after."""
     for number, page in enumerate(pages):
-        lines = [key_of(line) for line in _lines(page)]
-        for first in range(len(lines)):
+        lines, keys = _keyed(page)
+        for first in range(len(keys)):
             joined = ""
-            for last in range(first, min(first + TITLE_SPAN, len(lines))):
-                joined += lines[last]
-                rest = joined[len(wanted):]
-                if joined.startswith(wanted) and (not rest or (rest.isdigit() and len(rest) <= 2)):
+            for last in range(first, min(first + TITLE_SPAN, len(keys))):
+                joined += keys[last]
+                if _is_title(joined, wanted):
                     return number, first
                 if len(joined) >= len(wanted):
                     break
+        found = _in_pieces(list(lines), wanted)
+        if found is not None:
+            return number, found
     return None
 
 
-def _kind(pages: list[str], at: tuple[int, int] | None, title: str) -> str | None:
-    """What a document is about the work, by its head: the lines above its title, or its top
-    lines where no title was found; None for the work itself. A kind its own title names, a
-    cited reply titled "In reply: ...", is the work's."""
+def _in_pieces(lines: list[str], wanted: str) -> int | None:
+    """The line where the title begins as a piece of a laid-out line (`_PIECE`) that goes on in
+    a piece under it on each next line, its columns overlapping those of the piece above; None
+    where it does not. A line of two columns holds a piece of each, and where two pieces are
+    under one, each is tried: a margin's stamp beside a short line of the title is under the
+    longer line above it too (athlete-leakage-study A6)."""
+    rows = _pieces_of(tuple(lines))
+    for first, row in enumerate(rows):
+        stop = min(first + TITLE_SPAN, len(rows))
+        for start, end, key in row:
+            if _goes_on(rows, (first, stop), (start, end), key, wanted):
+                return first
+    return None
+
+
+def _goes_on(
+    rows: Sequence[Sequence[tuple[int, int, str]]],
+    at: tuple[int, int],
+    columns: tuple[int, int],
+    joined: str,
+    wanted: str,
+) -> bool:
+    """Whether `joined`, which ends in the piece at `columns` of row `at[0]`, is the title, or
+    begins it and goes on to it in the pieces under it, down to the row before `at[1]`."""
+    if _is_title(joined, wanted):
+        return True
+    row, stop = at
+    if len(joined) >= len(wanted) or not wanted.startswith(joined) or row + 1 >= stop:
+        return False
+    start, end = columns
+    return any(_goes_on(rows, (row + 1, stop), (left, right), joined + key, wanted)
+               for left, right, key in rows[row + 1] if left < end and start < right)  # fmt: skip
+
+
+def _kind(pages: list[str], at: tuple[int, int] | None, title: str,
+          after: int = 0) -> str | None:  # fmt: skip
+    """What a document is about the work, by its head: the lines above its title, the title's
+    own lines and the `UNDER_TITLE` lines under them (a supplement's "Supporting Information"
+    under its title, round 1 of #1067), from line `after` on (under the end of the article
+    before it, A6); or its top lines where no title was found; None for the work itself. A
+    kind its own title names, a cited reply titled "In reply: ...", is the work's."""
     page, line = at if at is not None else (0, HEAD_LINES)
     if page >= len(pages):
         return None
-    head = _lines(pages[page])[: line + 1]
+    lines = [one for one in pages[page].splitlines() if key_of(one)]  # past TITLE_LINES too
+    wanted = title_key(title) or key_of(title)
+    end = line + 1 if at is None else _past_title(lines, line, wanted) + UNDER_TITLE
+    head = lines[after:end]
     own = " ".join(title.lower().split())
     for pattern, called in _KINDS:
         for one in head:
@@ -271,6 +378,32 @@ def _kind(pages: list[str], at: tuple[int, int] | None, title: str) -> str | Non
             if found and " ".join(found.group().strip(" \t:.-").lower().split()) not in own:
                 return called
     return None
+
+
+def _past_title(lines: list[str], line: int, wanted: str) -> int:
+    """The line under the title that begins on `line`: the first after it, within
+    `TITLE_SPAN`, none of whose pieces (`_PIECE`) is a part of the title."""
+    end = line + 1
+    while end < min(len(lines), line + TITLE_SPAN) and any(
+            key and key in wanted
+            for key in (key_of(found.group()) for found in _PIECE.finditer(lines[end]))):
+        end += 1
+    return end
+
+
+def _under_others(page: str, dois: list[str]) -> int:
+    """The line under the last that prints one of `dois` on the page, where the work begins
+    under the end of the article before it (A6): that article's "Supplementary Materials" is
+    not the work's head (round 1 of #1067)."""
+    lines = [line for line in page.splitlines() if key_of(line)]
+    printed = [at for at, line in enumerate(lines) if set(dois) & _on_the_page(line)]
+    return printed[-1] + 1 if printed else 0
+
+
+def _further_on(pages: list[str], later: Callable[[], str | None] | None, doi: str) -> bool:
+    """Whether the work's DOI is printed after the first page: on the second, or on a page
+    after them, read only now (A6)."""
+    return _printed("\n".join(pages[1:]), doi) or (later is not None and _printed(later(), doi))
 
 
 def _on_the_page(page: str) -> set[str]:
@@ -288,7 +421,7 @@ def shows(path: Path, doi: str | None, title: str | None, text: str | None = Non
         return Shown(None, "it is not a PDF (it does not begin with %PDF-)")
     if text is None:
         text = first_pages(path)
-    return judged(raw, text, doi, title)
+    return judged(raw, text, doi, title, later=later_of(path))
 
 
 def _own(printed: str, doi: str | None) -> bool:
@@ -303,8 +436,28 @@ def _own(printed: str, doi: str | None) -> bool:
     return printed.startswith(doi) and printed[len(doi)].isalpha()
 
 
-def judged(raw: bytes, text: str | None, doi: str | None, title: str | None) -> Shown:
-    """`shows`, on bytes and text already read.
+def _above(page: str, dois: list[str], at: tuple[int, int] | None) -> bool:
+    """Whether each of `dois` is printed on the first page only above the line where the
+    work's title begins there."""
+    if at is None or at[0] != 0:
+        return False
+    lines = [line for line in page.splitlines() if key_of(line)]
+    found = [_on_the_page(line) for line in lines]
+    return all(
+        any(one in printed for printed in found[:at[1]])
+        and not any(one in printed for printed in found[at[1]:])
+        for one in dois
+    )
+
+
+def _printed(text: str | None, doi: str) -> bool:
+    return bool(text) and (doi_in(text, doi) or any(_own(one, doi) for one in _on_the_page(text)))
+
+
+def judged(raw: bytes, text: str | None, doi: str | None, title: str | None,
+           later: Callable[[], str | None] | None = None) -> Shown:  # fmt: skip
+    """`shows`, on bytes and text already read. `later` gives the text of the pages after
+    them, asked for only where the first page prints another DOI above the work's title.
 
     Another DOI refuses only a PDF that the work's own DOI is not in: one that has it names
     others beside it, a dataset, a comment, a page shared with other articles (round 2 of
@@ -328,17 +481,24 @@ def judged(raw: bytes, text: str | None, doi: str | None, title: str | None) -> 
         return Shown(None, f"its metadata names another DOI ({', '.join(others)}), so it is "
                            "taken for another work", near)  # fmt: skip
     by_doi = bool(doi) and (doi in meta or in_text)
+    begins = 0  # the line the work's head is read from
     first = pages[0] if pages else ""  # the work's DOI on page 2 may be a reference's
     on_first = _on_the_page(first)
     if not (doi and (doi in meta or doi_in(first, doi) or any(_own(o, doi) for o in on_first))):
         page_one = sorted(one for one in on_first
                           if not (_own(one, doi) or (doi and doi.startswith(one))))  # fmt: skip
-        if page_one:
+        # The end of the article before it in the issue, above the work's own title, which
+        # prints the work's DOI further on (athlete-leakage-study A6).
+        after_another = page_one and doi and _above(first, page_one, at) and _further_on(
+            pages, later, doi)
+        if page_one and not after_another:
             return Shown(None, f"its first page gives another DOI ({', '.join(page_one)}) and "
                                "not the work's, so it is another work, or one about several",
                          near)  # fmt: skip
+        if after_another:
+            begins = _under_others(first, page_one)
     if by_doi or at is not None:
-        kind = _kind(pages, at, title or "")
+        kind = _kind(pages, at, title or "", begins)
         if kind:
             return Shown(None, f"its head says it is {kind}, not the work itself", near)
         return Shown("doi" if by_doi else "title")
@@ -362,6 +522,8 @@ __all__ = [
     "first_pages",
     "judged",
     "key_of",
+    "later_of",
+    "later_pages",
     "metadata_dois",
     "page_count",
     "preview",

@@ -783,19 +783,20 @@ def test_a_title_in_the_running_text_is_not_the_title() -> None:
     assert matching.judged(b"%PDF-1.4", text, None, TITLE).by is None
 
 
-def test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_not_known(
+def test_a_title_set_beside_a_running_head_is_found_and_an_unlisted_head_is_not_known(
     paper: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "What `sync-sources` fetches from the web is held
-    to the work's DOI or title, not read through"): a title on one line with a running head
-    beside it is not found, where on lines of its own it is; and a head other than those
-    listed, "Online Appendix", or "Data Supplement" further down, is not known, so the
-    document is taken for the work where "Supplementary Appendix" refuses it."""
+    """A title on one line with a running head beside it, two or more spaces apart, is found
+    as it is on lines of its own (athlete-leakage-study A6; it was a known gap). A head other
+    than those listed, "Online Appendix", or "Data Supplement" further down, is not known
+    (DESIGN.md, Known gaps, "What `sync-sources` fetches from the web is held to the work's
+    DOI or title, not read through"), so the document is taken for the work where
+    "Supplementary Appendix" refuses it."""
     beside = "Hepatic injury in a fictional national cohort        J Examples 12:101\nA. Fictional"
-    assert matching.judged(b"%PDF-1.4", beside, None, TITLE).by is None
+    assert matching.judged(b"%PDF-1.4", beside, None, TITLE).by == "title"
     alone = "J Examples 12:101\nHepatic injury in a fictional national cohort\nA. Fictional"
     assert matching.judged(b"%PDF-1.4", alone, None, TITLE).by == "title"
-    # Fetched, such a copy is not kept, and the work is left as wanted.
+    # Fetched, such a copy is kept, where pdftotext sets the two apart.
     cite(paper, nodoi2020={"title": TITLE, "pmcid": "PMC1234567"})
     url = f"{PLACES.europepmc}?accid=PMC1234567&blobtype=pdf"
     headed = pdf([[Piece(56, 780, "Hepatic injury in a fictional national cohort"),
@@ -806,8 +807,14 @@ def test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_
     assert any("cohort" in line and "J Examples" in line for line in read.splitlines()), read
     staged.unlink()
     (outcome,), wanted = sync(paper, Table({url: pdf_answer(headed)}))
-    assert outcome.status == copies.NO_COPY and not (sources(paper) / "nodoi2020.pdf").exists()
-    assert [one.key for one in wanted] == ["nodoi2020"]
+    if any("cohort  " in line and "J Examples" in line for line in read.splitlines()):
+        # pdftotext sets the two pieces apart, as the page does.
+        assert outcome.status == copies.COPIED and (sources(paper) / "nodoi2020.pdf").exists()
+        assert wanted == []
+    else:
+        # pypdf runs them together, a space apart, and the title is not found.
+        assert outcome.status == copies.NO_COPY
+        assert [one.key for one in wanted] == ["nodoi2020"]
     title = "Hepatic injury in a fictional\nnational cohort\n"
     for document in (f"Online Appendix\n{title}doi: {DOI}",
                      f"{title}Data Supplement\ndoi: {DOI}"):  # fmt: skip
@@ -815,6 +822,163 @@ def test_a_title_set_beside_a_running_head_is_not_found_and_an_unlisted_head_is_
     listed = matching.judged(b"%PDF-1.4", f"Supplementary Appendix\n{title}doi: {DOI}", DOI,
                              TITLE)  # fmt: skip
     assert listed.by is None and "a supplement" in listed.why
+
+
+# ----------------------------------------------- athlete-leakage-study A6: the inbox's misses
+
+#: The title as arXiv's PDF sets it under `pdftotext -layout`: its identifier, printed up the
+#: left margin, on the title's first line, and the rest of the title under the title.
+ARXIV_STAMPED = (
+    "arXiv:2105.01234v2 [stat.ME] 3 May 2021  HEPATIC INJURY IN A FICTIONAL NATIONAL\n"
+    + " " * 60 + "COHORT\n\n" + " " * 44 + "A. Fictional, B. Fictional\n"
+)
+#: The title as an APA journal's PDF sets it: the publisher's notice up the left margin, the
+#: title on its first line, far to the right.
+APA_STAMPED = (
+    " " * 90 + "Journal of Examples\n"
+    + "This document is copyrighted by the Society of Examples." + " " * 30
+    + "Hepatic Injury in a Fictional National Cohort\n"
+    + "   This article is intended solely for the personal use of the user.\n"
+    + " " * 100 + "A. Fictional\n"
+)
+#: The title in the left column, the right one running beside each of its lines.
+COLUMNED = (
+    "Hepatic injury in a                         the cohort was followed for ten years and\n"
+    "fictional national                          each event was reviewed by two readers who\n"
+    "cohort                                      did not know the exposure. Of the events\n"
+    "A. Fictional, B. Fictional                  that were reviewed, most were confirmed.\n"
+)
+
+
+@pytest.mark.parametrize("text", [ARXIV_STAMPED, APA_STAMPED, COLUMNED],
+                         ids=["arxiv stamp", "publisher's notice", "second column"])
+def test_a_title_with_a_stamp_or_a_column_beside_it_is_found(text: str) -> None:
+    """athlete-leakage-study A6: the inbox missed Rekesh 2023, Liu 2021 and Wang 2024 (arXiv's
+    stamp), Gross 1993 (APA's notice) and, once its first page was read past, Aviezer 2012 (a
+    second column): each line held the title and something else, so no line was the title."""
+    assert matching.judged(b"%PDF-1.4", text, None, TITLE).by == "title"
+    assert matching.judged(b"%PDF-1.4", text, DOI, TITLE).by == "title"
+
+
+def test_a_title_in_a_column_s_sentence_is_not_a_title() -> None:
+    text = ("Methods and data                     We reviewed hepatic injury in a fictional\n"
+            "were taken from the register         national cohort with each reader.\n")
+    assert matching.judged(b"%PDF-1.4", text, None, TITLE).by is None
+
+
+def test_a_title_set_off_by_two_spaces_in_a_sentence_is_read_as_a_title() -> None:
+    """A known gap (DESIGN.md, Known gaps, "What `sync-sources` fetches from the web is held
+    to the work's DOI or title, not read through"): a justified line that sets the title off
+    by two spaces on each side is read as three pieces, and the middle one as the title."""
+    text = "We reviewed  hepatic injury in a fictional national cohort  with each reader.\n"
+    assert matching.judged(b"%PDF-1.4", text, None, TITLE).by == "title"
+
+
+#: The first page of a Science report: the end of the article before it in the issue, with
+#: that article's DOI, then the report's title and its authors.
+AFTER_ANOTHER = (
+    "12. E. Example et al., Immunity 27, 670 (2007).        Received 3 September 2012\n"
+    "13. F. Example et al., Immunity 31, 309 (2009).        10.5555/other.2020.9\n"
+    "\n"
+    "Hepatic injury in a fictional                          was followed for ten years\n"
+    "national cohort                                        and each event reviewed.\n"
+    "A. Fictional,1* B. Fictional2\n"
+)
+
+
+def test_a_report_under_the_end_of_the_article_before_it_is_the_work_where_its_doi_comes_later(
+) -> None:
+    """athlete-leakage-study A6: Aviezer 2012 was refused because its first page gives the DOI
+    of the article before it, printed above its title; its own DOI is on its last page. Another
+    DOI under the title, or no DOI of the work's further on, refuses it still (Basile,
+    2026-12-11)."""
+    later = "Supplementary Materials\nwww.example.org\n" + f"doi: {DOI}\n"
+    shown = matching.judged(b"%PDF-1.4", AFTER_ANOTHER, DOI, TITLE, lambda: later)
+    assert shown.by == "title", shown
+    for not_later in (None, lambda: "Supplementary Materials\n", lambda: None):
+        refused = matching.judged(b"%PDF-1.4", AFTER_ANOTHER, DOI, TITLE, not_later)
+        assert refused.by is None and "10.5555/other.2020.9" in refused.why
+    under = AFTER_ANOTHER + "https://doi.org/10.5555/third.2021.4\n"
+    assert matching.judged(b"%PDF-1.4", under, DOI, TITLE, lambda: later).by is None
+    asked: list[str] = []
+    printed = f"Journal of Examples\nHepatic injury in a fictional\nnational cohort\ndoi: {DOI}\n"
+    assert matching.judged(b"%PDF-1.4", printed, DOI, TITLE,
+                           lambda: asked.append("later") or later).by == "doi"  # fmt: skip
+    assert asked == [], "the later pages are read only where another DOI is above the title"
+
+
+#: A supplement whose running head sets its title beside a page number, over its head
+#: (round 1 of #1067).
+SUPPLEMENT_UNDER = (
+    "Hepatic injury in a fictional national cohort          Page 1 of 14\n"
+    "Supporting Information\n"
+    "A. Fictional and B. Fictional\n"
+    "Table S1. Baseline\n"
+)
+
+
+def test_a_supplement_whose_head_is_under_its_title_is_not_the_work() -> None:
+    """Round 1 of #1067: the head is read under a found title as well as above it, whether
+    the title is beside a running head or alone on its lines, with no DOI or the work's DOI
+    below; a work whose title names the head word is the work."""
+    alone = SUPPLEMENT_UNDER.replace("          Page 1 of 14", "")
+    erratum = alone.replace("Supporting Information\n", "A. Fictional and B. Fictional\nErratum\n")
+    for text in (SUPPLEMENT_UNDER, alone, erratum):
+        for doi, given in ((None, ""), (DOI, f"https://doi.org/{DOI}\n")):
+            shown = matching.judged(b"%PDF-1.4", text + given, doi, TITLE)
+            assert shown.by is None and "its head says it is" in shown.why, (text, shown)
+    named = "Supporting information for a fictional national cohort"
+    text = f"{named}\nA. Fictional and B. Fictional\nSupporting Information\n"
+    assert matching.judged(b"%PDF-1.4", text, None, named).by == "title"
+
+
+def test_the_end_of_the_article_before_a_report_is_not_its_head() -> None:
+    """Round 1 of #1067: the article before a report ends with its supplement's address above
+    its DOI; that is not the report's head. The work's DOI on the second page keeps it too."""
+    tail = AFTER_ANOTHER.replace(
+        "13. F. Example", "Supplementary Materials        www.example.org/suppl\n13. F. Example")
+    later = f"doi: {DOI}\n"
+    assert matching.judged(b"%PDF-1.4", tail, DOI, TITLE, lambda: later).by == "title"
+    second = tail + f"\fThe results, at length. doi: {DOI}\n"
+    assert matching.judged(b"%PDF-1.4", second, DOI, TITLE, lambda: None).by == "doi"
+
+
+def test_a_pdf_of_no_pages_has_empty_first_pages_and_no_later_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Round 1 of #1067: pypdf reading a PDF of no pages gives "", as before A6, so that
+    `judged` does not say nothing reads a PDF's text; its later pages are None."""
+    import pypdf
+
+    class Empty:
+        pages: list = []
+
+        def __init__(self, path: str) -> None:
+            pass
+
+    monkeypatch.setattr(matching.shutil, "which", lambda name: None)
+    monkeypatch.setattr(pypdf, "PdfReader", Empty)
+    path = tmp_path / "empty.pdf"
+    path.write_bytes(b"%PDF-1.4\n")
+    assert matching.first_pages(path) == ""
+    assert matching.later_pages(path) is None
+    assert "nothing on this computer" not in matching.shows(path, DOI, TITLE).why
+
+
+def test_a_saved_report_under_another_article_is_filed_by_its_title(paper, tmp_path) -> None:
+    """Saved in the inbox, the PDF is read to its end, and filed under the work."""
+    cite(paper, hepatic2021={"title": TITLE, "doi": DOI})
+    downloads = tmp_path / "Downloads"
+    downloads.mkdir()
+    first = ["13. F. Example et al., Immunity 31, 309 (2009).", "10.5555/other.2020.9",
+             "Hepatic injury in a fictional", "national cohort", "A. Fictional and B. Fictional"]
+    saved = pdf([[Piece(56, 780 - 14 * at, line) for at, line in enumerate(first)],
+                 [Piece(56, 780, "The results, at length.")],
+                 [Piece(56, 780, "Supplementary Materials"), Piece(56, 766, f"doi: {DOI}")]])
+    (downloads / "science.pdf").write_bytes(saved)
+    inbox_sync(paper, downloads)
+    assert (sources(paper) / "hepatic2021.pdf").read_bytes() == saved
+    assert "doi" in (matching.later_pages(sources(paper) / "hepatic2021.pdf") or "")
 
 
 def test_a_title_is_no_evidence_where_the_metadata_names_another_doi() -> None:

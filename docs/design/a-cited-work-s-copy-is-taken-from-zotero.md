@@ -196,10 +196,15 @@ kept only where it is the work
 (`literature/matching.py`), and where the evidence is not exact it is refused rather than
 guessed at: it begins with `%PDF-`; its first two pages give the work's DOI, or its title makes
 up whole lines near the top of one of them, compared on letters and digits (a title running on
-in a sentence is not a title), or its metadata gives its DOI; its metadata names no other DOI
-unless it names the work's too, and, where the work's DOI is nowhere on it, its first page
-names no other (round 2 of #565: a dataset's or a comment's DOI printed beside the work's own
-refused 27 of 52 real PDFs); its head does not say it is a supplement, a correction or a reply, unless
+in a sentence is not a title), or whole pieces of laid-out lines, two or more spaces from what
+is beside them, each going on in a piece under it (athlete-leakage-study A6: an arXiv
+identifier or a publisher's notice from the margin, or a second column, set beside the title
+hid it), or its metadata gives its DOI; its metadata names no other DOI unless it names the
+work's too, and, where the work's DOI is nowhere on its first two pages, its first page names
+no other (round 2 of #565: a dataset's or a comment's DOI printed beside the work's own
+refused 27 of 52 real PDFs), but above the line where the work's title begins where the PDF
+prints the work's DOI further on, which is then read to its end (A6: the end of the article
+before it in the issue, with that article's DOI, refused a Science report); its head does not say it is a supplement, a correction or a reply, unless
 the cited work's own title does; and it has at least half the pages `references.bib` gives
 the work, from the publisher and from `--inbox` alike, since a first-page preview passes every
 other test. A landing page, a preview, a supplement or another paper under the key would be

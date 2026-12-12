@@ -55,10 +55,10 @@ def _shown(path: Path, works: dict[str, Work]
     if not raw.startswith(matching.PDF_HEADER):
         return {}, {}, (f"the folder's {path.name} does not begin with %PDF-, so it is not a "
                         "PDF (a sign-in or paywall page saved under that name, most likely)")
-    text = matching.first_pages(path)
+    text, later = matching.first_pages(path), matching.later_of(path)
     found, refused = {}, {}
     for key, work in works.items():
-        shown = matching.judged(raw, text, work.doi, work.title)
+        shown = matching.judged(raw, text, work.doi, work.title, later)
         if shown.by is not None:
             short = matching.preview(path, work.pages)
             if short:

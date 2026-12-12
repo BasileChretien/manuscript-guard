@@ -11840,7 +11840,8 @@ BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interp
             "kept, written, then run", "kept, made a script block",
             "kept, called in quotes", "kept, written and run on one line",
             "kept, used in another way", "kept, given to an option that runs it",
-            "written, then used in another way", "kept in a way the guard does not know",
+            "written, then used in another way", "written, then moved by git",
+            "kept in a way the guard does not know",
             "kept, kept again by a program", "kept, written to a file a variable names",
             "kept, used inside a commit's message")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
@@ -11865,8 +11866,11 @@ _BODY_SENDERS = ("gh pr create --title hooks --body-file {0}", "git commit -F {0
                  "cat {0}", "gh issue create --title hooks --body-file={0}")  # fmt: skip
 _BODY_FILE_USES = ("t=$(<{0})\neval \"$t\"", "t=$(cat {0})\neval \"$t\"",
                    "read -r t < {0}\neval \"$t\"", "cp {0} go.sh\nbash go.sh", "wc -l {0}",
-                   "git add {0}", "cp -f {0} go.sh\nbash go.sh",
-                   "git mv -f {0} go.sh\nbash go.sh")  # fmt: skip
+                   "git add {0}", "cp -f {0} go.sh\nbash go.sh")  # fmt: skip
+#: A body's file moved by git under its option `-f`, which is no `-F` that sends a file as
+#: text, and run under its new name (round 6 of #1054).
+_BODY_FILE_MOVES = ("git mv -f {0} go.sh\nbash go.sh", "git mv -f {0} run.sh && ./run.sh",
+                    "git mv -f {0} hook.sh\n. ./hook.sh")  # fmt: skip
 _BODY_FILE_RUNS = ("bash {0}", ". ./{0}", "source {0}", "chmod +x {0} && ./{0}", "sh ./{0}",
                    "sudo bash {0}", "python3 {0}")  # fmt: skip
 #: A quoted command that runs the file (round 2 of #1054).
@@ -12032,11 +12036,13 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
         return f"cat <<-{opened} > notes.md\n{tabbed}\n\t{word}"
     gap = draw(st.sampled_from(_BODY_GAPS))
     if kind in ("a file written, then sent", "written, then run later",
-                "named in a quoted command", "written, then used in another way"):  # fmt: skip
+                "named in a quoted command", "written, then used in another way",
+                "written, then moved by git"):  # fmt: skip
         file = draw(st.sampled_from(_BODY_FILES))
         then = {"a file written, then sent": _BODY_SENDERS,
                 "named in a quoted command": _BODY_QUOTED_RUNS,
-                "written, then used in another way": _BODY_FILE_USES}.get(
+                "written, then used in another way": _BODY_FILE_USES,
+                "written, then moved by git": _BODY_FILE_MOVES}.get(
             kind, _BODY_FILE_RUNS)  # fmt: skip
         later = draw(st.sampled_from(then)).format(file)
         return f"cat > {file} <<{opened}\n{body}\n{word}\n{gap}{later}"

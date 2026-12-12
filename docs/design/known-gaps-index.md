@@ -35,7 +35,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its YAML is not among …
 - What round 1 of #367's review recorded and left.
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
-- "After today" is the machine's today.
 - Left by round 2 of #452 (2026-10-28), to fix later.
   - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
   - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
@@ -44,10 +43,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
-- What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
-  - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
-- What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
-  - The data announcement names each licence by its page on the SPDX list …
 
 ## From the start
 
@@ -549,6 +544,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.
+- A count in order after a list of labels is a label unless it counts people.
 - An atom cut at a bracket keeps what the trimming leaves.
 - The audit tells a Vancouver marker from a value by shape and position.
 - A rule's phrase crosses one line break between words, not two.
@@ -695,7 +691,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The English a dataset's date is printed in is read when the analysis runs.
 - A chosen source's coverage is not compared with a dataset's.
 - Every dataset is to be a source the record chose.
-- "After today" is the machine's today.
 - What filing a co-author's comments does not do.
 - `check_data` reads a table one value at a time in Python.
 - A date and time is compared as the clock it was written with.
@@ -784,6 +779,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A patch that renames a key above an unchanged `doi:` line is not put to the person.
 - A later version's DOI is not a receipt's.
 - A receipt that cannot be read is not a receipt to G4.
+- A reserved DOI given only in the prose is not held to its publication.
 - G4 chooses "a" or "an" by the first letter of a name.
 - "Preprint-related" is read as every release.
 - arXiv and medRxiv take nothing from the tool.

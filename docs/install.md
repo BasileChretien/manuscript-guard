@@ -154,9 +154,9 @@ manuscript-guard doctor
 In a project it lists what that project needs: pandoc for a manuscript in Markdown, or LaTeX
 for one in LaTeX; Zotero with Better BibTeX and the Zotero Connector; poppler; R and its
 packages for an analysis in R, or a Quarto document that Quarto renders with knitr (knitr
-named in its front matter, or an R chunk before any in Julia); git where the project is a
-repository. A project that keeps its R packages with renv has them in renv's library,
-which doctor does not look in: it reads `renv.lock` and says what to add there with
+named in its front matter and Julia not, or an R chunk before any in Julia); git where the
+project is a repository. A project that keeps its R packages with renv has them in renv's
+library, which doctor does not look in: it reads `renv.lock` and says what to add there with
 `renv::install()`, the emitter from this repository since it is not on CRAN, or that
 `renv::restore()` installs what the lock records, the emitter only where the lock has it from
 a place renv fetches from (GitHub, GitLab, Bitbucket, a git remote or a URL). Outside a

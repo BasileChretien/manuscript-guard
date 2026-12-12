@@ -24,6 +24,14 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: label lists
+    why: >-
+      every label of a list in order after a label word is a label (HTA B6): "grade 3 or 4",
+      "grades 3-5", "phases 2, 3 or 4", and since review round 2 "grade 3-5", "stage 3a or
+      3b" and a list a word before the label word, "grades 3-4 in arm A", whose labels after
+      the first, or whose range, the base reports as numbers; the counts beside a label are
+      numbers to both, and so are "levels 3 to 5 times", which the base reads as two numbers
+      too
   - reading: placeholders
     why: >-
       a marker in capitals that explains itself after a colon or a dash, "[TO BE SUPPLIED:
@@ -49,10 +57,10 @@ expected:
       it through as a level
   - reading: repeated values
     why: >-
-      keys that are equal once their digits are taken out, the years, waves or models of one
-      series, holding one value written alike are a note, `duplicate-quantity` at `info`,
-      where the base warns (Drug_Japan D10; Basile, 2026-12-10, "Digits-only differ: note");
-      any other pair of keys is a warning as in the base
+      keys that hold one whole number under 100, written whole in every display, are a
+      note, `duplicate-quantity` at `info`, where the base warns (HTA B8; Basile, 2026-12-11,
+      "Whole numbers under 100"); a larger whole number, a decimal, and keys of no one series
+      are a warning, and the years, waves or models of one series a note, as in the base
   - reading: one-sided asked
     why: >-
       a P that is half the two-sided one, or 1 less that half, in a paper that says its tests
@@ -361,8 +369,13 @@ expected:
       number as before (Drug_Japan D16)
   - reading: reply numbers
     why: >-
-      a number in a reply after a link on its line is read and, unbound, reported, where the
-      link's target hid it up to the next `)`
+      an unbound atom of a reply that opens with a letter, holds a digit and is written in
+      letters, digits and `+./-_` alone, "tn+1", no subscript, superscript or typed
+      citation, is told first that a name, a trial's or a gene's, is declared as written,
+      `terms: [tn+1]`, and then what the base told it: to bind it or add a writing
+      convention, or beside a date or a duration the date's or the duration's hint, as
+      `check` tells it (HTA B6; review round 9 of #1046). Only the hint changes. The entry
+      it replaces, of a number after a link, is spent
   - reading: reworded
     why: >-
       a number after a link on its line is counted among a sentence's numbers, where the
@@ -388,10 +401,13 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G2 counts the literature entries the analysis reads and the text does not quote
-      (`literature_read_by_analysis`, Drug_Japan D36; Basile, 2026-12-10): every report of
-      `check` gains that count, 0 where the analysis reads none, as it gains
-      `literature_unused`. The entry it replaces, of #1051, is spent
+      an unbound atom that opens with a letter, holds a digit and is written in letters,
+      digits and `+./-_` alone, "R_0" or a trial's name, "MA.17R", no subscript,
+      superscript or typed citation, is told first that a name, a trial's or a gene's, is
+      declared as written, `terms: [R_0]`, and then what the base told it: to bind it or add
+      a writing convention, or beside a date that a date is one placeholder, beside a
+      duration that a follow-up window is a design parameter (HTA B6; review round 9 of
+      #1046). Only the hint changes. The entry it replaces, of Drug_Japan D36, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries
@@ -654,3 +670,22 @@ expected:
       source's full-width digits (D24), where the base refused each; and the first or the
       last groups of a longer number no longer state a value, "1,041" by "1,041,500" and
       "999 999" by "999 999 999", where the base said they did
+  - reading: deposit named
+    why: >-
+      a DOI written inside a gap marker G6 reads, "[insert 10.5281/zenodo.1234567 once it is
+      published]", is a note to the authors and names the deposit to no reader
+      (athlete-leakage-study A2; Basile, 2026-12-11): the base reads the statement whole and
+      the working tree leaves its gap markers out, so the inputs of DOI_IN_A_GAP, new in
+      this pull request, are named in the base and not in the working tree
+  - reading: pdf evidence
+    why: >-
+      athlete-leakage-study A6 (Basile, 2026-12-11): a title with a margin's stamp or a
+      second column beside its lines, two or more spaces apart, is found as whole pieces of
+      them, and another DOI printed on the first page above the title no longer refuses a PDF
+      whose later pages print the work's DOI. The kinds new in this pull request, "title
+      beside a stamp", "title beside a column", "title beside a stamp under a longer line"
+      and "title under another's doi, doi later", are refused by the base and kept by their
+      title in the working tree. Round 1 of #1067: "title under another's doi, doi on page
+      two" is refused by the base and kept by the work's DOI, and "title over a supplement's
+      head" is kept by the base, where it finds the title, and refused as a supplement in the
+      working tree

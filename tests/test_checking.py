@@ -1695,9 +1695,10 @@ def test_a_cited_sentence_in_a_fence_or_the_front_matter_is_offered(project: Pat
 
 
 def test_a_ledger_entry_that_cannot_be_read_is_reported(project: Path) -> None:
-    """One entry failing its schema takes every literature value out of the round, because the
-    contract reads the file as a whole. It used to do that in silence: a page with two items
-    instead of a hundred and thirty, and three ordinary lines of output."""
+    """One entry failing its schema is left out of the round, and said: it used to be left out
+    in silence, a page with two items instead of a hundred and thirty, and three ordinary
+    lines of output. It took every value of its file with it, until the contract left out
+    the entry alone (HTA B1)."""
     from manuscript_guard.checking.produce import produce
     from manuscript_guard.cli import load_project
 
@@ -1709,10 +1710,10 @@ def test_a_ledger_entry_that_cannot_be_read_is_reported(project: Path) -> None:
     loaded, _ = load_project(project)
     document, unread = produce(loaded)
     assert unread, "the author is told the ledger could not be read"
-    # Every value of that file is gone, because the contract reads it whole, while
-    # `attested.yaml` is its own file and still loads.
+    # That entry is gone, and the rest of its file, and `attested.yaml`, are still asked.
     titles = [item["title"] for item in document["items"] if item["group"] == "literature"]
-    assert not [title for title in titles if "lit.background" in title], titles
+    assert not [title for title in titles if "reported_incidence" in title], titles
+    assert [title for title in titles if "lit.background.class_ror" in title], titles
 
 
 def test_the_page_stamps_an_answer_with_its_offset() -> None:

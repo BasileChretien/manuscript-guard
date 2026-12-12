@@ -161,8 +161,9 @@ def test_the_brief_is_scaffolded_from_the_plan_and_the_manuscript_the_same_every
         "methods": ["methods.1"], "primary_outcome": ["primary_outcome.1"],
         "findings": ["findings.1", "findings.2"],
         # The example's limitations stand under its Discussion, and under no heading of
-        # their own: none is taken (round 2 of #470).
-        "limitations": [],
+        # their own: the paragraph that opens on them is taken (F13 of the Known-gaps
+        # triage).
+        "limitations": ["limitations.1", "limitations.2", "limitations.3", "limitations.4"],
         "conclusion": ["conclusion.1", "conclusion.2"],
     }  # fmt: skip
     assert document["question"][0]["from"] == {
@@ -978,12 +979,13 @@ _LIMITS = "Several limitations follow from the design."
 
 
 def test_the_limitations_are_a_limitations_sections_and_nothing_else(project: Path) -> None:
-    """Round 2 of #470, finding 3: only a section headed "Limitations" or "Strengths and
-    limitations", and of it the first paragraph whose own sentences say so; with none the
-    brief has none, and the author writes it."""
+    """Round 2 of #470, finding 3: a section headed for the limitations, and of it the
+    first paragraph whose own sentences say so. A sentence of the Introduction that says
+    the word is none of them."""
     document = _scaffolded(project, "This analysis asks whether", "Earlier studies had "
                            "limitations of their own.\n\nThis analysis asks whether")  # fmt: skip
-    assert document["limitations"] == []
+    assert [one["text"] for one in document["limitations"]][:1] == [_LIMITS]
+    assert not [one for one in document["limitations"] if "Earlier studies" in one["text"]]
     strengths = ("### 4.2 Strengths and limitations\n\nThe data are complete for every "
                  "report.\n\n- " + _LIMITS)  # fmt: skip
     document = _scaffolded(project, _LIMITS, strengths)
@@ -992,26 +994,47 @@ def test_the_limitations_are_a_limitations_sections_and_nothing_else(project: Pa
     assert "brief-quote-not-in-source" not in codes(project, "brief")
 
 
-@pytest.mark.parametrize(
-    ("heading", "limited"),
-    [("", False), ("## Strengths and limitations of this study\n\n", False),
-     ("## Limitations of the study\n\n", False), ("## Limitations\n\n", True)],
-)  # fmt: skip
-def test_limitations_under_no_limitations_heading_leave_the_brief_without_any(
-    project: Path, heading: str, limited: bool
+@pytest.mark.parametrize("heading", [
+    "", "## Strengths and limitations of this study", "## Limitations of the study",
+    "## Limitations", "### 4.3 Study limitations", "## Limitations and strengths.",
+    "## Strengths and Limitations of the Study:",
+])  # fmt: skip
+def test_limitations_under_a_heading_of_the_list_or_opening_a_discussion_s_paragraph_are_taken(
+    project: Path, heading: str
+) -> None:
+    """F13 of the Known-gaps triage (Basile, 2026-12-11): the limitations were taken only
+    under "Limitations" or "Strengths and limitations", so the example's, in its Discussion
+    under no heading, BMJ Open's "Strengths and limitations of this study" and "Limitations
+    of the study" left the brief without any. The headings are a closed list, each alone or
+    with "of this study" or "of the study"; with none of them, the first paragraph of the
+    Discussion that opens on a sentence saying "limitation" is taken."""
+    over = heading + "\n\n" if heading else ""
+    document = _scaffolded(project, "Several limitations follow",
+                           over + "Several limitations follow")  # fmt: skip
+    said = [one["text"] for one in document["limitations"]]
+    assert said[0] == _LIMITS and len(said) == 4, said
+    assert "brief-quote-not-in-source" not in codes(project, "brief")
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    # The word is not in the sentence the Discussion's paragraph opens on.
+    ("Several limitations follow from the design. Spontaneous reports are subject to "
+     "notoriety\nbias, and the denominator is unknown.",
+     "Spontaneous reports are subject to notoriety\nbias, and the denominator is unknown. "
+     "Several limitations follow from the design."),
+    # A heading that is not of the list, outside the Discussion.
+    ("Several limitations follow", "# Limitations of earlier work\n\nSeveral limitations follow"),
+], ids=["not-the-opening-sentence", "another-heading-outside-the-discussion"])  # fmt: skip
+def test_limitations_that_open_no_paragraph_of_the_discussion_leave_the_brief_without_any(
+    project: Path, old: str, new: str
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "What `communicate check` reads of a text, the
-    brief and the graphical abstract"): the example's limitations in its Discussion under no
-    heading, under BMJ Open's "Strengths and limitations of this study" or under
-    "Limitations of the study" are none of the brief's; a press release, a plain-language
-    summary and a pitch then fail `comm-limitation-dropped` until one is written in. The
-    2026-11-09 triage planned a fix (F13), which will change this test."""
-    document = _scaffolded(project, "Several limitations follow",
-                           heading + "Several limitations follow")  # fmt: skip
-    assert [one["text"] for one in document["limitations"]][:1] == (
-        [_LIMITS] if limited else [])  # fmt: skip
-    if limited:
-        return
+    brief and the graphical abstract"): limitations a paragraph of the Discussion does not
+    open on, or under a heading that is not of the list and not in the Discussion, are none
+    of the brief's; a press release, a plain-language summary and a pitch then fail
+    `comm-limitation-dropped` until one is written in."""
+    document = _scaffolded(project, old, new)
+    assert document["limitations"] == []
     mark_primary(project)
     for channel in ("press-release", "plain-language-summary", "pitch"):
         text(project, "post.md", CLEAN, f"channel: {channel}")

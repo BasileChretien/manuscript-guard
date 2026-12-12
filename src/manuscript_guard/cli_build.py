@@ -238,6 +238,8 @@ def _communicate_build(project, args: argparse.Namespace) -> int:
               "--force writes it again")  # fmt: skip
     for channel, why in built.refused:
         print(f"{channel}: not written: {why}")
+    for channel, note in built.noted:
+        print(f"{channel}: note: {note}")
     for channel, why in built.not_due:
         print(f"{channel}: not due, so not written: {why}; `--channels {channel}` asks for it")
     for channel in built.passed:
@@ -540,7 +542,8 @@ def _without_stale_document(report, project, args: argparse.Namespace):
     """`report` less the `document-stale` of each document in `build/` that this Word build
     writes over, the one finding it clears by running: the paper, under its checked or
     UNCHECKED name, where `--output` sends it nowhere else; the supplement, where there is
-    one; and the annotated copy, which an annotated build writes in their place. Every
+    one, on the same terms, as `--output` sends it beside the paper (Drug_Japan D48); and the
+    annotated copy, which an annotated build writes in their place. Every
     `document-stale` was set aside, so a stale `build/x.docx`, which no build rewrites, was
     passed without a word (round 1 of #452)."""
     from dataclasses import replace
@@ -556,9 +559,9 @@ def _without_stale_document(report, project, args: argparse.Namespace):
 
             rewritten |= written_before(project.path("build"))
             rewritten |= {f"{rule.id}.docx" for rule in separate_rules(project)}
-        supplement = project.path("manuscript") / "supplementary"
-        if supplement.is_dir() and any(path.is_file() for path in supplement.rglob("*")):
-            rewritten.add("supplementary.docx")
+            supplement = project.path("manuscript") / "supplementary"
+            if supplement.is_dir() and any(path.is_file() for path in supplement.rglob("*")):
+                rewritten.add("supplementary.docx")
     build = project.path("build").resolve()
 
     def rewrites(finding) -> bool:
@@ -673,7 +676,9 @@ def cmd_build(args: argparse.Namespace) -> int:
     _said_live_citations(result.report.counts.get("zotero_fields"))
 
     try:
-        supplement = _cli()._build_supplement(project, assembled, mode=mode, csl=style)
+        beside = None if args.output is None else _cli()._supplement_beside(args.output, ".docx")
+        supplement = _cli()._build_supplement(project, assembled, mode=mode, csl=style,
+                                              output=beside)  # fmt: skip
     except MisreadError as exc:
         print(f"manuscript-guard: the supplement is not built: {exc}", file=sys.stderr)
         return 1

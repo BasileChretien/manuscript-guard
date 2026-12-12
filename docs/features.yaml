@@ -411,6 +411,8 @@ features:
       - tests/test_references_heading.py
       - tests/test_cli.py::test_an_offline_build_says_its_citations_are_text_and_check_notes_it
       - tests/test_cli.py::test_a_live_build_says_its_citations_show_only_once_zotero_refreshes_them
+      - tests/test_corruption.py::test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone
+      - tests/test_cli.py::test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it
 
   - id: readable
     stage: write
@@ -814,7 +816,7 @@ features:
     says: >-
       Sums, ratios, flows of participants and P values agree with the numbers they come
       from, and one quantity is not reported under two names, the years of one series
-      sharing a value being only a note.
+      sharing a value, or two keys a whole number under 100, being only a note.
     status: works
     gates: [G8]
     tests:
@@ -989,10 +991,16 @@ features:
     stage: submit
     title: Deposit
     says: >-
-      Prepares a bundle for Zenodo, OSF, arXiv, medRxiv or a website; a person publishes it.
+      Prepares a bundle for Zenodo, OSF, arXiv, medRxiv or a website; a person publishes it,
+      and a DOI reserved for it that the paper gives fails at submission until it is.
     status: works
     commands: [deposit]
-    tests: [tests/test_deposit.py, tests/test_deposit_remote.py]
+    gates: [G4]
+    tests:
+      - tests/test_deposit.py
+      - tests/test_deposit_remote.py
+      - tests/test_corruption.py::test_a_reserved_doi_the_paper_gives_is_a_note_then_fails_at_submission
+      - tests/test_corruption.py::test_a_doi_the_project_reserved_is_left_to_g4_and_one_it_published_asks_again
     docs: docs/deposit.md
 
   - id: nothing-private-sent

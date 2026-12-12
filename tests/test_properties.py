@@ -225,6 +225,7 @@ from generated import (
     text_languages,
     texts,
     title_pairs,
+    trace_places,
     typed,
     typed_reference_lists,
     vault_commands,
@@ -250,7 +251,7 @@ from readings import (
 )
 
 from manuscript_guard import claims as claims_module
-from manuscript_guard import paper_edit
+from manuscript_guard import paper_edit, tracing
 from manuscript_guard import reworded as reworded_module
 from manuscript_guard.build import blinding, latex_values
 from manuscript_guard.build.blinding import names_in, sought
@@ -517,7 +518,9 @@ def test_a_pinned_test_plays_nothing_an_earlier_run_left() -> None:
 def _check_kept_its_word(found: dict[str, Any]) -> None:
     """`check` runs at the start of a session, before a build and in the submission guard.
     It reads. A file it changed would be a manuscript edited by the tool that says whether
-    the manuscript is clean; a gate that did not run would be a clean bill from nobody."""
+    the manuscript is clean; a gate that did not run would be a clean bill from nobody. Its
+    caches under `build/.cache/`, which git ignores, are no file of the paper, and the
+    reading leaves them aside (`readings._CACHES`)."""
     assert found["written"] == [], found["written"]
     assert "Traceback" not in found["complained"], found["complained"]
     if found["said"] is None:
@@ -7499,6 +7502,158 @@ def _the_works_doi_is_taken_to_come_later(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(matching, "_printed", lambda text, doi: True)
 
 
+# ------------------------------------------------------- titles locked in Title Case (A7)
+
+from generated import BIB_TITLE_KINDS, bib_titles  # noqa: E402
+
+
+@holds(100, bib_titles())
+def test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word(
+    drawn: list[tuple[str, str, bool]],
+) -> None:
+    """A title Better BibTeX wrote from one stored in Title Case, each of its ordinary words
+    after the first locked in braces, singly or in runs, three or more, is locked, in English
+    whatever the `langid` says of it, with a colon or a question mark before a subtitle whose
+    first word is open. Not a title in Title Case left open, or with one word open; with two
+    words locked, or two beside a name in other capitals; one in sentence case with names
+    locked, or a brand; one in italics, a command's braces around it; one in sentence case
+    braced whole, its names in capitals; nor one in another language (athlete-leakage-study
+    A7, round 1 of #1059). And one locked with a compound whose second piece is in small
+    letters, "Long-term", is (round 2), after a digit or an en dash too, "COVID-19-related",
+    "Dose\u2013response"; one in sentence case braced whole with a compound whose first piece
+    is in small letters is not (round 3)."""
+    from manuscript_guard.literature.title_case import locked_words
+
+    assert len(drawn) == len(BIB_TITLE_KINDS)
+    for title, langid, locked in drawn:
+        assert bool(locked_words(title, langid)) is locked, (title, langid)
+
+
+def _bib_any_locked_capital_locks_the_title(patch: pytest.MonkeyPatch) -> None:
+    """A title with one ordinary word locked is locked: a name in a title in sentence case."""
+    from manuscript_guard.literature import title_case
+
+    def locked_words(title: str, langid: str = "") -> tuple[str, ...]:
+        return tuple(word for word, inside, starts in title_case._words(title)
+                     if inside and not starts and word[0].isupper() and word[1:].islower())
+
+    patch.setattr(title_case, "locked_words", locked_words)
+
+
+def _bib_a_title_is_locked_in_any_language(patch: pytest.MonkeyPatch) -> None:
+    """Every `langid` is English, so a German title's capitals are locked Title Case."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "is_english", lambda langid: True)
+
+
+def _bib_a_name_s_capitals_are_an_ordinary_word(patch: pytest.MonkeyPatch) -> None:
+    """A word that begins with a capital is an ordinary one, "WavLM" and "ATP" too."""
+    from manuscript_guard.literature import title_case
+
+    def locked_words(title: str, langid: str = "") -> tuple[str, ...]:
+        if not title_case.is_english(langid):
+            return ()
+        locked = []
+        for word, inside, starts in title_case._words(title):
+            if starts or word.lower() in title_case.SMALL:
+                continue
+            if not inside and (word[0].isupper() or word.islower()):
+                return ()
+            if word[0].isupper():
+                locked.append(word)
+        return tuple(locked) if len(locked) >= title_case.LEAST else ()
+
+    patch.setattr(title_case, "locked_words", locked_words)
+
+
+def _bib_braces_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    """Every word is taken as locked, so a title in Title Case left open is locked."""
+    from manuscript_guard.literature import title_case
+
+    real = title_case._words
+    patch.setattr(title_case, "_words",
+                  lambda title: [(word, True, starts) for word, _inside, starts in real(title)])
+
+
+def _bib_a_command_s_braces_lock(patch: pytest.MonkeyPatch) -> None:
+    """The braces of `\\emph{...}` lock what they hold, as a group of its own would."""
+    import re
+
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_COMMAND", re.compile(r"(?!)"))
+
+
+def _bib_no_stop_opens_a_subtitle(patch: pytest.MonkeyPatch) -> None:
+    """The word after a colon is held to the rule like any other, so a subtitle opened by a
+    capital that is not locked makes a locked title an open one."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_STOPS", "")
+
+
+def _bib_a_small_word_is_sentence_case(patch: pytest.MonkeyPatch) -> None:
+    """No word is small, so "of" or "and" in small letters says a title is in sentence case."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "SMALL", frozenset())
+
+
+def _bib_a_phrase_s_small_letters_say_nothing(patch: pytest.MonkeyPatch) -> None:
+    """A word in small letters inside braces counts neither way, in a group of several too,
+    so a title in sentence case braced whole is read by its names alone."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_phrase_sizes", lambda title: [1] * len(title_case._words(title)))
+
+
+def _bib_a_hyphen_s_piece_is_a_word_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    """No hyphen joins a piece to the word before, so "term" in "Long-term" is a word in small
+    letters in the group, and the locked title is read as sentence case."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_joined", lambda title: [False] * len(title_case._words(title)))
+
+
+def _bib_a_piece_after_a_digit_is_a_word(patch: pytest.MonkeyPatch) -> None:
+    """Only a letter before the hyphen joins the piece after it, so "related" in
+    "COVID-19-related" is a word in small letters, and the locked title reads as sentence case."""
+    import re
+
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_ATTACHED", re.compile(r"[^\W\d_]"))
+
+
+def _bib_an_en_dash_joins_nothing(patch: pytest.MonkeyPatch) -> None:
+    """Only hyphens join, so "response" in "Dose\u2013response" is a word in small letters."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_JOINERS", ("-", "\u2010", "\u2011"))
+
+
+def _bib_a_compound_s_first_piece_is_joined_too(patch: pytest.MonkeyPatch) -> None:
+    """The piece before a hyphen is joined too, so "long" in "long-term" says nothing, and a
+    title in sentence case braced whole is read by its names alone."""
+    from manuscript_guard.literature import title_case
+
+    real = title_case._joined
+
+    def joined(title: str) -> list[bool]:
+        after = real(title)
+        return [one or two for one, two in zip(after, [*after[1:], False], strict=True)]
+
+    patch.setattr(title_case, "_joined", joined)
+
+
+def _bib_two_locked_words_lock_a_title(patch: pytest.MonkeyPatch) -> None:
+    """Two locked words are enough, as two names in a title in sentence case would be."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "LEAST", 2)
+
+
 # ------------------------------------------------------------- the vault a command names
 
 
@@ -7518,6 +7673,164 @@ def test_a_command_names_the_vault_however_it_writes_the_folder_and_no_path_besi
     lines, expected = drawn
     read = READINGS["vault named"]()
     assert [read({"command": line}) for line in lines] == expected, lines
+
+
+# ------------------------------------------------------- a value's place in its input (D30)
+
+
+@holds(20, trace_places())
+def test_a_number_is_found_at_its_place_and_at_no_other(drawn: dict) -> None:
+    """A value read at a place is checked there and at no place beside it (Drug_Japan D30):
+    a CSV's and a TSV's data row counted from the first after the header, narrowed to the
+    column named, a TSV's cells parted by tabs; a text file's line, a line ended by LF, CRLF
+    or CR; a PDF's page alone; a workbook's cell in the sheet named, in quotes or not. A
+    count is held in its printed form or its digits however grouped, a decimal in its
+    printed form, and a number with a digit before or after it holds neither; a line's and
+    a page's columns, two spaces and more apart, are read apart, so a count held with spaces
+    after another number is found in its column; a value continued after it by a point, a
+    comma or a middle dot and digits, or before it by a digit and a middle dot, is not held,
+    nor the value again after such a mark, and one with a fraction of zeros is, unless a point
+    or a middle dot and a digit follow them, a comma ending it; and a float with no fraction
+    is held as its whole number (`tracing.state_of`)."""
+    try:
+        read = READINGS["trace places"]()
+    except Unavailable as why:
+        pytest.skip(str(why))
+    said = read(drawn)
+    expected = [tracing.CHECKED if held else tracing.MISMATCH for _at, _p, held in drawn["places"]]
+    assert said == expected, [(place, s) for (_a, place, _h), s, e
+                              in zip(drawn["places"], said, expected, strict=True) if s != e]
+
+
+def _a_data_row_is_counted_with_the_header(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._csv_row
+    patch.setattr(tracing, "_csv_row", lambda path, row, column: real(path, row - 1, column)
+                  if row > 1 else ",".join(real(path, 1, None).split(" | ")))  # fmt: skip
+
+
+def _a_column_does_not_narrow_its_row(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._csv_row
+    patch.setattr(tracing, "_csv_row", lambda path, row, column: real(path, row, None))
+
+
+def _a_tsv_is_read_as_a_csv(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_delimiter", lambda path: ",")
+
+
+def _a_line_ends_at_lf_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_lines", lambda text: text.split("\n"))
+
+
+def _a_line_is_counted_from_0(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._line
+    patch.setattr(tracing, "_line", lambda path, line: real(path, line + 1))
+
+
+def _a_page_is_read_with_the_whole_document(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing.pdf_layout import program
+
+    patch.setattr(tracing, "_page", lambda path, page: tracing._pdftotext(
+        program(), path, [], page, 120))  # fmt: skip
+
+
+def _a_cell_is_read_from_the_first_sheet(patch: pytest.MonkeyPatch) -> None:
+    from generated import TRACE_OTHER_SHEET
+
+    real = tracing._cell
+    patch.setattr(tracing, "_cell", lambda path, cell: real(
+        path, f"{TRACE_OTHER_SHEET}!{cell.rpartition('!')[2]}"))  # fmt: skip
+
+
+def _a_sheet_s_quotes_are_kept(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "sheet_and_cell", lambda cell: cell.rpartition("!")[::2])
+
+
+def _a_number_is_matched_as_characters(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_stated", lambda text, form: form in text)
+
+
+def _a_column_gap_does_not_part_a_row(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_COLUMN_GAP", re.compile(r"(?!)"))
+
+
+def _a_point_or_a_comma_does_not_continue_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"(?!)"))
+
+
+def _a_float_s_whole_number_is_not_tried(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_written", lambda value: [repr(value)])
+
+
+def _a_zero_fraction_continues_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"[.,\u00b7][0-9]"))
+
+
+def _a_middle_dot_after_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED",
+                  re.compile(r"\.(?!0+(?![0-9]|[.\u00b7][0-9]))[0-9]|,[0-9]"))  # fmt: skip
+
+
+def _a_middle_dot_before_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUING", re.compile(r"[0-9][.,]?\Z"))
+
+
+def _zeros_before_a_mark_and_a_digit_end_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"[.\u00b7](?!0+(?![0-9]))[0-9]|,[0-9]"))
+
+
+def _a_comma_after_zeros_continues_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED",
+                  re.compile(r"[.\u00b7](?!0+(?![0-9]|[.,\u00b7][0-9]))[0-9]|,[0-9]"))  # fmt: skip
+
+
+def _a_continued_match_is_read_as_overwritten(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature.sources import _value_in, normalise
+
+    def stated(text: str, form: str) -> bool:
+        value, read = normalise(form), normalise(text)
+        while value and (found := _value_in(read, value)) is not None:
+            start, end = found.span()
+            if not (tracing._CONTINUED.match(read, end)
+                    or tracing._CONTINUING.search(read, max(0, start - 2), start)):
+                return True
+            read = read[:start] + "\0" * (end - start) + read[end:]
+        return False
+
+    patch.setattr(tracing, "_stated", stated)
+
+
+from generated import trace_cells  # noqa: E402
+
+
+@holds(40, trace_cells())
+def test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded(
+    drawn: list[tuple[str, bool]],
+) -> None:
+    """`trace --csv` puts a quote before a cell a spreadsheet would read as a formula, one an
+    `=`, an `@`, a tab, a carriage return or a sign begins, "-3-5" and "-2+3+cmd|' /C
+    calc'!A0" among them, and writes a number a sign leads, "-1.5" or "-5%", and any other
+    text, as it is (`tracing._guarded`)."""
+    written = READINGS["trace cells guarded"]()([cell for cell, _guarded in drawn])
+    expected = ["'" + cell if guarded else cell for cell, guarded in drawn]
+    assert written == expected, [(cell, w) for (cell, _g), w, e
+                                 in zip(drawn, written, expected, strict=True) if w != e]
+
+
+def _a_sign_before_a_digit_is_no_formula(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_NUMBER_CELL", re.compile(r"[+-]?[0-9.].*", re.DOTALL))
+
+
+def _a_number_a_sign_leads_is_guarded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_NUMBER_CELL", re.compile(r"(?!)"))
+
+
+def _a_value_s_digits_are_not_tried(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "forms", lambda printed, value: [printed])
+
+
+def _a_printed_form_is_not_tried(patch: pytest.MonkeyPatch) -> None:
+    real = tracing.forms
+    patch.setattr(tracing, "forms", lambda printed, value: real(printed, value)[1:])
 
 
 # ------------------------------------------------- a submission asked only for its help
@@ -20911,6 +21224,125 @@ def _any_word_after_a_point_makes_a_file_name(patch: pytest.MonkeyPatch) -> None
 def _an_rrid_is_a_number(patch: pytest.MonkeyPatch) -> None:
     _shipped_with(patch, structural=lambda rules: tuple(
         rule for rule in rules if rule.id != "rrid"))  # fmt: skip
+
+
+from generated import label_lists  # noqa: E402
+
+
+@holds(40, label_lists())
+def test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not(
+    drawn: tuple[str, list[int], list[int]],
+) -> None:
+    """HTA B6: "grade 3 or 4" was a label and a number bound to nothing, and "grades 3-5" an
+    unbound range. Every label of a list in order, two joined by "or", "and", "to",
+    "through", "&", a dash or a slash, or more with commas and a last "or" or "and", is a
+    label to `check` and to the audit alike. A count beside a label is a number still
+    (review round 1 of #1046): after a comma; before the people it counts, a word of any
+    kind between or none; past twenty; before the label word again; out of order; after a
+    singular word and "and"; and before "times" or "x". After a singular word, a range's
+    end is any higher label and a letter rising after the same number is in order, and a
+    list a word before another label word is one (review round 2 of #1046), and a count a
+    word before its own label word again is a number (round 3)."""
+    text, labels, counts = drawn
+    for classifier in (Classifier.load(), Classifier.load(rendered=True)):
+        scan = classifier.scan(text)
+        kinds = {atom.start: classifier.classify(atom, None, scan).kind
+                 for atom in find_atoms(text, mask(text))}  # fmt: skip
+        assert {at: kinds.get(at) for at in labels} == dict.fromkeys(labels, STRUCTURAL), text
+        assert {at: kinds.get(at) for at in counts} == dict.fromkeys(counts, UNCLASSIFIED), text
+
+
+def _a_list_of_labels_is_no_rule(patch: pytest.MonkeyPatch) -> None:
+    _shipped_with(patch, structural=lambda rules: tuple(
+        rule for rule in rules if rule.id != "label-list"))  # fmt: skip
+
+
+def _a_label_list_s_pattern(old: str, new: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def change(patch: pytest.MonkeyPatch) -> None:
+        def changed(rules: tuple) -> tuple:
+            return tuple(
+                dataclasses.replace(rule, pattern=re.compile(rule.pattern.pattern.replace(
+                    old, new))) if rule.id == "label-list" else rule
+                for rule in rules
+            )  # fmt: skip
+
+        _shipped_with(patch, structural=changed)
+
+    return change
+
+
+#: Commas alone join labels: "(?:or|and)" may be left out after a comma.
+_commas_alone_make_a_list = _a_label_list_s_pattern(
+    r"(?:(?:or|and)(?=\s)|&)", r"(?:(?:or|and)(?=\s)|&)?")
+#: A list may be followed by the people it would count.
+_a_list_may_count_people = _a_label_list_s_pattern("(?:patient|", "(?!)(?:patient|")
+#: A label is any number.
+_a_label_is_any_number = _a_label_list_s_pattern(
+    r"(?:1\d|20|\d)(?:(?![xX])[A-Za-z])?(?!\d|[.,]\d)", r"\d+[A-Za-z]?")
+#: Only the six people `label-list` named before review round 1 of #1046 are counted.
+_the_people_a_list_counts_are_six = _a_label_list_s_pattern(
+    "|volunteer|adult|individual|respondent|infant|neonate|newborn|student|resident|member"
+    "|user|worker|mother|father|parent|household|famil(?:y|ie)", "")
+#: Only a word of letters stands between a list and the people it counts.
+_only_a_word_of_letters_stands_between = _a_label_list_s_pattern(
+    r"(?:[^\s.;:!?]+\s+)?(?:patient|", r"(?:[a-z]+\s+)?(?:patient|")
+#: The label word after a list counts nothing.
+_a_label_word_after_a_list_counts_nothing = _a_label_list_s_pattern(
+    r"|\s+(?:phase|grade", r"|(?!)(?:phase|grade")
+#: The list's own label word again, a word apart that is no join, ends no list: "from 8 in
+#: arm 1 to 6 in arm 2" is a list of 1 and 6.
+_the_label_word_again_a_word_apart_ends_no_list = _a_label_list_s_pattern(
+    r"|\s+(?!(?:and|or|&", r"|(?!)(?!(?:and|or|&")
+#: A join too, "grade 3 or 4 and grade 5", ends a list before its label word again (round 4).
+_a_join_before_the_label_word_again_ends_a_list = _a_label_list_s_pattern(
+    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor)\s)", "")
+#: Only "and", "or" and the comparisons keep a list before its label word again (round 6).
+_only_and_or_and_comparisons_keep_a_list = _a_label_list_s_pattern(
+    r"|and/or|to|through|versus|vs|v|than|plus|nor)", r"|versus|vs|than|plus|nor)")
+#: A spaced dash or slash, a bullet's on the next line too, keeps a list (round 7).
+_a_dash_or_a_slash_keeps_a_list = _a_label_list_s_pattern(
+    r"|v|than|plus|nor)", r"|v|than|plus|nor|[-–/])")
+#: Only a preposition, "6 in arm 2", ends a list before its label word again (round 5).
+_only_a_preposition_before_the_label_word_again_ends_a_list = _a_label_list_s_pattern(
+    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor)\s)[^\s.;:!?]+",
+    "(?:in|at|for|of|on|with)",
+)
+#: A word between a list and the label word ends the list, as it does the people's.
+_a_word_between_a_list_and_a_label_word_ends_it = _a_label_list_s_pattern(
+    r"|\s+(?:phase|grade", r"|\s+(?:[^\s.;:!?]+\s+)?(?:phase|grade")
+#: "Times", "fold" and "x" end no list.
+_times_ends_no_list = _a_label_list_s_pattern(
+    "(?:times\\b|[-\N{EN DASH}]?fold\\b|[\N{MULTIPLICATION SIGN}x](?![a-z]))|", "(?!)|")
+#: A multiplier's "x" is a label's letter.
+_a_multiplier_s_x_is_a_label_s_letter = _a_label_list_s_pattern(
+    r"(?:(?![xX])[A-Za-z])?", "[A-Za-z]?")
+
+
+def _labels_judged_by(name: str, judge: Callable) -> Callable[[pytest.MonkeyPatch], None]:
+    """A broken rule that replaces `classify`'s `name` with `judge`."""
+
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import classify
+
+        patch.setattr(classify, name, judge)
+
+    return change
+
+
+#: Labels in any order are a list.
+_labels_in_any_order = _labels_judged_by("labels_in_order", lambda listed: True)
+#: After a singular word, any higher label is the next.
+_a_singular_word_takes_any_higher_label = _labels_judged_by(
+    "_the_next", lambda before, after: after > before)
+#: After a singular word, a range's end is only the next label.
+_a_singular_word_s_range_takes_only_the_next = _labels_judged_by("_RANGE", re.compile("(?!)"))
+#: A label's letter is no part of it: "3a or 3b" is 3 and 3.
+_a_label_s_letter_is_no_part_of_it = _labels_judged_by(
+    "_label_key", lambda label: (int(label[1]), ""))
+#: After a singular word, "and" joins two labels.
+_a_singular_word_s_labels_join_by_and = _labels_judged_by("_JOINED_BY_AND", re.compile("(?!)"))
+#: After a plural, labels in any order are a list.
+_a_plural_s_labels_in_any_order = _labels_judged_by("_rising", lambda labels: True)
 
 
 from generated import RRID_BESIDE, rrid_sentences  # noqa: E402
@@ -39763,6 +40195,58 @@ BROKEN = {
         _a_supplement_article_is_a_supplement,
         test_a_journal_s_label_over_the_title_is_the_work_s_and_a_head_about_it_is_not,
     ),
+    "a title with one ordinary word locked is locked": (
+        _bib_any_locked_capital_locks_the_title,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a title is locked in any language": (
+        _bib_a_title_is_locked_in_any_language,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a name's capitals make an ordinary word of a title": (
+        _bib_a_name_s_capitals_are_an_ordinary_word,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a title's braces are not read": (
+        _bib_braces_are_not_read,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a command's braces lock a title's words": (
+        _bib_a_command_s_braces_lock,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "no stop opens a title's subtitle": (
+        _bib_no_stop_opens_a_subtitle,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a small word in small letters makes a title sentence case": (
+        _bib_a_small_word_is_sentence_case,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a hyphen's piece is a word of its own": (
+        _bib_a_hyphen_s_piece_is_a_word_of_its_own,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a piece after a digit is a word of its own": (
+        _bib_a_piece_after_a_digit_is_a_word,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "an en dash joins no compound": (
+        _bib_an_en_dash_joins_nothing,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a compound's first piece is joined too": (
+        _bib_a_compound_s_first_piece_is_joined_too,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "two locked words lock a title": (
+        _bib_two_locked_words_lock_a_title,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a word in small letters in a locked phrase says nothing": (
+        _bib_a_phrase_s_small_letters_say_nothing,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
     "no head over a PDF's title is read": (
         _no_head_is_read,
         test_a_journal_s_label_over_the_title_is_the_work_s_and_a_head_about_it_is_not,
@@ -42282,6 +42766,90 @@ BROKEN = {
         _an_email_address_is_a_number,
         test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
     ),
+    "a list of labels is no rule": (
+        _a_list_of_labels_is_no_rule,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "the people a list counts are six": (
+        _the_people_a_list_counts_are_six,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "only a word of letters stands between a list and its people": (
+        _only_a_word_of_letters_stands_between,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label word after a list counts nothing": (
+        _a_label_word_after_a_list_counts_nothing,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "times ends no list of labels": (
+        _times_ends_no_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a multiplier's x is a label's letter": (
+        _a_multiplier_s_x_is_a_label_s_letter,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "labels in any order are a list": (
+        _labels_in_any_order,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word any higher label is the next": (
+        _a_singular_word_takes_any_higher_label,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word and joins two labels": (
+        _a_singular_word_s_labels_join_by_and,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "the label word again a word apart ends no list": (
+        _the_label_word_again_a_word_apart_ends_no_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a join before the label word again ends a list": (
+        _a_join_before_the_label_word_again_ends_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "only a preposition before the label word again ends a list": (
+        _only_a_preposition_before_the_label_word_again_ends_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "only and, or and the comparisons keep a list": (
+        _only_and_or_and_comparisons_keep_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a dash or a slash before the label word again keeps a list": (
+        _a_dash_or_a_slash_keeps_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a word between a list and a label word ends it": (
+        _a_word_between_a_list_and_a_label_word_ends_it,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word a range takes only the next label": (
+        _a_singular_word_s_range_takes_only_the_next,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label's letter is no part of it": (
+        _a_label_s_letter_is_no_part_of_it,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a plural labels in any order are a list": (
+        _a_plural_s_labels_in_any_order,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "commas alone make a list of labels": (
+        _commas_alone_make_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a list of labels may count people": (
+        _a_list_may_count_people,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label of a list is any number": (
+        _a_label_is_any_number,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
     "an RRID is a number": (
         _an_rrid_is_a_number,
         test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
@@ -44680,6 +45248,38 @@ BROKEN = {
             _the_standard_library_is_looked_for_at_the_root),
            ("src is not looked in", _src_is_not_looked_in),
            ("R Markdown is read from the root first", _r_markdown_is_read_from_the_root_first),
+       )},
+    **{case: (broken, test_a_number_is_found_at_its_place_and_at_no_other)
+       for case, broken in (
+           ("a data row is counted with the header", _a_data_row_is_counted_with_the_header),
+           ("a column does not narrow its row", _a_column_does_not_narrow_its_row),
+           ("a tsv is read as a csv", _a_tsv_is_read_as_a_csv),
+           ("a line ends at lf alone", _a_line_ends_at_lf_alone),
+           ("a line is counted from 0", _a_line_is_counted_from_0),
+           ("a page is read with the whole document", _a_page_is_read_with_the_whole_document),
+           ("a cell is read from the first sheet", _a_cell_is_read_from_the_first_sheet),
+           ("a sheet's quotes are kept", _a_sheet_s_quotes_are_kept),
+           ("a number at a place is matched as characters", _a_number_is_matched_as_characters),
+           ("a column gap does not part a row", _a_column_gap_does_not_part_a_row),
+           ("a point or a comma does not continue a value",
+            _a_point_or_a_comma_does_not_continue_a_value),
+           ("a float's whole number is not tried", _a_float_s_whole_number_is_not_tried),
+           ("a zero fraction continues a value", _a_zero_fraction_continues_a_value),
+           ("a middle dot after a value does not continue it",
+            _a_middle_dot_after_a_value_does_not_continue_it),
+           ("a middle dot before a value does not continue it",
+            _a_middle_dot_before_a_value_does_not_continue_it),
+           ("zeros before a mark and a digit end a value",
+            _zeros_before_a_mark_and_a_digit_end_a_value),
+           ("a continued match is read as overwritten", _a_continued_match_is_read_as_overwritten),
+           ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
+           ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
+           ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (broken, test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded)
+       for case, broken in (
+           ("a sign before a digit is no formula", _a_sign_before_a_digit_is_no_formula),
+           ("a number a sign leads is guarded", _a_number_a_sign_leads_is_guarded),
        )},
 }
 

@@ -330,6 +330,67 @@ structural:
       # A paragraph break ends the phrase.
       - {text: "Doses were assigned by group\n\n12 patients withdrew.", atom: "12"}
 
+  label-list:
+    accepts:
+      - {text: "Hypertension of grade 3 or 4 was reported in 12 patients.", atom: "4"}
+      - {text: "Grade 3-4 hypertension was rare.", atom: "3-4"}
+      - {text: "Events of grades 3-5 were counted.", atom: "3-5"}
+      - {text: "Grade 3/4 diarrhoea occurred.", atom: "3/4"}
+      - {text: "Patients in groups 1, 2 and 3 were followed.", atom: "3"}
+      - {text: "Patients in phases 2, 3, or 4 were followed.", atom: "4"}
+      - {text: "Events of grade 1 to 2 were mild.", atom: "2"}
+      - {text: "Grade 3 or 4 adverse events occurred in 12 patients.", atom: "4"}
+      - {text: "Membership in Groups 1 and 3 rose.", atom: "3"}
+      # After a singular word a range's end is any higher label, a letter rising after the
+      # same number is in order, and a word before the label word leaves the list one
+      # (review round 2 of #1046).
+      - {text: "Grade 3-5 events occurred in 12 patients.", atom: "3-5"}
+      - {text: "Grade 1 to 3 toxicity was common.", atom: "3"}
+      - {text: "Stage 3a or 3b disease was treated.", atom: "3b"}
+      - {text: "Grades 3-4 in arm A were rarer.", atom: "3-4"}
+      - {text: "Grade 3 or 4 and grade 5 events occurred.", atom: "4"}
+      - {text: "Grade 1-2 versus grade 3-4 toxicity.", atom: "1-2"}
+      - {text: "Toxicity shifted from grade 1 or 2 to grade 3 or 4.", atom: "2"}
+      - {text: "Grade 1-2 v grade 3-4 events.", atom: "1-2"}
+      - {text: "Grade 3 or 4 and/or grade 5 events.", atom: "4"}
+      # Known gaps: a count of twenty or less of anything but people or reports, in order
+      # after a label and a join, is read as a label.
+      - {text: "In groups 2 and 12 hepatic events occurred.", atom: "12"}
+      - {text: "In arm 2 or 3 hepatic events occurred.", atom: "3"}
+    rejects:
+      # Labels out of order, or after a singular word not the next one or joined by "and",
+      # count what follows (review round 1 of #1046).
+      - {text: "In arm 2 and 12 hepatic events occurred.", atom: "12"}
+      - {text: "Serious events occurred in 8 patients in arm 1 and 6 in arm 2.", atom: "6"}
+      - {text: "There were 5 grade 3 and 2 grade 4 events.", atom: "2"}
+      - {text: "In grade 3 or 7 events occurred.", atom: "7"}
+      - {text: "Groups 5 or 2 were merged.", atom: "2"}
+      - {text: "Stage 3b or 3a disease was treated.", atom: "3a"}
+      # A count a word before the list's own label word again (review round 3 of #1046).
+      - {text: "Events fell from 8 in arm 1 to 6 in arm 2.", atom: "6"}
+      - {text: "Scores rose from 3 at grade 1 to 9 at grade 2.", atom: "9"}
+      - {text: "Rates rose from 4 in groups 1 to 7 in group 2.", atom: "7"}
+      - {text: "Agreed items rose from 12 after round 1 to 18 after round 2.", atom: "18"}
+      - {text: "- Agreed items rose from 12 after round 1 to 18\n- Round 2 added three items", atom: "18"}
+      - {text: "Events fell from 40 in arm 2 to 7 – arm 3 had none.", atom: "7"}
+      - {text: "In group 2 and 12 volunteers withdrew.", atom: "12"}
+      # The label word again, the people with a word of any kind between, or a multiplier.
+      - {text: "There were 7 grade 3 or 4 grade 4 events.", atom: "4"}
+      - {text: "In arm 1 or 2 HER2-positive patients withdrew.", atom: "2"}
+      - {text: "ALT levels 3 to 5 times the upper limit were seen.", atom: "5"}
+      - {text: "ALT levels 3-5-fold the upper limit were seen.", atom: "3-5-fold"}
+      - {text: "AST levels 2-3x the upper limit were seen.", atom: "2-3x"}
+      # A comma alone ends the label: a count follows it.
+      - {text: "In grade 3, 12 patients had events.", atom: "12"}
+      # A list followed by the people it would count is a label and a count.
+      - {text: "In group 2 and 12 patients withdrew.", atom: "12"}
+      - {text: "In cohort 1 or 15 more women were seen.", atom: "15"}
+      # Past twenty, or with a decimal, it is no label.
+      - {text: "In grade 3 and 45 events were counted.", atom: "45"}
+      - {text: "In arm 1 or 4.5 mg doses were given.", atom: "4.5"}
+      # A paragraph break ends the list.
+      - {text: "Grade 3 or\n\n4 patients were excluded.", atom: "4"}
+
   time-label:
     accepts:
       - {text: "At day 30 after exposure.", atom: "30"}

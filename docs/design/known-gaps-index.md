@@ -131,6 +131,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Hidden text is read where a command reads a file, or where `screen` is run on one.
 - Checking a declared text input reads the whole file into memory.
 - A large input rewritten with its size and its time kept is found at submission.
+- A stored PDF's text kept between runs is trusted until submission.
 - An older copy of the R package is found where R usually keeps one.
 - The AI-use statement is in English, and says what is recorded.
 - One pandoc version is tested.
@@ -541,6 +542,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.
+- A count in order after a list of labels is a label unless it counts people.
 - An atom cut at a bracket keeps what the trimming leaves.
 - The audit tells a Vancouver marker from a value by shape and position.
 - A rule's phrase crosses one line break between words, not two.
@@ -738,6 +740,12 @@ fix changes the test that pins it and moves the item to the closed page.
 - A program `--install` has just installed is not seen until a new terminal.
 - `doctor` reads a Quarto document's engine from the document alone.
 - Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
+- `doctor` takes a package manager's word on what is out of date.
+- Some of what doctor finds is not asked about a newer version.
+- On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not `claude`.
+- The daily update runs only when a manuscript-guard command does.
+- The daily update knows a CI runner by its variables.
+- The daily update leaves what needs an administrator's rights.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -902,8 +910,16 @@ fix changes the test that pins it and moves the item to the closed page.
 - G1 reads the scripts git tracks, as text.
 - A file name is one only with an extension of the list.
 - An entry of the ledger is read from its text.
+- `trace` computes no value again from its places.
+- A CSV's row is counted as Python's csv reader counts rows.
+- A PDF's page is read through its text layer only.
+- A line or a page is parted into columns at a tab or two spaces or more.
+- A number is read as continued past a value by a point, a comma or a middle dot only.
+- A workbook's cell is read as stored, not as Excel shows it.
+- `trace` lists the bindings of the text.
 - An exception rests on its signer's word.
 - A stand-in is drawn as a page only from a PDF.
 - The write hook reads an exception's signer from its `by:` line.
 - A LaTeX manuscript's cited works are held to being gathered with no page to send.
 - A work that truly has no date cannot pass `reference-undated`.
+- A `.bib` title is read as locked Title Case by its capitals and its braces alone.

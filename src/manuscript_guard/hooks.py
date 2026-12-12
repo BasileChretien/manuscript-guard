@@ -895,9 +895,26 @@ def _status_in_time(root: Path) -> str | None:
         hooks_base._LEFT_RUNNING.append(worker)
         return (
             f"manuscript-guard: the check of {root.name} did not finish in {CHECK_LIMIT:g} s, "
-            "so where it stands is not known. Run `manuscript-guard check`."
+            f"so where it stands now is not known.{_last_said(root)} "
+            "Run `manuscript-guard check`."
         )
     return said[0] if said else None
+
+
+def _last_said(root: Path) -> str:
+    """Where the last check that finished left the project, and when, as a sentence that
+    follows another; nothing where none is kept or it cannot be read."""
+    try:
+        from manuscript_guard import last_check
+
+        last = last_check.read(root)
+    except Exception:  # noqa: BLE001 - a fault of the tool's own costs the sentence, and no more
+        return ""
+    if last is None:
+        return ""
+    when = last.finished.astimezone().strftime("%H:%M on %Y-%m-%d")
+    return (f" The last check that finished, at {when}, had it at stage '{last.stage}': "
+            f"{last.failing} failing, {last.warnings} warning(s).")  # fmt: skip
 
 
 def _status_of(root: Path) -> str:
@@ -916,6 +933,9 @@ def _status_of(root: Path) -> str:
             f"{_cannot_check(error)}\n"
             "Fix that, then run `manuscript-guard check`."
         )
+    from manuscript_guard import last_check
+
+    last_check.record(project, stage, report)
     failing = len(report.failures)
     warnings = len(report.warnings)
 

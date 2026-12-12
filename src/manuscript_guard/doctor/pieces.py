@@ -43,6 +43,8 @@ CHROME_CONNECTOR = "https://chrome.google.com/webstore/detail/ekhagklcjbdpajgpjg
 EDGE_CONNECTOR = "https://microsoftedge.microsoft.com/addons/detail/nmhdhpibnnopknkmonacoephklnflpho"
 FIREFOX_CONNECTOR = "https://www.zotero.org/download/connector/dl?browser=firefox"
 BETTER_BIBTEX_RELEASES = "https://github.com/retorquere/zotero-better-bibtex/releases/latest"
+#: The MCP server agents use to read Zotero, from its PyPI page (2026-12-12).
+ZOTERO_MCP = "https://github.com/54yyyu/zotero-mcp"
 
 
 @dataclass(frozen=True)
@@ -206,6 +208,17 @@ PIECES: tuple[Piece, ...] = (
         by_hand=((LINUX, "curl -fsSL https://ollama.com/install.sh | sh (from "
                   "https://ollama.com/download)"),),
         elsewhere="Ollama's script",
+    ),
+    Piece(
+        "zotero-mcp", "the Zotero MCP server (zotero-mcp-server), for agents",
+        short="the Zotero MCP server",
+        unlocks="an agent searching and reading your Zotero library itself, beside "
+        "manuscript-guard's own commands",
+        without="nothing in manuscript-guard changes: it reads Zotero through Better BibTeX",
+        when=OPTIONAL, page=ZOTERO_MCP,
+        by_hand=((ANY, f"uv tool install zotero-mcp-server, then zotero-mcp setup (uv is at "
+                  f"https://docs.astral.sh/uv/; the server's page is {ZOTERO_MCP})"),),
+        elsewhere="`uv tool install zotero-mcp-server`",
     ),
 )
 

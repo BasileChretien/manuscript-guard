@@ -1,8 +1,9 @@
 """The commands of analysis and data.
 
-`verify`, `harvest`, `vault`, `dictionary`, `palettes`, `models`, `values` and `related`: what
-each does, and the arguments each takes. `cli.build_parser` calls the `add_...` functions
-where it added these subcommands itself, so they stand in the order they stood in. Each
+`verify`, `harvest`, `vault`, `dictionary`, `palettes`, `models`, `values`, `trace` and
+`related`: what each does, and the arguments each takes. `cli.build_parser` calls the
+`add_...` functions where it added these subcommands itself, so they stand in the order they
+stood in. Each
 takes its command's function from `cli`, by name, as `build_parser` did (`_cli`): `cli`
 imports this module, so nothing here imports `cli` when it is loaded.
 """
@@ -310,6 +311,43 @@ def cmd_values(args: argparse.Namespace) -> int:
     return 1 if refused else 0
 
 
+def cmd_trace(args: argparse.Namespace) -> int:
+    """List every number the manuscript prints with its document and its place, and check
+    each place that can be read (`tracing.py`): exit 1 where a place does not hold its
+    number. Writes the rows as the master file only where `--csv` or `--xlsx` is given."""
+    from manuscript_guard import tracing
+    from manuscript_guard.contracts import read_text
+    from manuscript_guard.gates.numbers import source_files
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    project, _ = load_project(args.path)
+    folder = project.path("manuscript")
+    if folder.is_dir() and manuscript_format(folder) != LATEX:
+        for path in source_files(folder):
+            read_text(path)  # a file not UTF-8 is refused in a sentence, exit 2
+    rows = tracing.trace_rows(project)
+    if rows:
+        # A fragment that cannot be read would list its values as no such value: what is
+        # wrong with it is said instead. A manuscript that binds nothing needs no results.
+        _namespace, _results, _literature, load_report = load_namespace(project)
+        if not load_report.ok:
+            print(load_report.render(project.root))
+            return 2
+    said = sys.stderr if args.json else sys.stdout
+    if args.json:
+        print(tracing.as_json(rows))
+    else:
+        for line in tracing.table_lines(rows):
+            print(line)
+    if args.csv is not None:
+        tracing.write_csv(args.csv, rows)
+        print(f"wrote {args.csv}", file=said)
+    if args.xlsx is not None:
+        tracing.write_xlsx(args.xlsx, rows)
+        print(f"wrote {args.xlsx}", file=said)
+    return 1 if tracing.mismatched(rows) else 0
+
+
 def cmd_related(args: argparse.Namespace) -> int:
     """Copy an earlier output's project in, or list how this paper compares with each."""
     import json
@@ -611,6 +649,22 @@ def add_values(sub: argparse._SubParsersAction) -> None:
     )
     values.add_argument("path", nargs="?", type=Path, default=Path.cwd())
     values.set_defaults(func=_cli().cmd_values)
+
+
+def add_trace(sub: argparse._SubParsersAction) -> None:
+    """Add `trace`."""
+    trace = sub.add_parser(
+        "trace",
+        help="list every number the manuscript prints with its document and its place, row, "
+        "line, page or cell, and check that the place prints it",
+    )
+    trace.add_argument("path", nargs="?", type=Path, default=Path.cwd())
+    trace.add_argument("--json", action="store_true", help="the rows as JSON")
+    trace.add_argument("--csv", type=Path, metavar="FILE",
+                       help="write the rows as the master file, a CSV")  # fmt: skip
+    trace.add_argument("--xlsx", type=Path, metavar="FILE",
+                       help="write the rows as an Excel workbook")  # fmt: skip
+    trace.set_defaults(func=_cli().cmd_trace)
 
 
 def add_related(sub: argparse._SubParsersAction) -> None:

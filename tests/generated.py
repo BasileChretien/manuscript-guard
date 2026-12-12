@@ -12703,6 +12703,164 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str, str | None]]:
     return made
 
 
+# ------------------------------------------------------- titles locked in Title Case (A7)
+
+#: The kinds of `.bib` title, as Better BibTeX writes them, that `literature.title_case`
+#: tells apart, each with whether it is one in Title Case that braces lock
+#: (athlete-leakage-study A7).
+BIB_TITLE_KINDS = {
+    "locked": True, "locked after a stop": True, "locked in english": True,
+    "locked in another language": False, "open": False, "partly locked": False,
+    "two locked": False, "two locked beside a name": False, "names in sentence case": False,
+    "a brand in sentence case": False, "in italics": False, "sentence case braced whole": False,
+    "a compound locked": True, "a compound in sentence case braced whole": False,
+}  # fmt: skip
+BIB_TITLE_WORDS = (
+    "effects", "outcomes", "injury", "cohort", "risk", "analysis", "patients", "mortality",
+    "treatment", "exposure", "survival", "accuracy", "feeling", "speech", "processing",
+)  # fmt: skip
+BIB_TITLE_SMALL = ("of", "and", "in", "for", "with", "on", "a", "the", "than")
+#: Names a title in sentence case keeps its capitals for, locked: ordinary words to the rule.
+BIB_TITLE_NAMES = ("Paris", "London", "Japan", "Parkinson's", "Crohn's", "Bayes")
+#: Names and acronyms in other capitals that begin with one, locked as they should be.
+BIB_TITLE_CAPITALS = ("WavLM", "ATP", "COVID", "FastScripts")
+#: Names written in small letters, or beginning with one, locked as they should be.
+BIB_TITLE_BRANDS = (*BIB_TITLE_CAPITALS, "opensmile", "mRNA")
+#: Compounds whose second piece is in small letters, common in clinical titles (round 2 of
+#: #1059): a piece of the word before it, which counts neither way.
+BIB_TITLE_COMPOUNDS = ("Long-term", "Population-based", "Self-reported", "Non-small",
+                       "Pre-existing", "High-dose", "Population\N{HYPHEN}based")  # fmt: skip
+#: Compounds with a digit before the hyphen of their small piece, and compounds joined by an en
+#: dash (round 3 of #1059). Every one holds its small piece in a group of several words.
+BIB_TITLE_NUMBER_COMPOUNDS = ("COVID-19-related", "COVID-19-associated", "SARS-CoV-2-positive")
+BIB_TITLE_DASH_COMPOUNDS = ("Dose\N{EN DASH}response", "Exposure\N{EN DASH}outcome")
+#: Compounds in sentence case, the first piece in small letters and not a small word.
+BIB_TITLE_SMALL_COMPOUNDS = ("long-term", "population-based", "self-reported",
+                             "dose\N{EN DASH}response")  # fmt: skip
+BIB_ENGLISH = ("", "english", "british", "american", "en", "en-GB")
+BIB_OTHER_LANGUAGES = ("german", "ngerman", "french", "spanish", "de", "fr-FR")
+
+
+def _bib_lock(draw: st.DrawFn, words: list[str]) -> str:
+    """Words locked in braces, each on its own or the run of them in one group."""
+    braces = draw(st.sampled_from(("{{%s}}", "{%s}")))
+    if len(words) > 1 and draw(st.booleans()):
+        return braces % " ".join(words)
+    return " ".join(braces % word for word in words)
+
+
+def _bib_title_case(draw: st.DrawFn, count: int) -> tuple[str, list[list[str]]]:
+    """A title's first word, and `count` words after it in capitals, in runs: the first run
+    after a small word, each later one after a small word or straight after the run before."""
+    words = [word.capitalize() for word in draw(st.lists(st.sampled_from(BIB_TITLE_WORDS),
+                                                          min_size=count + 1,
+                                                          max_size=count + 1))]  # fmt: skip
+    runs: list[list[str]] = [[words[1]]]
+    for word in words[2:]:
+        if draw(st.booleans()):
+            runs[-1].append(word)
+        else:
+            runs.append([word])
+    return words[0], runs
+
+
+def _bib_join(draw: st.DrawFn, first: str, runs: list[str]) -> str:
+    """The first word and the runs, a small word before the first run and between others."""
+    parts = [first, draw(st.sampled_from(BIB_TITLE_SMALL))]
+    for index, run in enumerate(runs):
+        if index and draw(st.booleans()):
+            parts.append(draw(st.sampled_from(BIB_TITLE_SMALL)))
+        parts.append(run)
+    return " ".join(parts)
+
+
+@st.composite
+def bib_titles(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
+    """A `.bib` title of every kind of `BIB_TITLE_KINDS`, in an order drawn, with its `langid`
+    and whether it is in Title Case with its ordinary words locked."""
+    made = []
+    for kind in draw(st.permutations(list(BIB_TITLE_KINDS))):
+        langid = draw(st.sampled_from(BIB_ENGLISH))
+        if kind == "locked in english":
+            langid = draw(st.sampled_from(BIB_ENGLISH[1:]))
+        elif kind == "locked in another language":
+            langid = draw(st.sampled_from(BIB_OTHER_LANGUAGES))
+        if kind.startswith("locked") or kind == "partly locked":
+            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
+            locked = [_bib_lock(draw, run) for run in runs]
+            if kind == "partly locked":
+                # One word left open, not the run's first after a stop: none here.
+                at = draw(st.integers(0, len(runs) - 1))
+                locked[at] = " ".join(runs[at])
+            title = _bib_join(draw, first, locked)
+            if kind == "locked after a stop":
+                opened = draw(st.sampled_from(BIB_TITLE_WORDS)).capitalize()
+                stop = draw(st.sampled_from((": ", "? ", "\N{EM DASH}")))
+                title = title + stop + opened + " " + draw(st.sampled_from(BIB_TITLE_SMALL)) + \
+                    " " + _bib_lock(draw, [draw(st.sampled_from(BIB_TITLE_WORDS)).capitalize()])
+        elif kind == "open":
+            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
+            title = _bib_join(draw, first, [" ".join(run) for run in runs])
+        elif kind.startswith("two locked"):
+            first, runs = _bib_title_case(draw, 2)
+            locked = [_bib_lock(draw, run) for run in runs]
+            if kind == "two locked beside a name":
+                locked.insert(draw(st.integers(0, len(locked))),
+                              _bib_lock(draw, [draw(st.sampled_from(BIB_TITLE_CAPITALS))]))
+            title = _bib_join(draw, first, locked)
+        elif kind == "names in sentence case":
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=2, max_size=4))
+            names = draw(st.lists(st.sampled_from(BIB_TITLE_NAMES), min_size=1, max_size=3))
+            pieces = [*words[1:], *(_bib_lock(draw, [name]) for name in names)]
+            order = draw(st.permutations(pieces))
+            title = _bib_join(draw, words[0].capitalize(), list(order))
+        elif kind == "a brand in sentence case":
+            brand = _bib_lock(draw, [draw(st.sampled_from(BIB_TITLE_BRANDS))])
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=2, max_size=4))
+            title = brand + draw(st.sampled_from((": ", " "))) + " ".join(
+                [words[0], draw(st.sampled_from(BIB_TITLE_SMALL)), *words[1:]])
+        elif kind == "sentence case braced whole":
+            # Three names or more, which locked one by one would make a locked title, and the
+            # title's own words in small letters, all in one group (round 1 of #1059).
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=2, max_size=4))
+            names = draw(st.lists(st.sampled_from(BIB_TITLE_NAMES), min_size=3, max_size=4))
+            order = draw(st.permutations([*words[1:], *names]))
+            whole = _bib_join(draw, words[0].capitalize(), list(order))
+            title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
+        elif kind == "a compound locked":
+            # A locked title in Title Case with a compound whose second piece is in small
+            # letters, braced whole, or run by run as Better BibTeX writes it (round 2 of #1059).
+            # One of each: a compound after a letter, one after a digit, one after an en dash
+            # (round 3), so every example holds all three.
+            first, runs = _bib_title_case(draw, draw(st.integers(4, 6)))
+            places = [(at, index) for at, run in enumerate(runs) for index in range(len(run))]
+            kinds = (BIB_TITLE_COMPOUNDS, BIB_TITLE_NUMBER_COMPOUNDS, BIB_TITLE_DASH_COMPOUNDS)
+            chosen = draw(st.permutations(places))[: len(kinds)]
+            for (at, index), compounds in zip(chosen, kinds, strict=True):
+                runs[at][index] = draw(st.sampled_from(compounds))
+            if draw(st.booleans()):
+                whole = _bib_join(draw, first, [" ".join(run) for run in runs])
+                title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
+            else:
+                title = _bib_join(draw, first, [_bib_lock(draw, run) for run in runs])
+        elif kind == "a compound in sentence case braced whole":
+            # A compound whose first piece is in small letters, and three names or more, braced
+            # whole: the compound's first piece says the title is in sentence case (round 3).
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=1, max_size=2))
+            names = draw(st.lists(st.sampled_from(BIB_TITLE_NAMES), min_size=3, max_size=4))
+            compound = draw(st.sampled_from(BIB_TITLE_SMALL_COMPOUNDS))
+            order = draw(st.permutations([compound, *words[1:], *names]))
+            whole = _bib_join(draw, words[0].capitalize(), list(order))
+            title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
+        else:  # in italics
+            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
+            command = draw(st.sampled_from(("\\emph", "\\textit", "\\mkbibemph")))
+            inside = _bib_join(draw, "", [" ".join(run) for run in runs]).strip()
+            title = f"{first} {draw(st.sampled_from(BIB_TITLE_SMALL))} {command}{{{inside}}}"
+        made.append((title, langid, BIB_TITLE_KINDS[kind]))
+    return made
+
+
 #: Table cells that state one count, as `{n}` is filled with it; and cells that hold a whole
 #: number and state no count: a decimal, a bound, a label, a range, a share, an interval, a
 #: sign. What the reading of a cell for a count must tell apart.
@@ -25309,6 +25467,160 @@ def rrid_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, str], list, 
     return markdown, latex, read_md, read_tex
 
 
+# ------------------------------------------------------------- lists of labels
+
+
+#: The words a label follows, as `categorical-label` and `label-list` read them, each with its
+#: plural; the joins of two labels, and of two after a singular word, never "and" (Basile,
+#: 2026-12-11); the people a count after a list may count, those `label-list` learned after
+#: review round 1 of #1046; and words between a count and its people that are no plain word
+#: (HTA B6).
+LABEL_WORDS = (("grade", "grades"), ("phase", "phases"), ("stage", "stages"), ("arm", "arms"),
+               ("group", "groups"), ("cohort", "cohorts"), ("level", "levels"),
+               ("class", "classes"), ("quartile", "quartiles"))  # fmt: skip
+LABEL_JOINS = (" or ", " and ", " to ", " through ", " & ", "-", "\N{EN DASH}", "/")
+LABEL_JOINS_ONE = (" or ", " to ", " through ", "-", "\N{EN DASH}", "/")
+LABEL_RANGES = (" to ", " through ", "-", "\N{EN DASH}")
+LABEL_LETTERS = "abcd"
+LABEL_COUNTED = ("patients", "women", "cases", "participants", "children", "reports")
+LABEL_COUNTED_MORE = ("volunteers", "adults", "individuals", "respondents", "infants")
+LABEL_MARKED = ("HER2-positive", "newly-diagnosed", "(60%)", "ER+")
+#: The shapes of a list of labels in order (`_label_listed`), one of each in every text drawn.
+LABEL_SHAPES = ("plural", "next", "range", "letters")
+
+
+def _label_listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
+    """A list of labels in order, and where its atoms start, of one of `LABEL_SHAPES`: after
+    a plural, any higher labels with any join; after a singular word, each the next label,
+    joined by no "and"; a range, its end any higher (review round 2 of #1046); and one
+    number with its letters rising, "3a or 3b"."""
+    size = 2 if shape == "range" else draw(st.integers(2, 4))
+    if shape == "plural":
+        drawn = draw(st.sets(st.integers(0, 20), min_size=size, max_size=size))
+        labels = [str(label) for label in sorted(drawn)]
+        ends, joins = (" or ", " and ", ", or ", ", and "), LABEL_JOINS
+    elif shape == "range":
+        low = draw(st.integers(0, 18))
+        labels = [str(low), str(draw(st.integers(low + 2, 20)))]
+        ends, joins = (), LABEL_RANGES
+    elif shape == "next":
+        first = draw(st.integers(0, 21 - size))
+        labels = [str(first + at) for at in range(size)]
+        ends, joins = (" or ", ", or "), LABEL_JOINS_ONE
+    else:
+        number = draw(st.integers(0, 20))
+        labels = [f"{number}{letter}" for letter in LABEL_LETTERS[:size]]
+        ends, joins = (" or ", ", or "), (" or ",)
+    if size == 2:
+        joined = [draw(st.sampled_from(joins))]
+    else:
+        joined = [", "] * (size - 2) + [draw(st.sampled_from(ends))]
+    listed, starts = "", []
+    for at, label in enumerate(labels):
+        if at and joined[at - 1] in ("-", "\N{EN DASH}", "/"):
+            listed += joined[at - 1] + label  # one atom, which starts at the first label
+            continue
+        listed += joined[at - 1] if at else ""
+        starts.append(len(listed))
+        listed += label
+    return listed, starts
+
+
+@st.composite
+def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
+    """A text of sixteen sentences in an order drawn, with where its labels and its counts
+    start (HTA B6; review rounds 1 to 3 of #1046). Four name a list of labels in order
+    after a label word, one of each of `LABEL_SHAPES` (`_label_listed`), and one a plural's
+    list a word before another label word, "in arm A". One holds a count in order after a label and
+    "to", a word before its label word again, "from 30 in arm 1 to 6 in arm 2" (round 3).
+    The others each hold a count beside a label:
+    after a comma, the
+    next label's number; after "or", the next label's number before the people it counts, a
+    plain word between or none, and before them with a word that is no plain word between;
+    past twenty after a plural and "or"; the next label's number after "or" before the label
+    word again; after a singular word and "or" a higher number than the next; after a plural
+    and "or" a lower one; after a singular word and "and" the next label's number; and two
+    numbers in order after "levels" before "times", and before "x". Each label of the list is
+    a label, and each count is a number."""
+    single, plural = draw(st.sampled_from(LABEL_WORDS))
+    sentences = []
+    for shape in LABEL_SHAPES:
+        listed, starts = _label_listed(draw, shape)
+        opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
+        first = opening.format(f"{plural if shape == 'plural' else single} {listed}")
+        first = first[:1].upper() + first[1:]
+        sentences.append((first, [first.index(listed) + at for at in starts], []))
+    listed, starts = _label_listed(draw, "plural")
+    other = "group" if single == "arm" else "arm"
+    before_arm = f"Events of {plural} {listed} in {other} A were rarer."
+    sentences.append((before_arm, [before_arm.index(listed) + at for at in starts], []))
+
+    def counted(sentence: str, *pieces: str) -> None:
+        """`sentence`, whose counts start where each piece's last word does."""
+        sentences.append((sentence, [], [sentence.index(piece) + piece.rindex(" ") + 1
+                                         for piece in pieces]))  # fmt: skip
+
+    def next_to(low: int = 0) -> tuple[int, int]:
+        label = draw(st.integers(low, 19))
+        return label, label + 1
+
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    at = draw(st.sampled_from(("in", "at", "for", "after", "during", "by")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} "
+            f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
+            f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip
+    # A spaced dash is no join: the count before it and the label word again is a number.
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    dash = draw(st.sampled_from(("-", "–")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} {single} {low} to {high} {dash} "
+            f"{single} {draw(st.integers(0, 20))} had none.", f" to {high}")  # fmt: skip
+    # A list, a join, and its label word again: a comparison and one of the rule's word joins.
+    for joins in (("and", "versus", "than"), ("to", "through", "and/or", "v")):
+        one, two = next_to()
+        joined = f"{single} {one} or {two}"
+        then = f"Events of {joined} {draw(st.sampled_from(joins))} {single} 5."
+        sentences.append((then, [then.index(joined) + len(single) + 1,
+                                 then.index(f" or {two}") + 4], []))  # fmt: skip
+    one, two = next_to()
+    counted(f"In {single} {one}, {two} events occurred.", f", {two}")
+    one, two = next_to()
+    between = draw(st.sampled_from(("", "more ", "female ", "older ")))
+    counted(f"In {single} {one} or {two} {between}{draw(st.sampled_from(LABEL_COUNTED_MORE))} "
+            "withdrew.", f" or {two}")  # fmt: skip
+    one, two = next_to()
+    counted(f"In {single} {one} or {two} {draw(st.sampled_from(LABEL_MARKED))} "
+            f"{draw(st.sampled_from(LABEL_COUNTED))} withdrew.", f" or {two}")  # fmt: skip
+    big = draw(st.integers(21, 999))
+    counted(f"In {plural} {draw(st.integers(0, 20))} or {big} events were counted.", f" or {big}")
+    one, two = next_to()
+    counted(f"There were 7 {single} {one} or {two} {single} {two} events.", f" or {two}")
+    low = draw(st.integers(0, 18))
+    high = draw(st.integers(low + 2, 20))
+    counted(f"In {single} {low} or {high} hepatic events were seen.", f" or {high}")
+    high = draw(st.integers(1, 20))
+    low = draw(st.integers(0, high - 1))
+    counted(f"In {plural} {high} or {low} hepatic events were seen.", f" or {low}")
+    one, two = next_to()
+    counted(f"In {single} {one} and {two} hepatic events were seen.", f" and {two}")
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"ALT levels {low} to {high} times the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"AST levels {low} to {high}x the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
+    text, label_at, count_at = "", [], []
+    for sentence, its_labels, its_counts in draw(st.permutations(sentences)):
+        text += (" " if text else "")
+        label_at += [len(text) + at for at in its_labels]
+        count_at += [len(text) + at for at in its_counts]
+        text += sentence
+    return text, label_at, count_at
+
+
 # ------------------------------------------------------------- RRIDs as G14 reads them
 
 #: An accession for each way G14's reading of an RRID joins its parts (`gates/language.py`,
@@ -26553,6 +26865,165 @@ def ledger_text(drawn: dict[str, Any], *, changed: int | None = None,
     return drawn["eol"].join(line + pad if line else line for line in lines) + drawn["eol"]
 
 
+# ------------------------------------------------------- a value's place in its input (D30)
+
+#: The sheet a value is read from: each name one Excel writes in quotes, `'My sheet'!B4`.
+TRACE_SHEETS = ("My sheet", "Arrests 2019", "Wada's counts", "Q1 & Q2")
+#: The sheet before it, written unquoted, which holds the same cells with other numbers.
+TRACE_OTHER_SHEET = "Summary"
+#: The lines of the text file before its table, one ended by each of LF, CRLF and CR.
+TRACE_PREAMBLE = ("Counts of the reports", "read from the registry", "as the agency kept them")
+TRACE_ENDINGS = ("\n", "\r\n", "\r")
+TRACE_FILES = {"csv": "data/table.csv", "tsv": "data/table.tsv", "line": "data/table.txt",
+               "page": "data/table.pdf", "cell": "data/table.xlsx"}  # fmt: skip
+
+
+#: How the cells beside a value hold it continued, which G7 lets through, each a template of
+#: the value: by a point and a digit; by a comma and by the middle dot the Lancet journals
+#: print and the value again, which the first continues from before; and by a fraction of
+#: zeros that a point and a digit follow.
+TRACE_CONTINUED = ("{}.5", "{},{}", "{}\u00b7{}", "{}.0.1")
+#: A fraction of zeros, which a whole number has, by a point and by a middle dot.
+TRACE_ZEROS = (".0", ".00", "\u00b70")
+
+
+def _trace_grouped(digits: str, mark: str) -> str:
+    groups = [digits[max(0, end - 3) : end] for end in range(len(digits), 0, -3)][::-1]
+    return mark.join(groups)
+
+
+@st.composite
+def trace_places(draw: st.DrawFn) -> dict[str, Any]:
+    """A table of counts written five ways, a CSV, a TSV, a text file, a PDF of a page a row
+    and an .xlsx workbook, and three values in it, each with the places that hold it and the
+    places beside them that do not (Drug_Japan D30). JSON all through, for the differential.
+
+    The first value is a count of a million or more printed in millions, rounded to two
+    places, a form G7 cannot read the digits of (since #1019 it finds a count printed with
+    commas grouped by spaces of itself), and held as its digits, grouped by spaces, with no
+    mark or, in the workbook, as a number; the second a decimal printed rounded to two places
+    and held as printed, its value with a digit more; and a third, the count again as a float
+    with no fraction, 1278354.0, held where the count is. Two last rows hold the count with
+    a fraction of zeros, by a point or a middle dot, as the count and the float both are, the
+    second with a comma and two digits after it, which end the number; grouped by spaces,
+    after another number in its line, which a column gap parts from it. The
+    cell beside each value, in the table and in the sheet before, holds it continued, which
+    G7 lets through (`TRACE_CONTINUED`): by a point and a digit, by a comma or a middle dot
+    and the value again, or by zeros that a point and a digit follow, each of the four in
+    one of the four cells. The other cells of its column hold it with a digit before or after,
+    which a match of characters takes for it; the rest hold other counts. Every example
+    names each kind of place: a CSV's and a TSV's row with its column, without it, and with
+    the next column; the row beside it; the line and the lines beside it, after lines ended
+    by LF, CRLF and CR; the page and the next; the cell, the same cell of the sheet before,
+    the cell beside it, and that sheet's cell beside it; and the last rows' cells, lines and
+    pages."""
+    columns, rows = draw(st.integers(2, 4)), draw(st.integers(3, 6))
+    header = [f"count_{'abcd'[i]}" for i in range(columns)]
+    first_row, second_row = draw(st.permutations(range(1, rows + 1)))[:2]
+    first_column, second_column = draw(st.permutations(range(columns)))[:2]
+    count = draw(st.integers(1_000_000, 99_999_999))
+    held_as = draw(st.sampled_from(("", " ")))
+    whole, hundredths = draw(st.integers(1, 999)), draw(st.integers(0, 99))
+    printed_second = f"{whole}.{hundredths:02d}"
+    second = float(printed_second + draw(st.sampled_from("1234")))
+    values = [
+        {"value": count, "printed": f"{count / 1_000_000:.2f} million", "row": first_row,
+         "column": first_column, "held": _trace_grouped(str(count), held_as),
+         "near": [draw(st.sampled_from("123456789")) + _trace_grouped(str(count), held_as),
+                  _trace_grouped(str(count), held_as) + draw(st.sampled_from("0123456789"))]},
+        {"value": second, "printed": printed_second, "row": second_row,
+         "column": second_column, "held": printed_second,
+         "near": [draw(st.sampled_from("123456789")) + printed_second,
+                  printed_second + draw(st.sampled_from("56789"))]},
+    ]  # fmt: skip
+    grid = [[str(draw(st.integers(10, 999))) for _ in range(columns)] for _ in range(rows)]
+    other = [list(cells) for cells in grid]
+    continued = draw(st.permutations(TRACE_CONTINUED))
+    for at, one in enumerate(values):
+        beside = one["row"] + 1 if one["row"] < rows else one["row"] - 1
+        here, there = continued[at], continued[at + 2]
+        for row in range(1, rows + 1):
+            near = one["near"][row % 2]
+            grid[row - 1][one["column"]] = (
+                one["held"] if row == one["row"] else
+                here.format(one["held"], one["held"]) if row == beside else near)
+            other[row - 1][one["column"]] = (there.format(one["held"], one["held"])
+                                             if row == beside else near)
+    zeros = draw(st.sampled_from(TRACE_ZEROS))
+    last_column = first_column or 1  # a number before it in its line
+    for tail in ("", f",{draw(st.integers(10, 99))}"):
+        total = [str(draw(st.integers(10, 999))) for _ in range(columns)]
+        total[last_column] = _trace_grouped(str(count), " ") + zeros + tail
+        grid.append(total)
+        other.append([*total[:last_column], values[0]["near"][0], *total[last_column + 1:]])
+    sheet = draw(st.sampled_from(TRACE_SHEETS))
+    endings = [*draw(st.permutations(TRACE_ENDINGS)),
+               *draw(st.lists(st.sampled_from(TRACE_ENDINGS), min_size=rows + 3,
+                              max_size=rows + 3))]  # fmt: skip
+    quoted = "'" + sheet.replace("'", "''") + "'"
+    places: list[list[Any]] = [place for last in (rows + 1, rows + 2) for place in (
+        *([0, {"path": TRACE_FILES[kind], "row": last, "column": header[last_column]}, True]
+          for kind in ("csv", "tsv")),
+        [0, {"path": TRACE_FILES["line"], "line": len(TRACE_PREAMBLE) + 1 + last}, True],
+        [0, {"path": TRACE_FILES["page"], "page": last + 1}, True],
+        [0, {"path": TRACE_FILES["cell"], "cell": f"{quoted}!{'ABCD'[last_column]}{last + 1}"},
+         True],
+    )]  # fmt: skip
+    for at, one in enumerate(values):
+        row, column = one["row"], one["column"]
+        beside = row + 1 if row < rows else row - 1
+        next_column = (column + 1) % columns
+        line = len(TRACE_PREAMBLE) + 1 + row
+        reference = f"{'ABCD'[column]}{row + 1}"
+        for kind in ("csv", "tsv"):
+            path = TRACE_FILES[kind]
+            places += [[at, {"path": path, "row": row, "column": header[column]}, True],
+                       [at, {"path": path, "row": row}, True],
+                       [at, {"path": path, "row": row, "column": header[next_column]}, False],
+                       [at, {"path": path, "row": beside, "column": header[column]}, False]]
+        places += [[at, {"path": TRACE_FILES["line"], "line": line}, True],
+                   [at, {"path": TRACE_FILES["line"], "line": line - 1}, False],
+                   [at, {"path": TRACE_FILES["line"], "line": line + beside - row}, False],
+                   [at, {"path": TRACE_FILES["page"], "page": row + 1}, True],
+                   [at, {"path": TRACE_FILES["page"], "page": beside + 1}, False],
+                   [at, {"path": TRACE_FILES["cell"], "cell": f"{quoted}!{reference}"}, True],
+                   [at, {"path": TRACE_FILES["cell"],
+                         "cell": f"{TRACE_OTHER_SHEET}!{reference}"}, False],
+                   [at, {"path": TRACE_FILES["cell"],
+                         "cell": f"{TRACE_OTHER_SHEET}!{'ABCD'[column]}{beside + 1}"}, False],
+                   [at, {"path": TRACE_FILES["cell"],
+                         "cell": f"{quoted}!{'ABCD'[column]}{beside + 1}"}, False]]  # fmt: skip
+    values.append({**values[0], "value": float(count)})
+    places += [[2, place, held] for at, place, held in places if at == 0]
+    return {
+        "header": header, "grid": grid, "other": other, "sheet": sheet, "endings": endings,
+        "number": draw(st.booleans()), "values": values, "places": places,
+    }  # fmt: skip
+
+
+#: The cells `trace --csv` writes as they are, a number a sign may lead, and those it guards,
+#: a formula's start, each a function of a whole number drawn.
+TRACE_CELLS_KEPT = (
+    lambda n: f"-{n}.5", lambda n: f"+{n:,}", lambda n: f"-.{n}", lambda n: f"-{n}%",
+    lambda n: f"{n}e-5", lambda n: f"{n:,} reports", lambda n: f"1.{n} million",
+    lambda n: "", lambda n: f"a={n}",
+)
+TRACE_CELLS_GUARDED = (
+    lambda n: f"-{n}-5", lambda n: f"-2+{n}+cmd|' /C calc'!A0", lambda n: f"={n}+1",
+    lambda n: f"@SUM(A{n})", lambda n: f"+A{n}", lambda n: f"\t{n}", lambda n: f"\r{n}",
+    lambda n: f"-{n}.5.5", lambda n: f"+{n},5",
+)
+
+
+@st.composite
+def trace_cells(draw: st.DrawFn) -> list[tuple[str, bool]]:
+    """A cell of each form `TRACE_CELLS_KEPT` and `TRACE_CELLS_GUARDED` give, in an order
+    drawn, each with whether `trace --csv` guards it: every example holds every form."""
+    cells = [(make(draw(st.integers(1, 99_999))), False) for make in TRACE_CELLS_KEPT]
+    cells += [(make(draw(st.integers(1, 99_999))), True) for make in TRACE_CELLS_GUARDED]
+    return draw(st.permutations(cells))
+
+
 #: Sentences a value is quoted from in a full text, each with its value among its words, and
 #: the inline elements JATS sets a word in (HTA B4).
 JATS_SENTENCES = (
@@ -26677,6 +27148,8 @@ def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "trace places": trace_places(),
+    "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
@@ -26822,6 +27295,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "quoted whole": texts(WHOLE),
     "labels": texts(LABELLED),
     "data dates": texts(DATED),
+    "trace cells guarded": trace_cells().map(lambda drawn: [cell for cell, _guarded in drawn]),
     "ledger entries": st.one_of(
         ledger_files().map(lambda drawn: ledger_text(drawn)),
         texts(),
@@ -26969,6 +27443,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "pdf evidence": pdf_evidence().map(
         lambda drawn: [{"meta": meta, "text": text, "later": later}
                        for meta, text, later, _by in drawn]
+    ),
+    "bib titles": bib_titles().map(
+        lambda drawn: [{"title": title, "langid": langid} for title, langid, _locked in drawn]
     ),
     "vault named": vault_commands().flatmap(
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])

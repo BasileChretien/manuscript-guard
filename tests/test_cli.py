@@ -171,6 +171,7 @@ READS_THE_MANUSCRIPT = {
     "bind": lambda root: ("bind", str(root)),
     "bind --apply": lambda root: ("bind", str(root), "--apply"),
     "methods": lambda root: ("methods", str(root)),
+    "trace": lambda root: ("trace", str(root)),
     "sync-bib": lambda root: ("sync-bib", str(root)),
     "sync-sources": lambda root: ("sync-sources", str(root)),
     "build --skip-checks": lambda root: ("build", str(root), "--offline", "--skip-checks"),

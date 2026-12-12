@@ -1310,6 +1310,17 @@ a fix".
   `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI read the
   file. Pinned by
   `tests/test_digest_cache.py::test_a_file_rewritten_with_its_size_and_time_kept_is_found_at_submission_only`.
+- **A stored PDF's text kept between runs is trusted until submission.** `check`, `next` and the
+  hooks' line read a PDF whose bytes and reader are as they were from the text kept in
+  `build/.cache/texts/` (athlete-leakage-study A9), so an edit of a kept text, by hand, holds a
+  quote to words the PDF does not have; the write hook keeps an agent from it. A `pdftotext`
+  replaced at the same path by another of the same size and time is taken for the one that
+  read. `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI
+  read the PDF: only `check`, `next` and the hooks' line ask for the texts kept. Pinned by
+  `tests/test_text_cache.py::test_a_kept_text_edited_by_hand_is_found_at_submission_only`,
+  `tests/test_text_cache.py::test_a_pdftotext_replaced_by_another_of_its_size_and_time_is_taken_for_it`,
+  `tests/test_text_cache.py::test_only_check_next_and_the_hooks_line_answer_from_the_texts_kept`
+  and `tests/test_text_cache.py::test_check_reads_a_source_pdf_once_and_reads_it_again_at_submission`.
 - **An older copy of the R package is found where R usually keeps one.** `check` and the
   session start look for DESCRIPTION in the project's `renv` library, in the libraries
   `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and
@@ -7259,6 +7270,17 @@ Open, recorded as each change landed:
   numbers. The trade is that a rule may now match a span longer than 160 characters; every
   shipped pattern is bounded well below that, and where it matters the rule is written not
   to span at all. Accepted.
+- **A count in order after a list of labels is a label unless it counts people.** "Grade 3 or
+  4" and "grades 3-5" are labels whole (HTA B6): a number of twenty or less joined to a label
+  by "or", "to", "through", a dash or a slash, and after a plural by "and" or "&" too, is
+  read as the list's next label where it is in order: after a singular word the next one,
+  or any higher one at a range's end ("grade 3-5"); after a plural any higher one. It is
+  not read so where "times", "fold", "x" or the label word follows it at once, or the
+  people or reports it would count follow it, a word apart at most. "In group 2 and 12
+  patients withdrew", "5 grade 3 and 2 grade 4 events" and "levels 3 to 5 times" report
+  their counts; "In groups 2 and 12 hepatic events occurred" and "In arm 2 or 3 renal events
+  occurred" do not. Pinned by
+  `tests/test_corruption.py::test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label`.
 - **An atom cut at a bracket keeps what the trimming leaves.** `@key [p. 3]/9.99` is read as
   the locator 3 and the atom `/9.99`, reported with its slash; a `-4.2` cut the same way
   keeps its sign, which may have been a dash, while `+1.5` and `<0.05` lose theirs as any
@@ -11510,30 +11532,82 @@ Open, recorded as each change landed:
 - **`doctor` reads a Quarto document's engine from the document alone.** It binds the document
   as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts): to knitr,
   which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the top or
-  under `execute:` and no `julia:` key, asked about first, and otherwise where the first chunk
-  an engine claims is in R and not Julia. Each engine `quarto inspect` names for the test's
-  documents under Quarto 1.10.18 is the one `doctor` names, but for front matter Quarto
-  refuses. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only R
-  is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does a
-  chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
-  language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
-  chunk it is (2026-12-11). Pinned by
+  under `execute:` and names Julia nowhere (a `julia:` key or `engine: julia`, asked about
+  first), and otherwise where the first chunk an engine claims is in R and not Julia. Each
+  engine `quarto inspect` names for the test's documents under Quarto 1.10.18 is the one
+  `doctor` names, but for front matter Quarto refuses. Inline R, `` `r x` `` or `` `{r} x` ``,
+  binds nothing, so a document whose only R is inline goes to the markdown engine, which runs
+  none of it, and needs no R. Nor does a chunk whose options hold a brace,
+  `{r, fig.cap="Group {A}"}`, in which Quarto finds no language: `quarto inspect` (1.10.18)
+  names the markdown engine for a document whose only R chunk it is (2026-12-11). Pinned by
   `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
   - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
     `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
-    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text
-    and Quarto's `!expr` read as Quarto reads it, where Quarto reads 1.2: `knitr: no` is
-    false here, and Quarto refuses the document. Accepted.
-  - The engines are Quarto 1.10.18's, and `doctor` does not ask Quarto its version. Before
-    Quarto 1.7 there is no julia engine, so there `engine: julia` or a `julia:` key binds
-    nothing, and a document with a `julia:` key over an R chunk goes to knitr, where
-    `doctor` says it needs no R. Accepted.
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text and
+    Quarto's `!expr` read as Quarto reads it, where Quarto reads 1.2: `knitr: no` is false
+    here, and Quarto refuses the document. Accepted.
+  - The engines are those of Quarto 1.9 and later, and `doctor` does not ask Quarto its
+    version. Quarto 1.9.36 orders the engines with the code 1.10.18 has
+    (src/execute/engine.ts, and `resolveEngineExtensions` in src/project/project-context.ts,
+    which puts the bundled julia engine first); only 1.10.18 was run. Quarto 1.7 and 1.8 ask
+    about julia last, after knitr, Jupyter and the markdown engine, so there a `julia:` key or
+    `engine: julia` beside a `knitr:` key or `engine: knitr` binds knitr. Before 1.7 there is
+    no julia engine, so `engine: julia` or a `julia:` key binds nothing, and a document with
+    either over an R chunk goes to knitr. In each case `doctor` says the document needs no R
+    (2026-12-12). Accepted.
 - **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
   from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
   reads it (`renv_record_source`). A lock that records the emitter from a path on this machine
   (`Local`) or from a repository of packages is told to install it from GitHub, though
   `renv::restore()` would take it from that path or repository where it is there; the
   command given installs it either way (2026-12-11). Accepted.
+- **`doctor` takes a package manager's word on what is out of date.** A program the manager
+  has no record of, one installed by hand or one that came with another (the Perl of Git for
+  Windows), is said to have nothing newer from that manager, and a program installed two ways
+  is held to the copy the manager installed. apt is read from the lists the last
+  `apt-get update` fetched, which doctor does not refresh, since that needs sudo. winget's
+  table is read by each id, since its headings are in the system's language and its names may
+  be cut. winget printed every id whole when a program read its output (2026-12-12). An id it
+  did cut to three characters or more and marked with an ellipsis ("JohnMacFarlane.Pa…" or
+  "...") is said not to be checked, and so is every id it could be the start of; one cut
+  shorter, or with no mark, is read as no id at all. Homebrew's
+  `brew outdated` leaves out a cask that updates itself, and doctor says it leaves that cask to
+  its own updater. Pinned by
+  `tests/test_doctor_versions.py::test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings`
+  and `tests/test_doctor_versions.py::test_an_id_winget_cut_is_not_read_as_having_nothing_newer`.
+- **Some of what doctor finds is not asked about a newer version.** pypdf; the R emitter
+  manuscriptguard, whose age the session-start hook and `r-package-older` already say; the
+  Zotero Connector, which the browser updates; the plugin as Codex installed it, since only
+  `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`
+  reads (2026-12-12). Accepted.
+- **On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not
+  `claude`.** It is a `claude.cmd`, which cmd.exe runs, and a limit ends cmd.exe but not the
+  node program beneath it. Were `claude plugin list` to hang, node would hold open the output
+  doctor reads, and doctor would wait on it past the limit. `--install` runs `claude plugin
+  marketplace update`, then `claude plugin update`, last of the updates; both reach the
+  network. Were one to outlast its limit, doctor would say it stopped and go on while node
+  may still be at it: after the marketplace update, to `claude plugin update`, which may then
+  read the marketplace as it was; after the plugin update, to look again at what is out of
+  date, which can find the old version, or a version on its way. The daily update reads what
+  each command prints, so there it waits on node past the limit, in the background, as for
+  `claude plugin list`. The native `claude.exe` has no such layer (rounds 2 to 5 of the review
+  of #1068, 2026-12-12). Accepted.
+- **The daily update runs only when a manuscript-guard command does.** It is started by the
+  first command of the day, not by a scheduler, so a day without one has no update, and a
+  program updated while a session has it open keeps the old version there until it is
+  restarted (2026-12-12). Accepted.
+- **The daily update knows a CI runner by its variables.** It stays off where `CI` is set to
+  anything but 0, false, no or off, and where Azure Pipelines, Jenkins, AWS CodeBuild,
+  TeamCity or Bamboo sets its own variable (`daily.RUNNERS`). A runner that sets none of
+  these, a build script on a server of one's own for instance, starts it as a person's
+  command would: set `MANUSCRIPT_GUARD_NO_UPDATES=1` there (round 1 of the review of
+  #1070). Accepted.
+- **The daily update leaves what needs an administrator's rights.** On Windows it asks winget
+  for installers for the user alone, one program at a time, and a program installed for every
+  user, or one winget has no such installer for (R and Quarto, 2026-12-12), is not updated or
+  installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
+  which asks the person's yes. Pinned by
+  `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -15654,6 +15728,50 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `tests/test_emit.py::test_an_entry_s_text_holds_its_comments_and_not_the_next_entry_s`,
   `tests/test_emit.py::test_an_entry_of_a_ledger_in_flow_style_is_refused`
   and `tests/test_emit.py::test_literature_reads_the_ledger_and_not_the_attested_values`.
+- **`trace` computes no value again from its places.** A value read at one place is checked
+  there; one computed from several places, or from one marked `computed`, a share or a sum,
+  is listed as computed and not checked, and a place that is a whole file is not checked
+  (Drug_Japan D30). Computing such a value again from its rows is a later piece of work.
+  Pinned by `tests/test_corruption.py::test_a_value_from_several_places_or_computed_is_not_checked`.
+- **A CSV's row is counted as Python's csv reader counts rows.** Row 1 is the first after
+  the header, and a quoted cell that holds a line break is one row of two lines, so a row
+  number taken from an editor's line numbers is another row below such a cell. A file whose
+  first line is no header has its first row taken for one. A file is read as a TSV where its
+  name ends in `.tsv` or `.tab`, and with commas otherwise, as UTF-8.
+  Pinned by `tests/test_trace.py::test_a_csv_row_is_counted_as_the_csv_reader_counts_it`.
+- **A PDF's page is read through its text layer only.** pdftotext reads the page laid out,
+  as G7 reads a PDF, so a scanned page is a mismatch that says it has no text layer, and a
+  number the layout breaks over two lines is not found on it. With no pdftotext, the place
+  is listed as not checked.
+  Pinned by `tests/test_trace.py::test_a_page_with_no_pdftotext_is_not_checked`.
+- **A line or a page is parted into columns at a tab or two spaces or more.** A value is
+  looked for at its place as G7 reads a number in a quote, and G7 folds the spaces, so a
+  count held with spaces after another number, "1.005 1 278 354", is read as one number
+  grouped by spaces. A line or a page laid out is read with its columns parted where a tab
+  or two spaces or more part them, and the count is found in its column; a row whose
+  columns one space parts is read as G7 reads it, and the count there is a mismatch.
+  Pinned by `tests/test_corruption.py::test_a_count_held_with_spaces_after_a_number_is_found_in_its_column`.
+- **A number is read as continued past a value by a point, a comma or a middle dot only.** A
+  place holds a value where the number it prints starts and ends where the value does: a
+  point, a middle dot or a comma and a digit after it, "12.5", "12·5" or "12,000" for 12, and
+  a digit, alone or and one of those marks, before it, "9·12", make it another number, and a
+  fraction of zeros, "12.0", does not, unless a point or a middle dot and a digit follow the
+  zeros, "12.0.1", and a comma after them ends it, "(12.0,14.2)". A number
+  continued in any other way is read as the value: by three digits after a space, a thin
+  space or a no-break space, "12 000", which a row whose cells one space parts writes too;
+  by an exponent, "1.2e+06" for 1.2; by an apostrophe's group, "12'000"; by a sign before
+  it, "-12" for 12; and by a middle dot with no digit before it, "·12". A comma that parts
+  the cells of a line or a page read as text, "n,12,7", continues the value as well, and 12
+  is a mismatch there.
+  Pinned by `tests/test_trace.py::test_a_number_continued_but_by_a_point_a_comma_or_a_middle_dot_is_read_as_the_value`.
+- **A workbook's cell is read as stored, not as Excel shows it.** A number is read as the
+  file writes it, and in Python's shortest form, never through the cell's format: a share
+  stored as 0.516 and shown as 51.6% does not hold 51.6. A formula's cell is read by the
+  value saved with it, and a workbook saved with none has it empty. Only an .xlsx is read,
+  not an .xls.
+  Pinned by `tests/test_trace.py::test_a_workbook_s_number_is_read_as_stored_not_as_excel_shows_it`.
+- **`trace` lists the bindings of the text.** A cell of an emitted table, and a number a
+  figure draws, has no place to name, and is not listed. Accepted.
 - **An exception rests on its signer's word.** G7 holds an entry of
   `literature/exceptions.yaml` to a person's name, a reason from its list and a stand-in that
   is there; not to whether the document really cannot be had, whether the secondary work
@@ -15681,6 +15799,52 @@ What papers converted from Word showed (see "What papers converted from Word sho
   "n.d." on purpose, has to be given one, the year it was read or last updated, or the
   finding stands. The rule reads only whether the field is there, not what the style prints
   for its absence. Accepted.
+- **A `.bib` title is read as locked Title Case by its capitals and its braces alone.** G7
+  warns, once for the whole list and naming each entry, of titles whose ordinary words after
+  the first, three or more, are all locked in braces and whose other words in small letters,
+  outside braces or in a group of braces with other words, are articles, conjunctions or
+  short prepositions, or the pieces of a compound after a hyphen or an en dash, "term" in
+  "Long-term" (athlete-leakage-study A7), whatever the journal's style: a style in
+  Title Case prints such a title as it should, and is warned of too (Basile, 2026-12-11).
+  Accepted.
+  - A title in sentence case whose words after the first are all names, three or more, each
+    locked, "Cholera in {Paris}, {London} and {Berlin}", or compounds of names, `{Paris}-based`,
+    cannot be told from one in Title Case, and is warned of: the real-paper corpus holds one,
+    a title of three physicists' names, among the titles of the 18 papers it warns of. So is
+    such a title braced whole, as
+    the astrophysics data system writes every title, `{Observations of the Large Magellanic
+    Cloud with the Hubble Space Telescope}`. Pinned by
+    `tests/test_title_case.py::test_a_title_of_three_names_locked_in_sentence_case_is_read_as_locked`
+    and `tests/test_title_case.py::test_a_title_in_sentence_case_braced_whole_whose_words_are_names_is_read_as_locked`.
+  - With no `langid`, a title in another language is read as English, as pandoc reads it:
+    one whose nouns are locked is warned of where its words in small letters are all small
+    English ones, as `Die {Wirkung} in {Japan} {Behandelter} {Patienten}` is. One braced whole
+    with a word of its own in small letters is not. Pinned by
+    `tests/test_title_case.py::test_a_title_in_another_language_with_no_langid_is_read_as_english`
+    and `tests/test_title_case.py::test_a_title_braced_whole_is_read_by_its_words_in_small_letters`.
+  - A locked title in Title Case that holds a name with a word in small letters braced as one
+    group, `{{Bacillus thuringiensis}}`, is read as sentence case and not warned of. So is one
+    braced whole that holds a brand in small letters, `{Feature Extraction with opensmile for
+    Speech Emotion Recognition}`, or a name in small letters in italics, `\emph{Bacillus
+    thuringiensis}`: a word in small letters in the group is the title's own. Pinned by
+    `tests/test_title_case.py::test_a_title_braced_whole_is_read_by_its_words_in_small_letters`
+    and `tests/test_title_case.py::test_a_name_in_small_letters_in_a_title_braced_whole_reads_it_as_sentence_case`.
+  - A compound whose first piece is in small letters and not a small word, `{Effects of
+    e-Health Interventions on Injury in Young Athletes}`, is read as sentence case and not
+    warned of. Pinned by
+    `tests/test_title_case.py::test_a_compound_whose_second_piece_is_in_small_letters_is_one_word`.
+  - Only the em dash opens a subtitle: after an en dash or TeX's `--` or `---`, which a `.bib`
+    written by hand may hold (Better BibTeX writes the em dash), the subtitle's first word is
+    held to the rule, so a locked title whose subtitle opens with a word not locked is not
+    warned of. Pinned by
+    `tests/test_title_case.py::test_a_subtitle_after_an_en_dash_or_tex_s_dashes_is_held_to_the_rule`.
+  - `SMALL` holds the short prepositions, so a locked title in Chicago's Title Case, which
+    keeps "between", "among" or "through" in small letters, is read as sentence case and not
+    warned of. Pinned by
+    `tests/test_title_case.py::test_a_longer_preposition_in_small_letters_is_read_as_sentence_case`.
+  - A word written with a TeX accent, `M{\"u}ller`, is read as two, so a locked title
+    holding one may be read as open; Better BibTeX writes accented letters as they are, not
+    as TeX. Pinned by `tests/test_title_case.py::test_a_word_with_a_tex_accent_is_read_in_pieces`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

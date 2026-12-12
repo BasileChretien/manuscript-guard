@@ -1,6 +1,5 @@
 {
   "schema": "manuscript-guard/r-package/1",
-  "version": "0.2.520",
-  "sha256": "2468a018b5147e9d68c0e41a141b7f946a0b9ea8bb40623b42e4a6baa6480bf1",
-  "waiting": "06e17acbc0f2692872571dc9195fa06a051f6e5ff24588465279fdec06e16f35"
+  "version": "0.2.547",
+  "sha256": "06e17acbc0f2692872571dc9195fa06a051f6e5ff24588465279fdec06e16f35"
 }

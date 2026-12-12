@@ -50981,7 +50981,7 @@ def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_call
     assert not _of(_gathered(project), "source-exception-uncited")
 
 
-@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a", "N/A", "NA", "na", "nA"])
 def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
     """Round 1 of #1051: any text that was not a model's name counted as a person's."""
     _excepted(project, by=by)

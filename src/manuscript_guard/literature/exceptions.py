@@ -51,8 +51,12 @@ EXCERPT = "excerpt"
 NOTHING = "nothing"
 #: The kinds of entry whose work is a program or data, not a text (Basile, 2026-12-11).
 NEEDS_NONE = frozenset({"software", "dataset"})
-#: A place held for a signer's name, not a name: "TBD", "TODO", "<author>", "[name]", "?", "-".
-_PLACE_HELD = re.compile(r"(?i)<[^>]*>|\[[^\]]*\]|tbd|tba|todo|xxx+|n/a|none|unknown|\?+|-+")
+#: A place held for a signer's name, not a name: "TBD", "TODO", "<author>", "[name]", "?", "-",
+#: and "NA", R's and the spreadsheets' not-available marker, in every case but "Na", a name
+#: (rounds 2 of #1051 and 1 of #1066).
+_PLACE_HELD = re.compile(
+    r"(?i:<[^>]*>|\[[^\]]*\]|tbd|tba|todo|xxx+|n/a|none|unknown)|NA|na|nA|\?+|-+"
+)
 
 
 @dataclass(frozen=True)

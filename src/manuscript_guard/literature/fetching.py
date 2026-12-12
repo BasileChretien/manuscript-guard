@@ -809,7 +809,9 @@ def _head_end(page: str) -> int:
     at = 0
     while (found := _HEAD_END.search(page, at)) is not None:
         if found.group(0) == "<!--":
-            closed = page.find("-->", found.end())
+            # From its own dashes, so that `<!-->` and `<!--->` close where they end, as a
+            # browser closes them (round 1 of #1066).
+            closed = page.find("-->", found.start() + 2)
             at = closed + 3 if closed >= 0 else len(page)
         elif found.group(1):
             closed_tag = _RAW_END[found.group(1).lower()].search(page, found.end())

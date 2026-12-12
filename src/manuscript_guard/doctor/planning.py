@@ -42,8 +42,11 @@ from manuscript_guard.doctor.probe import FOUND, MISSING, PARTIAL, UNSEEN, Seen
 from manuscript_guard.doctor.quarto import runs_r
 
 # Characters that end a word, or start something else, in PowerShell, cmd or sh, as in a
-# path under C:/Users/O'Neil: a word holding one is quoted (round 4 of the review of #1068).
-QUOTED = frozenset(" '&();,{}|<>")
+# path under C:/Users/O'Neil, and the backslash, which Git Bash drops from a word not in
+# quotes: a word holding one is put in double quotes (rounds 4 and 5 of the review of #1068).
+# Double quotes leave `$`, a backtick and `%` as they are, in sh, PowerShell or cmd, so a word
+# holding one of those may still be read as more than itself.
+QUOTED = frozenset(" '&();,{}|<>\\")
 
 NEEDED = "needed"
 #: Outside a project: needed by a project that uses what the piece unlocks.
@@ -273,11 +276,12 @@ class Plan:
         """The updates, a line each to paste: lines pasted together run one after another in
         every shell, and each runs whether the one before it worked or not, where `&&` would
         stop at the first that failed, and Windows PowerShell 5.1 refuses `&&` (round 2 of the
-        review of #1068). A word with a space in it, the path of the Python pip runs in or of
-        a `claude.cmd`, is in double quotes. On Windows a line that starts with one is written
-        for PowerShell, the terminal Windows opens: PowerShell reads a quoted word that opens a
-        line as text, not as a program, and its call operator `&` runs it, in Windows
-        PowerShell 5.1 and PowerShell 7 alike (round 3)."""
+        review of #1068). A word with a space, a backslash or another of `QUOTED` in it, the
+        path of the Python pip runs in or of a `claude.cmd`, is in double quotes. On Windows a
+        line that starts with one is written for PowerShell, the terminal Windows opens:
+        PowerShell reads a quoted word that opens a line as text, not as a program, and its
+        call operator `&` runs it, in Windows PowerShell 5.1 and PowerShell 7 alike (rounds 3
+        to 5)."""
         return tuple(self._line(argv) for argv in self.updates)
 
     @property

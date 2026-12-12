@@ -268,6 +268,13 @@ def test_manuscript_guard_itself_is_updated_as_it_was_installed(tmp_path) -> Non
              "manuscript-guard"),))})  # fmt: skip
     assert oneil.update_lines == (
         '& "C:/Users/O\'Neil/Python/python.exe" -m pip install --upgrade manuscript-guard',)
+    # Git Bash drops a backslash from a word not in quotes, and sys.executable on Windows is
+    # written with them (round 5).
+    back = chr(92).join(("C:", "Python312", "python.exe"))
+    usual = planning.plan(_seen(), Project(), probe.WINDOWS, {}.get, {
+        versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
+            (back, "-m", "pip", "install", "--upgrade", "manuscript-guard"),))})  # fmt: skip
+    assert usual.update_lines == (f'& "{back}" -m pip install --upgrade manuscript-guard',)
     elsewhere = planning.plan(_seen(), Project(), probe.LINUX, {}.get, {
         versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
             ("/opt/my python/bin/python", "-m", "pip", "install", "--upgrade",
@@ -601,6 +608,29 @@ def _install(tmp_path, plan, run, recheck=None, answer="yes"):
                               terminal=lambda: True, run=run, find_rscript=lambda: None,
                               out=lines.append, err=lines.append, recheck=recheck)
     return code, "\n".join(lines)
+
+
+def test_a_plugin_command_that_outlasts_its_limit_is_followed_by_the_next_then_a_look(
+        tmp_path) -> None:  # fmt: skip
+    """What the Known-gaps entry on an npm claude.cmd says of `--install` (round 5 of the
+    review of #1068): the marketplace update stopped, the plugin update still runs, and only
+    then does doctor look again."""
+    claude = "C:/npm/claude.cmd"
+    plan = planning.Plan(probe.WINDOWS, "winget", updates=(
+        (claude, "plugin", "marketplace", "update", "manuscript-guard"),
+        (claude, "plugin", "update", "manuscript-guard@manuscript-guard")),
+        updated=(versions.PLUGIN,))  # fmt: skip
+    run = Answers(raises={(claude, "plugin", "marketplace"): subprocess.TimeoutExpired(claude, 1)})
+    looked: list[int] = []
+
+    def recheck() -> dict:
+        looked.append(len(run.calls))
+        return {versions.PLUGIN: versions.Version(versions.PLUGIN, versions.CURRENT, "now")}
+
+    _code, out = _install(tmp_path, plan, run, recheck=recheck)
+    assert [call[2] for call in run.calls] == ["marketplace", "update"]
+    assert looked == [2], "the look comes after both commands"
+    assert "stopped: C:/npm/claude.cmd did not finish" in out
 
 
 def test_updates_are_shown_before_the_yes_and_run_only_after_it(tmp_path) -> None:

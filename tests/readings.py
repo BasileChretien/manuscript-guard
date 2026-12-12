@@ -4500,11 +4500,18 @@ def _from_root(said: Any, root: Path, *, written: str = "<project>") -> Any:
     return rooted(said)
 
 
+#: The caches a run of the tool keeps between runs under the project's build folder, which
+#: git ignores: the files' digests (`digest_cache`), the texts of its sources (`text_cache`)
+#: and what the last check found, for the hooks (`last_check`, athlete-leakage-study A9). A
+#: run that keeps them has changed no file of the paper, so the snapshot leaves them aside.
+_CACHES = "build/.cache/"
+
+
 def _snapshot(root: Path) -> dict[str, bytes]:
     return {
-        path.relative_to(root).as_posix(): path.read_bytes()
+        name: path.read_bytes()
         for path in sorted(root.rglob("*"))
-        if path.is_file()
+        if path.is_file() and not (name := path.relative_to(root).as_posix()).startswith(_CACHES)
     }
 
 

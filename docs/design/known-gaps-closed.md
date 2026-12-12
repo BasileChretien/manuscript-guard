@@ -3,6 +3,18 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **The brief's limitations and a licence's page (2026-12-11).** The 2026-11-09 triage
+  planned them as F13, and Basile chose both (2026-12-11). Under "What `communicate check`
+  reads of a text, the brief and the graphical abstract": the limitations were taken only
+  under "Limitations" or "Strengths and limitations", so a paper with "Limitations of the
+  study", BMJ Open's "Strengths and limitations of this study", or its limitations in the
+  Discussion under no heading, the example's among them, had none in its brief; the headings
+  are a closed list now, and with none of them the Discussion's first paragraph that opens
+  on a limitation is taken. Under "What `communicate build`, `status` and the sharing checks
+  read": the data announcement linked `https://spdx.org/licenses/mit.html` for `mit`, which
+  leads nowhere; the package holds the SPDX list's identifiers
+  (`src/manuscript_guard/data/spdx_ids.txt`, derived by `tools/derive_spdx_ids.py`) and
+  links the list's spelling. What is left of each is open under those two points.
 - **A protocol's guideline, "3 of 412", an extraction dated tomorrow, and the hint of a plan
   not kept (2026-12-11).** The 2026-11-09 triage planned them as F14. Under "Study designs and
   their plan sections": a trial protocol that declares SPIRIT 2025 was told to declare

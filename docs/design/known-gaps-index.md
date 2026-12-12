@@ -43,10 +43,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
-- What `communicate check` reads of a text, the brief and the graphical abstract (Task 5, PR 2, 2026-10-29).
-  - The brief's limitations are taken only from a section headed "Limitations" or "Strengths and limitations", …
-- What `communicate build`, `status` and the sharing checks read (Task 5, PR 3, 2026-10-29).
-  - The data announcement names each licence by its page on the SPDX list …
 
 ## From the start
 
@@ -777,6 +773,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A patch that renames a key above an unchanged `doi:` line is not put to the person.
 - A later version's DOI is not a receipt's.
 - A receipt that cannot be read is not a receipt to G4.
+- A reserved DOI given only in the prose is not held to its publication.
 - G4 chooses "a" or "an" by the first letter of a name.
 - "Preprint-related" is read as every release.
 - arXiv and medRxiv take nothing from the tool.

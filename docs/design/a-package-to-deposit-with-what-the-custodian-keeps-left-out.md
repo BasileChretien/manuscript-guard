@@ -457,8 +457,11 @@ person an Edit or Write of paper.yaml after which `package.doi` is not what it w
 patch whose lines name a `doi:`. G4 holds the DOI: `package-doi-test-prefix` fails a 10.5072
 `package.doi` at every stage, and `deposit-doi-differs` warns while `package.doi` is not the
 DOI of a release a receipt records as published (`published_on`), whose DOI is not a test
-DOI (10.5072), and fails at submission; a draft reserved or staged and not published says nothing,
-since the author may drop it and deposit by hand (round 1) (`gates.data_statement.check_deposit_doi`); with no such receipt it says nothing. The tests
+DOI (10.5072), and fails at submission; a draft reserved or staged and not published is said only
+where the paper gives its DOI, as `package.doi` or a cited work's (`deposit-unpublished`, a note, and a
+failure at submission, athlete-leakage-study A1-A2), since the author may drop it and deposit by hand
+(round 1), and a lookup that found the DOI registered counts as its publication
+(`gates.data_statement.check_deposit_doi`); with no such receipt it says nothing. The tests
 are in `tests/test_deposit_remote.py`, against a server on a loopback port that answers as
 the two APIs are documented to: the token in the header and in no URL, body, file or
 message, a part of it a host echoes scrubbed; a redirect refused, from a table and from the

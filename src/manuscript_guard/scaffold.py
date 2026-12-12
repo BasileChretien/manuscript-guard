@@ -141,8 +141,9 @@ schema: manuscript-guard/attested/1
 #     locator: "Table 14, p. 88"
 #     statement: "Read from the printed report held at the hospital library; the agency
 #                 withdrew the PDF in 2021 and no archive copy exists."
-#     attested_by: ""
+#     attested_by: ""      # the person who read it signs here; check fails it until then
 #     attested_on: 2026-01-01
+#     entered_by: ""       # optional: who typed the entry, and on whose word
 entries: []
 """
 

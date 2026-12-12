@@ -15907,10 +15907,13 @@ def test_the_example_s_loop_leaves_nothing_git_does_not_know(tmp_path: Path) -> 
         for path in root.rglob("*")
         if path.is_file() and path.relative_to(root).as_posix() not in tracked
     )
-    ignored = git("check-ignore", "--stdin", given="".join(f"example/{n}\n" for n in written))
+    # Each name ended by a NUL, both ways: in text mode Windows sends a line end as `\r\n`,
+    # and git then reads the `\r` as the name's last letter and prints it back quoted.
+    ignored = git("check-ignore", "-z", "--stdin",
+                  given="".join(f"example/{n}\0" for n in written))  # fmt: skip
     # 0: some are ignored, 1: none are. Anything else is git failing, not an answer.
     assert ignored.returncode in (0, 1), ignored.stderr
-    unknown = set(written) - {name.removeprefix("example/") for name in ignored.stdout.splitlines()}
+    unknown = set(written) - {name.removeprefix("example/") for name in ignored.stdout.split("\0")}
     assert not unknown, f"written, and neither tracked nor ignored: {sorted(unknown)}"
 
 

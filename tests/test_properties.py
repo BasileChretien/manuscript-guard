@@ -101,6 +101,7 @@ from generated import (
     answered_papers,
     beside_edited,
     bindings,
+    body_commands,
     bold_planted,
     bold_pointers,
     bound_word_counts,
@@ -7534,6 +7535,32 @@ def test_a_submission_asked_only_for_its_help_is_let_through_and_no_other(
     a quote inside a word, and more than the one command (`hooks._submission_shaped`)."""
     lines, held = drawn
     read = READINGS["submission shaped"]()
+    assert [read({"command": line}) for line in lines] == held, lines
+
+
+# ------------------------------------------------ a submission in the body of a heredoc
+
+
+@holds(60, body_commands())
+def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
+    drawn: tuple[list[str], list[bool]],
+) -> None:
+    """The body of a heredoc or a here-string that nothing on its lines runs is text: a file
+    written, a pull request's body, a commit's message, a here-string kept for later; and
+    `--submission` given to another program is no submission. A body a shell or an
+    interpreter reads, by its name or its path, on the opening lines (a shell's keyword
+    before it, a line continued past its end), the closing line or the line after the body,
+    is read as the rest of the command is; so is a body whose file a later line runs, in a
+    quoted command too, or whose Makefile a later `make` reads, where one that only sends or
+    reads it is text; so is a body kept in a variable that the command uses in any way not
+    known to be data, where one printed, given as an option's value, or written to a file
+    nothing runs is text; so is a body kept a way the guard does not know, one whose file a
+    later line uses in a way not known to be data or a variable names, and one used inside a
+    commit's message, where a body piped on to a program that keeps nothing is text; so is a
+    body no line ends, and `--submission` given to the tool (`hooks_words._without_bodies`,
+    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, rounds 1 to 6 of #1054)."""
+    lines, held = drawn
+    read = READINGS["submission in a body"]()
     assert [read({"command": line}) for line in lines] == held, lines
 
 
@@ -29555,6 +29582,238 @@ def _no_help_is_let_through(patch: pytest.MonkeyPatch) -> None:
     _loosened(patch, r"(?!)")
 
 
+def _every_body_is_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_runs_what_it_reads", lambda line: False)
+
+
+def _no_body_is_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None: command)
+
+
+def _only_the_opening_line_is_asked(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_around", lambda lines, opening, end: [lines[opening]])
+    # And the line that uses the bodies is read from the opening lines alone: a here-string's
+    # closing line keeps only its `'@`, and the line after the bodies only a `)` that closes
+    # a substitution (round 6 of #1054).
+    real = hooks_words._use_line
+
+    def use_line(lines: list[str], group: tuple, at: int) -> str | None:
+        last, shown = group[3], list(lines)
+        if shown[last][:2] in ("'@", '"@'):
+            shown[last] = shown[last][:2]
+        if last + 1 < len(shown):
+            shown[last + 1] = ")" if shown[last + 1].strip()[:1] == ")" else ""
+        return real(shown, group, at)
+
+    patch.setattr(hooks_words, "_use_line", use_line)
+
+
+def _a_versioned_interpreter_reads_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_VERSIONED", re.compile(r"(?!)"))
+
+
+def _a_body_no_line_ends_is_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    # Each body runs to the end of the command, as though every word ended it there.
+    blank = hooks_words._without_bodies
+    ends = "\nEOF\nEND\nNOTE\nBODY_1\n'@\n\"@"
+    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None: blank(
+        command + ends, None if said is None else said + ends)[: len(command)])  # fmt: skip
+
+
+def _a_kept_body_is_never_run_later(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_run_where", lambda lines: {})
+
+
+def _naming_a_kept_body_runs_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words as words
+
+    def named(line: str) -> set[str]:
+        return {words._name(word) for word in words._WORD.findall(line)} | {
+            "$" + name.lower() for name in words._VARIABLE.findall(line)
+        }
+
+    patch.setattr(words, "_runs_in", named)
+
+
+def _a_variable_written_to_a_file_carries_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_files_written", lambda pipelines: set())
+
+
+def _an_unknown_use_of_a_variable_is_data(patch: pytest.MonkeyPatch) -> None:
+    """A variable is held only where a shell or an interpreter starts a command on a line
+    that names it, as the rule before round 5 of #1054 had it, so that a use of it no list
+    names, `$t = $s` and then `Invoke-Expression $t`, is let through."""
+    from manuscript_guard import hooks_words as words
+
+    real = words._not_data
+
+    def not_data(line: str, kept: dict, runs: dict, body: bool = False) -> tuple:
+        if body:
+            return real(line, kept, runs, body)
+        line = words._without_definitions(line, kept)
+        named = words._named_in(line) & kept.keys()
+        return (named if words._runs_what_it_reads(line) else set()), set(), named
+
+    patch.setattr(words, "_not_data", not_data)
+
+
+def _a_kept_variable_is_held_wherever_it_is_used(patch: pytest.MonkeyPatch) -> None:
+    """No use of a variable is data, as on `main`: `gh pr create --body $s` holds its body."""
+    from manuscript_guard import hooks_words as words
+
+    real = words._not_data
+
+    def not_data(line: str, kept: dict, runs: dict, body: bool = False) -> tuple:
+        if body:
+            return real(line, kept, runs, body)
+        named = words._named_in(words._without_definitions(line, kept)) & kept.keys()
+        return named, set(), named
+
+    patch.setattr(words, "_not_data", not_data)
+
+
+def _an_option_that_runs_its_value_is_data(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_runs_its_value", lambda option: False)
+
+
+def _a_variable_first_runs_in_any_shell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words as words
+
+    real = words._kept_as
+
+    def kept_as(use: str) -> tuple[str, bool] | None:
+        found = real(use)
+        return found and (found[0], True)
+
+    patch.setattr(words, "_kept_as", kept_as)
+
+
+def _a_body_kept_in_an_unknown_way_is_text(patch: pytest.MonkeyPatch) -> None:
+    """A body is data wherever no shell or interpreter on its lines runs it and no file it is
+    written to is run, as the rule before round 6 of #1054 had it for a body kept in no
+    variable it knows, so that `[string]$s = @'` and then `iex $s` is let through."""
+    from manuscript_guard import hooks_words as words
+
+    real = words._not_data
+
+    def not_data(line: str, kept: dict, runs: dict, body: bool = False) -> tuple:
+        found = real(line, kept, runs, body)
+        if body and not words._files_written(words._pieces(line)[0]):
+            return set(), set(), found[2]
+        return found
+
+    patch.setattr(words, "_not_data", not_data)
+
+
+def _a_printer_is_data_whatever_its_options(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_prints_known", lambda words: True)
+
+
+def _an_option_that_keeps_what_it_reads_is_data(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_sets_a_variable", lambda words: False)
+
+
+def _a_file_a_variable_names_is_no_file_that_runs(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_LITERAL", re.compile(r"(?s).*"))
+
+
+def _a_message_hides_how_a_body_is_used(patch: pytest.MonkeyPatch) -> None:
+    """The uses of a body are read once the messages are blanked, as before round 6."""
+    from manuscript_guard import hooks_words
+
+    blank = hooks_words._without_bodies
+    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None: blank(command))
+
+
+def _a_body_s_file_is_data_wherever_it_is_named(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_files_not_data", lambda line, files: set())
+
+
+def _any_option_sends_a_body_s_file(patch: pytest.MonkeyPatch) -> None:
+    """A body's file given as any option's value is sent as text, so that `cp -f x.txt go.sh`
+    reads `x.txt` as the value of `-f` and copies the body to what runs it."""
+    from manuscript_guard import hooks_words as words
+
+    patch.setattr(words, "_sends_file", lambda program, before, word: words._option_value(
+        before, word))  # fmt: skip
+
+
+def _a_sending_option_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
+    """The options a file is sent by are read in any case, so that `git mv -f x.txt go.sh`
+    reads `x.txt` as sent by `-F` and moves the body to what runs it."""
+    from manuscript_guard import hooks_words as words
+
+    patch.setattr(words, "_SENT_BY", {program: frozenset(map(str.lower, names)) | names
+                                      for program, names in words._SENT_BY.items()})
+    real = words._sends_file
+    patch.setattr(words, "_sends_file", lambda program, before, word: real(
+        program, before.lower(), word.lower()))  # fmt: skip
+
+
+def _a_body_piped_on_is_held(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_keeps_what_it_reads", lambda words: True)
+
+
+def _a_quoted_command_is_one_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words as words
+
+    patch.setattr(words, "_line_words", words._WORD.findall)
+
+
+def _a_build_tool_reads_no_file_by_its_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_READS_BY_NAME", {})
+
+
+def _a_keyword_hides_the_runner(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    keywords = r"(?:(?:if|then|else|elif|do|while|until|!)[ \t]+)*"
+    starts = hooks_words._COMMAND_START.pattern.replace(keywords, "")
+    patch.setattr(hooks_words, "_COMMAND_START", re.compile(starts))
+
+
+def _a_continued_line_opens_the_body(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_continued", lambda line: False)
+
+
+def _the_submission_option_is_anyones(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_base
+
+    markers = hooks_base.SUBMISSION_MARKERS
+    patch.setattr(hooks_base, "SUBMISSION_MARKERS",
+                  re.compile(markers.pattern + r"|--submission\b", markers.flags))  # fmt: skip
+
+
 def _a_word_joined_by_colons_is_read_whole(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_vault
 
@@ -35578,6 +35837,110 @@ BROKEN = {
     "no help is let through": (
         _no_help_is_let_through,
         test_a_submission_asked_only_for_its_help_is_let_through_and_no_other,
+    ),
+    "the body of a heredoc a shell reads is text": (
+        _every_body_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "the body of a heredoc nothing runs is read": (
+        _no_body_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "only the line that opens a body is asked what reads it": (
+        _only_the_opening_line_is_asked,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "python3 and python3.12 run nothing": (
+        _a_versioned_interpreter_reads_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body no line ends is text": (
+        _a_body_no_line_ends_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "--submission is a marker after any program": (
+        _the_submission_option_is_anyones,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's file a later line runs is text": (
+        _a_kept_body_is_never_run_later,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's file a later line names is run": (
+        _naming_a_kept_body_runs_it,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a shell after then or do runs nothing": (
+        _a_keyword_hides_the_runner,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body starts on the line that continues its opening": (
+        _a_continued_line_opens_the_body,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a variable written to a file carries no body": (
+        _a_variable_written_to_a_file_carries_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "an unknown use of a variable is data": (
+        _an_unknown_use_of_a_variable_is_data,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a kept variable is held wherever it is used": (
+        _a_kept_variable_is_held_wherever_it_is_used,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "an option that runs its value is data": (
+        _an_option_that_runs_its_value_is_data,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a variable first on a line runs in PowerShell too": (
+        _a_variable_first_runs_in_any_shell,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body kept in a way the guard does not know is text": (
+        _a_body_kept_in_an_unknown_way_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a printer is data whatever its options": (
+        _a_printer_is_data_whatever_its_options,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "an option that keeps what a program reads is data": (
+        _an_option_that_keeps_what_it_reads_is_data,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a file a variable names is no file a later line runs": (
+        _a_file_a_variable_names_is_no_file_that_runs,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a commit's message hides how a body is used": (
+        _a_message_hides_how_a_body_is_used,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's file is data wherever it is named": (
+        _a_body_s_file_is_data_wherever_it_is_named,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's file given to any option is sent as text": (
+        _any_option_sends_a_body_s_file,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a sending option is read in any case": (
+        _a_sending_option_is_read_in_any_case,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body piped on to a program is held": (
+        _a_body_piped_on_is_held,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a quoted command is one word": (
+        _a_quoted_command_is_one_word,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a build tool reads no file by its name": (
+        _a_build_tool_reads_no_file_by_its_name,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (
         _a_citation_is_cut_at_its_spaces,

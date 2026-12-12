@@ -44,8 +44,8 @@ from manuscript_guard.gates.numbers_said import (
     _hint_for,
     _how_to_declare,
     _keyed,
-    _nearest_hint,
     _statement_hint,
+    unresolved,
 )
 from manuscript_guard.gates.numbers_settings import setting_bindings
 from manuscript_guard.gates.numbers_typed import (
@@ -226,17 +226,19 @@ def check_numbers(
         for placeholder in placeholders:
             referenced.add(placeholder.ref)
             if placeholder.is_value and placeholder.ref not in namespace:
+                said, hint = unresolved(placeholder.raw, placeholder.ref, namespace,
+                                        literature.refused)  # fmt: skip
                 report = report.with_findings(
                     Finding(
                         gate=GATE,
                         code="unresolved-binding",
-                        message=f"{placeholder.raw} refers to a key that does not exist",
+                        message=said,
                         path=path,
                         line=placeholder.line,
                         col=placeholder.col,
                         hint=_statement_hint(project, placeholder.key)
                         if placeholder.namespace == statement.NAMESPACE
-                        else _nearest_hint(placeholder.ref, namespace),
+                        else hint,
                         subject=placeholder.ref, at=placeholder.start,
                         sentence=placed(text, placeholder.start, in_supplement(path)),
                     )
@@ -352,7 +354,7 @@ def check_numbers(
     in_settings, quoted_there = setting_bindings(project, namespace)
     report = report.merge(in_settings)
     referenced |= quoted_there
-    report = report.merge(_replies(project, classifier, namespace))
+    report = report.merge(_replies(project, classifier, namespace, literature.refused))
     report = report.merge(_emitted_tables(results, classifier))
     report = report.merge(_declared_intervals(namespace))
     report = report.merge(_unread_parameters(namespace))

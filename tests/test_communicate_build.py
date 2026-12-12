@@ -713,17 +713,30 @@ def test_a_data_announcement_names_an_spdx_licence_and_passes(ready: Path, licen
     assert failures(ready) == []
 
 
-@pytest.mark.parametrize("licence", ["mit", "LicenseRef-our-own"])
-def test_a_licence_s_page_is_made_from_its_id_as_written(ready: Path, licence: str) -> None:
-    """A known gap (DESIGN.md, Known gaps, "What `communicate build`, `status` and the
-    sharing checks read"): the data announcement links each licence's SPDX page made from
-    the id as written, `mit` as much as `MIT`, and a `LicenseRef-` of the project's own,
-    which has no page there. The 2026-11-09 triage planned a fix (F13), which will change
-    this test."""
+@pytest.mark.parametrize(("licence", "linked", "noted"), [
+    ("mit", "MIT", False), ("cc-by-4.0", "CC-BY-4.0", False), ("MIT", "MIT", False),
+    ("gpl-3.0-OR-later", "GPL-3.0-or-later", False),
+    # The other side: what the list does not hold is linked as written, and that is said.
+    ("LicenseRef-our-own", "LicenseRef-our-own", True), ("Mitt", "Mitt", True),
+])  # fmt: skip
+def test_a_licence_s_page_is_the_one_of_the_spdx_list_s_spelling(
+    ready: Path, capsys: pytest.CaptureFixture[str], licence: str, linked: str, noted: bool
+) -> None:
+    """F13 of the Known-gaps triage (Basile, 2026-12-11): the data announcement linked each
+    licence's SPDX page made from the id as written, and `mit.html` leads nowhere. The id is
+    looked up in the SPDX list without regard to case and linked in the list's spelling. A
+    known gap (DESIGN.md, Known gaps, "What `communicate build`, `status` and the sharing
+    checks read"): one the list does not hold, a `LicenseRef-` of the project's own or a
+    mistyped one, is linked as written, with a note."""
     _deposit(ready, licence)
     assert main(["communicate", "build", str(ready), "--channels", "data-announcement"]) == 0
     text = (ready / "communication" / "data-announcement.md").read_text(encoding="utf-8")
-    assert f"under the licence https://spdx.org/licenses/{licence}.html." in text
+    assert f"under the licence https://spdx.org/licenses/{linked}.html." in text
+    said = capsys.readouterr().out
+    note = (f"data-announcement: note: the licence {licence!r} is not on the SPDX list, so "
+            f"its link is made from it as written and may lead nowhere: read "
+            f"https://spdx.org/licenses/{licence}.html")  # fmt: skip
+    assert (note in said) is noted, said
     assert failures(ready) == []
 
 

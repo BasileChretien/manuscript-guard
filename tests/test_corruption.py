@@ -1745,6 +1745,27 @@ def test_keys_of_two_series_that_share_a_value_are_still_a_warning(project: Path
     }
 
 
+def test_a_small_whole_number_two_keys_share_is_a_note(project: Path) -> None:
+    """HTA B8: two counts of 12, of events and of sites, were a warning, as was every small
+    whole number a paper's tables shared. A whole number under 100, written whole, is a note
+    (Basile, 2026-12-11); 120, and 13 written "13.0", are a warning as before."""
+    def counts(*keys: str, value: float, display: str) -> dict[str, dict]:
+        return {key: {"value": value, "display": display} for key in keys}
+
+    _add_keys(project, {**counts("events.n_grade3", "sites.n_open", value=12, display="12"),
+                        **counts("events.n_any", "sites.n_screened", value=120, display="120"),
+                        **counts("events.mean_age", "sites.mean_beds", value=13.0,
+                                 display="13.0")})  # fmt: skip
+    assert _repeated(project, "events.", "sites.") == {
+        "events.n_grade3, sites.n_open": "info",
+        "events.n_any, sites.n_screened": "warn",
+        "events.mean_age, sites.mean_beds": "warn",
+    }
+    hint = next(f.hint for f in gate_report(project).findings
+                if f.code == "duplicate-quantity" and "events.n_grade3" in f.message)  # fmt: skip
+    assert hint.startswith("a note: a whole number under 100"), hint
+
+
 def test_one_correlation_in_apa_form_beside_its_interval_fails_nothing(project: Path) -> None:
     """PsyArXiv d8hkq_v1, an APA paper rebuilt with the R emitter: a correlation printed
     ".47" in the text and "0.47" beside its interval "[0.21, 0.72]", emitted under two keys
@@ -11836,13 +11857,165 @@ def test_a_package_doi_that_is_not_the_receipts_warns_then_fails_at_submission(
     assert said(submission=True) == {}
     _receipt(project, "zenodo", "release", "10.5281/ZENODO.7654320")
     assert said(submission=True) == {}
-    # A draft reserved and never published holds the paper to nothing (round 1 of #467): the
-    # author may drop it and deposit by hand.
+    # A draft reserved and never published holds the paper to nothing where the paper does
+    # not give its DOI (round 1 of #467): the author may drop it and deposit by hand.
     _receipt(project, "zenodo", "release", "10.5281/zenodo.7654321", published=False)
     assert said(submission=True) == {}
     _receipt(project, "zenodo", "release", "10.5281/zenodo.7654321")
     assert said(submission=False) == {"deposit-doi-differs": "warn"}
     assert said(submission=True) == {"deposit-doi-differs": "fail"}
+
+
+def test_a_reserved_doi_the_paper_gives_is_a_note_then_fails_at_submission(
+    project: Path,
+) -> None:
+    """athlete-leakage-study, A2: `deposit --reserve-doi` writes package.doi, the docs say to
+    cite it, and nothing at submission said the deposit was never published, so the paper
+    went out with a DOI no reader can resolve. Said once for the DOI, given as package.doi
+    and cited both; not said once the receipt records the publication, nor where the paper
+    gives another DOI."""
+    from manuscript_guard.gates.data_statement import check_deposit_doi
+    from manuscript_guard.policy import apply_stage
+
+    reserved = "10.5281/zenodo.7654321"
+
+    def said(stage: str) -> list[tuple[str, str]]:
+        report, _deferred = apply_stage(check_deposit_doi(load_project(project)[0]), stage)
+        return [(f.code, f.severity) for f in report.findings]
+
+    _packable(project, doi=reserved.upper())
+    _bib_field(project, "doi", reserved)
+    _receipt(project, "zenodo", "release", reserved, published=False)
+    assert said("drafting") == [("deposit-unpublished", "info")]
+    assert said("internal-review") == [("deposit-unpublished", "info")]
+    assert said("submission") == [("deposit-unpublished", "fail")]
+    (finding,) = check_deposit_doi(load_project(project)[0]).findings
+    assert (f"given as package.doi in paper.yaml and as the DOI of @{_LOOKED_KEY} in "
+            "literature/references.bib") in finding.message  # fmt: skip
+    assert "--bundle release --publish" in finding.hint
+    # Cited only, as a plan's DOI is, which `--reserve-doi` keeps out of paper.yaml.
+    _packable(project, doi="10.5281/zenodo.1111111")
+    assert said("submission") == [("deposit-unpublished", "fail")]
+    # Dropped for a deposit made by hand: the paper gives the other DOI.
+    _bib_field(project, "doi", "10.5281/zenodo.1111111")
+    assert said("submission") == []
+    _packable(project, doi=reserved)
+    _receipt(project, "zenodo", "release", reserved)
+    assert said("submission") == []
+
+
+def test_a_reserved_doi_a_lookup_found_registered_was_published(project: Path) -> None:
+    """A deposit published on the repository's own page leaves its receipt unpublished; the
+    lookup that finds the DOI registered says what no receipt can. A record that found it
+    nowhere, or one edited by hand, says nothing of the kind."""
+    from manuscript_guard.gates.data_statement import check_deposit_doi
+    from manuscript_guard.literature.lookups import record_path
+
+    def said() -> list[str]:
+        return [f.code for f in check_deposit_doi(load_project(project)[0]).findings]
+
+    registered = {"status": "found", "title": _CROSSREF["title"], "type": "Dataset",
+                  "year": 2021}  # fmt: skip
+    _receipt(project, "zenodo", "release", _LOOKED_DOI, published=False)
+    _looked_up(project, crossref={"status": "absent"}, datacite={"status": "absent"},
+               doi_org={"status": "absent"})  # fmt: skip
+    assert said() == ["deposit-unpublished"]
+    _looked_up(project, crossref={"status": "absent"}, datacite=registered)
+    assert said() == []
+    _looked_up(project, crossref={"status": "absent"}, datacite={"status": "absent"},
+               doi_org={"status": "absent"})  # fmt: skip
+    path = record_path(load_project(project)[0], _LOOKED_KEY)
+    text = path.read_text(encoding="utf-8")
+    edited = text.replace("status: absent", "status: found", 1)
+    assert edited != text
+    path.write_text(edited, encoding="utf-8")
+    assert said() == ["deposit-unpublished"]
+
+
+def test_a_reserved_doi_given_only_as_package_doi_clears_once_cited_and_looked_up(
+    project: Path,
+) -> None:
+    """Round 1 of #1055: a reserved DOI given only as package.doi was never looked up, so a
+    deposit published on the repository's page could not clear it, and the hint sent the
+    author to a lookup that never asked about it. The hint says to cite it and look it up,
+    and the finding goes once the entry that cites it is found registered (Basile,
+    2026-12-12). Where a publication was sent and its answer not taken, `--publish` sends
+    nothing again, so the hint sends the author to the repository's page."""
+    from manuscript_guard.deposit.remote import receipts
+    from manuscript_guard.gates.data_statement import check_deposit_doi
+
+    def found() -> list:
+        return list(check_deposit_doi(load_project(project)[0]).findings)
+
+    _packable(project, doi=_LOOKED_DOI)
+    _bib_field(project, "doi", None)
+    _receipt(project, "zenodo", "release", _LOOKED_DOI, published=False)
+    (finding,) = found()
+    assert f"{_LOOKED_DOI}, given as package.doi in paper.yaml, is the DOI" in finding.message
+    assert "--bundle release --publish" in finding.hint
+    assert "add it to the reference list with its DOI, cite it in the text" in finding.hint
+    sent = {"target": "zenodo", "bundle": "release", "host": "https://zenodo.org", "id": 7,
+            "doi": _LOOKED_DOI, "reserved_on": "2026-10-28T00:00:00Z",
+            "publish_sent_on": "2026-10-29T00:00:00Z"}  # fmt: skip
+    receipts.write(load_project(project)[0], sent)
+    (finding,) = found()
+    assert "--publish" not in finding.hint
+    assert "publish it there" in finding.hint
+    # Cited, and found registered by the lookup of the entry that cites it.
+    registered = {"status": "found", "title": _CROSSREF["title"], "type": "Dataset",
+                  "year": 2021}  # fmt: skip
+    _looked_up(project, crossref={"status": "absent"}, datacite=registered)
+    assert found() == []
+
+
+def test_a_reserved_doi_of_an_entry_the_text_does_not_cite_says_to_cite_it(
+    project: Path,
+) -> None:
+    """Round 2 of #1055: `lookup` asks about the works the text cites, so an entry that gives
+    the reserved DOI, which no sentence cites, as a Zotero export may hold, is never looked up
+    and the failure never clears. The hint says to cite it in the text, not only to look it
+    up; once the text cites it, the hint is to look it up."""
+    from manuscript_guard.gates.data_statement import check_deposit_doi
+
+    reserved = "10.5281/zenodo.7654321"
+
+    def hint() -> str:
+        found = check_deposit_doi(load_project(project)[0]).findings
+        (finding,) = [one for one in found if one.code == "deposit-unpublished"]
+        return finding.hint
+
+    _appended(project, "\n@dataset{pkgDeposit,\n  title = {The analysis package},\n"
+                       "  author = {Someone, Ann},\n  date = {2026},\n"
+                       f"  doi = {{{reserved}}}\n}}\n")  # fmt: skip
+    _receipt(project, "zenodo", "release", reserved, published=False)
+    said = hint()
+    assert "cite @pkgDeposit in the text by its key" in said
+    assert "then run `manuscript-guard lookup --again`" not in said
+
+    _bib_field(project, "doi", reserved)  # the example's first reference, which the text cites
+    said = hint()
+    assert "then run `manuscript-guard lookup --again`" in said
+    assert "in the text by its key" not in said
+
+
+def test_a_doi_written_only_in_a_gap_marker_names_no_deposit(project: Path) -> None:
+    """athlete-leakage-study, A2: a statement that holds the deposit's DOI only in a note to
+    the authors, "[insert 10.5281/zenodo.7654321 once it is published]", names it to no
+    reader."""
+    from manuscript_guard.gates.data_statement import check_package_doi
+
+    _packable(project, doi="10.5281/zenodo.7654321")
+    path = main_md(project)
+    text = path.read_text(encoding="utf-8")
+    for written, named in (("deposited as 10.5281/zenodo.7654321", True),
+                           ("[insert 10.5281/zenodo.7654321 once it is published]", False),
+                           ("deposited as 10.5281/zenodo.7654321 [insert the date]", True)):
+        marked = text.replace("are all in\nthis repository.",
+                              f"are all in this repository, {written}.")  # fmt: skip
+        assert marked != text
+        path.write_text(marked, encoding="utf-8")
+        report = check_package_doi(load_project(project)[0], submission=True)
+        assert [f.code for f in report.failures] == ([] if named else ["package-doi-not-named"])
 
 
 def test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit(
@@ -21484,6 +21657,29 @@ def test_a_doi_registered_nowhere_fails_and_only_when_every_registry_said_so(
     assert ("doi-unregistered" in found) is fails, found
 
 
+def test_a_doi_the_project_reserved_is_left_to_g4_and_one_it_published_asks_again(
+    project: Path,
+) -> None:
+    """athlete-leakage-study, A1: the DOI `deposit --reserve-doi` wrote, cited as the docs
+    say, failed G7 from internal review as registered nowhere, which it rightly is until the
+    deposit is published, with a hint to correct it in Zotero; and whether it failed hung on
+    whether DataCite answered in time. G4 says it (`deposit-unpublished`). Once the receipt
+    records the publication, a record that found it nowhere asks to be looked up again."""
+    absent = {"crossref": {"status": "absent"}, "datacite": {"status": "absent"},
+              "doi_org": {"status": "absent"}}  # fmt: skip
+    _looked_up(project, **absent)
+    assert "doi-unregistered" in _g7_codes(project)
+    _receipt(project, "zenodo", "release", _LOOKED_DOI.upper(), published=False)
+    assert "doi-unregistered" not in _g7_codes(project)
+    _looked_up(project, **{**absent, "datacite": {"status": "unresolvable", "why": "timeout"}})
+    assert "doi-unregistered" not in _g7_codes(project)
+    _looked_up(project, **absent)
+    _receipt(project, "zenodo", "release", _LOOKED_DOI)
+    (finding,) = [f for f in _g7(project).findings if f.code == "doi-unregistered"]
+    assert "published on 2026-10-29" in finding.hint
+    assert "lookup --again" in finding.hint
+
+
 def test_a_dataset_s_doi_crossref_does_not_know_passes(project: Path) -> None:
     dataset = {"status": "found", "title": _CROSSREF["title"], "type": "Dataset", "year": 2021}
     _looked_up(project, crossref={"status": "absent"}, datacite=dataset)
@@ -23943,7 +24139,6 @@ _BLANK_FIELDS = [
     ("ledger", "locator", ""),
     ("ledger", "locator", " "),
     ("ledger", "quote", " "),
-    ("attested", "attested_by", " "),
     ("attested", "statement", "\t"),
     ("attested", "source", " "),
     ("attested", "locator", " "),
@@ -23981,9 +24176,9 @@ def test_an_attestation_signed_with_an_invisible_character_passes(
     project: Path, signature: str, refused: bool
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A field the literature schemas call blank is one
-    of white space only"): the schemas' `\\S` takes a zero-width space or a byte-order mark
-    for a character, so `attested_by` made of either passes the schema and G7 as a
-    signature that shows nothing, where one of white space fails."""
+    of white space only"): G7 takes a zero-width space or a byte-order mark for a character,
+    as the schemas' `\\S` does, so `attested_by` made of either passes as a signature that
+    shows nothing, where one of white space is unsigned."""
     from manuscript_guard.running import run_all
 
     path = project / "literature" / "attested.yaml"
@@ -23995,9 +24190,8 @@ def test_an_attestation_signed_with_an_invisible_character_passes(
     about = [(f.code, f.message) for f in report.failures
              if "attested" in f.message or "agency.withdrawn_estimate" in f.message]  # fmt: skip
     if refused:
-        # Refused, the value is not loaded, and the sentence binding it is unresolved too.
-        assert [code for code, _message in about][0] == "schema-violation", about
-        assert "entries/0/attested_by" in about[0][1]
+        # Unsigned, and said once: the value is read, so the sentences binding it resolve.
+        assert [code for code, _message in about] == ["attestation-unsigned"], about
     else:
         assert about == []
         assert _literature_report(project).ok
@@ -24147,6 +24341,119 @@ def test_a_jats_full_text_that_declares_an_entity_is_not_read(project: Path) -> 
     report = _literature_report(project)
     unread = [f for f in report.findings if f.code == "source-unreadable"]
     assert len(unread) == 1 and "DTD or an entity" in unread[0].message, report.render(project)
+
+
+
+@pytest.mark.parametrize("unsigned", ["", None], ids=["empty", "absent"])
+def test_an_unsigned_attestation_fails_once_and_its_bindings_resolve(
+    project: Path, unsigned: str | None
+) -> None:
+    """HTA B1 and B2: the entry the literature-verify skill drafts for the author to sign,
+    `attested_by: ""`, was refused by the schema twice ("should be non-empty", "does not
+    match"), and every key of attested.yaml was left unknown, so each sentence binding one
+    failed as a key that does not exist. It is one failure now, G7's, naming the file, and
+    the value is read."""
+    from manuscript_guard.running import run_all
+
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if unsigned is None:
+        del document["entries"][0]["attested_by"]
+    else:
+        document["entries"][0]["attested_by"] = unsigned
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    report, _project, _stage, _deferred = run_all(project, stage="drafting")
+    about = [(f.code, f.message) for f in report.failures
+             if "attested" in f.message or "agency.withdrawn_estimate" in f.message]  # fmt: skip
+    assert [code for code, _message in about] == ["attestation-unsigned"], about
+    assert "attested.yaml" in about[0][1]
+
+
+@pytest.mark.parametrize("unsigned", [None, "", "  "])
+def test_an_unsigned_attestation_is_marked_a_defect_in_the_annotated_copy(
+    project: Path, unsigned: str | None
+) -> None:
+    """HTA B1, round 1 of #1042: an unsigned entry of attested.yaml is read now, and before
+    drafting its failure is a note, so the annotated copy is built. It marked the value
+    green, "traced to a results value or a stored source", with no name absent or empty,
+    and cyan, "a named person's written word", with a name of spaces. Nobody has signed it:
+    it is marked red, and its note says so."""
+    from manuscript_guard.annotate import DEFECT, annotate
+    from manuscript_guard.classify import Classifier
+
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if unsigned is None:
+        del document["entries"][0]["attested_by"]
+    else:
+        document["entries"][0]["attested_by"] = unsigned
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    namespace = load_namespace(load_project(project)[0])[0]
+    _text, marks = annotate("Some {{lit.agency.withdrawn_estimate}} patients.\n", namespace,
+                            Classifier.load([], []), counter=[0])  # fmt: skip
+    (mark,) = marks
+    assert mark.tier == DEFECT, mark
+    assert "nobody has signed" in mark.detail, mark
+
+
+def test_an_entry_the_schema_refuses_leaves_the_rest_of_its_file(project: Path) -> None:
+    """HTA B1: one ledger entry refused left every key of the ledger unknown. The entry is left
+    out alone, the binding to it says that its entry is refused and where, with no guess at
+    another key, and the other entry of the file still resolves."""
+    path = project / "literature" / "ledger.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    del document["entries"][0]["locator"]
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    report = gate_report(project)
+    schema = [f for f in report.failures if f.code == "schema-violation"]
+    assert len(schema) == 1 and "entries/0" in schema[0].message, schema
+    unresolved = [f for f in report.failures if f.code == "unresolved-binding"]
+    assert {f.subject for f in unresolved} == {"lit.background.reported_incidence"}, unresolved
+    for said in unresolved:
+        assert "rests on an entry of ledger.yaml that the schema refuses" in said.message
+        assert "did you mean" not in said.hint and "ledger.yaml" in said.hint
+
+
+def test_a_file_the_schema_refuses_names_the_file_for_each_of_its_keys(project: Path) -> None:
+    """HTA B1: a file refused as a whole leaves all its entries out, and a binding to each is
+    said to rest on that file's refused entry rather than on a key that does not exist."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["schema"] = "manuscript-guard/attested/0"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    unresolved = [f for f in gate_report(project).failures if f.code == "unresolved-binding"]
+    assert unresolved and all(
+        "rests on an entry of attested.yaml" in f.message for f in unresolved
+    ), unresolved
+
+
+def test_an_empty_field_is_one_schema_finding(project: Path) -> None:
+    """HTA B2: a field that must hold something, left empty, broke the schema's `minLength`
+    and its `pattern` both, and was said twice."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"][0]["statement"] = ""
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    said = [f.message for f in gate_report(project).failures if f.code == "schema-violation"]
+    assert said == ["entries/0/statement: '' should be non-empty"], said
+
+
+def test_who_entered_an_attestation_may_be_said_and_a_model_named_there(project: Path) -> None:
+    """HTA B9: `entered_by` records who typed the entry and on whose word; a model may be named
+    there, where `attested_by` refuses one."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"][0]["entered_by"] = "Claude Code, on Ada Example's instruction"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    assert _literature_report(project).ok
+    document["entries"][0]["attested_by"] = "Claude Code"
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert "attestation-not-human" in codes(_literature_report(project))
 
 
 def _literature_report(root: Path, change=None):

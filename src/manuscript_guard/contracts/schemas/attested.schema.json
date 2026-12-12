@@ -16,7 +16,7 @@
   "$defs": {
     "entry": {
       "type": "object",
-      "required": ["key", "value", "source", "locator", "statement", "attested_by", "attested_on"],
+      "required": ["key", "value", "source", "locator", "statement", "attested_on"],
       "additionalProperties": false,
       "properties": {
         "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$" },
@@ -43,11 +43,13 @@
         },
         "attested_by": {
           "type": "string",
-          "minLength": 1,
-          "pattern": "\\S",
-          "description": "Name of the person taking responsibility for the value."
+          "description": "Name of the person taking responsibility for the value. Empty or absent while the entry waits for that person to sign it: the value is read, and G7 fails it as attestation-unsigned until it is signed."
         },
         "attested_on": { "type": "string", "format": "date" },
+        "entered_by": {
+          "type": "string",
+          "description": "Optional: who typed the entry, and on whose word, where that is not the attester, e.g. an agent that wrote the attester's name on their instruction. A model may be named here, never in attested_by."
+        },
         "note": { "type": "string" }
       }
     }

@@ -1,6 +1,6 @@
 Package: manuscriptguard
 Title: Emit Analysis Results for manuscript-guard
-Version: 0.2.520
+Version: 0.2.547
 Authors@R: person("Basile", "Chrétien", role = c("aut", "cre"),
     email = "chretien.basile.jean.bernard.u4@s.mail.nagoya-u.ac.jp",
     comment = c(ORCID = "0000-0002-7483-2489"))

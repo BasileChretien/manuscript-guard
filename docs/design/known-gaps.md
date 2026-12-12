@@ -11528,13 +11528,15 @@ Open, recorded as each change landed:
 - **On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not
   `claude`.** It is a `claude.cmd`, which cmd.exe runs, and a limit ends cmd.exe but not the
   node program beneath it. Were `claude plugin list` to hang, node would hold open the output
-  doctor reads, and doctor would wait on it past the limit. Were `claude plugin marketplace
-  update` or `claude plugin update`, which `--install` runs and which reach the network, to
-  outlast its limit, doctor would say it stopped and look again at once, while node may still
-  be updating the plugin, so the second look can find the old version, or a version on its
-  way. The daily update reads what each command prints, so there it waits on node past the
-  limit, in the background, as for `claude plugin list`. The native `claude.exe` has no such
-  layer (rounds 2 to 4 of the review of #1068, 2026-12-12). Accepted.
+  doctor reads, and doctor would wait on it past the limit. `--install` runs `claude plugin
+  marketplace update`, then `claude plugin update`, last of the updates; both reach the
+  network. Were one to outlast its limit, doctor would say it stopped and go on while node
+  may still be at it: after the marketplace update, to `claude plugin update`, which may then
+  read the marketplace as it was; after the plugin update, to look again at what is out of
+  date, which can find the old version, or a version on its way. The daily update reads what
+  each command prints, so there it waits on node past the limit, in the background, as for
+  `claude plugin list`. The native `claude.exe` has no such layer (rounds 2 to 5 of the review
+  of #1068, 2026-12-12). Accepted.
 - **The daily update runs only when a manuscript-guard command does.** It is started by the
   first command of the day, not by a scheduler, so a day without one has no update, and a
   program updated while a session has it open keeps the old version there until it is

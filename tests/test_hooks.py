@@ -457,6 +457,20 @@ def test_unbound_numbers_are_reported_the_moment_they_are_written(project: Path,
     assert "{{results." in text, "the message says what to do about it"
 
 
+def test_a_name_with_digits_is_told_to_be_a_term_the_moment_it_is_written(
+    project: Path, capsys
+) -> None:
+    """HTA B6: "MA.17R" was told, as a number is, to be bound or added to `conventions:`. A
+    trial's name is declared under `terms:`, and the note says so; "grade 3 or 4" is a
+    label whole."""
+    path = project / "manuscript" / "main.md"
+    path.write_text("# Results\n\nIn the MA.17R trial, grade 3 or 4 events were rare.\n",
+                    encoding="utf-8")  # fmt: skip
+    text = context(run("after-edit", {"tool_input": {"file_path": str(path)}}, capsys))
+    assert "1 number(s) bound to nothing" in text, text
+    assert "'MA.17R'" in text and "`terms:`" in text, text
+
+
 def test_a_clean_manuscript_says_nothing(project: Path, capsys) -> None:
     path = project / "manuscript" / "main.md"
     assert run("after-edit", {"tool_input": {"file_path": str(path)}}, capsys) is None

@@ -81,10 +81,12 @@ features:
     says: >-
       Says which programs and extensions this machine has beside the package, what each
       missing one unlocks, which the project needs, and the one command that installs them,
-      run for you once you type yes. `next` names what the project lacks.
+      run for you once you type yes. It says which have a newer version, the package and
+      its plugin among them, as their package managers see it, and updates them on the same
+      yes. `next` names what the project lacks.
     status: works
     commands: [doctor]
-    tests: [tests/test_doctor.py, tests/test_guide.py]
+    tests: [tests/test_doctor.py, tests/test_doctor_versions.py, tests/test_guide.py]
     docs: docs/install.md
 
   - id: what-next

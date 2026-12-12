@@ -15191,6 +15191,135 @@ def test_a_list_of_tables_is_one_pointer(project: Path) -> None:
     assert _pointer_findings(project) == []
 
 
+def test_every_label_of_a_list_is_a_label_and_a_count_after_one_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6: "grade 3 or 4" took its 3 as a label and left its 4 bound to nothing, and so
+    did "grades 3-5" its range and "phases 2, 3 or 4" all but its first. A count after a
+    label and a comma, or after a label and "and" before the people it counts, is still
+    bound to nothing."""
+    reported = _reported(project, [
+        "Hypertension of grade 3 or 4 was rare, and events of grades 3-5 were counted in "
+        "phases 2, 3 or 4.\n\n",
+        "In grade 3, 17 events occurred. In group 2 and 19 patients withdrew.\n",
+    ])  # fmt: skip
+    assert {"4", "3-5", "2", "3"} & reported == set(), reported
+    assert {"17", "19"} <= reported, reported
+
+
+def test_a_trial_s_name_unbound_is_told_how_to_declare_it(project: Path) -> None:
+    """HTA B6: "MA.17R" and "MAP.3", trials' names, were each bound to nothing with the hint
+    of a number, which says to bind it or to add a writing convention. A name with digits is
+    told how to declare it as a term; a number is told what it was."""
+    _add_to_results(project, "As in the MA.17R trial, 23 women stopped.")
+    hints = {
+        f.message.split("'")[1]: f.hint
+        for f in gate_report(project).failures
+        if f.code == "unclassified-number"
+    }
+    assert "`terms: [MA.17R]`" in hints["MA.17R"], hints
+    assert "terms:" not in hints["23"], hints
+
+
+def test_a_name_beside_a_date_or_a_duration_keeps_that_hint_after_the_name_s(
+    project: Path,
+) -> None:
+    """Review round 9 of #1046: told first how to declare "V3" or "Q3" as a name, a visit's
+    or a quarter's, beside a duration or a date it lost the duration's hint, that a
+    follow-up window is a design parameter, and the date's, that a date is one placeholder,
+    which the base gave it. The name's hint comes first, and then the one it had. `check`
+    does not report "Q3", which the hint of a reply or a mark is still asked for, so it is
+    asked of the hint itself."""
+    def hints() -> dict[str, str]:
+        return {
+            f.message.split("'")[1]: f.hint
+            for f in gate_report(project).failures
+            if f.code == "unclassified-number"
+        }
+
+    visit, dated = ("Each patient had visit V3 at follow-up of 12 weeks.",
+                    "Visit V3 was held in March 2021.")
+    _add_to_results(project, visit)
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "design parameter" in told["V3"], told
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8").replace(visit, dated), encoding="utf-8")
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "one placeholder" in told["V3"], told
+
+    from manuscript_guard.gates.numbers_said import _hint_for
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    quarter = "Data were extracted in Q3 of March 2021."
+    [hint] = [_hint_for(a) for a in find_atoms(quarter, mask(quarter)) if a.text == "Q3"]
+    assert "`terms: [Q3]`" in hint and "one placeholder" in hint, hint
+
+
+def test_a_count_beside_a_label_out_of_order_or_before_what_it_counts_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6, review round 1 of #1046: a count joined to a label by "and" or "or" was read as
+    the list's next label wherever the people it counted did not follow it, and a plural
+    made "levels 3 to 5 times" a range of labels. Labels are in order, the next one after a
+    singular word and never joined by "and" there (Basile, 2026-12-11), and a list before
+    "times" or "x", the label word again or the people it counts is no list."""
+    reported = _reported(project, [
+        "Serious events occurred in 8 patients in arm 1 and 6 in arm 2. There were 5 grade 3 "
+        "and 2 grade 4 events, and 12 type 1 and 5 type 2 diabetes patients.\n\n",
+        "ALT levels 3 to 5 times the upper limit were seen, and AST levels 2-3x.\n\n",
+        "In group 2 and 12 volunteers withdrew, in arm 1 and 9 HER2-positive patients, and "
+        "in group 2 or 3 (60%) patients. Membership in Groups 1 and 3 rose.\n",
+    ])  # fmt: skip
+    assert {"6", "2", "5", "3", "2-3x", "12", "9"} <= reported, reported
+    assert "1" not in reported, reported
+
+
+def test_a_singular_word_s_range_or_lettered_labels_are_labels(project: Path) -> None:
+    """HTA B6, review round 2 of #1046 (Basile, 2026-12-11, "Ranges and letters"): after a
+    singular word only the next label was taken, so "grade 3-5" and "grade 1 to 3" left an
+    unbound range and number, "stage 3a or 3b" an unbound 3b, and a list a word before the
+    label word, "grades 3-4 in arm A", was no list. A range's end is any higher label, a
+    letter rising after the same number is in order, and the label word ends a list only
+    right after it."""
+    reported = _reported(project, [
+        "Grade 3-5 events and grade 1 to 3 toxicity were common. Stage 3a or 3b disease was "
+        "treated. Grades 3-4 in arm A were rarer.\n",
+    ])  # fmt: skip
+    assert not {"3-5", "3", "3b", "3-4"} & reported, reported
+
+
+def test_a_count_a_word_before_its_label_word_again_is_a_number(project: Path) -> None:
+    """HTA B6, review round 3 of #1046: once a label word a word after a list no longer ended
+    it (round 2), a count a word before the list's own label word again was read as its last
+    label, "Events fell from 8 in arm 1 to 6 in arm 2", where round 2's base reported the 6.
+    The list's own word again ends it a word apart, as the people it counts do, unless that
+    word is a join (Basile, 2026-12-12, after rounds 4 and 5): "grade 3 or 4 and grade 5" is
+    a list, and "from 12 after round 1 to 18 after round 2" reports its 18. The rule's own
+    joins are joins (round 6): "from grade 1 or 2 to grade 3 or 4" is two lists. A spaced
+    dash is none, and a bullet's on the next line hid "to 17" (round 7). Another label word,
+    "grades 3-4 in arm A", ends a list only at once."""
+    reported = _reported(project, [
+        "Events fell from 8 in arm 1 to 6 in arm 2, and scores rose from 3 at grade 1 to 9 at "
+        "grade 2. Grades 3-4 in arm A were rarer. Grade 3 or 4 and grade 5 events occurred. "
+        "Agreed items rose from 12 after round 1 to 18 after round 2. Toxicity shifted from "
+        "grade 1 or 2 to grade 3 or 4.\n",
+        "\n- Agreed items rose from 11 after round 1 to 17\n- Round 2 added three items\n",
+    ])  # fmt: skip
+    assert {"6", "9", "18", "17"} <= reported and not {"3-4", "4", "2"} & reported, reported
+
+
+def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(
+    project: Path,
+) -> None:
+    """Known gaps: a count of twenty or less in order after a label and a join, of anything
+    but the people or reports `label-list` names, is read as the list's last label (HTA B6):
+    any higher number after a plural, the next one after a singular word."""
+    reported = _reported(project, ["In groups 2 and 12 hepatic events occurred. In arm 2 or 3 "
+                                   "renal events occurred.\n"])  # fmt: skip
+    assert not {"12", "3"} & reported, reported
+
+
 # ------------------------------------------------- the plan when the results were first known
 
 

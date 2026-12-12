@@ -329,6 +329,7 @@ def load_results(results_dir: Path) -> tuple[Results, Report]:
                 count=spec.get("count"),
                 variable=spec.get("variable"),
                 skewed_ok=spec.get("skewed_ok"),
+                dates=spec.get("dates"),
             )
 
         for key, spec in document.get("tables", {}).items():

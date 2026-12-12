@@ -480,7 +480,7 @@ def read_text(path: Path, encoding: str | None = None) -> str:
     """
     data = path.read_bytes()
     if is_compound_file(data):
-        raise UnreadableText(compound_file_said(path.name))
+        raise UnreadableText(compound_file_said(path.name, data))
     marked = next((name for bom, name in _BOMS if data.startswith(bom)), None)
     if marked is None and b"\x00" in data:
         raise UnreadableText(
@@ -1715,7 +1715,7 @@ def doc_passed_over(path: Path) -> str:
     except OSError as exc:
         return f"{path.as_posix()} could not be read ({exc}), and was not audited"
     if is_compound_file(opening):
-        return compound_file_said(path.as_posix())
+        return compound_file_said(path.as_posix(), path)
     return (
         f"{path.as_posix()} is named .doc but is no Word 97-2003 document, and is not read: "
         "open it in Word and save it as a Word document (.docx)"

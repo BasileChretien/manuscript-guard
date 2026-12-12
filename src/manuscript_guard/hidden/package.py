@@ -67,17 +67,19 @@ class Package:
     missing: tuple[str, ...]
 
 
-def _held(listed: list[str], file: str) -> dict[str, str]:
+def held_parts(listed: list[str], file: str, program: str = "Word") -> dict[str, str]:
+    """The parts `listed` by their canonical names; two of one name, or named alike, are
+    refused, since which of them `program` reads is not known."""
     twice = sorted(name for name, count in Counter(listed).items() if count > 1)
     alike = Counter(canonical(name) for name in set(listed))
     twice += sorted(name for name in set(listed) if alike[canonical(name)] > 1)
     if twice:
         raise UnsafeDocument(f"{file} holds two parts named {twice[0]}, or named alike, and "
-                             "which of them Word reads is not known")  # fmt: skip
+                             f"which of them {program} reads is not known")  # fmt: skip
     return {canonical(name): name for name in listed}
 
 
-def _links(archive, held: dict[str, str], part: str) -> list[tuple[str, str, str]]:
+def relationships(archive, held: dict[str, str], part: str) -> list[tuple[str, str, str]]:
     """Each relationship of `part`: its id, its kind and the path it names."""
     folder, name = posixpath.split(part)
     rels = held.get(canonical(posixpath.join(folder, "_rels", f"{name}.rels")))
@@ -96,8 +98,8 @@ def _links(archive, held: dict[str, str], part: str) -> list[tuple[str, str, str
 
 def package_of(archive, file: str) -> Package:
     """The parts of the Word file `archive` (see the module's docstring)."""
-    held = _held([info.filename for info in archive.infolist()], file)
-    main = next((path for _id, kind, path in _links(archive, held, "")
+    held = held_parts([info.filename for info in archive.infolist()], file)
+    main = next((path for _id, kind, path in relationships(archive, held, "")
                  if kind == "officeDocument"), "word/document.xml")  # fmt: skip
     if canonical(main) not in held:
         raise UnsafeDocument(f"{file}: its main document, {main}, is not in it")
@@ -105,7 +107,7 @@ def package_of(archive, file: str) -> Package:
     named = dict.fromkeys(_USUAL)
     links: dict[str, str] = {}
     stories, missing = {main}, []
-    for rid, kind, path in _links(archive, held, main):
+    for rid, kind, path in relationships(archive, held, main):
         found = held.get(canonical(path))
         if found is None:
             if kind in _TEXT_KINDS or kind in _USUAL:

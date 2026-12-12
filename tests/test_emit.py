@@ -2047,3 +2047,62 @@ def test_a_refused_interval_or_control_leaves_no_key_behind(scratch: Path, call)
     assert em.document()["values"] == {}
     em.interval("ror", 1.5, 1.0, 2.0, digits=2)
     assert set(em.document()["values"]) == {"ror.point", "ror.ci_low", "ror.ci_high"}
+
+
+# ------------------------------------------------------------- the ledger, entry by entry
+
+_LEDGER = """schema: manuscript-guard/ledger/1
+entries:
+  - key: a.one
+    value: 1
+    # read by the check
+    quote: one
+  - key: b.two
+    value: 2
+"""
+
+
+def _with_ledger(scratch: Path, text: str, folder: str = "literature") -> Path:
+    (scratch / folder).mkdir(exist_ok=True)
+    (scratch / folder / "ledger.yaml").write_text(text, encoding="utf-8")
+    return scratch / folder / "ledger.yaml"
+
+
+def test_an_entry_s_text_holds_its_comments_and_not_the_next_entry_s(scratch: Path) -> None:
+    """A comment inside an entry is its text, so a changed comment makes what read it
+    stale; the next entry is not (DESIGN.md, Known gaps)."""
+    from manuscript_guard.ledger_entries import entry_digests
+
+    before = entry_digests(_LEDGER)
+    after = entry_digests(_LEDGER.replace("# read by the check", "# read by two checks"))
+    assert after["a.one"] != before["a.one"] and after["b.two"] == before["b.two"]
+
+
+def test_an_entry_of_a_ledger_in_flow_style_is_refused(scratch: Path) -> None:
+    """A ledger written in flow style has no entry whose text can be told from the rest,
+    and `literature()` refuses to guess (DESIGN.md, Known gaps)."""
+    _with_ledger(scratch, "schema: manuscript-guard/ledger/1\n"
+                          "entries: [{key: a.one, value: 1}]\n")  # fmt: skip
+    with pytest.raises(ValueError, match="not an item of the block list"):
+        emitter(scratch).literature("a.one")
+
+
+def test_literature_reads_the_ledger_and_not_the_attested_values(scratch: Path) -> None:
+    """`literature()` reads `ledger.yaml`, where `paths.literature` names its folder; a key
+    of `attested.yaml` is no entry of it (DESIGN.md, Known gaps)."""
+    paper = scratch / "paper.yaml"
+    paper.write_text(paper.read_text(encoding="utf-8") + "paths:\n  literature: sources\n",
+                     encoding="utf-8")  # fmt: skip
+    _with_ledger(scratch, _LEDGER, "sources")
+    (scratch / "sources" / "attested.yaml").write_text(
+        "schema: manuscript-guard/attested/1\nentries:\n  - key: c.three\n    value: 3\n",
+        encoding="utf-8")  # fmt: skip
+    em = emitter(scratch)
+    assert em.literature("b.two") == 2
+    with pytest.raises(ValueError, match="has no entry of that key"):
+        em.literature("c.three")
+    [record] = em.document()["provenance"]["inputs"]
+    ledger = scratch / "sources" / "ledger.yaml"
+    assert record["path"] == "sources/ledger.yaml"
+    assert record["sha256"] == input_digest(ledger) and record["raw_sha256"] == sha256_of(ledger)
+    assert list(record["entries"]) == ["b.two"]

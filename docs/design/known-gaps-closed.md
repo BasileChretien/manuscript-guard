@@ -14,6 +14,18 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   there that names nothing placed or that the count cannot number; what is left is the entry
   "A ref in a reply the count cannot number is printed as typed". Under "Figure estimates":
   R's `rt`, `rchisq`, `rlnorm`, `rnbinom`, `rweibull` and `sample.int` are among the draws.
+- **The brief's limitations and a licence's page (2026-12-11).** The 2026-11-09 triage
+  planned them as F13, and Basile chose both (2026-12-11). Under "What `communicate check`
+  reads of a text, the brief and the graphical abstract": the limitations were taken only
+  under "Limitations" or "Strengths and limitations", so a paper with "Limitations of the
+  study", BMJ Open's "Strengths and limitations of this study", or its limitations in the
+  Discussion under no heading, the example's among them, had none in its brief; the headings
+  are a closed list now, and with none of them the Discussion's first paragraph that opens
+  on a limitation is taken. Under "What `communicate build`, `status` and the sharing checks
+  read": the data announcement linked `https://spdx.org/licenses/mit.html` for `mit`, which
+  leads nowhere; the package holds the SPDX list's identifiers
+  (`src/manuscript_guard/data/spdx_ids.txt`, derived by `tools/derive_spdx_ids.py`) and
+  links the list's spelling. What is left of each is open under those two points.
 - **Five of the emitters' and the tables' messages and digests (2026-12-11).** The
   2026-11-09 triage planned them under F07, and these five are the part of it done. Under
   "The emitters": a `.txt` input checked out with CRLF line ends read as `input-changed`;

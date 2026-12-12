@@ -9,10 +9,11 @@ a glance, instead of being buried among hundreds of ledger rows.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from manuscript_guard.contracts._schema import read_structured, validate
+from manuscript_guard.contracts._schema import read_structured, refused_items, validate
 from manuscript_guard.contracts.values import (
     ATTESTED,
     LITERATURE,
@@ -34,6 +35,9 @@ USER_ATTESTED = "user-attested"
 class Literature:
     values: dict[str, Value]
     root: Path
+    #: The key of each entry the schema refused, with the file it is in: a binding to one is
+    #: said to rest on a refused entry, and not on a key that does not exist (HTA B1).
+    refused: dict[str, str] = field(default_factory=dict)
 
     def get(self, key: str) -> Value | None:
         return self.values.get(key)
@@ -88,31 +92,48 @@ def _add(
     )
 
 
+def _valid_entries(
+    path: Path, schema: str, reports: list[Report], refused: dict[str, str]
+) -> list[dict]:
+    """The entries of one file the schema takes, its findings added to `reports`. An entry it
+    refuses is left out alone, and its key, where it has one, goes in `refused` under the
+    file's name; where the file itself is refused, every entry is. One entry refused used to
+    leave the whole file out, and every key of it was said not to exist (HTA B1)."""
+    document = read_structured(path)
+    if document is None:
+        return []
+    report = validate(document, schema, path)
+    reports.append(report)
+    entries: Any = document.get("entries") if isinstance(document, dict) else None
+    if not isinstance(entries, list):
+        return []
+    left_out = set() if report.ok else refused_items(document, schema)
+    valid = []
+    for index, entry in enumerate(entries):
+        if left_out is not None and index not in left_out:
+            valid.append(entry)
+        elif isinstance(entry, dict) and isinstance(entry.get("key"), str):
+            refused.setdefault(entry["key"], path.name)
+    return valid
+
+
 def load_literature(literature_dir: Path) -> tuple[Literature, Report]:
     """Read ledger.yaml and attested.yaml. Neither is required; a project may cite nothing."""
     reports: list[Report] = []
     values: dict[str, Value] = {}
     owner: dict[str, Path] = {}
+    refused: dict[str, str] = {}
 
     ledger_path = literature_dir / LEDGER_FILE
-    document = read_structured(ledger_path)
-    if document is not None:
-        report = validate(document, "ledger", ledger_path)
-        reports.append(report)
-        if report.ok and isinstance(document, dict):
-            for entry in document.get("entries", []):
-                _add(values, owner, entry, LITERATURE, entry["depth"], ledger_path, reports)
+    for entry in _valid_entries(ledger_path, "ledger", reports, refused):
+        _add(values, owner, entry, LITERATURE, entry["depth"], ledger_path, reports)
 
     attested_path = literature_dir / ATTESTED_FILE
-    document = read_structured(attested_path)
-    if document is not None:
-        report = validate(document, "attested", attested_path)
-        reports.append(report)
-        if report.ok and isinstance(document, dict):
-            for entry in document.get("entries", []):
-                _add(values, owner, entry, ATTESTED, USER_ATTESTED, attested_path, reports)
+    for entry in _valid_entries(attested_path, "attested", reports, refused):
+        _add(values, owner, entry, ATTESTED, USER_ATTESTED, attested_path, reports)
 
-    literature = Literature(values, literature_dir)
+    literature = Literature(values, literature_dir,
+                            {key: file for key, file in refused.items() if key not in values})
     merged = merge_all(reports).with_counts(
         literature_values=len(values),
         literature_full_text=len(literature.by_depth(FULL_TEXT)),

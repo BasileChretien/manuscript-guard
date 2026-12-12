@@ -8,21 +8,28 @@ that calls these (`check_numbers`).
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import Finding, Report
-from manuscript_guard.gates.numbers_said import GATE, _hint_for, _nearest_hint
+from manuscript_guard.gates.numbers_said import GATE, _hint_for, unresolved
 from manuscript_guard.keys import placed, statistic
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.tokens import find_atoms
 
 
-def _replies(project: Project, classifier: Classifier, namespace: dict[str, Value]) -> Report:
+def _replies(
+    project: Project,
+    classifier: Classifier,
+    namespace: dict[str, Value],
+    refused: Mapping[str, str] = MappingProxyType({}),
+) -> Report:
     """Numbers the authors typed into their replies to the reviewers.
 
     The point-by-point response prints each point's `response` and `rebutted` word for word,
@@ -41,7 +48,9 @@ def _replies(project: Project, classifier: Classifier, namespace: dict[str, Valu
         except ContractError:
             continue  # G13 reports a round it cannot read, in a sentence of its own
         for where, text in replies(document, number):
-            report = report.merge(reply_numbers(text, path, where, classifier, namespace))
+            report = report.merge(
+                reply_numbers(text, path, where, classifier, namespace, refused)
+            )
             report = report.merge(_reply_refs(project, text, path, where))
     return report
 
@@ -114,7 +123,12 @@ _REPLY_PLACE = re.compile(
 
 
 def reply_numbers(
-    text: str, path: Path, where: str, classifier: Classifier, namespace: dict[str, Value]
+    text: str,
+    path: Path,
+    where: str,
+    classifier: Classifier,
+    namespace: dict[str, Value],
+    refused: Mapping[str, str] = MappingProxyType({}),
 ) -> Report:
     """One reply's numbers and bindings, as a paragraph of its own section is read.
 
@@ -138,13 +152,14 @@ def reply_numbers(
         )
     for placeholder in placeholders:
         if placeholder.is_value and placeholder.ref not in namespace:
+            said, hint = unresolved(placeholder.raw, placeholder.ref, namespace, refused)
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="unresolved-binding",
-                    message=f"{where}: {placeholder.raw} refers to a key that does not exist",
+                    message=f"{where}: {said}",
                     path=path,
-                    hint=_nearest_hint(placeholder.ref, namespace),
+                    hint=hint,
                     subject=placeholder.ref, at=placeholder.start,
                     sentence=placed(text, placeholder.start),
                 )

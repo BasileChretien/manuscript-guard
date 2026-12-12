@@ -191,11 +191,13 @@ def holds(texts: list[str], printed: str, value: object) -> bool:
 #: What continues a number past where a value's form ends (`_stated`): a comma and a digit,
 #: or a decimal mark, a point or the middle dot the Lancet journals print, and a digit, but
 #: not a fraction of zeros alone, which a whole number has, "12.0" as pandas writes it in a
-#: column with a gap. "12.5", "12·5" and "12,000" are read for 12 at a place.
-_CONTINUED = re.compile(r"[.\u00b7](?!0+(?![0-9]))[0-9]|,[0-9]")
-#: What continues a number from before where a value's form starts, which G7's `_NOT_BEFORE`
-#: lets through: a digit and a middle dot, "9·12" read for 12 at a place (`_stated`).
-_CONTINUING = re.compile(r"[0-9]\u00b7")
+#: column with a gap. "12.5", "12·5" and "12,000" are read for 12 at a place, and so are
+#: "12.0.1" and "12.000.000", whose zeros a mark and a digit follow.
+_CONTINUED = re.compile(r"[.\u00b7](?!0+(?![0-9]|[.,\u00b7][0-9]))[0-9]|,[0-9]")
+#: What continues a number from before where a value's form starts, at the end of the text
+#: before it: a digit, alone or and a point, a comma or a middle dot, "9·12" read for 12 at a
+#: place (`_stated`). G7's `_NOT_BEFORE` refuses all but the middle dot, in the text it reads.
+_CONTINUING = re.compile(r"[0-9][.,\u00b7]?\Z")
 
 
 def _stated(text: str, form: str) -> bool:
@@ -203,17 +205,20 @@ def _stated(text: str, form: str) -> bool:
     starting and ending where the form does. G7 refuses a digit after it, and lets a decimal
     mark or a comma and a digit after it through, and a digit and a middle dot before it; at
     a place, "12.5", "12·5", "12,000" and "9·12" are other numbers than 12, and each match so
-    continued is passed over for the next. "12.0" is 12."""
+    continued is passed over for the next, overwritten so that it is not found again. What is
+    before and after each match is read in the text as written, so that the digits of the
+    one passed over still continue the next: "12·12" and "12,12" do not hold 12. "12.0" is
+    12."""
     from manuscript_guard.literature.sources import _value_in, normalise
 
     value = normalise(form)
     if not value:
         return False
-    read = normalise(text)
+    written = read = normalise(text)
     while (found := _value_in(read, value)) is not None:
         start, end = found.span()
-        after = _CONTINUED.match(read, end)
-        before = _CONTINUING.fullmatch(read, max(0, start - 2), start)
+        after = _CONTINUED.match(written, end)
+        before = _CONTINUING.search(written, max(0, start - 2), start)
         if not after and not before:
             return True
         read = read[:start] + "\0" * (end - start) + read[end:]

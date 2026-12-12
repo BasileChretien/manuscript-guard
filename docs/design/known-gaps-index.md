@@ -914,6 +914,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A CSV's row is counted as Python's csv reader counts rows.
 - A PDF's page is read through its text layer only.
 - A line or a page is parted into columns at a tab or two spaces or more.
+- A number is read as continued past a value by a point, a comma or a middle dot only.
 - A workbook's cell is read as stored, not as Excel shows it.
 - `trace` lists the bindings of the text.
 - An exception rests on its signer's word.

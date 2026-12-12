@@ -206,6 +206,28 @@ def test_a_number_is_held_as_g7_reads_one(printed, value, text, held) -> None:
     assert tracing.holds([text], printed, value) is held
 
 
+@pytest.mark.parametrize(
+    ("printed", "value", "text", "held"),
+    [
+        ("12", 12, "12 000 reports", True),
+        ("12", 12, "12\u2009000 reports", True),
+        ("12", 12, "12\u00a0000 reports", True),
+        ("1.2", 1.2, "1.2e+06", True),
+        ("12", 12, "12'000", True),
+        ("12", 12, "-12", True),
+        ("12", 12, "rate \u00b712", True),
+        ("12", 12, "n,12,7", False),
+    ],
+)
+def test_a_number_continued_but_by_a_point_a_comma_or_a_middle_dot_is_read_as_the_value(
+    printed, value, text, held
+) -> None:
+    """Known gaps: a number continued past the value in any way but a point, a comma or a
+    middle dot and a digit, or before it by a digit and one of them, holds the value; a comma
+    that parts a line's cells continues it."""
+    assert tracing.holds([text], printed, value) is held
+
+
 def test_the_forms_of_a_value_are_its_printed_form_and_its_digits_grouped() -> None:
     assert tracing.forms("1.28 million", 1278354) == ["1.28 million", "1278354", "1,278,354",
                                                      "1 278 354"]  # fmt: skip

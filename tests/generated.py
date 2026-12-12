@@ -26399,10 +26399,11 @@ TRACE_FILES = {"csv": "data/table.csv", "tsv": "data/table.tsv", "line": "data/t
                "page": "data/table.pdf", "cell": "data/table.xlsx"}  # fmt: skip
 
 
-#: How the cells beside a value hold it continued, before it and after it, which G7 lets
-#: through: a decimal by a point and by the middle dot the Lancet journals print, a comma's
-#: group, and a number the value is the decimals of.
-TRACE_CONTINUED = (("", ".5"), ("", ",000"), ("", "\u00b75"), ("9\u00b7", ""))
+#: How the cells beside a value hold it continued, which G7 lets through, each a template of
+#: the value: by a point and a digit; by a comma and by the middle dot the Lancet journals
+#: print and the value again, which the first continues from before; and by a fraction of
+#: zeros that a point and a digit follow.
+TRACE_CONTINUED = ("{}.5", "{},{}", "{}\u00b7{}", "{}.0.1")
 #: A fraction of zeros, which a whole number has, by a point and by a middle dot.
 TRACE_ZEROS = (".0", ".00", "\u00b70")
 
@@ -26426,9 +26427,9 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     with no fraction, 1278354.0, held where the count is. A last row holds the count with a
     fraction of zeros, by a point or a middle dot, as the count and the float both are. The
     cell beside each value, in the table and in the sheet before, holds it continued, which
-    G7 lets through: after it by a point and a digit, a comma and three digits or a middle
-    dot and a digit, or before it by a digit and a middle dot, each of the four in one of
-    the four cells. The other cells of its column hold it with a digit before or after,
+    G7 lets through (`TRACE_CONTINUED`): by a point and a digit, by a comma or a middle dot
+    and the value again, or by zeros that a point and a digit follow, each of the four in
+    one of the four cells. The other cells of its column hold it with a digit before or after,
     which a match of characters takes for it; the rest hold other counts. Every example
     names each kind of place: a CSV's and a TSV's row with its column, without it, and with
     the next column; the row beside it; the line and the lines beside it, after lines ended
@@ -26464,8 +26465,8 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
             near = one["near"][row % 2]
             grid[row - 1][one["column"]] = (
                 one["held"] if row == one["row"] else
-                here[0] + one["held"] + here[1] if row == beside else near)
-            other[row - 1][one["column"]] = (there[0] + one["held"] + there[1]
+                here.format(one["held"], one["held"]) if row == beside else near)
+            other[row - 1][one["column"]] = (there.format(one["held"], one["held"])
                                              if row == beside else near)
     total = [str(draw(st.integers(10, 999))) for _ in range(columns)]
     total[first_column] = values[0]["held"] + draw(st.sampled_from(TRACE_ZEROS))

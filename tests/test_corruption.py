@@ -47577,8 +47577,11 @@ def test_a_count_held_with_spaces_after_a_number_is_found_in_its_column(
 @pytest.mark.parametrize(("text", "held"), [
     ("the count was 12.5 in all", False), ("the count was 12,000 in all", False),
     ("the rate was 12\u00b75 in all", False), ("the rate was 9\u00b712 in all", False),
+    ("the rate was 12\u00b712", False), ("12,12", False), ("v12.0.1", False),
+    ("12.000.000", False), ("12\u00b70\u00b71", False),
     ("the count was 12.", True), ("12, then 13", True), ("12.5 and later 12", True),
     ("the count was 12.0 in all", True), ("12.00", True), ("the rate was 12\u00b70", True),
+    ("12.0, then 13", True), ("12, 12", True),
 ])
 def test_a_place_whose_number_goes_on_past_the_value_does_not_hold_it(
     tmp_path: Path, text: str, held: bool
@@ -47587,9 +47590,11 @@ def test_a_place_whose_number_goes_on_past_the_value_does_not_hold_it(
     the middle dot the Lancet journals print or a comma and a digit, "12.5", "12·5" or
     "12,000" for 12, or before it by a digit and a middle dot, "9·12". It is a mismatch, in a
     line and in a CSV's cell, where G7, which refuses only a digit after it, let it through
-    as checked. A stop or a comma that ends the sentence or the number ends it, a later 12 is
-    found, and a fraction of zeros, "12.0" as pandas writes a whole number in a column with
-    a gap, is 12."""
+    as checked. The value again after such a mark, "12·12" or "12,12", is read with the digit
+    before it, which continues it too. A stop or a comma that ends the sentence or the number
+    ends it, a later 12 is found, and a fraction of zeros, "12.0" as pandas writes a whole
+    number in a column with a gap, is 12, unless a mark and a digit follow the zeros,
+    "v12.0.1" or "12.000.000"."""
     from manuscript_guard import tracing
 
     (tmp_path / "notes.txt").write_bytes(text.encode("utf-8") + b"\n")

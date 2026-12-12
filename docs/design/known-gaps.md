@@ -15628,6 +15628,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
   or two spaces or more part them, and the count is found in its column; a row whose
   columns one space parts is read as G7 reads it, and the count there is a mismatch.
   Pinned by `tests/test_corruption.py::test_a_count_held_with_spaces_after_a_number_is_found_in_its_column`.
+- **A number is read as continued past a value by a point, a comma or a middle dot only.** A
+  place holds a value where the number it prints starts and ends where the value does: a
+  point, a middle dot or a comma and a digit after it, "12.5", "12·5" or "12,000" for 12, and
+  a digit, alone or and one of those marks, before it, "9·12", make it another number, and a
+  fraction of zeros, "12.0", does not, unless a mark and a digit follow the zeros. A number
+  continued in any other way is read as the value: by three digits after a space, a thin
+  space or a no-break space, "12 000", which a row whose cells one space parts writes too;
+  by an exponent, "1.2e+06" for 1.2; by an apostrophe's group, "12'000"; by a sign before
+  it, "-12" for 12; and by a middle dot with no digit before it, "·12". A comma that parts
+  the cells of a line or a page read as text, "n,12,7", continues the value as well, and 12
+  is a mismatch there.
+  Pinned by `tests/test_trace.py::test_a_number_continued_but_by_a_point_a_comma_or_a_middle_dot_is_read_as_the_value`.
 - **A workbook's cell is read as stored, not as Excel shows it.** A number is read as the
   file writes it, and in Python's shortest form, never through the cell's format: a share
   stored as 0.516 and shown as 51.6% does not hold 51.6. A formula's cell is read by the

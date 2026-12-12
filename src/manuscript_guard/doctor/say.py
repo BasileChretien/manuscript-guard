@@ -21,10 +21,13 @@ from manuscript_guard.doctor.pieces import (
 )
 from manuscript_guard.doctor.planning import IF, NEEDED, NOT_NEEDED, Plan, Project, alone, need
 from manuscript_guard.doctor.probe import FOUND, MISSING, PARTIAL, UNSEEN, Seen
+from manuscript_guard.doctor.versions import CURRENT, OUTDATED, OWN, PLUGIN, UNCHECKED, label
 
 SCHEMA = "manuscript-guard/doctor/1"
 SYSTEMS = {WINDOWS: "Windows", MACOS: "macOS", LINUX: "Linux"}
 WORDS = {FOUND: "found", MISSING: "MISSING", PARTIAL: "PARTLY", UNSEEN: "unseen"}
+#: A version's state, in the column the pieces' states are in.
+VERSION_WORDS = {CURRENT: "current", OUTDATED: "OLDER", UNCHECKED: "unknown"}
 HEADINGS = (
     (NEEDED, "Needed"),
     (IF, "Needed only by some projects"),
@@ -46,8 +49,10 @@ def _where(project: Project) -> str:
     return f"for the project at {project.root} ({', '.join(uses)})"
 
 
-def _piece_lines(piece, seen: Seen, status: str, system: str) -> list[str]:
+def _piece_lines(piece, seen: Seen, status: str, system: str, version=None) -> list[str]:
     lines = [f"  {WORDS[seen.state]:<8} {piece.name}: {seen.said}"]
+    if version is not None and version.state == OUTDATED:
+        lines.append(f"           out of date: {version.said}")
     if seen.state != FOUND:
         lines.append(f"           unlocks: {piece.unlocks}")
         if status != NEEDED:
@@ -71,8 +76,10 @@ def _to_add(piece, seen: Seen, system: str) -> str:
     return alone(piece, system) or "; ".join(piece.by_hand_on(system)) or piece.page
 
 
-def text(seen: dict[str, Seen], project: Project, plan: Plan) -> str:
-    """The report for a person: each piece by whether it is needed here, then the plan."""
+def text(seen: dict[str, Seen], project: Project, plan: Plan, versions: dict | None = None) -> str:
+    """The report for a person: each piece by whether it is needed here, manuscript-guard
+    itself, then the plan."""
+    versions = versions or {}
     system = plan.system
     out = [f"manuscript-guard doctor: this {SYSTEMS[system]} machine, {_where(project)}", ""]
     for status, heading in HEADINGS:
@@ -81,13 +88,37 @@ def text(seen: dict[str, Seen], project: Project, plan: Plan) -> str:
             continue
         out.append(heading)
         for piece in pieces:
-            out += _piece_lines(piece, seen[piece.key], status, system)
+            out += _piece_lines(piece, seen[piece.key], status, system, versions.get(piece.key))
         out.append("")
     skipped = [piece.name for piece in PIECES if need(piece, project) == NOT_NEEDED]
     if skipped:
         out += [f"Not needed by this project: {', '.join(skipped)}.", ""]
+    out += _own_lines(versions)
+    out += _unasked_lines(versions)
     out += _plan_lines(plan, seen, project)
     return "\n".join(out).rstrip() + "\n"
+
+
+def _own_lines(versions: dict) -> list[str]:
+    mine = [versions[key] for key in (OWN, PLUGIN) if key in versions]
+    if not mine:
+        return []
+    out = ["manuscript-guard itself"]
+    out += [f"  {VERSION_WORDS[version.state]:<8} {label(version.key)}: {version.said}"
+            for version in mine]  # fmt: skip
+    return [*out, ""]
+
+
+def _unasked_lines(versions: dict) -> list[str]:
+    """The programs whose latest version was not learned, a line for each reason."""
+    reasons: dict[str, list[str]] = {}
+    for version in versions.values():
+        if version.state == UNCHECKED and version.key not in (OWN, PLUGIN):
+            reasons.setdefault(version.said, []).append(label(version.key))
+    if not reasons:
+        return []
+    return [*(f"Not checked for a newer version: {', '.join(names)} ({said})."
+              for said, names in reasons.items()), ""]
 
 
 def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str]:
@@ -100,6 +131,8 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
         out += ["To install what is missing, run:", f"  {plan.line}", ""]
     elif plan.no_manager and missing:
         out += [f"No package manager was found: {plan.no_manager}.", ""]
+    if plan.updates:
+        out += ["To update what is out of date, run:", f"  {plan.update_line}", ""]
     if plan.r_code:
         out += ["Then, in R:", f"  {plan.r_code}", ""]
     if plan.by_hand:
@@ -122,7 +155,8 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
     return out
 
 
-def as_json(seen: dict[str, Seen], project: Project, plan: Plan) -> str:
+def as_json(seen: dict[str, Seen], project: Project, plan: Plan,
+            versions: dict | None = None) -> str:
     """The same as `text`, for an agent."""
     pieces = [{
         "key": piece.key, "name": piece.name, "need": need(piece, project), "when": piece.when,
@@ -150,6 +184,13 @@ def as_json(seen: dict[str, Seen], project: Project, plan: Plan) -> str:
             "by_hand": [{"key": key, "said": said} for key, said in plan.by_hand],
             "fixes": [{"key": key, "command": command} for key, command in plan.fixes],
             "no_manager": plan.no_manager,
+            "updates": [list(argv) for argv in plan.updates],
+            "update_line": plan.update_line,
+            "updated": list(plan.updated),
         },
+        "versions": [{
+            "key": version.key, "state": version.state, "said": version.said,
+            "installed": version.installed, "latest": version.latest, "admin": version.admin,
+        } for version in (versions or {}).values()],
     }
     return json.dumps(data, indent=2, ensure_ascii=False)

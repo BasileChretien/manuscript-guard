@@ -1,0 +1,373 @@
+"""`manuscript-guard doctor` on versions: which programs have a newer version, as each package
+manager says, the commands that update them, and what `--install` does with them after the
+yes.
+
+Every test hands in its own machine and its own answers for winget, Homebrew, apt, uv, pip,
+R, `claude` and GitHub. Nothing here runs a real program, opens a connection or updates
+anything.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import zipfile
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+from manuscript_guard import doctor
+from manuscript_guard.cli import main
+from manuscript_guard.contracts._schema import load_schema
+from manuscript_guard.doctor import install as installing
+from manuscript_guard.doctor import planning, probe, say, versions
+from manuscript_guard.doctor.planning import Project
+from manuscript_guard.doctor.probe import FOUND, MISSING, Seen
+from manuscript_guard.lookup.http import Response
+
+#: `winget upgrade` as winget 1.30 prints it on a Japanese Windows, cut to four rows.
+WINGET_TABLE = (
+    "\r-\r\\\r名前                         ID                     バージョン  利用可能\r\n"
+    "-------------------------------------------------------------------------\r\n"
+    "Git                          Git.Git                2.45.2      2.56.1.2\r\n"
+    "Pandoc 3.9.0.2               JohnMacFarlane.Pandoc  3.9.0.2     3.14\r\n"
+    "Microsoft Edge               Microsoft.Edge         < 143.0     143.1\r\n"
+    "R for Windows 4.6.1          RProject.R             4.6.1       4.6.2\r\n"
+    "4 アップグレードを利用できます。\r\n"
+)
+
+
+class Answers:
+    """A `subprocess.run` that answers each command by the longest prefix of it in the table,
+    `(exit code, standard output)`, and records every call and its environment."""
+
+    def __init__(self, table: dict[tuple[str, ...], tuple[int, str]] | None = None, *,
+                 raises: dict[tuple[str, ...], Exception] | None = None):
+        self.table = table or {}
+        self.raises = raises or {}
+        self.calls: list[list[str]] = []
+        self.envs: list[dict | None] = []
+
+    def __call__(self, argv, **kwargs):
+        assert "timeout" in kwargs, f"{argv[0]} was run without a time limit"
+        self.calls.append(list(argv))
+        self.envs.append(kwargs.get("env"))
+        for prefix, exc in self.raises.items():
+            if tuple(argv[:len(prefix)]) == prefix:
+                raise exc
+        matches = [prefix for prefix in self.table if tuple(argv[:len(prefix)]) == prefix]
+        code, said = self.table[max(matches, key=len)] if matches else (0, "")
+        return subprocess.CompletedProcess(argv, code, stdout=said, stderr="")
+
+
+def _machine(tmp_path: Path, *, system=probe.WINDOWS, programs=(), run=None, release=None,
+             own=None, env=None) -> probe.Machine:
+    found = {name: f"/bin/{name}" for name in programs}
+    return probe.Machine(system=system, which=found.get, run=run or Answers(),
+                         env=dict(env or {}), home=tmp_path / "home",
+                         exists=lambda path: Path(path).exists(), zotero_ping=lambda: False,
+                         release=release, own=own)  # fmt: skip
+
+
+def _seen(*found: str) -> dict[str, Seen]:
+    seen = {piece.key: Seen(piece.key, MISSING, "not here") for piece in doctor.PIECES}
+    for key in found:
+        seen[key] = Seen(key, FOUND, "here", path=f"/bin/{key}")
+    return seen
+
+
+# ---------------------------------------------------------------------------- the readings
+
+
+def test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings() -> None:
+    read = versions.winget_outdated(0, WINGET_TABLE, ["johnmacfarlane.pandoc", "Microsoft.Edge",
+                                                      "Posit.Quarto"])  # fmt: skip
+    assert read == {"johnmacfarlane.pandoc": ("3.9.0.2", "3.14"),
+                    "Microsoft.Edge": ("< 143.0", "143.1")}
+
+
+def test_winget_with_no_table_has_nothing_newer_only_where_it_says_it_is_done() -> None:
+    assert versions.winget_outdated(0, "No upgrades.\n", ["Git.Git"]) == {}
+    assert versions.winget_outdated(versions.NO_UPGRADE[0], "", ["Git.Git"]) == {}
+    assert versions.winget_outdated(versions.NO_UPGRADE[1], "", ["Git.Git"]) == {}
+    assert versions.winget_outdated(1, "Failed to update the source.\n", ["Git.Git"]) is None
+
+
+def test_homebrew_apt_uv_pip_and_r_are_read_as_each_prints() -> None:
+    brew = json.dumps({"formulae": [{"name": "pandoc", "installed_versions": ["3.1", "3.2"],
+                                     "current_version": "3.14"}],
+                       "casks": [{"name": "zotero", "installed_versions": ["7.0"],
+                                  "current_version": "7.1"}]})  # fmt: skip
+    assert versions.brew_outdated(brew) == {"pandoc": ("3.2", "3.14"), "zotero": ("7.0", "7.1")}
+    assert versions.brew_outdated("Error: not JSON") is None
+    apt = ("Listing...\npandoc/noble-updates 3.1.3-1ubuntu0.1 amd64 "
+           "[upgradable from: 3.1.3-1]\n")  # fmt: skip
+    assert versions.apt_outdated(apt) == {"pandoc": ("3.1.3-1", "3.1.3-1ubuntu0.1")}
+    uv = "zotero-mcp-server v0.13.1 [latest: 0.18.0]\n- zotero-mcp\nruff v0.9.1\n- ruff\n"
+    assert versions.uv_tools(uv) == {"zotero-mcp-server": ("0.13.1", "0.18.0"),
+                                     "ruff": ("0.9.1", None)}
+    pip = "manuscript-guard (0.2.547)\nAvailable versions: 0.2.547\n  INSTALLED: 0.2.540\n" \
+          "  LATEST:    0.2.547\n"
+    assert versions.pip_latest(pip) == "0.2.547"
+    assert versions.pip_latest("manuscript-guard (0.2.547)\n") == "0.2.547"
+    assert versions.r_outdated("MG_OLD jsonlite 1.8.0 1.9.1 \nMG_DONE\n") == {
+        "jsonlite": ("1.8.0", "1.9.1")}
+    assert versions.r_outdated("MG_OLD jsonlite 1.8.0 1.9.1\n") is None
+    assert versions.r_outdated("MG_OLD Matrix 1.6 1.7\nMG_DONE\n") == {}, "only the two asked"
+
+
+# ---------------------------------------------------------------------------- the managers
+
+
+def test_winget_s_outdated_programs_are_updated_by_one_command_and_the_rest_are_current(
+        tmp_path) -> None:  # fmt: skip
+    run = Answers({("winget", "upgrade"): (0, WINGET_TABLE)})
+    machine = _machine(tmp_path, programs=("winget",), run=run)
+    found = versions.check(machine, _seen("pandoc", "git", "quarto"))
+    assert found["pandoc"].state == found["git"].state == versions.OUTDATED
+    assert (found["pandoc"].installed, found["pandoc"].latest) == ("3.9.0.2", "3.14")
+    assert found["quarto"].state == versions.CURRENT
+    assert "zotero" not in found, "a program not found is not asked about"
+    assert versions.update_commands(found.values()) == (
+        (*versions.WINGET_UPGRADE, "JohnMacFarlane.Pandoc", "Git.Git"),)
+    assert sum(call[:2] == ["winget", "upgrade"] for call in run.calls) == 1
+
+
+def test_a_manager_absent_slow_or_failing_leaves_each_program_not_checked(tmp_path) -> None:
+    absent = versions.check(_machine(tmp_path), _seen("pandoc"))
+    assert absent["pandoc"].state == versions.UNCHECKED
+    assert "winget is not installed" in absent["pandoc"].said
+    slow = Answers(raises={("winget",): subprocess.TimeoutExpired("winget", 120)})
+    timed = versions.check(_machine(tmp_path, programs=("winget",), run=slow), _seen("pandoc"))
+    assert timed["pandoc"].state == versions.UNCHECKED and "120 seconds" in timed["pandoc"].said
+    failed = Answers({("winget", "upgrade"): (1, "Failed to update the source.")})
+    said = versions.check(_machine(tmp_path, programs=("winget",), run=failed), _seen("pandoc"))
+    assert said["pandoc"].state == versions.UNCHECKED
+    assert versions.update_commands(said.values()) == ()
+
+
+def test_apt_is_read_in_the_c_locale_and_its_update_asks_for_sudo(tmp_path) -> None:
+    run = Answers({("apt", "list"): (0, "pandoc/noble 3.1.3-2 amd64 [upgradable from: 3.1.3-1]\n")})
+    machine = _machine(tmp_path, system=probe.LINUX, programs=("apt-get",), run=run,
+                       env={"LANG": "ja_JP.UTF-8"})  # fmt: skip
+    found = versions.check(machine, _seen("pandoc", "git"))
+    assert found["pandoc"].state == versions.OUTDATED and found["pandoc"].admin
+    assert found["git"].state == versions.CURRENT
+    assert run.envs[run.calls.index(["apt", "list", "--upgradable"])]["LC_ALL"] == "C"
+    assert versions.update_commands(found.values()) == (
+        ("sudo", "apt-get", "install", "--only-upgrade", "-y", "pandoc"),)
+
+
+def test_homebrew_updates_formulae_and_casks_each_by_its_own_command(tmp_path) -> None:
+    said = json.dumps({"formulae": [{"name": "pandoc", "installed_versions": ["3.1"],
+                                     "current_version": "3.14"}],
+                       "casks": [{"name": "zotero", "installed_versions": ["7.0"],
+                                  "current_version": "7.1"}]})  # fmt: skip
+    run = Answers({("brew", "outdated"): (0, said)})
+    found = versions.check(_machine(tmp_path, system=probe.MACOS, programs=("brew",), run=run),
+                           _seen("pandoc", "zotero"))  # fmt: skip
+    assert versions.update_commands(found.values()) == (
+        ("brew", "upgrade", "pandoc"), ("brew", "upgrade", "--cask", "zotero"))
+
+
+# ---------------------------------------------------------------------------- uv, pip, R, GitHub
+
+
+def test_the_zotero_mcp_server_is_updated_by_uv_where_uv_installed_it(tmp_path) -> None:
+    run = Answers({("uv", "tool", "list"): (0, "zotero-mcp-server v0.13.1\n- zotero-mcp\n"),
+                   ("uv", "tool", "list", "--outdated"):
+                       (0, "zotero-mcp-server v0.13.1 [latest: 0.18.0]\n- zotero-mcp\n")})
+    found = versions.check(_machine(tmp_path, programs=("uv",), run=run), _seen("zotero-mcp"))
+    mcp = found["zotero-mcp"]
+    assert (mcp.state, mcp.installed, mcp.latest) == (versions.OUTDATED, "0.13.1", "0.18.0")
+    assert versions.update_commands([mcp]) == (("uv", "tool", "upgrade", "zotero-mcp-server"),)
+    elsewhere = versions.check(_machine(tmp_path), _seen("zotero-mcp"))["zotero-mcp"]
+    assert elsewhere.state == versions.UNCHECKED and "uv tool install" in elsewhere.said
+
+
+def test_manuscript_guard_itself_is_updated_as_it_was_installed(tmp_path) -> None:
+    pip = Answers({("python", "-m", "pip", "index"): (0, "manuscript-guard (0.2.547)\n"
+                                                         "  LATEST:    0.2.547\n")})
+    mine = versions.Own("0.2.540", versions.PIP, "python")
+    found = versions.check(_machine(tmp_path, run=pip, own=lambda: mine), _seen())
+    assert found[versions.OWN].state == versions.OUTDATED
+    assert versions.update_commands(found.values()) == (
+        ("python", "-m", "pip", "install", "--upgrade", "manuscript-guard"),)
+    spaced = planning.plan(_seen(), Project(), probe.WINDOWS, {}.get, {
+        versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
+            ("C:/Program Files/Python/python.exe", "-m", "pip", "install", "--upgrade",
+             "manuscript-guard"),))})  # fmt: skip
+    assert spaced.update_line.startswith('"C:/Program Files/Python/python.exe" -m pip ')
+    current = versions.check(_machine(tmp_path, run=pip, own=lambda: versions.Own(
+        "0.2.547", versions.PIP, "python")), _seen())  # fmt: skip
+    assert current[versions.OWN].state == versions.CURRENT
+    editable = versions.check(_machine(tmp_path, run=pip, own=lambda: versions.Own(
+        "0.2.540", versions.EDITABLE, "python", "C:/checkout")), _seen())  # fmt: skip
+    assert editable[versions.OWN].state == versions.UNCHECKED
+    assert "git updates it" in editable[versions.OWN].said
+    uv = Answers({("uv", "tool", "list"): (0, "manuscript-guard v0.2.540\n"),
+                  ("uv", "tool", "list", "--outdated"):
+                      (0, "manuscript-guard v0.2.540 [latest: 0.2.547]\n")})
+    tool = versions.check(_machine(tmp_path, programs=("uv",), run=uv, own=lambda: versions.Own(
+        "0.2.540", versions.UV_TOOL, "python")), _seen())  # fmt: skip
+    assert versions.update_commands(tool.values()) == (
+        ("uv", "tool", "upgrade", "manuscript-guard"),)
+
+
+def test_the_plugin_is_held_to_the_package_and_updated_from_its_own_marketplace(tmp_path):
+    listed = [{"id": "manuscript-guard@my-market", "version": "0.2.530"},
+              {"id": "other@my-market", "version": "9.9.9"}]
+    run = Answers({("claude", "plugin", "list"): (0, json.dumps(listed))})
+    mine = versions.Own("0.2.547", versions.PIP, "python")
+    machine = _machine(tmp_path, programs=("claude",), run=run, own=lambda: mine)
+    plugin = versions.check(machine, _seen())[versions.PLUGIN]
+    assert plugin.state == versions.OUTDATED
+    assert plugin.commands == (("claude", "plugin", "marketplace", "update", "my-market"),
+                               ("claude", "plugin", "update", "manuscript-guard@my-market"))
+    level = Answers({("claude", "plugin", "list"): (0, json.dumps(
+        [{"id": "manuscript-guard@m", "version": "0.2.547"}]))})
+    machine = _machine(tmp_path, programs=("claude",), run=level, own=lambda: mine)
+    assert versions.check(machine, _seen())[versions.PLUGIN].state == versions.CURRENT
+    assert versions.PLUGIN not in versions.check(_machine(tmp_path, own=lambda: mine), _seen())
+    odd = Answers({("claude", "plugin", "list"): (0, json.dumps(
+        [{"id": "manuscript-guard@m; rm -rf ~", "version": "0.2.530"}]))})
+    machine = _machine(tmp_path, programs=("claude",), run=odd, own=lambda: mine)
+    unsafe = versions.check(machine, _seen())[versions.PLUGIN]
+    assert unsafe.state == versions.OUTDATED and unsafe.commands == ()
+    assert "/plugin menu" in unsafe.said
+
+
+def test_r_s_packages_are_asked_of_cran_but_left_to_renv_in_an_renv_project(tmp_path) -> None:
+    run = Answers({("/bin/r-packages",): (0, "MG_OLD jsonlite 1.8.0 1.9.1 \nMG_DONE\n")})
+    machine = _machine(tmp_path, run=run)
+    found = versions.check(machine, _seen("r-packages"))
+    assert found["r-packages"].state == versions.OUTDATED
+    assert found["r-packages"].r_names == ("jsonlite",)
+    project = planning.Project(root=tmp_path, languages=("r",))
+    planned = planning.plan(_seen("r-packages", "r"), project, probe.WINDOWS, {}.get, found)
+    assert "install.packages(c('jsonlite')" in planned.r_code
+    renv = versions.check(machine, _seen("r-packages"), renv=True)["r-packages"]
+    assert renv.state == versions.UNCHECKED and "renv::status()" in renv.said
+    offline = Answers({("/bin/r-packages",): (0, "Warning: unable to access index\n")})
+    unasked = versions.check(_machine(tmp_path, run=offline), _seen("r-packages"))
+    assert unasked["r-packages"].state == versions.UNCHECKED
+
+
+def _profile_with(tmp_path: Path, version: str) -> None:
+    extensions = (tmp_path / "home" / ".zotero" / "zotero" / "abc.default" / "extensions")
+    extensions.mkdir(parents=True)
+    with zipfile.ZipFile(extensions / f"{probe.BETTER_BIBTEX_ID}.xpi", "w") as xpi:
+        xpi.writestr("manifest.json", json.dumps({"version": version}))
+
+
+def test_better_bibtex_is_held_to_its_latest_release_on_github(tmp_path) -> None:
+    _profile_with(tmp_path, "7.0.1")
+    asked = []
+
+    def release(url):
+        asked.append(url)
+        return Response(200, {}, json.dumps({"tag_name": "v7.0.5"}).encode())
+
+    machine = _machine(tmp_path, system=probe.LINUX, release=release)
+    bbt = versions.check(machine, _seen("better-bibtex"))["better-bibtex"]
+    assert (bbt.state, bbt.installed, bbt.latest, bbt.xpi) == (versions.OUTDATED, "7.0.1",
+                                                              "7.0.5", True)
+    assert asked == [versions.RELEASE_API]
+    planned = planning.plan(_seen("better-bibtex"), Project(), probe.LINUX, {}.get,
+                            {"better-bibtex": bbt})  # fmt: skip
+    assert planned.better_bibtex and not planned.empty
+    unasked = versions.check(_machine(tmp_path, system=probe.LINUX), _seen("better-bibtex"))
+    assert unasked["better-bibtex"].state == versions.UNCHECKED
+
+
+def test_a_machine_asks_github_and_its_own_install_only_where_it_is_handed_how(tmp_path):
+    """A test's machine opens no connection; `here()` is the one that does."""
+    machine = _machine(tmp_path)
+    assert machine.release is None and machine.own is None
+    assert probe.here().release is probe._release
+    assert probe.here().own is versions.own
+
+
+# ---------------------------------------------------------------------------- what is said
+
+
+def test_the_report_says_what_is_older_what_was_not_checked_and_the_update_line(tmp_path):
+    run = Answers({("winget", "upgrade"): (0, WINGET_TABLE)})
+    mine = versions.Own("0.2.547", versions.EDITABLE, "python", "C:/checkout")
+    machine = _machine(tmp_path, programs=("winget",), run=run, own=lambda: mine)
+    seen = _seen("pandoc", "zotero-mcp")
+    found = versions.check(machine, seen)
+    planned = planning.plan(seen, Project(), probe.WINDOWS, machine.which, found)
+    out = say.text(seen, Project(), planned, found)
+    assert "out of date: 3.9.0.2 installed; winget has 3.14" in out
+    assert "To update what is out of date, run:" in out
+    assert f"  {' '.join(versions.WINGET_UPGRADE)} JohnMacFarlane.Pandoc" in out
+    assert "manuscript-guard itself\n  unknown  manuscript-guard: 0.2.547, an editable" in out
+    assert "Not checked for a newer version: the Zotero MCP server (not installed with uv" in out
+    assert "Or run `manuscript-guard doctor --install`" in out
+
+
+def test_json_with_versions_follows_its_schema(tmp_path, monkeypatch, capsys) -> None:
+    run = Answers({("winget", "upgrade"): (0, WINGET_TABLE)})
+    fake = probe.Machine(system=probe.WINDOWS, which={"pandoc": "/bin/pandoc",
+                                                      "winget": "w"}.get,
+                         run=run, home=tmp_path / "home", exists=lambda path: False,
+                         zotero_ping=lambda: False)  # fmt: skip
+    monkeypatch.setattr(doctor, "here", lambda: fake)
+    assert main(["doctor", str(tmp_path), "--json"]) == 1
+    said = json.loads(capsys.readouterr().out)
+    Draft202012Validator(load_schema("doctor")).validate(said)
+    pandoc = next(item for item in said["versions"] if item["key"] == "pandoc")
+    assert (pandoc["state"], pandoc["latest"]) == ("outdated", "3.14")
+    assert said["plan"]["updated"] == ["pandoc"]
+    assert said["plan"]["updates"] == [[*versions.WINGET_UPGRADE, "JohnMacFarlane.Pandoc"]]
+
+
+# ---------------------------------------------------------------------------- --install
+
+
+def _plan_with_update() -> planning.Plan:
+    return planning.Plan(probe.WINDOWS, "winget",
+                         updates=((*versions.WINGET_UPGRADE, "JohnMacFarlane.Pandoc"),
+                                  ("uv", "tool", "upgrade", "zotero-mcp-server")),
+                         updated=("pandoc", "zotero-mcp"))  # fmt: skip
+
+
+def _install(tmp_path, plan, run, recheck=None, answer="yes"):
+    lines = []
+    code = installing.install(plan, home=tmp_path, ask=lambda _q: answer,
+                              terminal=lambda: True, run=run, find_rscript=lambda: None,
+                              out=lines.append, err=lines.append, recheck=recheck)
+    return code, "\n".join(lines)
+
+
+def test_updates_are_shown_before_the_yes_and_run_only_after_it(tmp_path) -> None:
+    run = Answers()
+    code, out = _install(tmp_path, _plan_with_update(), run, answer="no")
+    assert code == 1 and run.calls == []
+    assert "update: uv tool upgrade zotero-mcp-server" in out
+    code, out = _install(tmp_path, _plan_with_update(), run)
+    assert code == 0 and run.calls[-1] == ["uv", "tool", "upgrade", "zotero-mcp-server"]
+    assert "keeps the old version until it is restarted" in out
+
+
+def test_an_update_that_says_it_failed_is_asked_about_again(tmp_path) -> None:
+    """uv on Windows: the launcher a running session holds cannot be copied, though the
+    package was updated (os error 32)."""
+    run = Answers({("uv", "tool", "upgrade"): (2, "")})
+    pandoc = versions.Version("pandoc", versions.CURRENT, "winget has no newer version")
+    now_current = {"pandoc": pandoc,
+                   "zotero-mcp": versions.Version("zotero-mcp", versions.CURRENT, "0.18.0")}
+    code, out = _install(tmp_path, _plan_with_update(), run, recheck=lambda: now_current)
+    assert code == 0
+    assert "Asked again, these are now up to date: pandoc, the Zotero MCP server." in out
+    still = {"pandoc": pandoc,
+             "zotero-mcp": versions.Version("zotero-mcp", versions.OUTDATED, "0.13.1")}
+    code, out = _install(tmp_path, _plan_with_update(), run, recheck=lambda: still)
+    assert code == 1 and "Still out of date: the Zotero MCP server." in out
+    silent = {"pandoc": pandoc,
+              "zotero-mcp": versions.Version("zotero-mcp", versions.UNCHECKED, "no answer")}
+    code, out = _install(tmp_path, _plan_with_update(), run, recheck=lambda: silent)
+    assert code == 1 and "no answer came for: the Zotero MCP server" in out
+    code, _out = _install(tmp_path, _plan_with_update(), run)
+    assert code == 1

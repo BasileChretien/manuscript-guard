@@ -17,7 +17,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     `--install`, what `install.install` returns."""
     from manuscript_guard import doctor
     from manuscript_guard.doctor import install as installing
-    from manuscript_guard.doctor import say
+    from manuscript_guard.doctor import say, versions
     from manuscript_guard.doctor.probe import _r
 
     if args.install and args.json:
@@ -27,18 +27,25 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     machine = doctor.here()
     project = doctor.read_project(args.path)
     seen = doctor.in_project(doctor.look(machine), project)
-    planned = doctor.plan(seen, project, machine.system, machine.which)
+    latest = versions.check(machine, seen, renv=project.renv)
+    planned = doctor.plan(seen, project, machine.system, machine.which, latest)
     if args.json:
-        print(say.as_json(seen, project, planned))
+        print(say.as_json(seen, project, planned, latest))
         return 1 if say.lacking(seen, project) else 0
-    print(say.text(seen, project, planned))
+    print(say.text(seen, project, planned, latest))
     if not args.install:
         return 1 if say.lacking(seen, project) else 0
 
     def find_rscript() -> str | None:
         return _r(doctor.here(), quick=True)[0].path
 
-    return installing.install(planned, home=machine.home, find_rscript=find_rscript)
+    def recheck() -> dict:
+        again = doctor.here()
+        return versions.check(again, doctor.in_project(doctor.look(again), project),
+                              renv=project.renv)  # fmt: skip
+
+    return installing.install(planned, home=machine.home, find_rscript=find_rscript,
+                              recheck=recheck)
 
 
 def add_doctor(sub: argparse._SubParsersAction) -> None:
@@ -47,24 +54,27 @@ def add_doctor(sub: argparse._SubParsersAction) -> None:
     doctor = sub.add_parser(
         "doctor",
         help="say which programs outside Python this machine has (pandoc, Zotero and Better "
-        "BibTeX, poppler, R, LaTeX...), what each unlocks, and the one command that installs "
-        "what the project lacks",
+        "BibTeX, poppler, R, LaTeX...), what each unlocks, the one command that installs "
+        "what the project lacks, and which have a newer version",
         description="Looks for each program and extension manuscript-guard can use, says "
         "what each unlocks and what happens without it, and which the project at PATH needs "
         "(outside a project, which a project may need). Then it gives one command for this "
         "system's package manager (winget, Homebrew or apt) that installs every missing "
         "piece it can, and a link and a sentence for each step only you can take: the Zotero "
         "Connector from your browser's store, Better BibTeX from Zotero's Plugins window. "
+        "It says which programs have a newer version, manuscript-guard and its plugin among "
+        "them, as each one's package manager sees it, and the line that updates them. "
         "With --install it shows what it will do, asks you to type yes at the terminal, then "
         "does it, and fetches Better BibTeX's file for you to drop on that window. It "
-        "installs nothing without that yes, and with no terminal to ask at it refuses "
-        "(docs/install.md).",
+        "installs and updates nothing without that yes, and with no terminal to ask at it "
+        "refuses (docs/install.md).",
     )
     doctor.add_argument("path", nargs="?", type=Path, default=Path.cwd(),
                         help="the project, or any folder (default: the one you are in)")
     doctor.add_argument("--install", action="store_true",
-                        help="after a yes typed at the terminal, run the command it gives, "
-                        "install R's packages and fetch Better BibTeX's file")  # fmt: skip
+                        help="after a yes typed at the terminal, run the command it gives "
+                        "and the updates, install R's packages and fetch Better BibTeX's "
+                        "file")  # fmt: skip
     doctor.add_argument("--json", action="store_true",
                         help="as JSON (schema manuscript-guard/doctor/1)")
     doctor.set_defaults(func=cli.cmd_doctor)

@@ -254,6 +254,10 @@ class Plan:
     fixes: tuple[tuple[str, str], ...] = ()
     #: How to get the package manager, where the system has none.
     no_manager: str | None = None
+    #: Each command that updates what is out of date, and the keys of what it updates
+    #: (`versions.check`).
+    updates: tuple[tuple[str, ...], ...] = ()
+    updated: tuple[str, ...] = ()
 
     @property
     def line(self) -> str:
@@ -261,8 +265,15 @@ class Plan:
         return " && ".join(" ".join(argv) for argv in self.commands)
 
     @property
+    def update_line(self) -> str:
+        """The updates as one line to paste: a word with a space in it, the path of the Python
+        pip runs in, in double quotes, which every shell the line may be pasted in reads."""
+        return " && ".join(" ".join(f'"{word}"' if " " in word else word for word in argv)
+                           for argv in self.updates)  # fmt: skip
+
+    @property
     def empty(self) -> bool:
-        return not (self.commands or self.r_code or self.better_bibtex)
+        return not (self.commands or self.updates or self.r_code or self.better_bibtex)
 
 
 def manager(system: str, which) -> tuple[str | None, str | None]:
@@ -323,8 +334,12 @@ def _lacking(seen: Seen) -> bool:
                                      and seen.key not in ("r", "r-packages"))  # fmt: skip
 
 
-def plan(seen: dict[str, Seen], project: Project, system: str, which) -> Plan:
-    """What `--install` would do on this system for what the project needs and lacks."""
+def plan(seen: dict[str, Seen], project: Project, system: str, which,
+         versions: dict | None = None) -> Plan:
+    """What `--install` would do on this system for what the project needs and lacks, and
+    for each program `versions` says is out of date."""
+    from manuscript_guard.doctor.versions import OUTDATED, update_commands
+
     needed = [piece for piece in PIECES if need(piece, project) == NEEDED]
     lacking = [piece for piece in needed if _lacking(seen[piece.key])]
     name, no_manager = manager(system, which)
@@ -339,13 +354,20 @@ def plan(seen: dict[str, Seen], project: Project, system: str, which) -> Plan:
         by_hand += [("connector", said) for said in BY_KEY["connector"].by_hand_on(system)]
     fixes = [(piece.key, seen[piece.key].fix) for piece in needed if seen[piece.key].fix]
     packages = seen["r-packages"]
-    code = (r_code(packages.lacks) if packages.state == MISSING and packages.lacks
-            and any(piece.key == "r-packages" for piece in needed) else None)  # fmt: skip
+    missing_r = (packages.lacks if packages.state == MISSING and packages.lacks
+                 and any(piece.key == "r-packages" for piece in needed) else ())  # fmt: skip
+    outdated = [version for version in (versions or {}).values() if version.state == OUTDATED]
+    old_r = tuple(name for version in outdated for name in version.r_names
+                  if name not in missing_r)  # fmt: skip
     return Plan(
         system, name, commands(name, installed) if name else (),
-        tuple(piece.key for piece in installed), code,
-        any(piece.key == "better-bibtex" for piece in lacking),
+        tuple(piece.key for piece in installed),
+        r_code(tuple(missing_r) + old_r) if missing_r or old_r else None,
+        any(piece.key == "better-bibtex" for piece in lacking)
+        or any(version.xpi for version in outdated),
         tuple(by_hand), tuple(fixes), no_manager if lacking else None,
+        update_commands(outdated),
+        tuple(version.key for version in outdated if version.prefix or version.commands),
     )
 
 

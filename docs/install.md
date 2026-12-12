@@ -167,13 +167,23 @@ and a link and a sentence for each step only you can take. It exits 1 while some
 is missing, so a script can ask it too, and `--json` gives the same for an agent (schema
 `manuscript-guard/doctor/1`).
 
+It also says which of the programs it found have a newer version, as the package manager
+that installed them sees it: winget, Homebrew or apt; uv for a tool installed with `uv tool`,
+such as the Zotero MCP server; pip, or uv or pipx, for manuscript-guard itself; R's
+`old.packages()` for jsonlite and digest; and GitHub's latest release for Better BibTeX. The
+plugin is held to the package, as the session-start hook holds them. A program the manager
+has no record of, one installed by hand, is said to have nothing newer from that manager. One
+whose manager does not answer in two minutes, offline for instance, is said not to be
+checked, and nothing fails for it. An editable install from a checkout is git's to update.
+The report ends with the one line that updates what is out of date.
+
 ```bash
 manuscript-guard doctor --install
 ```
 
 does it for you. It shows what it will run, asks you to type yes, then runs the package
-manager's command, installs R's packages through R into your own R library, and saves Better
-BibTeX's file from [its latest release](https://github.com/retorquere/zotero-better-bibtex/releases/latest)
+manager's command and the updates, installs R's packages through R into your own R library,
+and saves Better BibTeX's file from [its latest release](https://github.com/retorquere/zotero-better-bibtex/releases/latest)
 in your Downloads folder (your home folder where there is none), checked against the SHA-256
 GitHub gives for it (it says so where GitHub gives none) and beside any file already there. Nothing is installed without that yes,
 typed at its prompt: where no terminal is attached, or nothing answers, it refuses and leaves
@@ -190,6 +200,13 @@ permission; on Linux, `sudo` asks for your password. Three steps stay yours:
   it every time, as unseen.
 - **A new terminal:** a program just installed is on the PATH of a new terminal, not of the
   one it was installed from. Run `manuscript-guard doctor` there to see what is left.
+
+An update can say it failed when it did not. On Windows, uv cannot replace a program's
+launcher while a running Claude session holds it open, though the package beneath it is
+updated and the launcher is the same file. So where an update says it failed, doctor asks
+again what is out of date and says what is now current and what is not. A program that was
+open while it was updated, a Claude session among them, keeps the old version until it is
+restarted.
 
 On Windows two programs are often there but not found. CRAN's R installer adds nothing to
 PATH, and in Git Bash, Git's own Xpdf `pdftotext` comes before any poppler. doctor finds each
@@ -213,6 +230,7 @@ where it is and gives the `setx` line that names it, `MANUSCRIPT_GUARD_RSCRIPT` 
 | **git** | a project kept in a git repository | `Git.Git` | `git` | `git` |
 | **pypdf (a Python package)** | optional | `pip install pypdf` | `pip install pypdf` | `pip install pypdf` |
 | **a model provider's API key, or Ollama** | optional | `Ollama.Ollama` | `ollama` | Ollama's script |
+| **the Zotero MCP server (zotero-mcp-server), for agents** | optional | `uv tool install zotero-mcp-server` | `uv tool install zotero-mcp-server` | `uv tool install zotero-mcp-server` |
 
 The names were read from each package manager's catalogue on 2026-12-11. Debian's and
 Ubuntu's pandoc and R are older than the vendors' latest: [pandoc's page](https://pandoc.org/installing.html)
@@ -235,6 +253,7 @@ Linux, doctor gives each piece's page.
 | **R** (+ `jsonlite`, `digest`) | emitting results from R | Only if your analysis is in R; the Python emitter needs nothing extra |
 | **matplotlib** | the worked example's figure | Only for the example |
 | **A model provider's API key, or Ollama** | `review --run` | The panel is read by people or an agent, and each reading filed with `review --record` |
+| **The Zotero MCP server** | an agent searching and reading your Zotero library itself | Nothing in manuscript-guard changes: it reads Zotero through Better BibTeX |
 
 Nothing is fetched during installation. Reporting checklists are downloaded on request by
 `manuscript-guard fetch`, never as an install side effect — see

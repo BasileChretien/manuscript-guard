@@ -11506,6 +11506,20 @@ Open, recorded as each change landed:
   (`Local`) or from a repository of packages is told to install it from GitHub, though
   `renv::restore()` would take it from that path or repository where it is there; the
   command given installs it either way (2026-12-11). Accepted.
+- **`doctor` takes a package manager's word on what is out of date.** A program the manager
+  has no record of, one installed by hand or one that came with another (the Perl of Git for
+  Windows), is said to have nothing newer from that manager, and a program installed two ways
+  is held to the copy the manager installed. apt is read from the lists the last
+  `apt-get update` fetched, which doctor does not refresh, since that needs sudo. winget's
+  table is read by each id, since its headings are in the system's language and its names may
+  be cut; winget printed every id whole when a program read its output (2026-12-12), and an id
+  it cut would be read as having nothing newer. Pinned by
+  `tests/test_doctor_versions.py::test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings`.
+- **Some of what doctor finds is not asked about a newer version.** pypdf; the R emitter
+  manuscriptguard, whose age the session-start hook and `r-package-older` already say; the
+  Zotero Connector, which the browser updates; the plugin as Codex installed it, since only
+  `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`
+  reads (2026-12-12). Accepted.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 

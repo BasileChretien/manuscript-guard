@@ -51,7 +51,9 @@ def _checked(root: Path, target: str, bundle: str) -> object:
     """`check --stage submission`'s report; a refusal while it fails. The DOI this deposit
     reserved and has not published is no failure of the deposit itself: publishing it is
     what registers the DOI (`deposit-unpublished`, athlete-leakage-study A2). So that one
-    finding is left out here, and `submit` is still refused for it."""
+    finding is left out here, and `submit` is still refused for it, as is a deposit to
+    another target, a preprint that would print a DOI no reader can resolve: the reserved
+    deposit is published first (Basile, 2026-12-12)."""
     from manuscript_guard.running import run_all
 
     from .remote.receipts import receipt_path

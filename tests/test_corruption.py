@@ -11911,6 +11911,42 @@ def test_a_reserved_doi_a_lookup_found_registered_was_published(project: Path) -
     assert said() == ["deposit-unpublished"]
 
 
+def test_a_reserved_doi_given_only_as_package_doi_clears_once_cited_and_looked_up(
+    project: Path,
+) -> None:
+    """Round 1 of #1055: a reserved DOI given only as package.doi was never looked up, so a
+    deposit published on the repository's page could not clear it, and the hint sent the
+    author to a lookup that never asked about it. The hint says to cite it and look it up,
+    and the finding goes once the entry that cites it is found registered (Basile,
+    2026-12-12). Where a publication was sent and its answer not taken, `--publish` sends
+    nothing again, so the hint sends the author to the repository's page."""
+    from manuscript_guard.deposit.remote import receipts
+    from manuscript_guard.gates.data_statement import check_deposit_doi
+
+    def found() -> list:
+        return list(check_deposit_doi(load_project(project)[0]).findings)
+
+    _packable(project, doi=_LOOKED_DOI)
+    _bib_field(project, "doi", None)
+    _receipt(project, "zenodo", "release", _LOOKED_DOI, published=False)
+    (finding,) = found()
+    assert f"{_LOOKED_DOI}, given as package.doi in paper.yaml, is the DOI" in finding.message
+    assert "--bundle release --publish" in finding.hint
+    assert "cite it in the reference list by its DOI" in finding.hint
+    sent = {"target": "zenodo", "bundle": "release", "host": "https://zenodo.org", "id": 7,
+            "doi": _LOOKED_DOI, "reserved_on": "2026-10-28T00:00:00Z",
+            "publish_sent_on": "2026-10-29T00:00:00Z"}  # fmt: skip
+    receipts.write(load_project(project)[0], sent)
+    (finding,) = found()
+    assert "--publish" not in finding.hint
+    assert "publish it there" in finding.hint
+    # Cited, and found registered by the lookup of the entry that cites it.
+    registered = {"status": "found", "title": _CROSSREF["title"], "type": "Dataset",
+                  "year": 2021}  # fmt: skip
+    _looked_up(project, crossref={"status": "absent"}, datacite=registered)
+    assert found() == []
+
+
 def test_a_doi_written_only_in_a_gap_marker_names_no_deposit(project: Path) -> None:
     """athlete-leakage-study, A2: a statement that holds the deposit's DOI only in a note to
     the authors, "[insert 10.5281/zenodo.7654321 once it is published]", names it to no

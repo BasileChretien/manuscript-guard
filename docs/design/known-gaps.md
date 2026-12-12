@@ -12151,7 +12151,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   published, so `deposit-doi-differs`, which reads `published_on`, says nothing of that
   release; the author looks at its page (round 2 of #467, finding 3). Where the paper gives
   the DOI, `deposit-unpublished` holds it to submission and says the answer was not the one
-  expected, until a lookup finds it registered.
+  expected, until a lookup finds it registered, which it does through an entry of the
+  reference list that cites it: a DOI given only as `package.doi` is looked up once the
+  paper cites it, and the hint says so (round 1 of #1055).
   Pinned by `tests/test_deposit_remote.py::test_an_unexpected_answer_to_a_publication_is_recorded_and_never_sent_again`.
 
 - **A patch that renames a key above an unchanged `doi:` line is not put to the person.** The

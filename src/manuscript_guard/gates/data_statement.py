@@ -227,8 +227,8 @@ def names_doi(text: str, doi: str) -> bool:
 
 def outside_gaps(text: str) -> str:
     """The text with each gap marker G6 reads blanked, character for character: a DOI in
-    "[TO BE SUPPLIED: publish the deposit, doi:10.5281/zenodo.1, and cite it]" is a note to
-    the authors, and names nothing to a reader (athlete-leakage-study, A2)."""
+    "[insert 10.5281/zenodo.1234567 once published]" is a note to the authors, and names
+    nothing to a reader (athlete-leakage-study, A2)."""
     from manuscript_guard.gates.writing import artefacts_in, load_rules
 
     spans = [match.span() for rule, match in artefacts_in(load_rules(), text, manuscript=True)
@@ -390,7 +390,10 @@ def check_reserved_doi(project: Project) -> Report:
     One finding for each such DOI, said once whether the paper gives it in one place or both.
     G7 leaves such a DOI to this finding, rather than call it unregistered. A deposit
     published on the repository's own page leaves the receipt as it was; a lookup that found
-    the DOI registered says it was published, as no receipt can."""
+    the DOI registered says it was published, as no receipt can. `lookup` asks about the works
+    the paper cites, so a DOI given only as `package.doi` is found registered once the paper
+    cites it, and the hint says so (round 1 of #1055; Basile, 2026-12-12). Every entry of the
+    reference list is read, cited or not, as `cited_dois` reads them."""
     from manuscript_guard.deposit.remote.receipts import RECEIPTS, unpublished
     from manuscript_guard.gates.identifiers import normal_doi
     from manuscript_guard.literature.bibfile import read_entries
@@ -428,12 +431,32 @@ def check_reserved_doi(project: Project) -> Report:
             f"project reserved for its {receipt['bundle']} at {receipt['target']}{reserved_on}, "
             f"and {said}: a reserved DOI is registered only when the deposit is published, so "
             "no reader can resolve it yet",
-            hint=f"publish the deposit (`manuscript-guard deposit --target {receipt['target']} "
-            f"--bundle {receipt['bundle']} --publish`, at a terminal), then `manuscript-guard "
-            "lookup --again`, which also finds one published on the repository's own page; "
-            "or, where the paper is deposited elsewhere, give that deposit's DOI",
+            hint=_unpublished_hint(receipt, cited=bool(keys.get(_plain_doi(reserved)))),
         ))  # fmt: skip
     return Report(tuple(found))
+
+
+def _unpublished_hint(receipt: dict, *, cited: bool) -> str:
+    """What puts `deposit-unpublished` right: publishing the deposit, from a terminal or, where
+    a publication was sent and its answer not taken (`publish_sent_on`, which `--publish` does
+    not send again), on the repository's page; then the lookup that finds the DOI registered,
+    through an entry of the reference list that cites it (round 1 of #1055)."""
+    if receipt.get("publish_sent_on"):
+        publish = ("open the deposit on the repository's own page and publish it there if it "
+                   "is not")  # fmt: skip
+    else:
+        publish = (f"publish the deposit (`manuscript-guard deposit --target {receipt['target']} "
+                   f"--bundle {receipt['bundle']} --publish`, at a terminal, after `--stage` "
+                   "where nothing is staged yet)")  # fmt: skip
+    if cited:
+        found = ("then run `manuscript-guard lookup --again`, which finds it registered, "
+                 "published here or on the repository's own page")  # fmt: skip
+    else:
+        found = ("then cite it in the reference list by its DOI, as the statement should, and "
+                 "run `manuscript-guard lookup --again`, which finds it registered: `lookup` "
+                 "asks about the works the paper cites, and package.doi alone is none")  # fmt: skip
+    elsewhere = "or, where the paper is deposited elsewhere, give that deposit's DOI"
+    return f"{publish}; {found}; {elsewhere}"
 
 
 #: The registries whose finding a DOI says it is registered (`lookup`'s names).

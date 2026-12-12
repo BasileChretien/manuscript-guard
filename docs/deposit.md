@@ -357,11 +357,14 @@ until you publish it, so no reader can resolve it yet: where the paper gives it,
 fails it at submission (`deposit-unpublished`), and G7 does not call it unregistered.
 `deposit` itself, which runs the check at submission standards before it stages or
 publishes a release, leaves that one finding out for the bundle it deposits: publishing is
-what puts it right. `submit` is still refused for it. A
+what puts it right. `submit` is still refused for it, and so is a deposit to another
+target, such as a preprint, which would print a DOI no reader can resolve: publish the
+reserved deposit first. A
 reservation you drop to deposit by hand does not hold the paper to it once the paper gives
 the other DOI. A deposit you publish on Zenodo's own page leaves the receipt as it was:
 `manuscript-guard lookup --again` then finds the DOI registered, and that counts as
-published. A DOI written only inside a gap marker, `[insert 10.5281/zenodo.1234567 once
+published. `lookup` asks about the works the paper cites, so cite the deposit in the
+reference list by its DOI; a DOI given only as `package.doi` is never looked up. A DOI written only inside a gap marker, `[insert 10.5281/zenodo.1234567 once
 published]`, names the deposit to no reader (`package-doi-not-named`). A test DOI fails at
 every stage (`package-doi-test-prefix`). Without a receipt of a published release nothing
 is said of whether `package.doi` is the release's.

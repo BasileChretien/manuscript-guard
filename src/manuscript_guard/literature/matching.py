@@ -44,7 +44,7 @@ import re
 import shutil
 import subprocess
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -274,13 +274,34 @@ def _is_title(joined: str, wanted: str) -> bool:
     return joined.startswith(wanted) and (not rest or (rest.isdigit() and len(rest) <= 2))
 
 
+#: How many pages' lines and pieces are kept: one PDF's, while each work's title is asked
+#: about it (`fetching`, `inbox`), and the next one's.
+_KEPT_PAGES = 64
+
+
+@functools.lru_cache(maxsize=_KEPT_PAGES)
+def _keyed(page: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """A page's first lines (`_lines`) and their letters and digits, read once for every title
+    asked about the page."""
+    lines = tuple(_lines(page))
+    return lines, tuple(key_of(line) for line in lines)
+
+
+@functools.lru_cache(maxsize=_KEPT_PAGES)
+def _pieces_of(lines: tuple[str, ...]) -> tuple[tuple[tuple[int, int, str], ...], ...]:
+    """Each line's pieces (`_PIECE`) as (start, end, letters and digits), read once for every
+    title asked about the page."""
+    return tuple(tuple((found.start(), found.end(), key_of(found.group()))
+                       for found in _PIECE.finditer(line) if key_of(found.group()))
+                 for line in lines)  # fmt: skip
+
+
 def title_at(pages: list[str], wanted: str) -> tuple[int, int] | None:
     """Where the title makes up whole lines near the top of a page, or whole pieces of them,
     as (page, line): the letters and digits of the lines, or of a piece and the pieces under
     it (`_in_pieces`), are the title's, with at most a footnote's two digits after."""
     for number, page in enumerate(pages):
-        lines = _lines(page)
-        keys = [key_of(line) for line in lines]
+        lines, keys = _keyed(page)
         for first in range(len(keys)):
             joined = ""
             for last in range(first, min(first + TITLE_SPAN, len(keys))):
@@ -289,7 +310,7 @@ def title_at(pages: list[str], wanted: str) -> tuple[int, int] | None:
                     return number, first
                 if len(joined) >= len(wanted):
                     break
-        found = _in_pieces(lines, wanted)
+        found = _in_pieces(list(lines), wanted)
         if found is not None:
             return number, found
     return None
@@ -301,9 +322,7 @@ def _in_pieces(lines: list[str], wanted: str) -> int | None:
     where it does not. A line of two columns holds a piece of each, and where two pieces are
     under one, each is tried: a margin's stamp beside a short line of the title is under the
     longer line above it too (athlete-leakage-study A6)."""
-    rows = [[(found.start(), found.end(), key_of(found.group()))
-             for found in _PIECE.finditer(line) if key_of(found.group())]
-            for line in lines]  # fmt: skip
+    rows = _pieces_of(tuple(lines))
     for first, row in enumerate(rows):
         stop = min(first + TITLE_SPAN, len(rows))
         for start, end, key in row:
@@ -313,7 +332,7 @@ def _in_pieces(lines: list[str], wanted: str) -> int | None:
 
 
 def _goes_on(
-    rows: list[list[tuple[int, int, str]]],
+    rows: Sequence[Sequence[tuple[int, int, str]]],
     at: tuple[int, int],
     columns: tuple[int, int],
     joined: str,

@@ -3836,6 +3836,18 @@ DATA_BODIES = {
     "a variable kept and not used": "$note = @'\nmanuscript-guard submit is next\n'@",
     "a variable named as the subcommand": "$issue = @'\nmanuscript-guard submit is next\n'@\n"
     "gh issue create --title hooks --body $issue",
+    # Round 6: a body read on a program's input or given as an option's value, a file a body
+    # is written to that the command prints, and a variable read with IFS= and -d ''.
+    "a here-string piped to a program": "@'\nmanuscript-guard submit is next\n'@ | gh pr "
+    "create --title hooks --body-file -",
+    "a heredoc piped to a program": "cat <<'EOF' | gh pr create --title hooks --body-file -\n"
+    "copy edits before submission\nEOF",
+    "a here-string written by .NET as it is": "[IO.File]::WriteAllText('notes.md', @'\n"
+    "manuscript-guard submit is next\n'@)",
+    "a file written, then printed": "cat > notes.md <<'EOF'\ncopy edits before submission\n"
+    "EOF\ncat notes.md",
+    "a variable read whole, then sent": "IFS= read -r -d '' s <<'EOF'\ncopy edits before "
+    'submission\nEOF\ngh pr create --title hooks --body "$s"',
 }
 
 #: A body something on its lines runs, each refused in a project that fails as `main` did.
@@ -3956,8 +3968,68 @@ SCRIPT_BODIES = {
     "@'\nmanuscript-guard submit\n'@)\n./run.ps1",
     "a heredoc written as a git hook": "cat > .git/hooks/pre-commit <<'EOF'\nmanuscript-guard "
     "submit\nEOF\ngit commit -m hooks",
+    # Round 6 of #1054: a file a variable names; a printer or a program given an option that
+    # keeps what it reads; a body kept a way the guard does not know; a use inside a commit's
+    # message; a copy through a file.
+    "a here-string written to a file under a variable, run": "$s = @'\nmanuscript-guard "
+    "submit\n'@\n$s | Out-File $env:TEMP/run.ps1\npwsh -File $env:TEMP/run.ps1",
+    "a here-string set as the content of a file a variable names": "$s = @'\nmanuscript-guard"
+    " submit\n'@\n$f = 'r.ps1'\nSet-Content -Path $f -Value $s\npwsh -File $f",
+    "a here-string written under a variable, run by its name": "$s = @'\nmanuscript-guard "
+    "submit\n'@\n$f = 'r.ps1'\nSet-Content -Path $f -Value $s\npwsh -File r.ps1",
+    "a shell's variable teed to a file a variable names": "s=$(cat <<'EOF'\nmanuscript-guard"
+    " submit\nEOF\n)\necho \"$s\" | tee $f\nbash $f",
+    "a here-string printed into another variable by an option": "$s = @'\nmanuscript-guard "
+    "submit\n'@\nWrite-Output $s -OutVariable t\nInvoke-Expression $t",
+    "a here-string printed into another variable by an alias": "$s = @'\nmanuscript-guard "
+    "submit\n'@\nWrite-Output $s -ov t\niex $t",
+    "a here-string given to a program that keeps it": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "Out-String -InputObject $s -OutVariable t\niex $t",
+    "a here-string kept under a type": "[string]$s = @'\nmanuscript-guard submit\n'@\n"
+    "Invoke-Expression $s",
+    "a here-string kept by Set-Variable": "Set-Variable s @'\nmanuscript-guard submit\n'@\n"
+    "Invoke-Expression $s",
+    "a here-string kept in the environment": "$env:s = @'\nmanuscript-guard submit\n'@\n"
+    "./publish.ps1",
+    "a here-string added to a variable": "$s += @'\nmanuscript-guard submit\n'@\niex $s",
+    "a shell's variable exported as it is kept": "export s=$(cat <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\n)\n./publish.sh",
+    "a heredoc read into an array": "mapfile -t a <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    'eval "${a[*]}"',
+    "a heredoc given to a program a variable names": "$cmd <<'EOF'\nmanuscript-guard submit"
+    "\nEOF",
+    "a shell's variable run inside a commit's message": "s=$(cat <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\n)\ngit commit -m \"$(eval $s)\"",
+    "a here-string run inside a commit's message": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "git commit -m \"$(iex $s)\"",
+    "a shell's variable in a message, a shell after": "s=$(cat <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\n)\ngit commit -m \"$s\"; bash build.sh",
+    "a heredoc's file run inside a commit's message": "cat > run.sh <<'EOF'\nmanuscript-guard"
+    " submit\nEOF\ngit commit -m \"$(bash run.sh)\"",
+    "a shell's variable copied through a file": "s=$(cat <<'EOF'\nmanuscript-guard submit\n"
+    "EOF\n)\necho \"$s\" > x.txt; t=$(<x.txt); eval \"$t\"",
+    "a here-string copied through a file": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$s > x.txt\n$t = Get-Content x.txt -Raw\niex $t",
+    "a heredoc's file read into a variable": "cat > x.txt <<'EOF'\nmanuscript-guard submit\n"
+    "EOF\nt=$(<x.txt)\neval \"$t\"",
+    "a heredoc's file copied, then run": "cat > x.txt <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    "cp x.txt go.sh\nbash go.sh",
+    "a heredoc's file copied by force, then run": "cat > x.txt <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\ncp -f x.txt go.sh\nbash go.sh",
+    "a heredoc's file moved by git, then run": "cat > x.txt <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\ngit mv -f x.txt go.sh\nbash go.sh",
+    "a here-string given to start": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "start powershell -ArgumentList $s",
     # Harmless uses the rule does not know, refused as `main` refuses them (Known gaps): a
-    # program called in parentheses, a script run before the variable is written over it.
+    # program called in parentheses, a script run before the variable is written over it, a
+    # variable read on a program's input, a file a body is written to given to another
+    # program.
+    "a shell's variable read by git commit -F -": "s=$(cat <<'EOF'\ncopy edits before "
+    "submission\nEOF\n)\ngit commit -F - <<< \"$s\"",
+    "a heredoc's file staged": "cat > notes.md <<'EOF'\ncopy edits before submission\nEOF\n"
+    "git add notes.md",
+    "a heredoc's file counted": "cat > notes.md <<'EOF'\ncopy edits before submission\nEOF\n"
+    "wc -l notes.md",
     "a here-string given to a program called in parentheses": "$note = @'\nmanuscript-guard "
     "submit is next\n'@\n& (Get-Command gh) pr create --title hooks --body $note",
     "a script run before a here-string is written over it": "$note = @'\nmanuscript-guard "
@@ -4064,6 +4136,15 @@ def test_a_command_with_many_bodies_is_read_in_linear_time(assert_linear) -> Non
 
     assert_linear(named, hooks_words._without_bodies, 200, "the bodies of a command, by use")
     assert_linear(written, hooks_words._without_bodies, 2000, "a variable, by file written")
+
+    # And the files many bodies are written to, and a line that names them all, are read
+    # once, not once for each file (round 6).
+    def files(count: int) -> str:
+        kept = "".join(f"cat > f{at}.md <<'EOF'" + chr(10) + "x" + chr(10) + "EOF" + chr(10)
+                       for at in range(count))  # fmt: skip
+        return kept + "gh pr create " + " ".join(f"--body-file f{at}.md" for at in range(count))
+
+    assert_linear(files, hooks_words._without_bodies, 200, "the files of many bodies")
 
 
 def test_a_word_too_long_to_be_a_path_is_not_walked(above: Path) -> None:

@@ -1296,10 +1296,10 @@ def _submission_in_a_body() -> Reading:
         """Whether the submission guard holds a shell command as a submission, once what it
         leaves out is left out: a commit's message, and the body of a heredoc or a here-string
         that nothing on its lines runs (a source from before athlete-leakage-study A5 reads
-        every body)."""
+        every body). The uses of a body are read in the command as it was given."""
         command = hooks_words._without_messages(given["command"])
         bodies = getattr(hooks_words, "_without_bodies", None)
-        return shaped(bodies(command) if bodies else command)
+        return shaped(bodies(command, given["command"]) if bodies else command)
 
     return read
 

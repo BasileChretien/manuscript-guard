@@ -43828,13 +43828,12 @@ def test_two_design_readings_under_one_name_stored_two_ways_go_unsaid(project: P
     assert ("design-major-open", "warn") in _design_said(project)
 
 
-def test_a_design_reader_named_o_brien_is_given_a_command_that_does_not_parse(
+def test_a_design_reader_named_o_brien_is_given_a_command_that_parses(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): the command a
-    missing design reading's hint prints quotes a reader's name only where it has a space,
-    so `O'Brien` leaves an unclosed quote that a shell cannot parse. The 2026-11-09 triage
-    planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: the command a missing design reading's hint prints
+    quoted a reader's name only where it had a space, so `O'Brien` left an unclosed quote
+    that a shell cannot parse. It is quoted as `shell_words.word` quotes it."""
     import shlex
 
     from manuscript_guard.gates.design_review import check_design_rounds
@@ -43842,32 +43841,32 @@ def test_a_design_reader_named_o_brien_is_given_a_command_that_does_not_parse(
     _design_recorded(project)
     panel = project / "review" / "design" / "panel-1.yaml"
     document = yaml.safe_load(panel.read_text(encoding="utf-8"))
-    document["reviewers"][0]["readers"] = ["O'Brien", "Dr Tanaka"]
+    document["reviewers"][0]["readers"] = ["O'Brien", "Dr Tanaka", "Tanaka"]
     panel.write_text(yaml.safe_dump(document), encoding="utf-8")
     hints = [f.hint for f in check_design_rounds(load_project(project)[0]).findings
              if f.code == "design-review-missing"]  # fmt: skip
     commands = [hint.split("`")[1] for hint in hints]
     assert commands == [
-        "manuscript-guard review --record methodologist --design --round 1 --reading O'Brien "
-        "--verdict <verdict>",
+        'manuscript-guard review --record methodologist --design --round 1 --reading '
+        '"O\'Brien" --verdict <verdict>',
         'manuscript-guard review --record methodologist --design --round 1 --reading '
         '"Dr Tanaka" --verdict <verdict>',
+        "manuscript-guard review --record methodologist --design --round 1 --reading Tanaka "
+        "--verdict <verdict>",
     ]
-    with pytest.raises(ValueError, match="No closing quotation"):
-        shlex.split(commands[0])
-    # The other side: a name with a space is quoted, and parses to itself.
-    assert shlex.split(commands[1])[-3] == "Dr Tanaka"
+    assert [shlex.split(command.replace("<verdict>", "pass"))[8] for command in commands] == [
+        "O'Brien", "Dr Tanaka", "Tanaka"]
 
 
-def test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_raises(
+def test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_is_refused(
     project: Path, monkeypatch
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a design
-    panel written as a YAML list raises out of `review --record --design`, both where an
-    earlier panel is read for the reviewer's remit and where the round's own panel is read;
-    and the earlier panels are read for the remit outside the round's lock, the round's own
-    panel inside it. The 2026-11-09 triage planned a fix (F15), which will change this
-    test."""
+    """F15 of the Known-gaps triage: a design panel written as a YAML list raised an
+    AttributeError out of `review --record --design`, both where an earlier panel is read
+    for the reviewer's remit and where the round's own panel is read. It is refused, naming
+    the file. A known gap still (DESIGN.md, Known gaps, "Review panels and their records"):
+    the earlier panels are read for the remit outside the round's lock, the round's own
+    panel inside it."""
     from contextlib import contextmanager
 
     from manuscript_guard import record as recording
@@ -43878,9 +43877,12 @@ def test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_raises(
     kept = panel.read_text(encoding="utf-8")
     panel.write_text("- methodologist\n", encoding="utf-8")
     projekt = load_project(project)[0]
-    with pytest.raises(AttributeError):  # the remit looked up in the earlier panels
+    refusal = "review/design/panel-1.yaml is not a panel: it holds a list where a panel is"
+    # The remit looked up in the earlier panels.
+    with pytest.raises(recording.RecordError, match=refusal):
         recording.write_design_review(projekt, "methodologist", verdict="pass", round_number=2)
-    with pytest.raises(AttributeError):  # the round's own panel, under its lock
+    # The round's own panel, under its lock.
+    with pytest.raises(recording.RecordError, match=refusal):
         recording.write_design_review(projekt, "statistician", verdict="pass", remit="R")
     assert not (project / "review" / "design" / "round-2").exists()
 

@@ -21,6 +21,7 @@ from datetime import date
 from pathlib import Path
 from types import ModuleType
 
+from manuscript_guard import shell_words
 from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
 from manuscript_guard.record import FIGURE_VERDICTS
@@ -220,7 +221,7 @@ def cmd_review(args: argparse.Namespace) -> int:
         print("Add the findings there. An empty list says the reviewer found nothing.")
         if args.record:
             again = f" --round {args.round}" if args.round is not None else ""
-            named = f' --reading "{args.reading}"' if args.reading else ""
+            named = f" --reading {shell_words.word(args.reading)}" if args.reading else ""
             print(
                 "Then seal what the reader wrote: "
                 f"`manuscript-guard review --seal {args.record}{again}{named}`"
@@ -354,7 +355,8 @@ def _design_round(args: argparse.Namespace) -> int:
             )  # fmt: skip
             print(f"panel: {written.panel}")
             print(f"wrote {written.path}")
-            named = f' --reading "{args.reading.strip()}"' if args.reading else ""
+            named = (f" --reading {shell_words.word(args.reading.strip())}"
+                     if args.reading else "")  # fmt: skip
             print(
                 "Add the findings there, then seal what the reader wrote: "
                 f"`manuscript-guard review --seal {args.record} --design --round {round_number}"

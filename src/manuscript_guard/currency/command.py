@@ -189,7 +189,10 @@ def explain(project: Project, entry_id: str, readings: bool = False) -> str:
                      + f" ({', '.join(given.rules)}): {why}")  # fmt: skip
     if absent:
         shown = _absent(entry, absent, held, readings)
-        lines.append(f"  (the works store holds no record of {shown}: the rules decide "
+        # Round 1 of #549, finding 2: a work that is only counted is named somewhere.
+        seen = (f", named by `references --explain {entry.id} --readings` and by `check`"
+                if shown.endswith("a reading names") else "")  # fmt: skip
+        lines.append(f"  (the works store holds no record of {shown}{seen}: the rules decide "
                      "nothing until it does)")  # fmt: skip
     if entry.decision:
         accepted = entry.id in survey(project)[0].accepted
@@ -457,6 +460,20 @@ def _check_replaces(project: Project, entry_id: str, record: dict, held, number:
     if replaces >= number or not records.reading_path(project, entry_id, reader,
                                                       replaces).exists():  # fmt: skip
         raise Refused(f"{reader} has no reading {replaces} of {entry_id} to replace")
+    # A reading that cannot be read, or was edited after it was filed, is no reading to set
+    # aside, and is said to be what it is (F15 of the Known-gaps triage).
+    name = records.reading_path(project, entry_id, reader, replaces).name
+    for read in (*held.readings.get(entry_id, []), *held.unfiled):
+        if read.path.name != name or read.problem is None:
+            continue
+        if read.edited:
+            raise Refused(
+                f"{reader}'s reading {replaces} of {entry_id} was edited after it was filed "
+                f"({read.problem}), and an edited reading is never set aside: put {name} "
+                "back as it was filed, then replace it")  # fmt: skip
+        raise Refused(f"{reader}'s reading {replaces} of {entry_id} cannot be read "
+                      f"({read.problem}), so it cannot be replaced: put {name} right, or "
+                      "delete it and file the reading again")  # fmt: skip
     still = {read.record.get("number") for read in held.readings.get(entry_id, [])
              if read.record and str(read.record.get("reader")) == reader}  # fmt: skip
     if replaces not in still:

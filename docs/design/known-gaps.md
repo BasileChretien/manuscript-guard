@@ -2716,8 +2716,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `overridden_by`. A named design reading is opened at the path its name gives, so a file
   system that tells case apart reads one filed under other capitals as missing, and two
   files under one slug go unsaid (G11 finds both in a manuscript round); a misfiled reading is named by its slug where its overrides are
-  listed. A reader named O'Brien makes the printed hint unparsable. The design remit is
-  looked up outside the record's lock, and a panel that is a YAML list raises. `review
+  listed. The design remit is
+  looked up outside the record's lock. `review
   --design` passes over `--digest` and `--files`, and says nothing for a project with no
   design round. The plan sent and its `plan_sha256` come from two reads.
   To fix. Pinned by `tests/test_corruption.py::test_a_router_serving_several_families_is_one_provider`,
@@ -2733,8 +2733,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `tests/test_corruption.py::test_two_design_readings_under_one_name_stored_two_ways_go_unsaid`,
   `tests/test_review.py::test_two_files_under_one_name_stored_two_ways_are_reported`,
   `tests/test_corruption.py::test_a_misfiled_design_reading_s_override_is_listed_under_its_file_s_name`,
-  `tests/test_corruption.py::test_a_design_reader_named_o_brien_is_given_a_command_that_does_not_parse`,
-  `tests/test_corruption.py::test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_raises`,
+  `tests/test_corruption.py::test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_is_refused`,
   `tests/test_corruption.py::test_the_design_status_passes_over_the_digest_and_the_files`
   and `tests/test_review_design_run.py::test_the_plan_sent_and_its_digest_come_from_two_reads`.
 - **Sign-offs and approvals.** One authorisation is given per provider, so a cloud model
@@ -3800,12 +3799,17 @@ Open, recorded as each change landed:
   `--record`, `--record-figure`, `--providers`, `--run` and `--dry-run`. `--digest` with it
   is answered first and nothing is sealed, and `--verdict`, `--summary`, `--by`, `--remit`,
   `--files`, `--submission`, `--one-each` and `--yes` are passed over. The command
-  `review --record` prints for sealing puts the reader's name in double quotes, which a
-  name holding `"`, `$`, a backtick or, in bash, a backslash would break.
+  `review --record` prints for sealing quotes the reader's name as plainly as a shell allows
+  (`shell_words.word`): between single quotes where it holds `"`, `$`, a backtick, a
+  backslash or a `!` that is not its one last character, which cmd does not take, and as
+  bash quotes it where it holds an apostrophe too, which PowerShell does not read. A name
+  with a `%`, an `@` in front or one closing `!` goes between double quotes, which every
+  shell takes; cmd still fills in a `%name%` it knows.
   To fix. Pinned by `tests/test_review.py::test_sealing_refuses_a_record_and_the_models_and_seals_nothing`,
   `tests/test_review.py::test_sealing_with_the_digest_prints_the_digest_and_seals_nothing`,
-  `tests/test_review.py::test_sealing_passes_over_the_flags_it_does_not_take`
-  and `tests/test_review.py::test_the_seal_command_printed_puts_the_reader_s_name_in_double_quotes`.
+  `tests/test_review.py::test_sealing_passes_over_the_flags_it_does_not_take`,
+  `tests/test_review.py::test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell`
+  and `tests/test_review.py::test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows`.
 - **A plain record is not checked against where it is filed.** A named reading must say
   the reader, the reviewer and the round its place says. `<reviewer>.yaml` is read as it
   always was: its `reviewer` and `round` fields are not compared with its place, so a
@@ -10518,33 +10522,18 @@ Open, recorded as each change landed:
     `w:id`, which Word renumbers, does not stand in (round 2 of #531). Word gives every
     comment's paragraph one when it saves.
     Pinned by `tests/test_currency_comments.py::test_a_reply_with_no_paragraph_id_is_not_read`.
-  - The `currency-uncertain` hint, and the literature-currency skill's step 5, say a third
-    reading settles an `uncertain` entry, and send a third reader to make one. It cannot:
-    `rules.decide` reads every distinct reading (`_distinct`, then `_disagreement`), and
-    what they disagree on only grows with another, so once two readings disagree the entry
-    stays `uncertain` whatever a third says. A person's decision with why settles it, and
-    so does `--replaces N`, which sets a reading aside (round 1 of #549, finding 1; the hint
-    and step 5 said so before #549). A hint and a step 5 that name those two would close it.
-    To fix. Pinned by `tests/test_currency.py::test_the_hint_sends_a_third_reader_though_a_third_reading_cannot_settle_it`.
-  - Without `--readings`, `--explain` counts a missing work that only a reading names ("1
-    work a reading names") and does not say how to see it: `--explain ID --readings`, or
-    `check` (round 1 of #549, finding 2). The cited work it names is the first usable
-    reading's own identification where `references.bib` gives the work no DOI or PMID
-    (`cited_id`), so there the next reader is shown an earlier reader's choice, though
-    `_absent`'s docstring calls the cited work no reader's (finding 3).
-    To fix. Pinned by `tests/test_currency.py::test_explain_counts_a_work_only_a_reading_names_and_names_an_earlier_readers_cited_work`.
-  - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its
-    YAML is not among those `_check_replaces` looks at, so the refusal says reading N "is
-    replaced already", which is false, since N cannot be read (round 1 of #547, finding 1).
-    An edited reading N, its seal broken, is replaced without a word, but `records.current`
-    never sets an edited reading aside, so G7 still fails `currency-record-edited` on N;
-    the paragraph "Settled here, where the design left it open" says an edited reading stays
-    so, not that `--replaces` takes one (finding 2). And the next reading's number is the
-    first free one, so with readings 1 and 3 and reading 2 deleted by hand, a new reading is
-    filed as 2 and `--replaces 3` is refused as replacing no earlier reading (finding 4;
-    contrived).
-    To fix. Pinned by `tests/test_currency.py::test_replaces_names_a_reading_that_cannot_be_read_replaced_already`
-    and `tests/test_currency.py::test_replaces_takes_an_edited_reading_silently_and_g7_still_fails_it`.
+  - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain`
+    names is the first usable reading's own identification (`cited_id`), so there the next
+    reader is shown an earlier reader's choice, though `_absent`'s docstring calls the cited
+    work no reader's (round 1 of #549, finding 3).
+    To fix. Pinned by `tests/test_currency.py::test_explain_says_where_a_counted_work_is_named_and_names_an_earlier_readers_cited_work`.
+  - `--replaces N`, where N cannot be used: the next reading's number is the first free
+    one, so with readings 1 and 3 and reading 2 deleted by hand, a new reading is filed as 2
+    and `--replaces 3` is refused as replacing no earlier reading (round 1 of #547, finding
+    4; contrived). A reading N that cannot be read, or that was edited after it was filed,
+    is refused as that, and stays until its file is put right.
+    Pinned by `tests/test_currency.py::test_replaces_refuses_an_edited_reading_and_the_first_free_number_is_taken`
+    and `tests/test_currency.py::test_replaces_says_of_a_reading_that_cannot_be_read_that_it_cannot`.
   - A reading that carries `replaces` fails the schema of an installation older than #547,
     whose `additionalProperties: false` knows no such field, and is reported there as
     `currency-record-edited`: a co-author's older tool, or a CI pinned to an older release,
@@ -10731,10 +10720,6 @@ Open, recorded as each change landed:
     ten edits all fail to place has its eleventh dropped for the cap, though none was
     written.
     Pinned by `tests/test_suggestions.py::test_the_ten_edits_a_reading_may_have_written_are_counted_though_none_was`.
-  - *An edit dropped when the document was made goes unmentioned.* A finding with one edit
-    written and accepted and another dropped is resolved by the first, and its resolution
-    does not say the second was never offered.
-    To fix. Pinned by `tests/test_suggestions.py::test_an_edit_dropped_when_the_document_was_made_goes_unmentioned`.
   - *The refusal of undecided suggestions rests on the document's list of them.* A tool that
     dropped the `manuscript-guard-suggestions-*` properties and kept the source stamp would
     have every panel change read as accepted. The `mg-s-` bookmarks would still be there to

@@ -338,6 +338,20 @@ def _reader_named(reading: str | None) -> str | None:
     return reading
 
 
+def _panel_read(path: Path, read) -> dict:
+    """A design panel's document, refused where it is not a mapping: a panel written as a
+    YAML list raised an AttributeError from inside (F15 of the Known-gaps triage)."""
+    document = read(path)
+    if document is None:
+        return {}
+    if not isinstance(document, dict):
+        raise RecordError(
+            f"{path.as_posix()} is not a panel: it holds a {type(document).__name__} where "
+            "a panel is a mapping with its `reviewers`. Put it right, and record again"
+        )
+    return document
+
+
 def write_design_review(
     project,
     reviewer: str,
@@ -387,8 +401,8 @@ def write_design_review(
     if not remit:
         # A reviewer who was on an earlier design panel keeps their remit.
         for _number, earlier in reversed(design_panels(project)):
-            for entry in (read_structured(earlier) or {}).get("reviewers") or []:
-                if entry.get("id") == reviewer and not remit:
+            for entry in _panel_read(earlier, read_structured).get("reviewers") or []:
+                if isinstance(entry, dict) and entry.get("id") == reviewer and not remit:
                     remit = str(entry.get("remit") or "")
     refused = RecordError(
         f"{reviewer!r} is on no design panel yet. Pass --remit to say what this reviewer is "
@@ -399,9 +413,10 @@ def write_design_review(
         raise refused  # before a folder is made for the lock
     held.parent.mkdir(parents=True, exist_ok=True)
     with panel_lock(held):
-        panel = (read_structured(held) or {}) if held.exists() else {}
+        panel = _panel_read(held, read_structured) if held.exists() else {}
         reviewers = list(panel.get("reviewers") or [])
-        if not any(entry.get("id") == reviewer for entry in reviewers):
+        if not any(isinstance(entry, dict) and entry.get("id") == reviewer
+                   for entry in reviewers):  # fmt: skip
             if not remit:
                 raise refused
             reviewers.append({"id": reviewer, "remit": remit})

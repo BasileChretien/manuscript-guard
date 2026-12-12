@@ -11812,29 +11812,32 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
 #: a pull request's body, a commit's message, a here-string kept for later, a heredoc whose
 #: tabs are taken off (`<<-`), two on one line, a file written and then sent or read by a
 #: program that runs nothing, a PowerShell variable written out (round 2 of #1054); and
-#: `--submission` as another program's option. Each body
-#: reads as a submission to the markers, and the guard holds none of them
-#: (athlete-leakage-study A5).
+#: `--submission` as another program's option; and a variable a body is kept in, printed or
+#: given as an option's value (round 5 of #1054). Each body reads as a submission to the
+#: markers, and the guard holds none of them (athlete-leakage-study A5).
 BODY_DATA = ("a file written", "a pull request's body", "a message read by -F -",
              "a here-string message", "a here-string kept", "tabs taken off", "two on a line",
              "a file written, then sent", "another program's option",
-             "a PowerShell variable written")  # fmt: skip
+             "a PowerShell variable written", "a kept variable printed",
+             "a kept variable an option's value")  # fmt: skip
 #: And the bodies a shell or an interpreter reads: by its name or its path, piped to it on the
 #: opening line or on the line after the body, a script written and then run, PowerShell's
 #: `Invoke-Expression` or a pipe from the here-string; a body no line ends; a file it is
 #: written to, or a variable it is kept in, run by a later line (round 1 of #1054), or named
 #: in a later quoted command, or a Makefile a later `make` reads (round 2), or written to a
 #: script a later line runs, made a script block, or called in quotes (round 3), or written
-#: and run on one line (round 4); a shell after a
-#: keyword (`then bash <<EOF`); and a pipe on the line that continues the opening one. The
-#: guard holds each, as it holds `--submission` given to the tool.
+#: and run on one line (round 4), or used in any way not known to be data, or given to an
+#: option whose value a program runs (round 5; Basile, 2026-12-12); a shell after a keyword
+#: (`then bash <<EOF`); and a pipe on the line that continues the opening one. The guard
+#: holds each, as it holds `--submission` given to the tool.
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
             "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
             "the tool's option", "written, then run later", "kept, then run",
             "after a shell's keyword", "piped on a continued line",
             "named in a quoted command", "read by a build tool",
             "kept, written, then run", "kept, made a script block",
-            "kept, called in quotes", "kept, written and run on one line")  # fmt: skip
+            "kept, called in quotes", "kept, written and run on one line",
+            "kept, used in another way", "kept, given to an option that runs it")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
 _BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
 _BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
@@ -11868,6 +11871,7 @@ _BODY_BUILDS = (
     ("GNUmakefile", "all:", "\t", "make"),
     ("justfile", "submit:", "    ", "just submit"),
     ("Snakefile", "rule submit:\n    shell:", "        ", "snakemake --cores 1"),
+    (".git/hooks/pre-commit", "#!/bin/sh", "", "git commit -m hooks"),
 )
 #: A PowerShell variable made a script block and run, and one called in quotes or in
 #: parentheses (round 3 of #1054), each a kind of its own, so that every example holds both.
@@ -11900,6 +11904,40 @@ _BODY_ONE_LINE_RUNS = (
 #: What writes out a PowerShell variable: output, not a run.
 _BODY_WRITERS = ("${0} | Set-Content notes.md", "${0} | Out-File notes.md", "${0} > notes.md",
                  "${0} | Add-Content notes.md")  # fmt: skip
+#: What prints a variable, and what gives it as an option's value to a program that runs
+#: nothing (round 5 of #1054): in PowerShell and in a POSIX shell.
+_BODY_PRINTS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("Write-Host ${0}", "Write-Output ${0}", "echo ${0}", "${0}")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}"', "printf '%s' \"${0}\"", 'echo "${0}" >&2')),
+)  # fmt: skip
+_BODY_OPTION_VALUES = (
+    ("${0} = @{1}\n{2}\n{1}@", ("git commit -m ${0}", "gh release create v1 --notes=${0}",
+                                 "Invoke-RestMethod -Uri https://example.org -Body:${0}")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('git commit -m "${0}"', 'gh issue comment 1 --body="${0}"',
+                                      'glab mr create --description "${0}"')),
+)  # fmt: skip
+#: Uses no list names, each of which a variable's body is run by (round 5 of #1054): copied
+#: into another variable, a function or a script block, and that run; run on exit; named by
+#: reference; exported to a script. None has a shell or an interpreter start a command on
+#: the line that names the variable, so that a rule that holds only those lets each through.
+_BODY_OTHER_USES = (
+    ("${0} = @{1}\n{2}\n{1}@",
+     ("$b = [Management.Automation.ScriptBlock]::Create(${0})\n& $b",
+      "& ([Management.Automation.ScriptBlock]::Create(${0}))",
+      "Set-Variable -Name t -Value ${0}\nInvoke-Expression $t",
+      "New-Item -Path function:go -Value ${0}\ngo", "$t = ${0}\nInvoke-Expression $t",
+      "${0} | Tee-Object -Variable t\nInvoke-Expression $t")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)",
+     ("printf -v t '%s' \"${0}\"\neval \"$t\"", 'declare -n t={0}\neval "$t"',
+      "trap 'eval \"${0}\"' EXIT", "export {0}\n./publish.sh")),
+)  # fmt: skip
+#: Options whose value a program runs, each given the variable (round 5 of #1054).
+_BODY_EXEC_OPTIONS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("git rebase --exec ${0} HEAD~1", 'git -c alias.go="!${0}" go')),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('git rebase --exec "${0}" HEAD~1',
+                                      "find . -maxdepth 0 -exec sh -c \"${0}\" ';'",
+                                      'git filter-branch --tree-filter "${0}" HEAD')),
+)  # fmt: skip
 #: A variable a body is kept in, and what runs it: in PowerShell and in a POSIX shell.
 _BODY_NAMES = ("s", "body", "script")
 _BODY_KEPT_RUNS = (
@@ -11907,6 +11945,13 @@ _BODY_KEPT_RUNS = (
     ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('eval "${0}"', 'bash -c "${0}"', "${0}")),
 )
 _BODY_KEYWORDS = (("if true; then", "fi"), ("for f in x; do", "done"), ("until true; do", "done"))
+#: The kinds whose command is a body kept in a variable, then one of these uses of it.
+_BODY_USES = {
+    "a kept variable printed": _BODY_PRINTS,
+    "a kept variable an option's value": _BODY_OPTION_VALUES,
+    "kept, used in another way": _BODY_OTHER_USES,
+    "kept, given to an option that runs it": _BODY_EXEC_OPTIONS,
+}
 
 
 def _body(draw: st.DrawFn, says: tuple[str, ...]) -> list[str]:
@@ -11944,6 +11989,11 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
         file, header, indent, run = draw(st.sampled_from(_BODY_BUILDS))
         steps = "\n".join(indent + line for line in body.split("\n"))
         return f"cat > {file} <<{opened}\n{header}\n{steps}\n{word}\n{gap}{run}"
+    if kind in _BODY_USES:
+        kept, uses = draw(st.sampled_from(_BODY_USES[kind]))
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(uses)).format(name))  # fmt: skip
     if kind == "kept, then run":
         kept, runs = draw(st.sampled_from(_BODY_KEPT_RUNS))
         name = draw(st.sampled_from(_BODY_NAMES))

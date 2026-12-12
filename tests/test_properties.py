@@ -7447,11 +7447,13 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     `--submission` given to another program is no submission. A body a shell or an
     interpreter reads, by its name or its path, on the opening lines (a shell's keyword
     before it, a line continued past its end), the closing line or the line after the body,
-    is read as the rest of the command is; so is a body whose file or variable a later line
-    runs, in a quoted command too, or whose Makefile a later `make` reads, where one that only
-    sends or reads it, or a PowerShell variable written out, is text; so is a body no line
-    ends, and `--submission` given to the tool (`hooks_words._without_bodies`,
-    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, rounds 1 and 2 of #1054)."""
+    is read as the rest of the command is; so is a body whose file a later line runs, in a
+    quoted command too, or whose Makefile a later `make` reads, where one that only sends or
+    reads it is text; so is a body kept in a variable that the command uses in any way not
+    known to be data, where one printed, given as an option's value, or written to a file
+    nothing runs is text; so is a body no line ends, and `--submission` given to the tool
+    (`hooks_words._without_bodies`, `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study
+    A5, rounds 1 to 5 of #1054)."""
     lines, held = drawn
     read = READINGS["submission in a body"]()
     assert [read({"command": line}) for line in lines] == held, lines
@@ -29410,44 +29412,45 @@ def _naming_a_kept_body_runs_it(patch: pytest.MonkeyPatch) -> None:
 def _a_variable_written_to_a_file_carries_nothing(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_written_where", lambda lines: {})
+    patch.setattr(hooks_words, "_files_written", lambda pipelines: set())
 
 
-def _a_write_and_a_run_on_one_line_carry_nothing(patch: pytest.MonkeyPatch) -> None:
-    """No file is run by the rest of the line that writes it, so that only a run on a later
-    line keeps the body, as round 3 had it: `$s | Out-File run.ps1; ./run.ps1` is let
-    through."""
+def _an_unknown_use_of_a_variable_is_data(patch: pytest.MonkeyPatch) -> None:
+    """A variable is held only where a shell or an interpreter starts a command on a line
+    that names it, as the rule before round 5 of #1054 had it, so that a use of it no list
+    names, `$t = $s` and then `Invoke-Expression $t`, is let through."""
+    from manuscript_guard import hooks_words as words
+
+    def not_data(line: str, kept: dict[str, bool], runs: dict[str, int]) -> set[str]:
+        line = words._without_definitions(line, kept)
+        named = words._named_in(line) & kept.keys()
+        return named if words._runs_what_it_reads(line) else set()
+
+    patch.setattr(words, "_not_data", not_data)
+
+
+def _a_kept_variable_is_held_wherever_it_is_used(patch: pytest.MonkeyPatch) -> None:
+    """No use of a variable is data, as on `main`: `gh pr create --body $s` holds its body."""
+    from manuscript_guard import hooks_words as words
+
+    def not_data(line: str, kept: dict[str, bool], runs: dict[str, int]) -> set[str]:
+        return words._named_in(words._without_definitions(line, kept)) & kept.keys()
+
+    patch.setattr(words, "_not_data", not_data)
+
+
+def _an_option_that_runs_its_value_is_data(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    real = hooks_words._written_where
-    patch.setattr(hooks_words, "_written_where", lambda lines: {
-        name: [(at, files, set()) for at, files, _here in where]
-        for name, where in real(lines).items()})  # fmt: skip
-
-
-def _a_script_block_runs_nothing(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    patch.setattr(hooks_words, "_SCRIPT_BLOCK", re.compile(r"(?!)"))
-
-
-def _a_quoted_call_runs_nothing(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    unquoted = r"(?:^|(?<=[\s;|({]))&[ \t]*\$\{?([A-Za-z_]\w*)"
-    patch.setattr(hooks_words, "_CALL", re.compile(unquoted))
+    patch.setattr(hooks_words, "_runs_its_value", lambda option: False)
 
 
 def _a_variable_first_runs_in_any_shell(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words as words
 
-    real = words._kept_in
+    real = words._variables_kept
 
-    def kept_in(lines: list[str]) -> set[str]:
-        kept = real(lines)
-        return kept | {name + words._AS_COMMAND for name in kept if name.startswith("$")}
-
-    patch.setattr(words, "_kept_in", kept_in)
+    patch.setattr(words, "_variables_kept", lambda lines: dict.fromkeys(real(lines), True))
 
 
 def _a_quoted_command_is_one_word(patch: pytest.MonkeyPatch) -> None:
@@ -35532,7 +35535,7 @@ BROKEN = {
         _the_submission_option_is_anyones,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a body's file or variable a later line runs is text": (
+    "a body's file a later line runs is text": (
         _a_kept_body_is_never_run_later,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
@@ -35552,16 +35555,16 @@ BROKEN = {
         _a_variable_written_to_a_file_carries_nothing,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a write and a run on one line carry nothing": (
-        _a_write_and_a_run_on_one_line_carry_nothing,
+    "an unknown use of a variable is data": (
+        _an_unknown_use_of_a_variable_is_data,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a script block runs nothing": (
-        _a_script_block_runs_nothing,
+    "a kept variable is held wherever it is used": (
+        _a_kept_variable_is_held_wherever_it_is_used,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a call in quotes runs nothing": (
-        _a_quoted_call_runs_nothing,
+    "an option that runs its value is data": (
+        _an_option_that_runs_its_value_is_data,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "a variable first on a line runs in PowerShell too": (

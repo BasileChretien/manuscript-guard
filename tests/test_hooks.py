@@ -3779,7 +3779,9 @@ def test_a_command_with_many_values_is_read_in_linear_time(assert_linear) -> Non
 # athlete-leakage-study A5: an agent wrote a note with `cat > notes.md <<'EOF'`, a sentence in
 # it named `--submission`, and the guard refused the command as a submission. The body of a
 # heredoc or a here-string that nothing on its lines runs is data now, blanked as a message
-# is; and `--submission` is a marker only as an option of the tool (Basile, 2026-12-11).
+# is; and `--submission` is a marker only as an option of the tool (Basile, 2026-12-11). A
+# body kept in a variable is data where every use of the variable is known to be data: an
+# option's value, printed, written to a file nothing runs (Basile, 2026-12-12).
 
 #: Text a command writes, sends or records, each body read as a submission by the markers.
 DATA_BODIES = {
@@ -3801,21 +3803,39 @@ DATA_BODIES = {
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Set-Content notes.md"),
     "a PowerShell variable written out": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Out-File notes.md"),
-    "a PowerShell variable given to a program called in parentheses": (
-        "$note = @'\nmanuscript-guard submit is next\n'@\n"
-        "& (Get-Command gh) pr create --title hooks --body $note"),
     "a PowerShell variable written, another script run": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Set-Content notes.md\n"
         "pwsh build.ps1"),
     "a PowerShell variable written by .NET": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n"
         "[IO.File]::WriteAllText('notes.md', $note)"),
-    "a script run before a PowerShell variable is written to it": (
-        "$note = @'\nmanuscript-guard submit is next\n'@\n./run.ps1; $note | Out-File run.ps1"),
     "a PowerShell variable redirected": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note > notes.md"),
     "a variable kept, then sent": "s=$(cat <<'EOF'\ncopy edits before submission\nEOF\n)\n"
     'git commit -m "$s"',
+    # Round 5 of #1054 (Basile, 2026-12-12): a variable is data in the uses known to be data,
+    # an option's value, printed, written to a file nothing runs; and where nothing uses it.
+    "a PowerShell variable printed": "$note = @'\nmanuscript-guard submit is next\n'@\n"
+    "Write-Host $note",
+    "a PowerShell variable written out alone": "$note = @'\nmanuscript-guard submit is next"
+    "\n'@\n$note",
+    "a PowerShell variable given after a colon": "$note = @'\nmanuscript-guard submit is next"
+    "\n'@\nInvoke-RestMethod -Uri https://example.org/notes -Body:$note",
+    "a PowerShell variable set as a file's content": "$note = @'\nmanuscript-guard submit is"
+    " next\n'@\nSet-Content -Path notes.md -Value $note",
+    "a shell's variable echoed to a file": "s=$(cat <<'EOF'\ncopy edits before submission\n"
+    'EOF\n)\necho "$s" | tee notes.md',
+    "a shell's variable given after =": "s=$(cat <<'EOF'\ncopy edits before submission\nEOF"
+    '\n)\ngh issue comment 1 --body="$s"',
+    "a variable read, then sent": "read -r s <<'EOF'\ncopy edits before submission\nEOF\n"
+    'gh pr create --title hooks --body "$s"',
+    "a variable whose name is also a title": "$body = @'\nmanuscript-guard submit is next\n"
+    "'@\ngh pr create --title body --body $body",
+    "a variable kept twice, each sent": "$s = @'\nmanuscript-guard submit is next\n'@\n"
+    "gh pr create --body $s\n$s = @'\ncopy edits before submission\n'@\ngh pr comment 1 --body $s",
+    "a variable kept and not used": "$note = @'\nmanuscript-guard submit is next\n'@",
+    "a variable named as the subcommand": "$issue = @'\nmanuscript-guard submit is next\n'@\n"
+    "gh issue create --title hooks --body $issue",
 }
 
 #: A body something on its lines runs, each refused in a project that fails as `main` did.
@@ -3890,6 +3910,58 @@ SCRIPT_BODIES = {
     "$ExecutionContext.InvokeCommand.InvokeScript($s)",
     "a shell's variable echoed to a script, then run": "s=$(cat <<'EOF'\nmanuscript-guard "
     "submit\nEOF\n)\necho \"$s\" > run.sh\nbash run.sh",
+    # Round 5 (Basile, 2026-12-12): a variable used in any way not known to be data keeps its
+    # body. The two spellings round 5 found, which no case of their own holds now:
+    "a here-string made a script block by its short type name": "$s = @'\nmanuscript-guard "
+    "submit\n'@\n& ([Management.Automation.ScriptBlock]::Create($s))",
+    "a here-string's script block kept, then called": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$b = [Management.Automation.ScriptBlock]::Create($s)\n& $b",
+    # and uses no list names: copied into another variable, a function or an alias, given to
+    # an option whose value a program runs, piped on, named inside another body or before.
+    "a here-string copied, then invoked": "$s = @'\nmanuscript-guard submit\n'@\n$t = $s\n"
+    "Invoke-Expression $t",
+    "a here-string set as another variable": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "Set-Variable -Name t -Value $s\nInvoke-Expression $t",
+    "a here-string made a function": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "New-Item -Path function:go -Value $s\ngo",
+    "a here-string written to the function drive": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "Set-Content function:go -Value $s\ngo",
+    "a here-string teed to a variable": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$s | Tee-Object -Variable t\nInvoke-Expression $t",
+    "a here-string printed into another variable": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "Write-Output $s | Set-Variable t\nInvoke-Expression $t",
+    "a shell's variable printed into another": "s=$(cat <<'EOF'\nmanuscript-guard submit\n"
+    "EOF\n)\nprintf -v t '%s' \"$s\"\neval \"$t\"",
+    "a shell's variable named by reference": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF"
+    "\n)\ndeclare -n t=s\neval \"$t\"",
+    "a shell's variable run on exit": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF\n)\n"
+    "trap 'eval \"$s\"' EXIT",
+    "a shell's variable exported": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF\n)\n"
+    "export s\n./publish.sh",
+    "a shell's variable read into another": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF"
+    "\n)\nread -r t <<< \"$s\"\neval \"$t\"",
+    "a here-string fetched by its name to a script": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "Get-Variable s -ValueOnly | Set-Content run.ps1\n./run.ps1",
+    "a shell's variable given to git rebase --exec": "s=$(cat <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\n)\ngit rebase --exec \"$s\" HEAD~1",
+    "a shell's variable given to find -exec": "s=$(cat <<'EOF'\nmanuscript-guard submit\n"
+    "EOF\n)\nfind . -maxdepth 0 -exec sh -c \"$s\" ';'",
+    "a here-string made a git alias": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "git -c alias.go=\"!$s\" go",
+    "a shell's variable inside a script's body": "s=$(cat <<'A'\nmanuscript-guard submit\nA\n"
+    ")\ncat > run.sh <<B\necho $s\nB\nbash run.sh",
+    "a here-string a function defined before runs": "function go { Invoke-Expression $s }\n"
+    "$s = @'\nmanuscript-guard submit\n'@\ngo",
+    "a here-string written by .NET as it is, then run": "[IO.File]::WriteAllText('run.ps1', "
+    "@'\nmanuscript-guard submit\n'@)\n./run.ps1",
+    "a heredoc written as a git hook": "cat > .git/hooks/pre-commit <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\ngit commit -m hooks",
+    # Harmless uses the rule does not know, refused as `main` refuses them (Known gaps): a
+    # program called in parentheses, a script run before the variable is written over it.
+    "a here-string given to a program called in parentheses": "$note = @'\nmanuscript-guard "
+    "submit is next\n'@\n& (Get-Command gh) pr create --title hooks --body $note",
+    "a script run before a here-string is written over it": "$note = @'\nmanuscript-guard "
+    "submit is next\n'@\n./run.ps1; $note | Out-File run.ps1",
 }
 
 
@@ -3979,6 +4051,19 @@ def test_a_command_with_many_bodies_is_read_in_linear_time(assert_linear) -> Non
         return "$s = @'\nx\n'@\ncat > run.sh <<EOF\nx\nEOF\necho $s\n" * lines + "iex $t"
 
     assert_linear(kept, hooks_words._without_bodies, 200, "the bodies of a command, kept")
+
+    # And a line that names many of the variables, or writes one to many files, is read once,
+    # not once for each (round 5).
+    def named(count: int) -> str:
+        kept = "".join(f"$v{at} = @'" + chr(10) + "x" + chr(10) + "'@" + chr(10)
+                       for at in range(count))  # fmt: skip
+        return kept + "echo " + " ".join(f"$v{at}" for at in range(count))
+
+    def written(count: int) -> str:
+        return chr(10).join(["$s = @'", "x", "'@", "$s"]) + " > a" * count
+
+    assert_linear(named, hooks_words._without_bodies, 200, "the bodies of a command, by use")
+    assert_linear(written, hooks_words._without_bodies, 2000, "a variable, by file written")
 
 
 def test_a_word_too_long_to_be_a_path_is_not_walked(above: Path) -> None:

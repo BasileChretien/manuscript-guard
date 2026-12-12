@@ -4767,22 +4767,28 @@ Open, recorded as each change landed:
     shell, an interpreter or a program that starts another, by its name or its path:
     `bash <<'EOF'`, `cat <<EOF | sh`, `python3 - <<EOF` and `'@ | pwsh -Command -` are read
     as before, and so is a body no line ends. Nor where the file the body is written to
-    (`>`, `>>`, `tee`, `Out-File`, `Set-Content`, `Add-Content`) or the variable it is kept
-    in (`$s = @'`, `s=$(cat <<EOF`, `read -r s <<EOF`) is run further on in the command, by
-    a shell or an interpreter on a line that names it, inside a quoted command too, or as a
-    command itself: `bash run.sh`, `. run.sh`, `./run.sh`, `bash -c "./run.sh"`, `eval
-    "$(cat run.sh)"`, `Invoke-Expression $s`, `& $s`, `eval "$s"` (round 1 of #1054); or by
-    a build tool that reads it by its name, a Makefile by `make`, a justfile by `just`
-    (round 2). A variable a later line writes to a file, `$s | Set-Content run.ps1`, `echo
-    "$s" > run.sh` or `Tee-Object`, keeps its body where the rest of that line runs the file,
-    `$s | Out-File run.ps1; ./run.ps1`, or a later line does; and `& "$s"`, `& $($s)`,
-    `& ([scriptblock]::Create($s))`, with the type's full name too, and
-    `$ExecutionContext.InvokeCommand.InvokeScript($s)` run the variable (rounds 3 and 4). A
-    PowerShell variable a later line writes out, `$note |
-    Set-Content notes.md`, runs nothing where nothing runs that file, where a POSIX shell's
-    variable standing first is run. And
-    `--submission` is a marker only as an option of the tool, in the same command: `grep --
-    "--submission" docs` is no submission. Basile chose all three, 2026-12-11.
+    (`>`, `>>`, `tee`, `Out-File`, `Set-Content`, `Add-Content`, .NET's `WriteAllText`) is
+    run further on in the command, by a shell or an interpreter on a line that names it,
+    inside a quoted command too, or as a command itself: `bash run.sh`, `. run.sh`,
+    `./run.sh`, `bash -c "./run.sh"`, `eval "$(cat run.sh)"` (round 1 of #1054); or by a
+    program that reads it by its name, a Makefile by `make`, a justfile by `just` (round 2),
+    a hook by `git` (round 5). A body kept in a variable (`$s = @'`, `s=$(cat <<EOF`, `read
+    -r s <<EOF`) is text only where every use the command makes of the variable is known to
+    be data: given as an option's value to a program that runs nothing and sets no variable,
+    `gh pr create --body $s`, `git commit -m "$s"`, `-Body:$s`; printed, by `echo`,
+    `printf`, `Write-Output` or `Write-Host`, or in PowerShell by the variable alone; or
+    written to a file, by a `>` or a pipe to a writer, that nothing in the command runs. A
+    use is the variable named anywhere in the command: by `$` or `@`; by its name after a
+    drive or an `=`, or in quotes (`variable:s`, `declare -n t=s`, `'s'`); or by its bare
+    name, given to a program that takes a variable's name (`Get-Variable s`, `export s`,
+    `unset s`). Every other use keeps the body, as `main` does:
+    `Invoke-Expression $s`, `& $s`, `$t = $s`, `Set-Variable -Name t -Value $s`, `&
+    ([Management.Automation.ScriptBlock]::Create($s))`, `trap 'eval "$s"' EXIT`, `git rebase
+    --exec "$s"`, and `$s` inside another body. Rounds 2 to 5 each found another way a shell
+    runs a variable; Basile chose to hold every use not known to be data over lengthening
+    that list ("Data only in known uses", 2026-12-12). And `--submission` is a marker only
+    as an option of the tool, in the same command: `grep -- "--submission" docs` is no
+    submission. Basile chose the rest 2026-12-11.
     Pinned by `tests/test_hooks.py::test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command`
     and `tests/test_hooks.py::test_the_body_of_a_heredoc_a_shell_runs_is_read_as_a_command`.
     - A body read by a program the list does not name, or named through a variable
@@ -4790,10 +4796,26 @@ Open, recorded as each change landed:
       Accepted.
     - A body's file run under another name, `cp run.sh go.sh && bash go.sh`, or written by
       a program the list above does not name, `python -c "open('run.sh', 'w')..."`, is
-      text, and so is a variable copied into another before it is run. Basile chose the
-      later line that runs the file or the variable itself over reading every body a
-      later shell follows, which would bring the false alarm back after `uv run` or
-      `make`. Accepted.
+      text, and so is a file a later command outside this one runs, `echo "$s" >>
+      ~/.bashrc`. Basile chose the later line that runs the file itself over reading
+      every body a later shell follows, which would bring the false alarm back after `uv
+      run` or `make`. Accepted.
+    - A harmless use of a kept variable that the rule does not know as data is refused, as
+      `main` refuses it: a line with a bracket, a brace or a backtick, `& (Get-Command gh)
+      pr create --body $note` or `if ($ok) { gh pr create --body $s }`, and PowerShell's
+      `` "`n" ``; the variable as a program's argument, not an option's value, `Set-Content
+      notes.md $note`; piped on to a program that writes no file, `echo "$s" | gh pr create
+      --body-file -`; on a line where a shell or an interpreter starts any command, `git
+      commit -m "$s"; bash build.sh`; written to a file the command runs anywhere, before
+      the write too, `./run.ps1; $note | Out-File run.ps1`, where a function defined first
+      could run it after; and `$s` inside another body. Accepted.
+    - An option whose value a program runs is data where `_RUNS_ITS_VALUE` does not hold
+      its name: `man -P "$s" ls`, whose `-P` names the pager it starts, lets the body
+      through, and so does a script of the project given the variable as an option's value,
+      `./publish.ps1 -Body $s`, which may do with it what it likes. A program that takes a
+      variable's name and is not in `_TAKES_NAMES` reads a bare name as no use of it. The list holds `-c`, `-e`, `-x`, `-i` and the long options a piece of whose
+      name is `exec`, `command`, `eval`, `script`, `shell`, `run`, `hook`, `editor`,
+      `pager`, `program`, `filter` and a few more. Accepted.
     - A later line where a shell or an interpreter starts a command keeps the body of
       every file the line names, even one it reads as data: after `cat > notes.md
       <<'EOF'`, a line `python render.py notes.md` has the note read as a script, and so

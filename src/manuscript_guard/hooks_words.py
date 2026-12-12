@@ -198,40 +198,87 @@ _READ_INTO = re.compile(r"""(?:^|(?<=[\s;&|({]))read(?P<rest>(?:[ \t]+[^\s|;&<>]
 _WORD = re.compile(r"""[^\s|;&()<>"'`]+|"[^"\n]*"|'[^'\n]*'""")
 _VARIABLE = re.compile(r"\$\{?([A-Za-z_]\w*)")
 _IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
-#: PowerShell's call operator before a variable, `& $s`, `& "$s"`, `& ($s)` or `& $($s)`,
-#: which runs what the variable holds. Not `& '$s'`: PowerShell expands no variable in single
-#: quotes.
-_CALL = re.compile(
-    r"""(?:^|(?<=[\s;|({]))&[ \t]*(?:\([ \t]*)?"?(?:\$\([ \t]*)?\$\{?([A-Za-z_]\w*)"""
-)
-#: What makes a script of the variables after it on its line: `[scriptblock]::Create(...)`,
-#: under its full name too, `$ExecutionContext.InvokeCommand.InvokeScript(...)` or
-#: `.NewScriptBlock(...)` (rounds 3 and 4 of #1054). Not `& (...)` alone, which may run a
-#: program, `& (Get-Command gh) --body $b`.
-_SCRIPT_BLOCK = re.compile(
-    r"(?i)\[(?:system\.management\.automation\.)?scriptblock\]::create[ \t]*\("
-    r"|\.(?:invokescript|newscriptblock)[ \t]*\("
-)
 #: .NET's methods that write a file from a value, `[IO.File]::WriteAllText("run.ps1", $s)`:
-#: the file is their first argument (round 4 of #1054).
+#: the file is their first argument (round 4 of #1054), and a here-string given to one is
+#: written to it (round 5).
 _WRITES_ALL = re.compile(
     r"""(?i)::(?:writealltext|writealllines|appendalltext)[ \t]*\([ \t]*"""
     r"""(?P<word>"[^"\n]*"|'[^'\n]*'|[^\s,)]+)"""
 )
-#: Added to a variable's `_name` where it is a command's first word, `$s`, which a POSIX
-#: shell runs and PowerShell writes out (`$note | Set-Content notes.md`); a POSIX shell's
-#: variable is kept under both names, PowerShell's under the bare one (round 2 of #1054).
-_AS_COMMAND = "!"
+#: The same call whole, its file and a value with no bracket in it, read as the
+#: `Set-Content -Path <file> -Value <value>` it is, so that a variable written to a file by
+#: it is a known use (`_not_data`).
+_DOTNET_WRITE = re.compile(
+    r"""(?i)\[(?:system\.)?io\.file\]::(?:writealltext|writealllines|appendalltext)"""
+    r"""\([ \t]*(?P<file>'[^'\n]*'|"[^"$`\n]*"|[^\s,()'"$`]+)[ \t]*,[ \t]*"""
+    r"""(?P<value>"[^"`\n]*"|[^\s,()'"`{}\[\];|&]+)[ \t]*\)"""
+)
 #: The files a program reads its steps from when it is given none, by the name it looks for,
 #: in small letters: `make submit` runs the Makefile a body was written to (round 2 of
-#: #1054).
+#: #1054), and `git commit` the hook written to `.git/hooks/pre-commit` (round 5).
 _READS_BY_NAME = {
     "make": ("makefile", "gnumakefile"), "gmake": ("makefile", "gnumakefile"),
     "just": ("justfile", ".justfile"), "rake": ("rakefile", "rakefile.rb"),
     "ninja": ("build.ninja",), "snakemake": ("snakefile",), "nox": ("noxfile.py",),
     "tox": ("tox.ini",), "npm": ("package.json",), "pnpm": ("package.json",),
     "yarn": ("package.json",),
+    "git": ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-push",
+            "pre-rebase", "post-checkout", "post-merge", "pre-merge-commit",
+            "pre-applypatch", "applypatch-msg", "post-rewrite", "reference-transaction"),
 }  # fmt: skip
+#: A here-string or a heredoc kept in a variable is data only where the command uses the
+#: variable in a way known to be data, and every other use keeps its body (round 5 of
+#: #1054; Basile, 2026-12-12, "Data only in known uses"): given as an option's value to a
+#: program that runs nothing, printed, or written to a file that nothing in the command
+#: runs. A token of a line, for reading those uses: a word, bare, in quotes or both run
+#: together (`--body="$s"`, `${s}`); a redirection, out (`>`, `2>>`, `>&2`) or in; what
+#: ends a command (`;`, `&&`, `||`) or a part of a pipeline (`|`); and any other character,
+#: a bracket, a brace, a backtick, a lone `&`, a quote that nothing closes, which makes the
+#: line one whose uses are not read.
+_TOKEN = re.compile(
+    r"""(?P<out>\d*>>?\|?(?P<dup>&\d*-?)?)|(?P<in>\d*<+)"""
+    r"""|(?P<word>(?:\$\{[^{}\s]*\}|"[^"\n]*"|'[^'\n]*'|[^\s|;&()<>{}\[\]`"'])+)"""
+    r"""|(?P<cut>&&|\|\||;)|(?P<pipe>\|)|(?P<other>\S)"""
+)
+#: Where a line names a variable by `$` or by PowerShell's `@`: `$s`, `${s}`, `@s`, and,
+#: under a scope or a drive, both names, `$script:s`, `${env:s}`; in small letters.
+_REFERENCED = re.compile(r"[$@]\{?(\w+)(?::(\w+))?")
+#: A variable standing alone, `$s` or `${s}`; an option's name, `-m`, `--body`, `-Body`.
+_REFERENCE = re.compile(r"\$\{?\w+\}?")
+_OPTION = re.compile(r"-{1,2}[A-Za-z][\w.-]*")
+#: What prints its words: data, unless a pipe takes what it prints on to another program.
+_PRINTERS = frozenset({"echo", "printf", "write-output", "write-host", "write",
+                       "write-information"})  # fmt: skip
+#: What writes what it reads to the files it is given; PowerShell's `Tee-Object` may be
+#: given a variable instead (`-Variable`), and is then no writer.
+_WRITERS = frozenset({"tee", "tee-object", "out-file", "set-content", "add-content"})
+#: What gives a variable's value to another variable, an alias or a function, where it may be
+#: run under that name: `Set-Variable -Name t -Value $s`, `New-Item function:go -Value $s`,
+#: `declare -n t=s`, `export s`. An option's value given to one of these is no known use.
+_SETTERS = frozenset({
+    "set-variable", "sv", "set", "new-variable", "nv", "set-item", "si", "new-item", "ni",
+    "set-alias", "sal", "new-alias", "nal", "add-member", "declare", "typeset", "local",
+    "export", "readonly", "let", "alias", "read", "mapfile", "readarray", "trap",
+})  # fmt: skip
+#: What takes a variable by its name, `Get-Variable s`, `export s`: there a word that is a
+#: variable's name alone names it.
+_TAKES_NAMES = _SETTERS | {
+    "get-variable", "gv", "clear-variable", "clv", "remove-variable", "rv", "unset",
+    "printenv",
+}  # fmt: skip
+#: An option whose value a program runs, by a piece of its name: `find -exec`, `git rebase
+#: --exec`, `git filter-branch --tree-filter`, `tar --to-command`, `rsync -e`, `git -c`;
+#: and the one-letter options `-c`, `-e`, `-x` and `-i`. A variable given to one is no
+#: known use.
+_RUNS_ITS_VALUE = frozenset({
+    "exec", "execdir", "ok", "okdir", "command", "cmd", "eval", "script", "scriptblock",
+    "filterscript", "encodedcommand", "shell", "run", "hook", "hooks", "editor", "pager",
+    "program", "action", "rsh", "config", "proxy", "process", "begin", "end", "filter",
+    "expression", "interpreter", "initializationscript",
+})  # fmt: skip
+#: A PowerShell drive other than a disk's, `function:`, `variable:`, `env:`, `alias:`:
+#: a value written there becomes a function or a variable, and is no file.
+_DRIVE = re.compile(r"""["']?[A-Za-z]\w+:""")
 
 
 def _first_words(line: str) -> list[str]:
@@ -269,27 +316,33 @@ def _name(word: str) -> str:
 
 
 def _kept_in(lines: list[str]) -> set[str]:
-    """The files a body opened or closed on these lines is written to, and the variables it
-    is kept in, by their `_name`; a POSIX shell's variable (`s=$(cat <<EOF`, `read -r s`)
-    also as one a command of its own runs (`_AS_COMMAND`), and PowerShell's (`$s = @'`) not,
-    since PowerShell writes out a variable that stands first."""
+    """The files a body opened or closed on these lines is written to, by their `_name`:
+    after `>`, as what `tee`, `Out-File`, `Set-Content` or `Add-Content` is given, and as
+    the file of .NET's `WriteAllText` (round 5 of #1054)."""
     names: set[str] = set()
     for line in lines:
         names.update(_name(found["word"]) for found in _WRITTEN_TO.finditer(line))
+        names.update(_name(found["word"]) for found in _WRITES_ALL.finditer(line))
         for found in _WRITER.finditer(line):
             words = _WORD.findall(found["rest"])
             names.update(_name(word) for word in words if not word.startswith("-"))
-        for found in _KEPT_IN.finditer(line):
-            name = "$" + found["name"].lower()
-            names.add(name)
-            if not found.group().startswith("$"):
-                names.add(name + _AS_COMMAND)
-        for found in _READ_INTO.finditer(line):
-            words = _WORD.findall(found["rest"])
-            read = ["$" + word.lower() for word in words if _IDENTIFIER.fullmatch(word)]
-            names.update(read + [name + _AS_COMMAND for name in read])
     names.discard("")
     return names
+
+
+def _variables_kept(lines: list[str]) -> dict[str, bool]:
+    """The variables a body opened on these lines is kept in, in small letters, and whether a
+    POSIX shell keeps it (`s=$(cat <<EOF`, `read -r s <<EOF`), which runs the variable where
+    it stands first, or PowerShell (`$s = @'`), which writes it out."""
+    kept: dict[str, bool] = {}
+    for line in lines:
+        for found in _KEPT_IN.finditer(line):
+            kept[found["name"].lower()] = not found.group().startswith("$")
+        for found in _READ_INTO.finditer(line):
+            words = _WORD.findall(found["rest"])
+            kept.update(dict.fromkeys(
+                (word.lower() for word in words if _IDENTIFIER.fullmatch(word)), True))  # fmt: skip
+    return kept
 
 
 def _line_words(line: str) -> list[str]:
@@ -299,68 +352,215 @@ def _line_words(line: str) -> list[str]:
     return words + [one for word in words if word[:1] in "\"'" for one in _WORD.findall(word[1:-1])]
 
 
+def _as_set_content(line: str) -> str:
+    """The line with each call of .NET's `WriteAllText` that `_DOTNET_WRITE` reads written as
+    the `Set-Content` it is, so that its file is not read as a command after its bracket."""
+    return _DOTNET_WRITE.sub(r"Set-Content -Path \g<file> -Value \g<value>", line)
+
+
 def _runs_in(line: str) -> set[str]:
-    """The files and variables a line runs, by their `_name`: each run as a command itself
-    (`./run.sh`; `$s`, as `_AS_COMMAND` marks it), the files a build tool reads by the name
-    it looks for (`make` and the Makefile, `_READS_BY_NAME`), a variable after PowerShell's
-    `&`, and, where a shell or an interpreter starts a command on the line, every one the
-    line names, inside quotes too (`bash run.sh`, `. run.sh`, `bash -c "./run.sh"`,
-    `Invoke-Expression $s`, `eval "$s"`)."""
+    """The files a line runs, by their `_name`: each run as a command itself (`./run.sh`,
+    `"$f"`), the files a program reads by the name it looks for (`make` and the Makefile, `git`
+    and its hooks, `_READS_BY_NAME`), and, where a shell or an interpreter starts a command on
+    the line, every one the line names, inside quotes too (`bash run.sh`, `. run.sh`, `bash -c
+    "./run.sh"`)."""
     runs: set[str] = set()
+    line = _as_set_content(line)
     for word in _first_words(line):
-        name = _name(word)
-        runs.add(name + _AS_COMMAND if name.startswith("$") else name)
+        runs.add(_name(word))
         runs.update(_READS_BY_NAME.get(_program(word), ()))
-    runs.update("$" + name.lower() for name in _CALL.findall(line))
-    for found in _SCRIPT_BLOCK.finditer(line):
-        runs.update("$" + name.lower() for name in _VARIABLE.findall(line[found.end():]))
     if _runs_what_it_reads(line):
         runs.update(_name(word) for word in _line_words(line))
         runs.update("$" + name.lower() for name in _VARIABLE.findall(line))
     return runs
 
 
-#: Where a variable is written to files: the line, the files, by their `_name`, and those of
-#: them the rest of that line runs after the write.
-Written = dict[str, list[tuple[int, set[str], set[str]]]]
+#: A line read into its pipelines, each a list of its parts, each part its words and the
+#: files its output is sent to (`>`); the words it reads from (`<`, `<<<`); and whether
+#: anything else stands on it (`_TOKEN`).
+Pieces = tuple[list[list[tuple[list[str], list[str]]]], list[str], bool]
 
 
-def _writes(line: str) -> list[tuple[int, list[str]]]:
-    """Each write of a line to a file, `>`, `Out-File`, `[IO.File]::WriteAllText(...)`: where
-    it ends, and the words that name the files it writes."""
-    found: list[tuple[int, list[str]]] = [
-        (one.end(), [one["word"]]) for one in (*_WRITTEN_TO.finditer(line),
-                                               *_WRITES_ALL.finditer(line))]  # fmt: skip
-    found += [(one.end(), [word for word in _WORD.findall(one["rest"]) if not word.startswith("-")])
-              for one in _WRITER.finditer(line)]  # fmt: skip
-    return found
+def _pieces(line: str) -> Pieces:
+    """The pipelines of a line, each a list of parts, each part its words and the files a `>`
+    sends its output to; the words a `<` or a `<<<` reads; and whether the line holds what
+    makes its uses unread: a bracket, a brace, a backtick, a lone `&`, a quote nothing
+    closes, or a word that runs a command inside it (`"$(...)"`)."""
+    pipelines: list[list[tuple[list[str], list[str]]]] = [[([], [])]]
+    read: list[str] = []
+    loose, sent = False, None
+    for found in _TOKEN.finditer(line):
+        words, targets = pipelines[-1][-1]
+        if found["word"] is not None:
+            word = found["word"]
+            loose = loose or "$(" in word or "`" in word
+            (words if sent is None else targets if sent else read).append(word)
+            sent = None
+        elif found["out"] is not None:
+            sent = not found["dup"] or None
+        elif found["in"] is not None:
+            sent = False
+        elif found["cut"] is not None:
+            pipelines.append([([], [])])
+        elif found["pipe"] is not None:
+            pipelines[-1].append(([], []))
+        else:
+            loose = True
+    return [[part for part in parts if part[0] or part[1]] for parts in pipelines], read, loose
 
 
-def _written_where(lines: list[str]) -> Written:
-    """Each variable a line writes to a file, `$s | Set-Content run.ps1`, `echo "$s" >
-    run.sh`, `[IO.File]::WriteAllText("run.ps1", $s)`, with the line, the files it writes, by
-    their `_name`, and those of them the rest of the line runs after the write, `$s | Out-File
-    run.ps1; ./run.ps1`: a body kept in it is run where the line runs a file after writing it,
-    or a later line runs it (rounds 3 and 4 of #1054)."""
-    written: Written = {}
-    for at, line in enumerate(lines):
-        files: set[str] = set()
-        here: set[str] = set()
-        for end, words in _writes(line):
-            named = {one for one in map(_name, words) if one and not one.startswith("$")}
-            files |= named
-            if named:
-                here |= named & _runs_in(line[end:])
-        if files:
-            for name in _VARIABLE.findall(line):
-                written.setdefault("$" + name.lower(), []).append((at, files, here))
-    return written
+def _named_by(word: str, bare: bool = False) -> set[str]:
+    """The variables a word may name, in small letters: by `$` or `@`, `"$s"`, `${env:s}` (both
+    names); by its name after a drive or an `=`, `variable:s`, `t=s`, as `declare -n t=s` and
+    `ref=s` before `${!ref}` name it; by its name in quotes, `'s'`; and, where `bare`, by its
+    name alone, as `Get-Variable s` and `export s` do (`_TAKES_NAMES`)."""
+    named = {name.lower() for found in _REFERENCED.finditer(word) for name in found.groups("")}
+    plain = word.replace('"', "").replace("'", "").lower()
+    named.update(plain.rsplit(mark, 1)[-1] for mark in "=:" if mark in plain)
+    if bare or word[:1] in "\"'":
+        named.add(plain)
+    return named - {""}
+
+
+def _takes_names(words: list[str]) -> bool:
+    """Whether a part of a line is given to a program that takes a variable by its name."""
+    return bool(words) and _program(words[0].strip("\"'")) in _TAKES_NAMES
+
+
+def _named_in(line: str) -> set[str]:
+    """The variables a line may name anywhere (`_named_by`), by their names alone too where a
+    program on it takes a variable by its name."""
+    words = _WORD.findall(line)
+    bare = any(_program(word.strip("\"'")) in _TAKES_NAMES for word in words)
+    named = {name.lower() for found in _REFERENCED.finditer(line) for name in found.groups("")}
+    return named.union(*(_named_by(word, bare) for word in words)) - {""}
+
+
+def _runs_its_value(option: str) -> bool:
+    """Whether a program may run what an option is given (`_RUNS_ITS_VALUE`)."""
+    called = option.lstrip("-").lower()
+    if len(called) == 1:
+        return called in "cexi"
+    return called in _RUNS_ITS_VALUE or bool(set(re.split(r"[-_.]", called)) & _RUNS_ITS_VALUE)
+
+
+def _option_value(before: str, word: str) -> bool:
+    """Whether a word is an option's value: after an option, `--body $s`, `-m "$s"`, or after
+    its `=` or `:`, `--body="$s"`, `-Value:$s`; never one whose value a program runs
+    (`_runs_its_value`)."""
+    if word.startswith("-"):
+        option = re.split(r"[=:]", word, maxsplit=1)[0]
+        joined = len(option) < len(word)
+        return joined and bool(_OPTION.fullmatch(option)) and not _runs_its_value(option)
+    return bool(_OPTION.fullmatch(before)) and not _runs_its_value(before)
+
+
+def _part_not_data(words: list[str], used: set[str], kept: dict[str, bool]) -> set[str]:
+    """The variables of `used`, which a part of a pipeline names, that it does not use as
+    data. Data: printed by a program that prints (`_PRINTERS`), not `printf -v`; given as an
+    option's value to a program that is no variable, sets none (`_SETTERS`) and runs nothing;
+    or, in PowerShell, the variable alone, which writes it out (`$note | Set-Content
+    notes.md`), where a POSIX shell runs it (`kept`, by name, whether a POSIX shell keeps
+    it)."""
+    first = words[0]
+    if _named_by(first, _takes_names(words)) & used:
+        alone = len(words) == 1 and _REFERENCE.fullmatch(first)
+        return {name for name in used if kept[name]} if alone else used
+    program = _program(first.strip("\"'"))
+    if any(mark in first for mark in "$@=") or program in _SETTERS:
+        return used
+    if program in _PRINTERS:
+        return used if program == "printf" and "-v" in words else set()
+    not_data: set[str] = set()
+    for at in range(1, len(words)):
+        named = _named_by(words[at], program in _TAKES_NAMES) & used
+        if named and not _option_value(words[at - 1], words[at]):
+            not_data |= named
+    return not_data
+
+
+def _writes_to(words: list[str]) -> bool:
+    """Whether a part of a pipeline writes what it reads to files (`_WRITERS`), and to no
+    variable: not `Tee-Object -Variable t`, under any short form of the option."""
+    if not words or _program(words[0].strip("\"'")) not in _WRITERS:
+        return False
+    return not any(len(word) > 1 and "-variable".startswith(word.lower()) for word in words[1:])
+
+
+def _files_written(pipelines: list[list[tuple[list[str], list[str]]]]) -> set[str]:
+    """The files the parts of a line write, as given: what a `>` sends to, and what a part
+    that writes (`_WRITERS`) is given that is no option and no variable, after an option's
+    `=` or `:` too (`-Path:run.ps1`)."""
+    files: set[str] = set()
+    for parts in pipelines:
+        for words, targets in parts:
+            files.update(targets)
+            if words and _program(words[0].strip("\"'")) in _WRITERS:
+                for word in words[1:]:
+                    if word[:1] == "-":
+                        option = re.split(r"[=:]", word, maxsplit=1)
+                        word = option[1] if len(option) == 2 else ""
+                    if word and word[:1] != "$":
+                        files.add(word)
+    return files
+
+
+def _not_data(line: str, kept: dict[str, bool], runs: dict[str, int]) -> set[str]:
+    """The variables of `kept` (by name, whether a POSIX shell keeps each) that a line names
+    in a way not known to be data (round 5 of #1054; Basile, 2026-12-12). Data: given as an
+    option's value, printed, or written to a file (`_part_not_data`), in a part of a pipeline
+    that passes what it prints to nothing but a writer (`_writes_to`); where, of the files
+    the line writes, none is run anywhere in the command (`runs`, from `_run_where`) and none
+    is a PowerShell drive (`function:go`). On a line where a shell or an interpreter starts a
+    command, or that holds what `_pieces` leaves unread, every variable it names is used in
+    an unknown way. Read once for all the variables, so that a line that names many is read
+    in a time its length sets."""
+    line = _without_definitions(_as_set_content(line), kept)
+    named = _named_in(line) & kept.keys()
+    if not named:
+        return set()
+    if _runs_what_it_reads(line):
+        return named
+    pipelines, read, loose = _pieces(line)
+    if loose or any(_DRIVE.match(file) or _name(file) in runs
+                    for file in _files_written(pipelines)):  # fmt: skip
+        return named
+    not_data = set().union(*map(_named_by, read)) & named
+    for parts in pipelines:
+        for at, (words, targets) in enumerate(parts):
+            not_data |= set().union(*map(_named_by, targets)) & named
+            bare = _takes_names(words)
+            used = set().union(*(_named_by(word, bare) for word in words)) & named
+            if not used:
+                continue
+            if all(_writes_to(later) for later, _sent in parts[at + 1 :]):
+                not_data |= _part_not_data(words, used, kept)
+            else:
+                not_data |= used
+    return not_data
+
+
+def _without_definitions(line: str, kept: dict[str, bool]) -> str:
+    """The line with what sets a variable of `kept` written as a bare `=`, which uses nothing
+    itself and makes what it sets no data use of what it names (`$t = $s`): `$s = `, `s=`,
+    `read -r s`; and a here-string's `@'` at the end of a line, or `'@` at its start, blanked."""
+    spans = [found.span() for found in _KEPT_IN.finditer(line) if found["name"].lower() in kept]
+    spans += [found.span() for found in _READ_INTO.finditer(line)
+              if {word.lower() for word in _WORD.findall(found["rest"])} & kept.keys()]  # fmt: skip
+    opened = _HERE_STRING.search(line)
+    blank = [opened.span()] if opened else []
+    if line[:2] in ("'@", '"@'):
+        blank.append((0, 2))
+    for start, end in sorted(spans + blank, reverse=True):
+        mark = "=" if (start, end) in spans else ""
+        line = line[:start] + mark.ljust(end - start) + line[end:]
+    return line
 
 
 def _run_where(lines: list[str]) -> dict[str, int]:
-    """Each file and variable the lines of a command run (`_runs_in`), and the last line that
-    runs it. Each line read once, so that a command of many bodies is read in a time its
-    length sets."""
+    """Each file the lines of a command run (`_runs_in`), and the last line that runs it.
+    Each line read once, so that a command of many bodies is read in a time its length
+    sets."""
     where: dict[str, int] = {}
     for at, line in enumerate(lines):
         where.update(dict.fromkeys(_runs_in(line), at))
@@ -445,25 +645,95 @@ def _after(heads: list[str], closing: str) -> list[str]:
     return after
 
 
-def _run_later(
-    names: set[str],
-    after: list[str],
-    runs: dict[str, int],
-    end: int,
-    written: Written,
-) -> bool:
-    """Whether a file or a variable of `names` is run (`_runs_in`) by what follows the bodies
-    on their own lines (`after`) or by a line after line `end`, where the last of them ends
-    (`runs`, from `_run_where`); or a file a variable of `names` is written to by a line after
-    `end`, by that line after the write or by a later one (`written`, from `_written_where`;
-    rounds 3 and 4 of #1054): `$s | Out-File run.ps1; ./run.ps1`."""
+def _run_later(files: set[str], after: list[str], runs: dict[str, int], end: int) -> bool:
+    """Whether a file of `files` is run (`_runs_in`) by what follows the bodies on their own
+    lines (`after`) or by a line after line `end`, where the last of them ends (`runs`, from
+    `_run_where`)."""
     ran = set().union(*map(_runs_in, after))
-    if names & ran or any(runs.get(name, -1) > end for name in names):
-        return True
-    kept = {name.removesuffix(_AS_COMMAND) for name in names if name.startswith("$")}
-    return any(file in here or runs.get(file, -1) > at
-               for name in kept for at, files, here in written.get(name, ()) if at > end
-               for file in files)  # fmt: skip
+    return bool(files & ran) or any(runs.get(name, -1) > end for name in files)
+
+
+#: The bodies the lines that open them hold, as `_heredocs` gives them: the first line that
+#: opens them, the last (a line ended by `\` goes on to the next), the bodies, and the line
+#: that ends the last of them.
+Group = tuple[int, int, list[tuple[int, int, int]], int]
+
+
+def _groups(lines: list[str]) -> list[Group]:
+    """The bodies of a command's heredocs and here-strings, by the lines that open them; up to
+    the first that no line ends. Read once, from the top: a heredoc inside a body is the
+    body's."""
+    ends = _ends(lines)
+    groups: list[Group] = []
+    at = 0
+    while at < len(lines):
+        head = at
+        while _continued(lines[at]) and at + 1 < len(lines):
+            at += 1
+        bodies = _heredocs(lines[head : at + 1], at + 1, ends)
+        opened = _HERE_STRING.search(lines[at])
+        if not bodies and opened:
+            close = _first_after(ends[2], opened["quote"], at)
+            if close is not None:
+                bodies.append((at + 1, close - 1, close))
+        if bodies:
+            groups.append((head, at, bodies, bodies[-1][2]))
+            at = bodies[-1][2]
+        at += 1
+    return groups
+
+
+class _Uses:
+    """Where a command uses the variables its bodies are kept in, read once for the command,
+    the first time a body is kept in one, each line once for all the variables, so that a
+    command of many bodies is read in a time its length sets."""
+
+    def __init__(self, lines: list[str], groups: list[Group]) -> None:
+        self.lines, self.groups = lines, groups
+        self._runs: dict[str, int] | None = None
+        self._read: tuple[set[str], dict[str, set[int]]] | None = None
+
+    @property
+    def runs(self) -> dict[str, int]:
+        """The files the command runs, and the last line that runs each (`_run_where`)."""
+        if self._runs is None:
+            self._runs = _run_where(self.lines)
+        return self._runs
+
+    def _uses(self) -> tuple[set[str], dict[str, set[int]]]:
+        """The variables a body is kept in that a line outside the bodies names in a way not
+        known to be data (`_not_data`); and, by variable, the bodies that name it by `$`,
+        where a body that is run would carry the variable's text."""
+        kept: dict[str, bool] = {}
+        within: dict[int, int] = {}  # a body's line, and the group it belongs to
+        ends: set[int] = set()  # the lines that end a heredoc, which hold its word alone
+        for at, (head, opening, bodies, _last) in enumerate(self.groups):
+            for name, posix in _variables_kept(self.lines[head : opening + 1]).items():
+                kept[name] = kept.get(name, False) or posix
+            for first, final, end in bodies:
+                within.update(dict.fromkeys(range(first, final + 1), at))
+                if self.lines[end][:2] not in ("'@", '"@'):
+                    ends.add(end)
+        not_data: set[str] = set()
+        inside: dict[str, set[int]] = {}
+        for at, line in enumerate(self.lines if kept else ()):
+            if at in within:
+                named = {name.lower() for found in _REFERENCED.finditer(line)
+                         for name in found.groups("")} & kept.keys()  # fmt: skip
+                for name in named:
+                    inside.setdefault(name, set()).add(within[at])
+            elif at not in ends:
+                not_data |= _not_data(line, kept, self.runs)
+        return not_data, inside
+
+    def held(self, name: str, group: int) -> bool:
+        """Whether the command uses the variable `name`, kept by the bodies of `group`, in a
+        way not known to be data: on a line, anywhere in the command, that does not use it as
+        data, or by `$` inside another body."""
+        if self._read is None:
+            self._read = self._uses()
+        not_data, inside = self._read
+        return name in not_data or bool(inside.get(name, set()) - {group})
 
 
 def _without_bodies(command: str) -> str:
@@ -476,48 +746,35 @@ def _without_bodies(command: str) -> str:
     or on the line after it where the opening line goes on past the body (`|`, `&&`), or on
     a here-string's closing line, runs what it reads: `bash <<'EOF'`, `cat <<EOF | sh`,
     `Invoke-Expression @'`, `'@ | pwsh -Command -`. Kept too where the file it is written to
-    or the variable it is kept in is run further on in the command, by a shell or an
-    interpreter that names it or as a command itself: `cat > run.sh <<'EOF'` and then
-    `bash run.sh`, `. run.sh`, `./run.sh` or `bash -c "./run.sh"`; `$s = @'` and then
-    `Invoke-Expression $s` (round 1 of the pull request; Basile, 2026-12-11); a Makefile and
-    then `make` (round 2); `& "$s"`, `& ([scriptblock]::Create($s))`, and the file a later
-    line writes the variable to, `$s | Set-Content run.ps1` and then `pwsh run.ps1` (round
-    3), on the same line too, `$s | Out-File run.ps1; ./run.ps1` (round 4). A PowerShell
-    variable a later line writes out, `$note | Set-Content notes.md`, runs nothing where
-    nothing runs that file. A body with no line that ends it is
-    left as it is. Blanked to its own length, its line ends kept, as a message is
-    (`_without_messages`). Read once, from the top: a heredoc inside a body is the body's.
+    is run further on in the command, by a shell or an interpreter that names it or as a
+    command itself: `cat > run.sh <<'EOF'` and then `bash run.sh`, `. run.sh`, `./run.sh` or
+    `bash -c "./run.sh"` (round 1 of the pull request; Basile, 2026-12-11); a Makefile and
+    then `make` (round 2). A body kept in a variable, `$s = @'` or `s=$(cat <<'EOF'`, is
+    kept wherever the command uses the variable in a way not known to be data (`_Uses`,
+    `_not_data`; round 5, Basile, 2026-12-12): given as an option's value, printed, or
+    written to a file nothing runs is data, `gh pr create --body $s`, `echo "$s"`, `$s |
+    Set-Content notes.md`, and any other use keeps the body, as `main` does. A body with no
+    line that ends it is left as it is. Blanked to its own length, its line ends kept, as a
+    message is (`_without_messages`). Read once, from the top: a heredoc inside a body is the
+    body's.
     """
     if "<<" not in command and "@'" not in command and '@"' not in command:
         return command
     lines = command.split("\n")
-    ends = _ends(lines)
-    runs: dict[str, int] | None = None  # read once, the first time a body is kept somewhere
-    written: Written = {}
+    groups = _groups(lines)
+    uses = _Uses(lines, groups)
     blank: list[tuple[int, int]] = []  # first and last line of each body to blank
-    at = 0
-    while at < len(lines):
-        head = at
-        while _continued(lines[at]) and at + 1 < len(lines):
-            at += 1
-        bodies = _heredocs(lines[head : at + 1], at + 1, ends)
-        opened = _HERE_STRING.search(lines[at])
-        if not bodies and opened:
-            close = _first_after(ends[2], opened["quote"], at)
-            if close is not None:
-                bodies.append((at + 1, close - 1, close))
-        if not bodies:
-            at += 1
+    for at, (head, opening, bodies, last) in enumerate(groups):
+        if any(_runs_what_it_reads(one) for one in _around(lines, opening, last)):
             continue
-        last = bodies[-1][2]
-        if not any(_runs_what_it_reads(one) for one in _around(lines, at, last)):
-            names = _kept_in([*lines[head : at + 1], lines[last]])
-            if names and runs is None:
-                runs, written = _run_where(lines), _written_where(lines)
-            after = _after(lines[head : at + 1], lines[last])
-            if not (names and _run_later(names, after, runs or {}, last, written)):
-                blank += [(first, final) for first, final, _end in bodies if first <= final]
-        at = last + 1
+        files = _kept_in([*lines[head : opening + 1], lines[last]])
+        after = _after(lines[head : opening + 1], lines[last])
+        if files and _run_later(files, after, uses.runs, last):
+            continue
+        kept = _variables_kept(lines[head : opening + 1])
+        if any(uses.held(name, at) for name in kept):
+            continue
+        blank += [(first, final) for first, final, _end in bodies if first <= final]
     for first, final in blank:
         for n in range(first, final + 1):
             lines[n] = _NOT_A_LINE_END.sub(" ", lines[n])

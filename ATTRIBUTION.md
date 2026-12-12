@@ -242,13 +242,15 @@ SOFTWARE.
 
 # Third-party data
 
-Four files in the package are made from somebody else's work and **are** redistributed. The
+Five files in the package are made from somebody else's work and **are** redistributed. The
 first is `src/manuscript_guard/data/spelling_variants.tsv`, the list G14 reads to tell
 British spelling from American. The second, `src/manuscript_guard/data/claim_strength.yaml`,
 is under [The claim-strength ladder](#the-claim-strength-ladder) below. The
 third, `src/manuscript_guard/data/palettes.json`, the palettes, is under
 [The palettes](#the-palettes), after it. The fourth, `src/manuscript_guard/data/key_rules.json`,
 the shapes of keys, is under [betterleaks: the shapes of keys](#betterleaks-the-shapes-of-keys).
+The fifth, `src/manuscript_guard/data/spdx_ids.txt`, the identifiers of licences, is under
+[The SPDX License List: identifiers](#the-spdx-license-list-identifiers).
 
 It is derived from **VarCon** (Variant Conversion Info) by Kevin Atkinson and Benjamin
 Titze, which is published with the SCOWL word lists at <http://wordlist.aspell.net/> and
@@ -452,6 +454,17 @@ palettes write one more position in their order than they have colours; the extr
 is dropped. MetBrewer's Tsimshian gives rank 1 twice and no rank 2, and is kept as written:
 one colour of it is two, as `met.brewer` gives it. For anything but choosing a palette for a figure here, take the palettes from
 their makers' packages, which also cite them as their makers ask.
+
+## The SPDX License List: identifiers
+
+`src/manuscript_guard/data/spdx_ids.txt` holds the identifiers of the **SPDX License List**
+(<https://spdx.org/licenses/>), a project of the Linux Foundation, and nothing else of it: no
+licence's name and no licence's text. `communicate build` reads it to link a deposit's
+licence by the list's own spelling of its identifier. The source is one file,
+`json/licenses.json` of <https://github.com/spdx/license-list-data> at the tag `v3.29.0`
+(SPDX License List 3.29.0). `tools/derive_spdx_ids.py` names that file by its SHA-256 and
+refuses any other. The data repository states no licence of its own for the list; what is
+taken is the identifiers, which the SPDX project publishes for anyone to name a licence by.
 
 ## betterleaks: the shapes of keys
 

@@ -169,6 +169,7 @@ from generated import (
     latex_words,
     latex_writing,
     legend_displays,
+    limited_papers,
     lines,
     linked_lines,
     lists_by_author,
@@ -6986,19 +6987,25 @@ def test_each_identifier_names_data_and_each_temporary_link_is_found(
 
 @holds(100, deposit_statements())
 def test_a_deposit_is_named_by_its_doi_however_written_and_by_no_other(
-    drawn: tuple[str, list[str], list[str]],
+    drawn: tuple[str, list[str], list[str], list[str]],
 ) -> None:
     """Whatever the words around it, the statement names the deposit wherever its DOI is
     written, bare or in a link, in any case, in brackets or emphasis or before a stop; and a
-    DOI that begins as the deposit's and is another names nothing the words did not."""
-    from manuscript_guard.gates.data_statement import names_doi
+    DOI that begins as the deposit's and is another names nothing the words did not; nor
+    does the deposit's DOI inside a gap marker, a note to the authors that no reader takes
+    for the deposit (`data_statement.outside_gaps`, athlete-leakage-study A2)."""
+    from manuscript_guard.gates import data_statement
 
-    text, named, others = drawn
+    def names(text: str) -> bool:
+        """As `check_package_doi` reads a statement: its gap markers left out."""
+        return data_statement.names_doi(data_statement.outside_gaps(text), DEPOSIT_DOI)
+
+    text, named, others, gapped = drawn
     for written in named:
-        assert names_doi(written, DEPOSIT_DOI), written
-    before = names_doi(text, DEPOSIT_DOI)
-    for written in others:
-        assert names_doi(written, DEPOSIT_DOI) == before, written
+        assert names(written), written
+    before = names(text)
+    for written in others + gapped:
+        assert names(written) == before, written
 
 
 # ------------------------------------------------- the declarations held to authors.yaml
@@ -9511,9 +9518,22 @@ def test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning
     models of one series, their digits of any length and anywhere, holding one value written
     alike are a note; two series in one year, a series beside a key of another and keys with
     no digit are a warning; one series written two ways is the note it was; a key alone is
-    not said."""
+    not said. HTA B8: keys of two series sharing a whole number under 100 are a note, and
+    sharing a larger one a warning."""
     given, expected = planted
     assert READINGS["repeated values"]()(given) == expected, given
+
+
+def _no_whole_number_is_small(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "small_whole", lambda literal, displays: False)
+
+
+def _every_whole_number_is_small(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import consistency
+
+    patch.setattr(consistency, "SMALL_WHOLE", float("inf"))
 
 
 def _a_series_keeps_its_digits(patch: pytest.MonkeyPatch) -> None:
@@ -11679,6 +11699,66 @@ def _a_citation_at_a_stop_ends_no_sentence(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import sentences
 
     patch.setattr(sentences.View, "_stop_cuts", lambda self: ())
+
+
+# ----------------------------------------------------- the limitations a brief is given
+
+
+@holds(60, limited_papers())
+def test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph(
+    drawn: list[tuple[str, str, list[str]]],
+) -> None:
+    """`communicate brief` takes a paper's limitations from a section whose heading is of
+    the closed list, each alone or with "of this study" or "of the study", numbered or not,
+    in any case: its first paragraph whose sentences say "limitation". With no such heading,
+    from the first paragraph of the Discussion whose opening sentence says it. A paragraph
+    of the Discussion the word does not open, one of the Introduction, and one under another
+    heading outside the Discussion give none (F13 of the Known-gaps triage). Every example
+    holds one paper of every kind."""
+    found = answer(READINGS["brief limitations"](), [text for _kind, text, _taken in drawn])
+    assert "raised" not in found, found
+    for (kind, text, taken), said in zip(drawn, found["answer"], strict=True):
+        assert said == taken, (kind, text)
+
+
+def _only_the_two_first_headings_are_the_limitations(patch: pytest.MonkeyPatch) -> None:
+    """As before F13: "Limitations" and "Strengths and limitations", and no ending."""
+    from manuscript_guard.communicate import brief
+
+    patch.setattr(brief, "_LIMITS_HEADINGS",
+                  frozenset({"limitations", "strengths and limitations"}))  # fmt: skip
+    patch.setattr(brief, "_OF_THE_STUDY", ())
+
+
+def _no_heading_is_the_limitations(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.communicate import brief
+
+    patch.setattr(brief, "_limits_heading", lambda title: False)
+
+
+def _every_section_is_the_discussion_for_the_limitations(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.communicate import brief
+
+    patch.setattr(brief, "names_discussion", lambda title: True)
+
+
+def _a_limitation_anywhere_in_a_discussion_s_paragraph_is_taken(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.communicate import brief
+
+    real = brief._limitations
+
+    def limitations(read: list) -> list:
+        taken = real(read)
+        if taken:
+            return taken
+        body = [one for one in read if not one.abstract and one.chain
+                and any(brief.names_discussion(title) for title in one.chain)]  # fmt: skip
+        hit = next((one.paragraph for one in body if brief._LIMITATION.search(one.quote)), None)
+        return [one for one in body if one.paragraph == hit]
+
+    patch.setattr(brief, "_limitations", limitations)
 
 
 # ------------------------------------------- an effect claimed on case reports and letters
@@ -28486,6 +28566,10 @@ def _a_doi_is_named_by_its_letters_anywhere(patch: pytest.MonkeyPatch) -> None:
                   lambda text, doi: doi.lower() in text.lower())  # fmt: skip
 
 
+def _a_gap_marker_is_read_for_the_doi(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(data_statement, "outside_gaps", lambda text: text)
+
+
 def _a_supplement_article_is_a_supplement(patch: pytest.MonkeyPatch) -> None:
     """The head as it stood at dab906ee: every line that begins "Supplement"."""
     from manuscript_guard.literature import matching
@@ -33825,6 +33909,22 @@ def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPa
 
 
 BROKEN = {
+    "only the two first headings are the limitations": (
+        _only_the_two_first_headings_are_the_limitations,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
+    "no heading is the limitations": (
+        _no_heading_is_the_limitations,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
+    "every section is the discussion for the limitations": (
+        _every_section_is_the_discussion_for_the_limitations,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
+    "a limitation anywhere in a discussion's paragraph is taken": (
+        _a_limitation_anywhere_in_a_discussion_s_paragraph_is_taken,
+        test_a_brief_s_limitations_are_under_a_heading_of_the_list_or_open_a_discussion_s_paragraph,
+    ),
     "a heading or another cell is read into a cited sentence": (
         _a_heading_or_another_cell_is_read_into_a_cited_sentence,
         test_an_effect_claimed_on_case_reports_letters_and_comments_only_is_noted,
@@ -39556,6 +39656,14 @@ BROKEN = {
         _a_hedge_stands_no_claim_down,
         test_words_that_say_more_than_their_interval_are_found_and_nothing_else,
     ),
+    "no whole number is small": (
+        _no_whole_number_is_small,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
+    "every whole number is small": (
+        _every_whole_number_is_small,
+        test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
+    ),
     "a series keeps its digits": (
         _a_series_keeps_its_digits,
         test_a_value_one_series_repeats_is_a_note_and_one_two_series_share_a_warning,
@@ -39690,6 +39798,10 @@ BROKEN = {
     ),
     "a DOI is named by its letters anywhere in the statement": (
         _a_doi_is_named_by_its_letters_anywhere,
+        test_a_deposit_is_named_by_its_doi_however_written_and_by_no_other,
+    ),
+    "a DOI inside a gap marker names the deposit": (
+        _a_gap_marker_is_read_for_the_doi,
         test_a_deposit_is_named_by_its_doi_however_written_and_by_no_other,
     ),
     "a DOI is named only in the case paper.yaml writes it": (

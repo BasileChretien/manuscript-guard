@@ -291,7 +291,8 @@ def gate_run(
             ("G4", lambda: check_main_document(project, chosen)),
             ("G4", lambda: check_shortlist(project)),
             ("G4", lambda: check_package_doi(project, submission=at_submission)),
-            # It reads paper.yaml and the receipts, and none of the manuscript.
+            # It reads paper.yaml, the receipts, references.bib and its lookup records, and
+            # the manuscript's citations only where an entry gives a reserved DOI.
             ("G4", lambda: check_deposit_doi(project, submission=at_submission)),
             ("G4", lambda: check_statement_sources(project)),
             # Its own, since the note for a paper whose journal asks for no statement runs with

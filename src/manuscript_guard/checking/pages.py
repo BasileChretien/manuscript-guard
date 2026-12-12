@@ -384,6 +384,7 @@ class SourcePages:
         self._program = renderer()
         self._read: dict[Path, list[_Page] | str] = {}
         self._texts: dict[Path, list[_Page]] = {}
+        self._layouts: dict[Path, list[_Page]] = {}
         self._pictures: dict[tuple[Path, int, int], bytes | None] = {}
         self._digests: dict[Path, str] = {}
         #: What each page written carries of the works, in the order they were written.
@@ -442,12 +443,34 @@ class SourcePages:
         return self._read[path]
 
     def _places(self, one: Quoted) -> list[tuple[_Page, int, int]] | str:
-        """Where the passage stands, or the PDF's first page where that is not known; why, where
-        no page can be drawn."""
+        """Where the passage stands; the page it stands on in the text laid out, with no place
+        on it, where only that holds it together (`_laid_out`); or the PDF's first page where
+        neither is known. Why, where no page can be drawn."""
         placed = self._placed(one.path)
         if isinstance(placed, str):
             return placed
-        return stands(placed, one.passage) or [(placed[0], 0, 0)]
+        found = stands(placed, one.passage)
+        if found:
+            return found
+        number = self._laid_out(one.path, one.passage)
+        return [(next((page for page in placed if page.number == number), placed[0]), 0, 0)]
+
+    def _laid_out(self, path: Path, passage: str) -> int | None:
+        """The page a passage stands on in the PDF's text laid out, which G7 finds a quote in,
+        where the words' places and the reading order do not hold it together: a table's row read
+        across, or the lines of two columns side by side. `checker build` said of a quote `check`
+        had found that its words were not found together (HTA B10). None where poppler reads no
+        text, or the text does not hold it either."""
+        from manuscript_guard.literature.sources import _pdftotext
+
+        if path not in self._layouts:
+            try:
+                text = _pdftotext(path, layout=True)
+            except OSError:
+                text = None
+            self._layouts[path] = _pages_of_text(text) if text else []
+        found = stands(self._layouts[path], passage)
+        return found[0][0].number if found else None
 
     def draw(self, quoted: Iterable[Quoted], resolution: int) -> None:
         """Every page these need, a few at once."""
@@ -480,6 +503,8 @@ class SourcePages:
             pages.append(Drawn(page.number, picture, page.boxes(start, end) if outlined else ()))
         if places[0][2] > places[0][1]:
             return replace(bare, pages=_merged(pages))
+        if self._laid_out(one.path, one.passage) == places[0][0].number:
+            return replace(bare, pages=tuple(pages), why=LAID_OUT)
         return replace(bare, pages=tuple(pages), first=True, why=_no_page(one.passage))
 
     def _whole(self, shown: Shown, passage: str, why: str, detail: str = "") -> Shown:
@@ -504,7 +529,7 @@ class SourcePages:
             except (OSError, UnreadableSource):
                 self._texts[path] = []
         found = stands(self._texts[path], passage)
-        return found[0][0].number if found else None
+        return found[0][0].number if found else self._laid_out(path, passage)
 
 
 @dataclass(frozen=True)
@@ -515,6 +540,11 @@ class Quoted:
     path: Path
     passage: str
     of: str
+
+
+#: Why a passage's page is shown with nothing outlined on it.
+LAID_OUT = ("its words stand together only as the page is laid out, as a table's row is read "
+            "across, so it is not outlined")  # fmt: skip
 
 
 def _no_page(passage: str) -> str:
@@ -646,6 +676,8 @@ def _blocks_of(shown: Shown, held: Carried) -> list[dict]:
         note = "the passage is outlined" if one.boxes else "the passage is on this page"
         if shown.first:
             note = f"the first page, since {shown.why}"
+        elif shown.why:
+            note = f"{note}; {shown.why}"
         drawn.append({"kind": "page", "of": shown.of, "img": _name(one.picture),
                       "boxes": [list(box) for box in one.boxes],
                       "caption": f"{named}, page {one.number} of the PDF",

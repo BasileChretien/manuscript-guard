@@ -40,7 +40,7 @@ from manuscript_guard import __version__
 
 #: Raised with a change to what `digests._spellings` takes: the version below is the release's,
 #: which a copy installed from git keeps across commits (round 1 of #882).
-SCHEMA = "manuscript-guard/digests/1"
+SCHEMA = "manuscript-guard/digests/2"
 #: Under the project's build folder, beside what the build keeps there.
 PLACE = Path(".cache") / "digests.json"
 #: In bytes. A text file of this size is read and hashed in about a hundredth of a second.

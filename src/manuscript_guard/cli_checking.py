@@ -185,6 +185,7 @@ def cmd_screen(args: argparse.Namespace) -> int:
         code = max(code, 1 if reading.unread else 0)
         told.append({"path": printable(str(path)), "found": [vars(item) for item in reading.found],
                      "unread": list(reading.unread), "more": reading.more,
+                     "notes": list(reading.notes),
                      "said": said(reading)})  # fmt: skip
     if args.json:
         print(json.dumps(told, indent=2, ensure_ascii=True))
@@ -1681,7 +1682,8 @@ def add_check(sub: argparse._SubParsersAction) -> None:
     )
     screening.add_argument(
         "files", nargs="+", type=Path, metavar="FILE",
-        help="a .docx, an HTML page, a Markdown or text file, a PDF or an e-mail (.eml)",
+        help="a .docx, an .xlsx, an HTML page, a Markdown or text file, a PDF or an e-mail "
+        "(.eml)",
     )  # fmt: skip
     screening.add_argument("--json", action="store_true", help="say it as JSON")
     screening.set_defaults(func=_cli().cmd_screen)

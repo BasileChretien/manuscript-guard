@@ -30,9 +30,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 from manuscript_guard import __version__
 from manuscript_guard.contracts.project import find_root
 from manuscript_guard.contracts.values import (
+    DATES,
     DisplayError,
     MissingValueError,
     check_string_value,
@@ -64,6 +67,7 @@ from manuscript_guard.emit_code import (
     step_code,
 )
 from manuscript_guard.emit_models import _level, read_statsmodels
+from manuscript_guard.ledger_entries import entry_digests_of
 from manuscript_guard.paths import lockfiles
 from manuscript_guard.tables import (
     CAPTION_COLUMN,
@@ -81,6 +85,12 @@ SCHEMA = "manuscript-guard/results/1"
 _NUMERIC_TEXT = re.compile(r"^\s*[-+−]?[\d,  ]*\d(?:[.,]\d+)?\s*%?\s*$")
 
 # Numbers inside a composite cell such as "3.84 (2.10 to 7.02)". Each must be traceable.
+#: The refusal of the ledger declared whole by a script that reads it entry by entry.
+_LEDGER_READ_BY_ENTRY = (
+    "{path} is read entry by entry with literature(), which records the entries read; "
+    "declared whole as well, every entry of it would make these results stale. Take it out "
+    "of the inputs"
+)
 _NUMBER_IN_TEXT = re.compile(r"\d[\d,  ]*(?:\.\d+)?")
 
 __all__ = [
@@ -117,7 +127,16 @@ class Composed:
     def render(self, where: str) -> tuple[str, list[str]]:
         shown = [_emitted_display(where, value, display, digits)
                  for value, digits, display in self.parts]  # fmt: skip
-        return self.template.format(*shown), shown
+        # Filled the way `tables.rebuilt` and the R emitter split it, on `{}` alone, so a
+        # doubled brace stays as written and the cell rebuilds to itself: `str.format`
+        # printed `{{a.b}}` as `{a.b}`, which no template rebuilt (F07 of the Known-gaps
+        # triage). A template whose `{}` are not as many as its parts is left to
+        # `str.format`, as before.
+        pieces = self.template.split("{}")
+        if len(pieces) != len(shown) + 1:
+            return self.template.format(*shown), shown
+        filled = (piece + part for piece, part in zip(pieces, [*shown, ""], strict=True))
+        return "".join(filled), shown
 
 
 def _emitted_display(key: str, value: object, display: str | None, digits: int | None) -> str:
@@ -228,6 +247,13 @@ def _cell(
         except MissingValueError:
             raise
         except DisplayError as exc:
+            if row in (CAPTION_ROW, HEADER_ROW):
+                # The table's `digits=` rounds the body's cells only, so it is no advice
+                # for a caption or a header (F07 of the Known-gaps triage).
+                raise DisplayError(
+                    f"{exc}. The table's `digits=` rounds the cells of its body only: "
+                    f'compose this one, as em.cell("{{}}", (value, digits))'
+                ) from exc
             raise DisplayError(
                 f"{exc}. Pass `digits=` to table() — an int for every column, or a "
                 f"{{column: digits}} mapping"
@@ -739,6 +765,10 @@ class Emitter:
     # was read; and the run's id, which `vault run` gives.
     _vault: dict[str, Path] = field(default_factory=dict, init=False)
     _vault_run: str | None = field(default=None, init=False)
+    # The entries of the ledger the analysis read (`literature()`), each with the digest of
+    # its own text, and where the ledger is read.
+    _ledger: dict[str, str] = field(default_factory=dict, init=False)
+    _ledger_at: Path | None = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         self.script = Path(self.script).resolve()
@@ -787,6 +817,7 @@ class Emitter:
         spread: str | None = None,
         variable: str | None = None,
         skewed_ok: str | None = None,
+        dates: str | None = None,
     ) -> None:
         """Record one value. Raises immediately on a duplicate key or unformattable float.
 
@@ -823,6 +854,13 @@ class Emitter:
 
             em.value("crp.mean", 5.1, digits=1, variable="crp",
                      skewed_ok="reported as the trial registered it; medians in Table S2")
+
+        A date of an event in the world, the day a law took effect, says so with `dates`:
+
+            em.value("otc.widened", "2023-04-01", display="1 April 2023", dates="event")
+
+        G2 warns of a date emitted as a string where its sentence reads as dating the data,
+        and not of one so declared (Drug_Japan D38). A date of the data is `dataset()`'s.
         """
         if key in self._values:
             raise ValueError(f"{key!r} emitted twice by {self.script}")
@@ -864,6 +902,11 @@ class Emitter:
                 raise ValueError(f"{key!r}: a spread names the estimate it is of with `of` alone")
             spec["spread"] = spread
         spec.update(_of_variable(key, variable, skewed_ok))
+        if dates is not None:
+            if dates not in DATES:
+                raise ValueError(f"{key!r}: dates is {', '.join(map(repr, DATES))}, the date "
+                                 f"of an event in the world, not {dates!r}")  # fmt: skip
+            spec["dates"] = dates
         self._values[key] = spec
 
     def correction(self, family: str, method: str, *, reason: str | None = None) -> None:
@@ -1552,7 +1595,9 @@ class Emitter:
         (labels, group names, "n/a") are unaffected.
 
         The caption and the column headers take what a cell takes, so a count goes into
-        either as `em.cell("Reports by group, of {} in all.", n)`. A `{{...}}` binding in any
+        either as `em.cell("Reports by group, of {} in all.", n)`; the table's `digits=`
+        rounds the body only, so a float goes into either through `em.cell` with its own
+        digits. A `{{...}}` binding in any
         of them is refused: bindings are resolved in the prose, not in emitted text, and one
         left in a caption would print as braces.
         """
@@ -1782,6 +1827,8 @@ class Emitter:
         is not the real data, a simulation, a dummy extract or a test fixture: G1 then says
         so of every result the manuscript quotes from this run, and fails at submission."""
         recorded = self._input_path(path)
+        if self._ledger_at is not None and recorded == self._input_path(self._ledger_at):
+            raise ValueError(_LEDGER_READ_BY_ENTRY.format(path=recorded))
         if recorded not in self._recorded:
             self._recorded.add(recorded)
             self.inputs.append(path)
@@ -1827,6 +1874,58 @@ class Emitter:
             )
         self.add_input(path, synthetic=True)
         return path
+
+    def literature(self, key: str) -> object:
+        """The value of the ledger's entry `key`, read for the analysis, which records that
+        it read that entry:
+
+            wada = em.literature("wada2011.table1_cannabis_lifetime_users_2007")
+            if wada != users_2007:
+                raise SystemExit("the household estimate is not the one Wada printed")
+
+        The fragment lists the ledger among its inputs with the digest of each entry read,
+        and G1 holds these results to those entries alone: another entry added or changed
+        makes nothing stale (Drug_Japan D29). G2 counts an entry so read as in use, and does
+        not warn that it is never quoted (D36). The ledger is `literature/ledger.yaml`, or
+        the one `paths.literature` in paper.yaml names; declared whole with `add_input`,
+        every entry of it would be an input, and that is refused.
+        """
+        ledger = self._ledger_file()
+        recorded = self._input_path(ledger)
+        if recorded in self._recorded:
+            raise ValueError(_LEDGER_READ_BY_ENTRY.format(path=recorded))
+        if not ledger.is_file():
+            raise FileNotFoundError(f"literature({key!r}): there is no ledger at {recorded}")
+        document = yaml.safe_load(ledger.read_text(encoding="utf-8")) or {}
+        entries = document.get("entries") if isinstance(document, dict) else None
+        found = next((entry for entry in entries or [] if isinstance(entry, dict)
+                      and entry.get("key") == key), None)  # fmt: skip
+        if found is None or "value" not in found:
+            raise ValueError(f"literature({key!r}): {recorded} has no entry of that key")
+        digest = entry_digests_of(ledger).get(key)
+        if digest is None:
+            raise ValueError(f"literature({key!r}): the entry is not an item of the block list "
+                             f"under `entries:` in {recorded}, as the tool writes one, so its "
+                             "text cannot be told from the rest; write it so, or declare the "
+                             "file whole with add_input() and read it yourself")  # fmt: skip
+        self._ledger_at = ledger
+        self._ledger[key] = digest
+        return found["value"]
+
+    def _ledger_file(self) -> Path:
+        """Where the ledger is: in the folder `paths.literature` of paper.yaml names, or in
+        `literature/`, as G1 and G2 read it. R's `mg_ledger_file` is the same."""
+        assert self.root is not None
+        folder = "literature"
+        try:
+            paper = yaml.safe_load((self.root / "paper.yaml").read_text(encoding="utf-8"))
+            paths = paper.get("paths") if isinstance(paper, dict) else None
+            named = paths.get("literature") if isinstance(paths, dict) else None
+            if isinstance(named, str) and named.strip():
+                folder = named
+        except (OSError, yaml.YAMLError):
+            pass  # no paper.yaml, or one G0 reports: the folder the tool writes by default
+        return self.root / folder / "ledger.yaml"
 
     def _read_at(self, path: str | Path) -> Path:
         """Where an input is read: as written, from the project root where it is relative."""
@@ -1876,6 +1975,15 @@ class Emitter:
                        if recorded in self._control_inputs else {}),  # fmt: skip
                 }
             )
+        # The ledger read entry by entry: the file as it was, and the digest of each entry
+        # read, which G1 compares rather than the file's.
+        if self._ledger_at is not None:
+            path = self._ledger_at
+            if not path.exists():
+                raise FileNotFoundError(f"the ledger read does not exist: {path}")
+            inputs.append({"path": self._input_path(path), "sha256": input_digest(path),
+                           "raw_sha256": sha256_of(path), "bytes": path.stat().st_size,
+                           "entries": dict(self._ledger)})  # fmt: skip
         # Each file of the vault by its label, never by where the folder is. Every one is
         # restricted: the data stay in the custodian's hands.
         for label, path in self._vault.items():
@@ -2032,8 +2140,8 @@ class Emitter:
         except Exception as exc:  # noqa: BLE001 - a half-configured project must not stop an analysis
             if self.root is None or not (Path(self.root) / "paper.yaml").is_file():
                 return Classifier.load(), ""
-            unread = (f"paper.yaml could not be read, so its terms and conventions were not "
-                      f"applied: {exc}")  # fmt: skip
+            unread = (f"the project could not be loaded, so paper.yaml's terms and "
+                      f"conventions were not applied: {exc}")  # fmt: skip
             print(f"manuscript-guard: {unread}", file=sys.stderr)
             return Classifier.load(), unread
 

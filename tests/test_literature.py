@@ -295,18 +295,23 @@ def test_a_value_the_quote_really_states_still_passes(display: str) -> None:
 
 @pytest.mark.parametrize(
     ("elided", "stated"),
-    [("was \N{HORIZONTAL ELLIPSIS}14 per 100 000 person-years.", False),
-     ("was \N{HORIZONTAL ELLIPSIS} 14 per 100 000 person-years.", True)],
-    ids=["glued", "spaced"],
+    [("was \N{HORIZONTAL ELLIPSIS}14 per 100 000 person-years.", True),
+     ("was \N{HORIZONTAL ELLIPSIS} 14 per 100 000 person-years.", True),
+     ("was ...14 per 100 000 person-years.", True),
+     # The other side: a stop before the value is still a decimal's, and digits beside it
+     # another number's, an ellipsis before them or not.
+     ("was 0.14 per 100 000 person-years.", False),
+     ("was \N{HORIZONTAL ELLIPSIS}114 per 100 000 person-years.", False),
+     ("was \N{HORIZONTAL ELLIPSIS}0.14 per 100 000 person-years.", False)],
+    ids=["glued", "spaced", "three stops", "a decimal", "a longer number", "an elided decimal"],
 )  # fmt: skip
-def test_an_ellipsis_set_against_a_value_hides_it(
+def test_an_ellipsis_set_against_a_value_does_not_hide_it(
     project: Path, elided: str, stated: bool
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "An ellipsis set against a value hides it"): the
-    ellipsis is folded to three full stops, and a value with a full stop before it is not
-    read, so `…14 per 100 000` does not state 14 and fails `value-not-in-quote`; with a
-    space after the ellipsis it does. The 2026-11-09 triage planned a fix (F02), which will
-    change this test."""
+    """F02 of the Known-gaps triage: the ellipsis is folded to three full stops, and a
+    value with a full stop before it was not read, so `…14 per 100 000` did not state 14 and
+    failed `value-not-in-quote`. It states it, as with a space after the ellipsis; a decimal
+    and a longer number still do not."""
     quote = f"The crude incidence of drug-induced hepatic injury {elided}"
     source = project / "literature" / "sources" / "fictionalHepaticCohort2021.txt"
     source.write_text(source.read_text(encoding="utf-8") + f"\n{quote}\n", encoding="utf-8")

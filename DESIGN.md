@@ -43,6 +43,7 @@ comment or a test, is to the page of that title below.
 - [The literature chain is verified, not trusted](docs/design/the-literature-chain-is-verified-not-trusted.md)
 - [A reference is looked up once, and the answer is kept](docs/design/a-reference-is-looked-up-once-and-the-answer-is-kept.md)
 - [A cited work's copy is taken from Zotero](docs/design/a-cited-work-s-copy-is-taken-from-zotero.md)
+- [Every cited work is gathered, or its absence is signed](docs/design/every-cited-work-is-gathered-or-its-absence-signed.md)
 - [A reference is proposed from a registry, and chosen by the author](docs/design/a-reference-is-proposed-from-a-registry-and-chosen-by-the.md)
 - [A quotation in the prose is in its source](docs/design/a-quotation-in-the-prose-is-in-its-source.md)
 - [A cited statement carries the passage that supports it](docs/design/a-cited-statement-carries-the-passage-that-supports-it.md)

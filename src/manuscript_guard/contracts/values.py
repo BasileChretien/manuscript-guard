@@ -21,6 +21,11 @@ LITERATURE = "literature"
 #: What the build writes from the project's records: the AI-use statement (`statement.py`).
 STATEMENT = "statement"
 ATTESTED = "attested"
+#: What a date the analysis emits may be declared a date of, `dates="event"`: an event in the
+#: world, the day a law took effect, and not the data (Drug_Japan D38). G2 warns of a date of
+#: the data emitted as a string, and not of one so declared.
+EVENT = "event"
+DATES = (EVENT,)
 
 
 class DisplayError(Exception):
@@ -181,6 +186,10 @@ class Value:
     # variable's floor, `range.min`, and the reason stands that down: a sentence, not a blank.
     variable: str | None = None
     skewed_ok: str | None = None
+    # "event" where the analysis declares a date one of an event in the world rather than
+    # of the data (`EVENT`): G2 does not take it for the data's date, whatever its sentence
+    # says (Drug_Japan D38).
+    dates: str | None = None
 
     @property
     def namespace(self) -> str:

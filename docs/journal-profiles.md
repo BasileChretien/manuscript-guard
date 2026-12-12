@@ -48,8 +48,45 @@ different from the one already stored, until `--reread` has shown the difference
 
 Most of the profile is about the paper: word limits, required sections and statements, the
 structured abstract, the reference style, the figures' artwork rules, the English, how a
-pointer to a table is written. This page describes the three blocks about what the journal
-prints and lets out beside the paper, and the format it takes the main document in.
+pointer to a table is written. This page describes what the main text's count leaves out, the
+three blocks about what the journal prints and lets out beside the paper, and the format it
+takes the main document in.
+
+## What the main text's count leaves out
+
+`limits.main_text_words` is held to the article's body. Besides the Abstract and the
+References, G4's count leaves out three things a journal asks for apart from the body:
+
+- each box the profile declares under `boxes:` (below), at any depth, as G4 reads a box;
+- a Keywords section at the top of the text, before the body or after it;
+- the statements of the back matter: a section at the top of the text, before the body's
+  first section or after its last, whose heading names one (funding, competing interests,
+  author contributions or CRediT, acknowledgements, data availability, ethics, the AI-use
+  statement, abbreviations), or whose whole title a required statement's `pattern` names,
+  an aside in brackets or a closing "statement" apart.
+
+One under another heading or between two sections of the body is the body's: "Ethics
+approval" or "Keywords" under the Methods, and "Ethical considerations" between the Methods
+and the Results, are counted. So is "Funding sources of the included trials", whose opening
+the template's funding pattern finds: the pattern has to name the whole title. The body ends
+at the References; an appendix after them does not make the statements before them the
+body's.
+
+A section left out goes with its subsections. Inside the Abstract nothing is left out. The
+finding that gives the count says what it left out: "main text: 8105 words, limit 8000,
+leaving out the Highlights (55), the Keywords (11) and 5 statements (180)". The title page's
+count is the same number.
+
+Where the journal's page says its limit counts the statements, the boxes or both, the profile
+says so, with the page's words quoted under `limits.main_text_includes`:
+
+```yaml
+limits:
+  main_text_words: 8000
+  main_text_includes: [statements, boxes]
+```
+
+The Keywords are left out either way.
 
 ## Boxes beside the abstract
 

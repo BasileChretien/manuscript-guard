@@ -648,7 +648,8 @@ def figure_sheet(project, results) -> str:
             for path in root.iterdir()
             if path.is_file()
             and path.suffix.lower() not in FIGURE_SCRIPT_SUFFIXES
-            and not path.name.endswith((".guard.yaml", ".review.yaml", ".render.json"))
+            and not path.name.endswith(
+                (".guard.yaml", ".review.yaml", ".reply.yaml", ".render.json"))
         )
         if root.exists()
         else []

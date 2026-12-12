@@ -29,10 +29,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     seen = doctor.in_project(doctor.look(machine), project)
     latest = versions.check(machine, seen, renv=project.renv)
     planned = doctor.plan(seen, project, machine.system, machine.which, latest)
+    from manuscript_guard.doctor.daily import notice
+
+    daily = notice()
     if args.json:
-        print(say.as_json(seen, project, planned, latest))
+        print(say.as_json(seen, project, planned, latest, daily))
         return 1 if say.lacking(seen, project) else 0
     print(say.text(seen, project, planned, latest))
+    if daily:
+        print(f"\n{daily}")
     if not args.install:
         return 1 if say.lacking(seen, project) else 0
 

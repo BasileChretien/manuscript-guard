@@ -86,9 +86,18 @@ def with_programs(state: State, machine=None) -> State:
     if state.kind != PROJECT or (machine is None and os.environ.get(NO_PROGRAMS)):
         return state
     notes = list(state.notes)
+    daily = _kept(notes, "what the daily update did", _daily_notice, None)
+    if daily:
+        notes.append(daily)
     lacking = _kept(notes, "which programs this computer has",
                     lambda: _programs(state.root, machine), ())  # fmt: skip
     return replace(state, programs=lacking, notes=tuple(notes))
+
+
+def _daily_notice() -> str | None:
+    from manuscript_guard.doctor.daily import notice
+
+    return notice()
 
 
 def _programs(root: Path, machine) -> tuple[tuple[str, str], ...]:

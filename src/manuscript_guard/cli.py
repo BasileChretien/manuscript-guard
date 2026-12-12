@@ -1455,6 +1455,15 @@ def _manuscript_folder(start: Path, command: str) -> Path | None:
     return project.path("manuscript")
 
 
+def _start_daily_update(args: argparse.Namespace, named: object) -> None:
+    """Start today's update of the programs manuscript-guard uses, in a process of its own,
+    where it is due (`doctor.daily`): it never waits, and never stops the command."""
+    from manuscript_guard.doctor import daily
+
+    root = Path(named) if isinstance(named, (str, Path)) else Path.cwd()
+    daily.start(getattr(args, "command", None), args, root)
+
+
 def main(argv: list[str] | None = None) -> int:
     from manuscript_guard.diagnostics import crashes
     from manuscript_guard.roundtrip import RoundTripError
@@ -1466,6 +1475,7 @@ def main(argv: list[str] | None = None) -> int:
     named = getattr(args, "path", None)
     crashes.invoked(args.command, sys.argv[1:] if argv is None else argv,
                     start=named if isinstance(named, (str, Path)) else None)  # fmt: skip
+    _start_daily_update(args, named)
     refused = _refused_for_latex(args)
     if refused is not None:
         print(f"manuscript-guard: {refused}", file=sys.stderr)

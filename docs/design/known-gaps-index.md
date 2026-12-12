@@ -749,6 +749,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
 - `doctor` takes a package manager's word on what is out of date.
 - Some of what doctor finds is not asked about a newer version.
+- The daily update runs only when a manuscript-guard command does.
+- The daily update leaves what needs an administrator's rights.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

@@ -11523,6 +11523,16 @@ Open, recorded as each change landed:
   Zotero Connector, which the browser updates; the plugin as Codex installed it, since only
   `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`
   reads (2026-12-12). Accepted.
+- **The daily update runs only when a manuscript-guard command does.** It is started by the
+  first command of the day, not by a scheduler, so a day without one has no update, and a
+  program updated while a session has it open keeps the old version there until it is
+  restarted (2026-12-12). Accepted.
+- **The daily update leaves what needs an administrator's rights.** On Windows it asks winget
+  for installers for the user alone, one program at a time, and a program installed for every
+  user, or one winget has no such installer for (R and Quarto, 2026-12-12), is not updated or
+  installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
+  which asks the person's yes. Pinned by
+  `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 

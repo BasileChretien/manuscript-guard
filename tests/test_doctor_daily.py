@@ -277,7 +277,9 @@ def test_doctor_and_next_each_say_it(tmp_path, monkeypatch, capsys) -> None:
     here.mkdir()
     report = {"date": "2026-12-12", "installed": [], "updated": ["pandoc"], "left": [],
               "skipped": [], "better_bibtex": None, "ran": [], "seen": False}
-    for name in (daily.OFF, daily.NO_NETWORK):
+    # CI's runner sets CI, which keeps the update off as OFF does: without lifting it, the
+    # test passes only off CI.
+    for name in (daily.OFF, daily.NO_NETWORK, "CI"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv(daily.FOLDER, str(here))
     (here / daily.REPORT).write_text(json.dumps(report), "utf-8")

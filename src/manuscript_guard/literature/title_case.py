@@ -37,9 +37,15 @@ ENGLISH = frozenset((
 
 #: A word: letters, with an apostrophe inside ("Parkinson's"). A hyphen or a digit ends it.
 _WORD = re.compile(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*")
-#: What joins the pieces of a compound, "Long-term": the hyphen, and Unicode's hyphen and
-#: non-breaking hyphen.
-_HYPHENS = ("-", "\u2010", "\u2011")
+#: What joins the pieces of a compound: the hyphen, "Long-term", Unicode's hyphen and
+#: non-breaking hyphen, and the en dash, "Dose\u2013response" (TeX's `--` ends in a hyphen).
+_JOINERS = ("-", "\u2010", "\u2011", "\u2013")
+#: What stands before a joiner that joins the piece after it to what comes before: anything
+#: but a space, a letter, "Long-term", or a digit, "COVID-19-related", "5-year" (round 3 of
+#: #1059). After a space, `Pre- and post-test`, the dash joins nothing to the word after it.
+_ATTACHED = re.compile(r"\S")
+#: How far back from a word, braces and all, its joiner is looked for.
+_LOOK_BACK = 16
 #: A TeX command, whose group of braces is its argument and locks nothing (`\emph{...}`).
 _COMMAND = re.compile(r"\\[A-Za-z]+\s*$")
 #: What ends a title's sentence or opens its subtitle: the word after it may begin with a
@@ -71,20 +77,21 @@ def _phrase_sizes(title: str) -> list[int]:
 
 
 def _joined(title: str) -> list[bool]:
-    """For each word of `_words`, whether a hyphen joins it to the word before, braces aside:
-    "term" in "Long-term" and in `{{Long}}-term`, a piece of that word (round 2 of #1059)."""
+    """For each word of `_words`, whether a joiner (`_JOINERS`) stands straight before it,
+    braces aside, with something other than a space before that (`_ATTACHED`): "term" in
+    "Long-term" and in `{{Long}}-term` (round 2 of #1059), "related" in "COVID-19-related" and
+    "year" in "5-year" (round 3), a piece of a compound."""
     return [found[4] for found in _grouped_words(title)]
 
 
 def _grouped_words(title: str) -> list[tuple[str, bool, bool, int, bool]]:
     """`_words`, each with the number of the outermost group of braces that holds it, counted
-    from 1, or 0, and whether a hyphen joins it to the word before (`_joined`)."""
+    from 1, or 0, and whether it is a compound's piece after a joiner (`_joined`)."""
     locks: list[bool] = []
     depth = 0
     group = 0
     starts = True
     found: list[tuple[str, bool, bool, int, bool]] = []
-    last: int | None = None  # where the word before ended
     at = 0
     while at < len(title):
         char = title[at]
@@ -105,10 +112,10 @@ def _grouped_words(title: str) -> list[tuple[str, bool, bool, int, bool]]:
             continue
         word = _WORD.match(title, at) if char.isalpha() else None
         if word is not None:
-            between = "" if last is None else re.sub(r"[{}]", "", title[last:at])
-            found.append((word.group(), depth > 0, starts, group if depth else 0,
-                          between in _HYPHENS))  # fmt: skip
-            last = word.end()
+            before = re.sub(r"[{}]", "", title[max(0, at - _LOOK_BACK) : at])
+            joined = (len(before) > 1 and before.endswith(_JOINERS)
+                      and bool(_ATTACHED.match(before[-2])))  # fmt: skip
+            found.append((word.group(), depth > 0, starts, group if depth else 0, joined))
             starts = False
             at = word.end()
             continue
@@ -130,7 +137,8 @@ def locked_words(title: str, langid: str = "") -> tuple[str, ...]:
     `{Effects of the World Health Organization guidelines on mortality}`, is the title's own
     and says it is in sentence case, as it does outside braces (round 1 of #1059). A piece in
     small letters that a hyphen joins to the word before, "term" in "Long-term", is part of
-    that word and counts neither way (round 2)."""
+    that word and counts neither way (round 2), whatever stands before the hyphen, a digit
+    too, "COVID-19-related", and after an en dash, "Dose\u2013response" (round 3)."""
     if not is_english(langid):
         return ()
     locked: list[str] = []

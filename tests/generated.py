@@ -12617,7 +12617,7 @@ BIB_TITLE_KINDS = {
     "locked in another language": False, "open": False, "partly locked": False,
     "two locked": False, "two locked beside a name": False, "names in sentence case": False,
     "a brand in sentence case": False, "in italics": False, "sentence case braced whole": False,
-    "a compound locked": True,
+    "a compound locked": True, "a compound in sentence case braced whole": False,
 }  # fmt: skip
 BIB_TITLE_WORDS = (
     "effects", "outcomes", "injury", "cohort", "risk", "analysis", "patients", "mortality",
@@ -12634,6 +12634,13 @@ BIB_TITLE_BRANDS = (*BIB_TITLE_CAPITALS, "opensmile", "mRNA")
 #: #1059): a piece of the word before it, which counts neither way.
 BIB_TITLE_COMPOUNDS = ("Long-term", "Population-based", "Self-reported", "Non-small",
                        "Pre-existing", "High-dose", "Population\N{HYPHEN}based")  # fmt: skip
+#: Compounds with a digit before the hyphen of their small piece, and compounds joined by an en
+#: dash (round 3 of #1059). Every one holds its small piece in a group of several words.
+BIB_TITLE_NUMBER_COMPOUNDS = ("COVID-19-related", "COVID-19-associated", "SARS-CoV-2-positive")
+BIB_TITLE_DASH_COMPOUNDS = ("Dose\N{EN DASH}response", "Exposure\N{EN DASH}outcome")
+#: Compounds in sentence case, the first piece in small letters and not a small word.
+BIB_TITLE_SMALL_COMPOUNDS = ("long-term", "population-based", "self-reported",
+                             "dose\N{EN DASH}response")  # fmt: skip
 BIB_ENGLISH = ("", "english", "british", "american", "en", "en-GB")
 BIB_OTHER_LANGUAGES = ("german", "ngerman", "french", "spanish", "de", "fr-FR")
 
@@ -12727,15 +12734,28 @@ def bib_titles(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
         elif kind == "a compound locked":
             # A locked title in Title Case with a compound whose second piece is in small
             # letters, braced whole, or run by run as Better BibTeX writes it (round 2 of #1059).
-            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
-            at = draw(st.integers(0, len(runs) - 1))
-            runs[at][draw(st.integers(0, len(runs[at]) - 1))] = draw(
-                st.sampled_from(BIB_TITLE_COMPOUNDS))
+            # One of each: a compound after a letter, one after a digit, one after an en dash
+            # (round 3), so every example holds all three.
+            first, runs = _bib_title_case(draw, draw(st.integers(4, 6)))
+            places = [(at, index) for at, run in enumerate(runs) for index in range(len(run))]
+            kinds = (BIB_TITLE_COMPOUNDS, BIB_TITLE_NUMBER_COMPOUNDS, BIB_TITLE_DASH_COMPOUNDS)
+            chosen = draw(st.permutations(places))[: len(kinds)]
+            for (at, index), compounds in zip(chosen, kinds, strict=True):
+                runs[at][index] = draw(st.sampled_from(compounds))
             if draw(st.booleans()):
                 whole = _bib_join(draw, first, [" ".join(run) for run in runs])
                 title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
             else:
                 title = _bib_join(draw, first, [_bib_lock(draw, run) for run in runs])
+        elif kind == "a compound in sentence case braced whole":
+            # A compound whose first piece is in small letters, and three names or more, braced
+            # whole: the compound's first piece says the title is in sentence case (round 3).
+            words = draw(st.lists(st.sampled_from(BIB_TITLE_WORDS), min_size=1, max_size=2))
+            names = draw(st.lists(st.sampled_from(BIB_TITLE_NAMES), min_size=3, max_size=4))
+            compound = draw(st.sampled_from(BIB_TITLE_SMALL_COMPOUNDS))
+            order = draw(st.permutations([compound, *words[1:], *names]))
+            whole = _bib_join(draw, words[0].capitalize(), list(order))
+            title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
         else:  # in italics
             first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
             command = draw(st.sampled_from(("\\emph", "\\textit", "\\mkbibemph")))

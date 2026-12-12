@@ -47,6 +47,11 @@ def test_a_title_of_three_names_locked_in_sentence_case_is_read_as_locked() -> N
     or more, each locked, cannot be told from one in Title Case."""
     assert locked_words("Cholera in {Paris}, {London} and {Berlin}") == ("Paris", "London",
                                                                          "Berlin")
+    # So is one whose words after the first are compounds of names (round 3 of #1059).
+    assert locked_words("Studies of {Paris}-based, {London}-based and {Berlin}-based cohorts"
+                        ) == ()  # fmt: skip
+    assert locked_words("Studies of {Paris}-based, {London}-based and {Berlin}-based") == (
+        "Paris", "London", "Berlin")
 
 
 def test_a_title_braced_whole_is_read_by_its_words_in_small_letters() -> None:
@@ -77,6 +82,20 @@ def test_a_compound_whose_second_piece_is_in_small_letters_is_one_word() -> None
                         "Injury}") == ("Population", "Cohort", "Self", "Injury")  # fmt: skip
     assert locked_words("{Effects of Long-Term Exercise on Injury Risk in Young Athletes}") == (
         "Long", "Term", "Exercise", "Injury", "Risk", "Young", "Athletes")
+    # Round 3: a digit before the hyphen, and an en dash or TeX's `--` between the pieces.
+    assert locked_words("{Risk of COVID-19-related Injury in Young Athletes}") == (
+        "Injury", "Young", "Athletes")
+    assert locked_words("{Outcomes of a 5-year Follow-up of Injury in Young Athletes}") == (
+        "Follow", "Injury", "Young", "Athletes")
+    assert locked_words("{Dose\N{EN DASH}response Relationship of Exercise and Injury in Young "
+                        "Athletes}") == ("Relationship", "Exercise", "Injury", "Young",
+                                         "Athletes")  # fmt: skip
+    assert locked_words("{The Dose--response Relationship of Exercise and Injury}") == (
+        "Dose", "Relationship", "Exercise", "Injury")
+    # A dash after a space joins nothing: "and" is a small word, "post" begins a word.
+    assert locked_words("{Pre- and Post-test Scores of Injury Risk}") == (
+        "Post", "Scores", "Injury", "Risk")
+    assert locked_words("{Effects of pre- and post-test scores on injury}") == ()
     # A compound whose first piece is in small letters is the title's own, in sentence case.
     assert locked_words("{Effects of long-term exercise in {Paris}, {London} and {Berlin}}") == ()
     assert locked_words("Effects of long-term {{Exercise}} on {{Injury}} {{Risk}}") == ()

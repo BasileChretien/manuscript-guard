@@ -7406,7 +7406,9 @@ def test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_
     locked, or a brand; one in italics, a command's braces around it; one in sentence case
     braced whole, its names in capitals; nor one in another language (athlete-leakage-study
     A7, round 1 of #1059). And one locked with a compound whose second piece is in small
-    letters, "Long-term", is (round 2)."""
+    letters, "Long-term", is (round 2), after a digit or an en dash too, "COVID-19-related",
+    "Dose\u2013response"; one in sentence case braced whole with a compound whose first piece
+    is in small letters is not (round 3)."""
     from manuscript_guard.literature.title_case import locked_words
 
     assert len(drawn) == len(BIB_TITLE_KINDS)
@@ -7499,6 +7501,37 @@ def _bib_a_hyphen_s_piece_is_a_word_of_its_own(patch: pytest.MonkeyPatch) -> Non
     from manuscript_guard.literature import title_case
 
     patch.setattr(title_case, "_joined", lambda title: [False] * len(title_case._words(title)))
+
+
+def _bib_a_piece_after_a_digit_is_a_word(patch: pytest.MonkeyPatch) -> None:
+    """Only a letter before the hyphen joins the piece after it, so "related" in
+    "COVID-19-related" is a word in small letters, and the locked title reads as sentence case."""
+    import re
+
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_ATTACHED", re.compile(r"[^\W\d_]"))
+
+
+def _bib_an_en_dash_joins_nothing(patch: pytest.MonkeyPatch) -> None:
+    """Only hyphens join, so "response" in "Dose\u2013response" is a word in small letters."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_JOINERS", ("-", "\u2010", "\u2011"))
+
+
+def _bib_a_compound_s_first_piece_is_joined_too(patch: pytest.MonkeyPatch) -> None:
+    """The piece before a hyphen is joined too, so "long" in "long-term" says nothing, and a
+    title in sentence case braced whole is read by its names alone."""
+    from manuscript_guard.literature import title_case
+
+    real = title_case._joined
+
+    def joined(title: str) -> list[bool]:
+        after = real(title)
+        return [one or two for one, two in zip(after, [*after[1:], False], strict=True)]
+
+    patch.setattr(title_case, "_joined", joined)
 
 
 def _bib_two_locked_words_lock_a_title(patch: pytest.MonkeyPatch) -> None:
@@ -39697,6 +39730,18 @@ BROKEN = {
     ),
     "a hyphen's piece is a word of its own": (
         _bib_a_hyphen_s_piece_is_a_word_of_its_own,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a piece after a digit is a word of its own": (
+        _bib_a_piece_after_a_digit_is_a_word,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "an en dash joins no compound": (
+        _bib_an_en_dash_joins_nothing,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a compound's first piece is joined too": (
+        _bib_a_compound_s_first_piece_is_joined_too,
         test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
     ),
     "two locked words lock a title": (

@@ -1147,12 +1147,15 @@ def _statements() -> Reading:
 
 @reading("deposit named")
 def _deposit_named() -> Reading:
-    from manuscript_guard.gates.data_statement import names_doi
+    from manuscript_guard.gates import data_statement
 
     def read(text: str) -> bool:
         """Whether a Data availability statement names the package deposited as
-        10.5281/zenodo.1234567."""
-        return names_doi(text, "10.5281/zenodo.1234567")
+        10.5281/zenodo.1234567, its gap markers left out (a source from before
+        athlete-leakage-study A2 reads them as the rest)."""
+        gaps = getattr(data_statement, "outside_gaps", None)
+        written = gaps(text) if gaps else text
+        return data_statement.names_doi(written, "10.5281/zenodo.1234567")
 
     return read
 
@@ -2644,6 +2647,20 @@ def _cited_sentences() -> Reading:
                              for row in found.rows],
                     "seen": [found.author_year, found.pandoc],
                     "notes": [note for _path, note in found.notes]}  # fmt: skip
+
+    return read
+
+
+@reading("brief limitations")
+def _brief_limitations() -> Reading:
+    """The sentences `communicate brief` takes as a Markdown paper's limitations
+    (`communicate/brief.py`, `_limitations`), each paper read on its own."""
+    from manuscript_guard.communicate.brief import Document, _limitations, _sentences
+
+    def read(papers: list[str]) -> list[list[str]]:
+        return [[one.quote for one in _limitations(
+            _sentences(Document(text, lambda _at: MAIN.as_posix()), None, 0))]
+                for text in papers]  # fmt: skip
 
     return read
 

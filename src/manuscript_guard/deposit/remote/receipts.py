@@ -81,6 +81,24 @@ def every(project: Project) -> list[dict]:
     return found
 
 
+def unpublished(project: Project) -> dict[str, dict]:
+    """The DOIs this project reserved at a repository and has no publication of, each in lower
+    case with its receipt: a receipt that holds a DOI, not a test one, and no `published_on`.
+    Zenodo registers a reserved DOI only when the deposit is published, so until then no
+    registry knows it and no reader can resolve it."""
+    return {str(receipt["doi"]).lower(): receipt for receipt in every(project)
+            if plausible_doi(receipt.get("doi")) and not is_test_doi(receipt.get("doi"))
+            and not receipt.get("published_on")}  # fmt: skip
+
+
+def published(project: Project) -> dict[str, dict]:
+    """The DOIs of this project's deposits that a receipt records as published, each in lower
+    case with its receipt."""
+    return {str(receipt["doi"]).lower(): receipt for receipt in every(project)
+            if plausible_doi(receipt.get("doi")) and not is_test_doi(receipt.get("doi"))
+            and receipt.get("published_on")}  # fmt: skip
+
+
 def now() -> str:
     """When an action was taken, in UTC to the second: a receipt records the day the host
     answered, which only the clock can say."""
@@ -140,5 +158,5 @@ def plausible_doi(doi: object) -> bool:
 
 
 __all__ = ["HISTORY", "RECEIPTS", "TEST_PREFIX", "ReceiptError", "append_history",
-           "bundle_digest", "every", "is_test_doi", "now", "plausible_doi", "read",
-           "receipt_path", "write"]  # fmt: skip
+           "bundle_digest", "every", "is_test_doi", "now", "plausible_doi", "published", "read",
+           "receipt_path", "unpublished", "write"]  # fmt: skip

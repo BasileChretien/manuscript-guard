@@ -809,7 +809,7 @@ features:
     says: >-
       Sums, ratios, flows of participants and P values agree with the numbers they come
       from, and one quantity is not reported under two names, the years of one series
-      sharing a value being only a note.
+      sharing a value, or two keys a whole number under 100, being only a note.
     status: works
     gates: [G8]
     tests:
@@ -986,10 +986,16 @@ features:
     stage: submit
     title: Deposit
     says: >-
-      Prepares a bundle for Zenodo, OSF, arXiv, medRxiv or a website; a person publishes it.
+      Prepares a bundle for Zenodo, OSF, arXiv, medRxiv or a website; a person publishes it,
+      and a DOI reserved for it that the paper gives fails at submission until it is.
     status: works
     commands: [deposit]
-    tests: [tests/test_deposit.py, tests/test_deposit_remote.py]
+    gates: [G4]
+    tests:
+      - tests/test_deposit.py
+      - tests/test_deposit_remote.py
+      - tests/test_corruption.py::test_a_reserved_doi_the_paper_gives_is_a_note_then_fails_at_submission
+      - tests/test_corruption.py::test_a_doi_the_project_reserved_is_left_to_g4_and_one_it_published_asks_again
     docs: docs/deposit.md
 
   - id: nothing-private-sent

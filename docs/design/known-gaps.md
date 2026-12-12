@@ -1023,10 +1023,13 @@ a fix".
   rounded value). Any other pair is still a warning, a series beside a key of another
   among them. The cost: two quantities whose keys differ only in a digit, `ror.ci90_high`
   beside `ror.ci_high`, or one estimate emitted as `model1.or` and again as `model2.or` by
-  mistake, are said only as a note.
+  mistake, are said only as a note. So is a whole number under 100, written whole, that any
+  two keys hold (HTA B8, Basile, 2026-12-11: the counts of a paper's tables shared small
+  numbers by chance, each a warning): one count emitted twice under two names is a note too.
   Pinned by `tests/test_corruption.py::test_same_quantity_under_two_keys_is_said_and_fails_nothing`,
   `tests/test_corruption.py::test_the_years_of_one_series_that_share_a_value_are_a_note` and
-  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning`.
+  `tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning` and
+  `tests/test_corruption.py::test_a_small_whole_number_two_keys_share_is_a_note`.
   - `same_as` ties two displays of one value (the author's decision on #628), in R as in
     Python: ".47" declared the same as "0.47" passes, and G8 notes nothing of the pair. A
     declared pair still holds one value: any difference of value fails
@@ -3080,8 +3083,8 @@ Open, recorded as each change landed:
   Accepted.
 - **A field the literature schemas call blank is one of white space only.** Their `\S` is
   any character that is not white space (a space, a tab, a line break), and a zero-width
-  space (U+200B) or a byte-order mark is one:
-  `attested_by` made of either passes as a signature that shows nothing. Nobody types one by
+  space (U+200B) or a byte-order mark is one. G7 reads `attested_by` the same way, and one
+  made of either passes as a signature that shows nothing. Nobody types one by
   accident, and a name that is there but wrong passes as well.
   Pinned by `tests/test_corruption.py::test_an_attestation_signed_with_an_invisible_character_passes`.
 - **A stored web page is read in the character set it declares, or as UTF-8 or
@@ -11551,21 +11554,27 @@ Open, recorded as each change landed:
   process keeps the PATH it started with, so `doctor` says to open a new terminal and run it
   again. R is the exception: its packages are installed in the same run, from where CRAN's
   installer puts R on Windows. Accepted.
-- **`doctor` reads a Quarto document's engine from the document alone.** It binds the
-  document as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts):
-  to knitr, which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the
-  top or under `execute:`, and otherwise where the first chunk an engine claims is in R and
-  not Julia. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only
-  R is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does
-  a chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
+- **`doctor` reads a Quarto document's engine from the document alone.** It binds the document
+  as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts): to knitr,
+  which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the top or
+  under `execute:` and no `julia:` key, asked about first, and otherwise where the first chunk
+  an engine claims is in R and not Julia. Each engine `quarto inspect` names for the test's
+  documents under Quarto 1.10.18 is the one `doctor` names, but for front matter Quarto
+  refuses. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only R
+  is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does a
+  chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
   language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
   chunk it is (2026-12-11). Pinned by
   `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
   - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
     `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
-    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text,
-    where Quarto reads 1.2: `knitr: no` is false here, and Quarto refuses the document.
-    Accepted.
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text
+    and Quarto's `!expr` read as Quarto reads it, where Quarto reads 1.2: `knitr: no` is
+    false here, and Quarto refuses the document. Accepted.
+  - The engines are Quarto 1.10.18's, and `doctor` does not ask Quarto its version. Before
+    Quarto 1.7 there is no julia engine, so there `engine: julia` or a `julia:` key binds
+    nothing, and a document with a `julia:` key over an R chunk goes to knitr, where
+    `doctor` says it needs no R. Accepted.
 - **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
   from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
   reads it (`renv_record_source`). A lock that records the emitter from a path on this machine
@@ -12215,7 +12224,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   answers a publication with no DOI or another one, or with a page link that is refused, the
   receipt records the publication as sent (`publish_sent_on`, `publish_answer`) and not as
   published, so `deposit-doi-differs`, which reads `published_on`, says nothing of that
-  release; the author looks at its page (round 2 of #467, finding 3).
+  release; the author looks at its page (round 2 of #467, finding 3). Where the paper gives
+  the DOI, `deposit-unpublished` holds it to submission and says the answer was not the one
+  expected, until a lookup finds it registered, which it does through an entry of the
+  reference list that gives it and that the text cites: a DOI given only as `package.doi`,
+  or by an entry no sentence cites, is looked up once the text cites it, and the hint says
+  so (rounds 1 and 2 of #1055).
   Pinned by `tests/test_deposit_remote.py::test_an_unexpected_answer_to_a_publication_is_recorded_and_never_sent_again`.
 
 - **A patch that renames a key above an unchanged `doi:` line is not put to the person.** The
@@ -12235,6 +12249,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   receipts that parse and name their own target and bundle; one damaged by hand, which the
   write guard refuses to an agent, is passed over, and `deposit` itself refuses to act on it.
   Pinned by `tests/test_corruption.py::test_a_receipt_that_cannot_be_read_is_passed_over_by_g4_and_refused_by_deposit`.
+
+- **A reserved DOI given only in the prose is not held to its publication.**
+  `deposit-unpublished` reads `package.doi` and the DOIs of `references.bib`, as
+  `deposit-doi-differs` reads paper.yaml alone; a reserved DOI that the manuscript writes in
+  a sentence, with `package.doi` unset and no entry citing it, is not said to be unpublished.
+  `--reserve-doi` writes `package.doi` for a release, and `data-doi-uncited` asks for a DOI
+  in the statement to be cited, so the DOI reaches one of the two in the tool's own way of
+  working. Accepted.
 
 - **G4 chooses "a" or "an" by the first letter of a name.** A required statement's id or a
   required section's name takes "an" where it opens on a vowel letter, a quotation mark
@@ -12562,14 +12584,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_communicate.py::test_a_part_of_the_abstract_is_ended_by_any_label_and_by_nothing_else`,
     `tests/test_communicate.py::test_a_name_and_a_colon_in_an_abstract_of_no_parts_sends_its_findings_to_the_results`
     and `tests/test_communicate.py::test_a_funding_or_registration_ends_a_part_only_as_a_label`.
-  - The brief's limitations are taken only from a section headed "Limitations" or
-    "Strengths and limitations", numbered or not, at any level, and only its first
-    paragraph whose own sentences say "limitation" (round 2 of #470). A paper whose
-    limitations stand in its Discussion under no such heading, the example's among them, a
-    BMJ Open "Strengths and limitations of this study" box, or one headed "Limitations of
-    the study", has none in its brief, and a press release, a plain-language summary or a
-    pitch then fails `comm-limitation-dropped` until the author writes the statement in.
-    To fix. Pinned by `tests/test_communicate.py::test_limitations_under_no_limitations_heading_leave_the_brief_without_any`.
+  - The brief's limitations are taken from a section whose heading is of a closed list
+    ("Limitations", "Study limitations", "Strengths and limitations", "Limitations and
+    strengths", each alone or with "of this study" or "of the study", numbered or not, at any
+    level), and of it the first paragraph whose own sentences say "limitation" (round 2 of
+    #470); with no such heading, from the first paragraph of the Discussion whose opening
+    sentence says it. Limitations a paragraph of the Discussion does not open on, for
+    instance after a sentence on the study's strengths, or under another heading outside
+    the Discussion, are none of the brief's, and a press release, a plain-language summary
+    or a pitch then fails `comm-limitation-dropped` until the author writes the statement
+    in. The word alone decides: for instance, a paragraph of the Discussion that opens on
+    the limitations of earlier studies would be taken as this one's.
+    Pinned by `tests/test_communicate.py::test_limitations_that_open_no_paragraph_of_the_discussion_leave_the_brief_without_any`
+    and `tests/test_communicate.py::test_limitations_under_a_heading_of_the_list_or_opening_a_discussion_s_paragraph_are_taken`.
   - A heading's line is no statement. A sentence that runs on under it with no blank line,
     "## Results\nOf {{n}} reports ...", keeps what follows the line (the fix-only round of
     #470).
@@ -12651,9 +12678,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_properties.py::test_a_text_is_held_as_english_unless_its_language_is_another_tag`.
   - The data announcement names each licence by its page on the SPDX list
     (`https://spdx.org/licenses/<id>.html`), since an identifier written out, `CC-BY-4.0`,
-    is read as a number typed; a `LicenseRef-` of the project's own has no page there. The
-    page is made from the id as written, so `mit` for `MIT` may lead nowhere.
-    To fix. Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_made_from_its_id_as_written`.
+    is read as a number typed. The page is the one of the list's spelling of the id, looked
+    up without regard to case in the identifiers the package holds (SPDX License List
+    3.29.0). One the list does not hold, a `LicenseRef-` of the project's own, a mistyped
+    one, or a licence added to the list since, is linked as written, which may lead nowhere,
+    and `communicate build` says so in a note.
+    Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_the_one_of_the_spdx_list_s_spelling`.
   - A `language` YAML reads as a boolean, `no` for Norwegian, is no tag, so the text is held
     in full; write `"no"` or `nb`. A tag is taken at its word: `language: fr` on an English
     post lets it off the claim ladder and G6.

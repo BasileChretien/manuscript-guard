@@ -473,9 +473,26 @@ def _quote_note(key: str, value, code: str, said: str) -> Report:
 def _check_attestation(key: str, value, detail: dict) -> Report:
     """An attestation must be signed by a person, and say something."""
     report = Report()
-    attester = str(detail.get("attested_by", "")).strip()
+    attester = str(detail.get("attested_by") or "").strip()
 
-    if _MODEL_NAME.search(attester):
+    if not attester:
+        # As the literature-verify skill leaves an entry it drafts: the value is read, so the
+        # paper reads as it will, and this one finding stands until the person signs it. It
+        # was refused by the schema, twice, and every binding to the file failed as a key
+        # that does not exist (HTA B1 and B2).
+        report = report.with_findings(
+            Finding(
+                gate=GATE,
+                code="attestation-unsigned",
+                message=f"{key}: nobody has signed this attestation in {value.source.name}: "
+                "attested_by is empty",
+                path=value.source,
+                hint="the person who read the source confirms the entry and writes their own "
+                "name in attested_by; a model may draft it, and name itself in entered_by, "
+                "but may not sign it",
+            )
+        )
+    elif _MODEL_NAME.search(attester):
         report = report.with_findings(
             Finding(
                 gate=GATE,

@@ -11932,7 +11932,7 @@ def test_a_reserved_doi_given_only_as_package_doi_clears_once_cited_and_looked_u
     (finding,) = found()
     assert f"{_LOOKED_DOI}, given as package.doi in paper.yaml, is the DOI" in finding.message
     assert "--bundle release --publish" in finding.hint
-    assert "cite it in the reference list by its DOI" in finding.hint
+    assert "add it to the reference list with its DOI, cite it in the text" in finding.hint
     sent = {"target": "zenodo", "bundle": "release", "host": "https://zenodo.org", "id": 7,
             "doi": _LOOKED_DOI, "reserved_on": "2026-10-28T00:00:00Z",
             "publish_sent_on": "2026-10-29T00:00:00Z"}  # fmt: skip
@@ -11945,6 +11945,36 @@ def test_a_reserved_doi_given_only_as_package_doi_clears_once_cited_and_looked_u
                   "year": 2021}  # fmt: skip
     _looked_up(project, crossref={"status": "absent"}, datacite=registered)
     assert found() == []
+
+
+def test_a_reserved_doi_of_an_entry_the_text_does_not_cite_says_to_cite_it(
+    project: Path,
+) -> None:
+    """Round 2 of #1055: `lookup` asks about the works the text cites, so an entry that gives
+    the reserved DOI, which no sentence cites, as a Zotero export may hold, is never looked up
+    and the failure never clears. The hint says to cite it in the text, not only to look it
+    up; once the text cites it, the hint is to look it up."""
+    from manuscript_guard.gates.data_statement import check_deposit_doi
+
+    reserved = "10.5281/zenodo.7654321"
+
+    def hint() -> str:
+        found = check_deposit_doi(load_project(project)[0]).findings
+        (finding,) = [one for one in found if one.code == "deposit-unpublished"]
+        return finding.hint
+
+    _appended(project, "\n@dataset{pkgDeposit,\n  title = {The analysis package},\n"
+                       "  author = {Someone, Ann},\n  date = {2026},\n"
+                       f"  doi = {{{reserved}}}\n}}\n")  # fmt: skip
+    _receipt(project, "zenodo", "release", reserved, published=False)
+    said = hint()
+    assert "cite @pkgDeposit in the text by its key" in said
+    assert "then run `manuscript-guard lookup --again`" not in said
+
+    _bib_field(project, "doi", reserved)  # the example's first reference, which the text cites
+    said = hint()
+    assert "then run `manuscript-guard lookup --again`" in said
+    assert "in the text by its key" not in said
 
 
 def test_a_doi_written_only_in_a_gap_marker_names_no_deposit(project: Path) -> None:

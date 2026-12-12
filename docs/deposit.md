@@ -363,8 +363,9 @@ reserved deposit first. A
 reservation you drop to deposit by hand does not hold the paper to it once the paper gives
 the other DOI. A deposit you publish on Zenodo's own page leaves the receipt as it was:
 `manuscript-guard lookup --again` then finds the DOI registered, and that counts as
-published. `lookup` asks about the works the paper cites, so cite the deposit in the
-reference list by its DOI; a DOI given only as `package.doi` is never looked up. A DOI written only inside a gap marker, `[insert 10.5281/zenodo.1234567 once
+published. `lookup` asks about the works the text cites, so give the deposit an entry in
+the reference list with its DOI and cite that entry in the text by its key; a DOI given
+only as `package.doi`, or by an entry no sentence cites, is never looked up. A DOI written only inside a gap marker, `[insert 10.5281/zenodo.1234567 once
 published]`, names the deposit to no reader (`package-doi-not-named`). A test DOI fails at
 every stage (`package-doi-test-prefix`). Without a receipt of a published release nothing
 is said of whether `package.doi` is the release's.

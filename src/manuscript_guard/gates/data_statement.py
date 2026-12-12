@@ -393,7 +393,9 @@ def check_reserved_doi(project: Project) -> Report:
     the DOI registered says it was published, as no receipt can. `lookup` asks about the works
     the paper cites, so a DOI given only as `package.doi` is found registered once the paper
     cites it, and the hint says so (round 1 of #1055; Basile, 2026-12-12). Every entry of the
-    reference list is read, cited or not, as `cited_dois` reads them."""
+    reference list is read, cited or not, as `cited_dois` reads them; the hint says to cite in
+    the text an entry no sentence cites, which `lookup` does not ask about either (round 2).
+    The manuscript's citations are read only where such a DOI is in the reference list."""
     from manuscript_guard.deposit.remote.receipts import RECEIPTS, unpublished
     from manuscript_guard.gates.identifiers import normal_doi
     from manuscript_guard.literature.bibfile import read_entries
@@ -415,10 +417,16 @@ def check_reserved_doi(project: Project) -> Report:
         named = f"@{by[0]}" if len(by) == 1 else ", ".join(f"@{key}" for key in by)
         given.setdefault(cited, []).append(f"the DOI of {named} in literature/{BIB_FILE}")
     found = []
+    in_text: set[str] | None = None  # read once, the first time an entry gives a reserved DOI
     for reserved, receipt in sorted(waiting.items()):
         where = given.get(_plain_doi(reserved))
-        if not where or _registered(project, keys.get(_plain_doi(reserved), []), reserved):
+        entries = keys.get(_plain_doi(reserved), [])
+        if not where or _registered(project, entries, reserved):
             continue
+        if entries and in_text is None:
+            from manuscript_guard.lookup.run import cited_keys
+
+            in_text = set(cited_keys(project))
         said = (f"the publication was sent on {receipt['publish_sent_on']} and Zenodo's answer "
                 "was not the one expected" if receipt.get("publish_sent_on")
                 else "the receipt records no publication")  # fmt: skip
@@ -431,16 +439,17 @@ def check_reserved_doi(project: Project) -> Report:
             f"project reserved for its {receipt['bundle']} at {receipt['target']}{reserved_on}, "
             f"and {said}: a reserved DOI is registered only when the deposit is published, so "
             "no reader can resolve it yet",
-            hint=_unpublished_hint(receipt, cited=bool(keys.get(_plain_doi(reserved)))),
+            hint=_unpublished_hint(receipt, entries, cited=bool(set(entries) & (in_text or set()))),
         ))  # fmt: skip
     return Report(tuple(found))
 
 
-def _unpublished_hint(receipt: dict, *, cited: bool) -> str:
+def _unpublished_hint(receipt: dict, entries: list[str], *, cited: bool) -> str:
     """What puts `deposit-unpublished` right: publishing the deposit, from a terminal or, where
     a publication was sent and its answer not taken (`publish_sent_on`, which `--publish` does
     not send again), on the repository's page; then the lookup that finds the DOI registered,
-    through an entry of the reference list that cites it (round 1 of #1055)."""
+    through an entry of the reference list, giving the DOI, that the text cites (`cited`);
+    `entries` are those that give it, cited or not (rounds 1 and 2 of #1055)."""
     if receipt.get("publish_sent_on"):
         publish = ("open the deposit on the repository's own page and publish it there if it "
                    "is not")  # fmt: skip
@@ -448,13 +457,19 @@ def _unpublished_hint(receipt: dict, *, cited: bool) -> str:
         publish = (f"publish the deposit (`manuscript-guard deposit --target {receipt['target']} "
                    f"--bundle {receipt['bundle']} --publish`, at a terminal, after `--stage` "
                    "where nothing is staged yet)")  # fmt: skip
+    looked = ("run `manuscript-guard lookup --again`, which finds it registered: `lookup` "
+              "asks about the works the text cites")  # fmt: skip
     if cited:
         found = ("then run `manuscript-guard lookup --again`, which finds it registered, "
                  "published here or on the repository's own page")  # fmt: skip
+    elif entries:
+        named = " or ".join(f"@{key}" for key in entries)
+        found = (f"then cite {named} in the text by its key, as the statement should, and "
+                 f"{looked}, and no sentence cites {named} yet")  # fmt: skip
     else:
-        found = ("then cite it in the reference list by its DOI, as the statement should, and "
-                 "run `manuscript-guard lookup --again`, which finds it registered: `lookup` "
-                 "asks about the works the paper cites, and package.doi alone is none")  # fmt: skip
+        found = ("then add it to the reference list with its DOI, cite it in the text by its "
+                 f"key, as the statement should, and {looked}, and package.doi alone is "
+                 "none")  # fmt: skip
     elsewhere = "or, where the paper is deposited elsewhere, give that deposit's DOI"
     return f"{publish}; {found}; {elsewhere}"
 

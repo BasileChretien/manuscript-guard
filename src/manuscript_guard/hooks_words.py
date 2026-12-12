@@ -239,9 +239,11 @@ _OPTION = re.compile(r"-{1,2}[A-Za-z][\w.-]*")
 #: What prints its words: data, unless a pipe takes what it prints on to another program.
 _PRINTERS = frozenset({"echo", "printf", "write-output", "write-host", "write",
                        "write-information"})  # fmt: skip
-#: What writes what it reads to the files it is given; PowerShell's `Tee-Object` may be
-#: given a variable instead (`-Variable`), and is then no writer.
-_WRITERS = frozenset({"tee", "tee-object", "out-file", "set-content", "add-content"})
+#: What writes what it reads to the files it is given, under Windows PowerShell's aliases too
+#: (`sc`, `ac`; round 7 of #1054); PowerShell's `Tee-Object` may be given a variable instead
+#: (`-Variable`), and is then no writer.
+_WRITERS = frozenset({"tee", "tee-object", "out-file", "set-content", "sc", "add-content",
+                      "ac"})  # fmt: skip
 #: What gives a variable's value to another variable, an alias or a function, where it may be
 #: run under that name: `Set-Variable -Name t -Value $s`, `New-Item function:go -Value $s`,
 #: `declare -n t=s`, `export s`. An option's value given to one of these is no known use.
@@ -552,10 +554,12 @@ def _part_not_data(
 
 def _writes_to(words: list[str]) -> bool:
     """Whether a part of a pipeline writes what it reads to files (`_WRITERS`), and to no
-    variable: not `Tee-Object -Variable t`, under any short form of the option."""
+    variable: not `Tee-Object -Variable t`, under any short form of the option, its value
+    after a colon too (`-Variable:t`, round 7 of #1054)."""
     if not words or _program(words[0].strip("\"'")) not in _WRITERS:
         return False
-    return not any(len(word) > 1 and "-variable".startswith(word.lower()) for word in words[1:])
+    names = filter(None, map(_option_name, words[1:]))
+    return not any("variable".startswith(name) for name in names)
 
 
 def _files_written(pipelines: list[list[Part]]) -> set[str]:
@@ -603,7 +607,7 @@ def _not_data(
     named = _named_in(line) & kept.keys()
     if not named:
         return set(), set(), set()
-    if _runs_what_it_reads(line):
+    if _runs_what_it_reads(line) or _ends_open(line):
         return named, set(), named
     pipelines, loose = _pieces(line)
     written = _files_written(pipelines)
@@ -626,6 +630,13 @@ def _not_data(
                 not_data |= (_part_not_data(words, used, fed, kept, body) if onward[at]
                              else used | fed)  # fmt: skip
     return not_data, {_name(file) for file in written}, named
+
+
+def _ends_open(line: str) -> bool:
+    """Whether a line read with every line it goes on to still ends in an operator or a
+    continuation (`_goes_on`): what follows it is not known, and it is no data use (round 7
+    of #1054)."""
+    return _goes_on(line)
 
 
 def _without_definitions(line: str, kept: dict[str, bool]) -> str:
@@ -668,6 +679,35 @@ def _continued(line: str) -> bool:
     """Whether a line goes on to the next, its end a backslash that nothing escapes."""
     line = line.rstrip("\r")
     return (len(line) - len(line.rstrip("\\"))) % 2 == 1
+
+
+def _goes_on(line: str) -> bool:
+    """Whether a shell reads a line with the next: it ends in `|`, `||` or `&&`, or in a
+    backslash or PowerShell's backtick that continues it (round 7 of #1054)."""
+    line = line.rstrip()
+    if line.endswith("\\"):
+        return _continued(line)
+    return line.endswith(("|", "&&", "`"))
+
+
+def _join(lines: list[str]) -> str:
+    """Lines a shell reads as one (`_goes_on`), as one line: the backslash or the backtick that
+    continues each taken off, a `|` or a `&&` kept."""
+    return " ".join([line.rstrip()[:-1] if line.rstrip().endswith(("\\", "`")) else line
+                     for line in lines[:-1]] + lines[-1:])  # fmt: skip
+
+
+def _joined(lines: list[str]) -> list[str]:
+    """The lines as a shell reads them: each that goes on (`_goes_on`) joined to the next, so
+    that `echo "$s" |` and `sh` on the line after are one pipeline. Each line read once."""
+    joined: list[str] = []
+    held: list[str] = []
+    for line in lines:
+        held.append(line)
+        if not _goes_on(line):
+            joined.append(_join(held))
+            held = []
+    return joined + ([_join(held)] if held else [])
 
 
 def _ends(lines: list[str]) -> tuple[dict[str, list[int]], ...]:
@@ -782,7 +822,7 @@ def _files_not_data(line: str, files: set[str]) -> set[str]:
     named = set().union(*map(_file_names, _line_words(line))) & files
     if not named:
         return set()
-    if _runs_what_it_reads(line):
+    if _runs_what_it_reads(line) or _ends_open(line):
         return named
     pipelines, loose = _pieces(line)
     if loose:
@@ -840,30 +880,39 @@ def _command_holding(line: str, at: int) -> str:
     return line[start:end].strip()
 
 
-def _use_line(lines: list[str], group: Group, at: int) -> str | None:
+def _use_line(lines: list[str], group: Group, at: int, outside: list[int],
+              openings: set[int]) -> str | None:  # fmt: skip
     """The command that reads the bodies of group `at`, the bodies as one stand-in
     (`_STAND_IN`), on one line: the lines that open them, each continued line joined to the
     next; a heredoc as what its command reads (`cat > notes.md < $__body_0__`); a heredoc read
     by `cat` in a substitution as the substitution, which the `)` that starts the line after
     it closes (`--body "$__body_0__"`, `s=$__body_0__`); a here-string as the value it is,
-    with what follows it on its closing line (`$__body_0__ | Set-Content notes.md`); and,
-    where the opening line goes on past the bodies (`|`, `&&`), the line after them. None
-    where no `)` starts the line after a substitution's body (round 6 of #1054)."""
+    with what follows it on its closing line (`$__body_0__ | Set-Content notes.md`). None
+    where no `)` starts the line after a substitution's body (round 6 of #1054). And, while
+    the line goes on (`_goes_on`: `|`, `&&`, a continuation), each line after the bodies that
+    no body holds (`outside`), up to one that opens other bodies (`openings`), where it stops
+    still going on (round 7 of #1054)."""
     head, opening, bodies, last = group
     stand = _STAND_IN.format(at)
     heads = " ".join(line.rstrip("\r")[:-1] if _continued(line) else line.rstrip("\r")
                      for line in lines[head : opening + 1])  # fmt: skip
     closing = lines[last].rstrip("\r")
-    if closing[:2] in ("'@", '"@') and _HERE_STRING.search(heads):
-        return _HERE_STRING.sub(lambda _found: stand, heads) + " " + closing[2:]
+    after = last + 1
     substituted = _CAT_SUBSTITUTED.search(heads)
-    if substituted and len(bodies) == 1:
-        after = lines[last + 1].strip() if last + 1 < len(lines) else ""
-        return heads[: substituted.start()] + stand + after[1:] if after[:1] == ")" else None
-    used = _HEREDOC.sub(lambda _found: "< " + stand, heads)
-    if lines[opening].rstrip().endswith(_GOES_ON) and last + 1 < len(lines):
-        used += " " + lines[last + 1]
-    return used
+    if closing[:2] in ("'@", '"@') and _HERE_STRING.search(heads):
+        used = [_HERE_STRING.sub(lambda _found: stand, heads) + " " + closing[2:]]
+    elif substituted and len(bodies) == 1:
+        closed = lines[after].strip() if after < len(lines) else ""
+        if closed[:1] != ")":
+            return None
+        used, after = [heads[: substituted.start()] + stand + closed[1:]], after + 1
+    else:
+        used = [_HEREDOC.sub(lambda _found: "< " + stand, heads)]
+    place = bisect.bisect_left(outside, after)
+    while _goes_on(used[-1]) and place < len(outside) and outside[place] not in openings:
+        used.append(lines[outside[place]])
+        place += 1
+    return _join(used)
 
 
 def _kept_as(use: str) -> tuple[str, bool] | None:
@@ -882,22 +931,28 @@ class _Uses:
     """How a command uses the bodies of its heredocs and here-strings, read once for the
     command, each line once for all of them, so that a command of many bodies is read in a
     time its length sets. Each body by the line that uses it (`_use_line`), or by the
-    variable it is kept in where the guard knows the way (`_kept_as`); each other line as the
-    command was given, its messages too (`said`), so that `git commit -m "$(eval $s)"` uses
-    `s` (round 6 of #1054)."""
+    variable it is kept in where the guard knows the way (`_kept_as`); each other line, with
+    the lines it goes on to (`_joined`, round 7 of #1054). Every line as the command was
+    given, its messages too (`said`), so that `git commit -m "$(eval $s)"` uses `s` and
+    `cat <<'EOF' | git commit -F - -m "$(sh)"` runs the body (rounds 6 and 7)."""
 
     def __init__(self, lines: list[str], groups: list[Group], said: list[str]) -> None:
         self.lines, self.groups, self.said = lines, groups, said
-        self.shapes = [_use_line(lines, group, at) for at, group in enumerate(groups)]
+        self.outside, self.within = self._outside()
+        openings = {at for head, opening, _bodies, _last in groups
+                    for at in range(head, opening + 1)}  # fmt: skip
+        self.shapes = [_use_line(said, group, at, self.outside, openings)
+                       for at, group in enumerate(groups)]  # fmt: skip
         self.kept_as = [_kept_as(use) if use else None for use in self.shapes]
         self._runs: dict[str, int] | None = None
         self._read: tuple | None = None
 
     @property
     def runs(self) -> dict[str, int]:
-        """The files the command runs, and the last line that runs each (`_run_where`)."""
+        """The files the command runs, read with the lines each line goes on to
+        (`_run_where`, `_joined`)."""
         if self._runs is None:
-            self._runs = _run_where(self.said)
+            self._runs = _run_where(_joined(self.said))
         return self._runs
 
     def _outside(self) -> tuple[list[int], dict[int, int]]:
@@ -919,16 +974,16 @@ class _Uses:
         kept: dict[str, bool] = {}
         for found in filter(None, self.kept_as):
             kept[found[0]] = kept.get(found[0], False) or found[1]
-        outside, within = self._outside()
+        joined = _joined([self.said[at] for at in self.outside])
         inside: dict[str, set[int]] = {}
-        for at, group in within.items():
+        for at, group in self.within.items():
             for found in _REFERENCED.finditer(self.said[at]):
                 for name in {one.lower() for one in found.groups("")} & kept.keys():
                     inside.setdefault(name, set()).add(group)
         not_data: set[str] = set()
         files: dict[str, set[str]] = {}  # a variable or a stand-in, and the files it is written to
-        for at in outside if kept else ():
-            found, written, named = _not_data(self.said[at], kept, self.runs)
+        for line in joined if kept else ():
+            found, written, named = _not_data(line, kept, self.runs)
             not_data |= found
             for name in named - found:
                 files.setdefault(name, set()).update(written)
@@ -942,8 +997,8 @@ class _Uses:
             files[stand] = written
         watched = set().union(*files.values())
         held: set[str] = set()
-        for at in outside if watched else ():
-            held |= _files_not_data(self.said[at], watched)
+        for line in joined if watched else ():
+            held |= _files_not_data(line, watched)
         return not_data, inside, {name: written & held for name, written in files.items()}
 
     def held(self, group: int) -> bool:
@@ -982,19 +1037,21 @@ def _without_bodies(command: str, said: str | None = None) -> str:
     one of those ways. Any other use keeps the body, as `main` does: a file the command runs
     (`bash run.sh`, `make`), `Invoke-Expression $s`, `[string]$s = @'`, `t=$(<notes.md)`.
     `said` is the command as it was given, before its messages were blanked
-    (`_without_messages`), where the uses are read. A body with no line that ends it is left
-    as it is. Blanked to its own length, its line ends kept, as a message is. Read once, from
-    the top: a heredoc inside a body is the body's.
+    (`_without_messages`), where the uses are read, a body's own line too; each with the lines
+    a shell reads with it, after a pipe, a `&&` or a continuation at its end (round 7). A
+    body with no line that ends it is left as it is. Blanked to its own length, its line ends
+    kept, as a message is. Read once, from the top: a heredoc inside a body is the body's.
     """
     if "<<" not in command and "@'" not in command and '@"' not in command:
         return command
     lines = command.split("\n")
     given = said.split("\n") if said is not None else lines
     groups = _groups(lines)
-    uses = _Uses(lines, groups, given if len(given) == len(lines) else lines)
+    said_lines = given if len(given) == len(lines) else lines
+    uses = _Uses(lines, groups, said_lines)
     blank: list[tuple[int, int]] = []  # first and last line of each body to blank
     for at, (_head, opening, bodies, last) in enumerate(groups):
-        if any(_runs_what_it_reads(one) for one in _around(lines, opening, last)):
+        if any(_runs_what_it_reads(one) for one in _around(said_lines, opening, last)):
             continue
         if uses.held(at):
             continue

@@ -11819,7 +11819,8 @@ BODY_DATA = ("a file written", "a pull request's body", "a message read by -F -"
              "a here-string message", "a here-string kept", "tabs taken off", "two on a line",
              "a file written, then sent", "another program's option",
              "a PowerShell variable written", "a kept variable printed",
-             "a kept variable an option's value", "piped to a program")  # fmt: skip
+             "a kept variable an option's value", "piped to a program",
+             "going on to a program on the next line")  # fmt: skip
 #: And the bodies a shell or an interpreter reads: by its name or its path, piped to it on the
 #: opening line or on the line after the body, a script written and then run, PowerShell's
 #: `Invoke-Expression` or a pipe from the here-string; a body no line ends; a file it is
@@ -11829,7 +11830,9 @@ BODY_DATA = ("a file written", "a pull request's body", "a message read by -F -"
 #: and run on one line (round 4), or used in any way not known to be data, or given to an
 #: option whose value a program runs (round 5; Basile, 2026-12-12), or kept a way the guard
 #: does not know, kept again by a program's option, written to a file a variable names, used
-#: inside a commit's message, or its file used in a way not known to be data (round 6); a
+#: inside a commit's message, or its file used in a way not known to be data (round 6), or
+#: piped on to a shell on the line after, or kept by an option after a colon, written by an
+#: alias, piped to nothing, or run in its own line's message (round 7); a
 #: shell after a keyword (`then bash <<EOF`); and a pipe on the line that continues the
 #: opening one. The guard holds each, as it holds `--submission` given to the tool.
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
@@ -11843,7 +11846,11 @@ BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interp
             "written, then used in another way", "written, then moved by git",
             "kept in a way the guard does not know",
             "kept, kept again by a program", "kept, written to a file a variable names",
-            "kept, used inside a commit's message")  # fmt: skip
+            "kept, used inside a commit's message", "kept, piped on to a shell on the next line",
+            "written, then piped on to a shell on the next line",
+            "piped on its closing line, a shell on a later line", "kept, kept after a colon",
+            "kept, written by an alias, then run", "kept, piped to nothing",
+            "run in its own line's message")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
 _BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
 _BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
@@ -11867,6 +11874,10 @@ _BODY_SENDERS = ("gh pr create --title hooks --body-file {0}", "git commit -F {0
 _BODY_FILE_USES = ("t=$(<{0})\neval \"$t\"", "t=$(cat {0})\neval \"$t\"",
                    "read -r t < {0}\neval \"$t\"", "cp {0} go.sh\nbash go.sh", "wc -l {0}",
                    "git add {0}", "cp -f {0} go.sh\nbash go.sh")  # fmt: skip
+#: A body's file printed into a shell on the line after, the pipe or a continuation ending
+#: the line (round 7 of #1054).
+_BODY_FILE_PIPES = ("cat {0} |\nsh", "cat {0} \\\n| bash", "Get-Content {0} |\niex",
+                    "type {0} &&\nsh {0}")  # fmt: skip
 #: A body's file moved by git under its option `-f`, which is no `-F` that sends a file as
 #: text, and run under its new name (round 6 of #1054).
 _BODY_FILE_MOVES = ("git mv -f {0} go.sh\nbash go.sh", "git mv -f {0} run.sh && ./run.sh",
@@ -11998,6 +12009,36 @@ _BODY_KEPT_RUNS = (
     ("${0} = @{1}\n{2}\n{1}@", ("Invoke-Expression ${0}", "iex ${0}", "${0} | iex", "& ${0}")),
     ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('eval "${0}"', 'bash -c "${0}"', "${0}")),
 )
+#: A variable piped on to a shell on the line after, the pipe or a continuation ending the
+#: line it is named on (round 7 of #1054).
+_BODY_PIPED_ON = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} |\niex", "${0} `\n| Invoke-Expression",
+                                "Write-Output ${0} |\npwsh -Command -")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}" |\nsh', 'echo "${0}" \\\n| bash',
+                                      'printf "%s" "${0}" |\nsh')),
+)  # fmt: skip
+#: A variable piped to `Tee-Object`, which keeps it in a variable named after a colon (round
+#: 7 of #1054).
+_BODY_COLON_KEEPS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} | Tee-Object -Variable:t\niex $t",
+                                "${0} | Tee-Object -Var:t\niex $t",
+                                "Write-Output ${0} | Tee-Object -Variable:u\niex $u")),
+)  # fmt: skip
+#: A variable written by Windows PowerShell's aliases of Set-Content and Add-Content, given
+#: as the value of `-Value`, and the file run (round 7 of #1054).
+_BODY_ALIAS_WRITES = (
+    ("${0} = @{1}\n{2}\n{1}@", ("sc -Path run.ps1 -Value ${0}; ./run.ps1",
+                                "ac -Path run.ps1 -Value ${0}\npwsh -File run.ps1",
+                                "sc run.ps1 -Value ${0}\n./run.ps1",
+                                "ac -Value ${0} -Path run.ps1; & ./run.ps1")),
+)  # fmt: skip
+#: A variable on a line that ends in a pipe, `&&` or a continuation that nothing follows
+#: (round 7 of #1054).
+_BODY_OPEN_ENDS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} |", "Write-Output ${0} |")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}" |', 'echo "${0}" &&',
+                                      'printf "%s" "${0}" \\')),
+)  # fmt: skip
 _BODY_KEYWORDS = (("if true; then", "fi"), ("for f in x; do", "done"), ("until true; do", "done"))
 #: The kinds whose command is a body kept in a variable, then one of these uses of it.
 _BODY_USES = {
@@ -12009,6 +12050,10 @@ _BODY_USES = {
     "kept, kept again by a program": _BODY_KEPT_AGAIN,
     "kept, written to a file a variable names": _BODY_NAMED_FILES,
     "kept, used inside a commit's message": _BODY_IN_MESSAGES,
+    "kept, piped on to a shell on the next line": _BODY_PIPED_ON,
+    "kept, kept after a colon": _BODY_COLON_KEEPS,
+    "kept, written by an alias, then run": _BODY_ALIAS_WRITES,
+    "kept, piped to nothing": _BODY_OPEN_ENDS,
 }
 
 
@@ -12037,12 +12082,14 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
     gap = draw(st.sampled_from(_BODY_GAPS))
     if kind in ("a file written, then sent", "written, then run later",
                 "named in a quoted command", "written, then used in another way",
-                "written, then moved by git"):  # fmt: skip
+                "written, then moved by git",
+                "written, then piped on to a shell on the next line"):  # fmt: skip
         file = draw(st.sampled_from(_BODY_FILES))
         then = {"a file written, then sent": _BODY_SENDERS,
                 "named in a quoted command": _BODY_QUOTED_RUNS,
                 "written, then used in another way": _BODY_FILE_USES,
-                "written, then moved by git": _BODY_FILE_MOVES}.get(
+                "written, then moved by git": _BODY_FILE_MOVES,
+                "written, then piped on to a shell on the next line": _BODY_FILE_PIPES}.get(
             kind, _BODY_FILE_RUNS)  # fmt: skip
         later = draw(st.sampled_from(then)).format(file)
         return f"cat > {file} <<{opened}\n{body}\n{word}\n{gap}{later}"
@@ -12089,6 +12136,26 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
         return draw(st.sampled_from((
             f"cat <<{opened} | gh pr create --title hooks --body-file -\n{body}\n{word}",
             f"@{quote}\n{body}\n{quote}@ | gh pr create --title hooks --body-file -")))  # fmt: skip
+    if kind == "going on to a program on the next line":
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return draw(st.sampled_from((
+            f"cat <<{opened} |\n{body}\n{word}\ngh pr create --title hooks --body-file -",
+            f"@{quote}\n{body}\n{quote}@ |\ngh pr create --title hooks --body-file -",
+            f"{name}=$(cat <<{opened}\n{body}\n{word}\n)\necho \"${name}\" " + chr(92)
+            + "\n> notes.md",
+            f"${name} = @{quote}\n{body}\n{quote}@\n${name} `\n| Out-File notes.md")))  # fmt: skip
+    if kind == "piped on its closing line, a shell on a later line":
+        return draw(st.sampled_from((
+            f"@{quote}\n{body}\n{quote}@ |\nInvoke-Expression",
+            f"echo \"$(cat <<{opened}\n{body}\n{word}\n)\" |\n{shell}",
+            f"cat <<{opened} |\n{body}\n{word}\ntr a b |\n{shell}",
+            f"@{quote}\n{body}\n{quote}@ |\nOut-String |\niex")))  # fmt: skip
+    if kind == "run in its own line's message":
+        return draw(st.sampled_from((
+            f"cat <<{opened} |\n{body}\n{word}\ntr a b |\ngit commit --allow-empty -m \"$(sh)\"",
+            f"cat <<{opened} |\n{body}\n{word}\ncat |\ngit commit -F - -m \"$({shell})\"",
+            f"@{quote}\n{body}\n{quote}@ |\nOut-String |\n"
+            "git commit -F - -m \"$(pwsh -Command -)\"")))  # fmt: skip
     if kind == "piped on a continued line":
         return f"cat <<{opened} " + chr(92) + f"\n| {shell}\n{body}\n{word}"
     return {

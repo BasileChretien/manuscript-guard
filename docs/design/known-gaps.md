@@ -4768,7 +4768,8 @@ Open, recorded as each change landed:
     shell, an interpreter or a program that starts another, by its name or its path:
     `bash <<'EOF'`, `cat <<EOF | sh`, `python3 - <<EOF` and `'@ | pwsh -Command -` are read
     as before, and so is a body no line ends. Nor where the file the body is written to
-    (`>`, `>>`, `tee`, `Out-File`, `Set-Content`, `Add-Content`, .NET's `WriteAllText`) is
+    (`>`, `>>`, `tee`, `Out-File`, `Set-Content` or `sc`, `Add-Content` or `ac`, .NET's
+    `WriteAllText`) is
     run further on in the command, by a shell or an interpreter on a line that names it,
     inside a quoted command too, or as a command itself: `bash run.sh`, `. run.sh`,
     `./run.sh`, `bash -c "./run.sh"`, `eval "$(cat run.sh)"` (round 1 of #1054); or by a
@@ -4789,14 +4790,19 @@ Open, recorded as each change landed:
     a writer, is data where its name is written out (not `$f`), nothing in the command runs
     it, and every other line names it only as a file sent as text, `git commit -F
     notes.md`, `gh pr create --body-file notes.md`, or printed to the terminal, `cat
-    notes.md`. A use is the variable named anywhere in the command as it was given, a
-    commit's message too: by `$` or `@`; by its name after a drive or an `=`, or in quotes
+    notes.md`. Each use is read with the lines a shell reads with it (round 7): a line that
+    ends in `|`, `||`, `&&`, or a backslash or a backtick that continues it, goes on to the
+    next line outside the bodies, so that `echo "$s" |` and `sh` after it are one pipeline,
+    and a line that still ends in one is no data use. A use is read in the command as it
+    was given, a commit's message too, on a body's own line as well (`cat <<'EOF' | git
+    commit -F - -m "$(sh)"`): the variable named by `$` or `@`; by its name after a drive or an `=`, or in quotes
     (`variable:s`, `declare -n t=s`, `'s'`); or by its bare name, given to a program that
     takes a variable's name (`Get-Variable s`, `export s`, `unset s`). Every other use keeps
     the body, as `main` does: `Invoke-Expression $s`, `& $s`, `$t = $s`, `Set-Variable -Name
     t -Value $s`, `& ([Management.Automation.ScriptBlock]::Create($s))`, `trap 'eval "$s"'
     EXIT`, `git rebase --exec "$s"`, `Write-Output $s -OutVariable t`, `git commit -m
-    "$(eval $s)"`, `t=$(<notes.md)`, `cp notes.md go.sh`, and `$s` inside another body.
+    "$(eval $s)"`, `$s | Tee-Object -Variable:t`, `t=$(<notes.md)`, `cp notes.md go.sh`, and
+    `$s` inside another body.
     Rounds 2 to 5 each found another way a shell runs a variable; Basile chose to hold every
     use not known to be data over lengthening that list ("Data only in known uses",
     2026-12-12), and round 6 held a body's own use and its file's to the same rule. And
@@ -4824,10 +4830,18 @@ Open, recorded as each change landed:
       after, or to a file a variable names, `echo "$s" > "$out/notes.md"`; a commit's
       message over several lines that names the variable on a later one; a body kept a way
       the guard does not know and then used as data, `Set-Variable s @'` and then `gh pr
-      create --body $s`; a body's file given to any other program or option, `git add
+      create --body $s`; a body piped on to a line that opens another body, `cat <<'A' |`
+      and then `cat <<'B' > notes.md`, since a line that goes on is followed only as far as
+      the next body's opening, so that a command of many bodies is read in a time its length
+      sets; a line a shell starts a command on in a commit's message on a body's own line; a body's file given to any other program or option, `git add
       notes.md`, `wc -l notes.md`, or read on a program's input or printed into a pipe, `gh
       pr create --body-file - < notes.md`, `cat notes.md | gh pr create --body-file -`;
       and `$s` inside another body. Accepted.
+    - A program that prints a body's file is not asked what its options do: `bat
+      --paging=always --pager=sh notes.md` has the note read by `sh`, and is let through.
+      And a word after any flag is taken for its value, so that `setsid -f $s` and `strace -f
+      $s`, whose `-f` takes none and which run the word after it, let the body through.
+      Accepted.
     - An option whose value a program runs is data where `_RUNS_ITS_VALUE` does not hold
       its name: `man -P "$s" ls`, whose `-P` names the pager it starts, lets the body
       through, and so does a script of the project given the variable as an option's value,

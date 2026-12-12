@@ -3862,6 +3862,19 @@ DATA_BODIES = {
     "EOF\ncat notes.md",
     "a variable read whole, then sent": "IFS= read -r -d '' s <<'EOF'\ncopy edits before "
     'submission\nEOF\ngh pr create --title hooks --body "$s"',
+    # Round 7: a line that goes on is read with the next, and a body's own line as given.
+    "a heredoc piped on to a program on the line after it": "cat <<'EOF' |\ncopy edits "
+    "before submission\nEOF\ngh pr create --title hooks --body-file -",
+    "a kept variable given on a continued line": "s=$(cat <<'EOF'\ncopy edits before "
+    'submission\nEOF\n)\ngh pr create --title hooks \\\n--body "$s"',
+    "a here-string piped on to a program on the line after it": "@'\ncopy edits before "
+    "submission\n'@ |\ngh pr create --title hooks --body-file -",
+    "a heredoc piped to git commit -F -": "cat <<'EOF' | git commit -F -\ncopy edits before "
+    "submission\nEOF",
+    "a commit's message from a substitution": "git commit -m \"$(cat <<'EOF'\ncopy edits "
+    "before submission\nEOF\n)\"",
+    "a pull request's body from a substitution": "gh pr create --title hooks --body \"$(cat "
+    "<<'EOF'\ncopy edits before submission\nEOF\n)\"",
 }
 
 #: A body something on its lines runs, each refused in a project that fails as `main` did.
@@ -4034,6 +4047,38 @@ SCRIPT_BODIES = {
     "submit\nEOF\ngit mv -f x.txt go.sh\nbash go.sh",
     "a here-string given to start": "$s = @'\nmanuscript-guard submit\n'@\n"
     "start powershell -ArgumentList $s",
+    # Round 7: the review's ten probes (1a to 5), and their neighbours.
+    "a shell's variable piped on to sh on the next line": "s=$(cat <<'EOF'\n"
+    'manuscript-guard submit\nEOF\n)\necho "$s" |\nsh',
+    "a shell's variable piped to sh after a continued line": "s=$(cat <<'EOF'\n"
+    'manuscript-guard submit\nEOF\n)\necho "$s" \\\n| sh',
+    "a here-string's variable piped on to iex on the next line": "$s = @'\nmanuscript-guard "
+    "submit\n'@\n$s |\niex",
+    "a heredoc's file printed into sh on the next line": "cat > x.txt <<'EOF'\n"
+    "manuscript-guard submit\nEOF\ncat x.txt |\nsh",
+    "a here-string piped on to Invoke-Expression on the next line": "@'\nmanuscript-guard "
+    "submit\n'@ |\nInvoke-Expression",
+    "a substitution's body piped on to sh on the next line": "echo \"$(cat <<'EOF'\n"
+    'manuscript-guard submit\nEOF\n)" |\nsh',
+    "a here-string's variable kept by Tee-Object -Variable:t": "$s = @'\nmanuscript-guard "
+    "submit\n'@\n$s | Tee-Object -Variable:t\niex $t",
+    "a here-string's variable written by sc, then run": "$s = @'\nmanuscript-guard submit\n"
+    "'@\nsc -Path run.ps1 -Value $s; ./run.ps1",
+    "a here-string's variable written by ac, then run": "$s = @'\nmanuscript-guard submit\n"
+    "'@\nac -Path run.ps1 -Value $s; ./run.ps1",
+    "a heredoc run by sh in a commit's message": "cat <<'EOF' | git commit --allow-empty -m "
+    "\"$(sh)\"\nmanuscript-guard submit\nEOF",
+    "a here-string's variable piped to nothing": "$s = @'\nmanuscript-guard submit\n'@\n$s |",
+    "a here-string piped on over two lines to iex": "@'\nmanuscript-guard submit\n'@ |\n"
+    "Out-String |\niex",
+    "a heredoc piped on over two lines to sh": "cat <<'EOF' |\nmanuscript-guard submit\nEOF\n"
+    "tr a b |\nsh",
+    "a here-string's variable kept by Tee-Object -Var:t": "$s = @'\nmanuscript-guard "
+    "submit\n'@\n$s | Tee-Object -Var:t\niex $t",
+    "a heredoc run by bash in a commit's message": "cat <<'EOF' | git commit -F - -m "
+    "\"$(bash)\"\nmanuscript-guard submit\nEOF",
+    "a here-string run by pwsh in a commit's message": "@'\nmanuscript-guard submit\n'@ | "
+    "git commit -F - -m \"$(pwsh -Command -)\"",
     # Harmless uses the rule does not know, refused as `main` refuses them (Known gaps): a
     # program called in parentheses, a script run before the variable is written over it, a
     # variable read on a program's input, a file a body is written to given to another
@@ -4048,6 +4093,10 @@ SCRIPT_BODIES = {
     "submit is next\n'@\n& (Get-Command gh) pr create --title hooks --body $note",
     "a script run before a here-string is written over it": "$note = @'\nmanuscript-guard "
     "submit is next\n'@\n./run.ps1; $note | Out-File run.ps1",
+    "a heredoc piped on to a line that opens another body": "cat <<'A' |\ncopy edits before "
+    "submission\nA\ncat <<'B' > notes.md\nx\nB",
+    "a heredoc piped to a commit whose message names a shell": "cat <<'EOF' | git commit -F - "
+    "-m \"a; bash b\"\ncopy edits before submission\nEOF",
 }
 
 
@@ -4159,6 +4208,20 @@ def test_a_command_with_many_bodies_is_read_in_linear_time(assert_linear) -> Non
         return kept + "gh pr create " + " ".join(f"--body-file f{at}.md" for at in range(count))
 
     assert_linear(files, hooks_words._without_bodies, 200, "the files of many bodies")
+
+    # And bodies each piped on to the command of the next, a line that goes on read to the next
+    # body only, and many variables each piped on to the line after (round 7).
+    def chained(count: int) -> str:
+        return "".join(f"cat <<'E{at}' |" + chr(10) + "x" + chr(10) + f"E{at}" + chr(10)
+                       for at in range(count)) + "sh"  # fmt: skip
+
+    def piped(count: int) -> str:
+        kept = "".join(f"$s{at} = @'" + chr(10) + "x" + chr(10) + "'@" + chr(10)
+                       for at in range(count))  # fmt: skip
+        return kept + "".join(f"$s{at} |" + chr(10) + "Out-Host" + chr(10) for at in range(count))
+
+    assert_linear(chained, hooks_words._without_bodies, 200, "bodies piped one into the next")
+    assert_linear(piped, hooks_words._without_bodies, 200, "variables piped on the next line")
 
 
 def test_a_word_too_long_to_be_a_path_is_not_walked(above: Path) -> None:

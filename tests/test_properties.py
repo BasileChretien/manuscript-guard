@@ -7558,7 +7558,9 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     later line uses in a way not known to be data or a variable names, and one used inside a
     commit's message, where a body piped on to a program that keeps nothing is text; so is a
     body no line ends, and `--submission` given to the tool (`hooks_words._without_bodies`,
-    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, rounds 1 to 6 of #1054)."""
+    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, rounds 1 to 6 of #1054). Each
+    use is read with the lines it goes on to (a pipe, `&&`, a continuation at its end), and a
+    body's own line as given, its messages too (round 7)."""
     lines, held = drawn
     read = READINGS["submission in a body"]()
     assert [read({"command": line}) for line in lines] == held, lines
@@ -29603,13 +29605,13 @@ def _only_the_opening_line_is_asked(patch: pytest.MonkeyPatch) -> None:
     # a substitution (round 6 of #1054).
     real = hooks_words._use_line
 
-    def use_line(lines: list[str], group: tuple, at: int) -> str | None:
+    def use_line(lines: list[str], group: tuple, at: int, outside: list, openings: set) -> Any:
         last, shown = group[3], list(lines)
         if shown[last][:2] in ("'@", '"@'):
             shown[last] = shown[last][:2]
         if last + 1 < len(shown):
             shown[last + 1] = ")" if shown[last + 1].strip()[:1] == ")" else ""
-        return real(shown, group, at)
+        return real(shown, group, at, [], openings)
 
     patch.setattr(hooks_words, "_use_line", use_line)
 
@@ -29772,6 +29774,68 @@ def _a_sending_option_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
     real = words._sends_file
     patch.setattr(words, "_sends_file", lambda program, before, word: real(
         program, before.lower(), word.lower()))  # fmt: skip
+
+
+def _a_line_that_goes_on_is_read_alone(patch: pytest.MonkeyPatch) -> None:
+    """Each line outside the bodies is read alone, as before round 7 of #1054, so that `echo
+    "$s" |` and `sh` on the next line are two uses, and `echo "$s" \\` before `> notes.md`
+    one that goes on to nothing."""
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_joined", lambda lines: list(lines))
+
+
+def _an_open_use_is_data(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_ends_open", lambda line: False)
+
+
+def _a_body_s_line_goes_on_to_nothing(patch: pytest.MonkeyPatch) -> None:
+    """A body's own line is read without the lines it goes on to, so that `cat <<'EOF' |`
+    with `gh pr create --body-file -` after the body ends in a pipe."""
+    from manuscript_guard import hooks_words
+
+    real = hooks_words._use_line
+    patch.setattr(hooks_words, "_use_line", lambda lines, group, at, outside, openings: real(
+        lines, group, at, [], openings))  # fmt: skip
+
+
+def _a_writer_s_colon_option_is_no_variable(patch: pytest.MonkeyPatch) -> None:
+    """`-Variable:t` is no short form of `-Variable`, as round 6 had it, so that `$s |
+    Tee-Object -Variable:t` writes a file."""
+    from manuscript_guard import hooks_words as words
+
+    def writes_to(found: list[str]) -> bool:
+        if not found or words._program(found[0].strip("\"'")) not in words._WRITERS:
+            return False
+        return not any(len(one) > 1 and "-variable".startswith(one.lower()) for one in found[1:])
+
+    patch.setattr(words, "_writes_to", writes_to)
+
+
+def _sc_and_ac_write_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_WRITERS", hooks_words._WRITERS - {"sc", "ac"})
+
+
+def _a_body_s_own_line_has_its_messages_blanked(patch: pytest.MonkeyPatch) -> None:
+    """A body's own line is read with its messages blanked, as before round 7 of #1054, while
+    the other lines are read as given."""
+    from manuscript_guard import hooks_words as words
+
+    real = words._Uses.__init__
+
+    def init(self: Any, lines: list[str], groups: list, said: list[str]) -> None:
+        real(self, lines, groups, said)
+        openings = {at for head, opening, _bodies, _last in groups
+                    for at in range(head, opening + 1)}  # fmt: skip
+        self.shapes = [words._use_line(lines, group, at, self.outside, openings)
+                       for at, group in enumerate(groups)]  # fmt: skip
+        self.kept_as = [words._kept_as(use) if use else None for use in self.shapes]
+
+    patch.setattr(words._Uses, "__init__", init)
 
 
 def _a_body_piped_on_is_held(patch: pytest.MonkeyPatch) -> None:
@@ -35928,6 +35992,30 @@ BROKEN = {
     ),
     "a sending option is read in any case": (
         _a_sending_option_is_read_in_any_case,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a line that goes on is read alone": (
+        _a_line_that_goes_on_is_read_alone,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a use that ends in an operator is data": (
+        _an_open_use_is_data,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's line goes on to nothing": (
+        _a_body_s_line_goes_on_to_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a writer's colon option is no variable": (
+        _a_writer_s_colon_option_is_no_variable,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "sc and ac write nothing": (
+        _sc_and_ac_write_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's own line is read with its messages blanked": (
+        _a_body_s_own_line_has_its_messages_blanked,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "a body piped on to a program is held": (

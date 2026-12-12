@@ -267,6 +267,33 @@ features:
       - tests/test_r_emitter.py
       - tests/test_corruption.py::test_a_ledger_entry_the_analysis_reads_is_in_use_and_one_nothing_reads_is_not
 
+  - id: trace
+    stage: analyse
+    title: Each number to its place
+    says: >-
+      Lists every number the paper prints with the row, line, page or cell of the input the
+      analysis read it at, checks that the place prints it, and writes the list as a CSV or
+      an Excel workbook.
+    status: partial
+    commands: [trace]
+    tests:
+      - tests/test_trace.py
+      - tests/test_emit.py::test_a_value_names_its_places_in_the_inputs_it_read
+      - tests/test_r_emitter.py::test_r_and_python_record_a_value_s_places_alike
+      - tests/test_corruption.py::test_a_place_that_does_not_hold_its_number_is_a_mismatch_for_each_kind
+      - tests/test_corruption.py::test_a_count_held_with_spaces_after_a_number_is_found_in_its_column
+      - tests/test_corruption.py::test_a_place_whose_number_goes_on_past_the_value_does_not_hold_it
+      - tests/test_corruption.py::test_an_int_is_checked_at_a_cell_that_holds_it_with_a_fraction_of_zeros
+      - tests/test_corruption.py::test_a_float_with_no_fraction_is_checked_at_its_whole_number
+      - tests/test_corruption.py::test_a_csv_cell_led_by_a_sign_is_guarded_unless_it_is_a_number
+      - tests/test_corruption.py::test_a_place_in_a_file_its_results_did_not_read_is_not_read
+      - tests/test_properties.py::test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded
+      - tests/test_properties.py::test_a_number_is_found_at_its_place_and_at_no_other
+    docs: docs/commands.md
+    limits: >-
+      A value computed from its rows, a share or a sum, is listed as computed and not
+      computed again (Drug_Japan D30).
+
   - id: harvest
     stage: analyse
     title: Results a script writes

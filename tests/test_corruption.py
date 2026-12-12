@@ -47930,6 +47930,234 @@ def test_explain_says_a_declared_threshold_is_typed(
     assert row.startswith("FAIL") and "typed: write {{results.param.alpha}}" in row, row
 
 
+# ------------------------------------------------------- a value's place in its input (D30)
+
+
+def _trace_states(project: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict]:
+    from manuscript_guard.cli import main
+
+    capsys.readouterr()
+    code = main(["trace", str(project), "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    return code, {row["binding"]: row for row in rows if row["binding"].startswith("results.n.")}
+
+
+@pytest.mark.parametrize("kind", ["row", "tsv", "line", "page", "cell"])
+def test_a_place_that_does_not_hold_its_number_is_a_mismatch_for_each_kind(
+    project: Path, kind: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D30: a number could not be traced past the script to the row, the line,
+    the page or the cell it came from. A value names its place with `at`, and `trace` reads
+    it: a place that does not hold the number, another row, line, page or sheet holding
+    another, is a mismatch and `trace` exits 1; the place that holds it is checked, and
+    `trace` exits 0 once no place is wrong."""
+    from trace_files import DISPLAY, ELSEWHERE, HOLDS, VALUE, bind, emit, write_sources
+
+    from manuscript_guard.auditing.pdf_layout import program
+
+    if kind == "page" and program() is None:
+        pytest.skip("no pdftotext to read a PDF's page")
+    write_sources(project)
+    emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS[kind]}),
+                   ("n.other", VALUE, {"display": DISPLAY, "at": ELSEWHERE[kind]})])  # fmt: skip
+    bind(project, ["n.held", "n.other"])
+    code, rows = _trace_states(project, capsys)
+    assert code == 1
+    assert rows["results.n.other"]["state"] == "mismatch", rows["results.n.other"]
+    assert rows["results.n.held"]["state"] == "checked", rows["results.n.held"]
+    emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS[kind]}),
+                   ("n.other", VALUE, {"display": DISPLAY})])  # fmt: skip
+    code, rows = _trace_states(project, capsys)
+    assert code == 0, rows
+    assert rows["results.n.held"]["state"] == "checked"
+    assert rows["results.n.other"]["state"] == "no place given"
+
+
+def test_a_value_from_several_places_or_computed_is_not_checked(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A value computed from its places, several of them or one marked `computed`, is not
+    printed at any one: it is listed as computed, not checked, and no mismatch, however its
+    places read; a place that is a whole file is not checked either (Drug_Japan D30)."""
+    from trace_files import DISPLAY, ELSEWHERE, HOLDS, VALUE, bind, emit, write_sources
+
+    write_sources(project)
+    emit(project, [
+        ("n.several", 2, {"at": [ELSEWHERE["row"], ELSEWHERE["line"]]}),
+        ("n.computed", 51.6, {"digits": 1, "at": {**HOLDS["row"], "computed": True}}),
+        ("n.whole", VALUE, {"display": DISPLAY, "at": {"path": "data/rows.csv"}}),
+    ])  # fmt: skip
+    bind(project, ["n.several", "n.computed", "n.whole"])
+    code, rows = _trace_states(project, capsys)
+    assert code == 0
+    assert {key: row["state"] for key, row in rows.items()} == {
+        "results.n.several": "computed, not checked",
+        "results.n.computed": "computed, not checked",
+        "results.n.whole": "not checked",
+    }
+
+
+@pytest.mark.parametrize("kind", ["line", "page"])
+def test_a_count_held_with_spaces_after_a_number_is_found_in_its_column(
+    tmp_path: Path, kind: str
+) -> None:
+    """A table written as text, a line's columns or a page's laid out, parted by a tab or two
+    spaces or more: a count held with spaces after another number of its row is checked there
+    (Drug_Japan D30), where G7, which folds the spaces, reads "1.005  1 278 354" as one number
+    grouped by spaces. A row whose columns one space parts is read as G7 reads it, and the
+    count is a mismatch."""
+    from proof_pdf import Piece, pdf
+
+    from manuscript_guard import tracing
+    from manuscript_guard.auditing.pdf_layout import program
+
+    if kind == "page" and program() is None:
+        pytest.skip("no pdftotext to read a PDF's page")
+    cells = ["2019", "1.005", "1 278 354", "415"]
+    data = tmp_path / "data"
+    data.mkdir()
+    if kind == "line":
+        (data / "rows.txt").write_bytes("\n".join(["  ".join(cells), "\t".join(cells),
+                                                    " ".join(cells)]).encode("utf-8") + b"\n")
+        parted = [{"path": "data/rows.txt", "line": 1}, {"path": "data/rows.txt", "line": 2}]
+        joined = {"path": "data/rows.txt", "line": 3}
+    else:
+        (data / "rows.pdf").write_bytes(pdf([
+            [Piece(72 + 120 * at, 700, cell) for at, cell in enumerate(cells)],
+            [Piece(72, 700, " ".join(cells))],
+        ]))  # fmt: skip
+        parted = [{"path": "data/rows.pdf", "page": 1}]
+        joined = {"path": "data/rows.pdf", "page": 2}
+    for place in parted:
+        assert tracing.state_of(tmp_path, [place], "1,278,354", 1278354)[0] == tracing.CHECKED
+    state, why = tracing.state_of(tmp_path, [joined], "1,278,354", 1278354)
+    assert state == tracing.MISMATCH, why
+
+
+@pytest.mark.parametrize(("text", "held"), [
+    ("the count was 12.5 in all", False), ("the count was 12,000 in all", False),
+    ("the rate was 12\u00b75 in all", False), ("the rate was 9\u00b712 in all", False),
+    ("the rate was 12\u00b712", False), ("12,12", False), ("v12.0.1", False),
+    ("12.000.000", False), ("12\u00b70\u00b71", False),
+    ("the count was 12.", True), ("12, then 13", True), ("12.5 and later 12", True),
+    ("the count was 12.0 in all", True), ("12.00", True), ("the rate was 12\u00b70", True),
+    ("12.0, then 13", True), ("12, 12", True), ("95% CI (12.0,14.2)", True),
+    ("n,12.0,13", True), ("12\u00b70,13", True),
+])
+def test_a_place_whose_number_goes_on_past_the_value_does_not_hold_it(
+    tmp_path: Path, text: str, held: bool
+) -> None:
+    """A place whose number goes on past the value holds another number: after it by a point,
+    the middle dot the Lancet journals print or a comma and a digit, "12.5", "12·5" or
+    "12,000" for 12, or before it by a digit and a middle dot, "9·12". It is a mismatch, in a
+    line and in a CSV's cell, where G7, which refuses only a digit after it, let it through
+    as checked. The value again after such a mark, "12·12" or "12,12", is read with the digit
+    before it, which continues it too. A stop or a comma that ends the sentence or the number
+    ends it, a later 12 is found, and a fraction of zeros, "12.0" as pandas writes a whole
+    number in a column with a gap, is 12, unless a point or a middle dot and a digit follow
+    the zeros, "v12.0.1" or "12.000.000"; a comma after them ends it, "(12.0,14.2)"."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "notes.txt").write_bytes(text.encode("utf-8") + b"\n")
+    (tmp_path / "rows.csv").write_bytes(b'n\n"' + text.encode("utf-8") + b'"\n')
+    expected = tracing.CHECKED if held else tracing.MISMATCH
+    for place in ({"path": "notes.txt", "line": 1}, {"path": "rows.csv", "row": 1, "column": "n"}):
+        assert tracing.state_of(tmp_path, [place], "12", 12)[0] == expected, place
+
+
+def test_an_int_is_checked_at_a_cell_that_holds_it_with_a_fraction_of_zeros(
+    tmp_path: Path,
+) -> None:
+    """A cell that holds a whole value with a fraction of zeros, "1278354.0" as pandas writes a
+    float column with a gap, holds the value emitted as an int as it holds the float."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "rows.csv").write_bytes(b"n\n1278354.0\n1278354.00\n")
+    for row in (1, 2):
+        place = {"path": "rows.csv", "row": row, "column": "n"}
+        for value in (1278354, 1278354.0):
+            state = tracing.state_of(tmp_path, [place], "1.28 million", value)
+            assert state[0] == tracing.CHECKED, (row, value, state)
+
+
+def test_a_float_with_no_fraction_is_checked_at_its_whole_number(tmp_path: Path) -> None:
+    """A value emitted as a float with no fraction, 1278354.0 as pandas gives a sum or a
+    column with a gap, is held by a place that prints its whole number, as the int is."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "rows.csv").write_bytes(b"year,n\n2019,1278354\n")
+    place = {"path": "rows.csv", "row": 1, "column": "n"}
+    for value in (1278354, 1278354.0):
+        assert tracing.state_of(tmp_path, [place], "1.28 million", value)[0] == tracing.CHECKED
+
+
+@pytest.mark.parametrize(("cell", "guarded"), [
+    ("-2+3+cmd|' /C calc'!A0", True), ("-3-5", True), ("=1+1", True), ("+A1", True),
+    ("-1.5", False), ("+1,200", False), ("-5%", False), ("1.28 million", False),
+])
+def test_a_csv_cell_led_by_a_sign_is_guarded_unless_it_is_a_number(
+    tmp_path: Path, cell: str, guarded: bool
+) -> None:
+    """`trace --csv` puts a quote before a cell a spreadsheet would run as a formula, a sign
+    and a digit followed by more than a number among them; a number a sign leads is written
+    as it is."""
+    import csv as csv_module
+
+    from manuscript_guard import tracing
+
+    row = tracing.TraceRow("manuscript/main.md", 3, "results.n", cell, 1, (), tracing.CHECKED)
+    out = tmp_path / "trace.csv"
+    tracing.write_csv(out, [row])
+    (_, written) = list(csv_module.reader(out.read_text(encoding="utf-8").splitlines()))
+    assert written[3] == ("'" + cell if guarded else cell)
+
+
+def test_a_place_in_a_file_its_results_did_not_read_is_not_read(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A place whose file is not among the inputs its fragment records, a fragment edited by
+    hand to name a file outside the project, is not read: listed as not checked, quoting
+    nothing of the file, in the rows, the CSV and the workbook (Drug_Japan D30)."""
+    from trace_files import DISPLAY, HOLDS, VALUE, bind, emit, write_sources
+
+    from manuscript_guard.cli import main
+
+    secret = project.parent / f"{project.name}-elsewhere.txt"
+    secret.write_text("someone else's line, 1,278,354 and a secret\n", encoding="utf-8")
+    write_sources(project)
+    fragment = emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS["line"]})])
+    bind(project, ["n.held"])
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    document["values"]["n.held"]["at"] = [{"path": secret.as_posix(), "line": 1}]
+    fragment.write_text(json.dumps(document), encoding="utf-8")
+    code, rows = _trace_states(project, capsys)
+    assert code == 0, rows
+    assert rows["results.n.held"]["state"] == "not checked", rows["results.n.held"]
+    assert "secret" not in rows["results.n.held"]["detail"], rows["results.n.held"]
+    main(["trace", str(project), "--csv", str(project / "trace.csv")])
+    assert "secret" not in (project / "trace.csv").read_text(encoding="utf-8")
+
+
+def test_the_emitter_refuses_a_place_in_a_file_it_did_not_read(tmp_path: Path) -> None:
+    """A place's path is one of the script's inputs, or the ledger it reads entry by entry:
+    a place in another file names a source nothing records the analysis read (Drug_Japan
+    D30). R refuses it as well (`tests/test_r_emitter.py`)."""
+    from trace_files import write_sources
+
+    from manuscript_guard.emit import Emitter
+
+    (tmp_path / "paper.yaml").write_text("schema: manuscript-guard/paper/1\ntitle: T\n",
+                                         encoding="utf-8")  # fmt: skip
+    write_sources(tmp_path)
+    (tmp_path / "s.py").write_text("# the analysis\n", encoding="utf-8")
+    em = Emitter(tmp_path / "s.py", root=tmp_path, inputs=["data/rows.csv"])
+    em.value("n", 1200, at={"path": "data/notes.txt", "line": 1})
+    with pytest.raises(ValueError, match="its place data/notes.txt is no input of"):
+        em.document()
+    em.add_input("data/notes.txt")
+    assert em.document()["values"]["n"]["at"] == [{"path": "data/notes.txt", "line": 1}]
+
+
 # --------------------------------------------------------------------------------------
 # Models: the example's adjusted model is the model its variables call for.
 # --------------------------------------------------------------------------------------

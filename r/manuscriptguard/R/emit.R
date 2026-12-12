@@ -1512,12 +1512,16 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
   # variable's floor, its `range.min`; `skewed_ok` is the sentence giving the reason a mean
   # (SD) of skewed data is reported all the same, as in Python. `dates = "event"` says a date
   # is one of an event in the world, the day a law took effect, and not of the data: G2 does
-  # not warn of it as a date of the data emitted as a string (Drug_Japan D38).
+  # not warn of it as a date of the data emitted as a string (Drug_Japan D38). `at` names the
+  # place in an input the value was read at, as in Python: `at = list(path = "data/x.csv",
+  # row = 468)`, a list of such places for a value computed from several, `computed = TRUE`
+  # for one computed from its one place (`mg_places`); each path one of the script's inputs,
+  # or the ledger `literature()` reads, which `write()` holds it to (Drug_Japan D30).
   value <- function(key, value, display = NULL, digits = NULL, unit = NULL,
                     quoted = TRUE, note = NULL, bounds = NULL, bound = NULL,
                     level = NULL, of = NULL, over = NULL, family = NULL,
                     spread = NULL, same_as = NULL, variable = NULL, skewed_ok = NULL,
-                    dates = NULL) {
+                    dates = NULL, at = NULL) {
     if (!is.null(state$values[[key]])) {
       stop(key, " emitted twice by ", script_path, call. = FALSE)
     }
@@ -1585,8 +1589,32 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
       }
       entry$dates <- dates
     }
+    if (!is.null(at)) entry$at <- mg_places(key, at)
     state$values[[key]] <- entry
     invisible(NULL)
+  }
+
+  # The values as the fragment writes them, each place's path the one its input is recorded
+  # under, as `_placed_values` in Python: checked when the fragment is written, since a script
+  # may declare an input after the value read from it.
+  placed_values <- function() {
+    read <- state$recorded
+    if (!is.null(state$ledger_at)) read <- c(read, input_path(state$ledger_at))
+    values <- state$values
+    for (key in names(values)) {
+      if (is.null(values[[key]]$at)) next
+      values[[key]]$at <- lapply(values[[key]]$at, function(place) {
+        recorded <- input_path(place$path)
+        if (!(recorded %in% read)) {
+          stop("'", key, "': its place ", place$path, " is no input of ", script_path,
+               ": declare the file with add_input() or dataset(), or read the ledger's entry ",
+               "with literature(), before write()", call. = FALSE)
+        }
+        place$path <- recorded
+        place
+      })
+    }
+    values
   }
 
   # Declare how a family of p values is corrected for multiple comparisons, mirroring the
@@ -2565,7 +2593,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
       schema = "manuscript-guard/results/1",
       provenance = provenance(),
       # An unnamed empty list would be written `[]`, which the results schema refuses.
-      values = if (length(state$values) > 0) state$values else structure(list(), names = character())
+      values = if (length(state$values) > 0) placed_values() else structure(list(), names = character())
     )
     if (length(state$tables) > 0) {
       document$tables <- lapply(names(state$tables), function(key) {
@@ -2638,6 +2666,84 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     literature = literature,
     write = write
   )
+}
+
+# The fields of a place, in the order a fragment writes them, and what a place may name
+# inside its file, one at the most: as `FIELDS` and `KINDS` in Python's `places.py`.
+MG_PLACE_FIELDS <- c("path", "row", "column", "line", "page", "cell", "computed")
+MG_PLACE_KINDS <- c("row", "line", "page", "cell")
+
+# The places `at` names, each as the fragment records it, as Python's `checked_places`: one
+# place, a list naming its `path`, or a list of such places; each with its path and one of a
+# row, a line, a page and a cell, or none for the whole file (Drug_Japan D30).
+mg_places <- function(key, at) {
+  if (!is.list(at) || length(at) == 0L) {
+    stop("'", key, "': at is a place, list(path = ..., row = 4), or a list of places",
+         call. = FALSE)
+  }
+  # A named list is one place, as a mapping is in Python; a list of places is unnamed.
+  given <- if (!is.null(names(at)) && any(nzchar(names(at)))) list(at) else at
+  lapply(given, function(place) mg_place(key, place))
+}
+
+mg_place <- function(key, place) {
+  if (!is.list(place) || is.null(names(place)) || any(!nzchar(names(place)))) {
+    stop("'", key, "': a place is a list with its path, list(path = ...)", call. = FALSE)
+  }
+  unknown <- sort(setdiff(names(place), MG_PLACE_FIELDS), method = "radix")
+  if (length(unknown) > 0L) {
+    stop("'", key, "': a place has no ", paste(unknown, collapse = ", "), "; it names its ",
+         "path and one of row, line, page, cell, or none for the whole file", call. = FALSE)
+  }
+  path <- place$path
+  if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(trimws(path))) {
+    stop("'", key, "': a place names the input it is in with `path`", call. = FALSE)
+  }
+  named <- MG_PLACE_KINDS[MG_PLACE_KINDS %in% names(place)]
+  if (length(named) > 1L) {
+    stop("'", key, "': a place is one ", paste(named, collapse = " or one "), ", not both; ",
+         "give a list of places for several", call. = FALSE)
+  }
+  out <- list(path = path)
+  for (kind in c("row", "line", "page")) {
+    given <- place[[kind]]
+    if (is.null(given)) next
+    if (!is.numeric(given) || length(given) != 1L || is.na(given) || !is.finite(given) ||
+        given != round(given) || given < 1) {
+      stop("'", key, "': a ", kind, " is a whole number from 1, the first, not ",
+           paste(format(given), collapse = " "), call. = FALSE)
+    }
+    out[[kind]] <- as.integer(given)
+  }
+  column <- place$column
+  if (!is.null(column)) {
+    if (is.null(out$row)) {
+      stop("'", key, "': a column narrows a row; name the row with `row`", call. = FALSE)
+    }
+    if (!is.character(column) || length(column) != 1L || is.na(column) ||
+        !nzchar(trimws(column))) {
+      stop("'", key, "': a column is named by its header, as text", call. = FALSE)
+    }
+    out$column <- column
+  }
+  cell <- place$cell
+  if (!is.null(cell)) {
+    if (!is.character(cell) || length(cell) != 1L || is.na(cell) ||
+        !grepl("^.+![A-Z]{1,3}[1-9][0-9]{0,6}$", cell)) {
+      stop("'", key, "': a cell is written as Excel writes one, \"Sheet1!B4\", not ",
+           paste(format(cell), collapse = " "), call. = FALSE)
+    }
+    out$cell <- cell
+  }
+  computed <- place$computed
+  if (!is.null(computed)) {
+    if (!is.logical(computed) || length(computed) != 1L || is.na(computed)) {
+      stop("'", key, "': computed is TRUE or FALSE, not ", paste(format(computed),
+           collapse = " "), call. = FALSE)
+    }
+    if (isTRUE(computed)) out$computed <- TRUE
+  }
+  out[MG_PLACE_FIELDS[MG_PLACE_FIELDS %in% names(out)]]
 }
 
 # The refusal of the ledger declared whole by a script that reads it entry by entry, as

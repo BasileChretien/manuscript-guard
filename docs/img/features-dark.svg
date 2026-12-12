@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1274" width="880" height="1274" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 82 work, 3 work in part and 2 are planned.</title>
+  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 82 work, 4 work in part and 2 are planned.</title>
   <rect width="880" height="1274" fill="#0d1117"/>
   <circle cx="25" cy="22" r="4.5" fill="#3fb950"/>
   <text x="36" y="26" font-size="12.5" fill="#9198a1">works (82)</text>
   <circle cx="125" cy="22" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 125 17.5 A 4.5 4.5 0 0 0 125 26.5 Z" fill="#d29922"/>
-  <text x="136" y="26" font-size="12.5" fill="#9198a1">works in part (3)</text>
+  <text x="136" y="26" font-size="12.5" fill="#9198a1">works in part (4)</text>
   <circle cx="274" cy="22" r="4.5" fill="#0d1117" stroke="#9198a1" stroke-width="1.5"/>
   <text x="285" y="26" font-size="12.5" fill="#9198a1">planned (2)</text>
   <rect x="20" y="44" width="266" height="338" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.5"/>
@@ -73,30 +73,33 @@
   <rect x="600" y="116" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="126.5" r="4.5" fill="#3fb950"/>
   <text x="624" y="131" font-size="12" fill="#f0f6fc">Results from Python or R</text>
-  <rect x="600" y="142" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
-  <circle cx="612" cy="152.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="157" font-size="12" fill="#f0f6fc">Results a script writes</text>
+  <rect x="600" y="142" width="250" height="21" rx="5" fill="#0d1117" stroke="#d29922" stroke-width="1"/>
+  <circle cx="612" cy="152.5" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 612 148.0 A 4.5 4.5 0 0 0 612 157.0 Z" fill="#d29922"/>
+  <text x="624" y="157" font-size="12" fill="#f0f6fc">Each number to its place</text>
   <rect x="600" y="168" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="178.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="183" font-size="12" fill="#f0f6fc">Results still current</text>
+  <text x="624" y="183" font-size="12" fill="#f0f6fc">Results a script writes</text>
   <rect x="600" y="194" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="204.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="209" font-size="12" fill="#f0f6fc">Run it all again</text>
+  <text x="624" y="209" font-size="12" fill="#f0f6fc">Results still current</text>
   <rect x="600" y="220" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="230.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="235" font-size="12" fill="#f0f6fc">Data kept from the agent</text>
+  <text x="624" y="235" font-size="12" fill="#f0f6fc">Run it all again</text>
   <rect x="600" y="246" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="256.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="261" font-size="12" fill="#f0f6fc">Small counts held back</text>
+  <text x="624" y="261" font-size="12" fill="#f0f6fc">Data kept from the agent</text>
   <rect x="600" y="272" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="282.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="287" font-size="12" fill="#f0f6fc">Models that fit their data</text>
+  <text x="624" y="287" font-size="12" fill="#f0f6fc">Small counts held back</text>
   <rect x="600" y="298" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="308.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="313" font-size="12" fill="#f0f6fc">Data held to the dictionary</text>
-  <rect x="600" y="324" width="250" height="21" rx="5" fill="#0d1117" stroke="#9198a1" stroke-width="1" stroke-dasharray="4 3"/>
-  <circle cx="612" cy="334.5" r="4.5" fill="#0d1117" stroke="#9198a1" stroke-width="1.5"/>
-  <text x="624" y="339" font-size="12" fill="#9198a1">Health data warehouses</text>
+  <text x="624" y="313" font-size="12" fill="#f0f6fc">Models that fit their data</text>
+  <rect x="600" y="324" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+  <circle cx="612" cy="334.5" r="4.5" fill="#3fb950"/>
+  <text x="624" y="339" font-size="12" fill="#f0f6fc">Data held to the dictionary</text>
+  <rect x="600" y="350" width="250" height="21" rx="5" fill="#0d1117" stroke="#9198a1" stroke-width="1" stroke-dasharray="4 3"/>
+  <circle cx="612" cy="360.5" r="4.5" fill="#0d1117" stroke="#9198a1" stroke-width="1.5"/>
+  <text x="624" y="365" font-size="12" fill="#9198a1">Health data warehouses</text>
   <rect x="20" y="402" width="266" height="416" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.5"/>
   <text x="32" y="426" font-size="15" font-weight="600" fill="#f0f6fc">4 &#183; Write</text>
   <text x="32" y="444" font-size="11.5" fill="#9198a1">Write the paper with every number tied to</text>

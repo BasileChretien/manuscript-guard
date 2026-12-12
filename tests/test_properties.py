@@ -225,6 +225,7 @@ from generated import (
     text_languages,
     texts,
     title_pairs,
+    trace_places,
     typed,
     typed_reference_lists,
     vault_commands,
@@ -250,7 +251,7 @@ from readings import (
 )
 
 from manuscript_guard import claims as claims_module
-from manuscript_guard import paper_edit
+from manuscript_guard import paper_edit, tracing
 from manuscript_guard import reworded as reworded_module
 from manuscript_guard.build import blinding, latex_values
 from manuscript_guard.build.blinding import names_in, sought
@@ -7520,6 +7521,164 @@ def test_a_command_names_the_vault_however_it_writes_the_folder_and_no_path_besi
     lines, expected = drawn
     read = READINGS["vault named"]()
     assert [read({"command": line}) for line in lines] == expected, lines
+
+
+# ------------------------------------------------------- a value's place in its input (D30)
+
+
+@holds(20, trace_places())
+def test_a_number_is_found_at_its_place_and_at_no_other(drawn: dict) -> None:
+    """A value read at a place is checked there and at no place beside it (Drug_Japan D30):
+    a CSV's and a TSV's data row counted from the first after the header, narrowed to the
+    column named, a TSV's cells parted by tabs; a text file's line, a line ended by LF, CRLF
+    or CR; a PDF's page alone; a workbook's cell in the sheet named, in quotes or not. A
+    count is held in its printed form or its digits however grouped, a decimal in its
+    printed form, and a number with a digit before or after it holds neither; a line's and
+    a page's columns, two spaces and more apart, are read apart, so a count held with spaces
+    after another number is found in its column; a value continued after it by a point, a
+    comma or a middle dot and digits, or before it by a digit and a middle dot, is not held,
+    nor the value again after such a mark, and one with a fraction of zeros is, unless a point
+    or a middle dot and a digit follow them, a comma ending it; and a float with no fraction
+    is held as its whole number (`tracing.state_of`)."""
+    try:
+        read = READINGS["trace places"]()
+    except Unavailable as why:
+        pytest.skip(str(why))
+    said = read(drawn)
+    expected = [tracing.CHECKED if held else tracing.MISMATCH for _at, _p, held in drawn["places"]]
+    assert said == expected, [(place, s) for (_a, place, _h), s, e
+                              in zip(drawn["places"], said, expected, strict=True) if s != e]
+
+
+def _a_data_row_is_counted_with_the_header(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._csv_row
+    patch.setattr(tracing, "_csv_row", lambda path, row, column: real(path, row - 1, column)
+                  if row > 1 else ",".join(real(path, 1, None).split(" | ")))  # fmt: skip
+
+
+def _a_column_does_not_narrow_its_row(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._csv_row
+    patch.setattr(tracing, "_csv_row", lambda path, row, column: real(path, row, None))
+
+
+def _a_tsv_is_read_as_a_csv(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_delimiter", lambda path: ",")
+
+
+def _a_line_ends_at_lf_alone(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_lines", lambda text: text.split("\n"))
+
+
+def _a_line_is_counted_from_0(patch: pytest.MonkeyPatch) -> None:
+    real = tracing._line
+    patch.setattr(tracing, "_line", lambda path, line: real(path, line + 1))
+
+
+def _a_page_is_read_with_the_whole_document(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing.pdf_layout import program
+
+    patch.setattr(tracing, "_page", lambda path, page: tracing._pdftotext(
+        program(), path, [], page, 120))  # fmt: skip
+
+
+def _a_cell_is_read_from_the_first_sheet(patch: pytest.MonkeyPatch) -> None:
+    from generated import TRACE_OTHER_SHEET
+
+    real = tracing._cell
+    patch.setattr(tracing, "_cell", lambda path, cell: real(
+        path, f"{TRACE_OTHER_SHEET}!{cell.rpartition('!')[2]}"))  # fmt: skip
+
+
+def _a_sheet_s_quotes_are_kept(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "sheet_and_cell", lambda cell: cell.rpartition("!")[::2])
+
+
+def _a_number_is_matched_as_characters(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_stated", lambda text, form: form in text)
+
+
+def _a_column_gap_does_not_part_a_row(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_COLUMN_GAP", re.compile(r"(?!)"))
+
+
+def _a_point_or_a_comma_does_not_continue_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"(?!)"))
+
+
+def _a_float_s_whole_number_is_not_tried(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_written", lambda value: [repr(value)])
+
+
+def _a_zero_fraction_continues_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"[.,\u00b7][0-9]"))
+
+
+def _a_middle_dot_after_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED",
+                  re.compile(r"\.(?!0+(?![0-9]|[.\u00b7][0-9]))[0-9]|,[0-9]"))  # fmt: skip
+
+
+def _a_middle_dot_before_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUING", re.compile(r"[0-9][.,]?\Z"))
+
+
+def _zeros_before_a_mark_and_a_digit_end_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"[.\u00b7](?!0+(?![0-9]))[0-9]|,[0-9]"))
+
+
+def _a_comma_after_zeros_continues_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED",
+                  re.compile(r"[.\u00b7](?!0+(?![0-9]|[.,\u00b7][0-9]))[0-9]|,[0-9]"))  # fmt: skip
+
+
+def _a_continued_match_is_read_as_overwritten(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature.sources import _value_in, normalise
+
+    def stated(text: str, form: str) -> bool:
+        value, read = normalise(form), normalise(text)
+        while value and (found := _value_in(read, value)) is not None:
+            start, end = found.span()
+            if not (tracing._CONTINUED.match(read, end)
+                    or tracing._CONTINUING.search(read, max(0, start - 2), start)):
+                return True
+            read = read[:start] + "\0" * (end - start) + read[end:]
+        return False
+
+    patch.setattr(tracing, "_stated", stated)
+
+
+from generated import trace_cells  # noqa: E402
+
+
+@holds(40, trace_cells())
+def test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded(
+    drawn: list[tuple[str, bool]],
+) -> None:
+    """`trace --csv` puts a quote before a cell a spreadsheet would read as a formula, one an
+    `=`, an `@`, a tab, a carriage return or a sign begins, "-3-5" and "-2+3+cmd|' /C
+    calc'!A0" among them, and writes a number a sign leads, "-1.5" or "-5%", and any other
+    text, as it is (`tracing._guarded`)."""
+    written = READINGS["trace cells guarded"]()([cell for cell, _guarded in drawn])
+    expected = ["'" + cell if guarded else cell for cell, guarded in drawn]
+    assert written == expected, [(cell, w) for (cell, _g), w, e
+                                 in zip(drawn, written, expected, strict=True) if w != e]
+
+
+def _a_sign_before_a_digit_is_no_formula(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_NUMBER_CELL", re.compile(r"[+-]?[0-9.].*", re.DOTALL))
+
+
+def _a_number_a_sign_leads_is_guarded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_NUMBER_CELL", re.compile(r"(?!)"))
+
+
+def _a_value_s_digits_are_not_tried(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "forms", lambda printed, value: [printed])
+
+
+def _a_printed_form_is_not_tried(patch: pytest.MonkeyPatch) -> None:
+    real = tracing.forms
+    patch.setattr(tracing, "forms", lambda printed, value: real(printed, value)[1:])
 
 
 # ------------------------------------------------- a submission asked only for its help
@@ -44885,6 +45044,38 @@ BROKEN = {
             _the_standard_library_is_looked_for_at_the_root),
            ("src is not looked in", _src_is_not_looked_in),
            ("R Markdown is read from the root first", _r_markdown_is_read_from_the_root_first),
+       )},
+    **{case: (broken, test_a_number_is_found_at_its_place_and_at_no_other)
+       for case, broken in (
+           ("a data row is counted with the header", _a_data_row_is_counted_with_the_header),
+           ("a column does not narrow its row", _a_column_does_not_narrow_its_row),
+           ("a tsv is read as a csv", _a_tsv_is_read_as_a_csv),
+           ("a line ends at lf alone", _a_line_ends_at_lf_alone),
+           ("a line is counted from 0", _a_line_is_counted_from_0),
+           ("a page is read with the whole document", _a_page_is_read_with_the_whole_document),
+           ("a cell is read from the first sheet", _a_cell_is_read_from_the_first_sheet),
+           ("a sheet's quotes are kept", _a_sheet_s_quotes_are_kept),
+           ("a number at a place is matched as characters", _a_number_is_matched_as_characters),
+           ("a column gap does not part a row", _a_column_gap_does_not_part_a_row),
+           ("a point or a comma does not continue a value",
+            _a_point_or_a_comma_does_not_continue_a_value),
+           ("a float's whole number is not tried", _a_float_s_whole_number_is_not_tried),
+           ("a zero fraction continues a value", _a_zero_fraction_continues_a_value),
+           ("a middle dot after a value does not continue it",
+            _a_middle_dot_after_a_value_does_not_continue_it),
+           ("a middle dot before a value does not continue it",
+            _a_middle_dot_before_a_value_does_not_continue_it),
+           ("zeros before a mark and a digit end a value",
+            _zeros_before_a_mark_and_a_digit_end_a_value),
+           ("a continued match is read as overwritten", _a_continued_match_is_read_as_overwritten),
+           ("a comma after zeros continues a value", _a_comma_after_zeros_continues_a_value),
+           ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
+           ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
+       )},
+    **{case: (broken, test_a_csv_cell_a_spreadsheet_would_take_for_a_formula_is_guarded)
+       for case, broken in (
+           ("a sign before a digit is no formula", _a_sign_before_a_digit_is_no_formula),
+           ("a number a sign leads is guarded", _a_number_a_sign_leads_is_guarded),
        )},
 }
 

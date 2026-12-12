@@ -1536,6 +1536,14 @@ def _data_dates() -> Reading:
     return read
 
 
+@reading("trace cells guarded")
+def _trace_cells_guarded() -> Reading:
+    """What `trace --csv` writes of each cell (`tracing._guarded`)."""
+    from manuscript_guard import tracing
+
+    return lambda cells: [tracing._guarded(cell) for cell in cells]
+
+
 @reading("ledger entries")
 def _ledger_entries() -> Reading:
     from manuscript_guard.ledger_entries import entry_digests
@@ -5132,6 +5140,61 @@ def _word_blocks() -> Reading:
             return {"sent": listed(sent), "returned": listed(returned)}
 
     return word_blocks
+
+
+def write_trace_files(given: dict[str, Any], root: Path) -> None:
+    """The five files of a generated table (`generated.trace_places`) under `root`."""
+    import csv
+    import io
+
+    from generated import TRACE_FILES, TRACE_OTHER_SHEET, TRACE_PREAMBLE
+    from proof_pdf import Piece, pdf
+
+    from manuscript_guard.xlsx import write_workbook
+
+    (root / "data").mkdir(parents=True, exist_ok=True)
+    table = [given["header"], *given["grid"]]
+    for kind, delimiter in (("csv", ","), ("tsv", "\t")):
+        out = io.StringIO()
+        csv.writer(out, delimiter=delimiter, lineterminator="\n").writerows(table)
+        (root / TRACE_FILES[kind]).write_bytes(out.getvalue().encode("utf-8"))
+    lines = [*TRACE_PREAMBLE, *("  ".join(cells) for cells in table)]
+    text = "".join(line + ending for line, ending in zip(lines, given["endings"], strict=True))
+    (root / TRACE_FILES["line"]).write_bytes(text.encode("utf-8"))
+    pages = [[Piece(72 + 120 * at, 700, cell) for at, cell in enumerate(cells)] for cells in table]
+    (root / TRACE_FILES["page"]).write_bytes(pdf(pages))
+
+    held: list[list[object]] = [list(row) for row in given["grid"]]
+    if given["number"]:  # the count as a number of the workbook, not as text
+        first = given["values"][0]
+        held[first["row"] - 1][first["column"]] = first["value"]
+    write_workbook(root / TRACE_FILES["cell"], {
+        TRACE_OTHER_SHEET: [list(given["header"]), *given["other"]],
+        given["sheet"]: [list(given["header"]), *held],
+    })  # fmt: skip
+
+
+@reading("trace places")
+def _trace_places() -> Reading:
+    """What `trace` says of each place of a generated table (`tracing.state_of`): checked,
+    or a mismatch. Raises `Unavailable` with no pdftotext to read the PDF's pages."""
+    from manuscript_guard import tracing
+    from manuscript_guard.auditing.pdf_layout import program
+
+    if program() is None:
+        raise Unavailable("no pdftotext to read a PDF's pages")
+
+    def trace_places(given: dict[str, Any]) -> list[str]:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            write_trace_files(given, root)
+            said = []
+            for at, place, _held in given["places"]:
+                one = given["values"][at]
+                said.append(tracing.state_of(root, [place], one["printed"], one["value"])[0])
+            return said
+
+    return trace_places
 
 
 # ------------------------------------------------------------------- as a process of its own

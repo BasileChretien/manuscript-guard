@@ -40,15 +40,16 @@ class BoundRow:
     past_refusal: bool = False
 
 
-def bound_rows(project: Project) -> list[BoundRow]:
-    """Every binding of a results value, table or figure, file by file in the order the
-    manuscript's files are read, and in each file in the order they stand."""
+def bound_rows(project: Project, kinds: tuple[str, ...] = KINDS) -> list[BoundRow]:
+    """Every binding of a results value, table or figure, or of the namespaces `kinds`
+    names (`trace` asks for `results` and `lit`), file by file in the order the manuscript's
+    files are read, and in each file in the order they stand."""
     folder = project.path("manuscript")
     if not folder.is_dir():
         return []
     if manuscript_format(folder) == LATEX:
-        return [row for row, _refusal in _latex_rows(project)]
-    return _markdown_rows(project)
+        return [row for row, _refusal in _latex_rows(project, kinds)]
+    return _markdown_rows(project, kinds)
 
 
 def _section_at(text: str, line: int) -> str:
@@ -61,7 +62,7 @@ def _section_at(text: str, line: int) -> str:
     return title or NO_HEADING
 
 
-def _markdown_rows(project: Project) -> list[BoundRow]:
+def _markdown_rows(project: Project, kinds: tuple[str, ...] = KINDS) -> list[BoundRow]:
     from manuscript_guard.gates.numbers import SUPPLEMENTARY, source_files
     from manuscript_guard.text.placeholders import parse
 
@@ -76,7 +77,7 @@ def _markdown_rows(project: Project) -> list[BoundRow]:
         parts = path.relative_to(folder).parts
         supplement = len(parts) > 1 and parts[0] == SUPPLEMENTARY
         for placeholder in parse(text)[0]:
-            if placeholder.namespace in KINDS:
+            if placeholder.namespace in kinds:
                 rows.append(BoundRow(placeholder.namespace, placeholder.key, shown,
                                      _section_at(text, placeholder.line), placeholder.line,
                                      supplement))  # fmt: skip
@@ -125,7 +126,8 @@ def _documents(project: Project) -> list[tuple[bool, object]]:
             for supplement in (False, True)]  # fmt: skip
 
 
-def _latex_rows(project: Project) -> list[tuple[BoundRow, str | None]]:
+def _latex_rows(project: Project,
+                kinds: tuple[str, ...] = KINDS) -> list[tuple[BoundRow, str | None]]:  # fmt: skip
     """Each row of a LaTeX manuscript, with the refusal it is printed after, as
     `file:line (why)`, or None: what is printed after the document's first refusal, in that
     file or in any file read after it, stands where no heading is known."""
@@ -142,7 +144,7 @@ def _latex_rows(project: Project) -> list[tuple[BoundRow, str | None]]:
                 continue
             shown = (folder / source.path).relative_to(project.root).as_posix()
             for placeholder in bindings(source)[0]:
-                if placeholder.namespace not in KINDS:
+                if placeholder.namespace not in kinds:
                     continue
                 if first is not None and (*keys.get(source.path, ()), placeholder.start) \
                         >= first[0]:  # fmt: skip

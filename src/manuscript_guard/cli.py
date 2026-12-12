@@ -73,6 +73,7 @@ from manuscript_guard.cli_data import (  # noqa: F401
     cmd_models,
     cmd_palettes,
     cmd_related,
+    cmd_trace,
     cmd_values,
     cmd_vault,
     cmd_verify,
@@ -1106,7 +1107,7 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("Analysis & Data",
-     ("verify", "harvest", "vault", "values", "models", "dictionary", "palettes",
+     ("verify", "harvest", "vault", "values", "trace", "models", "dictionary", "palettes",
       "related")),  # fmt: skip
     ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "references",
                     "cite")),  # fmt: skip
@@ -1285,6 +1286,8 @@ def build_parser() -> argparse.ArgumentParser:
     cli_build.add_render(sub)
 
     cli_data.add_values(sub)
+
+    cli_data.add_trace(sub)
 
     cli_build.add_build(sub)
 

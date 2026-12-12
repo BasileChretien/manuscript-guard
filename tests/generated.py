@@ -11646,6 +11646,13 @@ DOI_NOT_NAMED = (
     "10.5281/zenodo.12345678", "10.5281/zenodo.123456", "10.5281/zenodo.1234567/files",
     "10.52810/zenodo.1234567", "https://doi.org/10.5281/zenodo.1234567-v2",
 )  # fmt: skip
+#: The deposit's DOI written inside a gap marker G6 reads, a note to the authors that names
+#: nothing to a reader (athlete-leakage-study A2).
+DOI_IN_A_GAP = (
+    "[insert 10.5281/zenodo.1234567 once it is published]",
+    "[add https://doi.org/10.5281/zenodo.1234567 once out]",
+    "[Replace with doi:10.5281/zenodo.1234567]", "[your deposit, 10.5281/zenodo.1234567]",
+)  # fmt: skip
 
 #: The ways a shell command names the vault (`hooks_vault._names_the_vault`), and the paths
 #: beside it
@@ -12004,9 +12011,10 @@ def oracle_tables(draw: st.DrawFn) -> list[dict[str, Any]]:
 
 
 @st.composite
-def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
     """Drawn words; the same with each way of naming the deposit put in at a place drawn, one
-    text for each; and the same with each DOI that is another put in, one text for each."""
+    text for each; the same with each DOI that is another put in, one text for each; and the
+    same with the deposit's DOI inside each gap marker of `DOI_IN_A_GAP`."""
     text = draw(texts())
     pieces = text.split(" ")
 
@@ -12014,7 +12022,8 @@ def deposit_statements(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         at = draw(st.integers(0, len(pieces)))
         return " ".join([*pieces[:at], written, *pieces[at:]])
 
-    return text, [put(written) for written in DOI_NAMED], [put(other) for other in DOI_NOT_NAMED]
+    return (text, [put(written) for written in DOI_NAMED],
+            [put(other) for other in DOI_NOT_NAMED], [put(gap) for gap in DOI_IN_A_GAP])
 
 
 # ------------------------------------------------- the declarations held to authors.yaml
@@ -12508,10 +12517,14 @@ def pdf_first_pages(draw: st.DrawFn) -> list[tuple[str, bool]]:
 #: word `-layout` set against it, beside another on the first page, on the second page
 #: only, in the metadata alone, and there beside another; the title over lines, hyphenated at
 #: a break, with a footnote's mark, and over a reference on the second page that gives
-#: another DOI. Not kept: a longer DOI and a supplement's, each over the title; the title
-#: with another DOI on the first page; another DOI in the metadata over the work's printed;
-#: the title running on in a sentence, with a word after it, with three digits after it, and
-#: below the lines a title is looked for in.
+#: another DOI; the title with a margin's stamp beside a line of it, and with a second
+#: column beside each of its lines; and the title under another DOI, the end of the article
+#: before it, where the work's DOI is printed on a later page (athlete-leakage-study A6). Not
+#: kept: a longer DOI and a supplement's, each over the title; the title with another DOI on
+#: the first page, under it with no DOI of the work's later, and over it; another DOI in the
+#: metadata over the work's printed; the title running on in a sentence, in a column's
+#: sentence, with a word after it, with three digits after it, and below the lines a title is
+#: looked for in.
 PDF_EVIDENCE = {
     "doi": "doi", "doi broken": "doi", "doi glued": "doi", "doi on page two": "doi",
     "doi beside another on page one": "doi", "title beside another on page one": None,
@@ -12519,8 +12532,25 @@ PDF_EVIDENCE = {
     "title hyphenated": "title", "title footnoted": "title", "reference on page two": "title",
     "longer doi": None, "supplement doi": None, "another doi in metadata": None,
     "title in a sentence": None, "title with more": None, "title three digits": None,
-    "title too low": None,
+    "title too low": None, "title beside a stamp": "title", "title beside a column": "title",
+    "title in a column's sentence": None, "title under another's doi, doi later": "title",
+    "title under another's doi": None, "title over another's doi, doi later": None,
+    "title beside a stamp under a longer line": "title",
+    # Round 1 of #1067: a supplement's head under its title, whole lines or a running head
+    # beside it; and the work's DOI on the second page, another's above the title.
+    "title over a supplement's head": None, "title under another's doi, doi on page two": "doi",
 }  # fmt: skip
+#: What a supplement or a correction sets under its title (round 1 of #1067).
+PDF_HEADS_UNDER = ("Supporting Information", "Supplementary Material", "Supplementary Appendix",
+                   "SUPPLEMENTARY INFORMATION", "Erratum", "Correction")  # fmt: skip
+#: The tail of the article before a report in the issue, above that article's DOI.
+PDF_TAIL = "Supplementary Materials"
+#: What a page's margin prints beside the first lines, as `pdftotext -layout` sets it on the
+#: title's line: arXiv's identifier, a publisher's notice.
+PDF_MARGINS = (
+    "arXiv:2105.01234v2 [stat.ME] 3 May 2021",
+    "This document is copyrighted by the Society of Examples or one of its allied publishers.",
+)  # fmt: skip
 #: Another work's DOI, as a reference or a PDF's metadata names it.
 PDF_OTHER_DOI = "10.5555/other.2020.9"
 
@@ -12549,16 +12579,53 @@ def _pdf_title(draw: st.DrawFn, kind: str) -> list[str]:
     return [*lines[:-1], lines[-1] + after]
 
 
+#: Lines of running text, three to eight words that are nobody's, each drawn whole: a word at
+#: a time, two PDFs of every kind ran past what Hypothesis draws for one input (round 1 of
+#: #1067, `test_a_reading_answers_and_answers_the_same_the_second_time`).
+PDF_LINES = tuple(" ".join(FILLER[(start + step * at) % len(FILLER)] for at in range(3 + start % 6))
+                  for start in range(len(FILLER)) for step in (1, 7, 16))  # fmt: skip
+
+
 def _pdf_filler(draw: st.DrawFn, least: int, most: int) -> list[str]:
-    """Lines of running text, each of words that are nobody's."""
-    line = st.lists(st.sampled_from(FILLER), min_size=3, max_size=8).map(" ".join)
-    return draw(st.lists(line, min_size=least, max_size=most))
+    """Lines of running text, each of words that are nobody's (`PDF_LINES`)."""
+    return draw(st.lists(st.sampled_from(PDF_LINES), min_size=least, max_size=most))
+
+
+def _pdf_beside(draw: st.DrawFn, kind: str, lines: list[str]) -> list[str]:
+    """The title's lines with what `pdftotext -layout` sets beside them, two or more spaces
+    apart: a margin's stamp left of the first line, the next lines set under the title, or
+    right of a line; a second column beside each line; or, in place of the title, a sentence
+    of a second column that runs it on."""
+    gap = " " * draw(st.integers(2, 6))
+    if kind == "title beside a stamp under a longer line":
+        # One word of the title on a line of its own, the stamp right of it, so that the
+        # stamp is under the longer line above as well as the line under it.
+        words = " ".join(lines).split()
+        cut = draw(st.integers(2, len(words) - 1))
+        rest = [" ".join(words[cut + 1:])] if words[cut + 1:] else []
+        stamp = draw(st.sampled_from(PDF_MARGINS))
+        return [" ".join(words[:cut]), words[cut] + gap + stamp, *rest]
+    if kind == "title beside a stamp":
+        stamp = draw(st.sampled_from(PDF_MARGINS))
+        if draw(st.booleans()):
+            indent = " " * (len(stamp) + len(gap))
+            return [stamp + gap + lines[0], *(indent + line for line in lines[1:])]
+        at = draw(st.integers(0, len(lines) - 1))
+        return [line + gap + stamp if index == at else line for index, line in enumerate(lines)]
+    if kind == "title beside a column":
+        width = max(len(line) for line in lines)
+        column = _pdf_filler(draw, len(lines), len(lines))
+        return [line.ljust(width) + gap + beside
+                for line, beside in zip(lines, column, strict=True)]
+    left = _pdf_filler(draw, 1, 1)[0]
+    return [left + gap + f"We reviewed {PDF_WORK[1].lower()} with each reader."]
 
 
 @st.composite
-def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
-    """The metadata and the first two pages of a PDF for every kind of `PDF_EVIDENCE`, in an
-    order drawn, each with how `matching.judged` keeps it for `PDF_WORK`."""
+def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str, str | None]]:
+    """The metadata, the first two pages and the pages after them of a PDF for every kind of
+    `PDF_EVIDENCE`, in an order drawn, each with how `matching.judged` keeps it for
+    `PDF_WORK`."""
     doi, title = PDF_WORK
     made = []
     for kind in draw(st.permutations(list(PDF_EVIDENCE))):
@@ -12572,7 +12639,33 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
             named = _pdf_title(draw, kind)
             if kind == "title in a sentence":
                 named = [f"We reviewed {title.lower()} with each reader."]
+            elif kind in ("title beside a stamp", "title beside a column",
+                          "title in a column's sentence",
+                          "title beside a stamp under a longer line"):
+                named = _pdf_beside(draw, kind, named)
+            elif kind == "title over a supplement's head" and draw(st.booleans()):
+                gap = " " * draw(st.integers(2, 12))
+                named = [named[0] + gap + "Page 1 of 14", *named[1:]]
             shown = [*journal, *above, *named, *authors]
+            begins = len(journal) + len(above)
+            if kind == "title over a supplement's head":
+                under = begins + len(named)
+                shown.insert(draw(st.integers(under, under + len(authors))),
+                             draw(st.sampled_from(PDF_HEADS_UNDER)))
+                if draw(st.booleans()):
+                    shown.append(_pdf_link(draw, doi))
+            if "another's doi" in kind:
+                other = _pdf_link(draw, PDF_OTHER_DOI)
+                if kind.startswith("title over"):
+                    shown.insert(draw(st.integers(begins + len(named), len(shown))), other)
+                else:
+                    at = draw(st.integers(0, begins))
+                    shown.insert(at, other)
+                    # The article before it ends with its supplement's address, which is
+                    # not the work's head (round 1 of #1067).
+                    if kind.endswith("doi on page two") or draw(st.booleans()):
+                        gap = " " * draw(st.integers(2, 12))
+                        shown.insert(at, PDF_TAIL + gap + "www.example.org/suppl")
         else:
             shown = [*journal, *authors, *_pdf_filler(draw, 1, 6)]
         link = _pdf_link(draw, doi)
@@ -12594,7 +12687,7 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
         if kind in ("doi", "doi broken", "doi glued", "longer doi", "supplement doi",
                     "another doi in metadata"):
             shown.insert(draw(st.integers(0, len(shown))), link)
-        elif kind == "doi on page two":
+        elif kind.endswith("doi on page two"):
             second.insert(draw(st.integers(0, len(second))), link)
         elif kind == "reference on page two":
             second.append(f"1. Other A. Another work. {_pdf_link(draw, PDF_OTHER_DOI)}")
@@ -12603,7 +12696,10 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
         if kind.endswith("beside another on page one"):
             shown.insert(draw(st.integers(0, len(shown))), _pdf_link(draw, PDF_OTHER_DOI))
         text = "\n".join(shown) + "\n\f" + "\n".join(second) + "\n\f"
-        made.append(("%PDF-1.4\n" + meta, text, PDF_EVIDENCE[kind]))
+        later = _pdf_filler(draw, 0, 4)
+        if kind.endswith("doi later"):
+            later.insert(draw(st.integers(0, len(later))), _pdf_link(draw, doi))
+        made.append(("%PDF-1.4\n" + meta, text, "\n".join(later), PDF_EVIDENCE[kind]))
     return made
 
 
@@ -13583,13 +13679,18 @@ SERIES_STATISTICS = ("total", "mean", "median", "share", "rate")
 #: series written two ways, a note of another code; and a key alone, of which it says nothing
 #: (Drug_Japan D10).
 REPEATED_KINDS = ("years", "waves", "models", "two series", "series and another",
-                  "no digits", "written two ways", "alone")  # fmt: skip
+                  "no digits", "written two ways", "alone", "small whole",
+                  "large whole")  # fmt: skip
+#: The whole numbers two keys share by chance (`consistency.SMALL_WHOLE`, HTA B8): a small one
+#: is a note, a large one a warning, as a decimal is.
+SMALL_WHOLE = 100
 #: What G8 says of each kind: the code and the severity, or nothing.
 REPEATED_SAID = {
     "years": ("duplicate-quantity", "info"), "waves": ("duplicate-quantity", "info"),
     "models": ("duplicate-quantity", "info"), "two series": ("duplicate-quantity", "warn"),
     "series and another": ("duplicate-quantity", "warn"),
     "no digits": ("duplicate-quantity", "warn"), "written two ways": ("divergent-display", "info"),
+    "small whole": ("duplicate-quantity", "info"), "large whole": ("duplicate-quantity", "warn"),
 }  # fmt: skip
 
 
@@ -13613,7 +13714,7 @@ def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[An
             keys = [f"wave{number}.{name}" for number in numbers]
         elif kind == "models":
             keys = [f"{name}.model{number}_or" for number in numbers]
-        elif kind == "two series":
+        elif kind in ("two series", "small whole", "large whole"):
             keys = [f"{name}.y{years[0]}", f"{next(names)}.y{years[0]}"]
         elif kind == "no digits":
             words = draw(st.lists(st.sampled_from(SERIES_STATISTICS), min_size=2, max_size=3,
@@ -13621,9 +13722,12 @@ def repeated_values(draw: st.DrawFn) -> tuple[dict[str, list[Any]], list[list[An
             keys = [f"{name}.{word}" for word in words]
         else:
             keys = [f"{name}.y{years[0]}"]
+        if kind.endswith("whole"):
+            low, high = (0, SMALL_WHOLE - 1) if kind == "small whole" else (SMALL_WHOLE, 10**5)
+            value = draw(st.integers(low, high)) * draw(st.sampled_from((1, -1)))
         for index, key in enumerate(keys):
             shown = f"{value:.2f}" if kind == "written two ways" and index == 0 else f"{value:.1f}"
-            given[key] = [value, shown, unit]
+            given[key] = [value, str(value) if kind.endswith("whole") else shown, unit]
         if kind in REPEATED_SAID:
             expected.append([*REPEATED_SAID[kind], sorted(keys)])
     return given, sorted(expected)
@@ -15810,6 +15914,69 @@ def weak_source_papers(
         lines += [*paragraph.split("\n"), ""]
     noted.sort()
     return "\n".join(lines), {"text": "\n".join(lines), "works": works}, noted
+
+
+# ------------------------------------------------------- the limitations a brief is given
+
+#: The headings a brief's limitations are taken under, as `communicate/brief.py` lists them.
+LIMITS_TITLES = ("Limitations", "Study limitations", "Strengths and limitations",
+                 "Limitations and strengths")  # fmt: skip
+#: A sentence that opens a paragraph on the study's limitations.
+LIMITS_OPENERS = ("This study has several limitations.", "Our analysis has limitations.",
+                  "Several limitations should be noted.")  # fmt: skip
+#: Sentences that say nothing of a limitation.
+LIMITS_PLAIN = ("The sample was small.", "Follow-up was short.", "Reports were voluntary.",
+                "Exposure was self-reported.")  # fmt: skip
+#: A sentence that says the word, and opens no paragraph here.
+LIMITS_LATER = ("This limitation matters.", "These limitations may bias the estimate.")
+#: The kinds of paper each example of `limited_papers` holds one of: the limitations under a
+#: heading of the list, in its first paragraph that says the word or its second; in the
+#: Discussion's paragraph that opens on them, under no heading; under a heading of the list
+#: where a paragraph of the Discussion opens on the word too; and, taken by nothing, where
+#: the word opens no paragraph of the Discussion, where it opens one of the Introduction,
+#: and under a heading that is not of the list, outside the Discussion.
+LIMITS_KINDS = ("heading", "second paragraph", "discussion", "heading wins", "not opening",
+                "introduction", "another heading")  # fmt: skip
+
+
+@st.composite
+def limited_papers(draw: st.DrawFn) -> list[tuple[str, str, list[str]]]:
+    """One Markdown paper of every kind of `LIMITS_KINDS`, in an order drawn: its kind, its
+    text, and the sentences `communicate brief` takes as its limitations."""
+    papers = []
+    for kind in draw(st.permutations(LIMITS_KINDS)):
+        plain = draw(st.permutations(LIMITS_PLAIN))
+        opener, later = draw(st.sampled_from(LIMITS_OPENERS)), draw(st.sampled_from(LIMITS_LATER))
+        title = (draw(st.sampled_from(("## ", "### 4.2 ", "# ")))
+                 + draw(st.sampled_from(LIMITS_TITLES))
+                 + draw(st.sampled_from(("", " of this study", " of the study")))
+                 + draw(st.sampled_from(("", ".", ":"))))  # fmt: skip
+        if draw(st.booleans()):
+            title = title.upper() if draw(st.booleans()) else title.title()
+        introduction, discussion, taken = [plain[0]], [plain[1]], []
+        if kind == "heading":
+            taken = [plain[2], later]
+            discussion += [title, " ".join(taken)]
+        elif kind == "second paragraph":
+            taken = [plain[3], later]
+            discussion += [title, plain[2], " ".join(taken)]
+        elif kind == "discussion":
+            taken = [opener, plain[2]]
+            discussion += [" ".join(taken)]
+        elif kind == "heading wins":
+            taken = [plain[3], later]
+            discussion += [f"{opener} {plain[2]}", title, " ".join(taken)]
+        elif kind == "not opening":
+            discussion += [f"{plain[2]} {later}"]
+        elif kind == "introduction":
+            introduction += [f"{opener} {plain[2]}"]
+        else:
+            introduction = ["# Limitations of earlier work", f"{opener} {plain[2]}",
+                            "# Introduction", *introduction]  # fmt: skip
+        blocks = ["# Introduction", *introduction] if kind != "another heading" else introduction
+        blocks += ["# Methods", "We counted the reports.", "# Discussion", *discussion]
+        papers.append((kind, "\n\n".join(blocks) + "\n", taken))
+    return papers
 
 
 # ------------------------------------------------------- a table's means of whole numbers
@@ -26958,10 +27125,11 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
              *(text for _kind, _title, text in drawn[2]), *drawn[3]])),
         texts(),
     ),  # fmt: skip
-    "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED),
+    "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
     "pdf evidence": pdf_evidence().map(
-        lambda drawn: [{"meta": meta, "text": text} for meta, text, _by in drawn]
+        lambda drawn: [{"meta": meta, "text": text, "later": later}
+                       for meta, text, later, _by in drawn]
     ),
     "vault named": vault_commands().flatmap(
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])
@@ -27028,6 +27196,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                               texts().map(lambda text: {"paper": text})),
     "cited sentences": st.one_of(causal_papers().map(lambda drawn: {"paper": drawn[0]}),
                                  texts().map(lambda text: {"paper": text})),
+    "brief limitations": limited_papers().map(
+        lambda drawn: [text for _kind, text, _taken in drawn]),
     "weak sources": weak_source_papers().map(lambda drawn: drawn[1]),
     "latex tables": latex_table_rows().map(lambda drawn: drawn[0]),
     "reference census": commented_numbered_citations().map(lambda drawn: drawn[0]),

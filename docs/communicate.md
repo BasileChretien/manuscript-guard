@@ -60,8 +60,10 @@ The scaffold is made the same way every time from the same files. The question, 
 design, the population, the methods and the primary outcome are the first sentence under
 the analysis plan's heading for each. The findings are the sentences of the Abstract's
 results that bind a value, the limitations the first paragraph that names one under a
-heading "Limitations" or "Strengths and limitations" (none where there is no such heading:
-write them in), and the conclusion the Abstract's. A heading is no statement. Every finding is written `primary: false`: which one is the paper's primary
+heading "Limitations", "Study limitations", "Strengths and limitations" or "Limitations and
+strengths", each alone or with "of this study" or "of the study"; with no such heading, the
+first paragraph of the Discussion whose opening sentence says "limitation" (none where there
+is neither: write them in), and the conclusion the Abstract's. A heading is no statement. Every finding is written `primary: false`: which one is the paper's primary
 finding is yours to mark, and nothing infers it. `communicate brief` will not write over a
 brief that exists; `--force` writes it again.
 

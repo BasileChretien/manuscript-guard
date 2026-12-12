@@ -243,8 +243,16 @@ def validate(
     on day one teaches the author to stop running the check.
     """
     validator = Draft202012Validator(load_schema(schema_name))
+    errors = sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path))
+    # An empty string is refused by a field's `minLength` and again by its `pattern`, `\S`
+    # most often: two findings of one fact, as each empty `attested_by` was (HTA B2). The
+    # pattern's is dropped where the length's stands at the same place.
+    empty = {tuple(error.absolute_path) for error in errors
+             if error.validator == "minLength" and error.instance == ""}  # fmt: skip
+    errors = [error for error in errors
+              if not (error.validator == "pattern" and tuple(error.absolute_path) in empty)]
     findings = []
-    for error in sorted(validator.iter_errors(document), key=lambda e: list(e.absolute_path)):
+    for error in errors:
         where = "/".join(str(p) for p in error.absolute_path) or "(root)"
         findings.append(
             Finding(
@@ -256,3 +264,18 @@ def validate(
             )
         )
     return Report(tuple(findings), {f"{schema_name}_files": 1})
+
+
+def refused_items(document: Any, schema_name: str, field: str = "entries") -> set[int] | None:
+    """The places in `document[field]` of the items the schema refuses, where nothing else of
+    the document is refused; None where something outside those items is, and the document
+    is not of its kind at all. What `validate` reports, said as which items to leave out: one
+    entry of a ledger refused left every key of the file unknown (HTA B1)."""
+    validator = Draft202012Validator(load_schema(schema_name))
+    refused: set[int] = set()
+    for error in validator.iter_errors(document):
+        path = list(error.absolute_path)
+        if len(path) < 2 or path[0] != field or not isinstance(path[1], int):
+            return None
+        refused.add(path[1])
+    return refused

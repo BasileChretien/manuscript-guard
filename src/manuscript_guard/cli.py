@@ -312,15 +312,17 @@ def _latex_engine(project) -> str:
 
 def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
     """The PDFs compiled given as `build/manuscript.pdf` and `build/supplementary.pdf`, an
-    unchecked one named so, each citation or reference LaTeX left undefined listed, and any
+    unchecked one named so, or as `--output` names the paper and the supplement beside it
+    (`_supplement_beside`), each citation or reference LaTeX left undefined listed, and any
     failing at `--submission` (steps 9 and 11)."""
     mark = "" if report.ok else ".UNCHECKED"
     names = ("manuscript", "supplementary")
     project.path("build").mkdir(parents=True, exist_ok=True)
     for name, document in zip(names, compiled, strict=False):
         target = project.path("build") / f"{name}{mark}.pdf"
-        if name == "manuscript" and args.output is not None:
-            target = Path(args.output)
+        if args.output is not None:
+            named = Path(args.output)
+            target = named if name == "manuscript" else _supplement_beside(named, ".pdf")
         try:
             target.write_bytes(document.pdf.read_bytes())
         except OSError as exc:
@@ -426,8 +428,19 @@ def _said_offline_citations(project, result, supplement: Path | None) -> None:
           "without --offline.")  # fmt: skip
 
 
-def _build_supplement(project, assembled, *, mode: str, csl: Path | None) -> Path | None:
-    """The supplement, as its own document. `None` when the project has none.
+def _supplement_beside(output: Path, suffix: str) -> Path:
+    """Where a build given `--output` writes the supplement: beside the paper, named after it,
+    `copy/count.docx` giving `copy/count.supplementary.docx`. Written to `build/` it replaced
+    the supplement of the build there, a live one by an offline copy (Drug_Japan D48)."""
+    from manuscript_guard.gates.numbers import SUPPLEMENTARY
+
+    return output.with_name(f"{output.stem}.{SUPPLEMENTARY}{suffix}")
+
+
+def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
+                      output: Path | None = None) -> Path | None:  # fmt: skip
+    """The supplement, as its own document, at `output`, or `build/supplementary.docx`.
+    `None` when the project has none.
 
     Built alongside the paper rather than on request, because a supplement that has to be
     asked for is one that arrives at the journal a version behind the manuscript it belongs
@@ -441,7 +454,8 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None) -> Pat
     if not any(is_supplementary(manuscript_dir, a.path) for a in assembled):
         return None
     try:
-        built = build_document(project, assembled, mode=mode, csl=csl, supplementary=True)
+        built = build_document(project, assembled, mode=mode, csl=csl, supplementary=True,
+                               output=output)  # fmt: skip
     except MisreadError:
         raise
     except BuildError as exc:

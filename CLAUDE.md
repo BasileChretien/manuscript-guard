@@ -123,17 +123,17 @@ the copy of whoever is running it.
 The example's citekeys are fictional and live in its committed `literature/references.bib`,
 so it builds offline anywhere without touching anyone's Zotero.
 
-Three data files are derived and never edited by hand; a wrong row is put right in the script
-that writes it, with the authority for it. `src/manuscript_guard/data/finding_records.json`, the
-editor's records, comes from `python tools/corpus.py counts`. G14's spellings,
-`src/manuscript_guard/data/spelling_variants.tsv`, come from VarCon through
-`python tools/derive_spelling_variants.py path/to/varcon.txt`, which refuses any source but
-the one whose SHA-256 it names; `varcon.txt` is not in the repository, and the file and
-ATTRIBUTION.md keep VarCon's notices. The palettes (`src/manuscript_guard/data/palettes.json`),
-their licences and the R package's copies come from each collection's files at pinned
-commits through `python tools/derive_palettes.py path/to/folder --fetch`. With
-`MANUSCRIPT_GUARD_VARCON` or `MANUSCRIPT_GUARD_PALETTE_SOURCES` naming the sources, a test
-derives them again byte for byte.
+Four data files are derived and never edited by hand; a wrong row is put right in the script that
+writes it, with the authority for it. `src/manuscript_guard/data/finding_records.json`, the editor's
+records, comes from `python tools/corpus.py counts`. G14's spellings, `data/spelling_variants.tsv`,
+come from VarCon through `python tools/derive_spelling_variants.py path/to/varcon.txt`, which
+refuses any source but the one whose SHA-256 it names; `varcon.txt` is not in the repository, and
+the file and ATTRIBUTION.md keep VarCon's notices. The SPDX identifiers, `data/spdx_ids.txt`, come
+the same way through `tools/derive_spdx_ids.py`. The palettes (`data/palettes.json`), their licences
+and the R package's copies come from each collection's files at pinned commits through `python
+tools/derive_palettes.py path/to/folder --fetch`. With `MANUSCRIPT_GUARD_VARCON`,
+`MANUSCRIPT_GUARD_SPDX` or `MANUSCRIPT_GUARD_PALETTE_SOURCES` naming the sources, a test derives
+them again byte for byte.
 
 Reporting checklists are generated, not committed: `manuscript-guard fetch STROBE --url
 <link> --save-url` downloads a guideline's document and prints its licence, and

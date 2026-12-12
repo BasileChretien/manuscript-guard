@@ -1147,12 +1147,15 @@ def _statements() -> Reading:
 
 @reading("deposit named")
 def _deposit_named() -> Reading:
-    from manuscript_guard.gates.data_statement import names_doi
+    from manuscript_guard.gates import data_statement
 
     def read(text: str) -> bool:
         """Whether a Data availability statement names the package deposited as
-        10.5281/zenodo.1234567."""
-        return names_doi(text, "10.5281/zenodo.1234567")
+        10.5281/zenodo.1234567, its gap markers left out (a source from before
+        athlete-leakage-study A2 reads them as the rest)."""
+        gaps = getattr(data_statement, "outside_gaps", None)
+        written = gaps(text) if gaps else text
+        return data_statement.names_doi(written, "10.5281/zenodo.1234567")
 
     return read
 
@@ -1173,14 +1176,21 @@ def _pdf_shown() -> Reading:
 
 @reading("pdf evidence")
 def _pdf_evidence() -> Reading:
+    import inspect
+
     from manuscript_guard.literature.matching import judged
 
+    # A source from before athlete-leakage-study A6 reads no page after the first two.
+    reads_later = "later" in inspect.signature(judged).parameters
+
     def read(pdfs: list[dict[str, str]]) -> list[list[str | None]]:
-        """How each PDF, its metadata and its first two pages, shows it is the cited work
-        10.5555/fictional.2021.001, "Hepatic injury in a fictional national cohort", by its
-        DOI or its title, or why it does not."""
+        """How each PDF, its metadata, its first two pages and the pages after them, shows it
+        is the cited work 10.5555/fictional.2021.001, "Hepatic injury in a fictional national
+        cohort", by its DOI or its title, or why it does not."""
         doi, title = "10.5555/fictional.2021.001", "Hepatic injury in a fictional national cohort"
-        shown = [judged(pdf["meta"].encode("latin-1"), pdf["text"], doi, title) for pdf in pdfs]
+        shown = [judged(pdf["meta"].encode("latin-1"), pdf["text"], doi, title,
+                        **({"later": lambda pdf=pdf: pdf.get("later")} if reads_later else {}))
+                 for pdf in pdfs]  # fmt: skip
         return [[one.by, one.why] for one in shown]
 
     return read
@@ -2635,6 +2645,20 @@ def _cited_sentences() -> Reading:
                              for row in found.rows],
                     "seen": [found.author_year, found.pandoc],
                     "notes": [note for _path, note in found.notes]}  # fmt: skip
+
+    return read
+
+
+@reading("brief limitations")
+def _brief_limitations() -> Reading:
+    """The sentences `communicate brief` takes as a Markdown paper's limitations
+    (`communicate/brief.py`, `_limitations`), each paper read on its own."""
+    from manuscript_guard.communicate.brief import Document, _limitations, _sentences
+
+    def read(papers: list[str]) -> list[list[str]]:
+        return [[one.quote for one in _limitations(
+            _sentences(Document(text, lambda _at: MAIN.as_posix()), None, 0))]
+                for text in papers]  # fmt: skip
 
     return read
 

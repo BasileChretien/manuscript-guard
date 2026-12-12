@@ -21,8 +21,10 @@ through this one, which is the third thing the reviews did.
 from __future__ import annotations
 
 import bisect
+import contextlib
 import dataclasses
 import hashlib
+import importlib
 import itertools
 import json
 import math
@@ -35,7 +37,7 @@ import tempfile
 import unicodedata
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from functools import cache, partial
 from pathlib import Path
@@ -44488,6 +44490,27 @@ BROKEN = {
 }
 
 
+@contextlib.contextmanager
+def first_imports_forgotten(package: str = "manuscript_guard") -> Iterator[None]:
+    """Whatever module of `package` is imported for the first time inside the block is
+    forgotten at its end, and so imported again by whoever asks for it next. A module binds
+    the names it imports when it is first read: read while a rule was broken in place, it
+    kept the broken rule after the rule was put back. `from_word_abstract`, first imported
+    in a worker under "any typed title is a section's", made a heading of every paragraph
+    for the tests of the Word reader that ran after it in that worker (CI, 2026-12-11)."""
+    before = set(sys.modules)
+    try:
+        yield
+    finally:
+        for name in set(sys.modules) - before:
+            if name != package and not name.startswith(package + "."):
+                continue
+            del sys.modules[name]
+            parent, _dot, child = name.rpartition(".")
+            if parent in sys.modules and hasattr(sys.modules[parent], child):
+                delattr(sys.modules[parent], child)
+
+
 @pytest.mark.parametrize("case", sorted(BROKEN))
 def test_a_property_fails_when_the_rule_it_holds_is_broken(
     case: str, monkeypatch: pytest.MonkeyPatch
@@ -44497,17 +44520,44 @@ def test_a_property_fails_when_the_rule_it_holds_is_broken(
     quotations go. Each case breaks one rule in place and runs the property that is there
     for it, which has to fail on an assertion of its own."""
     break_it, held = BROKEN[case]
-    break_it(monkeypatch)
-    try:
-        held.at_first_failure()
-    except AssertionError:
-        return
-    except Exception as raised:
-        # Several assertions failed: Hypothesis reports them together.
-        failed = getattr(raised, "exceptions", ())
-        assert failed and all(isinstance(one, AssertionError) for one in failed), raised
-        return
+    with first_imports_forgotten():
+        break_it(monkeypatch)
+        try:
+            held.at_first_failure()
+        except AssertionError:
+            return
+        except Exception as raised:
+            # Several assertions failed: Hypothesis reports them together.
+            failed = getattr(raised, "exceptions", ())
+            assert failed and all(isinstance(one, AssertionError) for one in failed), raised
+            return
     pytest.fail(f"with {case}, the property still holds", pytrace=False)
+
+
+def test_a_module_first_read_under_a_broken_rule_is_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A module imported for the first time while a rule is broken in place does not keep
+    the broken rule once the rule is put back: it is forgotten, and read again."""
+    package = tmp_path / "mg_forgotten"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "rules.py").write_text("def name():\n    return 'real'\n", encoding="utf-8")
+    (package / "late.py").write_text("from mg_forgotten.rules import name\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    rules = importlib.import_module("mg_forgotten.rules")
+    try:
+        with first_imports_forgotten("mg_forgotten"), pytest.MonkeyPatch.context() as patch:
+            patch.setattr(rules, "name", lambda: "broken")
+            late = importlib.import_module("mg_forgotten.late")
+            assert late.name() == "broken"
+        assert "mg_forgotten.late" not in sys.modules
+        assert not hasattr(sys.modules["mg_forgotten"], "late")
+        assert importlib.import_module("mg_forgotten.late").name() == "real"
+        assert sys.modules["mg_forgotten.rules"] is rules
+    finally:
+        for name in [one for one in sys.modules if one.split(".")[0] == "mg_forgotten"]:
+            del sys.modules[name]
 
 
 # ------------------------------------------------------------- how two answers are compared

@@ -3710,8 +3710,10 @@ Open, recorded as each change landed:
   `--files`, `--submission`, `--one-each` and `--yes` are passed over. The command
   `review --record` prints for sealing quotes the reader's name as plainly as a shell allows
   (`shell_words.word`): between single quotes where it holds `"`, `$`, a backtick, a
-  backslash, `!` or `%`, which cmd does not take, and as bash quotes it where it holds an
-  apostrophe too, which PowerShell does not read.
+  backslash or a `!` that is not its one last character, which cmd does not take, and as
+  bash quotes it where it holds an apostrophe too, which PowerShell does not read. A name
+  with a `%`, an `@` in front or one closing `!` goes between double quotes, which every
+  shell takes; cmd still fills in a `%name%` it knows.
   To fix. Pinned by `tests/test_review.py::test_sealing_refuses_a_record_and_the_models_and_seals_nothing`,
   `tests/test_review.py::test_sealing_with_the_digest_prints_the_digest_and_seals_nothing`,
   `tests/test_review.py::test_sealing_passes_over_the_flags_it_does_not_take`,

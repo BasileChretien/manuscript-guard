@@ -826,6 +826,8 @@ def test_sealing_passes_over_the_flags_it_does_not_take(project: Path, flag: lis
     # The other side: a name nothing acts in keeps the double quotes every shell takes,
     # and one of plain letters is bare.
     ("Dr Tanaka", '"Dr Tanaka"'), ("O'Brien", '"O\'Brien"'), ("Tanaka", "Tanaka"),
+    # Round 1 of #1040: PowerShell splats a bare `@bob` and passes no value.
+    ("@bob", '"@bob"'),
 ])  # fmt: skip
 def test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell(
     project: Path, reader: str, typed: str, capsys
@@ -854,10 +856,16 @@ def test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows() ->
     from manuscript_guard.shell_words import word
 
     assert word("a-b_c.1") == "a-b_c.1"
-    assert word("50%") == "'50%'"
+    # Round 1 of #1040: cmd passes single quotes on as part of the word, so a `%`, which
+    # only cmd acts on, and a closing `!`, which bash leaves, keep the double quotes.
+    assert word("50%") == '"50%"'
+    assert word("Hey!") == '"Hey!"'
+    assert word("@bob") == '"@bob"' and word("a@b") == "a@b"
+    # The other side: a `!` anywhere else, or two of them, is bash's to expand.
+    assert word("a!b") == "'a!b'" and word("Hey!!") == "'Hey!!'"
     assert word("O'Brien $x") == shlex.quote("O'Brien $x")
     for name in ("Tanaka", "Dr Tanaka", "O'Brien", 'Dr "Bob"', "a$b", "a`b", "a\\",
-                 "O'Brien $x", "a!b", "50%"):  # fmt: skip
+                 "O'Brien $x", "a!b", "50%", "@bob", "Hey!!"):  # fmt: skip
         assert shlex.split(word(name)) == [name], name
 
 

@@ -81,10 +81,12 @@ features:
     says: >-
       Says which programs and extensions this machine has beside the package, what each
       missing one unlocks, which the project needs, and the one command that installs them,
-      run for you once you type yes. `next` names what the project lacks.
+      run for you once you type yes. It says which have a newer version, the package and
+      its plugin among them, as their package managers see it, and updates them on the same
+      yes. `next` names what the project lacks.
     status: works
     commands: [doctor]
-    tests: [tests/test_doctor.py, tests/test_guide.py]
+    tests: [tests/test_doctor.py, tests/test_doctor_versions.py, tests/test_guide.py]
     docs: docs/install.md
 
   - id: what-next
@@ -406,6 +408,8 @@ features:
       - tests/test_references_heading.py
       - tests/test_cli.py::test_an_offline_build_says_its_citations_are_text_and_check_notes_it
       - tests/test_cli.py::test_a_live_build_says_its_citations_show_only_once_zotero_refreshes_them
+      - tests/test_corruption.py::test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone
+      - tests/test_cli.py::test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it
 
   - id: readable
     stage: write

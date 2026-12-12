@@ -35,7 +35,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its YAML is not among …
 - What round 1 of #367's review recorded and left.
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
-- "After today" is the machine's today.
 - Left by round 2 of #452 (2026-10-28), to fix later.
   - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
   - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
@@ -545,6 +544,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.
+- A count in order after a list of labels is a label unless it counts people.
 - An atom cut at a bracket keeps what the trimming leaves.
 - The audit tells a Vancouver marker from a value by shape and position.
 - A rule's phrase crosses one line break between words, not two.
@@ -691,7 +691,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The English a dataset's date is printed in is read when the analysis runs.
 - A chosen source's coverage is not compared with a dataset's.
 - Every dataset is to be a source the record chose.
-- "After today" is the machine's today.
 - What filing a co-author's comments does not do.
 - `check_data` reads a table one value at a time in Python.
 - A date and time is compared as the clock it was written with.
@@ -743,6 +742,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - A program `--install` has just installed is not seen until a new terminal.
 - `doctor` reads a Quarto document's engine from the document alone.
 - Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
+- `doctor` takes a package manager's word on what is out of date.
+- Some of what doctor finds is not asked about a newer version.
+- On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not `claude`.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

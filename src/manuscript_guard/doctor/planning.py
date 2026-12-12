@@ -41,6 +41,13 @@ from manuscript_guard.doctor.pieces import (
 from manuscript_guard.doctor.probe import FOUND, MISSING, PARTIAL, UNSEEN, Seen
 from manuscript_guard.doctor.quarto import runs_r
 
+# Characters that end a word, or start something else, in PowerShell, cmd or sh, as in a
+# path under C:/Users/O'Neil, and the backslash, which Git Bash drops from a word not in
+# quotes: a word holding one is put in double quotes (rounds 4 and 5 of the review of #1068).
+# Double quotes leave `$`, a backtick and `%` as they are, in sh, PowerShell or cmd, so a word
+# holding one of those may still be read as more than itself.
+QUOTED = frozenset(" '&();,{}|<>\\")
+
 NEEDED = "needed"
 #: Outside a project: needed by a project that uses what the piece unlocks.
 IF = "if"
@@ -254,6 +261,10 @@ class Plan:
     fixes: tuple[tuple[str, str], ...] = ()
     #: How to get the package manager, where the system has none.
     no_manager: str | None = None
+    #: Each command that updates what is out of date, and the keys of what it updates
+    #: (`versions.check`).
+    updates: tuple[tuple[str, ...], ...] = ()
+    updated: tuple[str, ...] = ()
 
     @property
     def line(self) -> str:
@@ -261,8 +272,32 @@ class Plan:
         return " && ".join(" ".join(argv) for argv in self.commands)
 
     @property
+    def update_lines(self) -> tuple[str, ...]:
+        """The updates, a line each to paste: lines pasted together run one after another in
+        every shell, and each runs whether the one before it worked or not, where `&&` would
+        stop at the first that failed, and Windows PowerShell 5.1 refuses `&&` (round 2 of the
+        review of #1068). A word with a space, a backslash or another of `QUOTED` in it, the
+        path of the Python pip runs in or of a `claude.cmd`, is in double quotes. On Windows a
+        line that starts with one is written for PowerShell, the terminal Windows opens:
+        PowerShell reads a quoted word that opens a line as text, not as a program, and its
+        call operator `&` runs it, in Windows PowerShell 5.1 and PowerShell 7 alike (rounds 3
+        to 5)."""
+        return tuple(self._line(argv) for argv in self.updates)
+
+    @property
+    def for_powershell(self) -> bool:
+        """Whether a line of `update_lines` is written for PowerShell alone."""
+        return any(line.startswith("& ") for line in self.update_lines)
+
+    def _line(self, argv: tuple[str, ...]) -> str:
+        words = [f'"{word}"' if QUOTED & set(word) else word for word in argv]
+        if self.system == WINDOWS and words and words[0].startswith('"'):
+            return "& " + " ".join(words)
+        return " ".join(words)
+
+    @property
     def empty(self) -> bool:
-        return not (self.commands or self.r_code or self.better_bibtex)
+        return not (self.commands or self.updates or self.r_code or self.better_bibtex)
 
 
 def manager(system: str, which) -> tuple[str | None, str | None]:
@@ -323,8 +358,12 @@ def _lacking(seen: Seen) -> bool:
                                      and seen.key not in ("r", "r-packages"))  # fmt: skip
 
 
-def plan(seen: dict[str, Seen], project: Project, system: str, which) -> Plan:
-    """What `--install` would do on this system for what the project needs and lacks."""
+def plan(seen: dict[str, Seen], project: Project, system: str, which,
+         versions: dict | None = None) -> Plan:
+    """What `--install` would do on this system for what the project needs and lacks, and
+    for each program `versions` says is out of date."""
+    from manuscript_guard.doctor.versions import OUTDATED, update_commands
+
     needed = [piece for piece in PIECES if need(piece, project) == NEEDED]
     lacking = [piece for piece in needed if _lacking(seen[piece.key])]
     name, no_manager = manager(system, which)
@@ -339,13 +378,20 @@ def plan(seen: dict[str, Seen], project: Project, system: str, which) -> Plan:
         by_hand += [("connector", said) for said in BY_KEY["connector"].by_hand_on(system)]
     fixes = [(piece.key, seen[piece.key].fix) for piece in needed if seen[piece.key].fix]
     packages = seen["r-packages"]
-    code = (r_code(packages.lacks) if packages.state == MISSING and packages.lacks
-            and any(piece.key == "r-packages" for piece in needed) else None)  # fmt: skip
+    missing_r = (packages.lacks if packages.state == MISSING and packages.lacks
+                 and any(piece.key == "r-packages" for piece in needed) else ())  # fmt: skip
+    outdated = [version for version in (versions or {}).values() if version.state == OUTDATED]
+    old_r = tuple(name for version in outdated for name in version.r_names
+                  if name not in missing_r)  # fmt: skip
     return Plan(
         system, name, commands(name, installed) if name else (),
-        tuple(piece.key for piece in installed), code,
-        any(piece.key == "better-bibtex" for piece in lacking),
+        tuple(piece.key for piece in installed),
+        r_code(tuple(missing_r) + old_r) if missing_r or old_r else None,
+        any(piece.key == "better-bibtex" for piece in lacking)
+        or any(version.xpi for version in outdated),
         tuple(by_hand), tuple(fixes), no_manager if lacking else None,
+        update_commands(outdated),
+        tuple(version.key for version in outdated if version.prefix or version.commands),
     )
 
 

@@ -7326,22 +7326,27 @@ from generated import pdf_evidence  # noqa: E402
 
 @holds(60, pdf_evidence())
 def test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them(
-    drawn: list[tuple[str, str, str | None]],
+    drawn: list[tuple[str, str, str, str | None]],
 ) -> None:
     """A PDF fetched for a work is kept by the work's DOI, printed however a page sets it,
     broken over a line or run into a word, beside another on its first page, on its second
     page or in its metadata alone; or by the work's title, making up whole lines near the
-    top of a page, a footnote's mark after it. Not by a DOI the work's begins, a
-    supplement's, nor where its metadata names another and not the work's; nor by the title
-    beside another DOI on the first page, in a sentence, with more after it, or below the
-    lines a title is looked for in. A reference's DOI on the second page refuses
-    nothing (`literature/matching.py`, round 1 of #565)."""
+    top of a page, a footnote's mark after it, or whole pieces of them beside a margin's
+    stamp or a second column; and under another DOI, the end of the article before it with
+    its supplement's address, where the work's DOI is printed further on, on the second page
+    or after. Not by a title with a supplement's head under it, beside a running head or
+    alone on its lines (round 1 of #1067); not by a DOI the work's begins, a supplement's, nor
+    where its metadata names another and not the work's; nor by the title beside another DOI
+    on the first page, under one with no DOI of the work's later, over one, in a sentence or
+    a column's sentence, with more after it, or below the lines a title is looked for in. A
+    reference's DOI on the second page refuses nothing (`literature/matching.py`, round 1 of
+    #565, athlete-leakage-study A6)."""
     from manuscript_guard.literature.matching import judged
 
     doi, title = PDF_WORK
-    for meta, text, by in drawn:
-        shown = judged(meta.encode("latin-1"), text, doi, title)
-        assert shown.by == by, (meta, text, shown)
+    for meta, text, later, by in drawn:
+        shown = judged(meta.encode("latin-1"), text, doi, title, later=lambda later=later: later)
+        assert shown.by == by, (meta, text, later, shown)
 
 
 def _a_doi_is_its_letters_anywhere(patch: pytest.MonkeyPatch) -> None:
@@ -7387,14 +7392,112 @@ def _another_doi_on_page_one_refuses_the_work_s_beside_it(patch: pytest.MonkeyPa
 
     real = matching.judged
 
-    def judged(raw: bytes, text: str | None, doi: str | None, title: str | None):
+    def judged(raw: bytes, text: str | None, doi: str | None, title: str | None, later=None):
         first = (text or "").split("\f")[0]
         if any(not matching._own(one, doi) and not (doi and doi.startswith(one))
                for one in matching._on_the_page(first)):  # fmt: skip
             return matching.Shown(None, "its first page gives another DOI")
-        return real(raw, text, doi, title)
+        return real(raw, text, doi, title, later)
 
     patch.setattr(matching, "judged", judged)
+
+
+def _a_title_is_whole_lines_only(patch: pytest.MonkeyPatch) -> None:
+    """A line with a margin's stamp or a second column beside the title hides it."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_in_pieces", lambda lines, wanted: None)
+
+
+def _pieces_are_read_in_the_order_of_the_line(patch: pytest.MonkeyPatch) -> None:
+    """Each line's pieces one after another, left to right, so that a second column's piece
+    comes between two lines of a title."""
+    from manuscript_guard.literature import matching
+
+    def in_pieces(lines: list[str], wanted: str) -> int | None:
+        rows = [[matching.key_of(found.group()) for found in matching._PIECE.finditer(line)
+                 if matching.key_of(found.group())] for line in lines]  # fmt: skip
+        flat = [(number, key) for number, row in enumerate(rows) for key in row]
+        for first in range(len(flat)):
+            joined = ""
+            for _number, key in flat[first:first + matching.TITLE_SPAN]:
+                joined += key
+                if matching._is_title(joined, wanted):
+                    return flat[first][0]
+                if len(joined) >= len(wanted):
+                    break
+        return None
+
+    patch.setattr(matching, "_in_pieces", in_pieces)
+
+
+def _a_piece_goes_on_only_where_one_is_under_it(patch: pytest.MonkeyPatch) -> None:
+    """A piece of a title goes on only in a piece alone under it, so that a margin's stamp
+    beside a short line of the title, under the line above too, ends it (seed 5 of A6)."""
+    from manuscript_guard.literature import matching
+
+    def in_pieces(lines: list[str], wanted: str) -> int | None:
+        rows = [[(found.start(), found.end(), matching.key_of(found.group()))
+                 for found in matching._PIECE.finditer(line)
+                 if matching.key_of(found.group())] for line in lines]  # fmt: skip
+        for first, row in enumerate(rows):
+            for start, end, joined in row:
+                for below in rows[first + 1:first + matching.TITLE_SPAN]:
+                    if len(joined) >= len(wanted):
+                        break
+                    under = [one for one in below if one[0] < end and start < one[1]]
+                    if len(under) != 1:
+                        break
+                    start, end, key = under[0]
+                    joined += key
+                if matching._is_title(joined, wanted):
+                    return first
+        return None
+
+    patch.setattr(matching, "_in_pieces", in_pieces)
+
+
+def _a_head_under_a_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    """Only the lines down to the title's are read for its head, as before round 1 of #1067."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "UNDER_TITLE", 0)
+
+
+def _the_article_before_a_title_is_its_head(patch: pytest.MonkeyPatch) -> None:
+    """The end of the article before the work, above its DOI, is read for the work's head."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_under_others", lambda page, dois: 0)
+
+
+def _the_second_page_is_not_read_for_the_doi(patch: pytest.MonkeyPatch) -> None:
+    """Only the pages after the first two are read for the work's DOI, under another's."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_further_on", lambda pages, later, doi: (
+        later is not None and matching._printed(later(), doi)))
+
+
+def _another_doi_above_the_title_refuses_it(patch: pytest.MonkeyPatch) -> None:
+    """The first page's other DOIs refuse the PDF wherever they stand."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_above", lambda page, dois, at: False)
+
+
+def _another_doi_is_above_the_title_wherever_it_stands(patch: pytest.MonkeyPatch) -> None:
+    """Another DOI on the first page, under the title too, is the article's before it."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_above", lambda page, dois, at: at is not None and at[0] == 0)
+
+
+def _the_works_doi_is_taken_to_come_later(patch: pytest.MonkeyPatch) -> None:
+    """The pages after the first two are not read, and the work's DOI taken to be there."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_printed", lambda text, doi: True)
 
 
 # ------------------------------------------------------------- the vault a command names
@@ -20837,6 +20940,125 @@ def _an_rrid_is_a_number(patch: pytest.MonkeyPatch) -> None:
         rule for rule in rules if rule.id != "rrid"))  # fmt: skip
 
 
+from generated import label_lists  # noqa: E402
+
+
+@holds(40, label_lists())
+def test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not(
+    drawn: tuple[str, list[int], list[int]],
+) -> None:
+    """HTA B6: "grade 3 or 4" was a label and a number bound to nothing, and "grades 3-5" an
+    unbound range. Every label of a list in order, two joined by "or", "and", "to",
+    "through", "&", a dash or a slash, or more with commas and a last "or" or "and", is a
+    label to `check` and to the audit alike. A count beside a label is a number still
+    (review round 1 of #1046): after a comma; before the people it counts, a word of any
+    kind between or none; past twenty; before the label word again; out of order; after a
+    singular word and "and"; and before "times" or "x". After a singular word, a range's
+    end is any higher label and a letter rising after the same number is in order, and a
+    list a word before another label word is one (review round 2 of #1046), and a count a
+    word before its own label word again is a number (round 3)."""
+    text, labels, counts = drawn
+    for classifier in (Classifier.load(), Classifier.load(rendered=True)):
+        scan = classifier.scan(text)
+        kinds = {atom.start: classifier.classify(atom, None, scan).kind
+                 for atom in find_atoms(text, mask(text))}  # fmt: skip
+        assert {at: kinds.get(at) for at in labels} == dict.fromkeys(labels, STRUCTURAL), text
+        assert {at: kinds.get(at) for at in counts} == dict.fromkeys(counts, UNCLASSIFIED), text
+
+
+def _a_list_of_labels_is_no_rule(patch: pytest.MonkeyPatch) -> None:
+    _shipped_with(patch, structural=lambda rules: tuple(
+        rule for rule in rules if rule.id != "label-list"))  # fmt: skip
+
+
+def _a_label_list_s_pattern(old: str, new: str) -> Callable[[pytest.MonkeyPatch], None]:
+    def change(patch: pytest.MonkeyPatch) -> None:
+        def changed(rules: tuple) -> tuple:
+            return tuple(
+                dataclasses.replace(rule, pattern=re.compile(rule.pattern.pattern.replace(
+                    old, new))) if rule.id == "label-list" else rule
+                for rule in rules
+            )  # fmt: skip
+
+        _shipped_with(patch, structural=changed)
+
+    return change
+
+
+#: Commas alone join labels: "(?:or|and)" may be left out after a comma.
+_commas_alone_make_a_list = _a_label_list_s_pattern(
+    r"(?:(?:or|and)(?=\s)|&)", r"(?:(?:or|and)(?=\s)|&)?")
+#: A list may be followed by the people it would count.
+_a_list_may_count_people = _a_label_list_s_pattern("(?:patient|", "(?!)(?:patient|")
+#: A label is any number.
+_a_label_is_any_number = _a_label_list_s_pattern(
+    r"(?:1\d|20|\d)(?:(?![xX])[A-Za-z])?(?!\d|[.,]\d)", r"\d+[A-Za-z]?")
+#: Only the six people `label-list` named before review round 1 of #1046 are counted.
+_the_people_a_list_counts_are_six = _a_label_list_s_pattern(
+    "|volunteer|adult|individual|respondent|infant|neonate|newborn|student|resident|member"
+    "|user|worker|mother|father|parent|household|famil(?:y|ie)", "")
+#: Only a word of letters stands between a list and the people it counts.
+_only_a_word_of_letters_stands_between = _a_label_list_s_pattern(
+    r"(?:[^\s.;:!?]+\s+)?(?:patient|", r"(?:[a-z]+\s+)?(?:patient|")
+#: The label word after a list counts nothing.
+_a_label_word_after_a_list_counts_nothing = _a_label_list_s_pattern(
+    r"|\s+(?:phase|grade", r"|(?!)(?:phase|grade")
+#: The list's own label word again, a word apart that is no join, ends no list: "from 8 in
+#: arm 1 to 6 in arm 2" is a list of 1 and 6.
+_the_label_word_again_a_word_apart_ends_no_list = _a_label_list_s_pattern(
+    r"|\s+(?!(?:and|or|&", r"|(?!)(?!(?:and|or|&")
+#: A join too, "grade 3 or 4 and grade 5", ends a list before its label word again (round 4).
+_a_join_before_the_label_word_again_ends_a_list = _a_label_list_s_pattern(
+    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor)\s)", "")
+#: Only "and", "or" and the comparisons keep a list before its label word again (round 6).
+_only_and_or_and_comparisons_keep_a_list = _a_label_list_s_pattern(
+    r"|and/or|to|through|versus|vs|v|than|plus|nor)", r"|versus|vs|than|plus|nor)")
+#: A spaced dash or slash, a bullet's on the next line too, keeps a list (round 7).
+_a_dash_or_a_slash_keeps_a_list = _a_label_list_s_pattern(
+    r"|v|than|plus|nor)", r"|v|than|plus|nor|[-–/])")
+#: Only a preposition, "6 in arm 2", ends a list before its label word again (round 5).
+_only_a_preposition_before_the_label_word_again_ends_a_list = _a_label_list_s_pattern(
+    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor)\s)[^\s.;:!?]+",
+    "(?:in|at|for|of|on|with)",
+)
+#: A word between a list and the label word ends the list, as it does the people's.
+_a_word_between_a_list_and_a_label_word_ends_it = _a_label_list_s_pattern(
+    r"|\s+(?:phase|grade", r"|\s+(?:[^\s.;:!?]+\s+)?(?:phase|grade")
+#: "Times", "fold" and "x" end no list.
+_times_ends_no_list = _a_label_list_s_pattern(
+    "(?:times\\b|[-\N{EN DASH}]?fold\\b|[\N{MULTIPLICATION SIGN}x](?![a-z]))|", "(?!)|")
+#: A multiplier's "x" is a label's letter.
+_a_multiplier_s_x_is_a_label_s_letter = _a_label_list_s_pattern(
+    r"(?:(?![xX])[A-Za-z])?", "[A-Za-z]?")
+
+
+def _labels_judged_by(name: str, judge: Callable) -> Callable[[pytest.MonkeyPatch], None]:
+    """A broken rule that replaces `classify`'s `name` with `judge`."""
+
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import classify
+
+        patch.setattr(classify, name, judge)
+
+    return change
+
+
+#: Labels in any order are a list.
+_labels_in_any_order = _labels_judged_by("labels_in_order", lambda listed: True)
+#: After a singular word, any higher label is the next.
+_a_singular_word_takes_any_higher_label = _labels_judged_by(
+    "_the_next", lambda before, after: after > before)
+#: After a singular word, a range's end is only the next label.
+_a_singular_word_s_range_takes_only_the_next = _labels_judged_by("_RANGE", re.compile("(?!)"))
+#: A label's letter is no part of it: "3a or 3b" is 3 and 3.
+_a_label_s_letter_is_no_part_of_it = _labels_judged_by(
+    "_label_key", lambda label: (int(label[1]), ""))
+#: After a singular word, "and" joins two labels.
+_a_singular_word_s_labels_join_by_and = _labels_judged_by("_JOINED_BY_AND", re.compile("(?!)"))
+#: After a plural, labels in any order are a list.
+_a_plural_s_labels_in_any_order = _labels_judged_by("_rising", lambda labels: True)
+
+
 from generated import RRID_BESIDE, rrid_sentences  # noqa: E402
 
 
@@ -28456,7 +28678,7 @@ def _a_supplement_article_is_a_supplement(patch: pytest.MonkeyPatch) -> None:
 def _no_head_is_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.literature import matching
 
-    patch.setattr(matching, "_kind", lambda pages, at, title: None)
+    patch.setattr(matching, "_kind", lambda pages, at, title, after=0: None)
 
 
 def _a_doi_is_named_in_its_own_case_only(patch: pytest.MonkeyPatch) -> None:
@@ -40047,6 +40269,42 @@ BROKEN = {
         _another_doi_on_page_one_refuses_the_work_s_beside_it,
         test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
     ),
+    "a PDF's title is whole lines only": (
+        _a_title_is_whole_lines_only,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a laid-out line's pieces are read in its order": (
+        _pieces_are_read_in_the_order_of_the_line,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a piece of a PDF's title goes on only in one piece under it": (
+        _a_piece_goes_on_only_where_one_is_under_it,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a head under a PDF's title is not read": (
+        _a_head_under_a_title_is_not_read,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "the end of the article before a PDF's title is its head": (
+        _the_article_before_a_title_is_its_head,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a PDF's second page is not read for the DOI under another's": (
+        _the_second_page_is_not_read_for_the_doi,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "another DOI above a PDF's title refuses it": (
+        _another_doi_above_the_title_refuses_it,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "another DOI under a PDF's title is the article's before it": (
+        _another_doi_is_above_the_title_wherever_it_stands,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a PDF's later pages are taken to print the work's DOI": (
+        _the_works_doi_is_taken_to_come_later,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
     "a cell counts by the digits it begins with": (
         _a_cell_counts_by_its_first_digits,
         test_a_cell_is_read_as_a_count_only_where_it_states_one,
@@ -42505,6 +42763,90 @@ BROKEN = {
     "an e-mail address is a number": (
         _an_email_address_is_a_number,
         test_an_address_and_an_interleukin_are_no_numbers_and_a_number_beside_them_is,
+    ),
+    "a list of labels is no rule": (
+        _a_list_of_labels_is_no_rule,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "the people a list counts are six": (
+        _the_people_a_list_counts_are_six,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "only a word of letters stands between a list and its people": (
+        _only_a_word_of_letters_stands_between,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label word after a list counts nothing": (
+        _a_label_word_after_a_list_counts_nothing,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "times ends no list of labels": (
+        _times_ends_no_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a multiplier's x is a label's letter": (
+        _a_multiplier_s_x_is_a_label_s_letter,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "labels in any order are a list": (
+        _labels_in_any_order,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word any higher label is the next": (
+        _a_singular_word_takes_any_higher_label,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word and joins two labels": (
+        _a_singular_word_s_labels_join_by_and,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "the label word again a word apart ends no list": (
+        _the_label_word_again_a_word_apart_ends_no_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a join before the label word again ends a list": (
+        _a_join_before_the_label_word_again_ends_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "only a preposition before the label word again ends a list": (
+        _only_a_preposition_before_the_label_word_again_ends_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "only and, or and the comparisons keep a list": (
+        _only_and_or_and_comparisons_keep_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a dash or a slash before the label word again keeps a list": (
+        _a_dash_or_a_slash_keeps_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a word between a list and a label word ends it": (
+        _a_word_between_a_list_and_a_label_word_ends_it,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a singular word a range takes only the next label": (
+        _a_singular_word_s_range_takes_only_the_next,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label's letter is no part of it": (
+        _a_label_s_letter_is_no_part_of_it,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "after a plural labels in any order are a list": (
+        _a_plural_s_labels_in_any_order,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "commas alone make a list of labels": (
+        _commas_alone_make_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a list of labels may count people": (
+        _a_list_may_count_people,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a label of a list is any number": (
+        _a_label_is_any_number,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
     ),
     "an RRID is a number": (
         _an_rrid_is_a_number,

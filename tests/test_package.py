@@ -1031,8 +1031,9 @@ def test_a_cell_is_read_with_its_footnote_marks_and_its_share_behind_a_bound(
         ("3 (0.7%)*", 3), ("3\N{MODIFIER LETTER SMALL A}", 3),
         ("3\N{MODIFIER LETTER SMALL E}", 3), ("3\N{DAGGER}", 3), ("3\N{DOUBLE DAGGER}", 3),
         ("3\N{SECTION SIGN}", 3), ("3\N{PILCROW SIGN}", 3), ("3\N{SUPERSCRIPT ONE}", 3),
-        ("3^1^", 3),
-        ("3 of 412", None), ("3 (0.7% to 1.2%)", None), ("1,234", None), ("1 234", None),
+        ("3^1^", 3), ("3 of 412", 3), ("3 of 412 (0.7%)", 3), ("3* of 412", 3),
+        ("3 of", None), ("3 often", None), ("3 of the 412", None),
+        ("3 (0.7% to 1.2%)", None), ("1,234", None), ("1 234", None),
         ("3#", None), ("3\N{DOUBLE VERTICAL LINE}", None), ("3\N{MODIFIER LETTER SMALL F}", None),
         ("10\N{SUPERSCRIPT THREE}", 10), ("10^3^", 10),
         ("4 (2,7)", 4), ("2 (2020)", 2), ("1 (<0.001)", 1), ("1", 1),
@@ -1042,11 +1043,12 @@ def test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows(
     cell: str, count: int | None
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "The custodian's minimum is read in the fragments,
-    not in the figures"): a cell states a count in the shapes listed, and "3 of 412", a share
+    not in the figures"): a cell states a count in the shapes listed, "3 of 412" among them
+    since F14 of the Known-gaps triage, and a share
     as an interval, thousands separators and a footnote mark other than `*†‡§¶`, ᵃ to ᵉ, the
     superscript digits and `^…^` are not read; a power is read as the count 10, a decimal
     comma as a share, a year in brackets as one, an estimate with its P and a bare 1 as
-    counts. The 2026-11-09 triage planned a fix (F14), which will change this test."""
+    counts."""
     from manuscript_guard.deposit.counts import count_in_cell
 
     assert count_in_cell(cell) == count

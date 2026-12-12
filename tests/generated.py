@@ -12832,10 +12832,14 @@ def pdf_first_pages(draw: st.DrawFn) -> list[tuple[str, bool]]:
 #: word `-layout` set against it, beside another on the first page, on the second page
 #: only, in the metadata alone, and there beside another; the title over lines, hyphenated at
 #: a break, with a footnote's mark, and over a reference on the second page that gives
-#: another DOI. Not kept: a longer DOI and a supplement's, each over the title; the title
-#: with another DOI on the first page; another DOI in the metadata over the work's printed;
-#: the title running on in a sentence, with a word after it, with three digits after it, and
-#: below the lines a title is looked for in.
+#: another DOI; the title with a margin's stamp beside a line of it, and with a second
+#: column beside each of its lines; and the title under another DOI, the end of the article
+#: before it, where the work's DOI is printed on a later page (athlete-leakage-study A6). Not
+#: kept: a longer DOI and a supplement's, each over the title; the title with another DOI on
+#: the first page, under it with no DOI of the work's later, and over it; another DOI in the
+#: metadata over the work's printed; the title running on in a sentence, in a column's
+#: sentence, with a word after it, with three digits after it, and below the lines a title is
+#: looked for in.
 PDF_EVIDENCE = {
     "doi": "doi", "doi broken": "doi", "doi glued": "doi", "doi on page two": "doi",
     "doi beside another on page one": "doi", "title beside another on page one": None,
@@ -12843,8 +12847,25 @@ PDF_EVIDENCE = {
     "title hyphenated": "title", "title footnoted": "title", "reference on page two": "title",
     "longer doi": None, "supplement doi": None, "another doi in metadata": None,
     "title in a sentence": None, "title with more": None, "title three digits": None,
-    "title too low": None,
+    "title too low": None, "title beside a stamp": "title", "title beside a column": "title",
+    "title in a column's sentence": None, "title under another's doi, doi later": "title",
+    "title under another's doi": None, "title over another's doi, doi later": None,
+    "title beside a stamp under a longer line": "title",
+    # Round 1 of #1067: a supplement's head under its title, whole lines or a running head
+    # beside it; and the work's DOI on the second page, another's above the title.
+    "title over a supplement's head": None, "title under another's doi, doi on page two": "doi",
 }  # fmt: skip
+#: What a supplement or a correction sets under its title (round 1 of #1067).
+PDF_HEADS_UNDER = ("Supporting Information", "Supplementary Material", "Supplementary Appendix",
+                   "SUPPLEMENTARY INFORMATION", "Erratum", "Correction")  # fmt: skip
+#: The tail of the article before a report in the issue, above that article's DOI.
+PDF_TAIL = "Supplementary Materials"
+#: What a page's margin prints beside the first lines, as `pdftotext -layout` sets it on the
+#: title's line: arXiv's identifier, a publisher's notice.
+PDF_MARGINS = (
+    "arXiv:2105.01234v2 [stat.ME] 3 May 2021",
+    "This document is copyrighted by the Society of Examples or one of its allied publishers.",
+)  # fmt: skip
 #: Another work's DOI, as a reference or a PDF's metadata names it.
 PDF_OTHER_DOI = "10.5555/other.2020.9"
 
@@ -12873,16 +12894,53 @@ def _pdf_title(draw: st.DrawFn, kind: str) -> list[str]:
     return [*lines[:-1], lines[-1] + after]
 
 
+#: Lines of running text, three to eight words that are nobody's, each drawn whole: a word at
+#: a time, two PDFs of every kind ran past what Hypothesis draws for one input (round 1 of
+#: #1067, `test_a_reading_answers_and_answers_the_same_the_second_time`).
+PDF_LINES = tuple(" ".join(FILLER[(start + step * at) % len(FILLER)] for at in range(3 + start % 6))
+                  for start in range(len(FILLER)) for step in (1, 7, 16))  # fmt: skip
+
+
 def _pdf_filler(draw: st.DrawFn, least: int, most: int) -> list[str]:
-    """Lines of running text, each of words that are nobody's."""
-    line = st.lists(st.sampled_from(FILLER), min_size=3, max_size=8).map(" ".join)
-    return draw(st.lists(line, min_size=least, max_size=most))
+    """Lines of running text, each of words that are nobody's (`PDF_LINES`)."""
+    return draw(st.lists(st.sampled_from(PDF_LINES), min_size=least, max_size=most))
+
+
+def _pdf_beside(draw: st.DrawFn, kind: str, lines: list[str]) -> list[str]:
+    """The title's lines with what `pdftotext -layout` sets beside them, two or more spaces
+    apart: a margin's stamp left of the first line, the next lines set under the title, or
+    right of a line; a second column beside each line; or, in place of the title, a sentence
+    of a second column that runs it on."""
+    gap = " " * draw(st.integers(2, 6))
+    if kind == "title beside a stamp under a longer line":
+        # One word of the title on a line of its own, the stamp right of it, so that the
+        # stamp is under the longer line above as well as the line under it.
+        words = " ".join(lines).split()
+        cut = draw(st.integers(2, len(words) - 1))
+        rest = [" ".join(words[cut + 1:])] if words[cut + 1:] else []
+        stamp = draw(st.sampled_from(PDF_MARGINS))
+        return [" ".join(words[:cut]), words[cut] + gap + stamp, *rest]
+    if kind == "title beside a stamp":
+        stamp = draw(st.sampled_from(PDF_MARGINS))
+        if draw(st.booleans()):
+            indent = " " * (len(stamp) + len(gap))
+            return [stamp + gap + lines[0], *(indent + line for line in lines[1:])]
+        at = draw(st.integers(0, len(lines) - 1))
+        return [line + gap + stamp if index == at else line for index, line in enumerate(lines)]
+    if kind == "title beside a column":
+        width = max(len(line) for line in lines)
+        column = _pdf_filler(draw, len(lines), len(lines))
+        return [line.ljust(width) + gap + beside
+                for line, beside in zip(lines, column, strict=True)]
+    left = _pdf_filler(draw, 1, 1)[0]
+    return [left + gap + f"We reviewed {PDF_WORK[1].lower()} with each reader."]
 
 
 @st.composite
-def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
-    """The metadata and the first two pages of a PDF for every kind of `PDF_EVIDENCE`, in an
-    order drawn, each with how `matching.judged` keeps it for `PDF_WORK`."""
+def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str, str | None]]:
+    """The metadata, the first two pages and the pages after them of a PDF for every kind of
+    `PDF_EVIDENCE`, in an order drawn, each with how `matching.judged` keeps it for
+    `PDF_WORK`."""
     doi, title = PDF_WORK
     made = []
     for kind in draw(st.permutations(list(PDF_EVIDENCE))):
@@ -12896,7 +12954,33 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
             named = _pdf_title(draw, kind)
             if kind == "title in a sentence":
                 named = [f"We reviewed {title.lower()} with each reader."]
+            elif kind in ("title beside a stamp", "title beside a column",
+                          "title in a column's sentence",
+                          "title beside a stamp under a longer line"):
+                named = _pdf_beside(draw, kind, named)
+            elif kind == "title over a supplement's head" and draw(st.booleans()):
+                gap = " " * draw(st.integers(2, 12))
+                named = [named[0] + gap + "Page 1 of 14", *named[1:]]
             shown = [*journal, *above, *named, *authors]
+            begins = len(journal) + len(above)
+            if kind == "title over a supplement's head":
+                under = begins + len(named)
+                shown.insert(draw(st.integers(under, under + len(authors))),
+                             draw(st.sampled_from(PDF_HEADS_UNDER)))
+                if draw(st.booleans()):
+                    shown.append(_pdf_link(draw, doi))
+            if "another's doi" in kind:
+                other = _pdf_link(draw, PDF_OTHER_DOI)
+                if kind.startswith("title over"):
+                    shown.insert(draw(st.integers(begins + len(named), len(shown))), other)
+                else:
+                    at = draw(st.integers(0, begins))
+                    shown.insert(at, other)
+                    # The article before it ends with its supplement's address, which is
+                    # not the work's head (round 1 of #1067).
+                    if kind.endswith("doi on page two") or draw(st.booleans()):
+                        gap = " " * draw(st.integers(2, 12))
+                        shown.insert(at, PDF_TAIL + gap + "www.example.org/suppl")
         else:
             shown = [*journal, *authors, *_pdf_filler(draw, 1, 6)]
         link = _pdf_link(draw, doi)
@@ -12918,7 +13002,7 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
         if kind in ("doi", "doi broken", "doi glued", "longer doi", "supplement doi",
                     "another doi in metadata"):
             shown.insert(draw(st.integers(0, len(shown))), link)
-        elif kind == "doi on page two":
+        elif kind.endswith("doi on page two"):
             second.insert(draw(st.integers(0, len(second))), link)
         elif kind == "reference on page two":
             second.append(f"1. Other A. Another work. {_pdf_link(draw, PDF_OTHER_DOI)}")
@@ -12927,7 +13011,10 @@ def pdf_evidence(draw: st.DrawFn) -> list[tuple[str, str, str | None]]:
         if kind.endswith("beside another on page one"):
             shown.insert(draw(st.integers(0, len(shown))), _pdf_link(draw, PDF_OTHER_DOI))
         text = "\n".join(shown) + "\n\f" + "\n".join(second) + "\n\f"
-        made.append(("%PDF-1.4\n" + meta, text, PDF_EVIDENCE[kind]))
+        later = _pdf_filler(draw, 0, 4)
+        if kind.endswith("doi later"):
+            later.insert(draw(st.integers(0, len(later))), _pdf_link(draw, doi))
+        made.append(("%PDF-1.4\n" + meta, text, "\n".join(later), PDF_EVIDENCE[kind]))
     return made
 
 
@@ -25537,6 +25624,160 @@ def rrid_papers(draw: st.DrawFn) -> tuple[dict[str, str], dict[str, str], list, 
     return markdown, latex, read_md, read_tex
 
 
+# ------------------------------------------------------------- lists of labels
+
+
+#: The words a label follows, as `categorical-label` and `label-list` read them, each with its
+#: plural; the joins of two labels, and of two after a singular word, never "and" (Basile,
+#: 2026-12-11); the people a count after a list may count, those `label-list` learned after
+#: review round 1 of #1046; and words between a count and its people that are no plain word
+#: (HTA B6).
+LABEL_WORDS = (("grade", "grades"), ("phase", "phases"), ("stage", "stages"), ("arm", "arms"),
+               ("group", "groups"), ("cohort", "cohorts"), ("level", "levels"),
+               ("class", "classes"), ("quartile", "quartiles"))  # fmt: skip
+LABEL_JOINS = (" or ", " and ", " to ", " through ", " & ", "-", "\N{EN DASH}", "/")
+LABEL_JOINS_ONE = (" or ", " to ", " through ", "-", "\N{EN DASH}", "/")
+LABEL_RANGES = (" to ", " through ", "-", "\N{EN DASH}")
+LABEL_LETTERS = "abcd"
+LABEL_COUNTED = ("patients", "women", "cases", "participants", "children", "reports")
+LABEL_COUNTED_MORE = ("volunteers", "adults", "individuals", "respondents", "infants")
+LABEL_MARKED = ("HER2-positive", "newly-diagnosed", "(60%)", "ER+")
+#: The shapes of a list of labels in order (`_label_listed`), one of each in every text drawn.
+LABEL_SHAPES = ("plural", "next", "range", "letters")
+
+
+def _label_listed(draw: st.DrawFn, shape: str) -> tuple[str, list[int]]:
+    """A list of labels in order, and where its atoms start, of one of `LABEL_SHAPES`: after
+    a plural, any higher labels with any join; after a singular word, each the next label,
+    joined by no "and"; a range, its end any higher (review round 2 of #1046); and one
+    number with its letters rising, "3a or 3b"."""
+    size = 2 if shape == "range" else draw(st.integers(2, 4))
+    if shape == "plural":
+        drawn = draw(st.sets(st.integers(0, 20), min_size=size, max_size=size))
+        labels = [str(label) for label in sorted(drawn)]
+        ends, joins = (" or ", " and ", ", or ", ", and "), LABEL_JOINS
+    elif shape == "range":
+        low = draw(st.integers(0, 18))
+        labels = [str(low), str(draw(st.integers(low + 2, 20)))]
+        ends, joins = (), LABEL_RANGES
+    elif shape == "next":
+        first = draw(st.integers(0, 21 - size))
+        labels = [str(first + at) for at in range(size)]
+        ends, joins = (" or ", ", or "), LABEL_JOINS_ONE
+    else:
+        number = draw(st.integers(0, 20))
+        labels = [f"{number}{letter}" for letter in LABEL_LETTERS[:size]]
+        ends, joins = (" or ", ", or "), (" or ",)
+    if size == 2:
+        joined = [draw(st.sampled_from(joins))]
+    else:
+        joined = [", "] * (size - 2) + [draw(st.sampled_from(ends))]
+    listed, starts = "", []
+    for at, label in enumerate(labels):
+        if at and joined[at - 1] in ("-", "\N{EN DASH}", "/"):
+            listed += joined[at - 1] + label  # one atom, which starts at the first label
+            continue
+        listed += joined[at - 1] if at else ""
+        starts.append(len(listed))
+        listed += label
+    return listed, starts
+
+
+@st.composite
+def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
+    """A text of sixteen sentences in an order drawn, with where its labels and its counts
+    start (HTA B6; review rounds 1 to 3 of #1046). Four name a list of labels in order
+    after a label word, one of each of `LABEL_SHAPES` (`_label_listed`), and one a plural's
+    list a word before another label word, "in arm A". One holds a count in order after a label and
+    "to", a word before its label word again, "from 30 in arm 1 to 6 in arm 2" (round 3).
+    The others each hold a count beside a label:
+    after a comma, the
+    next label's number; after "or", the next label's number before the people it counts, a
+    plain word between or none, and before them with a word that is no plain word between;
+    past twenty after a plural and "or"; the next label's number after "or" before the label
+    word again; after a singular word and "or" a higher number than the next; after a plural
+    and "or" a lower one; after a singular word and "and" the next label's number; and two
+    numbers in order after "levels" before "times", and before "x". Each label of the list is
+    a label, and each count is a number."""
+    single, plural = draw(st.sampled_from(LABEL_WORDS))
+    sentences = []
+    for shape in LABEL_SHAPES:
+        listed, starts = _label_listed(draw, shape)
+        opening = draw(st.sampled_from(("Events of {} were reported.", "{} was the commonest.")))
+        first = opening.format(f"{plural if shape == 'plural' else single} {listed}")
+        first = first[:1].upper() + first[1:]
+        sentences.append((first, [first.index(listed) + at for at in starts], []))
+    listed, starts = _label_listed(draw, "plural")
+    other = "group" if single == "arm" else "arm"
+    before_arm = f"Events of {plural} {listed} in {other} A were rarer."
+    sentences.append((before_arm, [before_arm.index(listed) + at for at in starts], []))
+
+    def counted(sentence: str, *pieces: str) -> None:
+        """`sentence`, whose counts start where each piece's last word does."""
+        sentences.append((sentence, [], [sentence.index(piece) + piece.rindex(" ") + 1
+                                         for piece in pieces]))  # fmt: skip
+
+    def next_to(low: int = 0) -> tuple[int, int]:
+        label = draw(st.integers(low, 19))
+        return label, label + 1
+
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    at = draw(st.sampled_from(("in", "at", "for", "after", "during", "by")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} "
+            f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
+            f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip
+    # A spaced dash is no join: the count before it and the label word again is a number.
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    dash = draw(st.sampled_from(("-", "–")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} {single} {low} to {high} {dash} "
+            f"{single} {draw(st.integers(0, 20))} had none.", f" to {high}")  # fmt: skip
+    # A list, a join, and its label word again: a comparison and one of the rule's word joins.
+    for joins in (("and", "versus", "than"), ("to", "through", "and/or", "v")):
+        one, two = next_to()
+        joined = f"{single} {one} or {two}"
+        then = f"Events of {joined} {draw(st.sampled_from(joins))} {single} 5."
+        sentences.append((then, [then.index(joined) + len(single) + 1,
+                                 then.index(f" or {two}") + 4], []))  # fmt: skip
+    one, two = next_to()
+    counted(f"In {single} {one}, {two} events occurred.", f", {two}")
+    one, two = next_to()
+    between = draw(st.sampled_from(("", "more ", "female ", "older ")))
+    counted(f"In {single} {one} or {two} {between}{draw(st.sampled_from(LABEL_COUNTED_MORE))} "
+            "withdrew.", f" or {two}")  # fmt: skip
+    one, two = next_to()
+    counted(f"In {single} {one} or {two} {draw(st.sampled_from(LABEL_MARKED))} "
+            f"{draw(st.sampled_from(LABEL_COUNTED))} withdrew.", f" or {two}")  # fmt: skip
+    big = draw(st.integers(21, 999))
+    counted(f"In {plural} {draw(st.integers(0, 20))} or {big} events were counted.", f" or {big}")
+    one, two = next_to()
+    counted(f"There were 7 {single} {one} or {two} {single} {two} events.", f" or {two}")
+    low = draw(st.integers(0, 18))
+    high = draw(st.integers(low + 2, 20))
+    counted(f"In {single} {low} or {high} hepatic events were seen.", f" or {high}")
+    high = draw(st.integers(1, 20))
+    low = draw(st.integers(0, high - 1))
+    counted(f"In {plural} {high} or {low} hepatic events were seen.", f" or {low}")
+    one, two = next_to()
+    counted(f"In {single} {one} and {two} hepatic events were seen.", f" and {two}")
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"ALT levels {low} to {high} times the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    counted(f"AST levels {low} to {high}x the upper limit were seen.",
+            f"levels {low}", f" to {high}")  # fmt: skip
+    text, label_at, count_at = "", [], []
+    for sentence, its_labels, its_counts in draw(st.permutations(sentences)):
+        text += (" " if text else "")
+        label_at += [len(text) + at for at in its_labels]
+        count_at += [len(text) + at for at in its_counts]
+        text += sentence
+    return text, label_at, count_at
+
+
 # ------------------------------------------------------------- RRIDs as G14 reads them
 
 #: An accession for each way G14's reading of an RRID joins its parts (`gates/language.py`,
@@ -26905,6 +27146,7 @@ def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
@@ -27195,7 +27437,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
     "pdf evidence": pdf_evidence().map(
-        lambda drawn: [{"meta": meta, "text": text} for meta, text, _by in drawn]
+        lambda drawn: [{"meta": meta, "text": text, "later": later}
+                       for meta, text, later, _by in drawn]
     ),
     "vault named": vault_commands().flatmap(
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])

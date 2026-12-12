@@ -163,8 +163,9 @@ Central through Europe PMC's PDF service by the PMCID, then arXiv by its identif
 the proxy the environment names, is the university's access, as it is for the browser; else
 the PDF at the web address its entry gives (`url`), the one way a report on an agency's site,
 which has no identifier, is found (Basile, 2026-12-11). Where that address is gone (HTTP 404 or
-410), or its host gives no answer at all (its name does not resolve, no connection is made, or
-none in the time allowed), the Wayback Machine's latest copy of it is asked for as it was
+410), or no answer comes from it here (its name does not resolve, no connection is made, the
+host's certificate or the proxy's tunnel is refused, none comes in the time allowed, or the
+connection breaks while it is read), the Wayback Machine's latest copy of it is asked for as it was
 captured (`id_`), so that the archive's frame is not kept. An address refused, as one on this
 computer's network is, is never sent to the archive: a refusal says nothing of whether the
 address answers (round 1 of #1053). Where the work is a web page, an `@online` entry or an
@@ -195,10 +196,15 @@ kept only where it is the work
 (`literature/matching.py`), and where the evidence is not exact it is refused rather than
 guessed at: it begins with `%PDF-`; its first two pages give the work's DOI, or its title makes
 up whole lines near the top of one of them, compared on letters and digits (a title running on
-in a sentence is not a title), or its metadata gives its DOI; its metadata names no other DOI
-unless it names the work's too, and, where the work's DOI is nowhere on it, its first page
-names no other (round 2 of #565: a dataset's or a comment's DOI printed beside the work's own
-refused 27 of 52 real PDFs); its head does not say it is a supplement, a correction or a reply, unless
+in a sentence is not a title), or whole pieces of laid-out lines, two or more spaces from what
+is beside them, each going on in a piece under it (athlete-leakage-study A6: an arXiv
+identifier or a publisher's notice from the margin, or a second column, set beside the title
+hid it), or its metadata gives its DOI; its metadata names no other DOI unless it names the
+work's too, and, where the work's DOI is nowhere on its first two pages, its first page names
+no other (round 2 of #565: a dataset's or a comment's DOI printed beside the work's own
+refused 27 of 52 real PDFs), but above the line where the work's title begins where the PDF
+prints the work's DOI further on, which is then read to its end (A6: the end of the article
+before it in the issue, with that article's DOI, refused a Science report); its head does not say it is a supplement, a correction or a reply, unless
 the cited work's own title does; and it has at least half the pages `references.bib` gives
 the work, from the publisher and from `--inbox` alike, since a first-page preview passes every
 other test. A landing page, a preview, a supplement or another paper under the key would be

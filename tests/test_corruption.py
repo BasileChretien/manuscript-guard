@@ -15191,6 +15191,135 @@ def test_a_list_of_tables_is_one_pointer(project: Path) -> None:
     assert _pointer_findings(project) == []
 
 
+def test_every_label_of_a_list_is_a_label_and_a_count_after_one_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6: "grade 3 or 4" took its 3 as a label and left its 4 bound to nothing, and so
+    did "grades 3-5" its range and "phases 2, 3 or 4" all but its first. A count after a
+    label and a comma, or after a label and "and" before the people it counts, is still
+    bound to nothing."""
+    reported = _reported(project, [
+        "Hypertension of grade 3 or 4 was rare, and events of grades 3-5 were counted in "
+        "phases 2, 3 or 4.\n\n",
+        "In grade 3, 17 events occurred. In group 2 and 19 patients withdrew.\n",
+    ])  # fmt: skip
+    assert {"4", "3-5", "2", "3"} & reported == set(), reported
+    assert {"17", "19"} <= reported, reported
+
+
+def test_a_trial_s_name_unbound_is_told_how_to_declare_it(project: Path) -> None:
+    """HTA B6: "MA.17R" and "MAP.3", trials' names, were each bound to nothing with the hint
+    of a number, which says to bind it or to add a writing convention. A name with digits is
+    told how to declare it as a term; a number is told what it was."""
+    _add_to_results(project, "As in the MA.17R trial, 23 women stopped.")
+    hints = {
+        f.message.split("'")[1]: f.hint
+        for f in gate_report(project).failures
+        if f.code == "unclassified-number"
+    }
+    assert "`terms: [MA.17R]`" in hints["MA.17R"], hints
+    assert "terms:" not in hints["23"], hints
+
+
+def test_a_name_beside_a_date_or_a_duration_keeps_that_hint_after_the_name_s(
+    project: Path,
+) -> None:
+    """Review round 9 of #1046: told first how to declare "V3" or "Q3" as a name, a visit's
+    or a quarter's, beside a duration or a date it lost the duration's hint, that a
+    follow-up window is a design parameter, and the date's, that a date is one placeholder,
+    which the base gave it. The name's hint comes first, and then the one it had. `check`
+    does not report "Q3", which the hint of a reply or a mark is still asked for, so it is
+    asked of the hint itself."""
+    def hints() -> dict[str, str]:
+        return {
+            f.message.split("'")[1]: f.hint
+            for f in gate_report(project).failures
+            if f.code == "unclassified-number"
+        }
+
+    visit, dated = ("Each patient had visit V3 at follow-up of 12 weeks.",
+                    "Visit V3 was held in March 2021.")
+    _add_to_results(project, visit)
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "design parameter" in told["V3"], told
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8").replace(visit, dated), encoding="utf-8")
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "one placeholder" in told["V3"], told
+
+    from manuscript_guard.gates.numbers_said import _hint_for
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    quarter = "Data were extracted in Q3 of March 2021."
+    [hint] = [_hint_for(a) for a in find_atoms(quarter, mask(quarter)) if a.text == "Q3"]
+    assert "`terms: [Q3]`" in hint and "one placeholder" in hint, hint
+
+
+def test_a_count_beside_a_label_out_of_order_or_before_what_it_counts_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6, review round 1 of #1046: a count joined to a label by "and" or "or" was read as
+    the list's next label wherever the people it counted did not follow it, and a plural
+    made "levels 3 to 5 times" a range of labels. Labels are in order, the next one after a
+    singular word and never joined by "and" there (Basile, 2026-12-11), and a list before
+    "times" or "x", the label word again or the people it counts is no list."""
+    reported = _reported(project, [
+        "Serious events occurred in 8 patients in arm 1 and 6 in arm 2. There were 5 grade 3 "
+        "and 2 grade 4 events, and 12 type 1 and 5 type 2 diabetes patients.\n\n",
+        "ALT levels 3 to 5 times the upper limit were seen, and AST levels 2-3x.\n\n",
+        "In group 2 and 12 volunteers withdrew, in arm 1 and 9 HER2-positive patients, and "
+        "in group 2 or 3 (60%) patients. Membership in Groups 1 and 3 rose.\n",
+    ])  # fmt: skip
+    assert {"6", "2", "5", "3", "2-3x", "12", "9"} <= reported, reported
+    assert "1" not in reported, reported
+
+
+def test_a_singular_word_s_range_or_lettered_labels_are_labels(project: Path) -> None:
+    """HTA B6, review round 2 of #1046 (Basile, 2026-12-11, "Ranges and letters"): after a
+    singular word only the next label was taken, so "grade 3-5" and "grade 1 to 3" left an
+    unbound range and number, "stage 3a or 3b" an unbound 3b, and a list a word before the
+    label word, "grades 3-4 in arm A", was no list. A range's end is any higher label, a
+    letter rising after the same number is in order, and the label word ends a list only
+    right after it."""
+    reported = _reported(project, [
+        "Grade 3-5 events and grade 1 to 3 toxicity were common. Stage 3a or 3b disease was "
+        "treated. Grades 3-4 in arm A were rarer.\n",
+    ])  # fmt: skip
+    assert not {"3-5", "3", "3b", "3-4"} & reported, reported
+
+
+def test_a_count_a_word_before_its_label_word_again_is_a_number(project: Path) -> None:
+    """HTA B6, review round 3 of #1046: once a label word a word after a list no longer ended
+    it (round 2), a count a word before the list's own label word again was read as its last
+    label, "Events fell from 8 in arm 1 to 6 in arm 2", where round 2's base reported the 6.
+    The list's own word again ends it a word apart, as the people it counts do, unless that
+    word is a join (Basile, 2026-12-12, after rounds 4 and 5): "grade 3 or 4 and grade 5" is
+    a list, and "from 12 after round 1 to 18 after round 2" reports its 18. The rule's own
+    joins are joins (round 6): "from grade 1 or 2 to grade 3 or 4" is two lists. A spaced
+    dash is none, and a bullet's on the next line hid "to 17" (round 7). Another label word,
+    "grades 3-4 in arm A", ends a list only at once."""
+    reported = _reported(project, [
+        "Events fell from 8 in arm 1 to 6 in arm 2, and scores rose from 3 at grade 1 to 9 at "
+        "grade 2. Grades 3-4 in arm A were rarer. Grade 3 or 4 and grade 5 events occurred. "
+        "Agreed items rose from 12 after round 1 to 18 after round 2. Toxicity shifted from "
+        "grade 1 or 2 to grade 3 or 4.\n",
+        "\n- Agreed items rose from 11 after round 1 to 17\n- Round 2 added three items\n",
+    ])  # fmt: skip
+    assert {"6", "9", "18", "17"} <= reported and not {"3-4", "4", "2"} & reported, reported
+
+
+def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(
+    project: Path,
+) -> None:
+    """Known gaps: a count of twenty or less in order after a label and a join, of anything
+    but the people or reports `label-list` names, is read as the list's last label (HTA B6):
+    any higher number after a plural, the next one after a singular word."""
+    reported = _reported(project, ["In groups 2 and 12 hepatic events occurred. In arm 2 or 3 "
+                                   "renal events occurred.\n"])  # fmt: skip
+    assert not {"12", "3"} & reported, reported
+
+
 # ------------------------------------------------- the plan when the results were first known
 
 
@@ -15377,30 +15506,38 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen
     until it is put right; one saved in UTF-16 with no byte-order mark decodes as UTF-8
-    where its text is ASCII, so G12 does not say it is not UTF-8, and the `plan-not-frozen`
-    hint, that the emitter keeps it on the next write of a result, is not true of it. The
-    2026-11-09 triage planned a fix (F14), which will change this test."""
+    where its text is ASCII, so G12 does not say it is not UTF-8. F14 of the Known-gaps
+    triage: the `plan-not-frozen` hint said the emitter keeps it on the next write of a
+    result, which is not true of such a plan; it says to save it as UTF-8."""
     from manuscript_guard.emit import freeze_plan
     from manuscript_guard.gates import check_design
+
+    def hint() -> str:
+        [said] = [f.hint for f in check_design(load_project(project)[0]).findings
+                  if f.code == "plan-not-frozen"]  # fmt: skip
+        return said
 
     frozen = project / "design" / "plan.frozen.yaml"
     frozen.unlink()
     plan = project / "design" / "plan.md"
     text = plan.read_text(encoding="utf-8")
     script = project / "analysis" / "01_disproportionality.py"
+    # The other side: a plan the emitter would keep is told that it will.
+    assert hint().startswith("the emitter keeps it on the next write of a result")
     plan.write_bytes((text + "\nA note of the café.\n").encode("cp1252"))
     assert freeze_plan(project, script) is None and not frozen.exists()
     assert ("plan-not-utf8", "warn") in _plan_said(project)
     plan.write_bytes((text + "\nA NUL\x00.\n").encode("utf-8"))
     assert freeze_plan(project, script) is None and not frozen.exists()
+    assert hint().startswith("the emitter does not keep a plan that holds a NUL")
     ascii_text = text.encode("ascii", errors="ignore").decode("ascii")
     plan.write_bytes(ascii_text.encode("utf-16-le"))
     assert freeze_plan(project, script) is None and not frozen.exists()
     said = _plan_said(project)
     assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") not in said, said
-    [hint] = [f.hint for f in check_design(load_project(project)[0]).findings
-              if f.code == "plan-not-frozen"]  # fmt: skip
-    assert hint.startswith("the emitter keeps it on the next write of a result")
+    assert hint() == (
+        "the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as one saved "
+        "in UTF-16 is: save it as UTF-8, and the next write of a result keeps it")
     assert freeze_plan(project, script) is None and not frozen.exists()
     # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
@@ -45377,26 +45514,39 @@ def test_the_guidelines_a_paper_declares_are_named_as_it_writes_them(project: Pa
 @pytest.mark.parametrize(
     ("design", "guidelines", "said"),
     [
-        ("cohort", ["STROBE-anything"], None),
-        ("systematic-review", ["PRISMA-P"], None),
-        ("systematic-review", ["PRISMA-Abstracts"], None),
-        ("trial", ["SPIRIT 2025"],
-         "a randomised trial is reported with CONSORT, and paper.yaml declares SPIRIT 2025"),
-        ("trial", ["CONSORT"], None),
+        ("cohort", ["STROBE-anything"], False),
+        ("trial", ["CONSORT"], False),
+        # The protocol's guideline, alone or with its version: the paper is the protocol.
+        ("trial", ["SPIRIT 2025"], False),
+        ("trial", ["SPIRIT"], False),
+        ("systematic-review", ["PRISMA-P"], False),
+        ("systematic-review", ["PRISMA-P 2015"], False),
+        ("systematic-review", ["PRISMA 2020"], False),
+        # The other side: a checklist for abstracts, another design's protocol, and a name
+        # that only starts as the protocol's does.
+        ("systematic-review", ["PRISMA-Abstracts"], True),
+        ("trial", ["CONSORT for Abstracts"], True),
+        ("trial", ["SPIRIT for abstracts"], True),
+        ("cohort", ["SPIRIT"], True),
+        ("trial", ["SPIRITED"], True),
+        ("trial", ["PRISMA-P"], True),
     ],
 )  # fmt: skip
-def test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone(
-    project: Path, design: str, guidelines: list[str], said: str | None
+def test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not(
+    project: Path, design: str, guidelines: list[str], said: bool
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A design's sections are found by the words of
-    their headings", and "Study designs and their plan sections"): G5 holds the paper's
-    guidelines to the design, not the protocol's, and a guideline counts by the start of its
-    name: "STROBE-anything" for a cohort, PRISMA-P or an abstracts checklist for PRISMA, and a
-    trial protocol that declares SPIRIT 2025 is told to declare CONSORT. The 2026-11-09
-    triage planned a fix (F14), which will change this test."""
+    """F14 of the Known-gaps triage: a guideline counted by the start of its name alone, so
+    a trial protocol that declares SPIRIT 2025 was told to declare CONSORT, and PRISMA-P or
+    an abstracts checklist counted as PRISMA. The guideline of the design's protocol counts
+    as itself, and a checklist for abstracts does not count. A known gap still (DESIGN.md,
+    Known gaps, "Study designs and their plan sections"): an extension counts by its
+    name's start, "STROBE-anything" for a cohort."""
     _paper_has(project, study_type=design)
     _paper_has(project, reporting_guideline=guidelines)
-    assert _guideline_said(project) == ([said] if said else [])
+    told = _guideline_said(project)
+    assert bool(told) is said, told
+    if said:
+        assert told[0].endswith(f"and paper.yaml declares {guidelines[0]}")
 
 
 # --------------------------------------------------------------------------------------
@@ -51003,6 +51153,38 @@ _HELD_BY_WORD = (
 )
 
 
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """`build --offline -o elsewhere.docx` wrote the paper there and rewrote
+    `build/supplementary.docx`, the live build's supplement, as an offline copy, without a
+    word (Drug_Japan D48). The supplement is written beside the paper, named after it, and
+    `build/` is left as it was; a stale supplement there is no longer this build's to clear,
+    so it refuses as a stale paper there does."""
+    from manuscript_guard.cli import main
+
+    stage = ["--offline", "--stage", "internal-review"]
+    assert main(["build", str(project), *stage]) == 0
+    live = project / "build" / "supplementary.docx"
+    before = (live.read_bytes(), live.stat().st_mtime_ns)
+    out = tmp_path / "copy" / "count_offline.docx"
+    out.parent.mkdir()
+    capsys.readouterr()
+    assert main(["build", str(project), *stage, "-o", str(out)]) == 0
+    said = capsys.readouterr().out
+    beside = out.parent / "count_offline.supplementary.docx"
+    assert out.is_file() and beside.is_file(), said
+    assert f"built {beside}" in said, said
+    assert (live.read_bytes(), live.stat().st_mtime_ns) == before
+    source = next((project / "manuscript" / "supplementary").glob("*.md"))
+    source.write_text(source.read_text(encoding="utf-8") + "\n\nMore.\n", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["build", str(project), *stage, "-o", str(out)]) == 1
+    assert "supplementary.docx was built from a different manuscript" in capsys.readouterr().out
+    assert (live.read_bytes(), live.stat().st_mtime_ns) == before
+
+
 def test_pandoc_s_refusal_to_write_is_said_without_its_backtrace(tmp_path: Path,
                                                                  monkeypatch) -> None:  # fmt: skip
     """Drug_Japan D31: where the refusal comes from pandoc (a POSIX system, where an open
@@ -51288,7 +51470,7 @@ def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_call
     assert not _of(_gathered(project), "source-exception-uncited")
 
 
-@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a", "N/A", "NA", "na", "nA"])
 def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
     """Round 1 of #1051: any text that was not a model's name counted as a person's."""
     _excepted(project, by=by)
@@ -51296,12 +51478,22 @@ def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> No
     assert found.severity == _GATHER_FAIL
 
 
-@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026"])
+@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026", "2026-13-45", "2026-02-30"])
 def test_an_exception_signed_on_no_date_is_refused(project: Path, signed_on: str) -> None:
+    """Round 2 of #1051: a day the calendar lacks, quoted, passed the schema's pattern."""
     _excepted(project, signed_on=signed_on)
     report = _gathered(project, "submission")
     assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
     assert report.counts["sources_excepted"] == 0
+
+
+@pytest.mark.parametrize("by", ["Na", "Ng", "Ó Briain"])
+def test_a_short_name_is_a_signature(project: Path, by: str) -> None:
+    """Round 2 of #1051: "Na", a name, was read as "n/a", a place held for one."""
+    _excepted(project, by=by)
+    report = _gathered(project, "submission")
+    assert not _of(report, "source-exception-unsigned"), report.render(project)
+    assert report.counts["sources_excepted"] == 1
 
 
 def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path) -> None:
@@ -51333,6 +51525,28 @@ def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
     report = _gathered(project, "submission")
     assert report.ok and not report.findings, report.render(project)
     assert report.counts["sources_cited"] == 2
+
+
+def test_an_exception_for_a_cited_program_is_said_to_be_needed_by_none(project: Path) -> None:
+    """Round 2 of #1051: an exception for a cited `@software` entry, or for the toolkit, was said
+    nowhere, where the message says it is."""
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@software{fictionalTool2024,\n  title = {A fictional tool},\n  year = {2024}\n}\n"
+    ), encoding="utf-8")  # fmt: skip
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe analysis used a fictional tool "
+                    "[@fictionalTool2024] and this toolkit [@manuscript-guard].\n",
+                    encoding="utf-8")  # fmt: skip
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"] += [{**document["works"][0], "key": "fictionalTool2024"},
+                          {**document["works"][0], "key": "manuscript-guard"}]  # fmt: skip
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    (found,) = _of(_gathered(project), "source-exception-uncited")
+    assert found.severity == _GATHER_WARN
+    assert "@fictionalTool2024" in found.message and "@manuscript-guard" in found.message
+    assert _KEY_EXCEPTED not in found.message
 
 
 def test_a_second_exception_for_one_work_is_said_and_the_first_counts(project: Path) -> None:

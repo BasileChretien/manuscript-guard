@@ -9,6 +9,7 @@ again.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -74,6 +75,68 @@ def test_another_reader_reads_it_again(tmp_path: Path, monkeypatch: pytest.Monke
     with texts_kept(tmp_path / "build"):
         text_cache.read(path, True, reader)
     assert len(reader.asked) == 2
+
+
+def test_a_pdftotext_replaced_by_another_of_its_size_and_time_is_taken_for_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Known gaps: the reader is known by its path, size and time, so another `pdftotext` put
+    at the same path with both kept is taken for the one that read (round 1 of #1060)."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    tool = folder / ("pdftotext.exe" if os.name == "nt" else "pdftotext")
+    tool.write_bytes(b"the first reader")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(folder))
+    stamp = tool.stat().st_mtime_ns
+    path, reader = pdf(tmp_path), Reader()
+    with texts_kept(tmp_path / "build"):
+        text_cache.read(path, True, reader)
+
+    tool.write_bytes(b"another reader!!")
+    os.utime(tool, ns=(stamp, stamp))
+    with texts_kept(tmp_path / "build"):
+        text_cache.read(path, True, reader)
+    assert len(reader.asked) == 1, "taken for the one that read"
+
+    os.utime(tool, ns=(stamp + 10**9, stamp + 10**9))
+    with texts_kept(tmp_path / "build"):
+        text_cache.read(path, True, reader)
+    assert len(reader.asked) == 2, "another time is another reader"
+
+
+def test_only_check_next_and_the_hooks_line_answer_from_the_texts_kept() -> None:
+    """Known gaps: `build`, `submit`, `package`, `verify` and every other command read the PDF.
+    Only these three ask `gate_run` for the texts kept, and only `gate_run` keeps them; a run
+    that does not ask reads the PDF (`test_check_reads_a_source_pdf_once_and_reads_it_again_at_
+    submission`) (round 1 of #1060)."""
+    import ast
+
+    import manuscript_guard
+
+    root = Path(manuscript_guard.__file__).parent
+    asking, keeping = set(), set()
+    for file in sorted(root.rglob("*.py")):
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+        for function in ast.walk(tree):
+            if not isinstance(function, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            where = f"{file.relative_to(root).as_posix()}::{function.name}"
+            for call in ast.walk(function):
+                if not isinstance(call, ast.Call):
+                    continue
+                if any(word.arg == "cached" and isinstance(word.value, ast.Constant)
+                       and word.value.value is True for word in call.keywords):  # fmt: skip
+                    asking.add(where)
+                named = getattr(call.func, "id", None) or getattr(call.func, "attr", None)
+                if named == "texts_kept":
+                    keeping.add(where)
+    assert asking == {
+        "cli_checking.py::cmd_check",
+        "guide/reading.py::inspect",
+        "hooks.py::_status_of",
+    }
+    assert keeping == {"running.py::gate_run"}
 
 
 def test_nothing_is_kept_outside_a_run_that_asks_for_it(tmp_path: Path) -> None:
@@ -163,6 +226,7 @@ def test_check_reads_a_source_pdf_once_and_reads_it_again_at_submission(
     # At submission one more check reads it: each run is only asked to read it again.
     for why, run in (
         ("at submission", lambda: gate_run(project, cached=True, submission=True)),
+        ("viewed at submission", lambda: gate_run(project, cached=True, stage="submission")),
         ("by whatever does not ask for the cache", lambda: gate_run(project)),
         ("in CI", lambda: (monkeypatch.setenv("CI", "true"), gate_run(project, cached=True))),
     ):

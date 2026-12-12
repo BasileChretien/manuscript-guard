@@ -1261,8 +1261,11 @@ a fix".
   quote to words the PDF does not have; the write hook keeps an agent from it. A `pdftotext`
   replaced at the same path by another of the same size and time is taken for the one that
   read. `check --stage submission`, `build`, `submit`, `package`, `verify` and any run in CI
-  read the PDF. Pinned by
-  `tests/test_text_cache.py::test_a_kept_text_edited_by_hand_is_found_at_submission_only`.
+  read the PDF: only `check`, `next` and the hooks' line ask for the texts kept. Pinned by
+  `tests/test_text_cache.py::test_a_kept_text_edited_by_hand_is_found_at_submission_only`,
+  `tests/test_text_cache.py::test_a_pdftotext_replaced_by_another_of_its_size_and_time_is_taken_for_it`,
+  `tests/test_text_cache.py::test_only_check_next_and_the_hooks_line_answer_from_the_texts_kept`
+  and `tests/test_text_cache.py::test_check_reads_a_source_pdf_once_and_reads_it_again_at_submission`.
 - **An older copy of the R package is found where R usually keeps one.** `check` and the
   session start look for DESCRIPTION in the project's `renv` library, in the libraries
   `R_LIBS`, `R_LIBS_USER` and `R_LIBS_SITE` name and in the usual folders of each system, and

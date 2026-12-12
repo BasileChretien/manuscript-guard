@@ -31,8 +31,8 @@ an edit of the file included (Known gaps); the write hook keeps an agent from `b
 
 Each `check`, and each status line of the hooks, that finishes, outside CI, writes its stage,
 how many findings failed and warned, and when it finished, to `build/.cache/last-check.json`
-(`last_check.py`), in the build folder `paths:` in paper.yaml names. `next` writes nothing
-(`tests/test_guide.py` holds it to that), so it keeps none. When the session start or
+(`last_check.py`), in the build folder `paths:` in paper.yaml names. `next` writes no record
+of a check (`tests/test_guide.py` holds it to that), so it keeps none. When the session start or
 the end of a turn stops waiting for the gates, the line says that where the project stands now
 is not known, then where the last check that finished left it, at what time on what day in the
 computer's own time, and to run `manuscript-guard check`. A record that does not read, or that

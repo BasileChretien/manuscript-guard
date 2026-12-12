@@ -11512,9 +11512,12 @@ Open, recorded as each change landed:
   is held to the copy the manager installed. apt is read from the lists the last
   `apt-get update` fetched, which doctor does not refresh, since that needs sudo. winget's
   table is read by each id, since its headings are in the system's language and its names may
-  be cut; winget printed every id whole when a program read its output (2026-12-12), and an id
-  it cut would be read as having nothing newer. Pinned by
-  `tests/test_doctor_versions.py::test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings`.
+  be cut. winget printed every id whole when a program read its output (2026-12-12); an id it
+  did cut is said not to be checked, and so is every id it could be the start of. Homebrew's
+  `brew outdated` leaves out a cask that updates itself, and doctor says it leaves that cask to
+  its own updater. Pinned by
+  `tests/test_doctor_versions.py::test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings`
+  and `tests/test_doctor_versions.py::test_an_id_winget_cut_is_not_read_as_having_nothing_newer`.
 - **Some of what doctor finds is not asked about a newer version.** pypdf; the R emitter
   manuscriptguard, whose age the session-start hook and `r-package-older` already say; the
   Zotero Connector, which the browser updates; the plugin as Codex installed it, since only

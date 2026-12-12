@@ -55,6 +55,10 @@ UV_TOOL = "uv tool"
 UV_PIP = "uv pip"
 PIPX = "pipx"
 PIP = "pip"
+#: Run from a source tree that was never installed (`PYTHONPATH`).
+SOURCE = "source"
+#: How a version winget cut in its table is held: neither installed nor available is known.
+CUT = "?"
 
 
 @dataclass(frozen=True)
@@ -90,26 +94,43 @@ class Own:
 
 
 def own() -> Own:
-    """This copy of manuscript-guard, as its own files say it was installed."""
+    """This copy of manuscript-guard, as its installed files say now. The version is read from
+    them each time, not taken from the module: `__version__` keeps the version it was imported
+    with, so after an update it would hold the plugin to the old one, and an update that worked
+    would be said to have failed (round 1 of the review of #1068). Where no installation is
+    found, it is run from a source tree, which git updates."""
     from importlib import metadata
 
     from manuscript_guard import __version__
 
-    prefix = Path(sys.prefix)
     try:
-        dist = metadata.distribution("manuscript-guard")
+        dist = metadata.distribution(OWN)
+    except (metadata.PackageNotFoundError, ValueError, OSError):
+        return Own(__version__, SOURCE, sys.executable, str(Path(__file__).resolve().parents[1]))
+    try:
         direct = json.loads(dist.read_text("direct_url.json") or "{}")
         installer = (dist.read_text("INSTALLER") or "").strip()
-    except (metadata.PackageNotFoundError, ValueError, OSError):
+    except (ValueError, OSError):
         direct, installer = {}, ""
+    version = str(dist.version or __version__)
+    prefix = Path(sys.prefix)
     if isinstance(direct, dict) and (direct.get("dir_info") or {}).get("editable"):
-        checkout = str(direct.get("url", "")).removeprefix("file:///").removeprefix("file://")
-        return Own(__version__, EDITABLE, sys.executable, checkout)
+        return Own(version, EDITABLE, sys.executable, path_of(str(direct.get("url", ""))))
     if (prefix / "uv-receipt.toml").is_file():
-        return Own(__version__, UV_TOOL, sys.executable)
+        return Own(version, UV_TOOL, sys.executable)
     if (prefix / "pipx_metadata.json").is_file():
-        return Own(__version__, PIPX, sys.executable)
-    return Own(__version__, UV_PIP if installer == "uv" else PIP, sys.executable)
+        return Own(version, PIPX, sys.executable)
+    return Own(version, UV_PIP if installer == "uv" else PIP, sys.executable)
+
+
+def path_of(url: str) -> str:
+    """The folder a `file:` URL names, as this system writes it: "file:///home/u/x" is
+    "/home/u/x", and "file:///C:/x" on Windows is "C:\\x"."""
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+
+    parts = urlparse(url)
+    return url2pathname(parts.path) if parts.scheme == "file" else url
 
 
 def numbers(text: str | None) -> tuple[int, ...] | None:
@@ -142,17 +163,28 @@ def winget_outdated(code: int, text: str, ids: Iterable[str]) -> dict[str, tuple
     if not any(len(line.strip()) >= 10 and set(line.strip()) == {"-"} for line in lines):
         return {} if code == 0 or code in NO_UPGRADE else None
     wanted = {name.lower(): name for name in ids}
-    found = {}
+    found: dict[str, tuple[str, str]] = {}
+    cut: set[str] = set()
     for line in lines:
         tokens = line.split()
         for index, token in enumerate(tokens):
             if token.lower() not in wanted:
+                cut |= _cut(token, wanted)
                 continue
             installed, rest = _version_token(tokens[index + 1:])
             available, _rest = _version_token(rest)
             if installed and available:
                 found[wanted[token.lower()]] = (installed, available)
-    return found
+    return {**{name: (CUT, CUT) for name in cut}, **found}
+
+
+def _cut(token: str, wanted: dict[str, str]) -> set[str]:
+    """The ids of `wanted` that `token` may be cut from ("JohnMacFarlane.Pa\u2026"): a row
+    winget cut cannot say what it holds, so each is "not checked" rather than current."""
+    stem = token.removesuffix("\u2026").removesuffix("...")
+    if stem == token or len(stem) < 3:
+        return set()
+    return {name for lowered, name in wanted.items() if lowered.startswith(stem.lower())}
 
 
 def _version_token(tokens: list[str]) -> tuple[str, list[str]]:
@@ -265,8 +297,12 @@ def _manager_versions(machine: Machine, seen: dict[str, Seen]) -> list[Version]:
     versions = []
     for piece in pieces:
         old = {n: outdated[n] for n in piece.manager_names(name) if n in outdated}
+        if any(CUT in pair for pair in old.values()):
+            versions.append(Version(piece.key, UNCHECKED, f"{name} cut its id in its table, so "
+                                    "whether it has a newer version cannot be read"))
+            continue
         if not old:
-            versions.append(Version(piece.key, CURRENT, f"{name} has no newer version"))
+            versions.append(Version(piece.key, CURRENT, _nothing_newer(name, piece)))
             continue
         installed = ", ".join(pair[0] for pair in old.values())
         latest = ", ".join(pair[1] for pair in old.values())
@@ -274,6 +310,15 @@ def _manager_versions(machine: Machine, seen: dict[str, Seen]) -> list[Version]:
         versions.append(Version(piece.key, OUTDATED, f"{installed} installed; {name} has "
                                 f"{latest}", installed, latest, prefix, tuple(old), admin=admin))
     return versions
+
+
+def _nothing_newer(name: str, piece) -> str:
+    if name == "brew" and piece.cask:
+        # `brew outdated` leaves out a cask that updates itself unless asked with --greedy;
+        # asked so, it would name one its own updater has already brought up to date.
+        return ("brew lists no newer version; it leaves a cask that updates itself to that "
+                "program's own updater")
+    return f"{name} has no newer version"
 
 
 def _prefix(name: str, piece, old: dict) -> tuple[tuple[str, ...], bool]:
@@ -303,15 +348,17 @@ def _installed(key: str, seen: dict[str, Seen], machine: Machine) -> bool:
     return key in seen and seen[key].state in (FOUND, PARTIAL)
 
 
-def _uv(machine: Machine) -> dict[str, tuple[str, str | None]] | None:
-    """Each uv tool, with its latest where a newer one exists; None where uv cannot say."""
-    if not machine.which("uv"):
-        return None
-    listed = _ask(machine, ["uv", "tool", "list"])
+def _ask_uv(machine: Machine, *more: str) -> tuple[int, str] | None:
+    return _ask(machine, ["uv", "tool", "list", *more]) if machine.which("uv") else None
+
+
+def _uv(listed: tuple[int, str] | None,
+        newer: tuple[int, str] | None) -> dict[str, tuple[str, str | None]] | None:
+    """Each uv tool, with its latest where a newer one exists, from `uv tool list` and
+    `uv tool list --outdated`; None where uv cannot say."""
     if listed is None or listed[0] != 0:
         return None
     tools = uv_tools(listed[1])
-    newer = _ask(machine, ["uv", "tool", "list", "--outdated"])
     if newer is None or newer[0] != 0:
         return {name: (version, "?") for name, (version, _latest) in tools.items()}
     return {**{name: (version, None) for name, (version, _latest) in tools.items()},
@@ -401,7 +448,10 @@ def _better_bibtex(machine: Machine, seen: dict[str, Seen]) -> Version | None:
         return Version("better-bibtex", UNCHECKED, f"{installed} installed; GitHub did not say "
                        "which release is the latest", installed)  # fmt: skip
     have, out = numbers(installed), numbers(latest)
-    if have is None or out is None or have >= out:
+    if have is None or out is None:
+        return Version("better-bibtex", UNCHECKED, f"{installed} installed; the latest release "
+                       f"is {latest}, and the two cannot be compared", installed, latest)
+    if have >= out:
         return Version("better-bibtex", CURRENT, f"{installed}, the latest release",
                        installed, latest)  # fmt: skip
     return Version("better-bibtex", OUTDATED, f"{installed} installed; {latest} is out (Zotero "
@@ -422,25 +472,27 @@ def _release_tag(machine: Machine) -> str | None:
     return str(tag).removeprefix("v") if isinstance(tag, str) else None
 
 
-def _own(machine: Machine, tools: dict | None) -> Version | None:
-    if machine.own is None:
+def _own(mine: Own | None, tools: dict | None, latest: str | None) -> Version | None:
+    """manuscript-guard as installed, against the latest uv or PyPI names (`latest`)."""
+    if mine is None:
         return None
-    mine = machine.own()
-    if mine.kind == EDITABLE:
-        return Version(OWN, UNCHECKED, f"{mine.version}, an editable install from "
-                       f"{mine.checkout or 'a checkout'}: git updates it, not doctor",
-                       mine.version)  # fmt: skip
+    if mine.kind in (EDITABLE, SOURCE):
+        how = "an editable install from" if mine.kind == EDITABLE else "run from the source tree at"
+        return Version(OWN, UNCHECKED, f"{mine.version}, {how} {mine.checkout or 'a checkout'}: "
+                       "git updates it, not doctor", mine.version)  # fmt: skip
     if mine.kind == UV_TOOL:
         if tools is None or OWN not in tools:
             return Version(OWN, UNCHECKED, f"{mine.version}; uv did not say whether a newer "
                            "version exists", mine.version)  # fmt: skip
         return _uv_version(OWN, OWN, tools, "manuscript-guard")
-    latest = _pypi_latest(machine, mine)
     if latest is None:
         return Version(OWN, UNCHECKED, f"{mine.version}; PyPI was not reached in "
                        f"{LATEST_LIMIT} seconds", mine.version)  # fmt: skip
     have, out = numbers(mine.version), numbers(latest)
-    if have is None or out is None or have >= out:
+    if have is None or out is None:
+        return Version(OWN, UNCHECKED, f"{mine.version} installed; PyPI's latest is {latest}, "
+                       "and the two cannot be compared", mine.version, latest)  # fmt: skip
+    if have >= out:
         return Version(OWN, CURRENT, f"{mine.version}, the latest on PyPI", mine.version, latest)
     commands = {PIPX: (("pipx", "upgrade", OWN),),
                 UV_PIP: (("uv", "pip", "install", "--python", mine.python, "--upgrade", OWN),),
@@ -469,23 +521,35 @@ def _pypi_latest(machine: Machine, mine: Own) -> str | None:
     return None if asked is None or asked[0] != 0 else pip_latest(asked[1])
 
 
-def _plugin(machine: Machine) -> Version | None:
-    """The plugin Claude Code has installed, held to this package: None where there is no
-    `claude` or it has no manuscript-guard plugin."""
-    if machine.own is None or not machine.which("claude"):
+def _plugin_entry(machine: Machine) -> tuple[str, dict] | str | None:
+    """The `claude` found and the manuscript-guard plugin it lists; None where there is no
+    `claude` or it has no such plugin, UNCHECKED where it did not say. `claude` is run as
+    found, since on Windows an npm install's `claude.cmd` is found by its full name alone."""
+    claude = machine.which("claude") if machine.own is not None else None
+    if not claude:
         return None
-    asked = _ask(machine, ["claude", "plugin", "list", "--json"])
+    asked = _ask(machine, [claude, "plugin", "list", "--json"])
     try:
         listed = json.loads(asked[1]) if asked and asked[0] == 0 else None
     except ValueError:
         listed = None
     if not isinstance(listed, list):
-        return None
+        return UNCHECKED
     entry = next((item for item in listed if isinstance(item, dict)
                   and str(item.get("id", "")).split("@")[0] == OWN), None)  # fmt: skip
-    if entry is None:
+    return (claude, entry) if entry is not None else None
+
+
+def _plugin(found: tuple[str, dict] | str | None, package: str | None) -> Version | None:
+    """The plugin Claude Code has installed, held to this package as it is installed now
+    (`package`), as the session-start hook holds them."""
+    if found is None:
         return None
-    plugin, package = str(entry.get("version", "")), machine.own().version
+    if found == UNCHECKED:
+        return Version(PLUGIN, UNCHECKED, f"Claude Code did not say, in {LATEST_LIMIT} seconds, "
+                       "which plugins it has")  # fmt: skip
+    claude, entry = found
+    plugin = str(entry.get("version", ""))
     have, wanted = numbers(plugin), numbers(package)
     if have is None or wanted is None:
         return Version(PLUGIN, UNCHECKED, f"Claude Code names its version {plugin!r}")
@@ -494,7 +558,7 @@ def _plugin(machine: Machine) -> Version | None:
                        "updating the package brings them level", plugin, plugin)  # fmt: skip
     if have == wanted:
         return Version(PLUGIN, CURRENT, f"{plugin}, the package's version", plugin, package)
-    plugin_id = str(entry["id"])
+    plugin_id = str(entry.get("id"))
     market = plugin_id.split("@", 1)[1] if "@" in plugin_id else OWN
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", market):
         # A name a command line could misread is not put in one: Claude Code says it.
@@ -503,8 +567,8 @@ def _plugin(machine: Machine) -> Version | None:
     return Version(PLUGIN, OUTDATED, f"{plugin} in Claude Code, behind this package "
                    f"({package}); a session started after the update has the new skills",
                    plugin, package,
-                   commands=(("claude", "plugin", "marketplace", "update", market),
-                             ("claude", "plugin", "update", plugin_id)))  # fmt: skip
+                   commands=((claude, "plugin", "marketplace", "update", market),
+                             (claude, "plugin", "update", plugin_id)))  # fmt: skip
 
 
 # ---------------------------------------------------------------------------- all of them
@@ -512,22 +576,33 @@ def _plugin(machine: Machine) -> Version | None:
 
 def check(machine: Machine, seen: dict[str, Seen], *, renv: bool = False) -> dict[str, Version]:
     """Each program found here, and manuscript-guard and its plugin, as their package managers
-    see them; the questions run side by side, so that the whole takes as long as the slowest."""
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    see them. Every question runs at once, each in a thread of its own, so that the whole
+    takes as long as the slowest, which has its time limit. The plugin is held to the package
+    as uv, or else its installed files, say it is now."""
+    mine = machine.own() if machine.own is not None else None
+    with ThreadPoolExecutor(max_workers=8) as pool:
         managed = pool.submit(_manager_versions, machine, seen)
-        tools = pool.submit(_uv, machine)
+        listed = pool.submit(_ask_uv, machine)
+        newer = pool.submit(_ask_uv, machine, "--outdated")
         r = pool.submit(_r_packages, machine, seen, renv)
         bbt = pool.submit(_better_bibtex, machine, seen)
-        plugin = pool.submit(_plugin, machine)
-        found = [*managed.result(), r.result(), bbt.result(), plugin.result()]
-        uv = tools.result()
-    found += [_mcp(machine, seen, uv), _own(machine, uv)]
+        entry = pool.submit(_plugin_entry, machine)
+        pypi = (pool.submit(_pypi_latest, machine, mine)
+                if mine is not None and mine.kind in (PIP, UV_PIP, PIPX) else None)  # fmt: skip
+        uv = _uv(listed.result(), newer.result())
+        mine_now = _own(mine, uv, pypi.result() if pypi is not None else None)
+        package = mine_now.installed if mine_now is not None else None
+        found = [*managed.result(), r.result(), bbt.result(), _mcp(machine, seen, uv),
+                 mine_now, _plugin(entry.result(), package)]
     return {version.key: version for version in found if version is not None}
 
 
 def update_commands(versions: Iterable[Version]) -> tuple[tuple[str, ...], ...]:
     """The commands that update the outdated `versions`: one for each command prefix, naming
-    every program it updates, then those that run as they are."""
+    every program it updates, then those that run as they are. winget is given one program to
+    a command: where one of several ids finds no single copy to update (two installed, say),
+    winget stops the whole command ("Not all queries returned one result", 0x8A150067), and
+    the others are not updated either, as winget 1.30's log showed on 2026-12-12."""
     grouped: dict[tuple[str, ...], list[str]] = {}
     own_commands: list[tuple[str, ...]] = []
     for version in versions:
@@ -537,7 +612,13 @@ def update_commands(versions: Iterable[Version]) -> tuple[tuple[str, ...], ...]:
             grouped.setdefault(version.prefix, []).extend(
                 name for name in version.names if name not in grouped.get(version.prefix, []))
         own_commands += [command for command in version.commands if command not in own_commands]
-    return (*(prefix + tuple(names) for prefix, names in grouped.items()), *own_commands)
+    commands: list[tuple[str, ...]] = []
+    for prefix, names in grouped.items():
+        if prefix[0] == "winget":
+            commands += [(*prefix, name) for name in names]
+        else:
+            commands.append(prefix + tuple(names))
+    return (*commands, *own_commands)
 
 
 def label(key: str) -> str:

@@ -10,10 +10,12 @@ anything.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import zipfile
 from pathlib import Path
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from manuscript_guard import doctor
@@ -86,6 +88,21 @@ def test_winget_s_table_is_read_by_the_id_whatever_the_language_of_its_headings(
                     "Microsoft.Edge": ("< 143.0", "143.1")}
 
 
+def test_an_id_winget_cut_is_not_read_as_having_nothing_newer(tmp_path) -> None:
+    """Round 1 of the review of #1068, point 2: a cut row cannot say what it holds."""
+    cut = WINGET_TABLE.replace("JohnMacFarlane.Pandoc  3.9.0.2", "JohnMacFarlane.Pa" + chr(0x2026)
+                               + "  3.9.0.2")  # fmt: skip
+    read = versions.winget_outdated(0, cut, ["JohnMacFarlane.Pandoc", "Git.Git", "Posit.Quarto"])
+    assert read == {"JohnMacFarlane.Pandoc": (versions.CUT, versions.CUT),
+                    "Git.Git": ("2.45.2", "2.56.1.2")}
+    machine = _machine(tmp_path, programs=("winget",),
+                       run=Answers({("winget", "upgrade"): (0, cut)}))
+    found = versions.check(machine, _seen("pandoc", "git", "quarto"))
+    assert found["pandoc"].state == versions.UNCHECKED and "cut its id" in found["pandoc"].said
+    assert found["quarto"].state == versions.CURRENT
+    assert versions.update_commands(found.values()) == ((*versions.WINGET_UPGRADE, "Git.Git"),)
+
+
 def test_winget_with_no_table_has_nothing_newer_only_where_it_says_it_is_done() -> None:
     assert versions.winget_outdated(0, "No upgrades.\n", ["Git.Git"]) == {}
     assert versions.winget_outdated(versions.NO_UPGRADE[0], "", ["Git.Git"]) == {}
@@ -119,8 +136,9 @@ def test_homebrew_apt_uv_pip_and_r_are_read_as_each_prints() -> None:
 # ---------------------------------------------------------------------------- the managers
 
 
-def test_winget_s_outdated_programs_are_updated_by_one_command_and_the_rest_are_current(
+def test_winget_updates_each_outdated_program_by_a_command_of_its_own_and_the_rest_are_current(
         tmp_path) -> None:  # fmt: skip
+    """One id winget finds no single copy of stops a command of several (0x8A150067)."""
     run = Answers({("winget", "upgrade"): (0, WINGET_TABLE)})
     machine = _machine(tmp_path, programs=("winget",), run=run)
     found = versions.check(machine, _seen("pandoc", "git", "quarto"))
@@ -129,7 +147,7 @@ def test_winget_s_outdated_programs_are_updated_by_one_command_and_the_rest_are_
     assert found["quarto"].state == versions.CURRENT
     assert "zotero" not in found, "a program not found is not asked about"
     assert versions.update_commands(found.values()) == (
-        (*versions.WINGET_UPGRADE, "JohnMacFarlane.Pandoc", "Git.Git"),)
+        (*versions.WINGET_UPGRADE, "JohnMacFarlane.Pandoc"), (*versions.WINGET_UPGRADE, "Git.Git"))
     assert sum(call[:2] == ["winget", "upgrade"] for call in run.calls) == 1
 
 
@@ -168,6 +186,11 @@ def test_homebrew_updates_formulae_and_casks_each_by_its_own_command(tmp_path) -
                            _seen("pandoc", "zotero"))  # fmt: skip
     assert versions.update_commands(found.values()) == (
         ("brew", "upgrade", "pandoc"), ("brew", "upgrade", "--cask", "zotero"))
+    quiet = Answers({("brew", "outdated"): (0, json.dumps({"formulae": [], "casks": []}))})
+    level = versions.check(_machine(tmp_path, system=probe.MACOS, programs=("brew",), run=quiet),
+                           _seen("pandoc", "zotero"))  # fmt: skip
+    assert level["pandoc"].said == "brew has no newer version"
+    assert "a cask that updates itself" in level["zotero"].said, "brew leaves those out"
 
 
 # ---------------------------------------------------------------------------- uv, pip, R, GitHub
@@ -212,29 +235,108 @@ def test_manuscript_guard_itself_is_updated_as_it_was_installed(tmp_path) -> Non
         "0.2.540", versions.UV_TOOL, "python")), _seen())  # fmt: skip
     assert versions.update_commands(tool.values()) == (
         ("uv", "tool", "upgrade", "manuscript-guard"),)
+    dev = versions.check(_machine(tmp_path, run=pip, own=lambda: versions.Own(
+        "0.2.548.dev3", versions.PIP, "python")), _seen())[versions.OWN]  # fmt: skip
+    assert dev.state == versions.UNCHECKED and "cannot be compared" in dev.said
+    tree = versions.check(_machine(tmp_path, run=pip, own=lambda: versions.Own(
+        "0.2.547", versions.SOURCE, "python", "/src/manuscript_guard")), _seen())  # fmt: skip
+    assert tree[versions.OWN].state == versions.UNCHECKED
+    assert "source tree at /src/manuscript_guard: git updates it" in tree[versions.OWN].said
+
+
+class _Dist:
+    """A distribution's metadata, as `importlib.metadata` hands it over."""
+
+    def __init__(self, version: str, files: dict[str, str]):
+        self.version, self.files = version, files
+
+    def read_text(self, name: str) -> str | None:
+        return self.files.get(name)
+
+
+def test_own_reads_the_version_installed_now_not_the_one_imported(monkeypatch) -> None:
+    """Round 1 of the review of #1068: `__version__` keeps the version the package was
+    imported with, so after an update it held the plugin to the old one."""
+    from importlib import metadata
+
+    monkeypatch.setattr(metadata, "distribution", lambda _name: _Dist("9.9.9", {}))
+    assert versions.own().version == "9.9.9"
+    url = "file:///C:/checkout" if os.name == "nt" else "file:///home/u/checkout"
+    editable = _Dist("9.9.9", {"direct_url.json": json.dumps(
+        {"url": url, "dir_info": {"editable": True}})})
+    monkeypatch.setattr(metadata, "distribution", lambda _name: editable)
+    mine = versions.own()
+    assert mine.kind == versions.EDITABLE
+    assert mine.checkout == ("C:\\checkout" if os.name == "nt" else "/home/u/checkout")
+
+    def absent(_name):
+        raise metadata.PackageNotFoundError("manuscript-guard")
+
+    monkeypatch.setattr(metadata, "distribution", absent)
+    assert versions.own().kind == versions.SOURCE, "a source tree is git's, not pip's"
+
+
+CLAUDE = "/bin/claude"
 
 
 def test_the_plugin_is_held_to_the_package_and_updated_from_its_own_marketplace(tmp_path):
     listed = [{"id": "manuscript-guard@my-market", "version": "0.2.530"},
               {"id": "other@my-market", "version": "9.9.9"}]
-    run = Answers({("claude", "plugin", "list"): (0, json.dumps(listed))})
+    run = Answers({(CLAUDE, "plugin", "list"): (0, json.dumps(listed))})
     mine = versions.Own("0.2.547", versions.PIP, "python")
     machine = _machine(tmp_path, programs=("claude",), run=run, own=lambda: mine)
     plugin = versions.check(machine, _seen())[versions.PLUGIN]
     assert plugin.state == versions.OUTDATED
-    assert plugin.commands == (("claude", "plugin", "marketplace", "update", "my-market"),
-                               ("claude", "plugin", "update", "manuscript-guard@my-market"))
-    level = Answers({("claude", "plugin", "list"): (0, json.dumps(
+    assert plugin.commands == ((CLAUDE, "plugin", "marketplace", "update", "my-market"),
+                               (CLAUDE, "plugin", "update", "manuscript-guard@my-market"))
+    level = Answers({(CLAUDE, "plugin", "list"): (0, json.dumps(
         [{"id": "manuscript-guard@m", "version": "0.2.547"}]))})
     machine = _machine(tmp_path, programs=("claude",), run=level, own=lambda: mine)
     assert versions.check(machine, _seen())[versions.PLUGIN].state == versions.CURRENT
     assert versions.PLUGIN not in versions.check(_machine(tmp_path, own=lambda: mine), _seen())
-    odd = Answers({("claude", "plugin", "list"): (0, json.dumps(
+    odd = Answers({(CLAUDE, "plugin", "list"): (0, json.dumps(
         [{"id": "manuscript-guard@m; rm -rf ~", "version": "0.2.530"}]))})
     machine = _machine(tmp_path, programs=("claude",), run=odd, own=lambda: mine)
     unsafe = versions.check(machine, _seen())[versions.PLUGIN]
     assert unsafe.state == versions.OUTDATED and unsafe.commands == ()
     assert "/plugin menu" in unsafe.said
+
+
+@pytest.mark.parametrize("run", [
+    Answers({(CLAUDE, "plugin", "list"): (1, "")}),
+    Answers(raises={(CLAUDE,): subprocess.TimeoutExpired(CLAUDE, 120)}),
+    Answers(raises={(CLAUDE,): OSError("not a program")}),
+])  # fmt: skip
+def test_a_claude_that_fails_leaves_the_plugin_not_checked(tmp_path, run) -> None:
+    mine = versions.Own("0.2.547", versions.PIP, "python")
+    machine = _machine(tmp_path, programs=("claude",), run=run, own=lambda: mine)
+    plugin = versions.check(machine, _seen())[versions.PLUGIN]
+    assert plugin.state == versions.UNCHECKED and "did not say" in plugin.said
+    assert run.calls[0][0] == CLAUDE, "claude is run as found"
+
+
+def test_after_an_update_the_plugin_is_held_to_the_package_now_installed(tmp_path) -> None:
+    """Round 1 of the review of #1068, reproduced: `uv tool upgrade` exits 2 with os error 32
+    though the package is updated, and `claude plugin update` fails. The plugin, still at the
+    old version, is behind the package uv now has, however old the version in memory."""
+    stale = versions.Own("0.2.540", versions.UV_TOOL, "python")
+    run = Answers({("uv", "tool", "list"): (0, "manuscript-guard v0.2.547\n- manuscript-guard\n"),
+                   ("uv", "tool", "list", "--outdated"): (0, ""),
+                   (CLAUDE, "plugin", "list"): (0, json.dumps(
+                       [{"id": "manuscript-guard@m", "version": "0.2.540"}]))})
+    machine = _machine(tmp_path, programs=("uv", "claude"), run=run, own=lambda: stale)
+    again = versions.check(machine, _seen())
+    assert again[versions.OWN].state == versions.CURRENT
+    assert again[versions.PLUGIN].state == versions.OUTDATED
+    planned = planning.Plan(probe.WINDOWS, "winget", updates=(
+        ("uv", "tool", "upgrade", "manuscript-guard"), (CLAUDE, "plugin", "update", "m")),
+        updated=(versions.OWN, versions.PLUGIN))  # fmt: skip
+    failing = Answers({("uv", "tool", "upgrade"): (2, ""), (CLAUDE, "plugin", "update"): (1, "")})
+    code, out = _install(tmp_path, planned, failing,
+                         recheck=lambda: versions.check(machine, _seen()))  # fmt: skip
+    assert code == 1
+    assert "Asked again, these are now up to date: manuscript-guard." in out
+    assert "Still out of date: its plugin." in out
 
 
 def test_r_s_packages_are_asked_of_cran_but_left_to_renv_in_an_renv_project(tmp_path) -> None:
@@ -278,6 +380,13 @@ def test_better_bibtex_is_held_to_its_latest_release_on_github(tmp_path) -> None
     assert planned.better_bibtex and not planned.empty
     unasked = versions.check(_machine(tmp_path, system=probe.LINUX), _seen("better-bibtex"))
     assert unasked["better-bibtex"].state == versions.UNCHECKED
+
+    def beta(_url):
+        return Response(200, {}, json.dumps({"tag_name": "v7.0.5-beta.2"}).encode())
+
+    odd = versions.check(_machine(tmp_path, system=probe.LINUX, release=beta),
+                         _seen("better-bibtex"))["better-bibtex"]  # fmt: skip
+    assert odd.state == versions.UNCHECKED and "cannot be compared" in odd.said
 
 
 def test_a_machine_asks_github_and_its_own_install_only_where_it_is_handed_how(tmp_path):

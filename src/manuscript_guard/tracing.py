@@ -188,16 +188,22 @@ def holds(texts: list[str], printed: str, value: object) -> bool:
     return any(_stated(text, form) for text in read for form in forms(printed, value))
 
 
-#: What continues a number past where a value's form ends: a point or a comma and a digit,
-#: "12.5" and "12,000" of a place read for 12 (`_stated`).
-_CONTINUED = re.compile(r"[.,][0-9]")
+#: What continues a number past where a value's form ends (`_stated`): a comma and a digit,
+#: or a decimal mark, a point or the middle dot the Lancet journals print, and a digit, but
+#: not a fraction of zeros alone, which a whole number has, "12.0" as pandas writes it in a
+#: column with a gap. "12.5", "12·5" and "12,000" are read for 12 at a place.
+_CONTINUED = re.compile(r"[.\u00b7](?!0+(?![0-9]))[0-9]|,[0-9]")
+#: What continues a number from before where a value's form starts, which G7's `_NOT_BEFORE`
+#: lets through: a digit and a middle dot, "9·12" read for 12 at a place (`_stated`).
+_CONTINUING = re.compile(r"[0-9]\u00b7")
 
 
 def _stated(text: str, form: str) -> bool:
     """Whether `text` states `form` as G7 reads a number in a quote (`_value_in`), the number
-    ending where the form does. G7 refuses a digit after it and lets a point or a comma and a
-    digit through; at a place, "12.5" and "12,000" are other numbers than 12, and each match
-    so continued is passed over for the next."""
+    starting and ending where the form does. G7 refuses a digit after it, and lets a decimal
+    mark or a comma and a digit after it through, and a digit and a middle dot before it; at
+    a place, "12.5", "12·5", "12,000" and "9·12" are other numbers than 12, and each match so
+    continued is passed over for the next. "12.0" is 12."""
     from manuscript_guard.literature.sources import _value_in, normalise
 
     value = normalise(form)
@@ -205,9 +211,12 @@ def _stated(text: str, form: str) -> bool:
         return False
     read = normalise(text)
     while (found := _value_in(read, value)) is not None:
-        if not _CONTINUED.match(read, found.end()):
+        start, end = found.span()
+        after = _CONTINUED.match(read, end)
+        before = _CONTINUING.fullmatch(read, max(0, start - 2), start)
+        if not after and not before:
             return True
-        read = read[: found.start()] + "\0" * (found.end() - found.start()) + read[found.end():]
+        read = read[:start] + "\0" * (end - start) + read[end:]
     return False
 
 

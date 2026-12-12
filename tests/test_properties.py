@@ -7423,9 +7423,10 @@ def test_a_number_is_found_at_its_place_and_at_no_other(drawn: dict) -> None:
     count is held in its printed form or its digits however grouped, a decimal in its
     printed form, and a number with a digit before or after it holds neither; a line's and
     a page's columns, two spaces and more apart, are read apart, so a count held with spaces
-    after another number is found in its column; a value continued by a point or a comma
-    and digits is not held; and a float with no fraction is held as its whole number
-    (`tracing.state_of`)."""
+    after another number is found in its column; a value continued after it by a point, a
+    comma or a middle dot and digits, or before it by a digit and a middle dot, is not held,
+    and one with a fraction of zeros is; and a float with no fraction is held as its whole
+    number (`tracing.state_of`)."""
     try:
         read = READINGS["trace places"]()
     except Unavailable as why:
@@ -7493,6 +7494,18 @@ def _a_point_or_a_comma_does_not_continue_a_value(patch: pytest.MonkeyPatch) -> 
 
 def _a_float_s_whole_number_is_not_tried(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(tracing, "_written", lambda value: [repr(value)])
+
+
+def _a_zero_fraction_continues_a_value(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"[.,\u00b7][0-9]"))
+
+
+def _a_middle_dot_after_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUED", re.compile(r"\.(?!0+(?![0-9]))[0-9]|,[0-9]"))
+
+
+def _a_middle_dot_before_a_value_does_not_continue_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(tracing, "_CONTINUING", re.compile(r"(?!)"))
 
 
 from generated import trace_cells  # noqa: E402
@@ -44564,6 +44577,11 @@ BROKEN = {
            ("a point or a comma does not continue a value",
             _a_point_or_a_comma_does_not_continue_a_value),
            ("a float's whole number is not tried", _a_float_s_whole_number_is_not_tried),
+           ("a zero fraction continues a value", _a_zero_fraction_continues_a_value),
+           ("a middle dot after a value does not continue it",
+            _a_middle_dot_after_a_value_does_not_continue_it),
+           ("a middle dot before a value does not continue it",
+            _a_middle_dot_before_a_value_does_not_continue_it),
            ("a value's digits are not tried at its place", _a_value_s_digits_are_not_tried),
            ("a printed form is not tried at its place", _a_printed_form_is_not_tried),
        )},

@@ -26399,6 +26399,14 @@ TRACE_FILES = {"csv": "data/table.csv", "tsv": "data/table.tsv", "line": "data/t
                "page": "data/table.pdf", "cell": "data/table.xlsx"}  # fmt: skip
 
 
+#: How the cells beside a value hold it continued, before it and after it, which G7 lets
+#: through: a decimal by a point and by the middle dot the Lancet journals print, a comma's
+#: group, and a number the value is the decimals of.
+TRACE_CONTINUED = (("", ".5"), ("", ",000"), ("", "\u00b75"), ("9\u00b7", ""))
+#: A fraction of zeros, which a whole number has, by a point and by a middle dot.
+TRACE_ZEROS = (".0", ".00", "\u00b70")
+
+
 def _trace_grouped(digits: str, mark: str) -> str:
     groups = [digits[max(0, end - 3) : end] for end in range(len(digits), 0, -3)][::-1]
     return mark.join(groups)
@@ -26415,14 +26423,18 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     commas grouped by spaces of itself), and held as its digits, grouped by spaces, with no
     mark or, in the workbook, as a number; the second a decimal printed rounded to two places
     and held as printed, its value with a digit more; and a third, the count again as a float
-    with no fraction, 1278354.0, held where the count is. The row beside each value holds it
-    continued, by a point and a digit for one value and a comma and three digits for the
-    other, which G7 lets through; the other cells of its column hold it with a digit before
-    or after, which a match of characters takes for it; the rest hold other counts. Every
-    example names each kind of place: a CSV's and a TSV's row with its column, without it,
-    and with the next column; the row beside it; the line and the lines beside it, after
-    lines ended by LF, CRLF and CR; the page and the next; the cell, the same cell of the
-    sheet before, the cell beside it, and that sheet's cell beside it."""
+    with no fraction, 1278354.0, held where the count is. A last row holds the count with a
+    fraction of zeros, by a point or a middle dot, as the count and the float both are. The
+    cell beside each value, in the table and in the sheet before, holds it continued, which
+    G7 lets through: after it by a point and a digit, a comma and three digits or a middle
+    dot and a digit, or before it by a digit and a middle dot, each of the four in one of
+    the four cells. The other cells of its column hold it with a digit before or after,
+    which a match of characters takes for it; the rest hold other counts. Every example
+    names each kind of place: a CSV's and a TSV's row with its column, without it, and with
+    the next column; the row beside it; the line and the lines beside it, after lines ended
+    by LF, CRLF and CR; the page and the next; the cell, the same cell of the sheet before,
+    the cell beside it, and that sheet's cell beside it; and the last row's cell, line and
+    page."""
     columns, rows = draw(st.integers(2, 4)), draw(st.integers(3, 6))
     header = [f"count_{'abcd'[i]}" for i in range(columns)]
     first_row, second_row = draw(st.permutations(range(1, rows + 1)))[:2]
@@ -26444,25 +26456,40 @@ def trace_places(draw: st.DrawFn) -> dict[str, Any]:
     ]  # fmt: skip
     grid = [[str(draw(st.integers(10, 999))) for _ in range(columns)] for _ in range(rows)]
     other = [list(cells) for cells in grid]
-    for one, after in zip(values, draw(st.permutations((".5", ",000"))), strict=True):
+    continued = draw(st.permutations(TRACE_CONTINUED))
+    for at, one in enumerate(values):
         beside = one["row"] + 1 if one["row"] < rows else one["row"] - 1
+        here, there = continued[at], continued[at + 2]
         for row in range(1, rows + 1):
             near = one["near"][row % 2]
-            grid[row - 1][one["column"]] = (one["held"] if row == one["row"] else
-                                            one["held"] + after if row == beside else near)
-            other[row - 1][one["column"]] = near
+            grid[row - 1][one["column"]] = (
+                one["held"] if row == one["row"] else
+                here[0] + one["held"] + here[1] if row == beside else near)
+            other[row - 1][one["column"]] = (there[0] + one["held"] + there[1]
+                                             if row == beside else near)
+    total = [str(draw(st.integers(10, 999))) for _ in range(columns)]
+    total[first_column] = values[0]["held"] + draw(st.sampled_from(TRACE_ZEROS))
+    grid.append(total)
+    other.append([*total[:first_column], values[0]["near"][0], *total[first_column + 1:]])
     sheet = draw(st.sampled_from(TRACE_SHEETS))
     endings = [*draw(st.permutations(TRACE_ENDINGS)),
-               *draw(st.lists(st.sampled_from(TRACE_ENDINGS), min_size=rows + 1,
-                              max_size=rows + 1))]  # fmt: skip
-    places: list[list[Any]] = []
+               *draw(st.lists(st.sampled_from(TRACE_ENDINGS), min_size=rows + 2,
+                              max_size=rows + 2))]  # fmt: skip
+    quoted = "'" + sheet.replace("'", "''") + "'"
+    places: list[list[Any]] = [
+        *([0, {"path": TRACE_FILES[kind], "row": rows + 1, "column": header[first_column]},
+           True] for kind in ("csv", "tsv")),
+        [0, {"path": TRACE_FILES["line"], "line": len(TRACE_PREAMBLE) + 2 + rows}, True],
+        [0, {"path": TRACE_FILES["page"], "page": rows + 2}, True],
+        [0, {"path": TRACE_FILES["cell"], "cell": f"{quoted}!{'ABCD'[first_column]}{rows + 2}"},
+         True],
+    ]  # fmt: skip
     for at, one in enumerate(values):
         row, column = one["row"], one["column"]
         beside = row + 1 if row < rows else row - 1
         next_column = (column + 1) % columns
         line = len(TRACE_PREAMBLE) + 1 + row
         reference = f"{'ABCD'[column]}{row + 1}"
-        quoted = "'" + sheet.replace("'", "''") + "'"
         for kind in ("csv", "tsv"):
             path = TRACE_FILES[kind]
             places += [[at, {"path": path, "row": row, "column": header[column]}, True],

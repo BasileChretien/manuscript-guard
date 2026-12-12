@@ -47576,15 +47576,20 @@ def test_a_count_held_with_spaces_after_a_number_is_found_in_its_column(
 
 @pytest.mark.parametrize(("text", "held"), [
     ("the count was 12.5 in all", False), ("the count was 12,000 in all", False),
+    ("the rate was 12\u00b75 in all", False), ("the rate was 9\u00b712 in all", False),
     ("the count was 12.", True), ("12, then 13", True), ("12.5 and later 12", True),
+    ("the count was 12.0 in all", True), ("12.00", True), ("the rate was 12\u00b70", True),
 ])
-def test_a_place_that_continues_the_value_after_a_point_or_a_comma_does_not_hold_it(
+def test_a_place_whose_number_goes_on_past_the_value_does_not_hold_it(
     tmp_path: Path, text: str, held: bool
 ) -> None:
-    """A place whose number goes on past the value after a point or a comma, "12.5" or
-    "12,000" for 12, holds another number: a mismatch, in a line and in a CSV's cell, where
-    G7, which refuses only a digit after it, let it through as checked. A stop or a comma that
-    ends the sentence or the number ends it, and a later 12 is found."""
+    """A place whose number goes on past the value holds another number: after it by a point,
+    the middle dot the Lancet journals print or a comma and a digit, "12.5", "12·5" or
+    "12,000" for 12, or before it by a digit and a middle dot, "9·12". It is a mismatch, in a
+    line and in a CSV's cell, where G7, which refuses only a digit after it, let it through
+    as checked. A stop or a comma that ends the sentence or the number ends it, a later 12 is
+    found, and a fraction of zeros, "12.0" as pandas writes a whole number in a column with
+    a gap, is 12."""
     from manuscript_guard import tracing
 
     (tmp_path / "notes.txt").write_bytes(text.encode("utf-8") + b"\n")
@@ -47592,6 +47597,21 @@ def test_a_place_that_continues_the_value_after_a_point_or_a_comma_does_not_hold
     expected = tracing.CHECKED if held else tracing.MISMATCH
     for place in ({"path": "notes.txt", "line": 1}, {"path": "rows.csv", "row": 1, "column": "n"}):
         assert tracing.state_of(tmp_path, [place], "12", 12)[0] == expected, place
+
+
+def test_an_int_is_checked_at_a_cell_that_holds_it_with_a_fraction_of_zeros(
+    tmp_path: Path,
+) -> None:
+    """A cell that holds a whole value with a fraction of zeros, "1278354.0" as pandas writes a
+    float column with a gap, holds the value emitted as an int as it holds the float."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "rows.csv").write_bytes(b"n\n1278354.0\n1278354.00\n")
+    for row in (1, 2):
+        place = {"path": "rows.csv", "row": row, "column": "n"}
+        for value in (1278354, 1278354.0):
+            state = tracing.state_of(tmp_path, [place], "1.28 million", value)
+            assert state[0] == tracing.CHECKED, (row, value, state)
 
 
 def test_a_float_with_no_fraction_is_checked_at_its_whole_number(tmp_path: Path) -> None:

@@ -42,6 +42,9 @@ From the internal-review stage on, `manuscript-guard build` writes the pages wit
 `set stage internal-review` writes them at once: each where what it asks has changed, the answers
 already filed kept. Run `checker build` yourself for a page for somebody who is no author, for a
 title or an address of its own, or after an unchecked build, which writes none.
+Each page written again says what it changes: items new, gone or reworded, or a page this release
+makes otherwise. Tell the author which pages to send again: answers to a replaced page still
+import, but one about an item changed since counts for nothing and the item is asked again.
 
 `checker build` writes **one file**: a page carrying every item, the sentences each value appears in, and
 the evidence rendered into the file itself — images as data URIs, tables and text excerpts as
@@ -55,12 +58,14 @@ Where a cited work's PDF is stored, its items show the page the passage is on, o
 draws it; without it the PDF is in the file), or its first page where no passage is recorded or
 found, saying why. So the files hold copies of paywalled papers: tell the author that they are
 for the co-authors only, and read them what `build` lists as left out of a file too large to
-send. Where this computer holds no full copy of a work, each item citing it says so, and
-`build` lists those works by group and key, each with its DOI link and the name its PDF is to be
-saved under in `literature/sources/`. Read that list to the author before the pages are sent,
-and offer to get them: `manuscript-guard sync-sources`, then the
-[literature-verify](../literature-verify/SKILL.md) skill's way through the author's own browser.
-Storing them and building again is theirs to choose; a copy stored after a co-author answered asks nobody again.
+send. Every cited work is gathered first: while one has neither a stored copy nor an exception
+the author signed in `literature/exceptions.yaml`, `build` writes no page and lists those works,
+each with its DOI link. Read that list to the author and offer to get them:
+`manuscript-guard sync-sources`, then the [literature-verify](../literature-verify/SKILL.md)
+skill's way through the author's own browser, and for a work nobody can get, its exception,
+which the author signs. A work with an exception is shown on the page with it, and with what
+stands in for it. A copy stored after a co-author answered asks nobody again, nor does an
+exception written or reworded.
 
 `--all` writes `checks/check-<name>.html` for every author (`-o` names another folder;
 `--except "<author>"` leaves one out). Each page says whom it was made for, carries their name

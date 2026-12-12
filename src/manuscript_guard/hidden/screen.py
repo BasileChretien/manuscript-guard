@@ -6,6 +6,7 @@ Each kind is read by the reader of its kind, and what is found is a warning: the
 read on, by the command or by the agent, with that in mind (D7.2, Basile, 2026-11-06).
 
 - a Word document (`.docx`, `.docm`, `.dotx`, `.dotm`) by `hidden.word`;
+- an Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`) by `hidden.workbook`;
 - a page of HTML, and a Markdown file with the HTML it may hold, by `hidden.html`;
 - a text file (`.txt`, `.csv`, `.json`, `.yaml`, `.xml`, a `.bib` and its kin, a `.tex`) and
   a PDF's text, read as `literature.sources` reads a stored PDF, for zero-width characters
@@ -13,6 +14,9 @@ read on, by the command or by the agent, with that in mind (D7.2, Basile, 2026-1
   size or its drawing is not read, only the words it holds;
 - an e-mail (`.eml`): its subject, and each part of its text and its HTML; an attachment is
   named, not read, to be saved and screened by itself.
+
+An Office file of 97-2003 (a .doc, an .xls, a .ppt) is not read, and is named by the streams
+of its compound file, with the advice to save it in the current format (`compound_file`).
 
 A text is read in the encoding its byte-order mark names, UTF-8 where it has none, and a
 JSON file's `\\u` escapes and an XML file's character references are read as what they
@@ -49,7 +53,9 @@ from manuscript_guard.hidden.word import (
     read_hidden,
 )
 from manuscript_guard.hidden.words import printable, to_a_model_in, zero_width_in
+from manuscript_guard.hidden.workbook import WORKBOOK, read_workbook
 from manuscript_guard.safexml import (
+    COMPOUND_FILE,
     MAX_ARCHIVE_BYTES,
     UnsafeDocument,
     compound_file_said,
@@ -112,7 +118,8 @@ def said(reading: Reading) -> list[str]:
     (the review of 1d5327d)."""
     more = [f"and {reading.more} more places, not said"] if reading.more else []
     unread = [f"not read: {printable(why)}" for why in reading.unread]
-    return unread + [described(item) for item in reading.found] + more
+    notes = [f"note: {printable(note)}" for note in reading.notes]
+    return unread + notes + [described(item) for item in reading.found] + more
 
 
 def screen(path: Path) -> Reading:
@@ -140,6 +147,8 @@ def _read(path: Path) -> Reading:
     suffix = path.suffix.casefold()
     if suffix in WORD:
         return read_hidden(path)
+    if suffix in WORKBOOK:
+        return read_workbook(path)
     if suffix in PDF:
         return _pdf(path)
     data = _bytes(path, MAX_MAIL_BYTES if suffix in MAIL else MAX_TEXT_BYTES)
@@ -156,8 +165,8 @@ def _read(path: Path) -> Reading:
             text = html.unescape(text)
         return Reading(path, tuple(text_items(text, path.name, "the text")))
     raise UnsafeDocument(
-        f"{path.name}: no reader of hidden text for {suffix}; save it as a Word document, a "
-        "PDF, HTML or text and screen that"
+        f"{path.name}: no reader of hidden text for {suffix}; save it as a Word document, an "
+        "Excel workbook, a PDF, HTML or text and screen that"
     )
 
 
@@ -170,17 +179,23 @@ def _decoded(data: bytes) -> str:
 
 
 def _bytes(path: Path, limit: int) -> bytes:
+    """The bytes of `path`, as far as `limit`. A compound file is named first, whatever its
+    size: an .xls past the limit was said to be too large, and one within it a Word
+    document (Drug_Japan D47)."""
     try:
         size = path.stat().st_size
-        if size > limit:
-            raise UnsafeDocument(f"{path.name} is {_size(size)}, past the {_size(limit)} read "
-                                 "of one file")  # fmt: skip
         with path.open("rb") as file:
-            data = file.read(limit + 1)
+            compound = is_compound_file(file.read(len(COMPOUND_FILE)))
+            if not compound and size <= limit:
+                file.seek(0)
+                data = file.read(limit + 1)
     except OSError as exc:
         raise UnsafeDocument(f"{path.name}: cannot be read ({exc})") from exc
-    if is_compound_file(data):
-        raise UnsafeDocument(compound_file_said(path.name))
+    if compound:
+        raise UnsafeDocument(compound_file_said(path.name, path))
+    if size > limit:
+        raise UnsafeDocument(f"{path.name} is {_size(size)}, past the {_size(limit)} read of "
+                             "one file")  # fmt: skip
     return data
 
 

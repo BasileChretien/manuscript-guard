@@ -188,3 +188,20 @@ def test_a_project_with_no_panel_says_so(project: Path) -> None:
     for record in (project / "review").rglob("*.yaml"):
         record.unlink()
     assert "    recorded:    no panel's reading" in _said(project)
+
+
+@pytest.mark.parametrize(("counts", "said"), [
+    ({"sources_cited": 2, "sources_stored": 1, "sources_excepted": 1, "sources_not_gathered": 0},
+     "cited works with a stored copy: 1 of 2; 1 with an exception a person signed, saying the "
+     "document cannot be had"),
+    ({"sources_cited": 3, "sources_stored": 2, "sources_excepted": 0, "sources_not_gathered": 1},
+     "cited works with a stored copy: 2 of 3; 1 with neither"),
+])  # fmt: skip
+def test_the_cited_works_gathered_are_said_under_literature(
+    project: Path, counts: dict, said: str
+) -> None:
+    """G7 counts the cited works stored and those an exception covers (Basile, 2026-12-11): what
+    rests on a person's word that the document cannot be had is said as such."""
+    assert any(said in line for line in _said(project, Report((), counts)))
+    assert not any("cited works with a stored copy" in line
+                   for line in _said(project, Report((), {"sources_cited": 0})))  # fmt: skip

@@ -10,6 +10,11 @@ alongside the number rather than left implicit:
 * The abstract and the references are counted separately from the main text, because every
   journal treats them separately.
 * Headings count towards the main text, because they are printed.
+* The main text leaves out what a journal asks for apart from the article's body: the boxes
+  its profile declares (the Highlights), the Keywords, and the statements of the back matter
+  (Funding, Competing interests, Author contributions). A profile puts the boxes or the
+  statements back where the journal's wording says its limit counts them, and the count
+  says what it left out (`Apart`, `LeftOut`).
 * The YAML front matter does not count, rendered keys included. The build strips it and
   prints the title from paper.yaml, so none of it is in the document a limit is about.
 
@@ -23,7 +28,8 @@ import bisect
 import re
 from bisect import bisect_right
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 
 from manuscript_guard.classify import is_methods
 from manuscript_guard.text.attributes import strip_attributes
@@ -39,14 +45,22 @@ from manuscript_guard.text.fences import blank_fences
 from manuscript_guard.text.masking import NUL, mask, without_front_matter
 from manuscript_guard.text.placeholders import PLACEHOLDER, VALUE_NAMESPACES
 from manuscript_guard.text.reference_lists import unmarked_reference_lists
-from manuscript_guard.text.section_names import REFERENCE_WORDS_ELSEWHERE, names_abstract, plain
+from manuscript_guard.text.section_names import (
+    REFERENCE_WORDS_ELSEWHERE,
+    names_abstract,
+    names_keywords,
+    names_statement,
+    plain,
+)
 
 # `scannable` moved to `text.blocks` with the heading walk, and `strip_attributes` to
 # `text.attributes` so the walk can title headings with it; both are re-exported for the
 # callers that learned them here.
 __all__ = [
+    "Apart",
     "Chain",
     "Counts",
+    "LeftOut",
     "HeadingIndex",
     "Section",
     "chain_at",
@@ -663,6 +677,152 @@ def _figures_placed(text: str) -> int:
     return found
 
 
+#: The parts of the main text its count leaves out (Drug_Japan D40): the boxes a journal's
+#: profile declares, the Keywords, and the statements of the back matter. A profile counts
+#: the first or the last back in (`limits.main_text_includes`); the Keywords never.
+BOXES, KEYWORDS, STATEMENTS = "boxes", "keywords", "statements"
+#: Markdown's emphasis marks at the edge of a word, as `text.boxes` takes them off a title.
+_EDGE_MARKS = re.compile(r"(?<!\w)[*_]+|[*_]+(?!\w)")
+#: What may follow a statement's name in its heading once a required statement's pattern has
+#: found the name: the word a statement's title may end on, as `STATEMENT_NAMES` takes it, an
+#: aside in brackets and stops, "Author contributions (CRediT)", "Funding statement". Any
+#: other word makes the title the body's: "Funding sources of the included trials" (round 1
+#: of #1030).
+_ASIDE = re.compile(r"(?:\s+(?:statements?|declarations?|disclosures?|section))?"
+                    r"\s*(?:\([^()]*\)|\[[^\[\]]*\])?\W*", re.IGNORECASE)
+_MARKS = re.compile(r"#+ ")
+
+
+def _shown(title: str) -> str:
+    """A heading's title as its words read: its number and its marks of emphasis off, as a
+    box's title is read; `plain` leaves "1. **Keywords**" as "**Keywords"."""
+    return _EDGE_MARKS.sub("", plain(title)).strip()
+
+
+def heading_line(title: str, level: int) -> str:
+    """A heading's line as a required statement's pattern reads it: `#` marks for its level
+    and its title as its words read (`_shown`), whatever form it is written in, numbered, in
+    bold or underlined."""
+    return "#" * max(level, 1) + " " + _shown(title)
+
+
+@dataclass(frozen=True)
+class LeftOut:
+    """A part of the main text its count left out: its group (`BOXES`, `KEYWORDS` or
+    `STATEMENTS`), the title it opens under, and its words, its title's and its
+    subsections' with them."""
+
+    group: str
+    title: str
+    words: int
+
+
+@dataclass(frozen=True)
+class Apart:
+    """What the count of the main text leaves out besides the Abstract and the References,
+    as a journal's profile says it: `boxes`, each box it declares as `text.boxes.box_rules`
+    reads it, so that the count leaves out what G4's checks of the boxes read as a box;
+    `statements`, the patterns of its required statements; and `includes`, the groups its
+    limit counts (`limits.main_text_includes`). With no profile, the statements the code
+    names (`section_names.names_statement`) and the Keywords are left out, and no box.
+
+    A journal asks for its boxes, its keywords and its declarations apart from the article's
+    body, and counted with it a body under the limit was reported over it: 8,351 words for
+    8,105 (Drug_Japan D40)."""
+
+    boxes: tuple[Any, ...] = ()
+    statements: tuple[str, ...] = ()
+    includes: frozenset[str] = frozenset()
+
+    def group_of(self, title: str, line: str, *, at_top: bool) -> str | None:
+        """The group a section titled `title`, on the heading's `line` (`heading_line`),
+        opens, or None where it is the body's. A box at any depth, as G4's checks of the
+        boxes find one. The Keywords and a statement only where `at_top`: no heading encloses
+        it and it stands before the body's first section or after its last (`_body_span`).
+        Under the Methods, "Ethics approval" and "Keywords" are the body's, and so is "Ethical
+        considerations" between the Methods and the Results (round 1 of #1030). A statement is
+        one the code names, or one whose whole title a required statement's pattern names
+        (`_found`): "Author contributions (CRediT)", not "Funding sources of the included
+        trials"."""
+        if BOXES not in self.includes and any(rule.names(title) for rule in self.boxes):
+            return BOXES
+        if not at_top:
+            return None
+        shown = _shown(title)
+        if names_keywords(shown):
+            return KEYWORDS
+        if STATEMENTS in self.includes:
+            return None
+        if names_statement(shown) or any(_found(pattern, line) for pattern in self.statements):
+            return STATEMENTS
+        return None
+
+
+def _found(pattern: str, line: str) -> bool:
+    """Whether a profile's pattern names the whole title of a heading's `line`
+    (`heading_line`), as G4 looks for a required statement by it: a match that opens no later
+    than the title and closes at a word's end, after which the title holds at most an aside in
+    brackets (`_ASIDE`). The patterns a profile copies from the template open the heading
+    alone, `^#+\\s*(funding|...)`, and so took "Funding sources of the included trials" for a
+    statement (round 1 of #1030). Never where it is no regular expression, which G4 reports."""
+    marks = _MARKS.match(line)
+    start = marks.end() if marks else 0
+    try:
+        matches = list(re.finditer(pattern, line, re.IGNORECASE | re.MULTILINE))
+    except re.error:
+        return False
+    for match in matches:
+        end = match.end()
+        while start < end < len(line) and line[end - 1].isalnum() and line[end].isalnum():
+            end += 1
+        if match.start() <= start < end and _ASIDE.fullmatch(line, end):
+            return True
+    return False
+
+
+def _body_span(sections: list[Section], abstract_title: str | None,
+               apart: Apart) -> tuple[int, int] | None:  # fmt: skip
+    """The places in `sections` of the body's first and last section under no heading, or
+    None where it has none: not the Abstract, a box, the Keywords or a statement, whatever a
+    profile counts back in, nor anything from the References on, where an appendix, the
+    tables or the legends stand. The Keywords and the statements are left out of the main
+    text only before the first or after the last (round 1 of #1030: "Ethical considerations"
+    between the Methods and the Results was left out of it)."""
+    named = replace(apart, includes=frozenset())
+    chain: list[Section] = []
+    body: list[int] = []
+    for place, section in enumerate(sections):
+        while chain and chain[-1].level >= section.level:
+            chain.pop()
+        at_top = all(s.level == 0 for s in chain)
+        chain.append(section)
+        if not at_top or not section.level:
+            continue
+        if section.is_references:
+            break
+        if section.names_abstract(abstract_title):
+            continue
+        line = heading_line(section.title, section.level)
+        if named.group_of(section.title, line, at_top=True) is None:
+            body.append(place)
+    return (body[0], body[-1]) if body else None
+
+
+def left_out_said(left_out: tuple[LeftOut, ...]) -> str:
+    """What the count left out, as a finding says it: each box and the Keywords by their
+    titles, the statements by their number, each with its words. "the Highlights (55), the
+    Keywords (11) and 5 statements (180)"; "" where nothing was left out."""
+    parts = [f"the {plain(one.title)} ({one.words})" for one in left_out
+             if one.group != STATEMENTS]  # fmt: skip
+    statements = [one.words for one in left_out if one.group == STATEMENTS]
+    if statements:
+        many = "s" if len(statements) != 1 else ""
+        parts.append(f"{len(statements)} statement{many} ({sum(statements)})")
+    if len(parts) < 2:
+        return "".join(parts)
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
 @dataclass(frozen=True)
 class Counts:
     abstract_words: int
@@ -671,18 +831,28 @@ class Counts:
     sections: tuple[str, ...]
     tables: int
     figures: int
+    #: What the main text's count left out, in the order the text holds it (`Apart`).
+    left_out: tuple[LeftOut, ...] = ()
 
 
 def measure(text: str, abstract_title: str | None = None, *,
-            printed: Mapping[str, str] | None = None) -> Counts:  # fmt: skip
+            printed: Mapping[str, str] | None = None,
+            apart: Apart | None = None) -> Counts:  # fmt: skip
     """Counts over manuscript source, before bindings are substituted. `abstract_title` is
     what a journal profile calls the abstract where it is not "Abstract"; `printed` gives
-    each value's printed form by its name, where the caller has loaded the results.
+    each value's printed form by its name, where the caller has loaded the results; `apart`
+    what the main text's count leaves out, as the journal's profile says it (`Apart`; with
+    none, the statements the code names and the Keywords).
 
     A pointer counts the two words it prints, and a value the words of its printed form, or
     one word where `printed` does not give it (`count_words`). The AI-use statement the
     build writes is not one word: G4's text has it as it prints (`statement.printed_in`).
+
+    A section the count leaves out goes with its subsections, and is said in `left_out`.
+    Inside the Abstract nothing is left out: a box or the Keywords written under its heading
+    count as the Abstract's, as before.
     """
+    apart = Apart() if apart is None else apart
     # The front matter goes before the split. `split_sections` trims the text before the
     # first heading, which takes the newline after the closing `---` with it, and without
     # that newline `count_words` no longer recognised the block: every word of the YAML,
@@ -698,28 +868,50 @@ def measure(text: str, abstract_title: str | None = None, *,
     for start, end in unmarked_reference_lists(unfronted):
         counted = counted[:start] + re.sub(r"\S", NUL, counted[start:end]) + counted[end:]
     sections = split_sections(counted)
+    span = _body_span(sections, abstract_title, apart)
     abstract = main = 0
     # Each section counts where its enclosing sections put it. Judged by its own title
     # alone, `## Background` under `# Abstract` was main text, so a structured abstract
-    # written with headings escaped the abstract's limit.
+    # written with headings escaped the abstract's limit. `owners` beside it: the part left
+    # out each section of the chain is in, by its place in `left`, or None.
     chain: list[Section] = []
-    for section in sections:
+    owners: list[int | None] = []
+    left: list[LeftOut] = []
+    for place, section in enumerate(sections):
         while chain and chain[-1].level >= section.level:
             chain.pop()
+            owners.pop()
+        owner = owners[-1] if owners else None
+        at_top = all(s.level == 0 for s in chain) and (
+            span is None or not span[0] < place < span[1])
         chain.append(section)
+        owners.append(None)
         if any(s.is_references for s in chain):
             continue
         words = count_words(section.body, printed)
         if section.names_abstract(abstract_title):
             abstract += words
-        elif any(s.names_abstract(abstract_title) for s in chain):
-            abstract += words + count_words(section.title, printed)
+            continue
+        whole = words + count_words(section.title, printed)
+        if any(s.names_abstract(abstract_title) for s in chain):
+            abstract += whole
+            continue
+        if owner is None and section.level:
+            line = heading_line(section.title, section.level)
+            group = apart.group_of(section.title, line, at_top=at_top)
+            if group is not None:
+                owner = len(left)
+                left.append(LeftOut(group, section.title, 0))
+        if owner is None:
+            main += whole
         else:
-            main += words + count_words(section.title, printed)
+            owners[-1] = owner
+            left[owner] = replace(left[owner], words=left[owner].words + whole)
     return Counts(
         abstract_words=abstract,
         main_text_words=main,
         total_words=abstract + main,
+        left_out=tuple(left),
         sections=tuple(s.title for s in sections if s.title),
         tables=len(re.findall(r"\{\{table\.[a-z0-9_.]+\}\}", unfronted)),
         # A figure placed by hand counts as one a binding places: pandoc numbers both.

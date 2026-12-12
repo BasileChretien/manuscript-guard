@@ -505,6 +505,12 @@
           "type": "string",
           "description": "On a mean, the reason it is reported with its SD though the data are skewed: G15's warning is then not given. Only a sentence stands it down; an empty or blank one stands nothing down."
         },
+        "dates": {
+          "enum": [
+            "event"
+          ],
+          "description": "This date is one of an event in the world, the day a law took effect, and not of the data. G2 warns of a date of the data emitted as a string where `dataset()` would have pinned it, and passes a date so declared, whatever its sentence says (Drug_Japan D38)."
+        },
         "level": {
           "type": "string",
           "description": "Which interval this bound belongs to, when one estimate carries more than one - \"90%\" beside a 95% CI, or \"95% CrI\" beside a frequentist one. Bounds are compared within a level and never across: a 90% interval nested inside a 95% one is correct, not a contradiction. Absent means the estimate's only interval."
@@ -825,6 +831,17 @@
               "vault": {
                 "type": "boolean",
                 "description": "A file of the vault, read under a run on the real data (`em.vault_input`); its path is `vault:<label>`, never where the folder is. G1 holds its digest to design/vault.yaml's."
+              },
+              "entries": {
+                "type": "object",
+                "description": "The ledger read entry by entry (`em.literature(key)`): each entry read, by its key, with the SHA-256 of its own text (`ledger_entries.py`). G1 holds the results to these entries and not to the file, so another entry added or changed makes nothing stale (Drug_Japan D29), and G2 counts each as in use (D36).",
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
               },
               "control": {
                 "type": "string",

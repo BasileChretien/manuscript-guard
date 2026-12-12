@@ -59,6 +59,17 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   a repository `init` now asks `git check-ignore`, for the folders paper.yaml names, and
   says a reason for each missing line. What is left, outside a repository and for
   `.gitattributes`, is the open entry of that name.
+- **A box's words counted towards the main text's word limit (2026-12-10).** It stood under
+  "The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read": every
+  section but the Abstract and the References was main text, so a journal that counts its
+  Highlights apart held the paper to a count that included them, and its Keywords and
+  declarations with them. A review of 8,105 words of body was reported at 8,351 against a
+  limit of 8,000 (Drug_Japan D40). G4's count now leaves out each box the profile declares,
+  the Keywords and the statements of the back matter, counts the boxes or the statements back
+  in where the profile says the journal's limit does (`limits.main_text_includes`), and names
+  what it left out in the finding that gives the count (`text.sections.measure`). What it
+  still misses is an open entry, "What the main text's count leaves out is known by its
+  headings".
 - **Four of the hooks and of `next` (2026-12-10).** The 2026-11-09 triage planned them as
   F16. Under "The submission guard said nothing about a project it could not read": a folder
   under `manuscript/` named like a source, `notes.md`, made G11 report the system's

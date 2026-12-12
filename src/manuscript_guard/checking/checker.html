@@ -266,6 +266,20 @@ function evidence(e) {
   return `<div class="ev">${head}<div class="evbody">${body}</div></div>`;
 }
 
+// A cited work's document the author says cannot be had: why, who says so, what stands in for
+// it, and what was tried. Every field is the builder's data, escaped as the rest are.
+function excepted(x) {
+  if (!x || typeof x !== "object") return "";
+  const rows = [["Why it cannot be had", x.why], ["Said by", [x.by, x.signed_on].filter(Boolean).join(", ")]];
+  if (x.entered_by) rows.push(["Written down by", x.entered_by]);
+  rows.push(["What stands in", x.instead]);
+  if ((x.tried || []).length)
+    rows.push(["Tried by sync-sources" + (x.tried_since ? ` (since ${x.tried_since})` : ""), x.tried.join("; ")]);
+  return `<table class="facts">` + rows.map(([k, v]) =>
+      `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("") + `</table>` +
+    (x.text ? `<blockquote class="quote">${esc(x.text)}</blockquote>` : "");
+}
+
 function renderBar(g) {
   $("answers").innerHTML = answersOf(g).map((a) =>
     `<button class="${LOOK[a.status] || ""}" data-s="${esc(a.status)}">` +
@@ -300,6 +314,7 @@ function render() {
       `<div class="evbody"><p class="warn">${esc(u.says)}</p>` +
       (String(u.link || "").startsWith("https://doi.org/")
         ? `<p><a href="${esc(u.link)}" target="_blank" rel="noopener">${esc(u.link)}</a></p>` : "") +
+      excepted(u.exception) +
       `</div></div>`).join("") +
     (a.status ? `<p class="note">You answered: <b>${esc(labelOf(g, a.status))}</b>${a.note ? " — " + esc(a.note) : ""}</p>` : "");
   $("item").querySelectorAll("[data-pdf]").forEach((b) =>

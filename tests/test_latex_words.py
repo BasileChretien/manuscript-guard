@@ -126,17 +126,24 @@ def _printed(text: str) -> str:
     return " ".join(printed_view(list(read_tree({"main.tex": text}).sources)).split())
 
 
-def test_a_letter_command_beside_an_accent_is_lost_in_the_printed_view_only() -> None:
-    """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
-    later"): the printed view folds an accent beside a letter command from the unfolded
-    mask, so `\\L{}\\'od\\'z` loses its Ł there, where the words view reads "Łódź"; a letter
-    command with no accent beside it is kept. The 2026-11-09 triage planned a fix (F19),
-    which will change this test."""
+def test_a_letter_command_beside_an_accent_is_kept_in_both_views() -> None:
+    """F19 of the Known-gaps triage: the printed view folded an accent beside a letter
+    command from the unfolded mask, so `\\L{}\\'od\\'z` lost its Ł there, where the words
+    view read "Łódź". Both read it; and a letter command with an accent before it is kept
+    as one with a letter before it is."""
     text = OPEN + "In \\L{}odz and \\L{}\\'od\\'z we met.\n" + CLOSE
     stroke = "\N{LATIN CAPITAL LETTER L WITH STROKE}"
     lodz = "\N{LATIN SMALL LETTER O WITH ACUTE}d\N{LATIN SMALL LETTER Z WITH ACUTE}"
-    assert _printed(text) == f"In {stroke}odz and {lodz} we met."
+    assert _printed(text) == f"In {stroke}odz and {stroke}{lodz} we met."
     assert _read(_words(text)) == f"In {stroke}odz and {stroke}{lodz} we met."
+    after = OPEN + "The \\'a\\l{} one.\n" + CLOSE
+    assert _printed(after) == (
+        "The \N{LATIN SMALL LETTER A WITH ACUTE}\N{LATIN SMALL LETTER L WITH STROKE} one.")
+    # The other side: a letter command beside no letter is not read as one.
+    assert stroke not in _printed(OPEN + "A \\L{} here.\n" + CLOSE)
+    spaced = _printed(OPEN + "In \\L \\'od\\'z we met.\n" + CLOSE)
+    lodz = stroke + "\N{LATIN SMALL LETTER O WITH ACUTE}d\N{LATIN SMALL LETTER Z WITH ACUTE}"
+    assert spaced == f"In {lodz} we met.", spaced
 
 
 def test_the_second_backslash_of_a_line_break_is_read_as_an_accent() -> None:
@@ -160,13 +167,15 @@ def test_a_tab_command_inside_tabbing_is_read_as_an_accent() -> None:
     assert _read(_words(text)) == accents
 
 
-def test_a_heading_s_title_is_not_folded_in_the_printed_view() -> None:
-    """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
-    later"): `\\section{Caf\\'e}` prints "Cafe" in the printed view, where the same word in
-    the prose after it prints "Café". The 2026-11-09 triage planned a fix (F19), which will
-    change this test."""
+def test_a_heading_s_title_is_folded_in_the_printed_view() -> None:
+    """F19 of the Known-gaps triage: `\\section{Caf\\'e}` printed "Cafe" in the printed
+    view, where the same word in the prose after it printed "Café". The title is folded as
+    the prose is, with a short title in an option passed over as before."""
+    cafe = "Caf\N{LATIN SMALL LETTER E WITH ACUTE}"
     text = OPEN + "\\section{Caf\\'e}\nCaf\\'e here.\n" + CLOSE
-    assert _printed(text) == "# Cafe Caf\N{LATIN SMALL LETTER E WITH ACUTE} here."
+    assert _printed(text) == f"# {cafe} {cafe} here."
+    short = OPEN + "\\subsection[Short]{The \\emph{Caf\\'e} years}\nText.\n" + CLOSE
+    assert _printed(short) == f"# The {cafe} years Text."
 
 
 def test_an_accent_at_a_line_s_end_does_not_take_the_next_line_s_letter() -> None:

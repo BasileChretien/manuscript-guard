@@ -2816,8 +2816,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
 - **Figure estimates.** `def std(values):` is read as a call; an `.Rmd` or `.qmd` is lexed
   as R throughout, its Python chunks missed and "sample (" in its prose read; a form feed
   counts as a line break for one count and not the other. `stripplot` is not marked seeded,
-  `geom_jitter(position = "jitter")` passes quietly, and R's `rt`, `rchisq`, `rlnorm`,
-  `rnbinom`, `rweibull` and `sample.int` are not among the draws.
+  and `geom_jitter(position = "jitter")` passes quietly.
   To fix. Pinned by `tests/test_corruption.py::test_figure_estimates_reads_as_the_known_gaps_say`
   and `tests/test_corruption.py::test_an_rmd_figure_script_is_read_as_r_throughout`.
 - **Figure files.** With no `widths_mm` in the profile and no `print_width_mm` beside the
@@ -3284,14 +3283,12 @@ Open, recorded as each change landed:
   right; what the dash takes in is not held to anything. A range written with two refs reads
   as two pointers and is held like them.
   To fix. Pinned by `tests/test_corruption.py::test_a_range_between_two_nums_takes_in_what_is_placed_between_them`.
-- **A ref in a reply to the reviewers is not held.** A reply's value binding that names
-  nothing is `unresolved-binding`; a ref there that the count cannot number (its figures
-  sent as files) passes, and `response-to-reviewers.md` prints it as written. Where an
-  abstract is left out of the pack for such a ref, the reason given names the formatting the
-  build does, not a pointer with no number; `check` refuses that ref in the manuscript
-  (round 2 of #378).
-  To fix. Pinned by `tests/test_corruption.py::test_a_binding_in_a_reply_that_names_nothing_fails`
-  and `tests/test_corruption.py::test_a_ref_the_count_cannot_number_passes_in_a_reply_and_prints_as_written`.
+- **A ref in a reply the count cannot number is printed as typed.** `check` refuses it
+  there as in the manuscript (`ref-number-unknown`), and `response-to-reviewers.md` still
+  prints it as written. Where an abstract is left out of the pack for such a ref, the reason
+  given names the formatting the build does, not a pointer with no number (round 2 of #378).
+  Pinned by `tests/test_corruption.py::test_a_binding_in_a_reply_that_names_nothing_fails`
+  and `tests/test_corruption.py::test_a_ref_the_count_cannot_number_is_refused_in_a_reply_as_in_the_manuscript`.
 - **A caption typed "Table 2 Counts" reads as a sentence.** With nothing but a space after
   its number, as Springer sets a caption, a paragraph above a table cannot be told from "Table
   2 shows the counts.", so it is no caption: the build numbers the emitted caption as well,
@@ -9577,9 +9574,11 @@ Open, recorded as each change landed:
     Pinned by `tests/test_code_names.py::test_the_reference_list_is_not_read`
     and `tests/test_code_names.py::test_a_key_or_a_variable_in_code_is_not_read_where_the_prose_is_not`.
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key
-    of `glossaries` or `acronym` with an underscore, `\gls{ckd_flag}` or `\ac{hr_adj}`, is
-    reported though the document prints the entry's text and not the key.
-    To fix. Pinned by `tests/test_code_names.py::test_an_unknown_latex_command_s_argument_is_prose`.
+    with an underscore given to one, `\mykey{ckd_flag}`, is reported. The uses of
+    `glossaries` and `acronym` are known (`commands.GLOSSARY_USES`), and their key is passed
+    over; the entry's text, which the document prints there, is read by no gate and counted
+    by none.
+    Pinned by `tests/test_code_names.py::test_a_glossary_key_is_no_name_from_the_code_and_an_unknown_command_s_argument_is_prose`.
   - Machine text a paper quotes is set aside in two exact shapes only, a placeholder in
     angle brackets and a configuration's `name = value` line under its `[section]` line
     (Basile, 2026-11-22, "Exact shapes only"). A prompt in a `tcolorbox` is read as prose
@@ -9917,9 +9916,6 @@ Open, recorded as each change landed:
     follow", as of a redirect; the test of a refused page link holds only a link that
     cannot be read, not one that is not https or is this computer's network's. Nothing is
     fetched either way. Accepted.
-  - The methods review says "no stored copy of @key" of a work whose only copy is its
-    abstract, and its `similar-passage-not-in-source` became a warning there, unsaid here.
-    To fix. Pinned by `tests/test_methods_review.py::test_an_abstract_alone_is_no_stored_copy`.
   - A passage mistyped from an abstract that is the work's only copy, the author's own saved
     one included, failed on main and now warns; a near match could keep it failing.
     Accepted.
@@ -11611,16 +11607,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 - **Left by round 2 of #452 (2026-10-28), to fix later.** Each is small, and none is a
   regression against main. Accepted.
-  - The printed view folds an accent beside a letter command from the unfolded mask, so
-    `\L{}\'od\'z` loses its Ł there; the words view reads "Łódź".
-    To fix. Pinned by `tests/test_latex_words.py::test_a_letter_command_beside_an_accent_is_lost_in_the_printed_view_only`.
   - The second backslash of `\\` is read as the start of an accent: `a\\`Text'` prints
     "T̀ext".
     Pinned by `tests/test_latex_words.py::test_the_second_backslash_of_a_line_break_is_read_as_an_accent`.
   - Inside `tabbing`, `\=`, `\'` and `\`` are tab commands, read as accents.
     Pinned by `tests/test_latex_words.py::test_a_tab_command_inside_tabbing_is_read_as_an_accent`.
-  - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
-    To fix. Pinned by `tests/test_latex_words.py::test_a_heading_s_title_is_not_folded_in_the_printed_view`.
   - An accent at a line's end does not take the next line's letter, as TeX does (as on main).
     Pinned by `tests/test_latex_words.py::test_an_accent_at_a_line_s_end_does_not_take_the_next_line_s_letter`.
   - A `\par` inside `\verb` or a group ends the paragraph for the pairing of quotation marks.

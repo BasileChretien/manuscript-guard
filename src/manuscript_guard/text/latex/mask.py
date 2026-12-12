@@ -163,12 +163,14 @@ class Input:
 @dataclass(frozen=True)
 class Heading:
     """A heading where its command stands, its level as Markdown counts `#`, its title, and
-    where its title's argument ends, or -1 where nothing of it is the title (an abstract)."""
+    where its title's argument ends, or -1 where nothing of it is the title (an abstract).
+    `opened` is where that argument's brace opens, or -1."""
 
     start: int
     level: int
     title: str
     end: int = -1
+    opened: int = -1
 
 
 @dataclass(frozen=True)
@@ -1311,7 +1313,8 @@ class _Reader:
                 self.abstracts.append((frame.origin, at + width))
             else:
                 title = " ".join("".join(self.out[frame.start + 1 : at]).replace(NUL, "").split())
-                self.headings.append(Heading(frame.origin, frame.heading, title, at + width))
+                self.headings.append(Heading(frame.origin, frame.heading, title, at + width,
+                                             frame.start))  # fmt: skip
         if frame.kind == "maths":
             self.maths.append((frame.start, at + width, frame.closer in ("$$", "\\]")))
         if frame.kind == "arg" and frame.command == "texttt" and not self.definitions:

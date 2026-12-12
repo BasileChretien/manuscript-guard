@@ -2168,6 +2168,29 @@ def _the_printed_view_drops_an_accent_s_mark(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(latex_print, "accented", lambda text, masked: masked)
 
 
+def _a_letter_command_beside_an_accent_is_lost(patch: pytest.MonkeyPatch) -> None:
+    accented = latex_print.accented
+
+    def broken(text: str, masked: str) -> str:
+        out = list(accented(text, masked))
+        for found in latex_words_view._FOLDING.finditer(text):
+            start, end = found.span()
+            if found["command"] and not (start and masked[start - 1].isalpha()) and not (
+                    end < len(masked) and masked[end].isalpha()):  # fmt: skip
+                out[start] = latex_mask.NUL
+        return "".join(out)
+
+    patch.setattr(latex_print, "accented", broken)
+
+
+def _a_glossary_key_is_printed(patch: pytest.MonkeyPatch) -> None:
+    patch.delitem(latex_mask.COMMANDS, "gls")
+
+
+def _a_heading_s_title_keeps_its_accents_off(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(latex_print, "_title", lambda heading, masked: heading.title)
+
+
 def _an_accent_s_letter_and_mark_share_a_place(patch: pytest.MonkeyPatch) -> None:
     accented = latex_print.accented
 
@@ -37055,6 +37078,18 @@ BROKEN = {
     ),
     "in LaTeX's printed view, an accent command drops its mark": (
         _the_printed_view_drops_an_accent_s_mark,
+        test_latex_s_printed_view_holds_what_it_prints_as_markdown_writes_it,
+    ),
+    "in LaTeX's printed view, a letter command beside an accent is lost": (
+        _a_letter_command_beside_an_accent_is_lost,
+        test_latex_s_printed_view_holds_what_it_prints_as_markdown_writes_it,
+    ),
+    "in LaTeX's printed view, a glossary key is printed": (
+        _a_glossary_key_is_printed,
+        test_latex_s_printed_view_holds_what_it_prints_as_markdown_writes_it,
+    ),
+    "in LaTeX's printed view, a heading's title keeps its accents off": (
+        _a_heading_s_title_keeps_its_accents_off,
         test_latex_s_printed_view_holds_what_it_prints_as_markdown_writes_it,
     ),
     "in LaTeX's printed view, an accent's letter and its mark share a place": (

@@ -5015,6 +5015,15 @@ LATEX_PRINTED_PLACES = (
     # An accent over a letter Unicode composes with none prints the letter and its mark,
     # each in a place of its own, so that what follows is read where it stands.
     ("Erd\\H{{e}}s{} ", ("folded:Erde\N{COMBINING DOUBLE ACUTE ACCENT}s{}",)),
+    # A letter typed as a command beside an accent is beside a letter, and a heading's
+    # title is folded as the prose is (F19 of the Known-gaps triage).
+    ("\\L\\'od\\'z{} ", ("folded:\N{LATIN CAPITAL LETTER L WITH STROKE}"
+                              "\N{LATIN SMALL LETTER O WITH ACUTE}d"
+                              "\N{LATIN SMALL LETTER Z WITH ACUTE}{}",)),
+    # A glossary entry's key is not printed: the entry's text is, which is elsewhere.
+    ("the \\gls{{{}}} entry ", ("hidden",)),
+    ("\\subsubsection{{Caf\\'e {}}}\n",
+     ("folded:### Caf\N{LATIN SMALL LETTER E WITH ACUTE} {}",)),
 )  # fmt: skip
 
 

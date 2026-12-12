@@ -1362,11 +1362,14 @@ def test_an_r_summary_or_smoother_has_no_argument_that_quiets_it(
         ("def std(values):\n    return 0\n", "python", ["std"]),
         ("np.random.seed(1)\nsns.stripplot(data=frame)\n", "python", ["sns.stripplot"]),
         ('ggplot(d, aes(x, y)) + geom_jitter(position = "jitter")', "r", []),
+        # F19 of the Known-gaps triage: these draws were not among the calls.
         ("x <- rt(5, 2) + rchisq(5, 2) + rlnorm(5) + rnbinom(5, 2, 0.5) + rweibull(5, 2)\n"
-         "i <- sample.int(10)\n", "r", []),
+         "i <- sample.int(10)\n", "r",
+         ["rt", "rchisq", "rlnorm", "rnbinom", "rweibull", "sample.int"]),
+        ("set.seed(3)\nx <- rt(5, 2)\ni <- sample.int(10)\n", "r", []),
         ("x <- rnorm(5)\n", "r", ["rnorm"]),
     ],
-    ids=["a definition", "stripplot seeded", "jitter by name", "draws not listed",
+    ids=["a definition", "stripplot seeded", "jitter by name", "more draws", "more draws seeded",
          "a draw listed"],  # fmt: skip
 )
 def test_figure_estimates_reads_as_the_known_gaps_say(
@@ -1374,9 +1377,9 @@ def test_figure_estimates_reads_as_the_known_gaps_say(
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "Figure estimates"): a definition of `std` is
     read as a call; `stripplot`, which takes no seed, is still said where the script sets
-    one; a jitter given by name passes; and R's draws from the t, chi-squared, log-normal,
-    negative binomial and Weibull distributions, and `sample.int`, are not among the calls.
-    The 2026-11-09 triage planned a fix (F19), which will change this test."""
+    one; and a jitter given by name passes. F19 of the 2026-11-09 triage added R's draws
+    from the t, chi-squared, log-normal, negative binomial and Weibull distributions, and
+    `sample.int`, which a seed quiets as it does the others."""
     assert _estimated(script, language) == said
 
 
@@ -15113,27 +15116,39 @@ def test_a_ref_the_count_cannot_number_is_refused_from_the_start(
 
 
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
-def test_a_ref_the_count_cannot_number_passes_in_a_reply_and_prints_as_written(
+def test_a_ref_the_count_cannot_number_is_refused_in_a_reply_as_in_the_manuscript(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A ref in a reply to the reviewers is not
-    held."): with a figure sent as a file, a ref to it in a reply draws no finding and the
-    letter prints it as typed; in the Abstract it is `ref-number-unknown`, and the abstract
-    is left out of the pack for the formatting the build does. The 2026-11-09 triage planned
-    a fix (F19), which will change this test."""
+    """F19 of the Known-gaps triage: with a figure sent as a file, a ref to it in a reply
+    drew no finding; it is `ref-number-unknown` there as in the manuscript, and a ref that
+    names nothing placed is `unresolved-binding`. A known gap still (DESIGN.md, Known gaps,
+    "A ref in a reply the count cannot number is printed as typed"): the letter prints it as
+    typed, and an abstract left out of the pack for such a ref is said to be left out for
+    the formatting the build does."""
     from manuscript_guard.build.submission import abstract_text, response_letter
 
     _declare(project, "displays: {figures_as_files: 1}")
     before = _ref_findings(project)
     _round_with(project, [_point(response="We now say so, in {{ref.figure.forest}}.",
                                  rebutted="x")])  # fmt: skip
-    assert _ref_findings(project) == before
+    unknown = ("ref-number-unknown", "round 1, reviewer-1 point 1.1, `response`: "
+               "{{ref.figure.forest}} cannot be numbered: paper.yaml sends 1 of the main text's "
+               "figures as files, and where {{figure.forest}} falls among those is not known")
+    assert [found for found in _ref_findings(project) if found not in before] == [unknown]
     assert "We now say so, in {{ref.figure.forest}}." in response_letter(load_project(project)[0])
+    _round_with(project, [_point(response="We now say so, in {{ref.figure.no_such}}.",
+                                 rebutted="x")])  # fmt: skip
+    assert [found for found in _ref_findings(project) if found not in before] == [
+        ("unresolved-binding", "round 1, reviewer-1 point 1.1, `response`: "
+         "{{ref.figure.no_such}} names a figure nothing places")]
+    _round_with(project, [_point(response="We now say so, in {{ref.figure.forest}}.",
+                                 rebutted="x")])  # fmt: skip
     _rewrite(project, ("The reporting odds ratio was",
                        "In {{ref.figure.forest}}, the reporting odds ratio was"))  # fmt: skip
-    assert [m for c, m in _ref_findings(project) if c == "ref-number-unknown"] == [
+    assert sorted(m for c, m in _ref_findings(project) if c == "ref-number-unknown") == sorted([
         "{{ref.figure.forest}} cannot be numbered: paper.yaml sends 1 of the main text's "
-        "figures as files, and where {{figure.forest}} falls among those is not known"]
+        "figures as files, and where {{figure.forest}} falls among those is not known",
+        unknown[1]])
     assert abstract_text(load_project(project)[0]) == (None, (
         "abstract.txt is not written: the abstract holds what the build formats and plain "
         "text cannot (a citation, a footnote, maths, code, an image, a table, a figure, a "

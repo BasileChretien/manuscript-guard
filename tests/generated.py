@@ -24617,11 +24617,13 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
     counted(f"Events fell from {draw(st.integers(21, 99))} {at} "
             f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
             f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip
-    one, two = next_to()
-    joined = f"{single} {one} or {two}"
-    then = f"Events of {joined} {draw(st.sampled_from(('and', 'versus', 'than')))} {single} 5."
-    sentences.append((then, [then.index(joined) + len(single) + 1,
-                             then.index(f" or {two}") + 4], []))  # fmt: skip
+    # A list, a join, and its label word again: a comparison and one of the rule's own joins.
+    for joins in (("and", "versus", "than"), ("to", "through", "/", "and/or", "v", "–")):
+        one, two = next_to()
+        joined = f"{single} {one} or {two}"
+        then = f"Events of {joined} {draw(st.sampled_from(joins))} {single} 5."
+        sentences.append((then, [then.index(joined) + len(single) + 1,
+                                 then.index(f" or {two}") + 4], []))  # fmt: skip
     one, two = next_to()
     counted(f"In {single} {one}, {two} events occurred.", f", {two}")
     one, two = next_to()

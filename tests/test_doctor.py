@@ -351,6 +351,8 @@ R_CHUNK = "```{r}\nx <- 1\n```\n"
     ("---\njulia:\n  exeflags: []\nknitr: true\n---\n" + R_CHUNK, "julia"),
     ("---\nknitr: true\njulia:\n  exeflags: []\n---\n" + R_CHUNK, "julia"),
     ("---\nengine: knitr\njulia:\n  exeflags: []\n---\n" + R_CHUNK, "julia"),
+    ("---\nknitr: true\nengine: julia\n---\n" + R_CHUNK, "julia"),
+    ("---\nknitr: true\nexecute:\n  engine: julia\n---\n" + R_CHUNK, "julia"),
     ("---\njupyter: python3\njulia:\n  exeflags: []\n---\n" + R_CHUNK, "julia"),
     ("---\nengine: knitr\nexecute:\n  engine: jupyter\n---\n" + R_CHUNK, "jupyter"),
     ("---\njupyter: python3\nknitr: true\n---\n" + PYTHON, "knitr"),
@@ -362,8 +364,11 @@ R_CHUNK = "```{r}\nx <- 1\n```\n"
     ("---\nengine: knitr\nparams:\n  d: !expr Sys.Date()\n---\n\nOn `r params$d`.\n",
      "knitr"),
     ("---\nparams:\n  d: !expr Sys.Date()\n---\n\n" + R_CHUNK, "knitr"),
-    # Front matter that does not read binds nothing; Quarto refuses this document.
+    # Front matter that does not read binds nothing, and nothing crashes: Quarto refuses
+    # these documents, `!expr` naming only text (round 1 of the review of #1065).
     ("---\ntitle: A\nn: !!int ''\n---\n\n" + R_CHUNK, "knitr"),
+    ("---\nengine: knitr\nd: !expr [1, 2]\n---\n\nText only.\n", "markdown"),
+    ("---\nengine: knitr\nd: !expr {a: 1}\n---\n\n" + PYTHON, "jupyter"),
     # Only the front matter is read: a later block, or one after a blank line, is not.
     (TITLED + "---\nengine: knitr\n---\nText only.\n", "markdown"),
     ("---\n\nengine: knitr\n---\nText only.\n", "markdown"),
@@ -373,8 +378,8 @@ def test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr(
 ) -> None:
     """A Quarto document runs Python as well as R (review of #1043): R is needed for one only
     where Quarto binds it to knitr, as quarto-cli's `markdownExecutionEngine` does (review of
-    #1056). Each engine but the last `!!int` row's is the one `quarto inspect` names under
-    Quarto 1.10.18 (round 2 of the review of #1062)."""
+    #1056). Each engine is the one `quarto inspect` names under Quarto 1.10.18 (round 2 of
+    the review of #1062), but for the three documents Quarto refuses."""
     assert quarto.engine(document) == engine
     root = _project(tmp_path, analysis="01.py")
     (root / "analysis" / "report.qmd").write_text(document, "utf-8")

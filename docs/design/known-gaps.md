@@ -11491,24 +11491,29 @@ Open, recorded as each change landed:
 - **`doctor` reads a Quarto document's engine from the document alone.** It binds the document
   as Quarto does (`markdownExecutionEngine` in quarto-cli's src/execute/engine.ts): to knitr,
   which runs R, where the front matter has a `knitr:` key or `engine: knitr` at the top or
-  under `execute:` and no `julia:` key, asked about first, and otherwise where the first chunk
-  an engine claims is in R and not Julia. Each engine `quarto inspect` names for the test's
-  documents under Quarto 1.10.18 is the one `doctor` names, but for front matter Quarto
-  refuses. Inline R, `` `r x` `` or `` `{r} x` ``, binds nothing, so a document whose only R
-  is inline goes to the markdown engine, which runs none of it, and needs no R. Nor does a
-  chunk whose options hold a brace, `{r, fig.cap="Group {A}"}`, in which Quarto finds no
-  language: `quarto inspect` (1.10.18) names the markdown engine for a document whose only R
-  chunk it is (2026-12-11). Pinned by
+  under `execute:` and names Julia nowhere (a `julia:` key or `engine: julia`, asked about
+  first), and otherwise where the first chunk an engine claims is in R and not Julia. Each
+  engine `quarto inspect` names for the test's documents under Quarto 1.10.18 is the one
+  `doctor` names, but for front matter Quarto refuses. Inline R, `` `r x` `` or `` `{r} x` ``,
+  binds nothing, so a document whose only R is inline goes to the markdown engine, which runs
+  none of it, and needs no R. Nor does a chunk whose options hold a brace,
+  `{r, fig.cap="Group {A}"}`, in which Quarto finds no language: `quarto inspect` (1.10.18)
+  names the markdown engine for a document whose only R chunk it is (2026-12-11). Pinned by
   `tests/test_doctor.py::test_a_quarto_document_needs_r_where_quarto_renders_it_with_knitr`.
   - Not read: a file an `{{< include >}}` brings in, the order of engines a project's
     `_quarto.yml` gives under `engines:`, metadata given on Quarto's command line, and an
-    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text
-    and Quarto's `!expr` read as Quarto reads it, where Quarto reads 1.2: `knitr: no` is
-    false here, and Quarto refuses the document. Accepted.
-  - The engines are Quarto 1.10.18's, and `doctor` does not ask Quarto its version. Before
-    Quarto 1.7 there is no julia engine, so there `engine: julia` or a `julia:` key binds
-    nothing, and a document with a `julia:` key over an R chunk goes to knitr, where
-    `doctor` says it needs no R. Accepted.
+    engine an extension adds. The front matter is read as YAML 1.1 with dates left as text and
+    Quarto's `!expr` read as Quarto reads it, where Quarto reads 1.2: `knitr: no` is false
+    here, and Quarto refuses the document. Accepted.
+  - The engines are those of Quarto 1.9 and later, and `doctor` does not ask Quarto its
+    version. Quarto 1.9.36 orders the engines with the code 1.10.18 has
+    (src/execute/engine.ts, and `resolveEngineExtensions` in src/project/project-context.ts,
+    which puts the bundled julia engine first); only 1.10.18 was run. Quarto 1.7 and 1.8 ask
+    about julia last, after knitr, Jupyter and the markdown engine, so there a `julia:` key or
+    `engine: julia` beside a `knitr:` key or `engine: knitr` binds knitr. Before 1.7 there is
+    no julia engine, so `engine: julia` or a `julia:` key binds nothing, and a document with
+    either over an R chunk goes to knitr. In each case `doctor` says the document needs no R
+    (2026-12-12). Accepted.
 - **Under renv, `doctor` counts the emitter as restorable only from a place renv fetches
   from.** That is GitHub, GitLab, Bitbucket, a git remote or a URL, the source read as renv
   reads it (`renv_record_source`). A lock that records the emitter from a path on this machine

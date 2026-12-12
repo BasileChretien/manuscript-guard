@@ -51024,6 +51024,38 @@ _HELD_BY_WORD = (
 )
 
 
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """`build --offline -o elsewhere.docx` wrote the paper there and rewrote
+    `build/supplementary.docx`, the live build's supplement, as an offline copy, without a
+    word (Drug_Japan D48). The supplement is written beside the paper, named after it, and
+    `build/` is left as it was; a stale supplement there is no longer this build's to clear,
+    so it refuses as a stale paper there does."""
+    from manuscript_guard.cli import main
+
+    stage = ["--offline", "--stage", "internal-review"]
+    assert main(["build", str(project), *stage]) == 0
+    live = project / "build" / "supplementary.docx"
+    before = (live.read_bytes(), live.stat().st_mtime_ns)
+    out = tmp_path / "copy" / "count_offline.docx"
+    out.parent.mkdir()
+    capsys.readouterr()
+    assert main(["build", str(project), *stage, "-o", str(out)]) == 0
+    said = capsys.readouterr().out
+    beside = out.parent / "count_offline.supplementary.docx"
+    assert out.is_file() and beside.is_file(), said
+    assert f"built {beside}" in said, said
+    assert (live.read_bytes(), live.stat().st_mtime_ns) == before
+    source = next((project / "manuscript" / "supplementary").glob("*.md"))
+    source.write_text(source.read_text(encoding="utf-8") + "\n\nMore.\n", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["build", str(project), *stage, "-o", str(out)]) == 1
+    assert "supplementary.docx was built from a different manuscript" in capsys.readouterr().out
+    assert (live.read_bytes(), live.stat().st_mtime_ns) == before
+
+
 def test_pandoc_s_refusal_to_write_is_said_without_its_backtrace(tmp_path: Path,
                                                                  monkeypatch) -> None:  # fmt: skip
     """Drug_Japan D31: where the refusal comes from pandoc (a POSIX system, where an open

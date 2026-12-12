@@ -4941,7 +4941,12 @@ Open, recorded as each change landed:
   committed. The comparison is of the two version numbers and of nothing else, so it is as
   fine as the numbers are: a copy made from a checkout whose skills later change under the
   same number is not named. An install from `main` between a merge and the bump of the
-  version that follows it is in the same case. Accepted.
+  version that follows it is in the same case. Skills an agent reads straight from a
+  checkout of the tool, as a project's own notes may tell it to, are no copy and carry no
+  stamp, so nothing says when they are newer than the tool the project pins; and no skill
+  marks the release a check or a command it describes needs. `install-skills --project`
+  at the pinned release gives the project skills of that release, stamped (Drug_Japan
+  D46). Accepted.
 - **Two copies run at once into one folder can fail, and the next heals it.** Each stages a
   skill in a folder of its own, but both move it into the same place, and one can find the
   place taken or the old folder gone and stop with an error. Neither loses anything of the

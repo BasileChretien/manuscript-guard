@@ -544,6 +544,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.
+- A count in order after a list of labels is a label unless it counts people.
 - An atom cut at a bracket keeps what the trimming leaves.
 - The audit tells a Vancouver marker from a value by shape and position.
 - A rule's phrase crosses one line break between words, not two.
@@ -741,6 +742,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - A program `--install` has just installed is not seen until a new terminal.
 - `doctor` reads a Quarto document's engine from the document alone.
 - Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
+- `doctor` takes a package manager's word on what is out of date.
+- Some of what doctor finds is not asked about a newer version.
+- On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not `claude`.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

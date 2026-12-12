@@ -15,6 +15,12 @@ GitHub's own description of that release and held to the project's release folde
 SHA-256 held to the one that description gives, and saved to the Downloads folder, or the home
 folder where there is none, beside any file already there; Zotero's Plugins window is the
 person's to drop it on.
+
+The updates run after the installs, with the same limit. An update can say it failed when it
+did not: on Windows, uv could not copy a program's launcher that a running session held open,
+though the package beneath it was updated and the launcher was the same file. So where one
+says it failed, doctor asks again which programs are out of date and says what is now current
+and what is not, rather than trusting either the exit code or its own first answer.
 """
 
 from __future__ import annotations
@@ -50,6 +56,7 @@ class NotFetched(Exception):
 def actions(plan: Plan) -> list[str]:
     """What `--install` would do, a line each, as the person is shown before the yes."""
     said = [f"run: {' '.join(argv)}" for argv in plan.commands]
+    said += [f"update: {' '.join(argv)}" for argv in plan.updates]
     if plan.r_code:
         said.append("install R's packages, in R: " + plan.r_code)
     if plan.better_bibtex:
@@ -120,26 +127,58 @@ def downloads_folder(home: Path) -> Path:
 
 
 def _ran(argv, run: Callable, limit: int, out: Callable) -> bool:
+    # Each update is a command of its own, so the one that did not work is named; R's code is
+    # not repeated.
+    said = "" if "-e" in argv else f": {' '.join(argv)}"
     try:
         done = run(list(argv), timeout=limit, check=False)
     except subprocess.TimeoutExpired:
-        out(f"  stopped: {argv[0]} did not finish in {limit // 60} minutes")
+        out(f"  stopped: {argv[0]} did not finish in {limit // 60} minutes{said}")
         return False
     except OSError as exc:
-        out(f"  {argv[0]} could not be run: {exc.strerror or exc}")
+        out(f"  {argv[0]} could not be run: {exc.strerror or exc}{said}")
         return False
     if done.returncode != 0:
-        out(f"  {argv[0]} exited {done.returncode}")
+        out(f"  {argv[0]} exited {done.returncode}{said}")
     return done.returncode == 0
+
+
+def _updated(plan: Plan, run: Callable, out: Callable, recheck: Callable[[], dict] | None) -> bool:
+    """Run the updates; where one says it failed, ask again what is out of date."""
+    from manuscript_guard.doctor.versions import CURRENT, OUTDATED, label
+
+    if all([_ran(argv, run, INSTALL_LIMIT, out) for argv in plan.updates]):
+        out("A program that was open while it was updated, a Claude session among them, keeps "
+            "the old version until it is restarted.")
+        return True
+    if recheck is None:
+        return False
+    now = recheck()
+    state = {key: now[key].state if key in now else None for key in plan.updated}
+    current = [key for key, said in state.items() if said == CURRENT]
+    still = [key for key, said in state.items() if said == OUTDATED]
+    unknown = [key for key, said in state.items() if said not in (CURRENT, OUTDATED)]
+    if current:
+        out(f"Asked again, these are now up to date: {', '.join(map(label, current))}. A "
+            "program that was open while it was updated, a Claude session among them, keeps "
+            "the old version until it is restarted.")
+    if still:
+        out(f"Still out of date: {', '.join(map(label, still))}.")
+    if unknown:
+        out(f"Asked again, no answer came for: {', '.join(map(label, unknown))}; run "
+            "`manuscript-guard doctor` later to see whether they were updated.")
+    return not still and not unknown
 
 
 def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
             terminal: Callable[[], bool] = lambda: sys.stdin.isatty(),
             run: Callable = subprocess.run, find_rscript: Callable[[], str | None],
-            transport=None, out: Callable = print, err: Callable | None = None) -> int:
+            transport=None, out: Callable = print, err: Callable | None = None,
+            recheck: Callable[[], dict] | None = None) -> int:
     """Carry out `plan` after the person's yes: 0 where everything it ran worked, 1 where
     something failed or the person said no, 2 where there is no terminal to ask at or nothing
-    answers the question."""
+    answers the question. `recheck` says again which programs are out of date
+    (`versions.check`), for an update that says it failed."""
     err = err or (lambda text: print(text, file=sys.stderr))
     if plan.empty:
         out("Nothing for doctor to install here: what is left is said above, a step each.")
@@ -162,6 +201,8 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
         out("Nothing was installed.")
         return 1
     worked = all([_ran(argv, run, INSTALL_LIMIT, out) for argv in plan.commands])
+    if plan.updates:
+        worked = _updated(plan, run, out, recheck) and worked
     if plan.r_code:
         rscript = find_rscript()
         if rscript:

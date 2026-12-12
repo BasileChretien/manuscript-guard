@@ -64,7 +64,31 @@
           "items": {"type": "object", "required": ["key", "command"], "additionalProperties": false,
                     "properties": {"key": {"type": "string"}, "command": {"type": "string"}}}
         },
-        "no_manager": {"type": ["string", "null"]}
+        "no_manager": {"type": ["string", "null"]},
+        "updates": {"type": "array", "items": {"type": "array", "items": {"type": "string"}},
+                    "description": "Each command that updates a program out of date, as --install runs it after the yes."},
+        "update_lines": {"type": "array", "items": {"type": "string"},
+                         "description": "The updates, a line each to paste. On Windows a line that starts with & is for PowerShell; in cmd or Git Bash, leave out that & and the space after it."},
+        "updated": {"type": "array", "items": {"type": "string"},
+                    "description": "The keys of what the updates update: a piece's, manuscript-guard, or plugin."}
+      }
+    },
+    "versions": {
+      "type": "array",
+      "description": "Each program found, and manuscript-guard and its plugin, as its package manager sees it.",
+      "items": {
+        "type": "object",
+        "required": ["key", "state", "said", "installed", "latest", "admin"],
+        "additionalProperties": false,
+        "properties": {
+          "key": {"type": "string", "description": "A piece's key, manuscript-guard, or plugin."},
+          "state": {"enum": ["current", "outdated", "unchecked"],
+                    "description": "current: its package manager has nothing newer; unchecked: it did not say in time, or cannot be asked."},
+          "said": {"type": "string"},
+          "installed": {"type": ["string", "null"]},
+          "latest": {"type": ["string", "null"]},
+          "admin": {"type": "boolean", "description": "Whether updating it asks for an administrator's rights (sudo)."}
+        }
       }
     }
   }

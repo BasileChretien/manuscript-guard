@@ -9,7 +9,7 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   `manuscript/main.md` and `manuscript/supplementary/main.md` listed each other's co-author
   answers in `impact`; each sentence records its path too, as `file`, outside the item's
   digest, so no answer already given is asked again. What is left is the entry "`impact`
-  matches a sentence that records no path by its file's name". A `decisions.csv` whose header
+  does not read a project's own items". A `decisions.csv` whose header
   names a column twice kept the last cell of the two, and an edit to the first left the
   chain's head as it was; such a record is refused.
 - **The brief's limitations and a licence's page (2026-12-11).** The 2026-11-09 triage

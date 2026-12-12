@@ -568,11 +568,11 @@ a fix".
   displays; where that count is not exact (a display placed by hand, or sent as a file) the
   binding is shown by its name, `[ref.figure.forest]`, as an unresolved value is.
   Pinned by `tests/test_checking.py::test_a_cross_reference_in_a_methods_claim_is_shown_by_name_where_the_count_is_not_exact`.
-- **`impact` matches a sentence that records no path by its file's name.** A sentence the
-  toolkit makes records its file's path under `manuscript/`, and is matched by it. A project's
-  own item gives its sentences a `section` and may give no `file`; such a sentence is matched
-  by the name, which a file of the main text and one of the supplement may share.
-  Pinned by `tests/test_checking.py::test_impact_lists_a_supplements_answers_for_the_supplement_and_not_for_its_namesake`.
+- **`impact` does not read a project's own items.** It lists the co-author answers given on
+  the items the toolkit makes, each matched by the path its sentence records. A project's own
+  `checks/items.json` is merged in by `checker build` alone, so an answer on one of its items
+  is listed for no file, whatever `section` its sentences give.
+  Pinned by `tests/test_checking.py::test_impact_lists_no_answer_on_a_project_s_own_item`.
 - **A project's own `methods` group is read, and no longer built.** A project whose
   `checks/items.json` declared a group `methods` before the toolkit had one has it refused by
   `checker build`, where earlier releases built the page: on purpose, since the page would send the

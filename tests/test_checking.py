@@ -3306,9 +3306,7 @@ def test_impact_lists_a_supplements_answers_for_the_supplement_and_not_for_its_n
     alone, so an answer on a cited sentence of `supplementary/main.md` was listed for
     `main.md`, and answers on a cited sentence and a value of `main.md` for
     `supplementary/main.md`. Each sentence records its path too, as `file`, which is no part
-    of the item's digest, and `impact` matches by it. A known gap still (DESIGN.md, Known
-    gaps, "`impact` matches a sentence that records no path by its file's name"): a
-    project's own item, whose sentences give a `section` alone."""
+    of the item's digest, and `impact` matches by it."""
     from manuscript_guard.checking.store import Decision, _append
     from manuscript_guard.cli import load_project
     from manuscript_guard.contracts import load_namespace
@@ -3359,13 +3357,47 @@ def test_impact_lists_a_supplements_answers_for_the_supplement_and_not_for_its_n
     assert main_text.answers == listed(main_claim, main_value, main_method)
     supplement = impact_of(loaded, results, literature, manuscript / "supplementary" / "main.md")
     assert supplement.answers == listed(claim, method)
-    # A sentence that records no path, as a project's own item may: matched by the name.
-    from manuscript_guard.impact import _stands_in
 
-    read, names = {"supplementary/main.md"}, {"main.md"}
-    assert _stands_in({"section": "main.md"}, False, read, names)
-    assert not _stands_in({"section": "main.md", "file": "main.md"}, False, read, names)
-    assert not _stands_in({"section": "main.md"}, True, read, names)
+
+def test_impact_lists_no_answer_on_a_project_s_own_item(project: Path) -> None:
+    """DESIGN.md, Known gaps, "`impact` does not read a project's own items": `checker
+    build` alone merges `checks/items.json` in, so an answer on one of its items is listed
+    for no file, with a `file` in its sentence or with a `section` alone (round 1 of #1041:
+    the entry said such a sentence was matched by its file's name)."""
+    import json
+
+    from manuscript_guard.checking.store import Decision, _append
+    from manuscript_guard.cli import _checking_items, load_project
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.impact import impact_of
+
+    own = [
+        {"id": "own-1", "group": "own", "title": "A claim of the project's own",
+         "sentences": [{"text": "The signal was first described in older adults.",
+                        "section": "main.md"}]},
+        {"id": "own-2", "group": "own", "title": "Another, with its path",
+         "sentences": [{"text": "The signal held in the sensitivity analysis.",
+                        "section": "main.md", "file": "main.md"}]},
+    ]
+    (project / "checks").mkdir(exist_ok=True)
+    (project / "checks" / "items.json").write_text(
+        json.dumps({"schema": "manuscript-guard/checking/1", "title": "this project's own",
+                    "groups": [{"id": "own", "title": "The project's own claims",
+                                "ask": "Does the source say this?", "seconds": 30}],
+                    "items": own}), encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    built = {item["id"]: item for item in _checking_items(loaded, None).items}
+    assert {"own-1", "own-2"} <= set(built), "`checker build` asks the project's own items"
+    toolkit = next(item for item in only(produced(project), "claim"))
+    _append(project, [
+        Decision("2026-10-28T09:00:00+09:00", "Ada Example", item["id"], item["group"],
+                 item["title"], "ok", "", digest_of(item), "b")
+        for item in (built["own-1"], built["own-2"], toolkit)
+    ])  # fmt: skip
+    _namespace, results, literature, _ = load_namespace(loaded)
+    found = impact_of(loaded, results, literature, project / "manuscript" / "main.md")
+    assert found.answers == [
+        f"Ada Example on {toolkit['title']!r} (ok, 2026-10-28T09:00:00+09:00)"]
 
 
 def test_a_projects_own_methods_group_is_refused_by_build_and_read_by_import_and_status(

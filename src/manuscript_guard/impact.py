@@ -275,29 +275,25 @@ def _readings(project: Project, root: Path, files: set[str]) -> list[str]:
     return found
 
 
-def _stands_in(sentence: dict, methods: bool, read: set[str], names: set[str]) -> bool:
-    """Whether an item's sentence stands in one of the files `read`: by its path where it
-    records one, and by its file's name where it does not."""
-    section = str(sentence.get("section") or "")
-    if methods:
-        return section in read
-    file = sentence.get("file")
-    return file in read if isinstance(file, str) and file else section in names
+def _stands_in(sentence: dict, methods: bool, read: set[str]) -> bool:
+    """Whether an item's sentence stands in one of the files `read`, by the path it records:
+    a Methods item's as its `section`, any other's as its `file`."""
+    path = sentence.get("section" if methods else "file")
+    return isinstance(path, str) and path in read
 
 
 def _answers(project: Project, read: set[str]) -> list[str]:
     """The co-author answers given on items whose sentences stand in one of the files
     `read`, each a path under `manuscript/`. A Methods item records that path as its
     sentence's `section`, and a cited sentence or a value as its `file`, beside a `section`
-    that is the file's name alone. A sentence with neither path, as in a project's own items
-    file, is matched by the name, which a file of the main text and one of the supplement
-    may share (Known gaps)."""
+    that is the file's name alone. Only the items the toolkit makes are read: a project's
+    own `checks/items.json` is merged in by `checker build` alone, so an answer on one of its
+    items is listed for no file (Known gaps)."""
     from manuscript_guard.checking.produce import produce
     from manuscript_guard.checking.store import read_decisions
 
     if not read:
         return []
-    names = {Path(name).name for name in read}
     decisions = read_decisions(project.root)
     if not decisions:
         return []
@@ -310,7 +306,7 @@ def _answers(project: Project, read: set[str]) -> list[str]:
     touched = {
         item["id"]
         for item in document.get("items", [])
-        if any(_stands_in(sentence, item.get("group") == "methods", read, names)
+        if any(_stands_in(sentence, item.get("group") == "methods", read)
                for sentence in item.get("sentences") or [])  # fmt: skip
     }
     return [

@@ -61,6 +61,34 @@ def test_a_title_braced_whole_is_read_by_its_words_in_small_letters() -> None:
         "Exercise", "Injury", "Risk", "Young", "Athletes")
 
 
+def test_a_compound_whose_second_piece_is_in_small_letters_is_one_word() -> None:
+    """Round 2 of #1059: "term" in "Long-term" is a piece of the word before it, and says
+    nothing of the title's case, braced whole, run by run as Better BibTeX writes it, or with
+    the compound locked alone. "Long-Term" gives both its pieces, as before."""
+    six = ("Long", "Exercise", "Injury", "Risk", "Young", "Athletes")
+    assert locked_words("{Effects of Long-term Exercise on Injury Risk in Young Athletes}") == six
+    assert locked_words("Effects of {{Long-term Exercise}} on {{Injury}} {{Risk}} in {{Young}} "
+                        "{{Athletes}}") == six  # fmt: skip
+    assert locked_words("Effects of {{Long-term}} {{Exercise}} on {{Injury Risk}} in "
+                        "{{Young Athletes}}") == six  # fmt: skip
+    assert locked_words("Effects of {{Long}}-term {{Exercise}} on {{Injury}} {{Risk}} in "
+                        "{{Young}} {{Athletes}}") == six  # fmt: skip
+    assert locked_words("{Risk in a Population\N{HYPHEN}based Cohort of Self-reported "
+                        "Injury}") == ("Population", "Cohort", "Self", "Injury")  # fmt: skip
+    assert locked_words("{Effects of Long-Term Exercise on Injury Risk in Young Athletes}") == (
+        "Long", "Term", "Exercise", "Injury", "Risk", "Young", "Athletes")
+    # A compound whose first piece is in small letters is the title's own, in sentence case.
+    assert locked_words("{Effects of long-term exercise in {Paris}, {London} and {Berlin}}") == ()
+    assert locked_words("Effects of long-term {{Exercise}} on {{Injury}} {{Risk}}") == ()
+
+
+def test_a_name_in_small_letters_in_a_title_braced_whole_reads_it_as_sentence_case() -> None:
+    """Known gaps: a brand in small letters in a title in Title Case braced whole, or a name in
+    small letters in italics inside it, is a word of the title's own in small letters."""
+    assert locked_words("{Feature Extraction with opensmile for Speech Emotion Recognition}") == ()
+    assert locked_words("{Toxicity of \\emph{Bacillus thuringiensis} to Honey Bee Larvae}") == ()
+
+
 def test_a_title_in_sentence_case_braced_whole_whose_words_are_names_is_read_as_locked() -> None:
     """Known gaps: braced whole, as ADS writes every title, a title in sentence case whose
     words in capitals are all names has no word of its own in small letters to tell it from

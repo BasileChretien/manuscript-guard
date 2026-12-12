@@ -15642,7 +15642,7 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A title in sentence case whose words after the first are all names, three or more, each
     locked, "Cholera in {Paris}, {London} and {Berlin}", cannot be told from one in Title
     Case, and is warned of: the real-paper corpus holds one, a title of three physicists'
-    names, among the 579 entries of 19 papers it named. So is such a title braced whole, as
+    names, among the titles of the 18 papers it warns of. So is such a title braced whole, as
     the astrophysics data system writes every title, `{Observations of the Large Magellanic
     Cloud with the Hubble Space Telescope}`. Pinned by
     `tests/test_title_case.py::test_a_title_of_three_names_locked_in_sentence_case_is_read_as_locked`
@@ -15654,8 +15654,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_title_case.py::test_a_title_in_another_language_with_no_langid_is_read_as_english`
     and `tests/test_title_case.py::test_a_title_braced_whole_is_read_by_its_words_in_small_letters`.
   - A locked title in Title Case that holds a name with a word in small letters braced as one
-    group, `{{Bacillus thuringiensis}}`, is read as sentence case and not warned of. Pinned by
-    `tests/test_title_case.py::test_a_title_braced_whole_is_read_by_its_words_in_small_letters`.
+    group, `{{Bacillus thuringiensis}}`, is read as sentence case and not warned of. So is one
+    braced whole that holds a brand in small letters, `{Feature Extraction with opensmile for
+    Speech Emotion Recognition}`, or a name in small letters in italics, `\emph{Bacillus
+    thuringiensis}`: a word in small letters in the group is the title's own. Pinned by
+    `tests/test_title_case.py::test_a_title_braced_whole_is_read_by_its_words_in_small_letters`
+    and `tests/test_title_case.py::test_a_name_in_small_letters_in_a_title_braced_whole_reads_it_as_sentence_case`.
   - Only the em dash opens a subtitle: after an en dash or TeX's `--` or `---`, which a `.bib`
     written by hand may hold (Better BibTeX writes the em dash), the subtitle's first word is
     held to the rule, so a locked title whose subtitle opens with a word not locked is not

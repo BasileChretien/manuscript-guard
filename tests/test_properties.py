@@ -7405,7 +7405,8 @@ def test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_
     words locked, or two beside a name in other capitals; one in sentence case with names
     locked, or a brand; one in italics, a command's braces around it; one in sentence case
     braced whole, its names in capitals; nor one in another language (athlete-leakage-study
-    A7, round 1 of #1059)."""
+    A7, round 1 of #1059). And one locked with a compound whose second piece is in small
+    letters, "Long-term", is (round 2)."""
     from manuscript_guard.literature.title_case import locked_words
 
     assert len(drawn) == len(BIB_TITLE_KINDS)
@@ -7490,6 +7491,14 @@ def _bib_a_phrase_s_small_letters_say_nothing(patch: pytest.MonkeyPatch) -> None
     from manuscript_guard.literature import title_case
 
     patch.setattr(title_case, "_phrase_sizes", lambda title: [1] * len(title_case._words(title)))
+
+
+def _bib_a_hyphen_s_piece_is_a_word_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    """No hyphen joins a piece to the word before, so "term" in "Long-term" is a word in small
+    letters in the group, and the locked title is read as sentence case."""
+    from manuscript_guard.literature import title_case
+
+    patch.setattr(title_case, "_joined", lambda title: [False] * len(title_case._words(title)))
 
 
 def _bib_two_locked_words_lock_a_title(patch: pytest.MonkeyPatch) -> None:
@@ -39684,6 +39693,10 @@ BROKEN = {
     ),
     "a small word in small letters makes a title sentence case": (
         _bib_a_small_word_is_sentence_case,
+        test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
+    ),
+    "a hyphen's piece is a word of its own": (
+        _bib_a_hyphen_s_piece_is_a_word_of_its_own,
         test_a_bib_title_is_locked_title_case_only_where_braces_lock_every_ordinary_word,
     ),
     "two locked words lock a title": (

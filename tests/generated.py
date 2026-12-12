@@ -12617,6 +12617,7 @@ BIB_TITLE_KINDS = {
     "locked in another language": False, "open": False, "partly locked": False,
     "two locked": False, "two locked beside a name": False, "names in sentence case": False,
     "a brand in sentence case": False, "in italics": False, "sentence case braced whole": False,
+    "a compound locked": True,
 }  # fmt: skip
 BIB_TITLE_WORDS = (
     "effects", "outcomes", "injury", "cohort", "risk", "analysis", "patients", "mortality",
@@ -12629,6 +12630,10 @@ BIB_TITLE_NAMES = ("Paris", "London", "Japan", "Parkinson's", "Crohn's", "Bayes"
 BIB_TITLE_CAPITALS = ("WavLM", "ATP", "COVID", "FastScripts")
 #: Names written in small letters, or beginning with one, locked as they should be.
 BIB_TITLE_BRANDS = (*BIB_TITLE_CAPITALS, "opensmile", "mRNA")
+#: Compounds whose second piece is in small letters, common in clinical titles (round 2 of
+#: #1059): a piece of the word before it, which counts neither way.
+BIB_TITLE_COMPOUNDS = ("Long-term", "Population-based", "Self-reported", "Non-small",
+                       "Pre-existing", "High-dose", "Population\N{HYPHEN}based")  # fmt: skip
 BIB_ENGLISH = ("", "english", "british", "american", "en", "en-GB")
 BIB_OTHER_LANGUAGES = ("german", "ngerman", "french", "spanish", "de", "fr-FR")
 
@@ -12719,6 +12724,18 @@ def bib_titles(draw: st.DrawFn) -> list[tuple[str, str, bool]]:
             order = draw(st.permutations([*words[1:], *names]))
             whole = _bib_join(draw, words[0].capitalize(), list(order))
             title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
+        elif kind == "a compound locked":
+            # A locked title in Title Case with a compound whose second piece is in small
+            # letters, braced whole, or run by run as Better BibTeX writes it (round 2 of #1059).
+            first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
+            at = draw(st.integers(0, len(runs) - 1))
+            runs[at][draw(st.integers(0, len(runs[at]) - 1))] = draw(
+                st.sampled_from(BIB_TITLE_COMPOUNDS))
+            if draw(st.booleans()):
+                whole = _bib_join(draw, first, [" ".join(run) for run in runs])
+                title = draw(st.sampled_from(("{{%s}}", "{%s}"))) % whole
+            else:
+                title = _bib_join(draw, first, [_bib_lock(draw, run) for run in runs])
         else:  # in italics
             first, runs = _bib_title_case(draw, draw(st.integers(3, 5)))
             command = draw(st.sampled_from(("\\emph", "\\textit", "\\mkbibemph")))

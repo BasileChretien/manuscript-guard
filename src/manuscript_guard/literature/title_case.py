@@ -37,6 +37,9 @@ ENGLISH = frozenset((
 
 #: A word: letters, with an apostrophe inside ("Parkinson's"). A hyphen or a digit ends it.
 _WORD = re.compile(r"[^\W\d_]+(?:['\u2019][^\W\d_]+)*")
+#: What joins the pieces of a compound, "Long-term": the hyphen, and Unicode's hyphen and
+#: non-breaking hyphen.
+_HYPHENS = ("-", "\u2010", "\u2011")
 #: A TeX command, whose group of braces is its argument and locks nothing (`\emph{...}`).
 _COMMAND = re.compile(r"\\[A-Za-z]+\s*$")
 #: What ends a title's sentence or opens its subtitle: the word after it may begin with a
@@ -56,25 +59,32 @@ def _words(title: str) -> list[tuple[str, bool, bool]]:
     """Each word of a title as written in a `.bib` field, braces kept: the word, whether a
     group of braces that is no command's argument holds it, and whether it begins the title
     or follows a stop (`_STOPS`)."""
-    return [(word, inside, starts) for word, inside, starts, _group in _grouped_words(title)]
+    return [(word, inside, starts) for word, inside, starts, *_rest in _grouped_words(title)]
 
 
 def _phrase_sizes(title: str) -> list[int]:
     """For each word of `_words`, how many words the outermost group of braces that holds it
     holds, a title braced whole included; 0 for a word no group holds."""
-    groups = [group for *_rest, group in _grouped_words(title)]
+    groups = [found[3] for found in _grouped_words(title)]
     sizes = Counter(group for group in groups if group)
     return [sizes[group] if group else 0 for group in groups]
 
 
-def _grouped_words(title: str) -> list[tuple[str, bool, bool, int]]:
+def _joined(title: str) -> list[bool]:
+    """For each word of `_words`, whether a hyphen joins it to the word before, braces aside:
+    "term" in "Long-term" and in `{{Long}}-term`, a piece of that word (round 2 of #1059)."""
+    return [found[4] for found in _grouped_words(title)]
+
+
+def _grouped_words(title: str) -> list[tuple[str, bool, bool, int, bool]]:
     """`_words`, each with the number of the outermost group of braces that holds it, counted
-    from 1, or 0."""
+    from 1, or 0, and whether a hyphen joins it to the word before (`_joined`)."""
     locks: list[bool] = []
     depth = 0
     group = 0
     starts = True
-    found: list[tuple[str, bool, bool, int]] = []
+    found: list[tuple[str, bool, bool, int, bool]] = []
+    last: int | None = None  # where the word before ended
     at = 0
     while at < len(title):
         char = title[at]
@@ -95,7 +105,10 @@ def _grouped_words(title: str) -> list[tuple[str, bool, bool, int]]:
             continue
         word = _WORD.match(title, at) if char.isalpha() else None
         if word is not None:
-            found.append((word.group(), depth > 0, starts, group if depth else 0))
+            between = "" if last is None else re.sub(r"[{}]", "", title[last:at])
+            found.append((word.group(), depth > 0, starts, group if depth else 0,
+                          between in _HYPHENS))  # fmt: skip
+            last = word.end()
             starts = False
             at = word.end()
             continue
@@ -115,12 +128,15 @@ def locked_words(title: str, langid: str = "") -> tuple[str, ...]:
     do the first word and the word after a colon, which sentence case may begin with a
     capital. A word in small letters in a group of several, as in a title braced whole,
     `{Effects of the World Health Organization guidelines on mortality}`, is the title's own
-    and says it is in sentence case, as it does outside braces (round 1 of #1059)."""
+    and says it is in sentence case, as it does outside braces (round 1 of #1059). A piece in
+    small letters that a hyphen joins to the word before, "term" in "Long-term", is part of
+    that word and counts neither way (round 2)."""
     if not is_english(langid):
         return ()
     locked: list[str] = []
-    for (word, inside, starts), size in zip(_words(title), _phrase_sizes(title), strict=True):
-        if starts or word.lower() in SMALL:
+    read = zip(_words(title), _phrase_sizes(title), _joined(title), strict=True)
+    for (word, inside, starts), size, joined in read:
+        if starts or word.lower() in SMALL or (joined and word.islower()):
             continue
         ordinary = word[0].isupper() and word[1:].islower()
         if ordinary and not inside:

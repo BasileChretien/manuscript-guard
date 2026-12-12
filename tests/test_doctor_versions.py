@@ -101,6 +101,14 @@ def test_an_id_winget_cut_is_not_read_as_having_nothing_newer(tmp_path) -> None:
     assert found["pandoc"].state == versions.UNCHECKED and "cut its id" in found["pandoc"].said
     assert found["quarto"].state == versions.CURRENT
     assert versions.update_commands(found.values()) == ((*versions.WINGET_UPGRADE, "Git.Git"),)
+    wanted = ["JohnMacFarlane.Pandoc", "Git.Git"]
+    dots = WINGET_TABLE.replace("JohnMacFarlane.Pandoc  3.9.0.2", "JohnMacFarlane...  3.9.0.2")
+    assert versions.winget_outdated(0, dots, wanted)["JohnMacFarlane.Pandoc"] == (
+        versions.CUT, versions.CUT), "three dots mark a cut too"
+    short = WINGET_TABLE.replace("JohnMacFarlane.Pandoc  3.9.0.2", "Jo" + chr(0x2026) + "  3.9.0.2")
+    assert "JohnMacFarlane.Pandoc" not in versions.winget_outdated(0, short, wanted), "too short"
+    bare = WINGET_TABLE.replace("JohnMacFarlane.Pandoc  3.9.0.2", "JohnMacFarlane.Pa  3.9.0.2")
+    assert "JohnMacFarlane.Pandoc" not in versions.winget_outdated(0, bare, wanted), "no mark"
 
 
 def test_winget_with_no_table_has_nothing_newer_only_where_it_says_it_is_done() -> None:
@@ -119,6 +127,15 @@ def test_homebrew_apt_uv_pip_and_r_are_read_as_each_prints() -> None:
     assert versions.brew_outdated("Error: not JSON") is None
     bare = json.dumps({"formulae": [{"name": "pandoc", "current_version": "3.14"}]})
     assert versions.brew_outdated(bare)["pandoc"][0] != versions.CUT, "an unknown is no cut"
+
+
+def test_a_brew_row_that_names_no_installed_version_says_so(tmp_path) -> None:
+    said = json.dumps({"formulae": [{"name": "pandoc", "current_version": "3.14"}]})
+    run = Answers({("brew", "outdated"): (0, said)})
+    pandoc = versions.check(_machine(tmp_path, system=probe.MACOS, programs=("brew",), run=run),
+                            _seen("pandoc"))["pandoc"]  # fmt: skip
+    assert pandoc.state == versions.OUTDATED
+    assert pandoc.said == "brew has 3.14, and does not say which version is installed"
     apt = ("Listing...\npandoc/noble-updates 3.1.3-1ubuntu0.1 amd64 "
            "[upgradable from: 3.1.3-1]\n")  # fmt: skip
     assert versions.apt_outdated(apt) == {"pandoc": ("3.1.3-1", "3.1.3-1ubuntu0.1")}
@@ -229,7 +246,21 @@ def test_manuscript_guard_itself_is_updated_as_it_was_installed(tmp_path) -> Non
         versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
             ("C:/Program Files/Python/python.exe", "-m", "pip", "install", "--upgrade",
              "manuscript-guard"),))})  # fmt: skip
-    assert spaced.update_lines[0].startswith('"C:/Program Files/Python/python.exe" -m pip ')
+    # PowerShell reads a line that opens with a quoted word as text; `&` runs it, in 5.1 and 7
+    # alike, where cmd and sh take the quotes alone (round 3 of the review of #1068).
+    assert spaced.update_lines == (
+        '& "C:/Program Files/Python/python.exe" -m pip install --upgrade manuscript-guard',)
+    assert spaced.for_powershell
+    shown = say.text(_seen(), Project(), spaced, {})
+    assert "(A line that starts with & is written for PowerShell" in shown
+    elsewhere = planning.plan(_seen(), Project(), probe.LINUX, {}.get, {
+        versions.OWN: versions.Version(versions.OWN, versions.OUTDATED, "old", commands=(
+            ("/opt/my python/bin/python", "-m", "pip", "install", "--upgrade",
+             "manuscript-guard"),))})  # fmt: skip
+    assert elsewhere.update_lines == (
+        '"/opt/my python/bin/python" -m pip install --upgrade manuscript-guard',)
+    assert not elsewhere.for_powershell
+    assert "PowerShell" not in say.text(_seen(), Project(), elsewhere, {})
     current = versions.check(_machine(tmp_path, run=pip, own=lambda: versions.Own(
         "0.2.547", versions.PIP, "python")), _seen())  # fmt: skip
     assert current[versions.OWN].state == versions.CURRENT
@@ -314,6 +345,45 @@ def test_a_copy_that_is_not_the_installed_one_is_a_source_tree(monkeypatch, tmp_
         monkeypatch.setattr(metadata, "distribution", lambda _name, dist=dist: dist)
         mine = versions.own()
         assert mine.kind == versions.SOURCE and Path(mine.checkout) == SRC / "manuscript_guard"
+
+
+def test_doctor_s_help_says_the_updates_are_commands_a_line_each(capsys) -> None:
+    with pytest.raises(SystemExit):
+        main(["doctor", "--help"])
+    said = " ".join(capsys.readouterr().out.split())
+    assert "the commands that update them, a line each" in said
+    assert "the line that updates" not in said
+
+
+def test_a_checkout_inside_the_editable_one_is_a_source_tree_of_its_own(monkeypatch) -> None:
+    """Round 3 of the review of #1068, point 4: a worktree under the editable checkout's
+    .claude/worktrees, run through PYTHONPATH, is not the checkout pip installed."""
+    from importlib import metadata
+
+    monkeypatch.setattr(metadata, "distribution",
+                        lambda _name: _editable("0.2.540", CHECKOUT.parent))  # fmt: skip
+    assert versions.own().kind == versions.SOURCE
+
+
+def test_a_file_linked_into_a_cache_is_still_the_installed_copy(tmp_path) -> None:
+    """Round 3 of the review of #1068, point 3: under uv's `--link-mode symlink` a file in
+    site-packages links into uv's cache."""
+    cache, site = tmp_path / "cache", tmp_path / "site-packages" / "manuscript_guard"
+    cache.mkdir()
+    site.parent.mkdir()
+    (cache / "versions.py").write_text("", "utf-8")
+    try:
+        if os.name == "nt":  # a junction needs no administrator's rights, as a link would
+            import _winapi
+
+            _winapi.CreateJunction(str(cache), str(site))
+        else:
+            site.symlink_to(cache, target_is_directory=True)
+    except OSError:
+        pytest.skip("this system makes no link here")
+    assert (site / "versions.py").resolve().parent == cache.resolve()
+    assert versions._under((site / "versions.py").absolute(), str(tmp_path / "site-packages"))
+    assert not versions._under(cache / "versions.py", str(tmp_path / "site-packages"))
 
 
 def test_a_file_url_is_read_as_this_system_writes_a_path() -> None:
@@ -543,6 +613,12 @@ def test_an_update_that_says_it_failed_is_asked_about_again(tmp_path) -> None:
     code, out = _install(tmp_path, _plan_with_update(), run, recheck=lambda: still)
     assert code == 1 and "Still out of date: the Zotero MCP server." in out
     assert "uv exited 2: uv tool upgrade zotero-mcp-server" in out, "the command is named"
+    slow = Answers(raises={("uv", "tool", "upgrade"): subprocess.TimeoutExpired("uv", 1)})
+    _code, out = _install(tmp_path, _plan_with_update(), slow, recheck=lambda: still)
+    assert "did not finish in 240 minutes: uv tool upgrade zotero-mcp-server" in out
+    absent = Answers(raises={("uv", "tool", "upgrade"): OSError("no uv")})
+    _code, out = _install(tmp_path, _plan_with_update(), absent, recheck=lambda: still)
+    assert "could not be run: no uv: uv tool upgrade zotero-mcp-server" in out
     silent = {"pandoc": pandoc,
               "zotero-mcp": versions.Version("zotero-mcp", versions.UNCHECKED, "no answer")}
     code, out = _install(tmp_path, _plan_with_update(), run, recheck=lambda: silent)

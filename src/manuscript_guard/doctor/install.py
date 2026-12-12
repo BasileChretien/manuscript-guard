@@ -127,18 +127,18 @@ def downloads_folder(home: Path) -> Path:
 
 
 def _ran(argv, run: Callable, limit: int, out: Callable) -> bool:
+    # Each update is a command of its own, so the one that did not work is named; R's code is
+    # not repeated.
+    said = "" if "-e" in argv else f": {' '.join(argv)}"
     try:
         done = run(list(argv), timeout=limit, check=False)
     except subprocess.TimeoutExpired:
-        out(f"  stopped: {argv[0]} did not finish in {limit // 60} minutes")
+        out(f"  stopped: {argv[0]} did not finish in {limit // 60} minutes{said}")
         return False
     except OSError as exc:
-        out(f"  {argv[0]} could not be run: {exc.strerror or exc}")
+        out(f"  {argv[0]} could not be run: {exc.strerror or exc}{said}")
         return False
     if done.returncode != 0:
-        # Each update is a command of its own, so the one that failed is named; R's code is not
-        # repeated.
-        said = "" if "-e" in argv else f": {' '.join(argv)}"
         out(f"  {argv[0]} exited {done.returncode}{said}")
     return done.returncode == 0
 

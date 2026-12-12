@@ -11526,10 +11526,11 @@ Open, recorded as each change landed:
   `claude plugin list` is read; and R's packages in an renv project, which `renv::status()`
   reads (2026-12-12). Accepted.
 - **On Windows, a `claude` installed through npm is asked without the whole of its time
-  limit.** It is a `claude.cmd`, run through cmd.exe. Were `claude plugin list` to hang, the
-  limit would end cmd.exe but not the node program beneath it, which holds its output open,
-  and doctor would wait on it. The native `claude.exe` has no such layer (round 2 of the
-  review of #1068, 2026-12-12). Accepted.
+  limit.** It is a `claude.cmd`, run through cmd.exe. Were `claude plugin list` to hang, or
+  `claude plugin marketplace update` and `claude plugin update`, which `--install` runs and
+  which reach the network, the limit would end cmd.exe but not the node program beneath it,
+  which holds its output open, and doctor would wait on it. The native `claude.exe` has no
+  such layer (rounds 2 and 3 of the review of #1068, 2026-12-12). Accepted.
 - **The daily update runs only when a manuscript-guard command does.** It is started by the
   first command of the day, not by a scheduler, so a day without one has no update, and a
   program updated while a session has it open keeps the old version there until it is

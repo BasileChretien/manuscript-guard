@@ -352,9 +352,7 @@ structural:
       - {text: "Grade 1-2 versus grade 3-4 toxicity.", atom: "1-2"}
       - {text: "Toxicity shifted from grade 1 or 2 to grade 3 or 4.", atom: "2"}
       - {text: "Grade 1-2 v grade 3-4 events.", atom: "1-2"}
-      - {text: "Grade 3 or 4 / grade 5 events.", atom: "4"}
       - {text: "Grade 3 or 4 and/or grade 5 events.", atom: "4"}
-      - {text: "Grade 3 or 4 – grade 5 events.", atom: "4"}
       # Known gaps: a count of twenty or less of anything but people or reports, in order
       # after a label and a join, is read as a label.
       - {text: "In groups 2 and 12 hepatic events occurred.", atom: "12"}
@@ -373,6 +371,8 @@ structural:
       - {text: "Scores rose from 3 at grade 1 to 9 at grade 2.", atom: "9"}
       - {text: "Rates rose from 4 in groups 1 to 7 in group 2.", atom: "7"}
       - {text: "Agreed items rose from 12 after round 1 to 18 after round 2.", atom: "18"}
+      - {text: "- Agreed items rose from 12 after round 1 to 18\n- Round 2 added three items", atom: "18"}
+      - {text: "Events fell from 40 in arm 2 to 7 – arm 3 had none.", atom: "7"}
       - {text: "In group 2 and 12 volunteers withdrew.", atom: "12"}
       # The label word again, the people with a word of any kind between, or a multiplier.
       - {text: "There were 7 grade 3 or 4 grade 4 events.", atom: "4"}

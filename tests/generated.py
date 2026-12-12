@@ -24617,8 +24617,14 @@ def label_lists(draw: st.DrawFn) -> tuple[str, list[int], list[int]]:
     counted(f"Events fell from {draw(st.integers(21, 99))} {at} "
             f"{draw(st.sampled_from((single, plural)))} {low} to {high} {at} {single} "
             f"{draw(st.integers(0, 20))}.", f" to {high}")  # fmt: skip
-    # A list, a join, and its label word again: a comparison and one of the rule's own joins.
-    for joins in (("and", "versus", "than"), ("to", "through", "/", "and/or", "v", "–")):
+    # A spaced dash is no join: the count before it and the label word again is a number.
+    low = draw(st.integers(0, 19))
+    high = draw(st.integers(low + 1, 20))
+    dash = draw(st.sampled_from(("-", "–")))
+    counted(f"Events fell from {draw(st.integers(21, 99))} {at} {single} {low} to {high} {dash} "
+            f"{single} {draw(st.integers(0, 20))} had none.", f" to {high}")  # fmt: skip
+    # A list, a join, and its label word again: a comparison and one of the rule's word joins.
+    for joins in (("and", "versus", "than"), ("to", "through", "and/or", "v")):
         one, two = next_to()
         joined = f"{single} {one} or {two}"
         then = f"Events of {joined} {draw(st.sampled_from(joins))} {single} 5."

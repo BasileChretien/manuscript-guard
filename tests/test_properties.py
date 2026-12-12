@@ -20243,13 +20243,16 @@ _the_label_word_again_a_word_apart_ends_no_list = _a_label_list_s_pattern(
     r"|\s+(?!(?:and|or|&", r"|(?!)(?!(?:and|or|&")
 #: A join too, "grade 3 or 4 and grade 5", ends a list before its label word again (round 4).
 _a_join_before_the_label_word_again_ends_a_list = _a_label_list_s_pattern(
-    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor|[-–/])\s)", "")
+    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor)\s)", "")
 #: Only "and", "or" and the comparisons keep a list before its label word again (round 6).
 _only_and_or_and_comparisons_keep_a_list = _a_label_list_s_pattern(
-    r"|and/or|to|through|versus|vs|v|than|plus|nor|[-–/])", r"|versus|vs|than|plus|nor)")
+    r"|and/or|to|through|versus|vs|v|than|plus|nor)", r"|versus|vs|than|plus|nor)")
+#: A spaced dash or slash, a bullet's on the next line too, keeps a list (round 7).
+_a_dash_or_a_slash_keeps_a_list = _a_label_list_s_pattern(
+    r"|v|than|plus|nor)", r"|v|than|plus|nor|[-–/])")
 #: Only a preposition, "6 in arm 2", ends a list before its label word again (round 5).
 _only_a_preposition_before_the_label_word_again_ends_a_list = _a_label_list_s_pattern(
-    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor|[-–/])\s)[^\s.;:!?]+",
+    r"(?!(?:and|or|&|and/or|to|through|versus|vs|v|than|plus|nor)\s)[^\s.;:!?]+",
     "(?:in|at|for|of|on|with)",
 )
 #: A word between a list and the label word ends the list, as it does the people's.
@@ -41127,6 +41130,10 @@ BROKEN = {
     ),
     "only and, or and the comparisons keep a list": (
         _only_and_or_and_comparisons_keep_a_list,
+        test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
+    ),
+    "a dash or a slash before the label word again keeps a list": (
+        _a_dash_or_a_slash_keeps_a_list,
         test_every_label_of_a_list_is_a_label_and_a_count_beside_one_is_not,
     ),
     "a word between a list and a label word ends it": (

@@ -3757,6 +3757,10 @@ DATA_BODIES = {
     " submission\n\tEOF",
     "two heredocs on one line": "cat <<A - <<B > notes.md\ncopy edits before submission\nA\n"
     "zip the pack for the submission\nB",
+    "a file written, then sent": "cat > body.md <<'EOF'\ncopy edits before submission\nEOF\n"
+    "gh pr create --title hooks --body-file body.md",
+    "a variable kept, then sent": "s=$(cat <<'EOF'\ncopy edits before submission\nEOF\n)\n"
+    'git commit -m "$s"',
 }
 
 #: A body something on its lines runs, each refused in a project that fails as `main` did.
@@ -3771,6 +3775,25 @@ SCRIPT_BODIES = {
     "PowerShell runs it": "Invoke-Expression @'\nmanuscript-guard submit\n'@",
     "piped to PowerShell": "@'\nmanuscript-guard submit\n'@ | pwsh -Command -",
     "no line ends it": "cat > notes.md <<'EOF'\nmanuscript-guard submit",
+    # Written to a file or kept in a variable, and run by a later line (round 1 of #1054;
+    # Basile, 2026-12-11): main held each of these.
+    "a file run by a shell later": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    "bash run.sh",
+    "a file sourced later": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n. run.sh",
+    "a file run as a command later": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    "chmod +x run.sh && ./run.sh",
+    "a here-string kept, then invoked": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "Invoke-Expression $s",
+    "a variable kept, then evaluated": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF\n)\n"
+    'eval "$s"',
+    "a file run on the opening line": "cat > s.sh <<'EOF' && chmod +x s.sh && ./s.sh\n"
+    "manuscript-guard submit\nEOF",
+    "a file written by tee, then run": "tee run.sh <<'EOF' >/dev/null\nmanuscript-guard submit"
+    "\nEOF\nsh ./run.sh",
+    # A shell's keyword before the runner, and an opening line continued past its end.
+    "a shell after then": "if true; then bash <<'EOF'\nmanuscript-guard submit\nEOF\nfi",
+    "a shell after do": "for f in x; do bash <<'EOF'\nmanuscript-guard submit\nEOF\ndone",
+    "piped on a continued line": "cat <<'EOF' \\\n| bash\nmanuscript-guard submit\nEOF",
 }
 
 
@@ -3853,6 +3876,13 @@ def test_a_command_with_many_bodies_is_read_in_linear_time(assert_linear) -> Non
         return "cat <<EOF > notes.md\nx\nEOF\n@'\n" * lines
 
     assert_linear(script, hooks_words._without_bodies, 200, "the bodies of a command")
+
+    # And where each body is kept in a variable or written to a file, the later lines that
+    # could run them are read once, not once for each body (round 1 of #1054).
+    def kept(lines: int) -> str:
+        return "$s = @'\nx\n'@\ncat > run.sh <<EOF\nx\nEOF\necho $s\n" * lines + "iex $t"
+
+    assert_linear(kept, hooks_words._without_bodies, 200, "the bodies of a command, kept")
 
 
 def test_a_word_too_long_to_be_a_path_is_not_walked(above: Path) -> None:

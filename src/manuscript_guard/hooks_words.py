@@ -151,10 +151,12 @@ _HEREDOC = re.compile(
 #: that opens with the same quote and `@`.
 _HERE_STRING = re.compile(r"""@(?P<quote>['"])[ \t]*\r?$""")
 #: Where a command starts on a line, and its first word: at the line's start, after `|`,
-#: `;`, `&`, a bracket, a brace, a backtick or `$(`, past any `NAME=value` and PowerShell's
-#: call operator `&`; the word bare or in quotes.
+#: `;`, `&`, a bracket, a brace, a backtick or `$(`, past a shell's keywords (`then bash`,
+#: `do bash`), any `NAME=value` and PowerShell's call operator `&`; the word bare or in
+#: quotes.
 _COMMAND_START = re.compile(
-    r"""(?:^|[|;&({`]|\$\()[ \t]*(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:&[ \t]*)?"""
+    r"""(?:^|[|;&({`]|\$\()[ \t]*(?:(?:if|then|else|elif|do|while|until|!)[ \t]+)*"""
+    r"""(?:[A-Za-z_]\w*=\S*[ \t]+)*(?:&[ \t]*)?"""
     r"""(?:"(?P<double>[^"\n]*)"|'(?P<single>[^'\n]*)'|(?P<bare>[^\s|;&()<>"'`]+))"""
 )
 #: What runs the text it reads as commands or code, by its name with no folder and no
@@ -177,18 +179,99 @@ _RUNS_WHAT_IT_READS = frozenset({
 _VERSIONED = re.compile(r"(?:python|pypy|perl|ruby|php|lua|node)[\d.]*")
 #: How a line goes on past a heredoc's body: the command continues on the line after it.
 _GOES_ON = ("|", "&&", "||", "\\", "`")
+#: Where a body is written to a file: after `>` or `>>` (not `2>`, nor `>&2`), and as what
+#: a program that writes what it reads is given (`tee`, PowerShell's `Out-File`,
+#: `Set-Content`, `Add-Content`), up to a redirection or the end of its command.
+_WRITTEN_TO = re.compile(
+    r"""(?<![<>&\d])>>?\|?[ \t]*(?P<word>"[^"\n]*"|'[^'\n]*'|[^\s|;&()<>"'`]+)"""
+)
+_WRITER = re.compile(
+    r"""(?i)(?:^|(?<=[\s|;&({]))(?:tee|out-file|set-content|add-content)(?=[\s|;&)]|$)"""
+    r"""(?P<rest>[^|;&<>\n]*)"""
+)
+#: Where a body is kept in a variable: `$s = @'`, `s=$(cat <<EOF`, `read -r s <<EOF`.
+_KEPT_IN = re.compile(
+    r"""(?:^|(?<=[\s;&|({]))\$?(?:\w+:)?\{?(?P<name>[A-Za-z_]\w*)\}?[ \t]*=(?!=)"""
+)
+_READ_INTO = re.compile(r"""(?:^|(?<=[\s;&|({]))read(?P<rest>(?:[ \t]+[^\s|;&<>]+)*)""")
+#: A word of a line, bare or in quotes; a variable a line reads, `$s` or `${s}`.
+_WORD = re.compile(r"""[^\s|;&()<>"'`]+|"[^"\n]*"|'[^'\n]*'""")
+_VARIABLE = re.compile(r"\$\{?([A-Za-z_]\w*)")
+_IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+
+
+def _first_words(line: str) -> list[str]:
+    """The first word of each command on a line (`_COMMAND_START`), its quotes taken off."""
+    return [
+        found["bare"] or found["double"] or found["single"] or ""
+        for found in _COMMAND_START.finditer(line)
+    ]
 
 
 def _runs_what_it_reads(line: str) -> bool:
     """Whether a command on this line runs what it reads: a word at a command's start that
     names a shell or an interpreter (`_RUNS_WHAT_IT_READS`)."""
-    for found in _COMMAND_START.finditer(line):
-        word = found["bare"] or found["double"] or found["single"] or ""
+    for word in _first_words(line):
         name = re.split(r"[\\/]", word)[-1].lower()
         name = re.sub(r"\.(?:exe|cmd|bat|ps1|com)$", "", name)
         if name in _RUNS_WHAT_IT_READS or _VERSIONED.fullmatch(name):
             return True
     return False
+
+
+def _name(word: str) -> str:
+    """What a word names a file or a variable by, in small letters: a variable as `$` and
+    its name (`$s`, `"${s}"`), a path by its last part (`./run.sh`, `"$HOME/run.sh"`)."""
+    word = word.strip("\"'")
+    variable = re.fullmatch(r"\$\{?([A-Za-z_]\w*)\}?", word)
+    if variable:
+        return "$" + variable[1].lower()
+    return re.split(r"[\\/]", word)[-1].lower()
+
+
+def _kept_in(lines: list[str]) -> set[str]:
+    """The files a body opened or closed on these lines is written to, and the variables it
+    is kept in, by their `_name`."""
+    names: set[str] = set()
+    for line in lines:
+        names.update(_name(found["word"]) for found in _WRITTEN_TO.finditer(line))
+        for found in _WRITER.finditer(line):
+            words = _WORD.findall(found["rest"])
+            names.update(_name(word) for word in words if not word.startswith("-"))
+        names.update("$" + found["name"].lower() for found in _KEPT_IN.finditer(line))
+        for found in _READ_INTO.finditer(line):
+            words = _WORD.findall(found["rest"])
+            names.update("$" + word.lower() for word in words if _IDENTIFIER.fullmatch(word))
+    names.discard("")
+    return names
+
+
+def _runs_in(line: str) -> set[str]:
+    """The files and variables a line runs, by their `_name`: each run as a command itself
+    (`./run.sh`, `$s`), and, where a shell or an interpreter starts a command on the line,
+    every one the line names (`bash run.sh`, `. run.sh`, `Invoke-Expression $s`,
+    `eval "$s"`)."""
+    runs = {_name(word) for word in _first_words(line)}
+    if _runs_what_it_reads(line):
+        runs.update(_name(word) for word in _WORD.findall(line))
+        runs.update("$" + name.lower() for name in _VARIABLE.findall(line))
+    return runs
+
+
+def _run_where(lines: list[str]) -> dict[str, int]:
+    """Each file and variable the lines of a command run (`_runs_in`), and the last line that
+    runs it. Each line read once, so that a command of many bodies is read in a time its
+    length sets."""
+    where: dict[str, int] = {}
+    for at, line in enumerate(lines):
+        where.update(dict.fromkeys(_runs_in(line), at))
+    return where
+
+
+def _continued(line: str) -> bool:
+    """Whether a line goes on to the next, its end a backslash that nothing escapes."""
+    line = line.rstrip("\r")
+    return (len(line) - len(line.rstrip("\\"))) % 2 == 1
 
 
 def _ends(lines: list[str]) -> tuple[dict[str, list[int]], ...]:
@@ -217,12 +300,58 @@ def _first_after(found: dict[str, list[int]], key: str, after: int) -> int | Non
 
 def _around(lines: list[str], opening: int, end: int) -> list[str]:
     """The lines a command that reads the bodies opened on line `opening` may stand on: that
-    line, the line that ends the last of them (a here-string's `'@ | pwsh`), and the line
-    after it where the opening line goes on past the bodies (`cat <<EOF |`)."""
-    around = [lines[opening], lines[end]]
+    line and the lines it continues (a line ended by `\\` goes on to the next, and the bodies
+    start after both), the line that ends the last of them (a here-string's `'@ | pwsh`), and
+    the line after it where the opening line goes on past the bodies (`cat <<EOF |`)."""
+    first = opening
+    while first > 0 and _continued(lines[first - 1]):
+        first -= 1
+    around = [*lines[first : opening + 1], lines[end]]
     if lines[opening].rstrip().endswith(_GOES_ON) and end + 1 < len(lines):
         around.append(lines[end + 1])
     return around
+
+
+def _heredocs(heads: list[str], start: int, ends: tuple[dict[str, list[int]], ...]) -> list:
+    """The bodies of the heredocs the lines `heads` open, the first starting at line `start`,
+    each as its first line, its last and the line that ends it; up to the first that no line
+    ends, which is left as it is."""
+    exact, untabbed, _closing = ends
+    bodies: list[tuple[int, int, int]] = []
+    for line in heads:
+        for found in _HEREDOC.finditer(line):
+            word = found["single"] or found["double"] or found["bare"]
+            end = _first_after(untabbed if found["tabs"] else exact, word, start - 1)
+            if end is None:
+                return bodies
+            bodies.append((start, end - 1, end))
+            start = end + 1
+    return bodies
+
+
+def _after(heads: list[str], closing: str) -> list[str]:
+    """What follows the bodies on their own lines: on the lines that open them, what follows
+    the last heredoc's operator (`<<'EOF' && ./run.sh`), and on a here-string's closing line,
+    what follows its `'@` (`'@ | Set-Content run.ps1; pwsh run.ps1`)."""
+    after: list[str] | None = None  # none until a line opens a heredoc
+    for line in heads:
+        operators = list(_HEREDOC.finditer(line))
+        if operators:
+            after = [line[operators[-1].end() :]]
+        elif after is not None:
+            after.append(line)
+    after = after or []
+    if closing[:2] in ("'@", '"@'):
+        after.append(closing[2:])
+    return after
+
+
+def _run_later(names: set[str], after: list[str], runs: dict[str, int], end: int) -> bool:
+    """Whether a file or a variable of `names` is run (`_runs_in`) by what follows the bodies
+    on their own lines (`after`) or by a line after line `end`, where the last of them ends
+    (`runs`, from `_run_where`)."""
+    ran = set().union(*map(_runs_in, after))
+    return bool(names & ran) or any(runs.get(name, -1) > end for name in names)
 
 
 def _without_bodies(command: str) -> str:
@@ -231,33 +360,32 @@ def _without_bodies(command: str) -> str:
     pull request's body. That text is data, and a sentence in it that names `--submission`
     or a submission is not a submission (athlete-leakage-study A5).
 
-    Kept, and read as the rest of the command is, where a command on the line that opens it,
-    or on the line after it where the line goes on past the body (`|`, `&&`, `\\`), or on a
-    here-string's closing line, runs what it reads: `bash <<'EOF'`, `cat <<EOF | sh`,
-    `Invoke-Expression @'`, `'@ | pwsh -Command -`. A body with no line that ends it is left
-    as it is. Blanked to its own length, its line ends kept, as a message is
+    Kept, and read as the rest of the command is, where a command on the lines that open it,
+    or on the line after it where the opening line goes on past the body (`|`, `&&`), or on
+    a here-string's closing line, runs what it reads: `bash <<'EOF'`, `cat <<EOF | sh`,
+    `Invoke-Expression @'`, `'@ | pwsh -Command -`. Kept too where the file it is written to
+    or the variable it is kept in is run further on in the command, by a shell or an
+    interpreter that names it or as a command itself: `cat > run.sh <<'EOF'` and then
+    `bash run.sh`, `. run.sh` or `./run.sh`; `$s = @'` and then `Invoke-Expression $s`
+    (round 1 of the pull request; Basile, 2026-12-11). A body with no line that ends it is
+    left as it is. Blanked to its own length, its line ends kept, as a message is
     (`_without_messages`). Read once, from the top: a heredoc inside a body is the body's.
     """
     if "<<" not in command and "@'" not in command and '@"' not in command:
         return command
     lines = command.split("\n")
-    exact, untabbed, closing = _ends(lines)
+    ends = _ends(lines)
+    runs: dict[str, int] | None = None  # read once, the first time a body is kept somewhere
     blank: list[tuple[int, int]] = []  # first and last line of each body to blank
     at = 0
     while at < len(lines):
-        line = lines[at]
-        bodies: list[tuple[int, int, int]] = []  # first, last, end line
-        start = at + 1
-        for found in _HEREDOC.finditer(line):
-            word = found["single"] or found["double"] or found["bare"]
-            end = _first_after(untabbed if found["tabs"] else exact, word, start - 1)
-            if end is None:
-                break
-            bodies.append((start, end - 1, end))
-            start = end + 1
-        opened = _HERE_STRING.search(line)
+        head = at
+        while _continued(lines[at]) and at + 1 < len(lines):
+            at += 1
+        bodies = _heredocs(lines[head : at + 1], at + 1, ends)
+        opened = _HERE_STRING.search(lines[at])
         if not bodies and opened:
-            close = _first_after(closing, opened["quote"], at)
+            close = _first_after(ends[2], opened["quote"], at)
             if close is not None:
                 bodies.append((at + 1, close - 1, close))
         if not bodies:
@@ -265,7 +393,12 @@ def _without_bodies(command: str) -> str:
             continue
         last = bodies[-1][2]
         if not any(_runs_what_it_reads(one) for one in _around(lines, at, last)):
-            blank += [(first, final) for first, final, _end in bodies if first <= final]
+            names = _kept_in([*lines[head : at + 1], lines[last]])
+            if names and runs is None:
+                runs = _run_where(lines)
+            after = _after(lines[head : at + 1], lines[last])
+            if not (names and _run_later(names, after, runs or {}, last)):
+                blank += [(first, final) for first, final, _end in bodies if first <= final]
         at = last + 1
     for first, final in blank:
         for n in range(first, final + 1):

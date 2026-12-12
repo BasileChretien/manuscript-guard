@@ -7264,10 +7264,12 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     """The body of a heredoc or a here-string that nothing on its lines runs is text: a file
     written, a pull request's body, a commit's message, a here-string kept for later; and
     `--submission` given to another program is no submission. A body a shell or an
-    interpreter reads, by its name or its path, on the opening line, the closing line or the
-    line after the body, is read as the rest of the command is; so is a body no line ends,
-    and `--submission` given to the tool (`hooks_words._without_bodies`,
-    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5)."""
+    interpreter reads, by its name or its path, on the opening lines (a shell's keyword
+    before it, a line continued past its end), the closing line or the line after the body,
+    is read as the rest of the command is; so is a body whose file or variable a later line
+    runs, where one that only sends or reads it is text; so is a body no line ends, and
+    `--submission` given to the tool (`hooks_words._without_bodies`,
+    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, round 1 of #1054)."""
     lines, held = drawn
     read = READINGS["submission in a body"]()
     assert [read({"command": line}) for line in lines] == held, lines
@@ -28537,11 +28539,42 @@ def _a_body_no_line_ends_is_text(patch: pytest.MonkeyPatch) -> None:
                   lambda command: blank(command + ends)[: len(command)])  # fmt: skip
 
 
-def _the_submission_option_is_anyones(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks
+def _a_kept_body_is_never_run_later(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
 
-    markers = hooks.SUBMISSION_MARKERS
-    patch.setattr(hooks, "SUBMISSION_MARKERS",
+    patch.setattr(hooks_words, "_run_where", lambda lines: {})
+
+
+def _naming_a_kept_body_runs_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words as words
+
+    def named(line: str) -> set[str]:
+        return {words._name(word) for word in words._WORD.findall(line)} | {
+            "$" + name.lower() for name in words._VARIABLE.findall(line)
+        }
+
+    patch.setattr(words, "_runs_in", named)
+
+
+def _a_keyword_hides_the_runner(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    keywords = r"(?:(?:if|then|else|elif|do|while|until|!)[ \t]+)*"
+    starts = hooks_words._COMMAND_START.pattern.replace(keywords, "")
+    patch.setattr(hooks_words, "_COMMAND_START", re.compile(starts))
+
+
+def _a_continued_line_opens_the_body(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_continued", lambda line: False)
+
+
+def _the_submission_option_is_anyones(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_base
+
+    markers = hooks_base.SUBMISSION_MARKERS
+    patch.setattr(hooks_base, "SUBMISSION_MARKERS",
                   re.compile(markers.pattern + r"|--submission\b", markers.flags))  # fmt: skip
 
 
@@ -34479,6 +34512,22 @@ BROKEN = {
     ),
     "--submission is a marker after any program": (
         _the_submission_option_is_anyones,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's file or variable a later line runs is text": (
+        _a_kept_body_is_never_run_later,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body's file a later line names is run": (
+        _naming_a_kept_body_runs_it,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a shell after then or do runs nothing": (
+        _a_keyword_hides_the_runner,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a body starts on the line that continues its opening": (
+        _a_continued_line_opens_the_body,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (

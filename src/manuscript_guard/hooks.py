@@ -53,7 +53,6 @@ from manuscript_guard.hooks_base import (
     _TOOL,
     FULL_CHECK,
     PATCH_TOOL,
-    SUBMISSION_MARKERS,
     _ask,
     _cannot_check,
     _deny,
@@ -73,7 +72,6 @@ from manuscript_guard.hooks_words import (
     _TOOL_WORD,
     _command_words,
     _tool_words,
-    _without_bodies,
     _without_messages,
 )
 from manuscript_guard.hooks_write import (
@@ -99,7 +97,7 @@ def guard_submission(payload: dict) -> int:
     # What a commit is told to say is no command and names no file: it is left out before
     # the markers are asked, and before the words are read for a project. So is the body of
     # a heredoc or a here-string that nothing on its lines runs (athlete-leakage-study A5).
-    command = _without_bodies(
+    command = hooks_words._without_bodies(
         _without_messages(str(payload.get("tool_input", {}).get("command", "")))
     )
     publishes, deposits = _deposits(command)
@@ -158,7 +156,8 @@ def _submission_shaped(command: str) -> bool:
     """Whether the command looks like a submission (`SUBMISSION_MARKERS`) and is not exactly the
     tool asked for its help (`_ONLY_HELP`): `manuscript-guard submit --help` prints the options
     of `submit` and exits, and it was refused while the submission check failed."""
-    return _ONLY_HELP.fullmatch(command) is None and SUBMISSION_MARKERS.search(command) is not None
+    markers = hooks_base.SUBMISSION_MARKERS  # read here, so that a test may replace it
+    return _ONLY_HELP.fullmatch(command) is None and markers.search(command) is not None
 
 
 _REVIEW = re.compile(_TOOL + r"review\b", re.IGNORECASE)

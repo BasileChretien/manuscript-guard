@@ -4673,17 +4673,41 @@ Open, recorded as each change landed:
     given through a heredoc, was refused in a project that fails where a sentence in it
     named `--submission` (athlete-leakage-study A5). A body is now blanked before the
     markers are asked, to its own length with its line ends kept, unless a command on the
-    line that opens it, on the line that ends it, or on the line after where the opening
-    line goes on (`|`, `&&`, `\`) is a shell, an interpreter or a program that starts
-    another, by its name or its path: `bash <<'EOF'`, `cat <<EOF | sh`, `python3 - <<EOF`
-    and `'@ | pwsh -Command -` are read as before, and so is a body no line ends. And
+    lines that open it (a line ended by `\` goes on to the next, and the body starts after
+    both; a shell's keyword may stand before the command, `then bash <<'EOF'`), on the line
+    that ends it, or on the line after where the opening line goes on (`|`, `&&`) is a
+    shell, an interpreter or a program that starts another, by its name or its path:
+    `bash <<'EOF'`, `cat <<EOF | sh`, `python3 - <<EOF` and `'@ | pwsh -Command -` are read
+    as before, and so is a body no line ends. Nor where the file the body is written to
+    (`>`, `>>`, `tee`, `Out-File`, `Set-Content`, `Add-Content`) or the variable it is kept
+    in (`$s = @'`, `s=$(cat <<EOF`, `read -r s <<EOF`) is run further on in the command, by
+    a shell or an interpreter on a line that names it or as a command itself: `bash run.sh`,
+    `. run.sh`, `./run.sh`, `Invoke-Expression $s`, `eval "$s"` (round 1 of #1054). And
     `--submission` is a marker only as an option of the tool, in the same command: `grep --
-    "--submission" docs` is no submission. Basile chose both, 2026-12-11.
+    "--submission" docs` is no submission. Basile chose all three, 2026-12-11.
     Pinned by `tests/test_hooks.py::test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command`
     and `tests/test_hooks.py::test_the_body_of_a_heredoc_a_shell_runs_is_read_as_a_command`.
     - A body read by a program the list does not name, or named through a variable
       (`$SHELL <<EOF`, `"$PY" - <<EOF`), is text, and a submission in it is let through.
       Accepted.
+    - A body's file run under another name, `cp run.sh go.sh && bash go.sh`, or written by
+      a program the list above does not name, `python -c "open('run.sh', 'w')..."`, is
+      text, and so is a variable copied into another before it is run. Basile chose the
+      later line that runs the file or the variable itself over reading every body a
+      later shell follows, which would bring the false alarm back after `uv run` or
+      `make`. Accepted.
+    - A later line where a shell or an interpreter starts a command keeps the body of
+      every file the line names, even one it reads as data: after `cat > notes.md
+      <<'EOF'`, a line `python render.py notes.md` has the note read as a script.
+      Accepted.
+    - A shell or an interpreter anywhere on the line that opens a body keeps it, even one
+      that starts an earlier command: `source .venv/bin/activate && cat > notes.md <<'EOF'`
+      and `make docs; cat > notes.md <<EOF` have the note read as a command, as before
+      2026-12-11. Telling the opening line's commands apart would mean reading its quotes
+      and brackets as a shell does. Accepted.
+    - The tool named through an alias or a variable, `alias mg=manuscript-guard; mg check
+      --submission` or `MG=mguard; $MG check --submission`, is no submission to the
+      markers, where `main` held the bare `--submission`. Accepted.
     - `<<` inside a quoted string is read as a heredoc where a later line is the word after
       it, and the lines between are blanked: after `echo "a <<b"`, a line
       `manuscript-guard submit` and then a line `b`, the submission is not held. Accepted.

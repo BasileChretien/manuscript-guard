@@ -57,11 +57,12 @@ _MARK = (
 )
 #: Footnote marks, one or several, with commas between or none, or Markdown's "^a,b^".
 _MARKS = rf"(?:{_MARK}+(?:,{_MARK}+)*|\^[a-z0-9*]+(?:,[a-z0-9*]+)*\^)?"
-#: A cell that states one count: the count alone, over its denominator, with its share in
+#: A cell that states one count: the count alone, over its denominator ("3/412", "3 of
+#: 412", F14 of the Known-gaps triage), with its share in
 #: round or square brackets, or both ("3/412 (0.7%)", round 1 of #388), with footnote marks
 #: after the count or after the share. The count is a whole number with no sign and no point.
 _COUNT_CELL = re.compile(
-    rf"\s*(?P<count>\d+)\s*{_MARKS}\s*(?:/\s*\d+\s*)?"
+    rf"\s*(?P<count>\d+)\s*{_MARKS}\s*(?:(?:/|\bof\b)\s*\d+\s*)?"
     rf"(?:[(\[]\s*{_SHARE}\s*[)\]])?\s*{_MARKS}\s*"
 )
 

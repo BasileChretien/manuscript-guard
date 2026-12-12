@@ -15377,30 +15377,38 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen
     until it is put right; one saved in UTF-16 with no byte-order mark decodes as UTF-8
-    where its text is ASCII, so G12 does not say it is not UTF-8, and the `plan-not-frozen`
-    hint, that the emitter keeps it on the next write of a result, is not true of it. The
-    2026-11-09 triage planned a fix (F14), which will change this test."""
+    where its text is ASCII, so G12 does not say it is not UTF-8. F14 of the Known-gaps
+    triage: the `plan-not-frozen` hint said the emitter keeps it on the next write of a
+    result, which is not true of such a plan; it says to save it as UTF-8."""
     from manuscript_guard.emit import freeze_plan
     from manuscript_guard.gates import check_design
+
+    def hint() -> str:
+        [said] = [f.hint for f in check_design(load_project(project)[0]).findings
+                  if f.code == "plan-not-frozen"]  # fmt: skip
+        return said
 
     frozen = project / "design" / "plan.frozen.yaml"
     frozen.unlink()
     plan = project / "design" / "plan.md"
     text = plan.read_text(encoding="utf-8")
     script = project / "analysis" / "01_disproportionality.py"
+    # The other side: a plan the emitter would keep is told that it will.
+    assert hint().startswith("the emitter keeps it on the next write of a result")
     plan.write_bytes((text + "\nA note of the café.\n").encode("cp1252"))
     assert freeze_plan(project, script) is None and not frozen.exists()
     assert ("plan-not-utf8", "warn") in _plan_said(project)
     plan.write_bytes((text + "\nA NUL\x00.\n").encode("utf-8"))
     assert freeze_plan(project, script) is None and not frozen.exists()
+    assert hint().startswith("the emitter does not keep a plan that holds a NUL")
     ascii_text = text.encode("ascii", errors="ignore").decode("ascii")
     plan.write_bytes(ascii_text.encode("utf-16-le"))
     assert freeze_plan(project, script) is None and not frozen.exists()
     said = _plan_said(project)
     assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") not in said, said
-    [hint] = [f.hint for f in check_design(load_project(project)[0]).findings
-              if f.code == "plan-not-frozen"]  # fmt: skip
-    assert hint.startswith("the emitter keeps it on the next write of a result")
+    assert hint() == (
+        "the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as one saved "
+        "in UTF-16 is: save it as UTF-8, and the next write of a result keeps it")
     assert freeze_plan(project, script) is None and not frozen.exists()
     # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
@@ -45377,26 +45385,39 @@ def test_the_guidelines_a_paper_declares_are_named_as_it_writes_them(project: Pa
 @pytest.mark.parametrize(
     ("design", "guidelines", "said"),
     [
-        ("cohort", ["STROBE-anything"], None),
-        ("systematic-review", ["PRISMA-P"], None),
-        ("systematic-review", ["PRISMA-Abstracts"], None),
-        ("trial", ["SPIRIT 2025"],
-         "a randomised trial is reported with CONSORT, and paper.yaml declares SPIRIT 2025"),
-        ("trial", ["CONSORT"], None),
+        ("cohort", ["STROBE-anything"], False),
+        ("trial", ["CONSORT"], False),
+        # The protocol's guideline, alone or with its version: the paper is the protocol.
+        ("trial", ["SPIRIT 2025"], False),
+        ("trial", ["SPIRIT"], False),
+        ("systematic-review", ["PRISMA-P"], False),
+        ("systematic-review", ["PRISMA-P 2015"], False),
+        ("systematic-review", ["PRISMA 2020"], False),
+        # The other side: a checklist for abstracts, another design's protocol, and a name
+        # that only starts as the protocol's does.
+        ("systematic-review", ["PRISMA-Abstracts"], True),
+        ("trial", ["CONSORT for Abstracts"], True),
+        ("trial", ["SPIRIT for abstracts"], True),
+        ("cohort", ["SPIRIT"], True),
+        ("trial", ["SPIRITED"], True),
+        ("trial", ["PRISMA-P"], True),
     ],
 )  # fmt: skip
-def test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone(
-    project: Path, design: str, guidelines: list[str], said: str | None
+def test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not(
+    project: Path, design: str, guidelines: list[str], said: bool
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A design's sections are found by the words of
-    their headings", and "Study designs and their plan sections"): G5 holds the paper's
-    guidelines to the design, not the protocol's, and a guideline counts by the start of its
-    name: "STROBE-anything" for a cohort, PRISMA-P or an abstracts checklist for PRISMA, and a
-    trial protocol that declares SPIRIT 2025 is told to declare CONSORT. The 2026-11-09
-    triage planned a fix (F14), which will change this test."""
+    """F14 of the Known-gaps triage: a guideline counted by the start of its name alone, so
+    a trial protocol that declares SPIRIT 2025 was told to declare CONSORT, and PRISMA-P or
+    an abstracts checklist counted as PRISMA. The guideline of the design's protocol counts
+    as itself, and a checklist for abstracts does not count. A known gap still (DESIGN.md,
+    Known gaps, "Study designs and their plan sections"): an extension counts by its
+    name's start, "STROBE-anything" for a cohort."""
     _paper_has(project, study_type=design)
     _paper_has(project, reporting_guideline=guidelines)
-    assert _guideline_said(project) == ([said] if said else [])
+    told = _guideline_said(project)
+    assert bool(told) is said, told
+    if said:
+        assert told[0].endswith(f"and paper.yaml declares {guidelines[0]}")
 
 
 # --------------------------------------------------------------------------------------

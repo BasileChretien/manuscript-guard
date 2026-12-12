@@ -91,7 +91,8 @@ ON_THE_FALLBACK = {
     ), f"what stands beside a binding, against what the analysis emitted: {_LATER}"),
     **dict.fromkeys((
         "parameter-unread", "prose-as-value", "unplaced-table", "unquoted-result",
-        "unused-literature", "count-below-minimum", "baseline-p-values",
+        "unused-literature", "literature-read-by-analysis", "count-below-minimum",
+        "baseline-p-values",
         "declared-same-but-differs", "declared-same-but-displayed-differently",
         "family-uncorrected", "interpretation-sentences", "interval-excludes-estimate",
         "p-against-interval", "ratio-interval-asymmetric", "related-id-repeated",

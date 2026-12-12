@@ -76,6 +76,14 @@ expected:
       prints that nowhere, cites nothing (Basile, 2026-12-02), where the base reads each as a
       citation: a display no sentence cites passed as cited, and a file named past the legends
       pointed at nothing
+  - reading: pdf figure digest
+    why: >-
+      the digest a figure review is held to leaves out a PDF's dates, `/CreationDate` and
+      `/ModDate`, its generated `/ID` and the dates of uncompressed XMP metadata, outside its
+      content streams and in a Flate object stream (Drug_Japan D18; Basile, 2026-12-10,
+      "Accept old digest too"): a PDF that holds any of them has another digest than the
+      base's, which digests its bytes; one that holds none has the base's digest. The
+      reading is new, and its inputs too
   - reading: labelled pictures
     why: >-
       a picture whose alt text is nothing but its label and the legend of that label in the
@@ -347,9 +355,10 @@ expected:
       the line; the inputs now hold a link of each kind of target
   - reading: numbers
     why: >-
-      a number after a link on its line, "[the code](https://...). Data (n = 1213)", is read
-      and judged, where the link's target hid it up to the next `)`; the inputs now hold a
-      link of each kind of target
+      a file name that ends in an extension of a file of data or a document, of a closed list,
+      "data_2019.csv" or "hanzai_2008_000031358995.xls", is structural (`file-name`), where
+      the base reads it as a number to bind; one of another extension, "data_2019.csvx", is a
+      number as before (Drug_Japan D16)
   - reading: reply numbers
     why: >-
       a number in a reply after a link on its line is read and, unbound, reported, where the
@@ -379,11 +388,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      G8 notes `interpretation-unread` (Drug_Japan D46; Basile, 2026-12-10, "Say it, document
-      pinning"): a manuscript with headings, none of which names its Results or its
-      Discussion, has no sentence read for the paper's interpretation, and says so, so a
-      report of one such, "# Methods" alone, gains that note and its count. The entry it
-      replaces, of F12, is spent
+      G2 counts the literature entries the analysis reads and the text does not quote
+      (`literature_read_by_analysis`, Drug_Japan D36; Basile, 2026-12-10): every report of
+      `check` gains that count, 0 where the analysis reads none, as it gains
+      `literature_unused`. The entry it replaces, of #1051, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries
@@ -393,9 +401,10 @@ expected:
       they have, what is found and where does not change
   - reading: data dates
     why: >-
-      the finding says the date was emitted as a string rather than typed, and its hint adds
-      that a year computed from the data is emitted as a number, which is not warned of;
-      what is warned of is unchanged
+      the warning that a date of the data was emitted as a string names the word of its
+      sentence that read the date as the data's, and its hint says how a date of an event in
+      the world is declared, `dates="event"`; a date so declared is warned of in no sentence,
+      where the base, which has no such declaration, warns of it as typed (Drug_Japan D38)
   - reading: summaries
     why: >-
       where a paper has no Results heading, a key bound under a heading that names no part
@@ -625,6 +634,12 @@ expected:
       "There was no difference in A (HR ...) but for the older patients it was (HR ...)",
       new in this pull request, has its second interval reported by the base and not by the
       working tree; the same sentence joined by "and" is reported by both
+  - reading: hard-broken glossaries
+    why: >-
+      a list of abbreviations typed one entry a line, each line ended by Markdown's hard
+      break, gives its long forms without the backslash (HTA B5): the base read the
+      backslash into each long form, which then differed from the text's, and said each form
+      the text spells out again was defined a second time; the working tree says nothing
   - reading: stored page
     why: >-
       a stored copy of a source's web page is read as a browser shows it (Drug_Japan D24,

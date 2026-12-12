@@ -74,6 +74,8 @@ JUNK_DIRECTORIES = frozenset({"__pycache__", ".ipynb_checkpoints", ".Rproj.user"
 JUNK_FILES = frozenset({".Rhistory", ".RData", ".DS_Store", "Thumbs.db", "desktop.ini"})
 JUNK_SUFFIXES = (".pyc", ".pyo")
 REVIEW_RECORD = ".review.yaml"
+#: The author's reply beside a figure's review record (`gates/figure_review.py`).
+REVIEW_REPLY = ".reply.yaml"
 #: Why an input that is itself a results file of the project goes in: as the results it is.
 RESULTS_INPUT = "a results file of this project, deposited with the rest"
 #: Why an input that is one of `DESIGN_FILES` goes in: as the record it is, which the package
@@ -352,6 +354,9 @@ class _Collector:
                                               "with _ or ."))  # fmt: skip
             elif path.name.endswith(REVIEW_RECORD):
                 self.withheld.append(Withheld(at, "a review record, which names who reviewed"))
+            elif path.name.endswith(REVIEW_REPLY):
+                self.withheld.append(Withheld(at, "a reply to a review record, which repeats "
+                                              "its findings"))  # fmt: skip
             else:
                 self.take(path, why)
 

@@ -276,7 +276,24 @@
                 "key": { "type": "string", "minLength": 1 },
                 "state": { "enum": ["nothing stored", "only its abstract", "kept out of git, not on this computer"] },
                 "says": { "type": "string", "minLength": 1 },
-                "link": { "type": "string", "pattern": "^https://doi\\.org/", "description": "Where the work is had, by the DOI references.bib gives it." }
+                "link": { "type": "string", "pattern": "^https://doi\\.org/", "description": "Where the work is had, by the DOI references.bib gives it." },
+                "exception": {
+                  "type": "object",
+                  "description": "Why the work's document cannot be had, as literature/exceptions.yaml says it and a person signed it, with what stands in and what sync-sources tried.",
+                  "additionalProperties": false,
+                  "required": ["reason", "why", "by", "signed_on", "instead"],
+                  "properties": {
+                    "reason": { "type": "string", "minLength": 1 },
+                    "why": { "type": "string", "minLength": 1 },
+                    "by": { "type": "string", "minLength": 1 },
+                    "signed_on": { "type": "string" },
+                    "entered_by": { "type": "string" },
+                    "instead": { "type": "string", "minLength": 1 },
+                    "text": { "type": "string" },
+                    "tried": { "type": "array", "items": { "type": "string" } },
+                    "tried_since": { "type": "string" }
+                  }
+                }
               }
             }
           }

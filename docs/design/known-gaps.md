@@ -12496,14 +12496,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_communicate.py::test_a_part_of_the_abstract_is_ended_by_any_label_and_by_nothing_else`,
     `tests/test_communicate.py::test_a_name_and_a_colon_in_an_abstract_of_no_parts_sends_its_findings_to_the_results`
     and `tests/test_communicate.py::test_a_funding_or_registration_ends_a_part_only_as_a_label`.
-  - The brief's limitations are taken only from a section headed "Limitations" or
-    "Strengths and limitations", numbered or not, at any level, and only its first
-    paragraph whose own sentences say "limitation" (round 2 of #470). A paper whose
-    limitations stand in its Discussion under no such heading, the example's among them, a
-    BMJ Open "Strengths and limitations of this study" box, or one headed "Limitations of
-    the study", has none in its brief, and a press release, a plain-language summary or a
-    pitch then fails `comm-limitation-dropped` until the author writes the statement in.
-    To fix. Pinned by `tests/test_communicate.py::test_limitations_under_no_limitations_heading_leave_the_brief_without_any`.
+  - The brief's limitations are taken from a section whose heading is of a closed list
+    ("Limitations", "Study limitations", "Strengths and limitations", "Limitations and
+    strengths", each alone or with "of this study" or "of the study", numbered or not, at any
+    level), and of it the first paragraph whose own sentences say "limitation" (round 2 of
+    #470); with no such heading, from the first paragraph of the Discussion whose opening
+    sentence says it. Limitations a paragraph of the Discussion does not open on, for
+    instance after a sentence on the study's strengths, or under another heading outside
+    the Discussion, are none of the brief's, and a press release, a plain-language summary
+    or a pitch then fails `comm-limitation-dropped` until the author writes the statement
+    in. The word alone decides: for instance, a paragraph of the Discussion that opens on
+    the limitations of earlier studies would be taken as this one's.
+    Pinned by `tests/test_communicate.py::test_limitations_that_open_no_paragraph_of_the_discussion_leave_the_brief_without_any`
+    and `tests/test_communicate.py::test_limitations_under_a_heading_of_the_list_or_opening_a_discussion_s_paragraph_are_taken`.
   - A heading's line is no statement. A sentence that runs on under it with no blank line,
     "## Results\nOf {{n}} reports ...", keeps what follows the line (the fix-only round of
     #470).
@@ -12585,9 +12590,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_properties.py::test_a_text_is_held_as_english_unless_its_language_is_another_tag`.
   - The data announcement names each licence by its page on the SPDX list
     (`https://spdx.org/licenses/<id>.html`), since an identifier written out, `CC-BY-4.0`,
-    is read as a number typed; a `LicenseRef-` of the project's own has no page there. The
-    page is made from the id as written, so `mit` for `MIT` may lead nowhere.
-    To fix. Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_made_from_its_id_as_written`.
+    is read as a number typed. The page is the one of the list's spelling of the id, looked
+    up without regard to case in the identifiers the package holds (SPDX License List
+    3.29.0). One the list does not hold, a `LicenseRef-` of the project's own, a mistyped
+    one, or a licence added to the list since, is linked as written, which may lead nowhere,
+    and `communicate build` says so in a note.
+    Pinned by `tests/test_communicate_build.py::test_a_licence_s_page_is_the_one_of_the_spdx_list_s_spelling`.
   - A `language` YAML reads as a boolean, `no` for Norwegian, is no tag, so the text is held
     in full; write `"no"` or `nb`. A tag is taken at its word: `language: fr` on an English
     post lets it off the claim ladder and G6.

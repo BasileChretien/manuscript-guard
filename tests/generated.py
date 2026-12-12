@@ -15812,6 +15812,69 @@ def weak_source_papers(
     return "\n".join(lines), {"text": "\n".join(lines), "works": works}, noted
 
 
+# ------------------------------------------------------- the limitations a brief is given
+
+#: The headings a brief's limitations are taken under, as `communicate/brief.py` lists them.
+LIMITS_TITLES = ("Limitations", "Study limitations", "Strengths and limitations",
+                 "Limitations and strengths")  # fmt: skip
+#: A sentence that opens a paragraph on the study's limitations.
+LIMITS_OPENERS = ("This study has several limitations.", "Our analysis has limitations.",
+                  "Several limitations should be noted.")  # fmt: skip
+#: Sentences that say nothing of a limitation.
+LIMITS_PLAIN = ("The sample was small.", "Follow-up was short.", "Reports were voluntary.",
+                "Exposure was self-reported.")  # fmt: skip
+#: A sentence that says the word, and opens no paragraph here.
+LIMITS_LATER = ("This limitation matters.", "These limitations may bias the estimate.")
+#: The kinds of paper each example of `limited_papers` holds one of: the limitations under a
+#: heading of the list, in its first paragraph that says the word or its second; in the
+#: Discussion's paragraph that opens on them, under no heading; under a heading of the list
+#: where a paragraph of the Discussion opens on the word too; and, taken by nothing, where
+#: the word opens no paragraph of the Discussion, where it opens one of the Introduction,
+#: and under a heading that is not of the list, outside the Discussion.
+LIMITS_KINDS = ("heading", "second paragraph", "discussion", "heading wins", "not opening",
+                "introduction", "another heading")  # fmt: skip
+
+
+@st.composite
+def limited_papers(draw: st.DrawFn) -> list[tuple[str, str, list[str]]]:
+    """One Markdown paper of every kind of `LIMITS_KINDS`, in an order drawn: its kind, its
+    text, and the sentences `communicate brief` takes as its limitations."""
+    papers = []
+    for kind in draw(st.permutations(LIMITS_KINDS)):
+        plain = draw(st.permutations(LIMITS_PLAIN))
+        opener, later = draw(st.sampled_from(LIMITS_OPENERS)), draw(st.sampled_from(LIMITS_LATER))
+        title = (draw(st.sampled_from(("## ", "### 4.2 ", "# ")))
+                 + draw(st.sampled_from(LIMITS_TITLES))
+                 + draw(st.sampled_from(("", " of this study", " of the study")))
+                 + draw(st.sampled_from(("", ".", ":"))))  # fmt: skip
+        if draw(st.booleans()):
+            title = title.upper() if draw(st.booleans()) else title.title()
+        introduction, discussion, taken = [plain[0]], [plain[1]], []
+        if kind == "heading":
+            taken = [plain[2], later]
+            discussion += [title, " ".join(taken)]
+        elif kind == "second paragraph":
+            taken = [plain[3], later]
+            discussion += [title, plain[2], " ".join(taken)]
+        elif kind == "discussion":
+            taken = [opener, plain[2]]
+            discussion += [" ".join(taken)]
+        elif kind == "heading wins":
+            taken = [plain[3], later]
+            discussion += [f"{opener} {plain[2]}", title, " ".join(taken)]
+        elif kind == "not opening":
+            discussion += [f"{plain[2]} {later}"]
+        elif kind == "introduction":
+            introduction += [f"{opener} {plain[2]}"]
+        else:
+            introduction = ["# Limitations of earlier work", f"{opener} {plain[2]}",
+                            "# Introduction", *introduction]  # fmt: skip
+        blocks = ["# Introduction", *introduction] if kind != "another heading" else introduction
+        blocks += ["# Methods", "We counted the reports.", "# Discussion", *discussion]
+        papers.append((kind, "\n\n".join(blocks) + "\n", taken))
+    return papers
+
+
 # ------------------------------------------------------- a table's means of whole numbers
 
 #: Rows of means of whole numbers, as an auditor names them: a scale's score, a count.
@@ -26867,6 +26930,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                               texts().map(lambda text: {"paper": text})),
     "cited sentences": st.one_of(causal_papers().map(lambda drawn: {"paper": drawn[0]}),
                                  texts().map(lambda text: {"paper": text})),
+    "brief limitations": limited_papers().map(
+        lambda drawn: [text for _kind, text, _taken in drawn]),
     "weak sources": weak_source_papers().map(lambda drawn: drawn[1]),
     "latex tables": latex_table_rows().map(lambda drawn: drawn[0]),
     "reference census": commented_numbered_citations().map(lambda drawn: drawn[0]),

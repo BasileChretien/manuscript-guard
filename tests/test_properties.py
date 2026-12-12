@@ -517,7 +517,9 @@ def test_a_pinned_test_plays_nothing_an_earlier_run_left() -> None:
 def _check_kept_its_word(found: dict[str, Any]) -> None:
     """`check` runs at the start of a session, before a build and in the submission guard.
     It reads. A file it changed would be a manuscript edited by the tool that says whether
-    the manuscript is clean; a gate that did not run would be a clean bill from nobody."""
+    the manuscript is clean; a gate that did not run would be a clean bill from nobody. Its
+    caches under `build/.cache/`, which git ignores, are no file of the paper, and the
+    reading leaves them aside (`readings._CACHES`)."""
     assert found["written"] == [], found["written"]
     assert "Traceback" not in found["complained"], found["complained"]
     if found["said"] is None:

@@ -242,7 +242,8 @@ alone, the record of the turn, and a sixth hook at each message to note the file
 would have said. The session start used to wait for the gates until then, and a project whose
 check took a minute started its sessions with no line, and nothing said why. Both now run the
 gates on a thread of their own and wait `CHECK_LIMIT`, 45 s. Past it they say that the check
-of the project did not finish and to run `manuscript-guard check`, and the process ends
+of the project did not finish, where the last check that finished left it and when
+(athlete-leakage-study A9), and to run `manuscript-guard check`, and the process ends
 without waiting for the gates. The 15 s left are for what comes before the gates: starting
 Python, the session start's notice of an older tool, loading the project where its folders
 are not noted, and noting the files, which has no limit of its own (Known gaps).

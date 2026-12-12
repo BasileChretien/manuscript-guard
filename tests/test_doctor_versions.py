@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 import zipfile
 from pathlib import Path
 
@@ -49,11 +50,15 @@ class Answers:
         self.raises = raises or {}
         self.calls: list[list[str]] = []
         self.envs: list[dict | None] = []
+        # `versions.check` asks its questions side by side: a call and its environment are
+        # kept together, at the same place in both lists.
+        self._lock = threading.Lock()
 
     def __call__(self, argv, **kwargs):
         assert "timeout" in kwargs, f"{argv[0]} was run without a time limit"
-        self.calls.append(list(argv))
-        self.envs.append(kwargs.get("env"))
+        with self._lock:
+            self.calls.append(list(argv))
+            self.envs.append(kwargs.get("env"))
         for prefix, exc in self.raises.items():
             if tuple(argv[:len(prefix)]) == prefix:
                 raise exc
@@ -472,7 +477,10 @@ def test_a_claude_that_fails_leaves_the_plugin_not_checked(tmp_path, run) -> Non
     machine = _machine(tmp_path, programs=("claude",), run=run, own=lambda: mine)
     plugin = versions.check(machine, _seen())[versions.PLUGIN]
     assert plugin.state == versions.UNCHECKED and "did not say" in plugin.said
-    assert run.calls[0][0] == CLAUDE, "claude is run as found"
+    # The questions are asked side by side, so claude's need not come first: pip's did, on
+    # CI's Python 3.14.
+    claude = [call for call in run.calls if os.path.basename(call[0]) == "claude"]
+    assert claude and all(call[0] == CLAUDE for call in claude), "claude is run as found"
 
 
 def test_after_an_update_the_plugin_is_held_to_the_package_now_installed(tmp_path) -> None:

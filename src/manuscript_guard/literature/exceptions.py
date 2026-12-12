@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
@@ -51,7 +52,7 @@ NOTHING = "nothing"
 #: The kinds of entry whose work is a program or data, not a text (Basile, 2026-12-11).
 NEEDS_NONE = frozenset({"software", "dataset"})
 #: A place held for a signer's name, not a name: "TBD", "TODO", "<author>", "[name]", "?", "-".
-_PLACE_HELD = re.compile(r"(?i)<[^>]*>|\[[^\]]*\]|tbd|tba|todo|xxx+|n/?a|none|unknown|\?+|-+")
+_PLACE_HELD = re.compile(r"(?i)<[^>]*>|\[[^\]]*\]|tbd|tba|todo|xxx+|n/a|none|unknown|\?+|-+")
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,15 @@ class Exceptions:
     path: Path | None = None
 
 
+def _a_day(text: str) -> bool:
+    """Whether `text`, YYYY-MM-DD by the schema, is a day of the calendar."""
+    try:
+        date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
 def exceptions_path(project) -> Path:
     return project.path("literature") / FILE
 
@@ -113,6 +123,16 @@ def read_exceptions(project) -> Exceptions:
     report = validate(document, "exceptions", path)
     if not report.ok or not isinstance(document, dict):
         return Exceptions(report=report, path=path)
+    # The schema's pattern holds the form; a day the calendar lacks, quoted, passes it (round 2
+    # of #1051), and is refused as the schema refuses: no entry counts.
+    no_day = tuple(Finding(
+        gate="G0", code="schema-violation", path=path,
+        message=f"works/{index}/signed_on: {entry['signed_on']!r} is no day of the calendar",
+        hint="give the day the person signed, as YYYY-MM-DD",
+    ) for index, entry in enumerate(document.get("works") or ())
+        if not _a_day(str(entry["signed_on"])))  # fmt: skip
+    if no_day:
+        return Exceptions(report=report.with_findings(*no_day), path=path)
     works: dict[str, Excepted] = {}
     for entry in document.get("works") or ():
         key = str(entry["key"])

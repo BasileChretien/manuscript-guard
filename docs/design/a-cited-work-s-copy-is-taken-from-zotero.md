@@ -163,8 +163,9 @@ Central through Europe PMC's PDF service by the PMCID, then arXiv by its identif
 the proxy the environment names, is the university's access, as it is for the browser; else
 the PDF at the web address its entry gives (`url`), the one way a report on an agency's site,
 which has no identifier, is found (Basile, 2026-12-11). Where that address is gone (HTTP 404 or
-410), or its host gives no answer at all (its name does not resolve, no connection is made, or
-none in the time allowed), the Wayback Machine's latest copy of it is asked for as it was
+410), or no answer comes from it here (its name does not resolve, no connection is made, the
+host's certificate or the proxy's tunnel is refused, none comes in the time allowed, or the
+connection breaks while it is read), the Wayback Machine's latest copy of it is asked for as it was
 captured (`id_`), so that the archive's frame is not kept. An address refused, as one on this
 computer's network is, is never sent to the archive: a refusal says nothing of whether the
 address answers (round 1 of #1053). Where the work is a web page, an `@online` entry or an

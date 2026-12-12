@@ -11647,8 +11647,26 @@ Open, recorded as each change landed:
   network. Were one to outlast its limit, doctor would say it stopped and go on while node
   may still be at it: after the marketplace update, to `claude plugin update`, which may then
   read the marketplace as it was; after the plugin update, to look again at what is out of
-  date, which can find the old version, or a version on its way. The native `claude.exe` has
-  no such layer (rounds 2 to 5 of the review of #1068, 2026-12-12). Accepted.
+  date, which can find the old version, or a version on its way. The daily update reads what
+  each command prints, so there it waits on node past the limit, in the background, as for
+  `claude plugin list`. The native `claude.exe` has no such layer (rounds 2 to 5 of the review
+  of #1068, 2026-12-12). Accepted.
+- **The daily update runs only when a manuscript-guard command does.** It is started by the
+  first command of the day, not by a scheduler, so a day without one has no update, and a
+  program updated while a session has it open keeps the old version there until it is
+  restarted (2026-12-12). Accepted.
+- **The daily update knows a CI runner by its variables.** It stays off where `CI` is set to
+  anything but 0, false, no or off, and where Azure Pipelines, Jenkins, AWS CodeBuild,
+  TeamCity or Bamboo sets its own variable (`daily.RUNNERS`). A runner that sets none of
+  these, a build script on a server of one's own for instance, starts it as a person's
+  command would: set `MANUSCRIPT_GUARD_NO_UPDATES=1` there (round 1 of the review of
+  #1070). Accepted.
+- **The daily update leaves what needs an administrator's rights.** On Windows it asks winget
+  for installers for the user alone, one program at a time, and a program installed for every
+  user, or one winget has no such installer for (R and Quarto, 2026-12-12), is not updated or
+  installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
+  which asks the person's yes. Pinned by
+  `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -15840,6 +15858,52 @@ What papers converted from Word showed (see "What papers converted from Word sho
   "n.d." on purpose, has to be given one, the year it was read or last updated, or the
   finding stands. The rule reads only whether the field is there, not what the style prints
   for its absence. Accepted.
+- **A `.bib` title is read as locked Title Case by its capitals and its braces alone.** G7
+  warns, once for the whole list and naming each entry, of titles whose ordinary words after
+  the first, three or more, are all locked in braces and whose other words in small letters,
+  outside braces or in a group of braces with other words, are articles, conjunctions or
+  short prepositions, or the pieces of a compound after a hyphen or an en dash, "term" in
+  "Long-term" (athlete-leakage-study A7), whatever the journal's style: a style in
+  Title Case prints such a title as it should, and is warned of too (Basile, 2026-12-11).
+  Accepted.
+  - A title in sentence case whose words after the first are all names, three or more, each
+    locked, "Cholera in {Paris}, {London} and {Berlin}", or compounds of names, `{Paris}-based`,
+    cannot be told from one in Title Case, and is warned of: the real-paper corpus holds one,
+    a title of three physicists' names, among the titles of the 18 papers it warns of. So is
+    such a title braced whole, as
+    the astrophysics data system writes every title, `{Observations of the Large Magellanic
+    Cloud with the Hubble Space Telescope}`. Pinned by
+    `tests/test_title_case.py::test_a_title_of_three_names_locked_in_sentence_case_is_read_as_locked`
+    and `tests/test_title_case.py::test_a_title_in_sentence_case_braced_whole_whose_words_are_names_is_read_as_locked`.
+  - With no `langid`, a title in another language is read as English, as pandoc reads it:
+    one whose nouns are locked is warned of where its words in small letters are all small
+    English ones, as `Die {Wirkung} in {Japan} {Behandelter} {Patienten}` is. One braced whole
+    with a word of its own in small letters is not. Pinned by
+    `tests/test_title_case.py::test_a_title_in_another_language_with_no_langid_is_read_as_english`
+    and `tests/test_title_case.py::test_a_title_braced_whole_is_read_by_its_words_in_small_letters`.
+  - A locked title in Title Case that holds a name with a word in small letters braced as one
+    group, `{{Bacillus thuringiensis}}`, is read as sentence case and not warned of. So is one
+    braced whole that holds a brand in small letters, `{Feature Extraction with opensmile for
+    Speech Emotion Recognition}`, or a name in small letters in italics, `\emph{Bacillus
+    thuringiensis}`: a word in small letters in the group is the title's own. Pinned by
+    `tests/test_title_case.py::test_a_title_braced_whole_is_read_by_its_words_in_small_letters`
+    and `tests/test_title_case.py::test_a_name_in_small_letters_in_a_title_braced_whole_reads_it_as_sentence_case`.
+  - A compound whose first piece is in small letters and not a small word, `{Effects of
+    e-Health Interventions on Injury in Young Athletes}`, is read as sentence case and not
+    warned of. Pinned by
+    `tests/test_title_case.py::test_a_compound_whose_second_piece_is_in_small_letters_is_one_word`.
+  - Only the em dash opens a subtitle: after an en dash or TeX's `--` or `---`, which a `.bib`
+    written by hand may hold (Better BibTeX writes the em dash), the subtitle's first word is
+    held to the rule, so a locked title whose subtitle opens with a word not locked is not
+    warned of. Pinned by
+    `tests/test_title_case.py::test_a_subtitle_after_an_en_dash_or_tex_s_dashes_is_held_to_the_rule`.
+  - `SMALL` holds the short prepositions, so a locked title in Chicago's Title Case, which
+    keeps "between", "among" or "through" in small letters, is read as sentence case and not
+    warned of. Pinned by
+    `tests/test_title_case.py::test_a_longer_preposition_in_small_letters_is_read_as_sentence_case`.
+  - A word written with a TeX accent, `M{\"u}ller`, is read as two, so a locked title
+    holding one may be read as open; Better BibTeX writes accented letters as they are, not
+    as TeX. Pinned by `tests/test_title_case.py::test_a_word_with_a_tex_accent_is_read_in_pieces`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

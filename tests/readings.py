@@ -1196,6 +1196,18 @@ def _pdf_evidence() -> Reading:
     return read
 
 
+@reading("bib titles")
+def _bib_titles() -> Reading:
+    from manuscript_guard.literature.title_case import locked_words
+
+    def read(titles: list[dict[str, str]]) -> list[list[str]]:
+        """The ordinary words braces lock in each `.bib` title in Title Case, read with its
+        `langid`; none for any other title (athlete-leakage-study A7)."""
+        return [list(locked_words(one["title"], one["langid"])) for one in titles]
+
+    return read
+
+
 #: Where "vault named" keeps the folders it renders a command against: made once in a process,
 #: and taken away when it ends.
 _VAULT_PLACE: list[Path] = []

@@ -33,6 +33,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -162,8 +163,9 @@ def wanted(*, at_submission: bool) -> bool:
     return not at_submission and not in_ci()
 
 
-def in_ci() -> bool:
-    """Whether this runs in CI, by the variable every runner sets."""
+def in_ci(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether this runs in CI, by the variable every runner sets; `environ` is read in place
+    of the process's own where it is given."""
     # Whatever a runner sets it to: GitHub's is `true`, Woodpecker's its own name.
-    ci = os.environ.get("CI", "").strip().lower()
+    ci = (os.environ if environ is None else environ).get("CI", "").strip().lower()
     return ci not in ("", "0", "false", "no", "off")

@@ -212,10 +212,11 @@ again what is out of date and says what is now current and what is not. A progra
 open while it was updated, a Claude session among them, keeps the old version until it is
 restarted.
 
-Once a day the first manuscript-guard command you run, whichever it is but `doctor`, starts
+Once a day the first manuscript-guard command you run, whichever it is but `doctor` or `init`, starts
 the same updates in a process of its own, and goes on without waiting for it. That process
 updates what is out of date and installs what the project needs and lacks, with no yes, but
-for what asks for an administrator's rights. On Windows, winget is held to installers for you
+for what asks for an administrator's rights. Run outside a project, it installs nothing and
+only updates. On Windows, winget is held to installers for you
 alone, so a program installed for every user is left as it is, and so is one for which
 winget has no installer for you alone, such as R or Quarto. On Linux, nothing that needs `sudo` is run. It installs no optional piece, and leaves
 the R packages of an renv project at their lock. Better BibTeX's file is saved in your
@@ -226,8 +227,10 @@ version until it is restarted. Its log and its last report are in the folder
 `manuscript-guard/updates`: under `%LOCALAPPDATA%` on Windows, `~/Library/Application Support`
 on macOS, and `$XDG_STATE_HOME` or `~/.local/state` elsewhere.
 
-It never starts on a CI runner (where `CI` is set), under `--offline`, from a hook, or where
-`MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
+It never starts on a CI runner, where `CI` is set to anything but `0`, `false`, `no` or `off`,
+or where Azure Pipelines' `TF_BUILD`, Jenkins' `JENKINS_URL`, AWS CodeBuild's
+`CODEBUILD_BUILD_ID`, TeamCity's `TEAMCITY_VERSION` or Bamboo's `bamboo_planKey` is set. Nor
+does it start under `--offline`, from a hook, or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
 
 On Windows two programs are often there but not found. CRAN's R installer adds nothing to
 PATH, and in Git Bash, Git's own Xpdf `pdftotext` comes before any poppler. doctor finds each

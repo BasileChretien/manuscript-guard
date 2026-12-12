@@ -2,8 +2,9 @@
 a process of its own and does not wait for it (`start`).
 
 That process (`run`) updates what is out of date and installs what the project lacks, with no
-yes. Basile chose this on 2026-12-12, in place of the typed yes of 2026-12-11. It never
-starts on a CI runner, under `--offline`, from `doctor` or a hook, where no request may leave
+yes; outside a project it installs nothing. Basile chose this on 2026-12-12, in place of the
+typed yes of 2026-12-11. It never starts on a CI runner (`on_a_runner`), under `--offline`,
+from `doctor`, `init` or a hook, where no request may leave
 the machine (`MANUSCRIPT_GUARD_NO_NETWORK`, as in the test suite), or where
 `MANUSCRIPT_GUARD_NO_UPDATES` is set. It takes nothing that asks for an administrator's
 rights: apt's sudo is not run, and winget is held to installers for the user alone. Each
@@ -29,6 +30,8 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from manuscript_guard.digest_cache import in_ci
+
 OFF = "MANUSCRIPT_GUARD_NO_UPDATES"
 #: Where its files go, in place of the user's own state folder.
 FOLDER = "MANUSCRIPT_GUARD_UPDATES"
@@ -37,8 +40,13 @@ LAST, REPORT, LOG, LOCK = "last.json", "report.json", "log.txt", "running"
 #: Seconds after which a run that left its lock behind is taken to have ended.
 LOCK_AGE = 6 * 3600
 #: The commands that never start it: `doctor` is the person's own way to the same updates,
-#: and a hook runs in every agent's session under a time limit.
-NOT_FROM = frozenset({"doctor", "hook"})
+#: a hook runs in every agent's session under a time limit, and `init` makes the project the
+#: run reads, which a run started beside it could find with no `paper.yaml` yet, or half
+#: written (round 1 of the review of #1070): the next command starts it.
+NOT_FROM = frozenset({"doctor", "hook", "init"})
+#: What a CI runner that sets no `CI` sets in its place: Azure Pipelines, Jenkins, AWS
+#: CodeBuild, TeamCity and Bamboo (round 1 of the review of #1070).
+RUNNERS = ("TF_BUILD", "JENKINS_URL", "CODEBUILD_BUILD_ID", "TEAMCITY_VERSION", "bamboo_planKey")
 _TRUE = ("1", "true", "yes", "on")
 
 # Windows: no console window, a process group of its own, and out of the job that may end
@@ -52,10 +60,16 @@ def _set(environ: Mapping[str, str], name: str) -> bool:
     return environ.get(name, "").strip().lower() in _TRUE
 
 
+def on_a_runner(environ: Mapping[str, str]) -> bool:
+    """Whether this is a CI runner: `CI` set to anything but "", 0, false, no or off, as
+    `digest_cache.in_ci` reads it, or one of `RUNNERS` set to anything."""
+    return in_ci(environ) or any(environ.get(name, "").strip() for name in RUNNERS)
+
+
 def folder(environ: Mapping[str, str] | None = None) -> Path | None:
     """Where its files are kept; None where it is off, on a CI runner, or offline by setting."""
     environ = os.environ if environ is None else environ
-    if _set(environ, OFF) or _set(environ, "CI") or environ.get(NO_NETWORK):
+    if _set(environ, OFF) or on_a_runner(environ) or environ.get(NO_NETWORK):
         return None
     if environ.get(FOLDER):
         return Path(environ[FOLDER])
@@ -196,7 +210,11 @@ def run(root: Path, *, machine=None, here: Path | None = None, runner: Callable 
         return seen, versions.check(machine, seen, renv=project.renv)
 
     seen, latest = look(machine)
-    planned = doctor.plan(seen, project, machine.system, machine.which, latest)
+    # Outside a project it installs nothing and only updates: Basile's yes of 2026-12-12 was
+    # for what the project needs, and doctor marks no piece needed by a project there is not
+    # (round 1 of the review of #1070).
+    planned = doctor.plan(seen, project, machine.system, machine.which, latest,
+                          install=project.root is not None)
     ran, skipped = [], []
     for argv in (*planned.commands, *planned.updates):
         commands = unattended(tuple(argv))

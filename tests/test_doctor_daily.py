@@ -58,7 +58,13 @@ def _env(tmp_path: Path, **more: str) -> dict[str, str]:
 # ---------------------------------------------------------------------------- starting
 
 
-@pytest.mark.parametrize("off", [{daily.OFF: "1"}, {"CI": "true"}, {daily.NO_NETWORK: "1"}])
+@pytest.mark.parametrize("off", [
+    {daily.OFF: "1"}, {"CI": "true"}, {daily.NO_NETWORK: "1"},
+    # Whatever a runner sets CI to, and the runners that set no CI (round 1 of #1070).
+    {"CI": "woodpecker"}, {"TF_BUILD": "True"}, {"JENKINS_URL": "https://ci.example/"},
+    {"CODEBUILD_BUILD_ID": "build:1"}, {"TEAMCITY_VERSION": "2025.11"},
+    {"bamboo_planKey": "PAPER-CHECK"},
+])  # fmt: skip
 def test_it_is_off_where_set_on_a_ci_runner_and_where_nothing_may_go_out(tmp_path, off):
     assert daily.folder(_env(tmp_path, **off)) is None
     popen = Popen()
@@ -67,11 +73,16 @@ def test_it_is_off_where_set_on_a_ci_runner_and_where_nothing_may_go_out(tmp_pat
     assert popen.started == []
 
 
+@pytest.mark.parametrize("ci", ["", "0", "false", "No", " off "])
+def test_a_ci_variable_that_says_no_leaves_it_on(tmp_path, ci) -> None:
+    assert daily.folder(_env(tmp_path, CI=ci, TF_BUILD="")) == tmp_path / "updates"
+
+
 @pytest.mark.parametrize(("command", "args"), [
     ("doctor", Namespace()), ("hook", Namespace()), (None, Namespace()),
-    ("build", Namespace(offline=True)),
+    ("build", Namespace(offline=True)), ("init", Namespace()),
 ])  # fmt: skip
-def test_doctor_a_hook_and_an_offline_command_do_not_start_it(tmp_path, command, args):
+def test_doctor_a_hook_init_and_an_offline_command_do_not_start_it(tmp_path, command, args):
     popen = Popen()
     assert not daily.start(command, args, tmp_path, environ=_env(tmp_path), today=TODAY,
                            popen=popen)  # fmt: skip
@@ -180,12 +191,7 @@ def _machine(tmp_path: Path, programs: dict, table: dict) -> probe.Machine:
                          zotero_ping=lambda: False)  # fmt: skip
 
 
-def test_the_run_installs_and_updates_with_no_one_to_answer_then_asks_again(tmp_path):
-    programs = {"winget": "w", "git": "/bin/git"}
-    table = {("winget", "upgrade"): WINGET_TABLE}
-    machine = _machine(tmp_path, programs, table)
-    ran = []
-
+def _installing_runner(programs: dict, table: dict, ran: list):
     def runner(argv, **kwargs):
         assert kwargs["stdin"] == subprocess.DEVNULL and "timeout" in kwargs
         ran.append(list(argv))
@@ -195,9 +201,19 @@ def test_the_run_installs_and_updates_with_no_one_to_answer_then_asks_again(tmp_
             table.pop(("winget", "upgrade"))
         return subprocess.CompletedProcess(argv, 0, stdout="done", stderr="")
 
+    return runner
+
+
+def test_the_run_installs_and_updates_with_no_one_to_answer_then_asks_again(tmp_path):
+    (tmp_path / "paper.yaml").write_text("title: A paper\n", "utf-8")
+    programs = {"winget": "w", "git": "/bin/git"}
+    table = {("winget", "upgrade"): WINGET_TABLE}
+    machine = _machine(tmp_path, programs, table)
+    ran = []
     here = tmp_path / "updates"
     here.mkdir()
-    report = daily.run(tmp_path, machine=machine, here=here, runner=runner, out=lambda _: None,
+    report = daily.run(tmp_path, machine=machine, here=here,
+                       runner=_installing_runner(programs, table, ran), out=lambda _: None,
                        today=TODAY, transport=_no_answer)  # fmt: skip
     installs = [argv for argv in ran if argv[:2] == ["winget", "install"]]
     assert installs and installs[0][2:6] == ["--scope", "user", "--silent",
@@ -207,6 +223,22 @@ def test_the_run_installs_and_updates_with_no_one_to_answer_then_asks_again(tmp_
     assert "pandoc" in report["installed"] and report["updated"] == ["git"]
     assert "pandoc" not in report["left"] and "git" not in report["left"]
     assert json.loads((here / daily.REPORT).read_text("utf-8"))["seen"] is False
+
+
+def test_outside_a_project_the_run_installs_nothing_and_updates(tmp_path) -> None:
+    # A folder with no paper.yaml, as `stages` run from the home folder hands over: Basile's
+    # yes was for what the project needs (round 1 of the review of #1070).
+    programs = {"winget": "w", "git": "/bin/git"}
+    table = {("winget", "upgrade"): WINGET_TABLE}
+    machine = _machine(tmp_path, programs, table)
+    ran = []
+    report = daily.run(tmp_path, machine=machine,
+                       runner=_installing_runner(programs, table, ran), out=lambda _: None,
+                       today=TODAY, transport=_no_answer)  # fmt: skip
+    assert [argv for argv in ran if argv[:2] == ["winget", "install"]] == []
+    assert any(argv[:2] == ["winget", "upgrade"] and "Git.Git" in argv for argv in ran)
+    assert report["installed"] == [] and report["updated"] == ["git"]
+    assert report["better_bibtex"] is None and report["left"] == []
 
 
 def test_what_does_not_take_is_left_for_the_yes_and_sudo_is_not_run(tmp_path) -> None:
@@ -233,7 +265,7 @@ def test_an_renv_library_is_left_at_its_lock(tmp_path, monkeypatch, renv) -> Non
     (tmp_path / "paper.yaml").write_text("title: A paper\n", "utf-8")
     if renv:
         (tmp_path / "renv.lock").write_text(json.dumps({"R": {"Version": "4.5.0"}}), "utf-8")
-    monkeypatch.setattr(doctor, "plan", lambda *_args: Plan(
+    monkeypatch.setattr(doctor, "plan", lambda *_args, **_kwargs: Plan(
         probe.WINDOWS, "winget", r_code="install.packages('digest')"))
     machine = probe.Machine(system=probe.WINDOWS, which={"Rscript": "/bin/Rscript"}.get,
                             run=lambda argv, **_: subprocess.CompletedProcess(argv, 0, "", ""),

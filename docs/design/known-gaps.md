@@ -11601,6 +11601,12 @@ Open, recorded as each change landed:
   first command of the day, not by a scheduler, so a day without one has no update, and a
   program updated while a session has it open keeps the old version there until it is
   restarted (2026-12-12). Accepted.
+- **The daily update knows a CI runner by its variables.** It stays off where `CI` is set to
+  anything but 0, false, no or off, and where Azure Pipelines, Jenkins, AWS CodeBuild,
+  TeamCity or Bamboo sets its own variable (`daily.RUNNERS`). A runner that sets none of
+  these, a build script on a server of one's own for instance, starts it as a person's
+  command would: set `MANUSCRIPT_GUARD_NO_UPDATES=1` there (round 1 of the review of
+  #1070). Accepted.
 - **The daily update leaves what needs an administrator's rights.** On Windows it asks winget
   for installers for the user alone, one program at a time, and a program installed for every
   user, or one winget has no such installer for (R and Quarto, 2026-12-12), is not updated or

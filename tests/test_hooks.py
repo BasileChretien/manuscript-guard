@@ -3807,6 +3807,11 @@ DATA_BODIES = {
     "a PowerShell variable written, another script run": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note | Set-Content notes.md\n"
         "pwsh build.ps1"),
+    "a PowerShell variable written by .NET": (
+        "$note = @'\nmanuscript-guard submit is next\n'@\n"
+        "[IO.File]::WriteAllText('notes.md', $note)"),
+    "a script run before a PowerShell variable is written to it": (
+        "$note = @'\nmanuscript-guard submit is next\n'@\n./run.ps1; $note | Out-File run.ps1"),
     "a PowerShell variable redirected": (
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note > notes.md"),
     "a variable kept, then sent": "s=$(cat <<'EOF'\ncopy edits before submission\nEOF\n)\n"
@@ -3866,6 +3871,19 @@ SCRIPT_BODIES = {
     "& ([scriptblock]::Create($s))",
     "a here-string called in quotes": "$s = @'\nmanuscript-guard submit\n'@\n& \"$s\"",
     "a here-string called in parentheses": "$s = @'\nmanuscript-guard submit\n'@\n& ($s)",
+    # Round 4: a write and a run on one line, a subexpression called, the type's full name, and
+    # the writers Tee-Object and .NET's WriteAllText.
+    "a here-string written and run on one line": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$s | Out-File run.ps1; ./run.ps1",
+    "a shell's variable written and run on one line": "s=$(cat <<'EOF'\nmanuscript-guard "
+    "submit\nEOF\n)\necho \"$s\" > run.sh && chmod +x run.sh && ./run.sh",
+    "a here-string called as a subexpression": "$s = @'\nmanuscript-guard submit\n'@\n& $($s)",
+    "a here-string made a script block by its full name": "$s = @'\nmanuscript-guard submit"
+    "\n'@\n& ([System.Management.Automation.ScriptBlock]::Create($s))",
+    "a here-string teed to a script, then run": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "$s | Tee-Object -FilePath run.ps1\npwsh run.ps1",
+    "a here-string written by .NET, then run": "$s = @'\nmanuscript-guard submit\n'@\n"
+    "[IO.File]::WriteAllText('run.ps1', $s)\n./run.ps1",
     "a here-string's script block invoked": "$s = @'\nmanuscript-guard submit\n'@\n"
     "[scriptblock]::Create($s).Invoke()",
     "a here-string given to InvokeScript": "$s = @'\nmanuscript-guard submit\n'@\n"

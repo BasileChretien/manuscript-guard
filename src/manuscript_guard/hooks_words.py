@@ -186,7 +186,7 @@ _WRITTEN_TO = re.compile(
     r"""(?<![<>&\d])>>?\|?[ \t]*(?P<word>"[^"\n]*"|'[^'\n]*'|[^\s|;&()<>"'`]+)"""
 )
 _WRITER = re.compile(
-    r"""(?i)(?:^|(?<=[\s|;&({]))(?:tee|out-file|set-content|add-content)(?=[\s|;&)]|$)"""
+    r"""(?i)(?:^|(?<=[\s|;&({]))(?:tee-object|tee|out-file|set-content|add-content)(?=[\s|;&)]|$)"""
     r"""(?P<rest>[^|;&<>\n]*)"""
 )
 #: Where a body is kept in a variable: `$s = @'`, `s=$(cat <<EOF`, `read -r s <<EOF`.
@@ -198,14 +198,25 @@ _READ_INTO = re.compile(r"""(?:^|(?<=[\s;&|({]))read(?P<rest>(?:[ \t]+[^\s|;&<>]
 _WORD = re.compile(r"""[^\s|;&()<>"'`]+|"[^"\n]*"|'[^'\n]*'""")
 _VARIABLE = re.compile(r"\$\{?([A-Za-z_]\w*)")
 _IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
-#: PowerShell's call operator before a variable, `& $s`, `& "$s"` or `& ($s)`, which runs
-#: what the variable holds. Not `& '$s'`: PowerShell expands no variable in single quotes.
-_CALL = re.compile(r"""(?:^|(?<=[\s;|({]))&[ \t]*(?:\([ \t]*)?"?\$\{?([A-Za-z_]\w*)""")
+#: PowerShell's call operator before a variable, `& $s`, `& "$s"`, `& ($s)` or `& $($s)`,
+#: which runs what the variable holds. Not `& '$s'`: PowerShell expands no variable in single
+#: quotes.
+_CALL = re.compile(
+    r"""(?:^|(?<=[\s;|({]))&[ \t]*(?:\([ \t]*)?"?(?:\$\([ \t]*)?\$\{?([A-Za-z_]\w*)"""
+)
 #: What makes a script of the variables after it on its line: `[scriptblock]::Create(...)`,
-#: `$ExecutionContext.InvokeCommand.InvokeScript(...)` or `.NewScriptBlock(...)` (round 3 of
-#: #1054). Not `& (...)` alone, which may run a program, `& (Get-Command gh) --body $b`.
+#: under its full name too, `$ExecutionContext.InvokeCommand.InvokeScript(...)` or
+#: `.NewScriptBlock(...)` (rounds 3 and 4 of #1054). Not `& (...)` alone, which may run a
+#: program, `& (Get-Command gh) --body $b`.
 _SCRIPT_BLOCK = re.compile(
-    r"(?i)\[scriptblock\]::create[ \t]*\(|\.(?:invokescript|newscriptblock)[ \t]*\("
+    r"(?i)\[(?:system\.management\.automation\.)?scriptblock\]::create[ \t]*\("
+    r"|\.(?:invokescript|newscriptblock)[ \t]*\("
+)
+#: .NET's methods that write a file from a value, `[IO.File]::WriteAllText("run.ps1", $s)`:
+#: the file is their first argument (round 4 of #1054).
+_WRITES_ALL = re.compile(
+    r"""(?i)::(?:writealltext|writealllines|appendalltext)[ \t]*\([ \t]*"""
+    r"""(?P<word>"[^"\n]*"|'[^'\n]*'|[^\s,)]+)"""
 )
 #: Added to a variable's `_name` where it is a command's first word, `$s`, which a POSIX
 #: shell runs and PowerShell writes out (`$note | Set-Content notes.md`); a POSIX shell's
@@ -309,20 +320,40 @@ def _runs_in(line: str) -> set[str]:
     return runs
 
 
-def _written_where(lines: list[str]) -> dict[str, list[tuple[int, set[str]]]]:
+#: Where a variable is written to files: the line, the files, by their `_name`, and those of
+#: them the rest of that line runs after the write.
+Written = dict[str, list[tuple[int, set[str], set[str]]]]
+
+
+def _writes(line: str) -> list[tuple[int, list[str]]]:
+    """Each write of a line to a file, `>`, `Out-File`, `[IO.File]::WriteAllText(...)`: where
+    it ends, and the words that name the files it writes."""
+    found: list[tuple[int, list[str]]] = [
+        (one.end(), [one["word"]]) for one in (*_WRITTEN_TO.finditer(line),
+                                               *_WRITES_ALL.finditer(line))]  # fmt: skip
+    found += [(one.end(), [word for word in _WORD.findall(one["rest"]) if not word.startswith("-")])
+              for one in _WRITER.finditer(line)]  # fmt: skip
+    return found
+
+
+def _written_where(lines: list[str]) -> Written:
     """Each variable a line writes to a file, `$s | Set-Content run.ps1`, `echo "$s" >
-    run.sh`, with the line and the files it writes, by their `_name`: a body kept in it is
-    run where a line after that one runs the file (round 3 of #1054)."""
-    written: dict[str, list[tuple[int, set[str]]]] = {}
+    run.sh`, `[IO.File]::WriteAllText("run.ps1", $s)`, with the line, the files it writes, by
+    their `_name`, and those of them the rest of the line runs after the write, `$s | Out-File
+    run.ps1; ./run.ps1`: a body kept in it is run where the line runs a file after writing it,
+    or a later line runs it (rounds 3 and 4 of #1054)."""
+    written: Written = {}
     for at, line in enumerate(lines):
-        files = {_name(found["word"]) for found in _WRITTEN_TO.finditer(line)}
-        for found in _WRITER.finditer(line):
-            files.update(_name(word) for word in _WORD.findall(found["rest"])
-                         if not word.startswith("-"))  # fmt: skip
-        files = {one for one in files if one and not one.startswith("$")}
+        files: set[str] = set()
+        here: set[str] = set()
+        for end, words in _writes(line):
+            named = {one for one in map(_name, words) if one and not one.startswith("$")}
+            files |= named
+            if named:
+                here |= named & _runs_in(line[end:])
         if files:
             for name in _VARIABLE.findall(line):
-                written.setdefault("$" + name.lower(), []).append((at, files))
+                written.setdefault("$" + name.lower(), []).append((at, files, here))
     return written
 
 
@@ -419,18 +450,19 @@ def _run_later(
     after: list[str],
     runs: dict[str, int],
     end: int,
-    written: dict[str, list[tuple[int, set[str]]]],
+    written: Written,
 ) -> bool:
     """Whether a file or a variable of `names` is run (`_runs_in`) by what follows the bodies
     on their own lines (`after`) or by a line after line `end`, where the last of them ends
     (`runs`, from `_run_where`); or a file a variable of `names` is written to by a line after
-    `end`, by a line after that one (`written`, from `_written_where`; round 3 of #1054)."""
+    `end`, by that line after the write or by a later one (`written`, from `_written_where`;
+    rounds 3 and 4 of #1054): `$s | Out-File run.ps1; ./run.ps1`."""
     ran = set().union(*map(_runs_in, after))
     if names & ran or any(runs.get(name, -1) > end for name in names):
         return True
     kept = {name.removesuffix(_AS_COMMAND) for name in names if name.startswith("$")}
-    return any(runs.get(file, -1) > at
-               for name in kept for at, files in written.get(name, ()) if at > end
+    return any(file in here or runs.get(file, -1) > at
+               for name in kept for at, files, here in written.get(name, ()) if at > end
                for file in files)  # fmt: skip
 
 
@@ -450,8 +482,9 @@ def _without_bodies(command: str) -> str:
     `Invoke-Expression $s` (round 1 of the pull request; Basile, 2026-12-11); a Makefile and
     then `make` (round 2); `& "$s"`, `& ([scriptblock]::Create($s))`, and the file a later
     line writes the variable to, `$s | Set-Content run.ps1` and then `pwsh run.ps1` (round
-    3). A PowerShell variable a later line writes out, `$note | Set-Content notes.md`, runs
-    nothing where nothing runs that file. A body with no line that ends it is
+    3), on the same line too, `$s | Out-File run.ps1; ./run.ps1` (round 4). A PowerShell
+    variable a later line writes out, `$note | Set-Content notes.md`, runs nothing where
+    nothing runs that file. A body with no line that ends it is
     left as it is. Blanked to its own length, its line ends kept, as a message is
     (`_without_messages`). Read once, from the top: a heredoc inside a body is the body's.
     """
@@ -460,7 +493,7 @@ def _without_bodies(command: str) -> str:
     lines = command.split("\n")
     ends = _ends(lines)
     runs: dict[str, int] | None = None  # read once, the first time a body is kept somewhere
-    written: dict[str, list[tuple[int, set[str]]]] = {}
+    written: Written = {}
     blank: list[tuple[int, int]] = []  # first and last line of each body to blank
     at = 0
     while at < len(lines):

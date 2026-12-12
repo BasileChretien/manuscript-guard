@@ -4770,10 +4770,12 @@ Open, recorded as each change landed:
     command itself: `bash run.sh`, `. run.sh`, `./run.sh`, `bash -c "./run.sh"`, `eval
     "$(cat run.sh)"`, `Invoke-Expression $s`, `& $s`, `eval "$s"` (round 1 of #1054); or by
     a build tool that reads it by its name, a Makefile by `make`, a justfile by `just`
-    (round 2). A variable a later line writes to a file, `$s | Set-Content run.ps1` or `echo
-    "$s" > run.sh`, keeps its body where a line after that one runs the file; and `& "$s"`,
-    `& ([scriptblock]::Create($s))` and `$ExecutionContext.InvokeCommand.InvokeScript($s)`
-    run the variable (round 3). A PowerShell variable a later line writes out, `$note |
+    (round 2). A variable a later line writes to a file, `$s | Set-Content run.ps1`, `echo
+    "$s" > run.sh` or `Tee-Object`, keeps its body where the rest of that line runs the file,
+    `$s | Out-File run.ps1; ./run.ps1`, or a later line does; and `& "$s"`, `& $($s)`,
+    `& ([scriptblock]::Create($s))`, with the type's full name too, and
+    `$ExecutionContext.InvokeCommand.InvokeScript($s)` run the variable (rounds 3 and 4). A
+    PowerShell variable a later line writes out, `$note |
     Set-Content notes.md`, runs nothing where nothing runs that file, where a POSIX shell's
     variable standing first is run. And
     `--submission` is a marker only as an option of the tool, in the same command: `grep --
@@ -4791,8 +4793,8 @@ Open, recorded as each change landed:
       `make`. Accepted.
     - A later line where a shell or an interpreter starts a command keeps the body of
       every file the line names, even one it reads as data: after `cat > notes.md
-      <<'EOF'`, a line `python render.py notes.md` has the note read as a script.
-      Accepted.
+      <<'EOF'`, a line `python render.py notes.md` has the note read as a script, and so
+      after a variable written to that file, `$note | Set-Content notes.md`. Accepted.
     - A shell or an interpreter anywhere on the line that opens a body keeps it, even one
       that starts an earlier command: `source .venv/bin/activate && cat > notes.md <<'EOF'`
       and `make docs; cat > notes.md <<EOF` have the note read as a command, as before

@@ -11817,7 +11817,8 @@ BODY_DATA = ("a file written", "a pull request's body", "a message read by -F -"
 #: `Invoke-Expression` or a pipe from the here-string; a body no line ends; a file it is
 #: written to, or a variable it is kept in, run by a later line (round 1 of #1054), or named
 #: in a later quoted command, or a Makefile a later `make` reads (round 2), or written to a
-#: script a later line runs, made a script block, or called in quotes (round 3); a shell after a
+#: script a later line runs, made a script block, or called in quotes (round 3), or written
+#: and run on one line (round 4); a shell after a
 #: keyword (`then bash <<EOF`); and a pipe on the line that continues the opening one. The
 #: guard holds each, as it holds `--submission` given to the tool.
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
@@ -11826,7 +11827,7 @@ BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interp
             "after a shell's keyword", "piped on a continued line",
             "named in a quoted command", "read by a build tool",
             "kept, written, then run", "kept, made a script block",
-            "kept, called in quotes")  # fmt: skip
+            "kept, called in quotes", "kept, written and run on one line")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
 _BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
 _BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
@@ -11864,19 +11865,30 @@ _BODY_BUILDS = (
 #: A PowerShell variable made a script block and run, and one called in quotes or in
 #: parentheses (round 3 of #1054), each a kind of its own, so that every example holds both.
 _BODY_SCRIPT_BLOCKS = ("& ([scriptblock]::Create(${0}))", "[scriptblock]::Create(${0}).Invoke()",
+                       "& ([System.Management.Automation.ScriptBlock]::Create(${0}))",
                        "$ExecutionContext.InvokeCommand.InvokeScript(${0})",
                        "$ExecutionContext.InvokeCommand.NewScriptBlock(${0}).Invoke()")  # fmt: skip
-_BODY_QUOTED_CALLS = ('& "${0}"', '& ("${0}")', "& (${0})")
+_BODY_QUOTED_CALLS = ('& "${0}"', '& ("${0}")', "& (${0})", "& $(${0})")
 #: A variable written to a script and the script run, in PowerShell and in a POSIX shell
 #: (round 3 of #1054): what keeps the body, what writes it, what runs the script.
 _BODY_WRITTEN_RUNS = (
     ("${0} = @{1}\n{2}\n{1}@",
      ("${0} | Set-Content run.ps1", "${0} | Out-File run.ps1", "${0} > run.ps1",
-      "Set-Content -Path run.ps1 -Value ${0}"),
+      "Set-Content -Path run.ps1 -Value ${0}", "${0} | Tee-Object -FilePath run.ps1",
+      "[IO.File]::WriteAllText('run.ps1', ${0})"),
      ("pwsh run.ps1", "./run.ps1", "powershell -File run.ps1", ". ./run.ps1")),
     ("{0}=$(cat <<{3}\n{2}\n{4}\n)",
      ('echo "${0}" > run.sh', "printf '%s\\n' \"${0}\" > run.sh", 'echo "${0}" | tee run.sh'),
      ("bash run.sh", "sh ./run.sh", ". ./run.sh")),
+)  # fmt: skip
+#: A write and a run on one line (round 4 of #1054), the run by the file's own name, so that
+#: no interpreter on the line reads the variable it names: what keeps the body, what writes
+#: it, and what runs the script after `;` or `&&`.
+_BODY_ONE_LINE_RUNS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} | Out-File run.ps1", "${0} | Set-Content run.ps1"),
+     ("./run.ps1", "& ./run.ps1")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}" > run.sh', 'printf "%s" "${0}" > run.sh'),
+     ("./run.sh", "chmod +x run.sh && ./run.sh")),
 )  # fmt: skip
 #: What writes out a PowerShell variable: output, not a run.
 _BODY_WRITERS = ("${0} | Set-Content notes.md", "${0} | Out-File notes.md", "${0} > notes.md",
@@ -11936,6 +11948,13 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
         return (kept.format(name, quote, body, opened, word) + "\n" + gap
                 + draw(st.sampled_from(writers)).format(name) + "\n"
                 + draw(st.sampled_from(_BODY_GAPS)) + draw(st.sampled_from(runners)))  # fmt: skip
+    if kind == "kept, written and run on one line":
+        kept, writers, runners = draw(st.sampled_from(_BODY_ONE_LINE_RUNS))
+        name = draw(st.sampled_from(_BODY_NAMES))
+        joined = draw(st.sampled_from(("; ", " && ")))
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(writers)).format(name)
+                + joined + draw(st.sampled_from(runners)))  # fmt: skip
     if kind in ("kept, made a script block", "kept, called in quotes"):
         name = draw(st.sampled_from(_BODY_NAMES))
         runs = _BODY_SCRIPT_BLOCKS if kind == "kept, made a script block" else _BODY_QUOTED_CALLS

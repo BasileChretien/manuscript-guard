@@ -29329,6 +29329,18 @@ def _a_variable_written_to_a_file_carries_nothing(patch: pytest.MonkeyPatch) -> 
     patch.setattr(hooks_words, "_written_where", lambda lines: {})
 
 
+def _a_write_and_a_run_on_one_line_carry_nothing(patch: pytest.MonkeyPatch) -> None:
+    """No file is run by the rest of the line that writes it, so that only a run on a later
+    line keeps the body, as round 3 had it: `$s | Out-File run.ps1; ./run.ps1` is let
+    through."""
+    from manuscript_guard import hooks_words
+
+    real = hooks_words._written_where
+    patch.setattr(hooks_words, "_written_where", lambda lines: {
+        name: [(at, files, set()) for at, files, _here in where]
+        for name, where in real(lines).items()})  # fmt: skip
+
+
 def _a_script_block_runs_nothing(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
@@ -35438,6 +35450,10 @@ BROKEN = {
     ),
     "a variable written to a file carries no body": (
         _a_variable_written_to_a_file_carries_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a write and a run on one line carry nothing": (
+        _a_write_and_a_run_on_one_line_carry_nothing,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "a script block runs nothing": (

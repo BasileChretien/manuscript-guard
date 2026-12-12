@@ -169,8 +169,8 @@ is missing, so a script can ask it too, and `--json` gives the same for an agent
 
 It also says which of the programs it found have a newer version, as the package manager
 that installed them sees it: winget, Homebrew or apt; uv for a tool installed with `uv tool`,
-such as the Zotero MCP server; pip, or uv or pipx, for manuscript-guard itself; R's
-`old.packages()` for jsonlite and digest; and GitHub's latest release for Better BibTeX. The
+such as the Zotero MCP server; pip, or uv or pipx, for manuscript-guard itself; CRAN, for
+the jsonlite and digest R loads; and GitHub's latest release for Better BibTeX. The
 plugin is held to the package, as the session-start hook holds them. A program the manager
 has no record of, one installed by hand, is said to have nothing newer from that manager. One
 whose manager does not answer in two minutes, offline for instance, is said not to be

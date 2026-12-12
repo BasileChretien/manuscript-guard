@@ -3,11 +3,11 @@ them: `check`.
 
 Each package manager is asked once, for every program it knows: winget (`winget upgrade`),
 Homebrew (`brew outdated --json=v2`), apt (`apt list --upgradable`, from the lists the last
-`apt-get update` fetched), uv (`uv tool list`), pip (`pip index versions`) and R
-(`old.packages()`). The manager decides what is out of date. A program it has no record of,
-one installed by hand, is said to have nothing newer from that manager, not to be the latest
-there is. Better BibTeX's latest is its latest release on GitHub. The plugin is held to the
-package, as the session-start hook holds them (`hooks.stale_plugin_notice`).
+`apt-get update` fetched), uv (`uv tool list`), pip (`pip index versions`) and R (CRAN's
+version against the one R loads). The manager decides what is out of date. A program it
+has no record of, one installed by hand, is said to have nothing newer from that manager, not
+to be the latest there is. Better BibTeX's latest is its latest release on GitHub. The plugin
+is held to the package, as the session-start hook holds them (`hooks.stale_plugin_notice`).
 
 Each question has a time limit. One not answered in time, or not at all as offline, is "not
 checked": nothing waits on the network for long, and nothing fails for it. Everything comes

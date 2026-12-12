@@ -29,6 +29,18 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   leads nowhere; the package holds the SPDX list's identifiers
   (`src/manuscript_guard/data/spdx_ids.txt`, derived by `tools/derive_spdx_ids.py`) and
   links the list's spelling. What is left of each is open under those two points.
+- **A protocol's guideline, "3 of 412", an extraction dated tomorrow, and the hint of a plan
+  not kept (2026-12-11).** The 2026-11-09 triage planned them as F14. Under "Study designs and
+  their plan sections": a trial protocol that declares SPIRIT 2025 was told to declare
+  CONSORT, and PRISMA-P or an abstracts checklist counted as PRISMA; the guideline of the
+  design's protocol counts as itself and a checklist for abstracts does not count. Under "The
+  custodian's minimum is read in the fragments, not in the figures": a count written "3 of
+  412" was not read, and is. "'After today' is the machine's today": an extraction dated
+  today in a timezone ahead of the machine's was refused there; both emitters give a day of
+  grace, and refuse a date more than a day after today. Under "A frozen plan holds the plan
+  of the first run, whenever that was": the `plan-not-frozen` hint told a plan that holds a
+  NUL or is not UTF-8 that the emitter keeps it on the next write, and says to save it as
+  UTF-8. What is left of the first, second and fourth is open under their titles.
 - **Five of the emitters' and the tables' messages and digests (2026-12-11).** The
   2026-11-09 triage planned them under F07, and these five are the part of it done. Under
   "The emitters": a `.txt` input checked out with CRLF line ends read as `input-changed`;

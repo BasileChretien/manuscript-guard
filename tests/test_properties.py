@@ -7325,22 +7325,27 @@ from generated import pdf_evidence  # noqa: E402
 
 @holds(60, pdf_evidence())
 def test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them(
-    drawn: list[tuple[str, str, str | None]],
+    drawn: list[tuple[str, str, str, str | None]],
 ) -> None:
     """A PDF fetched for a work is kept by the work's DOI, printed however a page sets it,
     broken over a line or run into a word, beside another on its first page, on its second
     page or in its metadata alone; or by the work's title, making up whole lines near the
-    top of a page, a footnote's mark after it. Not by a DOI the work's begins, a
-    supplement's, nor where its metadata names another and not the work's; nor by the title
-    beside another DOI on the first page, in a sentence, with more after it, or below the
-    lines a title is looked for in. A reference's DOI on the second page refuses
-    nothing (`literature/matching.py`, round 1 of #565)."""
+    top of a page, a footnote's mark after it, or whole pieces of them beside a margin's
+    stamp or a second column; and under another DOI, the end of the article before it with
+    its supplement's address, where the work's DOI is printed further on, on the second page
+    or after. Not by a title with a supplement's head under it, beside a running head or
+    alone on its lines (round 1 of #1067); not by a DOI the work's begins, a supplement's, nor
+    where its metadata names another and not the work's; nor by the title beside another DOI
+    on the first page, under one with no DOI of the work's later, over one, in a sentence or
+    a column's sentence, with more after it, or below the lines a title is looked for in. A
+    reference's DOI on the second page refuses nothing (`literature/matching.py`, round 1 of
+    #565, athlete-leakage-study A6)."""
     from manuscript_guard.literature.matching import judged
 
     doi, title = PDF_WORK
-    for meta, text, by in drawn:
-        shown = judged(meta.encode("latin-1"), text, doi, title)
-        assert shown.by == by, (meta, text, shown)
+    for meta, text, later, by in drawn:
+        shown = judged(meta.encode("latin-1"), text, doi, title, later=lambda later=later: later)
+        assert shown.by == by, (meta, text, later, shown)
 
 
 def _a_doi_is_its_letters_anywhere(patch: pytest.MonkeyPatch) -> None:
@@ -7386,14 +7391,112 @@ def _another_doi_on_page_one_refuses_the_work_s_beside_it(patch: pytest.MonkeyPa
 
     real = matching.judged
 
-    def judged(raw: bytes, text: str | None, doi: str | None, title: str | None):
+    def judged(raw: bytes, text: str | None, doi: str | None, title: str | None, later=None):
         first = (text or "").split("\f")[0]
         if any(not matching._own(one, doi) and not (doi and doi.startswith(one))
                for one in matching._on_the_page(first)):  # fmt: skip
             return matching.Shown(None, "its first page gives another DOI")
-        return real(raw, text, doi, title)
+        return real(raw, text, doi, title, later)
 
     patch.setattr(matching, "judged", judged)
+
+
+def _a_title_is_whole_lines_only(patch: pytest.MonkeyPatch) -> None:
+    """A line with a margin's stamp or a second column beside the title hides it."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_in_pieces", lambda lines, wanted: None)
+
+
+def _pieces_are_read_in_the_order_of_the_line(patch: pytest.MonkeyPatch) -> None:
+    """Each line's pieces one after another, left to right, so that a second column's piece
+    comes between two lines of a title."""
+    from manuscript_guard.literature import matching
+
+    def in_pieces(lines: list[str], wanted: str) -> int | None:
+        rows = [[matching.key_of(found.group()) for found in matching._PIECE.finditer(line)
+                 if matching.key_of(found.group())] for line in lines]  # fmt: skip
+        flat = [(number, key) for number, row in enumerate(rows) for key in row]
+        for first in range(len(flat)):
+            joined = ""
+            for _number, key in flat[first:first + matching.TITLE_SPAN]:
+                joined += key
+                if matching._is_title(joined, wanted):
+                    return flat[first][0]
+                if len(joined) >= len(wanted):
+                    break
+        return None
+
+    patch.setattr(matching, "_in_pieces", in_pieces)
+
+
+def _a_piece_goes_on_only_where_one_is_under_it(patch: pytest.MonkeyPatch) -> None:
+    """A piece of a title goes on only in a piece alone under it, so that a margin's stamp
+    beside a short line of the title, under the line above too, ends it (seed 5 of A6)."""
+    from manuscript_guard.literature import matching
+
+    def in_pieces(lines: list[str], wanted: str) -> int | None:
+        rows = [[(found.start(), found.end(), matching.key_of(found.group()))
+                 for found in matching._PIECE.finditer(line)
+                 if matching.key_of(found.group())] for line in lines]  # fmt: skip
+        for first, row in enumerate(rows):
+            for start, end, joined in row:
+                for below in rows[first + 1:first + matching.TITLE_SPAN]:
+                    if len(joined) >= len(wanted):
+                        break
+                    under = [one for one in below if one[0] < end and start < one[1]]
+                    if len(under) != 1:
+                        break
+                    start, end, key = under[0]
+                    joined += key
+                if matching._is_title(joined, wanted):
+                    return first
+        return None
+
+    patch.setattr(matching, "_in_pieces", in_pieces)
+
+
+def _a_head_under_a_title_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    """Only the lines down to the title's are read for its head, as before round 1 of #1067."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "UNDER_TITLE", 0)
+
+
+def _the_article_before_a_title_is_its_head(patch: pytest.MonkeyPatch) -> None:
+    """The end of the article before the work, above its DOI, is read for the work's head."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_under_others", lambda page, dois: 0)
+
+
+def _the_second_page_is_not_read_for_the_doi(patch: pytest.MonkeyPatch) -> None:
+    """Only the pages after the first two are read for the work's DOI, under another's."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_further_on", lambda pages, later, doi: (
+        later is not None and matching._printed(later(), doi)))
+
+
+def _another_doi_above_the_title_refuses_it(patch: pytest.MonkeyPatch) -> None:
+    """The first page's other DOIs refuse the PDF wherever they stand."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_above", lambda page, dois, at: False)
+
+
+def _another_doi_is_above_the_title_wherever_it_stands(patch: pytest.MonkeyPatch) -> None:
+    """Another DOI on the first page, under the title too, is the article's before it."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_above", lambda page, dois, at: at is not None and at[0] == 0)
+
+
+def _the_works_doi_is_taken_to_come_later(patch: pytest.MonkeyPatch) -> None:
+    """The pages after the first two are not read, and the work's DOI taken to be there."""
+    from manuscript_guard.literature import matching
+
+    patch.setattr(matching, "_printed", lambda text, doi: True)
 
 
 # ------------------------------------------------------------- the vault a command names
@@ -28429,7 +28532,7 @@ def _a_supplement_article_is_a_supplement(patch: pytest.MonkeyPatch) -> None:
 def _no_head_is_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.literature import matching
 
-    patch.setattr(matching, "_kind", lambda pages, at, title: None)
+    patch.setattr(matching, "_kind", lambda pages, at, title, after=0: None)
 
 
 def _a_doi_is_named_in_its_own_case_only(patch: pytest.MonkeyPatch) -> None:
@@ -39682,6 +39785,42 @@ BROKEN = {
     ),
     "another DOI on a PDF's first page refuses the work's beside it": (
         _another_doi_on_page_one_refuses_the_work_s_beside_it,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a PDF's title is whole lines only": (
+        _a_title_is_whole_lines_only,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a laid-out line's pieces are read in its order": (
+        _pieces_are_read_in_the_order_of_the_line,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a piece of a PDF's title goes on only in one piece under it": (
+        _a_piece_goes_on_only_where_one_is_under_it,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a head under a PDF's title is not read": (
+        _a_head_under_a_title_is_not_read,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "the end of the article before a PDF's title is its head": (
+        _the_article_before_a_title_is_its_head,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a PDF's second page is not read for the DOI under another's": (
+        _the_second_page_is_not_read_for_the_doi,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "another DOI above a PDF's title refuses it": (
+        _another_doi_above_the_title_refuses_it,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "another DOI under a PDF's title is the article's before it": (
+        _another_doi_is_above_the_title_wherever_it_stands,
+        test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
+    ),
+    "a PDF's later pages are taken to print the work's DOI": (
+        _the_works_doi_is_taken_to_come_later,
         test_a_pdf_is_the_work_by_its_doi_or_its_title_and_by_nothing_near_them,
     ),
     "a cell counts by the digits it begins with": (

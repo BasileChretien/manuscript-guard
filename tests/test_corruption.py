@@ -15377,30 +15377,38 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen
     until it is put right; one saved in UTF-16 with no byte-order mark decodes as UTF-8
-    where its text is ASCII, so G12 does not say it is not UTF-8, and the `plan-not-frozen`
-    hint, that the emitter keeps it on the next write of a result, is not true of it. The
-    2026-11-09 triage planned a fix (F14), which will change this test."""
+    where its text is ASCII, so G12 does not say it is not UTF-8. F14 of the Known-gaps
+    triage: the `plan-not-frozen` hint said the emitter keeps it on the next write of a
+    result, which is not true of such a plan; it says to save it as UTF-8."""
     from manuscript_guard.emit import freeze_plan
     from manuscript_guard.gates import check_design
+
+    def hint() -> str:
+        [said] = [f.hint for f in check_design(load_project(project)[0]).findings
+                  if f.code == "plan-not-frozen"]  # fmt: skip
+        return said
 
     frozen = project / "design" / "plan.frozen.yaml"
     frozen.unlink()
     plan = project / "design" / "plan.md"
     text = plan.read_text(encoding="utf-8")
     script = project / "analysis" / "01_disproportionality.py"
+    # The other side: a plan the emitter would keep is told that it will.
+    assert hint().startswith("the emitter keeps it on the next write of a result")
     plan.write_bytes((text + "\nA note of the café.\n").encode("cp1252"))
     assert freeze_plan(project, script) is None and not frozen.exists()
     assert ("plan-not-utf8", "warn") in _plan_said(project)
     plan.write_bytes((text + "\nA NUL\x00.\n").encode("utf-8"))
     assert freeze_plan(project, script) is None and not frozen.exists()
+    assert hint().startswith("the emitter does not keep a plan that holds a NUL")
     ascii_text = text.encode("ascii", errors="ignore").decode("ascii")
     plan.write_bytes(ascii_text.encode("utf-16-le"))
     assert freeze_plan(project, script) is None and not frozen.exists()
     said = _plan_said(project)
     assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") not in said, said
-    [hint] = [f.hint for f in check_design(load_project(project)[0]).findings
-              if f.code == "plan-not-frozen"]  # fmt: skip
-    assert hint.startswith("the emitter keeps it on the next write of a result")
+    assert hint() == (
+        "the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as one saved "
+        "in UTF-16 is: save it as UTF-8, and the next write of a result keeps it")
     assert freeze_plan(project, script) is None and not frozen.exists()
     # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
@@ -45379,26 +45387,39 @@ def test_the_guidelines_a_paper_declares_are_named_as_it_writes_them(project: Pa
 @pytest.mark.parametrize(
     ("design", "guidelines", "said"),
     [
-        ("cohort", ["STROBE-anything"], None),
-        ("systematic-review", ["PRISMA-P"], None),
-        ("systematic-review", ["PRISMA-Abstracts"], None),
-        ("trial", ["SPIRIT 2025"],
-         "a randomised trial is reported with CONSORT, and paper.yaml declares SPIRIT 2025"),
-        ("trial", ["CONSORT"], None),
+        ("cohort", ["STROBE-anything"], False),
+        ("trial", ["CONSORT"], False),
+        # The protocol's guideline, alone or with its version: the paper is the protocol.
+        ("trial", ["SPIRIT 2025"], False),
+        ("trial", ["SPIRIT"], False),
+        ("systematic-review", ["PRISMA-P"], False),
+        ("systematic-review", ["PRISMA-P 2015"], False),
+        ("systematic-review", ["PRISMA 2020"], False),
+        # The other side: a checklist for abstracts, another design's protocol, and a name
+        # that only starts as the protocol's does.
+        ("systematic-review", ["PRISMA-Abstracts"], True),
+        ("trial", ["CONSORT for Abstracts"], True),
+        ("trial", ["SPIRIT for abstracts"], True),
+        ("cohort", ["SPIRIT"], True),
+        ("trial", ["SPIRITED"], True),
+        ("trial", ["PRISMA-P"], True),
     ],
 )  # fmt: skip
-def test_a_guideline_counts_by_its_name_s_start_and_the_paper_s_alone(
-    project: Path, design: str, guidelines: list[str], said: str | None
+def test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not(
+    project: Path, design: str, guidelines: list[str], said: bool
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A design's sections are found by the words of
-    their headings", and "Study designs and their plan sections"): G5 holds the paper's
-    guidelines to the design, not the protocol's, and a guideline counts by the start of its
-    name: "STROBE-anything" for a cohort, PRISMA-P or an abstracts checklist for PRISMA, and a
-    trial protocol that declares SPIRIT 2025 is told to declare CONSORT. The 2026-11-09
-    triage planned a fix (F14), which will change this test."""
+    """F14 of the Known-gaps triage: a guideline counted by the start of its name alone, so
+    a trial protocol that declares SPIRIT 2025 was told to declare CONSORT, and PRISMA-P or
+    an abstracts checklist counted as PRISMA. The guideline of the design's protocol counts
+    as itself, and a checklist for abstracts does not count. A known gap still (DESIGN.md,
+    Known gaps, "Study designs and their plan sections"): an extension counts by its
+    name's start, "STROBE-anything" for a cohort."""
     _paper_has(project, study_type=design)
     _paper_has(project, reporting_guideline=guidelines)
-    assert _guideline_said(project) == ([said] if said else [])
+    told = _guideline_said(project)
+    assert bool(told) is said, told
+    if said:
+        assert told[0].endswith(f"and paper.yaml declares {guidelines[0]}")
 
 
 # --------------------------------------------------------------------------------------
@@ -51005,6 +51026,38 @@ _HELD_BY_WORD = (
 )
 
 
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone(
+    project: Path, tmp_path: Path, capsys
+) -> None:
+    """`build --offline -o elsewhere.docx` wrote the paper there and rewrote
+    `build/supplementary.docx`, the live build's supplement, as an offline copy, without a
+    word (Drug_Japan D48). The supplement is written beside the paper, named after it, and
+    `build/` is left as it was; a stale supplement there is no longer this build's to clear,
+    so it refuses as a stale paper there does."""
+    from manuscript_guard.cli import main
+
+    stage = ["--offline", "--stage", "internal-review"]
+    assert main(["build", str(project), *stage]) == 0
+    live = project / "build" / "supplementary.docx"
+    before = (live.read_bytes(), live.stat().st_mtime_ns)
+    out = tmp_path / "copy" / "count_offline.docx"
+    out.parent.mkdir()
+    capsys.readouterr()
+    assert main(["build", str(project), *stage, "-o", str(out)]) == 0
+    said = capsys.readouterr().out
+    beside = out.parent / "count_offline.supplementary.docx"
+    assert out.is_file() and beside.is_file(), said
+    assert f"built {beside}" in said, said
+    assert (live.read_bytes(), live.stat().st_mtime_ns) == before
+    source = next((project / "manuscript" / "supplementary").glob("*.md"))
+    source.write_text(source.read_text(encoding="utf-8") + "\n\nMore.\n", encoding="utf-8")
+    capsys.readouterr()
+    assert main(["build", str(project), *stage, "-o", str(out)]) == 1
+    assert "supplementary.docx was built from a different manuscript" in capsys.readouterr().out
+    assert (live.read_bytes(), live.stat().st_mtime_ns) == before
+
+
 def test_pandoc_s_refusal_to_write_is_said_without_its_backtrace(tmp_path: Path,
                                                                  monkeypatch) -> None:  # fmt: skip
     """Drug_Japan D31: where the refusal comes from pandoc (a POSIX system, where an open
@@ -51290,7 +51343,7 @@ def test_an_exception_for_a_cited_work_missing_from_the_bibliography_is_not_call
     assert not _of(_gathered(project), "source-exception-uncited")
 
 
-@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a"])
+@pytest.mark.parametrize("by", ["TBD", "<author>", "[name]", "?", "n/a", "N/A", "NA", "na", "nA"])
 def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> None:
     """Round 1 of #1051: any text that was not a model's name counted as a person's."""
     _excepted(project, by=by)
@@ -51298,12 +51351,22 @@ def test_a_place_held_for_a_signer_is_no_signature(project: Path, by: str) -> No
     assert found.severity == _GATHER_FAIL
 
 
-@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026"])
+@pytest.mark.parametrize("signed_on", ["", "soon", "11/12/2026", "2026-13-45", "2026-02-30"])
 def test_an_exception_signed_on_no_date_is_refused(project: Path, signed_on: str) -> None:
+    """Round 2 of #1051: a day the calendar lacks, quoted, passed the schema's pattern."""
     _excepted(project, signed_on=signed_on)
     report = _gathered(project, "submission")
     assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
     assert report.counts["sources_excepted"] == 0
+
+
+@pytest.mark.parametrize("by", ["Na", "Ng", "Ó Briain"])
+def test_a_short_name_is_a_signature(project: Path, by: str) -> None:
+    """Round 2 of #1051: "Na", a name, was read as "n/a", a place held for one."""
+    _excepted(project, by=by)
+    report = _gathered(project, "submission")
+    assert not _of(report, "source-exception-unsigned"), report.render(project)
+    assert report.counts["sources_excepted"] == 1
 
 
 def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path) -> None:
@@ -51335,6 +51398,28 @@ def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
     report = _gathered(project, "submission")
     assert report.ok and not report.findings, report.render(project)
     assert report.counts["sources_cited"] == 2
+
+
+def test_an_exception_for_a_cited_program_is_said_to_be_needed_by_none(project: Path) -> None:
+    """Round 2 of #1051: an exception for a cited `@software` entry, or for the toolkit, was said
+    nowhere, where the message says it is."""
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@software{fictionalTool2024,\n  title = {A fictional tool},\n  year = {2024}\n}\n"
+    ), encoding="utf-8")  # fmt: skip
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + "\nThe analysis used a fictional tool "
+                    "[@fictionalTool2024] and this toolkit [@manuscript-guard].\n",
+                    encoding="utf-8")  # fmt: skip
+    path = project / "literature" / "exceptions.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["works"] += [{**document["works"][0], "key": "fictionalTool2024"},
+                          {**document["works"][0], "key": "manuscript-guard"}]  # fmt: skip
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    (found,) = _of(_gathered(project), "source-exception-uncited")
+    assert found.severity == _GATHER_WARN
+    assert "@fictionalTool2024" in found.message and "@manuscript-guard" in found.message
+    assert _KEY_EXCEPTED not in found.message
 
 
 def test_a_second_exception_for_one_work_is_said_and_the_first_counts(project: Path) -> None:

@@ -31,7 +31,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The custodian's minimum is read in the fragments, not in the figures.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain` names is the first …
-- "After today" is the machine's today.
 - Left by round 2 of #452 (2026-10-28), to fix later.
   - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
   - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
@@ -687,7 +686,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The English a dataset's date is printed in is read when the analysis runs.
 - A chosen source's coverage is not compared with a dataset's.
 - Every dataset is to be a source the record chose.
-- "After today" is the machine's today.
 - What filing a co-author's comments does not do.
 - `check_data` reads a table one value at a time in Python.
 - A date and time is compared as the clock it was written with.

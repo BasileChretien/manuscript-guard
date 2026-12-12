@@ -20,6 +20,9 @@ import subprocess
 import unicodedata
 from pathlib import Path
 
+from manuscript_guard.literature.jats import is_jats, jats_text
+from manuscript_guard.safexml import UnsafeDocument
+
 TEXT_SUFFIXES = {".txt", ".md", ".rst", ".csv", ".json", ".xml", ".bib", ".nbib", ".ris"}
 HTML_SUFFIXES = {".html", ".htm", ".xhtml"}
 PDF_SUFFIXES = {".pdf"}
@@ -98,6 +101,9 @@ def read_unfolded(path: Path) -> str:
     `pdftotext -layout` sets them. Raises UnreadableSource when it cannot."""
     suffix = path.suffix.lower()
 
+    if suffix == ".xml" and is_jats(path):
+        return normalise(read_jats(path))
+
     if suffix in TEXT_SUFFIXES or suffix == "":
         return path.read_text(encoding="utf-8", errors="replace")
 
@@ -120,8 +126,11 @@ def read_in_reading_order(path: Path) -> str:
     `pdftotext` is asked for the reading order, without `-layout`. Laid out, each line of a
     page of two columns holds a line of each, and a sentence of the left column is cut by
     every line of the right; in reading order one column is read after the other. An HTML
-    page loses its tags and keeps its lines, so that a line it gives is the page's."""
+    page loses its tags and keeps its lines, so that a line it gives is the page's; a JATS
+    full text is read as `read_jats` reads it, a line to each of its blocks."""
     suffix = path.suffix.lower()
+    if suffix == ".xml" and is_jats(path):
+        return read_jats(path)
     if suffix in TEXT_SUFFIXES or suffix == "":
         return path.read_text(encoding="utf-8", errors="replace")
     if suffix in HTML_SUFFIXES:
@@ -139,6 +148,16 @@ def read_in_reading_order(path: Path) -> str:
         f"{path.name}: no reader for {suffix or 'a file with no extension'}; "
         f"save its text as .txt alongside it"
     )
+
+
+def read_jats(path: Path) -> str:
+    """The text of a JATS full text, a line to each of its blocks (`literature.jats`); read as
+    text, its markup was searched for the quote (HTA B4). Raises UnreadableSource where the
+    document is not one that is parsed safely."""
+    try:
+        return jats_text(path)
+    except UnsafeDocument as exc:
+        raise UnreadableSource(f"{exc}; save the passage as .txt alongside it") from exc
 
 
 #: What a stored page holds that is not its text: what it runs and styles with. The rest is
@@ -364,7 +383,9 @@ def _value_in(text: str, value: str) -> re.Match[str] | None:
     for form in _printed_forms(value):
         plain = _PLAIN_NUMBER.fullmatch(form)
         mark = plain.group("mark") if plain else None
-        before, after = _NOT_BEFORE, r"(?![0-9])"
+        # An ellipsis before a value hides none of it: "...14 per 100 000", as an elided
+        # quote is typed, states 14 (F02 of the Known-gaps triage).
+        before, after = "(?:" + _NOT_BEFORE + r"|(?<=\.\.))", r"(?![0-9])"
         if mark:
             before += _EARLIER_GROUP.format(mark=re.escape(mark))
             after = r"(?![0-9]|" + _FURTHER_GROUP.format(mark=re.escape(mark)) + ")"
@@ -387,6 +408,10 @@ def states_value(quote: str, display: str, calendar: str | None = None) -> bool:
     attribute an ROR of 3.4 to a paper reporting 13.42 — a misquotation of a real source,
     which is worse than an unsourced number because it looks checked. Digits adjacent to
     the match on either side, and a decimal separator or comma before it, now disqualify it.
+
+    An ellipsis before it does not: "…14 per 100 000", as an elided quote is typed, states
+    14. The ellipsis is three full stops once folded, and the stop before the value read as
+    a decimal's.
 
     A number is stated however the source groups its thousands: a display "1,041" by a
     source's "1041", and "1041" by "1 041" (`_printed_forms`), so that the manuscript prints
@@ -463,6 +488,22 @@ def _words_of(piece: str) -> list[str]:
     if not words and any(ch.isalpha() for ch in piece):
         return [piece]
     return words
+
+
+def times_stated(quote: str, display: str, calendar: str | None = None) -> int:
+    """How many times a quote states a value, each as `states_value` finds it: a table's row
+    that prints the value in two of its columns states it twice, and the row alone does not
+    say which column it is from (HTA B3)."""
+    text = _western_years(normalise(quote), calendar)
+    value = normalise(display)
+    count = 0
+    while value:
+        found = _value_in(text, value)
+        if found is None:
+            break
+        count += 1
+        text = text[: found.start()] + " " + text[found.end() :]
+    return count
 
 
 def words_beside(quote: str, display: str, calendar: str | None = None) -> list[str]:

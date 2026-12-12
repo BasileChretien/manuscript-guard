@@ -215,15 +215,42 @@ def _g1_after(tmp_path: Path, name: str, written: bytes, now: bytes) -> set[str]
     return codes(check_freshness(project, results))
 
 
-@pytest.mark.parametrize(("name", "said"), [("notes.txt", {"input-changed"}), ("notes.csv", set())])
-def test_a_txt_input_checked_out_with_crlf_reads_as_changed(
-    tmp_path: Path, name: str, said: set[str]
+@pytest.mark.parametrize(
+    ("name", "written", "now", "said"),
+    [("notes.txt", b"a\nb\n", b"a\r\nb\r\n", set()),
+     ("notes.txt", b"a\r\nb\r\n", b"a\nb\n", set()),
+     ("notes.txt", b"a\rb\nc\n", b"a\rb\r\nc\r\n", set()),
+     ("notes.csv", b"a\nb\n", b"a\r\nb\r\n", set()),
+     # The other side: a CR alone is content, and so is any other byte.
+     ("notes.txt", b"a\rb\n", b"a\nb\n", {"input-changed"}),
+     ("notes.txt", b"a\nb\n", b"a\rb\r", {"input-changed"}),
+     ("notes.txt", b"a\nb\n", b"a\r\nc\r\n", {"input-changed"}),
+     ("notes.txt", "\ufeffa\n".encode("utf-16"), "\ufeffa\r\n".encode("utf-16"),
+      {"input-changed"}),
+     ("notes.dat", b"a\nb\n", b"a\r\nb\r\n", {"input-changed"}),
+     # A known gap ("The emitters"): recorded with the two kinds mixed, made all LF.
+     ("notes.txt", b"a\nb\r\n", b"a\nb\n", {"input-changed"})],
+    ids=["lf-to-crlf", "crlf-to-lf", "a-lone-cr-kept", "csv", "a-lone-cr-to-lf", "lf-to-cr",
+         "another-letter", "utf-16", "another-suffix", "mixed-made-uniform"],
+)  # fmt: skip
+def test_a_txt_input_checked_out_with_other_line_ends_is_the_file_that_was_read(
+    tmp_path: Path, name: str, written: bytes, now: bytes, said: set[str]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The emitters"): a `.txt` input is digested as
-    its bytes, so the same text checked out with CRLF line ends is `input-changed`, where a
-    `.csv` of the same bytes passes. The 2026-11-09 triage planned a fix (F07), which will
-    change this test."""
-    assert _g1_after(tmp_path, name, b"a\nb\n", b"a\r\nb\r\n") == said
+    """F07 of the Known-gaps triage (Basile, 2026-12-11): a `.txt` input is recorded as its
+    bytes, and the same text checked out with CRLF line ends was `input-changed`. It is
+    compared with each CR LF as LF and each LF as CR LF too, which is what a checkout
+    changes; a CR that stands alone is content, as a letter is."""
+    assert _g1_after(tmp_path, name, written, now) == said
+
+
+def test_a_txt_input_over_the_limit_is_compared_as_its_bytes(tmp_path: Path, monkeypatch) -> None:
+    """A known gap (DESIGN.md, Known gaps, "The emitters"): a `.txt` over `PAIRED_LIMIT` is
+    read in blocks and compared as its bytes only, so checked out with CRLF it is
+    `input-changed`."""
+    from manuscript_guard import digests
+
+    monkeypatch.setattr(digests, "PAIRED_LIMIT", 4)
+    assert _g1_after(tmp_path, "notes.txt", b"a\nb\n", b"a\r\nb\r\n") == {"input-changed"}
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="a file system that tells case apart")

@@ -19,24 +19,16 @@ fix changes the test that pins it and moves the item to the closed page.
 - Figure estimates.
 - Study designs and their plan sections.
 - The emitters.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
-- An ellipsis set against a value hides it.
 - A range between two nums covers what the build numbers between them.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
-  - *A literal brace.* `Composed.render` fills its template with `str.format`, which turns `{{` into `{`, while …
-  - *A hint meant for a typed number.* Every finding of `problems_in` gets G2's hint "a cell nothing published is …
-  - *A bare float caption or header.* The table's `digits=` reaches the body's cells only: the caption and the …
 - G14 reads a name from the code by its shape, and a key or a variable by its spelling.
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key of `glossaries` or …
 - What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
   - The methods review says "no stored copy of @key" of a work whose only copy is its abstract, and its …
 - The custodian's minimum is read in the fragments, not in the figures.
-- An effect claimed on a weak source is read from words and PubMed's types (`effect-claim-weak-source`).
-  - A heading with no blank line after it is read as part of the sentence it runs into, and so is the text of a …
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - The `currency-uncertain` hint, and the literature-currency skill's step 5, say a third reading settles an …
   - Without `--readings`, `--explain` counts a missing work that only a reading names ("1 work a reading names") …
@@ -44,7 +36,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - What round 1 of #367's review recorded and left.
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
 - "After today" is the machine's today.
-- From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
 - Left by round 2 of #452 (2026-10-28), to fix later.
   - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
   - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
@@ -97,6 +88,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The outlined passage is where its letters first stand.
 - A round's page is not written again because poppler has come or gone.
 - A page turned on its side has no outline.
+- A passage whose words stand together only as the page is laid out is not outlined.
 - On the checker page, a file's depth is the ledger's.
 - A methods item's code is read from disk, and only what the step's digest holds.
 - An "ok" given on code edited and not yet run again is about the old code.
@@ -182,6 +174,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - G4's blanking of comments and fences is close to pandoc's reading, not the same.
 - A data statement is the first of two matching headings at one level.
 - A Word citation field with a DOI no entry has is matched to an entry with no DOI by its title.
+- A table's value is not held to the column its heading names.
 - A ledger value is taken out of its quote once.
 
 ## Added by the adversarial review, verified and not fixed
@@ -252,7 +245,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The emitters.
 - An infinity in a results file.
 - A plain display for an infinite value.
-- The Python emitter blames `paper.yaml` for any project it cannot load.
+- An authors.yaml the Python emitter cannot read costs it the project's terms.
 - Inputs kept by Git LFS or git-annex.
 - Assurance and verify.
 - Which interpreter verify runs.
@@ -267,6 +260,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - Raster figures cannot be inspected for numeric text.
 - G10 verifies that a review happened, not that it was right.
 - Changing the digest algorithm invalidates every stored review.
+- A PDF figure's digest leaves out its stamps only where they are written as text.
+- An answer to a figure review is looked for anywhere in the manuscript.
+- A figure's number is compared with five dashes read as the hyphen, and no others.
 - The supplementary files are joined into one document.
 - A verified quote does not mean the value was read correctly.
 - Nothing checks that a stored source is the work the citekey names.
@@ -280,7 +276,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - A PDF's reading order is asked for a ledger quote and a related output's quote only.
 - A PDF is read as its reader gives it, less a short table of foldings.
 - What a failed quote is said to nearly be is read by words, not by meaning.
-- An ellipsis set against a value hides it.
 - Retrieval is not automated.
 - A journal profile's quotes prove words are on the stored page, and no more.
 - A page `journal --store` keeps holds what its hidden elements say
@@ -550,7 +545,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - Text moved between the paper and its supplement is not applied.
 - A supplement of headings, tables and figures cannot be imported.
 - A transposed interval passes inside a composed table cell.
-- A binding in emitted table text is found in its Markdown form only, and a composed template cannot hold a literal brace.
+- A binding in emitted table text is found in its Markdown form only.
 - A determined fragment editor is not caught by G2, and never could be.
 - A typed list of letter-prefixed codes passes without `code_list()`.
 - The classifier scans a whole document once per rule, not a window per atom.
@@ -736,7 +731,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - G7 takes a season or a place for an author, and a bare page for a further year.
 - G2 reads no number in a typed reference list up to where the list is taken to end.
 - G7 names a cited work as the manuscript cites it only where it read the citation.
-- From Better BibTeX 8, a key is taken as pinned only where a key of the user's own library can ask for the preferences.
+- From Better BibTeX 8, a timeout reading the preferences skips G7's Zotero side.
 - In LaTeX, a straight `"` after an open ``` `` ``` closes it, whatever the font.
 - `lines-cited-alone` is not tried anywhere in a LaTeX document that sets out an algorithm or a listing.
 - A comment's line breaks are NUL in the Markdown mask.
@@ -750,6 +745,8 @@ fix changes the test that pins it and moves the item to the closed page.
 - `doctor --install` installs what the project needs, and outside a project what every project needs.
 - `next` names a missing program from a quick look.
 - A program `--install` has just installed is not seen until a new terminal.
+- `doctor` reads a Quarto document's engine from the document alone.
+- Under renv, `doctor` counts the emitter as restorable only from a place renv fetches from.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -762,6 +759,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The guard on `set` is for an agent's ordinary commands, not a deliberate evasion.
 - A change of English or of study type is not asked.
 - Left by round 2 of #452 (2026-10-28), to fix later.
+- What the main text's count leaves out is known by its headings (2026-12-10).
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
 - What `audit` reads of a LaTeX paper, its words and its references (Task 3, PR 1, 2026-10-28).
 - A table's totals are read in English, as partitions, a line at a time
@@ -910,4 +908,10 @@ fix changes the test that pins it and moves the item to the closed page.
 - A path is a home folder, or a root in a quoted string.
 - Every byte of a shared file is read.
 - G1 reads the scripts git tracks, as text.
+- A file name is one only with an extension of the list.
+- An entry of the ledger is read from its text.
+- An exception rests on its signer's word.
+- A stand-in is drawn as a page only from a PDF.
+- The write hook reads an exception's signer from its `by:` line.
+- A LaTeX manuscript's cited works are held to being gathered with no page to send.
 - A work that truly has no date cannot pass `reference-undated`.

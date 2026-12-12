@@ -712,6 +712,25 @@ class _Shown:
         self.display = display
 
 
+@reading("main text count")
+def _main_text_count() -> Reading:
+    """What G4 counts of the main text and what it leaves out (`text.sections.measure`): the
+    Abstract's words, the main text's, and each part left out with its group, its title and
+    its words, given the boxes a profile declares, its required statements' patterns and the
+    groups its limit counts (Drug_Japan D40)."""
+    from manuscript_guard.text.boxes import box_rules
+    from manuscript_guard.text.sections import Apart, measure
+
+    def counted(given: dict[str, Any]) -> dict[str, Any]:
+        rules = tuple(box_rules({"boxes": given["boxes"]})[0])
+        apart = Apart(rules, tuple(given["statements"]), frozenset(given["includes"]))
+        counts = measure(given["text"], apart=apart)
+        return {"abstract": counts.abstract_words, "main": counts.main_text_words,
+                "left out": [[one.group, one.title, one.words] for one in counts.left_out]}
+
+    return counted
+
+
 @reading("boxes")
 def _boxes() -> Reading:
     """Each box a journal asks for that a Markdown and a LaTeX manuscript write, with its
@@ -1524,15 +1543,29 @@ def _data_dates() -> Reading:
     return read
 
 
+@reading("ledger entries")
+def _ledger_entries() -> Reading:
+    from manuscript_guard.ledger_entries import entry_digests
+
+    return entry_digests
+
+
 def data_dates_namespace() -> dict[str, Any]:
     """Results that hold dates: two typed into the analysis, one an ISO date and one a date
     only its display writes; one a dataset declared, one a parameter, a dictionary's release
-    named by a year, a year computed from the data as a number, and a count."""
+    named by a year, a year computed from the data as a number, a count, and a date the
+    analysis declares one of an event in the world (Drug_Japan D38), which a source older
+    than that declaration reads as typed."""
     from manuscript_guard.contracts.values import RESULTS, Value
 
-    def value(key: str, held: object, display: str, role: str | None = None) -> tuple[str, Any]:
-        return f"results.{key}", Value(key=key, value=held, display=display, origin=RESULTS,
-                                       role=role)  # fmt: skip
+    def value(key: str, held: object, display: str, role: str | None = None,
+              **declared: str) -> tuple[str, Any]:  # fmt: skip
+        try:
+            made = Value(key=key, value=held, display=display, origin=RESULTS, role=role,
+                         **declared)  # fmt: skip
+        except TypeError:  # a source from before `dates`
+            made = Value(key=key, value=held, display=display, origin=RESULTS, role=role)
+        return f"results.{key}", made
 
     return dict(
         [
@@ -1543,6 +1576,7 @@ def data_dates_namespace() -> dict[str, Any]:
             value("dictionary.icd_10", "2019", "2019", "dictionary"),
             value("cohort.first_year", 2010, "2010"),
             value("n", 12, "12"),
+            value("law.widened", "2023-04-01", "1 April 2023", dates="event"),
         ]
     )
 
@@ -2620,11 +2654,11 @@ def _weak_sources() -> Reading:
     case reports, editorials, letters or comments only, given each work's PubMed publication
     types and the day they were looked up, or None where they are not known: its line, its
     words, the words of the two rungs, each work with its types, and what the note says."""
-    from manuscript_guard.checking.produce import cited_sentences, citing_document
-    from manuscript_guard.gates.weak_sources import Typed, finding, weak_claims
+    from manuscript_guard.checking.produce import citing_document
+    from manuscript_guard.gates.weak_sources import Typed, finding, own_sentences, weak_claims
 
     def read(given: dict[str, Any]) -> list[list[Any]]:
-        sentences = cited_sentences([citing_document(MAIN, given["text"])])
+        sentences = own_sentences([citing_document(MAIN, given["text"])])
         typed = {key: None if work is None else Typed(tuple(work["types"]), work["on"])
                  for key, work in given["works"].items()}  # fmt: skip
         return [[claim.line, claim.sentence, [list(word) for word in claim.words],
@@ -2944,6 +2978,25 @@ def _abbreviations() -> Reading:
     return abbreviations
 
 
+@reading("JATS full texts")
+def _jats_full_texts() -> Reading:
+    """What G7 reads of a JATS full text as each server writes one (HTA B4). Absent where the
+    package reads no JATS, as one before it did not."""
+    from manuscript_guard.literature.jats import is_jats  # noqa: F401 - absent before B4
+    from manuscript_guard.literature.sources import read_source
+
+    def read(given: dict[str, Any]) -> list[str]:
+        texts = []
+        with tempfile.TemporaryDirectory() as folder:
+            for at, written in enumerate(given["files"]):
+                path = Path(folder) / f"full{at}.xml"
+                path.write_bytes(written.encode("utf-8"))
+                texts.append(read_source(path))
+        return texts
+
+    return read
+
+
 @reading("abbreviations of a PDF's text")
 def _abbreviations_of_a_pdf() -> Reading:
     """G14's findings on the short forms of a file the audit staged from a PDF, whose text
@@ -3186,6 +3239,29 @@ def _guideline_claims() -> Reading:
         return sorted(_claims([(MAIN, mask(text))]))
 
     return claims
+
+
+@reading("table rows")
+def _table_rows() -> Reading:
+    """What G7 says of ledger entries that record a table's row, and the words it counts as
+    showing what each value is of (HTA B3). Absent where G7 reads no row, as before B3."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.gates import literature as literature_gate
+    from manuscript_guard.literature.sources import times_stated  # noqa: F401 - absent before
+
+    def judged(given: dict[str, Any]) -> list[Any]:
+        said = []
+        for entry in given["entries"]:
+            value = SimpleNamespace(display=entry["display"], source=Path("ledger.yaml"))
+            detail, quote = entry["detail"], entry["quote"]
+            found = literature_gate._table_row("k", value, detail, quote, given["text"])
+            found = found.merge(literature_gate._stated_once("k", value, detail, quote))
+            said.append([sorted(f.code for f in found.findings),
+                         literature_gate._words_shown(quote, value.display, detail)])
+        return said
+
+    return judged
 
 
 @reading("passage claims")
@@ -3547,6 +3623,250 @@ def _hidden_page() -> Reading:
     return found
 
 
+# ----------------------------------------------- what an Excel workbook hides from its reader
+
+_SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+_PACKAGE_RELS = "http://schemas.openxmlformats.org/package/2006/relationships"
+#: How a cell of a generated workbook looks, by name: what its font holds, its fill's solid
+#: colour, and its number format's code, each "" for none. Each is held to how Excel draws
+#: it by `test_properties._unseen_as_excel_shows`.
+SHEET_LOOKS = {
+    "plain": ("", "", ""),
+    "white": ('<color rgb="FFFFFFFF"/>', "", ""),
+    "theme-white": ('<color theme="0"/>', "", ""),
+    "indexed-white": ('<color indexed="9"/>', "", ""),
+    "black-fill": ("", '<fgColor rgb="FF000000"/>', ""),
+    "dark-on-dark": ('<color rgb="FF000000"/>', '<fgColor rgb="FF000080"/>', ""),
+    "light-fill": ("", '<fgColor rgb="FFFFFF00"/>', ""),
+    "grey": ('<color rgb="FF808080"/>', "", ""),
+    "tinted": ('<color theme="1" tint="0.34998626667073579"/>', "", ""),
+    "tiny": ('<sz val="2"/>', "", ""),
+    "small": ('<sz val="6"/>', "", ""),
+    "format-hidden": ("", "", ";;;"),
+    "format-numbers": ("", "", ";;"),
+    "format-positive": ("", "", "0;;;"),
+    "format-white": ("", "", "[White]General;[White]General;[White]General;[White]@"),
+    # Text of its own alone, which shows instead of a number; a nought written as a dash by
+    # Excel's Accounting format, as Japanese Excel writes it; elapsed hours, which show the
+    # number (Excel 365 over COM, 2026-12-11; round 1 of #1024).
+    "format-literal": ("", "", '" "'),
+    "format-dash": ("", "", "\\-"),
+    "format-accounting": ("", "", '_ * #,##0_ ;_ * \\-#,##0_ ;_ * "-"_ ;_ @_ '),
+    "format-elapsed": ("", "", "[h]"),
+    # A nought written by a section of its own: nothing, the space `_)` leaves, a figure, and
+    # the dash of Excel's Accounting format with the yen's sign (round 2 of #1024).
+    "format-zero-blank": ("", "", '0;-0;""'),
+    "format-zero-padded": ("", "", "0;-0;_)"),
+    "format-zero-figure": ("", "", '0;-0;"412"'),
+    "format-zero-yen": ("", "", '_ "¥"* #,##0_ ;_ "¥"* \\-#,##0_ ;_ "¥"* "-"_ ;_ @_ '),
+    # The Accounting nought of a currency in letters, Swedish, and in a code, beside its dash;
+    # and two dashes, and a dash beside a figure, which are said (round 3 of #1024).
+    "format-zero-krona": ("", "", '_-* #,##0\\ "kr"_-;\\-* #,##0\\ "kr"_-;_-* "-"\\ "kr"_-;_-@_-'),
+    "format-zero-usd": ("", "", '_-[$USD] * #,##0_-;-[$USD] * #,##0_-;_-[$USD] * "-"_-;_-@_-'),
+    "format-zero-dashes": ("", "", '0;-0;"--"'),
+    "format-zero-dash-figure": ("", "", '0;-0;"- 412"'),
+}
+#: The names a generated sheet is drawn from, each with how a reference writes it.
+SHEET_NAMES = {"Data": "Data", "Notes 2": "'Notes 2'", "表3": "表3", "It's": "'It''s'"}
+
+
+def sheet_styles() -> str:
+    """The styles part of a generated workbook: a cell format for each of `SHEET_LOOKS`,
+    in its order, after Excel's own first one."""
+    looks = list(SHEET_LOOKS.values())
+    fonts = "".join(f"<font>{font or ''}</font>" for font, _fill, _code in looks)
+    fills = "".join(
+        f'<fill><patternFill patternType="solid">{fill}</patternFill></fill>' if fill
+        else '<fill><patternFill patternType="none"/></fill>'
+        for _font, fill, _code in looks
+    )  # fmt: skip
+    codes = "".join(f'<numFmt numFmtId="{164 + n}" '
+                    f'formatCode="{_xml_text(code).replace(chr(34), "&quot;")}"/>'
+                    for n, (_font, _fill, code) in enumerate(looks) if code)  # fmt: skip
+    formats = "".join(
+        f'<xf numFmtId="{164 + n if code else 0}" fontId="{n + 1}" fillId="{n + 2}"/>'
+        for n, (_font, _fill, code) in enumerate(looks)
+    )
+    return (f'<numFmts>{codes}</numFmts><fonts><font><sz val="11"/></font>{fonts}</fonts>'
+            '<fills><fill><patternFill patternType="none"/></fill><fill><patternFill '
+            f'patternType="gray125"/></fill>{fills}</fills><borders><border/></borders>'
+            '<cellStyleXfs><xf/></cellStyleXfs><cellXfs><xf numFmtId="0" fontId="0" '
+            f'fillId="0"/>{formats}</cellXfs>')  # fmt: skip
+
+
+#: The content type of each kind of part a generated workbook holds, by where it is.
+_SHEET_TYPES = (
+    ("xl/workbook.xml", "spreadsheetml.sheet.main"),
+    ("xl/worksheets/", "spreadsheetml.worksheet"), ("xl/styles.xml", "spreadsheetml.styles"),
+    ("xl/sharedStrings.xml", "spreadsheetml.sharedStrings"), ("xl/theme/", "theme"),
+    ("xl/comments", "spreadsheetml.comments"),
+)  # fmt: skip
+
+
+def _sheet_types(parts: list[str]) -> str:
+    """The content types of a generated workbook's parts: Excel opens none without them."""
+    office = "application/vnd.openxmlformats-officedocument."
+    overrides = "".join(
+        f'<Override PartName="/{part}" ContentType="{office}{kind}+xml"/>'
+        for part in parts
+        for prefix, kind in _SHEET_TYPES if part.startswith(prefix) and not part.endswith(".rels")
+    )  # fmt: skip
+    return ('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+            'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            f"{overrides}</Types>")  # fmt: skip
+
+
+def workbook_file(path: Path, sheets: list[dict[str, Any]], *, styles: str = "", names: str = "",
+                  strings: tuple[str, ...] = (), theme: str = "") -> Path:  # fmt: skip
+    """An Excel workbook of `sheets`, each with its `name`, its `state` ("" where it shows),
+    `xml`, what its worksheet holds (`<cols>`, `<sheetData>`), and `notes` and `threaded`,
+    [cell, text] each; `styles`, what its styles part holds; `names`, its `<definedName>`
+    elements; `strings`, what each shared string (`<si>`) holds; `theme`, what its theme's
+    colour scheme holds, or no theme, and Excel's own is drawn with. Excel 365 opens one
+    without a theme or notes (2026-12-10, over COM); a theme of a colour scheme alone it
+    refuses, so one is for the reader here only."""
+    listed, links = [], []
+    with zipfile.ZipFile(path, "w") as out:
+        out.writestr("_rels/.rels", f'<Relationships xmlns="{_PACKAGE_RELS}"><Relationship '
+                     f'Id="rId1" Type="{_RELS}/officeDocument" Target="xl/workbook.xml"/>'
+                     "</Relationships>")  # fmt: skip
+        for n, sheet in enumerate(sheets, start=1):
+            state = f' state="{sheet["state"]}"' if sheet.get("state") else ""
+            listed.append(f'<sheet name="{_xml_text(sheet["name"])}" sheetId="{n}"{state} '
+                          f'r:id="rId{n}"/>')  # fmt: skip
+            links.append(f'<Relationship Id="rId{n}" Type="{_RELS}/worksheet" '
+                         f'Target="worksheets/sheet{n}.xml"/>')  # fmt: skip
+            out.writestr(f"xl/worksheets/sheet{n}.xml",
+                         f'<worksheet xmlns="{_SML}">{sheet.get("xml", "")}</worksheet>')
+            own = []
+            if sheet.get("notes"):
+                notes = "".join(f'<comment ref="{ref}" authorId="0"><text><r><t>'
+                                f"{_xml_text(text)}</t></r></text></comment>"
+                                for ref, text in sheet["notes"])  # fmt: skip
+                out.writestr(f"xl/comments{n}.xml", f'<comments xmlns="{_SML}"><authors>'
+                             f"<author>A</author></authors><commentList>{notes}</commentList>"
+                             "</comments>")  # fmt: skip
+                own.append(f'<Relationship Id="rId1" Type="{_RELS}/comments" '
+                           f'Target="../comments{n}.xml"/>')  # fmt: skip
+            if sheet.get("threaded"):
+                threaded = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"
+                said = "".join(f'<threadedComment ref="{ref}" id="{{{n}}}"><text>'
+                               f"{_xml_text(text)}</text></threadedComment>"
+                               for ref, text in sheet["threaded"])  # fmt: skip
+                out.writestr(f"xl/threadedComments/threadedComment{n}.xml",
+                             f'<ThreadedComments xmlns="{threaded}">{said}</ThreadedComments>')
+                own.append('<Relationship Id="rId2" Type="http://schemas.microsoft.com/office/'
+                           '2017/10/relationships/threadedComment" Target="../threadedComments/'
+                           f'threadedComment{n}.xml"/>')  # fmt: skip
+            if own:
+                out.writestr(f"xl/worksheets/_rels/sheet{n}.xml.rels",
+                             f'<Relationships xmlns="{_PACKAGE_RELS}">{"".join(own)}'
+                             "</Relationships>")  # fmt: skip
+        count = len(sheets)
+        links.append(f'<Relationship Id="rId{count + 1}" Type="{_RELS}/styles" '
+                     'Target="styles.xml"/>')  # fmt: skip
+        links.append(f'<Relationship Id="rId{count + 2}" Type="{_RELS}/sharedStrings" '
+                     'Target="sharedStrings.xml"/>')  # fmt: skip
+        if theme:
+            links.append(f'<Relationship Id="rId{count + 3}" Type="{_RELS}/theme" '
+                         'Target="theme/theme1.xml"/>')  # fmt: skip
+        defined = f"<definedNames>{names}</definedNames>" if names else ""
+        out.writestr("xl/workbook.xml", f'<workbook xmlns="{_SML}" xmlns:r="{_RELS}"><sheets>'
+                     f'{"".join(listed)}</sheets>{defined}</workbook>')  # fmt: skip
+        out.writestr("xl/_rels/workbook.xml.rels", f'<Relationships xmlns="{_PACKAGE_RELS}">'
+                     f'{"".join(links)}</Relationships>')  # fmt: skip
+        out.writestr("xl/styles.xml", f'<styleSheet xmlns="{_SML}">{styles}</styleSheet>')
+        out.writestr("xl/sharedStrings.xml", f'<sst xmlns="{_SML}">'
+                     + "".join(f"<si>{one}</si>" for one in strings) + "</sst>")  # fmt: skip
+        if theme:
+            out.writestr("xl/theme/theme1.xml", (
+                '<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                f'<a:themeElements><a:clrScheme name="Own">{theme}</a:clrScheme>'
+                "</a:themeElements></a:theme>"))  # fmt: skip
+        out.writestr("[Content_Types].xml", _sheet_types(out.namelist()))
+    return path
+
+
+def column_letters(column: int) -> str:
+    """A column's letters, as a cell's reference writes them: 1 is A, 27 is AA."""
+    letters = ""
+    while column > 0:
+        column, rest = divmod(column - 1, 26)
+        letters = chr(65 + rest) + letters
+    return letters
+
+
+def hidden_workbook(described: dict[str, Any], path: Path) -> Path:
+    """A workbook of `described`: its `sheets`, each a `name` of `SHEET_NAMES`, a `state`,
+    its hidden `cols`, [column, "hidden" or "no width"], and `rows`, each [row, "", "hidden"
+    or "no height", cells]; a cell is [column, look of `SHEET_LOOKS`, kind, what it holds,
+    shared]: "text" or "number", or "rich" with a run "x " and one of white text, or "runs",
+    [text, colour] each; `notes` and `threaded`, [cell, text] each. `names`, [name, what it
+    holds as the file writes it, whether it is the first sheet's] each."""
+    strings: list[str] = []
+    looks = list(SHEET_LOOKS)
+    sheets = []
+    for sheet in described["sheets"]:
+        cols = "".join(
+            f'<col min="{column}" max="{column}" '
+            + ('hidden="1"/>' if how == "hidden" else 'width="0" customWidth="1"/>')
+            for column, how in sheet["cols"]
+        )  # fmt: skip
+        rows = []
+        for number, how, cells in sheet["rows"]:
+            hides = {"hidden": ' hidden="1"', "no height": ' ht="0" customHeight="1"'}.get(how, "")
+            written = []
+            for column, look, kind, held, shared in cells:
+                ref, style = f"{column_letters(column)}{number}", looks.index(look) + 1
+                if kind == "number":
+                    written.append(f'<c r="{ref}" s="{style}"><v>{held}</v></c>')
+                    continue
+                if kind == "text":
+                    inside = f'<t xml:space="preserve">{_xml_text(held)}</t>'
+                elif kind == "rich":
+                    inside = ('<r><t xml:space="preserve">x </t></r><r><rPr><sz val="11"/>'
+                              f'<color rgb="FFFFFFFF"/></rPr><t>{_xml_text(held)}</t></r>')
+                else:
+                    inside = "".join(f'<r><rPr><sz val="11"/><color rgb="FF{colour}"/></rPr>'
+                                     f'<t xml:space="preserve">{_xml_text(text)}</t></r>'
+                                     for text, colour in held)  # fmt: skip
+                if shared:
+                    strings.append(inside)
+                    written.append(f'<c r="{ref}" s="{style}" t="s"><v>{len(strings) - 1}</v></c>')
+                else:
+                    written.append(f'<c r="{ref}" s="{style}" t="inlineStr"><is>{inside}</is></c>')
+            rows.append(f'<row r="{number}"{hides}>{"".join(written)}</row>')
+        sheets.append({"name": sheet["name"], "state": sheet["state"],
+                       "xml": (f"<cols>{cols}</cols>" if cols else "")
+                       + f'<sheetData>{"".join(rows)}</sheetData>',
+                       "notes": sheet.get("notes", []),
+                       "threaded": sheet.get("threaded", [])})  # fmt: skip
+    first = ' localSheetId="0"'
+    names = "".join(f'<definedName name="{name}"{first if local else ""}>'
+                    f"{_xml_text(text)}</definedName>"
+                    for name, text, local in described.get("names", []))  # fmt: skip
+    return workbook_file(path, sheets, styles=sheet_styles(), names=names,
+                         strings=tuple(strings))  # fmt: skip
+
+
+@reading("hidden workbook")
+def _hidden_workbook() -> Reading:
+    """What the reader of hidden content finds in a generated workbook (`hidden_workbook`):
+    each place, its kind, where it is, its words, whether they are printed and the rule of
+    words to a model they match; then each note, as ["note", "", its words, False, ""]."""
+    from manuscript_guard.hidden.workbook import read_workbook
+
+    def found(described: dict[str, Any]) -> list[list[Any]]:
+        with tempfile.TemporaryDirectory() as folder:
+            reading = read_workbook(hidden_workbook(described, Path(folder) / "hidden.xlsx"))
+        return [*([item.kind, item.where, item.text, item.printed, item.model]
+                  for item in reading.found),
+                *(["note", "", note, False, ""] for note in reading.notes)]  # fmt: skip
+
+    return found
+
+
 @reading("saved journal page")
 def _saved_journal_page() -> Reading:
     """The lines `journal --store` keeps of a page a browser saved (`page_text`), from a
@@ -3749,6 +4069,36 @@ def _pdf_figure() -> Reading:
         }
 
     return marks
+
+
+@reading("pdf figure digest")
+def _pdf_figure_digest() -> Reading:
+    """The digest a figure review is held to of a PDF figure (`gates.figures.content_digest`),
+    which leaves out the dates and the `/ID` a renderer stamps on every run (Drug_Japan D18)."""
+    from manuscript_guard.gates.figures import content_digest
+
+    def digest(document: str) -> str:
+        with tempfile.TemporaryDirectory() as folder:
+            figure = Path(folder) / "figure.pdf"
+            figure.write_bytes(document.encode("latin-1"))
+            return content_digest(figure)
+
+    return digest
+
+
+@reading("figure review answer")
+def _figure_review_answer() -> Reading:
+    """Whether an answer in the author's reply to a figure review is found in the manuscript
+    as built, its bindings filled in (`gates.figure_review.answered`, Drug_Japan D22)."""
+    from manuscript_guard.anchoring import read_of
+    from manuscript_guard.gates.figure_review import answered
+    from manuscript_guard.text.placeholders import substitute
+
+    def read(given: dict[str, Any]) -> list[bool]:
+        manuscript = read_of([substitute(given["text"], given["shown"])])
+        return [answered(quote, manuscript, given["shown"]) for quote in given["quotes"]]
+
+    return read
 
 
 # --------------------------------------------------------------------------- placeholders
@@ -4683,6 +5033,20 @@ def shown(document: Path) -> list[str]:
         if note.get(w + "type") is None:
             lines.append("note: " + " ".join(text(p) for p in note.findall(w + "p")).strip())
     return lines
+
+
+@reading("hard-broken glossaries")
+def _hard_broken_glossaries() -> Reading:
+    """G14's findings on a text whose list of abbreviations has an entry a line, each ended by
+    Markdown's hard break (HTA B5)."""
+    from manuscript_guard.gates.language import _judge, _Known, _shipped
+
+    def abbreviations(text: str) -> dict[str, Any]:
+        exact, lowered = _shipped()
+        return _told(_judge([_file(text)], _Known(exact, lowered), Path(".")))
+
+    _file("")
+    return abbreviations
 
 
 @reading("marked up")

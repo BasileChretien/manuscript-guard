@@ -1,7 +1,7 @@
 # This package's version, as DESCRIPTION gives it, written into each fragment: the release
 # in which the package last changed. Raised by `python tools/r_version.py raise`, at a
 # release, and by nothing else.
-mg_package_version <- "0.2.520"
+mg_package_version <- "0.2.547"
 
 #' Find the project root
 #'
@@ -1356,6 +1356,96 @@ mg_record_first_reads <- function(project_root, script, input_records) {
 #' em$write()
 #' }
 #' @export
+# The SHA-256 of the text of each entry of the ledger, by its key, as `entry_digests` in
+# Python (`ledger_entries.py`), which says how an entry's text is read: an item of the block
+# list under the top-level `entries:`, up to the next item at its indentation or the end of
+# the list, the blank and comment lines after it left out, its key the `key:` of its own
+# mapping. `lines` are the file's lines as `readLines` gives them, which takes LF, CRLF and
+# CR alike. Digested as bytes, so that one that is no UTF-8 is digested as Python does.
+mg_ledger_entries <- function(lines) {
+  lines <- sub("[ \t]+$", "", lines, perl = TRUE)
+  aside <- function(line) !nzchar(line) || grepl("^[ \t]*#", line, perl = TRUE)
+  lead <- function(line) attr(regexpr("^[ \t]*", line, perl = TRUE), "match.length")
+  item_at <- function(line) {
+    found <- regexpr("^[ \t]*-(?:[ \t]+|$)", line, perl = TRUE)
+    if (found < 0) return(NULL)
+    list(indent = lead(line), end = attr(found, "match.length"))
+  }
+  key_in <- function(text) {
+    found <- regmatches(text, regexec(paste0(
+      "^key:[ \t]*([\"']?)([a-z][a-z0-9_]*(?:\\.[a-z0-9_]+)*)\\1[ \t]*(?:#.*)?$"
+    ), text, perl = TRUE))[[1]]
+    if (length(found) == 0) NULL else found[[3]]
+  }
+  start <- which(grepl("^entries:[ \t]*(?:#.*)?$", lines, perl = TRUE))
+  if (length(start) == 0) return(list())
+  items <- list()
+  indent <- NULL
+  opened <- NULL
+  finish <- length(lines) + 1L
+  at <- start[[1]] + 1L
+  while (at <= length(lines)) {
+    line <- lines[[at]]
+    if (!aside(line)) {
+      item <- item_at(line)
+      if (is.null(indent)) {
+        if (is.null(item)) return(list())
+        indent <- item$indent
+      }
+      if (!is.null(item) && item$indent == indent) {
+        if (!is.null(opened)) items[[length(items) + 1L]] <- c(opened, at)
+        opened <- at
+      } else if (lead(line) <= indent) {
+        finish <- at
+        break
+      }
+    }
+    at <- at + 1L
+  }
+  if (!is.null(opened)) items[[length(items) + 1L]] <- c(opened, finish)
+  digests <- list()
+  for (span in items) {
+    block <- lines[span[[1]]:(span[[2]] - 1L)]
+    while (length(block) > 0 && aside(block[[length(block)]])) block <- block[-length(block)]
+    first <- item_at(block[[1]])
+    content <- substring(block[[1]], first$end + 1L)
+    key <- NULL
+    column <- NULL
+    if (nzchar(content)) {
+      column <- first$end
+      key <- key_in(content)
+    } else {
+      rest <- Filter(function(line) !aside(line), block[-1])
+      if (length(rest) > 0) column <- lead(rest[[1]])
+    }
+    if (is.null(key) && !is.null(column)) {
+      for (line in block[-1]) {
+        if (lead(line) == column) key <- key_in(substring(line, column + 1L))
+        if (!is.null(key)) break
+      }
+    }
+    if (is.null(key) || !is.null(digests[[key]])) next
+    written <- paste0(paste(block, collapse = "\n"), "\n")
+    digests[[key]] <- digest::digest(charToRaw(written), algo = "sha256", serialize = FALSE)
+  }
+  digests
+}
+
+# Where the ledger is, as `_ledger_file` in Python: in the folder `paths.literature` of
+# paper.yaml names, or in literature/.
+mg_ledger_file <- function(project_root) {
+  folder <- "literature"
+  paper <- file.path(project_root, "paper.yaml")
+  if (file.exists(paper)) {
+    read <- tryCatch(yaml::read_yaml(paper, fileEncoding = "UTF-8"), error = function(e) NULL)
+    named <- if (is.list(read) && is.list(read$paths)) read$paths$literature else NULL
+    if (is.character(named) && length(named) == 1L && !is.na(named) && nzchar(trimws(named))) {
+      folder <- named
+    }
+  }
+  file.path(project_root, folder, "ledger.yaml")
+}
+
 mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NULL) {
   script_path <- normalizePath(script, winslash = "/", mustWork = TRUE)
   # The level of every interval emitted without one of its own, as `ci_level` in Python:
@@ -1385,6 +1475,10 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
   # was read, and the run's id that `vault run` gives; as `_vault` in Python.
   state$vault <- character()
   state$vault_run <- NULL
+  # The entries of the ledger the analysis read (`literature`), each with the digest of its
+  # own text, and where the ledger is read; as `_ledger` in Python.
+  state$ledger <- list()
+  state$ledger_at <- NULL
   state$tables <- list()
   state$code_lists <- list()
   state$variables <- list()
@@ -1413,11 +1507,14 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
   # ".47" beside "0.47") declared so, which G8 holds to the first. `variable` names the
   # variable of the data dictionary a mean is of, and G15 holds it and each SD of it to the
   # variable's floor, its `range.min`; `skewed_ok` is the sentence giving the reason a mean
-  # (SD) of skewed data is reported all the same, as in Python.
+  # (SD) of skewed data is reported all the same, as in Python. `dates = "event"` says a date
+  # is one of an event in the world, the day a law took effect, and not of the data: G2 does
+  # not warn of it as a date of the data emitted as a string (Drug_Japan D38).
   value <- function(key, value, display = NULL, digits = NULL, unit = NULL,
                     quoted = TRUE, note = NULL, bounds = NULL, bound = NULL,
                     level = NULL, of = NULL, over = NULL, family = NULL,
-                    spread = NULL, same_as = NULL, variable = NULL, skewed_ok = NULL) {
+                    spread = NULL, same_as = NULL, variable = NULL, skewed_ok = NULL,
+                    dates = NULL) {
     if (!is.null(state$values[[key]])) {
       stop(key, " emitted twice by ", script_path, call. = FALSE)
     }
@@ -1477,6 +1574,13 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
              call. = FALSE)
       }
       entry$skewed_ok <- skewed_ok
+    }
+    if (!is.null(dates)) {
+      if (!identical(dates, "event")) {
+        stop(key, ": dates is 'event', the date of an event in the world, not ",
+             paste(format(dates), collapse = " "), call. = FALSE)
+      }
+      entry$dates <- dates
     }
     state$values[[key]] <- entry
     invisible(NULL)
@@ -2246,6 +2350,9 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     # spelt, is not listed twice, and its marks go by the path it is recorded under.
     path <- as.character(path)
     recorded <- vapply(path, input_path, character(1), USE.NAMES = FALSE)
+    if (!is.null(state$ledger_at) && input_path(state$ledger_at) %in% recorded) {
+      stop(mg_ledger_read_by_entry(input_path(state$ledger_at)), call. = FALSE)
+    }
     owned <- recorded %in% state$recorded & recorded %in% names(state$control_inputs)
     if (any(owned)) {
       first <- recorded[owned][[1]]
@@ -2258,6 +2365,43 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     if (isTRUE(restricted)) state$restricted <- c(state$restricted, recorded)
     if (isTRUE(synthetic)) state$synthetic <- c(state$synthetic, recorded)
     invisible(NULL)
+  }
+
+  # The value of the ledger's entry `key`, read for the analysis, which records that it read
+  # that entry, as `literature()` in Python:
+  #
+  #   wada <- em$literature("wada2011.table1_cannabis_lifetime_users_2007")
+  #   if (wada != users_2007) stop("the household estimate is not the one Wada printed")
+  #
+  # G1 holds the results to the entries read alone, so another entry added or changed makes
+  # nothing stale (Drug_Japan D29), and G2 counts an entry so read as in use (D36).
+  literature <- function(key) {
+    if (!requireNamespace("yaml", quietly = TRUE)) {
+      stop("literature reads the ledger with the yaml package: install.packages(\"yaml\")",
+           call. = FALSE)
+    }
+    ledger <- mg_ledger_file(project_root)
+    recorded <- input_path(ledger)
+    if (recorded %in% state$recorded) stop(mg_ledger_read_by_entry(recorded), call. = FALSE)
+    if (!file.exists(ledger)) {
+      stop("literature('", key, "'): there is no ledger at ", recorded, call. = FALSE)
+    }
+    document <- yaml::read_yaml(ledger, fileEncoding = "UTF-8")
+    found <- Filter(function(entry) is.list(entry) && identical(entry$key, key) &&
+                      "value" %in% names(entry), document$entries)
+    if (length(found) == 0) {
+      stop("literature('", key, "'): ", recorded, " has no entry of that key", call. = FALSE)
+    }
+    digest <- mg_ledger_entries(readLines(ledger, warn = FALSE, encoding = "UTF-8"))[[key]]
+    if (is.null(digest)) {
+      stop("literature('", key, "'): the entry is not an item of the block list under ",
+           "`entries:` in ", recorded, ", as the tool writes one, so its text cannot be told ",
+           "from the rest; write it so, or declare the file whole with add_input() and read ",
+           "it yourself", call. = FALSE)
+    }
+    state$ledger_at <- ledger
+    state$ledger[[key]] <- digest
+    found[[1]]$value
   }
 
   provenance <- function() {
@@ -2280,6 +2424,19 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
       if (path %in% names(state$control_inputs)) record$control <- state$control_inputs[[path]]
       record
     })
+    # The ledger read entry by entry: the file as it was, and the digest of each entry
+    # read, which G1 compares rather than the file's; as in Python, after the others.
+    if (!is.null(state$ledger_at)) {
+      full <- state$ledger_at
+      if (!file.exists(full)) stop("the ledger read does not exist: ", full, call. = FALSE)
+      input_records[[length(input_records) + 1L]] <- list(
+        path = input_path(full),
+        sha256 = mg_input_digest(full),
+        raw_sha256 = digest::digest(file = full, algo = "sha256"),
+        bytes = as.integer(file.info(full)$size),
+        entries = state$ledger
+      )
+    }
     # Each file of the vault by its label, never by where the folder is, after the others,
     # as in Python. Every one is restricted.
     vault_records <- lapply(names(state$vault), function(label) {
@@ -2475,8 +2632,17 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     flow = flow,
     add_input = add_input,
     vault_input = vault_input,
+    literature = literature,
     write = write
   )
+}
+
+# The refusal of the ledger declared whole by a script that reads it entry by entry, as
+# `_LEDGER_READ_BY_ENTRY` in Python.
+mg_ledger_read_by_entry <- function(path) {
+  paste0(path, " is read entry by entry with literature(), which records the entries read; ",
+         "declared whole as well, every entry of it would make these results stale. Take it ",
+         "out of the inputs")
 }
 
 # The label as given, where it names a file inside the vault's folder as `vault init`

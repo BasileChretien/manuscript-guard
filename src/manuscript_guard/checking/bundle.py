@@ -352,6 +352,43 @@ def same_page(one: Path, other: Path) -> bool:
         return False
 
 
+#: What a page's data holds of its items, and changes with them: the items, the pictures their
+#: evidence shows, and the digests of them the browser keeps answers under.
+_OF_THE_ITEMS = ("items", "images", "storage", "state")
+
+
+def why_replaced(standing: Path, new: Path) -> list[str]:
+    """What a page built now changes of the page standing in its place, as `same_page` compares
+    them: the items it asks that are new, gone or changed in their words or their evidence, what
+    it shows beside them, and the page around them. `build` wrote every co-author's page again,
+    and said only that it wrote each (HTA B7). Empty where either page cannot be read."""
+    pages = [_read_page(path) for path in (standing, new)]
+    if None in pages:
+        return []
+    (first, asked), (second, also) = pages
+    try:
+        before, after = _asked(asked), _asked(also)
+        was = {str(item.get("id")): item for item in before.get("items") or []}
+        now = {str(item.get("id")): item for item in after.get("items") or []}
+        around = _DATA.sub("", first) != _DATA.sub("", second)
+    except (AttributeError, TypeError, ValueError, KeyError):  # edited by hand into another shape
+        return []
+    added = sum(1 for key in now if key not in was)
+    gone = sum(1 for key in was if key not in now)
+    changed = sum(1 for key, item in now.items() if key in was and was[key] != item)
+    said = [f"{count} item{'' if count == 1 else 's'} {what}" for count, what in (
+        (added, "new"), (gone, "no longer asked"),
+        (changed, "asked of other words or evidence")) if count]  # fmt: skip
+    beside = [{name: value for name, value in data.items() if name not in _OF_THE_ITEMS}
+              for data in (before, after)]  # fmt: skip
+    if beside[0] != beside[1]:
+        said.append("what it shows beside its items changed")
+    if around:
+        said.append("the page around its items is not the one this release of "
+                    "manuscript-guard makes")  # fmt: skip
+    return said
+
+
 def _escape(text: str) -> str:
     return (
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")

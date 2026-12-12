@@ -359,13 +359,14 @@ def _lacking(seen: Seen) -> bool:
 
 
 def plan(seen: dict[str, Seen], project: Project, system: str, which,
-         versions: dict | None = None) -> Plan:
+         versions: dict | None = None, *, install: bool = True) -> Plan:
     """What `--install` would do on this system for what the project needs and lacks, and
-    for each program `versions` says is out of date."""
+    for each program `versions` says is out of date; with `install` False, the updates
+    alone, as the daily update outside a project (`daily.run`)."""
     from manuscript_guard.doctor.versions import OUTDATED, update_commands
 
     needed = [piece for piece in PIECES if need(piece, project) == NEEDED]
-    lacking = [piece for piece in needed if _lacking(seen[piece.key])]
+    lacking = [piece for piece in needed if _lacking(seen[piece.key])] if install else []
     name, no_manager = manager(system, which)
     installed = [piece for piece in lacking if name and piece.manager_names(name)]
     by_hand = [(piece.key, said) for piece in lacking if piece not in installed
@@ -378,7 +379,7 @@ def plan(seen: dict[str, Seen], project: Project, system: str, which,
         by_hand += [("connector", said) for said in BY_KEY["connector"].by_hand_on(system)]
     fixes = [(piece.key, seen[piece.key].fix) for piece in needed if seen[piece.key].fix]
     packages = seen["r-packages"]
-    missing_r = (packages.lacks if packages.state == MISSING and packages.lacks
+    missing_r = (packages.lacks if install and packages.state == MISSING and packages.lacks
                  and any(piece.key == "r-packages" for piece in needed) else ())  # fmt: skip
     outdated = [version for version in (versions or {}).values() if version.state == OUTDATED]
     old_r = tuple(name for version in outdated for name in version.r_names

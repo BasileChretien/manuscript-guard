@@ -746,6 +746,9 @@ fix changes the test that pins it and moves the item to the closed page.
 - `doctor` takes a package manager's word on what is out of date.
 - Some of what doctor finds is not asked about a newer version.
 - On Windows, the time limit of a `claude` installed through npm ends cmd.exe, not `claude`.
+- The daily update runs only when a manuscript-guard command does.
+- The daily update knows a CI runner by its variables.
+- The daily update leaves what needs an administrator's rights.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

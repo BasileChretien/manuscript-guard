@@ -73,6 +73,8 @@
                     "description": "The keys of what the updates update: a piece's, manuscript-guard, or plugin."}
       }
     },
+    "daily_update": {"type": ["string", "null"],
+                     "description": "What the last daily update did, said once, then null until the next one."},
     "versions": {
       "type": "array",
       "description": "Each program found, and manuscript-guard and its plugin, as its package manager sees it.",

@@ -1176,14 +1176,21 @@ def _pdf_shown() -> Reading:
 
 @reading("pdf evidence")
 def _pdf_evidence() -> Reading:
+    import inspect
+
     from manuscript_guard.literature.matching import judged
 
+    # A source from before athlete-leakage-study A6 reads no page after the first two.
+    reads_later = "later" in inspect.signature(judged).parameters
+
     def read(pdfs: list[dict[str, str]]) -> list[list[str | None]]:
-        """How each PDF, its metadata and its first two pages, shows it is the cited work
-        10.5555/fictional.2021.001, "Hepatic injury in a fictional national cohort", by its
-        DOI or its title, or why it does not."""
+        """How each PDF, its metadata, its first two pages and the pages after them, shows it
+        is the cited work 10.5555/fictional.2021.001, "Hepatic injury in a fictional national
+        cohort", by its DOI or its title, or why it does not."""
         doi, title = "10.5555/fictional.2021.001", "Hepatic injury in a fictional national cohort"
-        shown = [judged(pdf["meta"].encode("latin-1"), pdf["text"], doi, title) for pdf in pdfs]
+        shown = [judged(pdf["meta"].encode("latin-1"), pdf["text"], doi, title,
+                        **({"later": lambda pdf=pdf: pdf.get("later")} if reads_later else {}))
+                 for pdf in pdfs]  # fmt: skip
         return [[one.by, one.why] for one in shown]
 
     return read

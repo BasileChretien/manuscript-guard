@@ -254,7 +254,7 @@ def test_a_pin_may_be_the_bytes_digest_sha256sum_prints_or_say_so(scratch: Path)
         ({"fingerprint": 12}, "the fingerprint is text"),
         ({"extracted": None}, "give the date the data were extracted"),
         ({"extracted": "01/03/2024"}, "is not a date written as ISO 8601"),
-        ({"extracted": "2999-01-01"}, "is after today"),
+        ({"extracted": "2999-01-01"}, "is more than a day after today"),
         ({"covers": ("2023-12-31", "1968")}, "covers runs backwards"),
         ({"covers": ("1968", "2024-06-30")}, "cannot cover a period after they were extracted"),
         ({"covers": "1968/2023"}, "covers is a pair"),
@@ -272,11 +272,10 @@ def test_what_a_dataset_cannot_be_is_refused(scratch: Path, given: dict, says: s
         declared(scratch, **given)
 
 
-def test_after_today_is_the_machine_s_today(monkeypatch) -> None:
-    """A known gap (DESIGN.md, Known gaps, "'After today' is the machine's today"): an
-    extraction dated today in a timezone ahead of the machine's, tomorrow there, is refused
-    on the machine that runs the analysis. The 2026-11-09 triage planned a fix (F14), which
-    will change this test."""
+def test_an_extraction_dated_tomorrow_on_this_machine_is_taken(monkeypatch) -> None:
+    """F14 of the Known-gaps triage: an extraction dated today in a timezone ahead of the
+    machine's is tomorrow there, and was refused on the machine that runs the analysis. A
+    day of grace is given, and a later day is refused."""
     from manuscript_guard import datasets
 
     class Machine(date):
@@ -286,8 +285,10 @@ def test_after_today_is_the_machine_s_today(monkeypatch) -> None:
 
     monkeypatch.setattr(datasets, "date", Machine)
     declare("x", extracted="2026-11-21", covers=None, version=None, dates=None)
-    with pytest.raises(ValueError, match=re.escape("extracted 2026-11-22 is after today")):
-        declare("x", extracted="2026-11-22", covers=None, version=None, dates=None)
+    declare("x", extracted="2026-11-22", covers=None, version=None, dates=None)
+    with pytest.raises(ValueError,
+                       match=re.escape("extracted 2026-11-23 is more than a day after today")):
+        declare("x", extracted="2026-11-23", covers=None, version=None, dates=None)
 
 
 def test_a_date_after_the_extraction_is_refused_where_the_period_is_not_stated() -> None:

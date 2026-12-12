@@ -1167,8 +1167,11 @@ mg_observed_dates <- function(name, dates, from, to, when) {
 # What a `dataset()` call states, checked, as Python's `declare`.
 mg_declare <- function(name, extracted, covers, version, dates) {
   when <- mg_stated_date(name, "extracted", extracted)
-  if (mg_date_first(when) > Sys.Date()) {
-    stop("dataset ", name, ": extracted ", mg_date_iso(when), " is after today", call. = FALSE)
+  # A day of grace, as in Python: an extraction made today in a timezone ahead of the
+  # machine's is dated tomorrow here.
+  if (mg_date_first(when) > Sys.Date() + 1) {
+    stop("dataset ", name, ": extracted ", mg_date_iso(when), " is more than a day after today",
+         call. = FALSE)
   }
   from <- NULL
   to <- NULL

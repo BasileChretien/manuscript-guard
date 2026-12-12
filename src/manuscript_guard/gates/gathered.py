@@ -125,9 +125,11 @@ def gathered(project: Project, literature: Literature | None = None,
             continue
         excepted[key] = entry
     moot = tuple(key for key in read.works if key in stored)
-    # Not cited at all: a cited work missing from references.bib, or one that needs no copy,
-    # is no work the manuscript leaves out (round 1 of #1051).
-    uncited = tuple(key for key in read.works if key not in every)
+    # Not cited, or cited and needing no copy (`@software`, `@dataset`, the toolkit's own); a
+    # cited work missing from references.bib is G7's citation check's to say (round 1 of
+    # #1051), and is not here (round 2).
+    uncited = tuple(key for key in read.works
+                    if key not in every or not needs_a_copy(key, records.get(key)))
     return Gathered(tuple(known), tuple(stored), excepted, wanted, unsigned, no_stand_in, moot,
                     uncited, away, read.report)  # fmt: skip
 

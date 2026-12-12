@@ -466,6 +466,22 @@ def _results_freeze(folder: Path) -> bool:
     return False
 
 
+_NOT_KEPT = ("the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as "
+             "one saved in UTF-16 is: save it as UTF-8, and the next write of a result keeps "
+             "it")  # fmt: skip
+
+
+def _unkeepable(plan: Path) -> bool:
+    """Whether the emitters would not keep this plan (`emit.freeze_plan`): it does not
+    decode as UTF-8, or holds a NUL."""
+    try:
+        return "\x00" in plan.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return True
+    except OSError:
+        return False
+
+
 def _frozen(project: Project, path: Path, text: str) -> Report:
     """The plan against the copy kept when the first results were written."""
     frozen = project.root / FROZEN_PLAN
@@ -480,7 +496,8 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                         message=f"results exist and no {FROZEN_PLAN.as_posix()} records the "
                         f"plan as it stood when they were first written",
                         path=path,
-                        hint="the emitter keeps it on the next write of a result; a plan "
+                        hint=_NOT_KEPT if _unkeepable(path) else
+                        "the emitter keeps it on the next write of a result; a plan "
                         "changed before then cannot be told from one written first",
                     ),
                 )

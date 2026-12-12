@@ -113,8 +113,11 @@ class Refused(NoAnswer):
 
 
 class Unreached(NoAnswer):
-    """No answer came: the name does not resolve, no connection was made, or none in the time
-    allowed. Of the ways no answer comes, the one that says a place may be gone."""
+    """No answer came here: the name, or a redirect's, does not resolve or cannot be written
+    for DNS, no connection was made, the host's certificate was refused, the proxy refused the
+    tunnel, none came in the time allowed, or the connection broke while the answer was read.
+    Of the ways no answer comes, the ones that may say a place is gone, and some that say only
+    that this computer could not reach it (round 2 of #1053)."""
 
 
 @dataclass(frozen=True)

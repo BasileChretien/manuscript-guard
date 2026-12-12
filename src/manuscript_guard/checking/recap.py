@@ -104,9 +104,22 @@ def record_rows(project_root: Path) -> list[dict]:
         return []
     try:
         with path.open(encoding="utf-8", newline="") as handle:
-            return [dict(row) for row in csv.DictReader(handle, restkey="+")]
+            reader = csv.DictReader(handle, restkey="+")
+            columns = list(reader.fieldnames or [])
+            rows = [dict(row) for row in reader]
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
         raise RecapError(f"{path} cannot be read: {exc}") from exc
+    # A column named twice keeps the last cell of the two, so the chain would not see an
+    # edit to the first (F17 of the Known-gaps triage).
+    twice = sorted({column for column in columns if columns.count(column) > 1})
+    if twice:
+        raise RecapError(
+            f"{path} cannot be read: its header names "
+            + ", ".join(f"`{column}`" for column in twice)
+            + " more than once, and the chain reads one cell under each column. "
+            "`checker import` writes each column once: put the header back as it wrote it"
+        )
+    return rows
 
 
 def _lf(value: object) -> object:

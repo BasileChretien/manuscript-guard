@@ -3299,15 +3299,16 @@ def test_impact_tells_a_main_text_methods_file_from_the_supplements(project: Pat
     assert main_text.answers == [f"Ada Example on {title!r} (ok, 2026-10-28T09:00:00+09:00)"]
 
 
-def test_impact_finds_a_supplements_cited_sentence_under_the_main_text_file_of_its_name(
+def test_impact_lists_a_supplements_answers_for_the_supplement_and_not_for_its_namesake(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`impact` finds the answers of the other groups by a
-    file's name"): a cited sentence or a value records its file's name alone, so an answer on
-    a cited sentence of `supplementary/main.md` is listed for `main.md`, and answers on a cited
-    sentence and a value of `main.md` are listed for `supplementary/main.md`; a methods item
-    records its path, and its answer is listed for its own file only. The 2026-11-09 triage
-    planned a fix (F17), which will change this test."""
+    """F17 of the Known-gaps triage: a cited sentence or a value recorded its file's name
+    alone, so an answer on a cited sentence of `supplementary/main.md` was listed for
+    `main.md`, and answers on a cited sentence and a value of `main.md` for
+    `supplementary/main.md`. Each sentence records its path too, as `file`, which is no part
+    of the item's digest, and `impact` matches by it. A known gap still (DESIGN.md, Known
+    gaps, "`impact` matches a sentence that records no path by its file's name"): a
+    project's own item, whose sentences give a `section` alone."""
     from manuscript_guard.checking.store import Decision, _append
     from manuscript_guard.cli import load_project
     from manuscript_guard.contracts import load_namespace
@@ -3330,7 +3331,15 @@ def test_impact_finds_a_supplements_cited_sentence_under_the_main_text_file_of_i
     main_method = next(item for item in _methods(document)
                        if item["sentences"][0]["section"] == "main.md")
     assert claim["sentences"][0]["section"] == "main.md"
+    assert claim["sentences"][0]["file"] == "supplementary/main.md"
     assert method["sentences"][0]["section"] == "supplementary/main.md"
+    assert {s["file"] for s in main_claim["sentences"] + main_value["sentences"]} == {"main.md"}
+    # The path is no part of what an answer was given on: an answer recorded before a
+    # sentence held one still stands.
+    for item in (claim, main_claim, main_value):
+        bare = {**item, "sentences": [{k: v for k, v in s.items() if k != "file"}
+                                      for s in item["sentences"]]}  # fmt: skip
+        assert digest_of(bare) == digest_of(item)
     assert {s["section"] for s in main_claim["sentences"] + main_value["sentences"]} == {
         "main.md"}  # fmt: skip
     answered = (claim, method, main_claim, main_value, main_method)
@@ -3347,9 +3356,16 @@ def test_impact_finds_a_supplements_cited_sentence_under_the_main_text_file_of_i
 
     manuscript = project / "manuscript"
     main_text = impact_of(loaded, results, literature, manuscript / "main.md")
-    assert main_text.answers == listed(claim, main_claim, main_value, main_method)
+    assert main_text.answers == listed(main_claim, main_value, main_method)
     supplement = impact_of(loaded, results, literature, manuscript / "supplementary" / "main.md")
-    assert supplement.answers == listed(claim, method, main_claim, main_value)
+    assert supplement.answers == listed(claim, method)
+    # A sentence that records no path, as a project's own item may: matched by the name.
+    from manuscript_guard.impact import _stands_in
+
+    read, names = {"supplementary/main.md"}, {"main.md"}
+    assert _stands_in({"section": "main.md"}, False, read, names)
+    assert not _stands_in({"section": "main.md", "file": "main.md"}, False, read, names)
+    assert not _stands_in({"section": "main.md"}, True, read, names)
 
 
 def test_a_projects_own_methods_group_is_refused_by_build_and_read_by_import_and_status(
@@ -3883,30 +3899,28 @@ def test_a_note_s_line_endings_are_chained_as_lf(project: Path, capsys) -> None:
     assert main(["checker", "recap", str(project), "--check"]) == 0, capsys.readouterr().out
 
 
-def test_a_header_naming_a_column_twice_hides_the_first_cell_from_the_chain(
+def test_a_header_naming_a_column_twice_is_refused_by_the_chain(
     tmp_path: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A header that repeats a column hides its first cell
-    from the chain"): the chain reads a row as the CSV reader maps it to the header, so of two
-    `note` columns the last cell is kept; an edit to the first leaves the head as it was, an
-    edit to the last does not, and the file is read, not refused. The 2026-11-09 triage
-    planned a fix (F17), which will change this test."""
-    from manuscript_guard.checking.recap import chain, record_rows
+    """F17 of the Known-gaps triage: the chain reads a row as the CSV reader maps it to the
+    header, so of two `note` columns the last cell was kept, and an edit to the first left
+    the head as it was. Such a record is refused, naming the column; with each column once
+    it is read."""
+    from manuscript_guard.checking.recap import RecapError, chain, record_rows
 
     path = tmp_path / "checks" / "decisions.csv"
     path.parent.mkdir()
-
-    def head(first: str, last: str) -> str:
-        path.write_text("when,by,id,group,title,status,note,digest,bundle,note\n"
-                        f"2026-10-08T09:00:00,A Person,lit-1,literature,t,wrong,{first},"
-                        f"0123456789abcdef,b1,{last}\n", encoding="utf-8")  # fmt: skip
-        rows = record_rows(tmp_path)
-        assert [row["note"] for row in rows] == [last]
-        return chain(rows)[-1]
-
-    made = head("it says 17.4", "kept")
-    assert head("edited by hand", "kept") == made
-    assert head("it says 17.4", "edited by hand") != made
+    row = "2026-10-08T09:00:00,A Person,lit-1,literature,t,wrong,it says 17.4,0123456789abcdef,b1"
+    path.write_text("when,by,id,group,title,status,note,digest,bundle,note,when\n"
+                    f"{row},kept,later\n", encoding="utf-8")  # fmt: skip
+    with pytest.raises(RecapError, match="its header names `note`, `when` more than once, and "
+                       "the chain reads one cell under each column"):  # fmt: skip
+        record_rows(tmp_path)
+    # The other side: each column once.
+    path.write_text(f"when,by,id,group,title,status,note,digest,bundle\n{row}\n",
+                    encoding="utf-8")  # fmt: skip
+    rows = record_rows(tmp_path)
+    assert [one["note"] for one in rows] == ["it says 17.4"] and len(chain(rows)) == 2
 
 
 def test_a_recap_names_no_absolute_path(project: Path) -> None:

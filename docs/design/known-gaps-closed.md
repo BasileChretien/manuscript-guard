@@ -3,6 +3,15 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`impact` found the answers of the other groups by a file's name, and a header that
+  repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
+  planned them as F17. A cited sentence or a value recorded its file's name alone, so
+  `manuscript/main.md` and `manuscript/supplementary/main.md` listed each other's co-author
+  answers in `impact`; each sentence records its path too, as `file`, outside the item's
+  digest, so no answer already given is asked again. What is left is the entry "`impact`
+  matches a sentence that records no path by its file's name". A `decisions.csv` whose header
+  names a column twice kept the last cell of the two, and an edit to the first left the
+  chain's head as it was; such a record is refused.
 - **The brief's limitations and a licence's page (2026-12-11).** The 2026-11-09 triage
   planned them as F13, and Basile chose both (2026-12-11). Under "What `communicate check`
   reads of a text, the brief and the graphical abstract": the limitations were taken only

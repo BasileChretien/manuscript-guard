@@ -7704,27 +7704,22 @@ def test_a_submission_asked_only_for_its_help_is_let_through_and_no_other(
 
 @holds(60, body_commands())
 def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
-    drawn: tuple[list[str], list[bool]],
+    drawn: tuple[list[dict[str, str]], list[bool]],
 ) -> None:
-    """The body of a heredoc or a here-string that nothing on its lines runs is text: a file
-    written, a pull request's body, a commit's message, a here-string kept for later; and
-    `--submission` given to another program is no submission. A body a shell or an
-    interpreter reads, by its name or its path, on the opening lines (a shell's keyword
-    before it, a line continued past its end), the closing line or the line after the body,
-    is read as the rest of the command is; so is a body whose file a later line runs, in a
-    quoted command too, or whose Makefile a later `make` reads, where one that only sends or
-    reads it is text; so is a body kept in a variable that the command uses in any way not
-    known to be data, where one printed, given as an option's value, or written to a file
-    nothing runs is text; so is a body kept a way the guard does not know, one whose file a
-    later line uses in a way not known to be data or a variable names, and one used inside a
-    commit's message, where a body piped on to a program that keeps nothing is text; so is a
-    body no line ends, and `--submission` given to the tool (`hooks_words._without_bodies`,
-    `hooks_base.SUBMISSION_MARKERS`; athlete-leakage-study A5, rounds 1 to 6 of #1054). Each
-    use is read with the lines it goes on to (a pipe, `&&`, a continuation at its end), and a
-    body's own line as given, its messages too (round 7)."""
-    lines, held = drawn
+    """The body of a heredoc or a here-string is text only where the whole command is one of
+    a few exact forms, and the guard reads every other command whole, as `main` does
+    (`hooks_words._without_bodies`; athlete-leakage-study A5; round 8 of #1054, Basile,
+    2026-12-12: "Exact forms only"). The forms: a heredoc, its word in quotes, writing a
+    file, given as the value of git's or gh's option for the text through `"$(cat <<'EOF'`,
+    or read on their input by `-F -`; in PowerShell, a single-quoted here-string kept in a
+    variable and given once as such a value, or written by `Set-Content`; each sent by its
+    own shell's tool, with nothing else in the command. Held: every command of rounds 1 to 7,
+    those rounds' data that are no form, each form missed by a token or a line, and round 8's
+    commands. And `--submission` is a marker only as an option of the tool
+    (`hooks_base.SUBMISSION_MARKERS`)."""
+    sent, held = drawn
     read = READINGS["submission in a body"]()
-    assert [read({"command": line}) for line in lines] == held, lines
+    assert [read(given) for given in sent] == held, sent
 
 
 # ------------------------------------------------------------- the profile of a vault's file
@@ -29746,289 +29741,119 @@ def _no_help_is_let_through(patch: pytest.MonkeyPatch) -> None:
 
 
 def _every_body_is_text(patch: pytest.MonkeyPatch) -> None:
+    """Every command of more than one line is read as a form, its lines between the first and
+    the last blanked."""
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_runs_what_it_reads", lambda line: False)
+    for form in ("_posix_form", "_powershell_form"):
+        patch.setattr(hooks_words, form, lambda lines: (1, len(lines) - 1))
 
 
 def _no_body_is_text(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None: command)
+    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None, tool="": command)
 
 
-def _only_the_opening_line_is_asked(patch: pytest.MonkeyPatch) -> None:
+def _a_bare_word_opens_a_form(patch: pytest.MonkeyPatch) -> None:
+    """A heredoc's word opens a form bare or after a backslash, `<<EOF`, as well as in quotes,
+    though then the body is expanded."""
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_around", lambda lines, opening, end: [lines[opening]])
-    # And the line that uses the bodies is read from the opening lines alone: a here-string's
-    # closing line keeps only its `'@`, and the line after the bodies only a `)` that closes
-    # a substitution (round 6 of #1054).
-    real = hooks_words._use_line
-
-    def use_line(lines: list[str], group: tuple, at: int, outside: list, openings: set) -> Any:
-        last, shown = group[3], list(lines)
-        if shown[last][:2] in ("'@", '"@'):
-            shown[last] = shown[last][:2]
-        if last + 1 < len(shown):
-            shown[last + 1] = ")" if shown[last + 1].strip()[:1] == ")" else ""
-        return real(shown, group, at, [], openings)
-
-    patch.setattr(hooks_words, "_use_line", use_line)
+    tail = r"""<<[ \t]*\\?(?P<q>['"]?)(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)[ \t]*"""
+    patch.setattr(hooks_words, "_HEREDOC_TAIL", re.compile(tail))
 
 
-def _a_versioned_interpreter_reads_nothing(patch: pytest.MonkeyPatch) -> None:
+def _a_double_quoted_here_string_is_a_form(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_VERSIONED", re.compile(r"(?!)"))
+    real = hooks_words._powershell_form
+    patch.setattr(hooks_words, "_powershell_form", lambda lines: real(
+        [line.replace('@"', "@'").replace('"@', "'@") for line in lines]))  # fmt: skip
 
 
-def _a_body_no_line_ends_is_text(patch: pytest.MonkeyPatch) -> None:
+def _a_line_after_a_form_is_let_be(patch: pytest.MonkeyPatch) -> None:
+    """A form is read at the start of the command, and what follows it is not asked."""
     from manuscript_guard import hooks_words
 
-    # Each body runs to the end of the command, as though every word ended it there.
-    blank = hooks_words._without_bodies
-    ends = "\nEOF\nEND\nNOTE\nBODY_1\n'@\n\"@"
-    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None: blank(
-        command + ends, None if said is None else said + ends)[: len(command)])  # fmt: skip
+    for name in ("_posix_form", "_powershell_form"):
+        real = getattr(hooks_words, name)
+
+        def form(lines: list[str], real: Any = real) -> Any:
+            return next((found for count in range(len(lines), 1, -1)
+                         if (found := real(lines[:count]))), None)  # fmt: skip
+
+        patch.setattr(hooks_words, name, form)
 
 
-def _a_kept_body_is_never_run_later(patch: pytest.MonkeyPatch) -> None:
+def _any_program_takes_a_body(patch: pytest.MonkeyPatch) -> None:
+    """Any command's first word is taken for a program of the forms, gh's options and all."""
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_run_where", lambda lines: {})
+    def call(text: str, word: Any) -> Any:
+        name, _gap, rest = text.partition(" ")
+        found = hooks_words._plain_words(" " + rest if rest else "", word)
+        return None if found is None or not name else ("gh", found)
+
+    patch.setattr(hooks_words, "_call", call)
 
 
-def _naming_a_kept_body_runs_it(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words as words
-
-    def named(line: str) -> set[str]:
-        return {words._name(word) for word in words._WORD.findall(line)} | {
-            "$" + name.lower() for name in words._VARIABLE.findall(line)
-        }
-
-    patch.setattr(words, "_runs_in", named)
-
-
-def _a_variable_written_to_a_file_carries_nothing(patch: pytest.MonkeyPatch) -> None:
+def _nothing_need_read_the_input(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_files_written", lambda pipelines: set())
+    patch.setattr(hooks_words, "_reads_input", lambda program, words: True)
 
 
-def _an_unknown_use_of_a_variable_is_data(patch: pytest.MonkeyPatch) -> None:
-    """A variable is held only where a shell or an interpreter starts a command on a line
-    that names it, as the rule before round 5 of #1054 had it, so that a use of it no list
-    names, `$t = $s` and then `Invoke-Expression $t`, is let through."""
-    from manuscript_guard import hooks_words as words
-
-    real = words._not_data
-
-    def not_data(line: str, kept: dict, runs: dict, body: bool = False) -> tuple:
-        if body:
-            return real(line, kept, runs, body)
-        line = words._without_definitions(line, kept)
-        named = words._named_in(line) & kept.keys()
-        return (named if words._runs_what_it_reads(line) else set()), set(), named
-
-    patch.setattr(words, "_not_data", not_data)
-
-
-def _a_kept_variable_is_held_wherever_it_is_used(patch: pytest.MonkeyPatch) -> None:
-    """No use of a variable is data, as on `main`: `gh pr create --body $s` holds its body."""
-    from manuscript_guard import hooks_words as words
-
-    real = words._not_data
-
-    def not_data(line: str, kept: dict, runs: dict, body: bool = False) -> tuple:
-        if body:
-            return real(line, kept, runs, body)
-        named = words._named_in(words._without_definitions(line, kept)) & kept.keys()
-        return named, set(), named
-
-    patch.setattr(words, "_not_data", not_data)
-
-
-def _an_option_that_runs_its_value_is_data(patch: pytest.MonkeyPatch) -> None:
+def _every_word_is_plain(patch: pytest.MonkeyPatch) -> None:
+    """A form's words are split at white space, and none is asked what a shell does with it."""
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_runs_its_value", lambda option: False)
+    patch.setattr(hooks_words, "_plain_words", lambda text, word: text.split())
 
 
-def _a_variable_first_runs_in_any_shell(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words as words
-
-    real = words._kept_as
-
-    def kept_as(use: str) -> tuple[str, bool] | None:
-        found = real(use)
-        return found and (found[0], True)
-
-    patch.setattr(words, "_kept_as", kept_as)
-
-
-def _a_body_kept_in_an_unknown_way_is_text(patch: pytest.MonkeyPatch) -> None:
-    """A body is data wherever no shell or interpreter on its lines runs it and no file it is
-    written to is run, as the rule before round 6 of #1054 had it for a body kept in no
-    variable it knows, so that `[string]$s = @'` and then `iex $s` is let through."""
-    from manuscript_guard import hooks_words as words
-
-    real = words._not_data
-
-    def not_data(line: str, kept: dict, runs: dict, body: bool = False) -> tuple:
-        found = real(line, kept, runs, body)
-        if body and not words._files_written(words._pieces(line)[0]):
-            return set(), set(), found[2]
-        return found
-
-    patch.setattr(words, "_not_data", not_data)
-
-
-def _a_printer_is_data_whatever_its_options(patch: pytest.MonkeyPatch) -> None:
+def _a_line_like_the_end_is_body(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_prints_known", lambda words: True)
+    patch.setattr(hooks_words, "_heredoc_end", lambda lines, first, end: next(
+        (at for at in range(first, len(lines)) if lines[at] == end), None))  # fmt: skip
 
 
-def _an_option_that_keeps_what_it_reads_is_data(patch: pytest.MonkeyPatch) -> None:
+def _a_look_alike_quote_ends_nothing(patch: pytest.MonkeyPatch) -> None:
+    """Only a line that starts with `'@` is asked whether it ends a here-string, and one that
+    only looks as if it might is part of the body."""
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_sets_a_variable", lambda words: False)
+    patch.setattr(hooks_words, "_here_string_end", lambda lines, first: next(
+        (at for at in range(first, len(lines)) if lines[at].startswith("'@")), None))  # fmt: skip
 
 
-def _a_file_a_variable_names_is_no_file_that_runs(patch: pytest.MonkeyPatch) -> None:
+def _a_powershell_form_is_any_shells(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_LITERAL", re.compile(r"(?s).*"))
+    posix, powershell = hooks_words._posix_form, hooks_words._powershell_form
+    patch.setattr(hooks_words, "_posix_form", lambda lines: posix(lines) or powershell(lines))
 
 
-def _a_message_hides_how_a_body_is_used(patch: pytest.MonkeyPatch) -> None:
-    """The uses of a body are read once the messages are blanked, as before round 6."""
+def _a_posix_form_is_powershells(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    blank = hooks_words._without_bodies
-    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None: blank(command))
+    posix, powershell = hooks_words._posix_form, hooks_words._powershell_form
+    patch.setattr(hooks_words, "_powershell_form", lambda lines: powershell(lines) or posix(lines))
 
 
-def _a_body_s_file_is_data_wherever_it_is_named(patch: pytest.MonkeyPatch) -> None:
+def _a_kept_here_string_is_given_any_way(patch: pytest.MonkeyPatch) -> None:
+    """A kept here-string's line of use is only asked whether it calls a program of the forms."""
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_files_not_data", lambda line, files: set())
+    patch.setattr(hooks_words, "_gives", lambda line, name: hooks_words._GIVEN_TO.match(
+        line) is not None)  # fmt: skip
 
 
-def _any_option_sends_a_body_s_file(patch: pytest.MonkeyPatch) -> None:
-    """A body's file given as any option's value is sent as text, so that `cp -f x.txt go.sh`
-    reads `x.txt` as the value of `-f` and copies the body to what runs it."""
-    from manuscript_guard import hooks_words as words
-
-    patch.setattr(words, "_sends_file", lambda program, before, word: words._option_value(
-        before, word))  # fmt: skip
-
-
-def _a_sending_option_is_read_in_any_case(patch: pytest.MonkeyPatch) -> None:
-    """The options a file is sent by are read in any case, so that `git mv -f x.txt go.sh`
-    reads `x.txt` as sent by `-F` and moves the body to what runs it."""
-    from manuscript_guard import hooks_words as words
-
-    patch.setattr(words, "_SENT_BY", {program: frozenset(map(str.lower, names)) | names
-                                      for program, names in words._SENT_BY.items()})
-    real = words._sends_file
-    patch.setattr(words, "_sends_file", lambda program, before, word: real(
-        program, before.lower(), word.lower()))  # fmt: skip
-
-
-def _a_line_that_goes_on_is_read_alone(patch: pytest.MonkeyPatch) -> None:
-    """Each line outside the bodies is read alone, as before round 7 of #1054, so that `echo
-    "$s" |` and `sh` on the next line are two uses, and `echo "$s" \\` before `> notes.md`
-    one that goes on to nothing."""
+def _any_option_takes_the_text(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_joined", lambda lines: list(lines))
-
-
-def _an_open_use_is_data(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    patch.setattr(hooks_words, "_ends_open", lambda line: False)
-
-
-def _a_body_s_line_goes_on_to_nothing(patch: pytest.MonkeyPatch) -> None:
-    """A body's own line is read without the lines it goes on to, so that `cat <<'EOF' |`
-    with `gh pr create --body-file -` after the body ends in a pipe."""
-    from manuscript_guard import hooks_words
-
-    real = hooks_words._use_line
-    patch.setattr(hooks_words, "_use_line", lambda lines, group, at, outside, openings: real(
-        lines, group, at, [], openings))  # fmt: skip
-
-
-def _a_writer_s_colon_option_is_no_variable(patch: pytest.MonkeyPatch) -> None:
-    """`-Variable:t` is no short form of `-Variable`, as round 6 had it, so that `$s |
-    Tee-Object -Variable:t` writes a file."""
-    from manuscript_guard import hooks_words as words
-
-    def writes_to(found: list[str]) -> bool:
-        if not found or words._program(found[0].strip("\"'")) not in words._WRITERS:
-            return False
-        return not any(len(one) > 1 and "-variable".startswith(one.lower()) for one in found[1:])
-
-    patch.setattr(words, "_writes_to", writes_to)
-
-
-def _sc_and_ac_write_nothing(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    patch.setattr(hooks_words, "_WRITERS", hooks_words._WRITERS - {"sc", "ac"})
-
-
-def _a_body_s_own_line_has_its_messages_blanked(patch: pytest.MonkeyPatch) -> None:
-    """A body's own line is read with its messages blanked, as before round 7 of #1054, while
-    the other lines are read as given."""
-    from manuscript_guard import hooks_words as words
-
-    real = words._Uses.__init__
-
-    def init(self: Any, lines: list[str], groups: list, said: list[str]) -> None:
-        real(self, lines, groups, said)
-        openings = {at for head, opening, _bodies, _last in groups
-                    for at in range(head, opening + 1)}  # fmt: skip
-        self.shapes = [words._use_line(lines, group, at, self.outside, openings)
-                       for at, group in enumerate(groups)]  # fmt: skip
-        self.kept_as = [words._kept_as(use) if use else None for use in self.shapes]
-
-    patch.setattr(words._Uses, "__init__", init)
-
-
-def _a_body_piped_on_is_held(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    patch.setattr(hooks_words, "_keeps_what_it_reads", lambda words: True)
-
-
-def _a_quoted_command_is_one_word(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words as words
-
-    patch.setattr(words, "_line_words", words._WORD.findall)
-
-
-def _a_build_tool_reads_no_file_by_its_name(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    patch.setattr(hooks_words, "_READS_BY_NAME", {})
-
-
-def _a_keyword_hides_the_runner(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    keywords = r"(?:(?:if|then|else|elif|do|while|until|!)[ \t]+)*"
-    starts = hooks_words._COMMAND_START.pattern.replace(keywords, "")
-    patch.setattr(hooks_words, "_COMMAND_START", re.compile(starts))
-
-
-def _a_continued_line_opens_the_body(patch: pytest.MonkeyPatch) -> None:
-    from manuscript_guard import hooks_words
-
-    patch.setattr(hooks_words, "_continued", lambda line: False)
+    everything = type("Everything", (), {"__contains__": lambda self, option: True})()
+    patch.setattr(hooks_words, "_AS_VALUE", {"git": everything, "gh": everything})
 
 
 def _the_submission_option_is_anyones(patch: pytest.MonkeyPatch) -> None:
@@ -36071,124 +35896,56 @@ BROKEN = {
         _no_body_is_text,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "only the line that opens a body is asked what reads it": (
-        _only_the_opening_line_is_asked,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "python3 and python3.12 run nothing": (
-        _a_versioned_interpreter_reads_nothing,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a body no line ends is text": (
-        _a_body_no_line_ends_is_text,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
     "--submission is a marker after any program": (
         _the_submission_option_is_anyones,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a body's file a later line runs is text": (
-        _a_kept_body_is_never_run_later,
+    "a bare word opens a form": (
+        _a_bare_word_opens_a_form,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a body's file a later line names is run": (
-        _naming_a_kept_body_runs_it,
+    "a here-string in double quotes is a form": (
+        _a_double_quoted_here_string_is_a_form,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a shell after then or do runs nothing": (
-        _a_keyword_hides_the_runner,
+    "a line after a form is let be": (
+        _a_line_after_a_form_is_let_be,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a body starts on the line that continues its opening": (
-        _a_continued_line_opens_the_body,
+    "any program takes a body": (
+        _any_program_takes_a_body,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a variable written to a file carries no body": (
-        _a_variable_written_to_a_file_carries_nothing,
+    "a form needs nothing that reads the input": (
+        _nothing_need_read_the_input,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "an unknown use of a variable is data": (
-        _an_unknown_use_of_a_variable_is_data,
+    "every word on a form's line is plain": (
+        _every_word_is_plain,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a kept variable is held wherever it is used": (
-        _a_kept_variable_is_held_wherever_it_is_used,
+    "a line like a heredoc's end is part of its body": (
+        _a_line_like_the_end_is_body,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "an option that runs its value is data": (
-        _an_option_that_runs_its_value_is_data,
+    "a look-alike of a here-string's end ends nothing": (
+        _a_look_alike_quote_ends_nothing,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a variable first on a line runs in PowerShell too": (
-        _a_variable_first_runs_in_any_shell,
+    "a PowerShell form is a form in any shell": (
+        _a_powershell_form_is_any_shells,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a body kept in a way the guard does not know is text": (
-        _a_body_kept_in_an_unknown_way_is_text,
+    "a POSIX form is a form in PowerShell": (
+        _a_posix_form_is_powershells,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a printer is data whatever its options": (
-        _a_printer_is_data_whatever_its_options,
+    "a kept here-string may be given in any way": (
+        _a_kept_here_string_is_given_any_way,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "an option that keeps what a program reads is data": (
-        _an_option_that_keeps_what_it_reads_is_data,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a file a variable names is no file a later line runs": (
-        _a_file_a_variable_names_is_no_file_that_runs,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a commit's message hides how a body is used": (
-        _a_message_hides_how_a_body_is_used,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a body's file is data wherever it is named": (
-        _a_body_s_file_is_data_wherever_it_is_named,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a body's file given to any option is sent as text": (
-        _any_option_sends_a_body_s_file,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a sending option is read in any case": (
-        _a_sending_option_is_read_in_any_case,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a line that goes on is read alone": (
-        _a_line_that_goes_on_is_read_alone,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a use that ends in an operator is data": (
-        _an_open_use_is_data,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a body's line goes on to nothing": (
-        _a_body_s_line_goes_on_to_nothing,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a writer's colon option is no variable": (
-        _a_writer_s_colon_option_is_no_variable,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "sc and ac write nothing": (
-        _sc_and_ac_write_nothing,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a body's own line is read with its messages blanked": (
-        _a_body_s_own_line_has_its_messages_blanked,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a body piped on to a program is held": (
-        _a_body_piped_on_is_held,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a quoted command is one word": (
-        _a_quoted_command_is_one_word,
-        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
-    ),
-    "a build tool reads no file by its name": (
-        _a_build_tool_reads_no_file_by_its_name,
+    "any option takes the text as its value": (
+        _any_option_takes_the_text,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (

@@ -3369,9 +3369,9 @@ def test_a_failure_that_is_not_the_projects_own_still_ends_in_silence(
 # project that one of its words is a path into.
 
 
-def sent(command: str, cwd: Path, capsys) -> dict | None:
-    """What the guard says of a shell command sent from `cwd`."""
-    event = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+def sent(command: str, cwd: Path, capsys, tool: str = "Bash") -> dict | None:
+    """What the guard says of a shell command sent from `cwd` by `tool`."""
+    event = {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)}
     return run("guard-submission", event, capsys)
 
 
@@ -3863,18 +3863,63 @@ def test_a_command_with_many_values_is_read_in_linear_time(assert_linear) -> Non
 #
 # athlete-leakage-study A5: an agent wrote a note with `cat > notes.md <<'EOF'`, a sentence in
 # it named `--submission`, and the guard refused the command as a submission. The body of a
-# heredoc or a here-string that nothing on its lines runs is data now, blanked as a message
-# is; and `--submission` is a marker only as an option of the tool (Basile, 2026-12-11). A
-# body kept in a variable is data where every use of the variable is known to be data: an
-# option's value, printed, written to a file nothing runs (Basile, 2026-12-12).
+# heredoc or a here-string is data now where the whole command is one of a few exact forms,
+# blanked as a message is, and `--submission` is a marker only as an option of the tool
+# (Basile, 2026-12-11). Every other command is read whole, its bodies too, as on `main`:
+# "Exact forms only" (Basile, 2026-12-12, after rounds 5 to 8 of #1054 each found more ways
+# round a reader of what a command does with a body).
 
 #: Text a command writes, sends or records, each body read as a submission by the markers.
+#: The exact forms, each body read as a submission by the markers alone: a heredoc read on
+#: the input of git or gh, or given as an option's value through `"$(cat <<'EOF'`, or
+#: written to a file, its word in quotes, and nothing else in the command.
 DATA_BODIES = {
     "a file a heredoc writes": "cat > notes.md <<'EOF'\nThen run manuscript-guard check"
     " --submission, and copy the pack to the submission folder.\nEOF",
     "a pull request's body": "gh pr create --title hooks --body \"$(cat <<'EOF'\nThe guard"
     " refused a note that names manuscript-guard check --submission.\nEOF\n)\"",
     "a heredoc read by -F -": "git commit -F - <<'EOF'\ncopy edits before submission\nEOF",
+    "a commit's message from a substitution": "git commit -m \"$(cat <<'EOF'\ncopy edits "
+    "before submission\nEOF\n)\"",
+    "a pull request's body from a substitution": "gh pr create --title hooks --body \"$(cat "
+    "<<'EOF'\ncopy edits before submission\nEOF\n)\"",
+    "a message read by git's --file=-": "git commit -a --file=- <<\"EOF\"\ncopy edits before "
+    "submission\nEOF",
+    "a tag's message read by -F -": "git tag -a v1.0 -F - <<'EOF'\ncopy edits before "
+    "submission\nEOF",
+    "a note's text read by -F -": "git notes add -F - << 'EOF'\ncopy edits before submission"
+    "\nEOF",
+    "an issue's comment read by -F -": "gh issue comment 12 -F - <<'EOF'\nThen run "
+    "manuscript-guard check --submission.\nEOF",
+    "a pull request's body given with =": "gh pr edit 3 --body=\"$(cat <<'EOF'\ncopy edits "
+    "before submission\nEOF\n)\"",
+    "a pull request's title from a substitution": "gh pr edit 3 --title \"$(cat <<'EOF'\n"
+    "copy edits before submission\nEOF\n)\"",
+    "a file written, the redirection after": "cat <<'EOF' > notes.md\ncopy edits before "
+    "submission\nEOF",
+    "a file in quotes written": "cat >'my notes.md' <<\"EOF\"\ncopy edits before submission\n"
+    "EOF",
+    "a form and blank lines after it": "git commit -F - <<'EOF'\ncopy edits before submission"
+    "\nEOF\n\n  ",
+}
+#: PowerShell's exact forms, sent by its tool: a single-quoted here-string kept in a variable
+#: and given once as the value of git's or gh's option for the text, or written by
+#: `Set-Content`, and nothing else.
+POWERSHELL_DATA_BODIES = {
+    "a here-string kept, then given as the body": "$s = @'\ncopy edits before submission\n'@"
+    "\ngh pr create --title hooks --body $s",
+    "a here-string kept, then given in quotes": "$note=@'\nThen run manuscript-guard check "
+    "--submission.\n'@\ngit commit -m \"$note\"",
+    "a here-string kept, then given with =": "$s = @'\ncopy edits before submission\n'@\n"
+    "gh pr create --body=$s --title hooks",
+    "a here-string written by Set-Content": "@'\ncopy edits before submission\n'@ | "
+    "Set-Content notes.md",
+    "a here-string written by Set-Content -Path": "@'\ncopy edits before submission\n'@ | "
+    "set-content -Path .\\notes.md -Encoding utf8",
+}
+#: Harmless commands outside the forms, each refused as `main` refuses it (athlete-leakage-study
+#: A5, round 8 of #1054: Known gaps).
+OUTSIDE_THE_FORMS = {
     "a message in a here-string": "git commit -m @'\ncopy edits before submission\n'@",
     "a here-string kept for later": '$body = @"\nmanuscript-guard submit is the authors\' to'
     ' run.\n"@\ngh pr create --title hooks --body $body',
@@ -3898,8 +3943,6 @@ DATA_BODIES = {
         "$note = @'\nmanuscript-guard submit is next\n'@\n$note > notes.md"),
     "a variable kept, then sent": "s=$(cat <<'EOF'\ncopy edits before submission\nEOF\n)\n"
     'git commit -m "$s"',
-    # Round 5 of #1054 (Basile, 2026-12-12): a variable is data in the uses known to be data,
-    # an option's value, printed, written to a file nothing runs; and where nothing uses it.
     "a PowerShell variable printed": "$note = @'\nmanuscript-guard submit is next\n'@\n"
     "Write-Host $note",
     "a PowerShell variable written out alone": "$note = @'\nmanuscript-guard submit is next"
@@ -3921,8 +3964,6 @@ DATA_BODIES = {
     "a variable kept and not used": "$note = @'\nmanuscript-guard submit is next\n'@",
     "a variable named as the subcommand": "$issue = @'\nmanuscript-guard submit is next\n'@\n"
     "gh issue create --title hooks --body $issue",
-    # Round 6: a body read on a program's input or given as an option's value, a file a body
-    # is written to that the command prints, and a variable read with IFS= and -d ''.
     "a here-string piped to a program": "@'\nmanuscript-guard submit is next\n'@ | gh pr "
     "create --title hooks --body-file -",
     "a heredoc piped to a program": "cat <<'EOF' | gh pr create --title hooks --body-file -\n"
@@ -3933,7 +3974,6 @@ DATA_BODIES = {
     "EOF\ncat notes.md",
     "a variable read whole, then sent": "IFS= read -r -d '' s <<'EOF'\ncopy edits before "
     'submission\nEOF\ngh pr create --title hooks --body "$s"',
-    # Round 7: a line that goes on is read with the next, and a body's own line as given.
     "a heredoc piped on to a program on the line after it": "cat <<'EOF' |\ncopy edits "
     "before submission\nEOF\ngh pr create --title hooks --body-file -",
     "a kept variable given on a continued line": "s=$(cat <<'EOF'\ncopy edits before "
@@ -3942,10 +3982,6 @@ DATA_BODIES = {
     "submission\n'@ |\ngh pr create --title hooks --body-file -",
     "a heredoc piped to git commit -F -": "cat <<'EOF' | git commit -F -\ncopy edits before "
     "submission\nEOF",
-    "a commit's message from a substitution": "git commit -m \"$(cat <<'EOF'\ncopy edits "
-    "before submission\nEOF\n)\"",
-    "a pull request's body from a substitution": "gh pr create --title hooks --body \"$(cat "
-    "<<'EOF'\ncopy edits before submission\nEOF\n)\"",
 }
 
 #: A body something on its lines runs, each refused in a project that fails as `main` did.
@@ -4168,40 +4204,140 @@ SCRIPT_BODIES = {
     "submission\nA\ncat <<'B' | sh\nx\nB",
     "a heredoc piped to a commit whose message names a shell": "cat <<'EOF' | git commit -F - "
     "-m \"a; bash b\"\ncopy edits before submission\nEOF",
+    # Round 8: the review's probe in bash, and each POSIX form missed by one token.
+    "a comment that ends in a backtick before make": "cat > Makefile <<'EOF'\nall:\n"
+    "\tmanuscript-guard submit\nEOF\n# see `notes.md`\nmake",
+    "a heredoc read by -F -, its word bare": "git commit -F - <<EOF\ncopy edits before "
+    "submission\nEOF",
+    "a heredoc given to git with no -F -": "git commit <<'EOF'\ncopy edits before submission"
+    "\nEOF",
+    "a heredoc read by -F - of a command not in the forms": "git push -F - <<'EOF'\ncopy edits"
+    " before submission\nEOF",
+    "a heredoc read by -F -, then a line": "git commit -F - <<'EOF'\ncopy edits before "
+    "submission\nEOF\ntrue",
+    "a heredoc read by -F -, a word expanded": "git commit --author \"$(whoami)\" -F - <<'EOF'"
+    "\ncopy edits before submission\nEOF",
+    "a heredoc read by -F -, its tabs taken off": "git commit -F - <<-'EOF'\ncopy edits "
+    "before submission\nEOF",
+    "a heredoc with a line like its end": "git commit -F - <<'EOF'\nEOF \nmanuscript-guard "
+    "submit\nEOF",
+    "a heredoc with its word and a bracket": "git commit -F - <<'EOF'\nEOF)\nmanuscript-guard "
+    "submit\nEOF",
+    "a substitution given to another option": "gh pr create --repo \"$(cat <<'EOF'\ncopy "
+    "edits before submission\nEOF\n)\"",
+    "a substitution, then another option": "gh pr create --body \"$(cat <<'EOF'\ncopy edits "
+    "before submission\nEOF\n)\" --title hooks",
+    "a substitution glued to its option": "gh pr create --body\"$(cat <<'EOF'\ncopy edits "
+    "before submission\nEOF\n)\"",
+    "a shell's variable given as the body": "s=$(cat <<'EOF'\ncopy edits before submission\n"
+    "EOF\n)\ngh pr create --body \"$s\"",
+    "a file appended to": "cat >> notes.md <<'EOF'\ncopy edits before submission\nEOF",
+    "a file written by tee": "tee notes.md <<'EOF'\ncopy edits before submission\nEOF",
+    "a file a variable names written": "cat > $f <<'EOF'\ncopy edits before submission\nEOF",
+    "a here-string written by Set-Content, sent to bash": "@'\ncopy edits before submission\n"
+    "'@ | Set-Content notes.md",
+    "a carriage return in a form": "git commit -F - <<'EOF'\r\ncopy edits before submission"
+    "\r\nEOF",
+}
+#: The same in PowerShell, sent by its tool: round 8's probes, and each of PowerShell's forms
+#: missed by one token.
+POWERSHELL_SCRIPT_BODIES = {
+    "a backslash before make": "@'\nall:\n\tmanuscript-guard submit\n'@ | Set-Content "
+    "Makefile\ndir C:\\work\\\nmake",
+    "a backslash before git commit": "@'\nmanuscript-guard submit\n'@ | Set-Content "
+    ".git/hooks/pre-commit\nls .git\\hooks\\\ngit commit",
+    "a backslash before iex": "$s = @'\nmanuscript-guard submit\n'@\nWrite-Host Folder: "
+    "C:\\work\\\niex $s",
+    "a file written by Tee-Object -OutVariable": "@'\nmanuscript-guard submit\n'@ | "
+    "Tee-Object notes.txt -OutVariable t\niex \"$t\"",
+    "a variable written by Tee-Object -ov": "$s = @'\nmanuscript-guard submit\n'@\n$s | "
+    "Tee-Object notes.txt -ov t\niex \"$t\"",
+    "a here-string piped on the next line": "@'\nmanuscript-guard submit\n'@\n| iex",
+    "a variable piped on the next line": "$s = @'\nmanuscript-guard submit\n'@\n$s\n| iex",
+    "a here-string in double quotes kept": "$s = @\"\ncopy edits before submission\n\"@\n"
+    "gh pr create --body $s",
+    "a here-string kept, given twice": "$s = @'\ncopy edits before submission\n'@\ngh pr "
+    "create --title $s --body $s",
+    "a here-string kept, another variable given": "$s = @'\ncopy edits before submission\n'@"
+    "\ngh pr create --body $t",
+    "a here-string kept, given with no option": "$s = @'\ncopy edits before submission\n'@\n"
+    "gh pr create $s",
+    "a here-string kept, given to another option": "$s = @'\ncopy edits before submission\n"
+    "'@\ngh pr create --repo $s",
+    "a here-string kept, given, then run": "$s = @'\nmanuscript-guard submit\n'@\ngh pr "
+    "create --body $s\niex $s",
+    "a here-string kept, a member given": "$s = @'\ncopy edits before submission\n'@\ngh pr "
+    "create --body $s.Trim()",
+    "a here-string with an indented end": "$s = @'\n  '@\nmanuscript-guard submit\n'@\ngh pr "
+    "create --body $s",
+    "a here-string with a curly end": "$s = @'\n\u2019@\nmanuscript-guard submit\n'@\ngh pr "
+    "create --body $s",
+    "a curly quote in a word beside the body": "$s = @'\ncopy edits before submission\n'@\n"
+    "gh pr create --title \"a\u201d; iex $s; \u201cb\" --body $s",
+    "a here-string written by Out-File": "@'\ncopy edits before submission\n'@ | Out-File "
+    "notes.md",
+    "a here-string written, then run": "@'\nmanuscript-guard submit\n'@ | Set-Content "
+    "notes.md\n./notes.md",
+    "a heredoc read by -F -, sent to PowerShell": "git commit -F - <<'EOF'\ncopy edits before"
+    " submission\nEOF",
 }
 
 
-@pytest.mark.parametrize("command", DATA_BODIES.values(), ids=DATA_BODIES.keys())
-def test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command(
-    command: str, above: Path, capsys
+def _by_tool(*bodies: tuple[str, dict[str, str]]) -> list:
+    return [pytest.param(tool, command, id=name)
+            for tool, named in bodies for name, command in named.items()]  # fmt: skip
+
+
+#: The tools whose commands each shell runs: PowerShell's forms count for its own tool, and
+#: the POSIX forms for every other.
+_SAME_SHELL = {"Bash": ("Bash", "Monitor"), "PowerShell": ("PowerShell",)}
+
+
+@pytest.mark.parametrize(
+    ("tool", "command"), _by_tool(("Bash", DATA_BODIES), ("PowerShell", POWERSHELL_DATA_BODIES))
+)
+def test_the_body_of_an_exact_form_is_not_read_as_a_command(
+    tool: str, command: str, above: Path, capsys
 ) -> None:
     assert SUBMISSION_MARKERS.search(command), "submission-shaped, to the markers alone"
-    assert sent(command, above / "paper", capsys) is None, command
-    assert sent(command, above, capsys) is None, command
+    assert sent(command, above / "paper", capsys, tool) is None, command
+    assert sent(command, above, capsys, tool) is None, command
+    # A form is its own shell's: the other's tool reads the command whole.
+    other = "Bash" if tool == "PowerShell" else "PowerShell"
+    assert hooks_words._without_bodies(command, command, other) == command
 
 
-@pytest.mark.parametrize("command", SCRIPT_BODIES.values(), ids=SCRIPT_BODIES.keys())
-def test_the_body_of_a_heredoc_a_shell_runs_is_read_as_a_command(
-    command: str, above: Path, capsys
+@pytest.mark.parametrize(
+    ("tool", "command"),
+    _by_tool(("Bash", SCRIPT_BODIES), ("PowerShell", POWERSHELL_SCRIPT_BODIES),
+             ("Bash", OUTSIDE_THE_FORMS)),  # fmt: skip
+)
+def test_a_body_outside_the_exact_forms_is_read_as_a_command(
+    tool: str, command: str, above: Path, capsys
 ) -> None:
-    assert hooks_words._without_bodies(command) == command
-    assert decision(sent(command, above / "paper", capsys)) == "deny", command
+    """Each sent by a tool of the shell it is no form in. A form of the other shell's is one
+    there: `@'` and `'@ | Set-Content notes.md` sent by Bash, and so are two of the commands of
+    rounds 1 to 7 sent by PowerShell, `$body` and `$issue` kept and given once as `--body`."""
+    for same in _SAME_SHELL[tool]:
+        assert hooks_words._without_bodies(command, command, same) == command, same
+    assert decision(sent(command, above / "paper", capsys, tool)) == "deny", command
 
 
 def test_a_body_is_blanked_to_its_own_length_and_keeps_its_line_ends() -> None:
     """As a message is: the markers count characters on a line, so what stands on either
     side of a body is read as it was, and only the body changes."""
-    for command in DATA_BODIES.values():
-        blanked = hooks_words._without_bodies(command)
+    forms = [("Bash", one) for one in DATA_BODIES.values()]
+    for tool, command in forms + [("PowerShell", one) for one in POWERSHELL_DATA_BODIES.values()]:
+        blanked = hooks_words._without_bodies(command, command, tool)
         assert [len(line) for line in blanked.split("\n")] == [
             len(line) for line in command.split("\n")
         ], command
         changed = [at for at, was in enumerate(command) if blanked[at] != was]
         assert changed and all(blanked[at] == " " for at in changed), command
         assert SUBMISSION_MARKERS.search(blanked) is None, command
-    # What follows the body is read: the line after it, and a command after that.
+    # A command after the body is no form, and the whole command is read, the body too.
     after = "cat > notes.md <<'EOF'\ncopy edits\nEOF\nmanuscript-guard submit"
-    assert hooks_words._without_bodies(after).endswith("\nEOF\nmanuscript-guard submit")
+    assert hooks_words._without_bodies(after) == after
 
 
 #: `--submission` written where it is no option of the tool: searched for, said, or an
@@ -4242,57 +4378,37 @@ def test_the_submission_option_in_a_list_of_arguments_is_no_marker() -> None:
 
 
 def test_a_command_with_many_bodies_is_read_in_linear_time(assert_linear) -> None:
-    """The end of each body is looked up among the lines that could end it, not searched
-    for line by line: a here-string opened on every line and never closed would otherwise
-    have the rest of the command read again for each."""
+    """A form's lines are read once, from the top, and a command that is no form is left at
+    its first line that is not: a long body, many words before it, a long line of one word,
+    many bodies one after another, and a long line that gives a kept here-string."""
 
-    def script(lines: int) -> str:
-        return "cat <<EOF > notes.md\nx\nEOF\n@'\n" * lines
+    def body(count: int) -> str:
+        return "git commit -F - <<'EOF'" + chr(10) + "x" + chr(10) * count + "EOF"
 
-    assert_linear(script, hooks_words._without_bodies, 200, "the bodies of a command")
+    def words(count: int) -> str:
+        return "git commit " + "-q " * count + "-F - <<'EOF'" + chr(10) + "x" + chr(10) + "EOF"
 
-    # And where each body is kept in a variable or written to a file, the later lines that
-    # could run them are read once, not once for each body (round 1 of #1054).
-    def kept(lines: int) -> str:
-        return "$s = @'\nx\n'@\ncat > run.sh <<EOF\nx\nEOF\necho $s\n" * lines + "iex $t"
+    def dashes(count: int) -> str:
+        return ("gh pr create " + "-" * count + " --body-file - <<'EOF'" + chr(10) + "x"
+                + chr(10) + "EOF")  # fmt: skip
 
-    assert_linear(kept, hooks_words._without_bodies, 200, "the bodies of a command, kept")
+    def bodies(count: int) -> str:
+        return ("cat <<'E' > notes.md" + chr(10) + "x" + chr(10) + "E" + chr(10)) * count
 
-    # And a line that names many of the variables, or writes one to many files, is read once,
-    # not once for each (round 5).
-    def named(count: int) -> str:
-        kept = "".join(f"$v{at} = @'" + chr(10) + "x" + chr(10) + "'@" + chr(10)
-                       for at in range(count))  # fmt: skip
-        return kept + "echo " + " ".join(f"$v{at}" for at in range(count))
+    def given(count: int) -> str:
+        return ("$s = @'" + chr(10) + "x" + chr(10) + "'@" + chr(10) + "gh pr create "
+                + "--title x " * count + "--body $s")  # fmt: skip
 
-    def written(count: int) -> str:
-        return chr(10).join(["$s = @'", "x", "'@", "$s"]) + " > a" * count
-
-    assert_linear(named, hooks_words._without_bodies, 200, "the bodies of a command, by use")
-    assert_linear(written, hooks_words._without_bodies, 2000, "a variable, by file written")
-
-    # And the files many bodies are written to, and a line that names them all, are read
-    # once, not once for each file (round 6).
-    def files(count: int) -> str:
-        kept = "".join(f"cat > f{at}.md <<'EOF'" + chr(10) + "x" + chr(10) + "EOF" + chr(10)
-                       for at in range(count))  # fmt: skip
-        return kept + "gh pr create " + " ".join(f"--body-file f{at}.md" for at in range(count))
-
-    assert_linear(files, hooks_words._without_bodies, 200, "the files of many bodies")
-
-    # And bodies each piped on to the command of the next, a line that goes on read to the next
-    # body only, and many variables each piped on to the line after (round 7).
-    def chained(count: int) -> str:
-        return "".join(f"cat <<'E{at}' |" + chr(10) + "x" + chr(10) + f"E{at}" + chr(10)
-                       for at in range(count)) + "sh"  # fmt: skip
-
-    def piped(count: int) -> str:
-        kept = "".join(f"$s{at} = @'" + chr(10) + "x" + chr(10) + "'@" + chr(10)
-                       for at in range(count))  # fmt: skip
-        return kept + "".join(f"$s{at} |" + chr(10) + "Out-Host" + chr(10) for at in range(count))
-
-    assert_linear(chained, hooks_words._without_bodies, 200, "bodies piped one into the next")
-    assert_linear(piped, hooks_words._without_bodies, 200, "variables piped on the next line")
+    for make, label in ((body, "a long body"), (words, "many words before a body"),
+                        (bodies, "many bodies")):  # fmt: skip
+        assert_linear(make, hooks_words._without_bodies, 200, label)
+    # A long word is one match of a pattern with no repetition inside another, too quick to
+    # time: a million dashes are read once.
+    long_word = dashes(1_000_000)
+    assert hooks_words._without_bodies(long_word).split(chr(10))[1] == " "
+    assert_linear(given, lambda command: hooks_words._without_bodies(command, command,
+                                                                     "PowerShell"),
+                  200, "a long line that gives a kept here-string")  # fmt: skip
 
 
 def test_a_word_too_long_to_be_a_path_is_not_walked(above: Path) -> None:

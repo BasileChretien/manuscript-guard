@@ -96,10 +96,11 @@ def guard_submission(payload: dict) -> int:
         return 0
     # What a commit is told to say is no command and names no file: it is left out before
     # the markers are asked, and before the words are read for a project. So is the body of
-    # a heredoc or a here-string that nothing on its lines runs (athlete-leakage-study A5),
-    # its uses read in the command as it was given, a message too (round 6 of #1054).
+    # a heredoc or a here-string where the whole command, as it was given, is one of a few
+    # exact forms of the shell the tool runs (athlete-leakage-study A5, round 8 of #1054).
     given = str(payload.get("tool_input", {}).get("command", ""))
-    command = hooks_words._without_bodies(_without_messages(given), given)
+    tool = str(payload.get("tool_name", ""))
+    command = hooks_words._without_bodies(_without_messages(given), given, tool)
     publishes, deposits = _deposits(command)
     posts, names_posting = _posts(command)
     runs_vault, names_vault_run = _vault_runs(command)

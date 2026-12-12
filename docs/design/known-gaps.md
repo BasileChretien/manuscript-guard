@@ -4768,117 +4768,54 @@ Open, recorded as each change landed:
       it did before.
     Found in the review of #137.
     Pinned by `tests/test_hooks.py::test_a_message_not_blanked_is_read_as_a_command`.
-  - *The body of a heredoc or a here-string is text unless a command on its lines runs it.*
-    Until 2026-12-11 a note written with `cat > notes.md <<'EOF'`, or a pull request's body
-    given through a heredoc, was refused in a project that fails where a sentence in it
-    named `--submission` (athlete-leakage-study A5). A body is now blanked before the
-    markers are asked, to its own length with its line ends kept, unless a command on the
-    lines that open it (a line ended by `\` goes on to the next, and the body starts after
-    both; a shell's keyword may stand before the command, `then bash <<'EOF'`), on the line
-    that ends it, or on the line after where the opening line goes on (`|`, `&&`) is a
-    shell, an interpreter or a program that starts another, by its name or its path:
-    `bash <<'EOF'`, `cat <<EOF | sh`, `python3 - <<EOF` and `'@ | pwsh -Command -` are read
-    as before, and so is a body no line ends. Nor where the file the body is written to
-    (`>`, `>>`, `tee`, `Out-File`, `Set-Content` or `sc`, `Add-Content` or `ac`, .NET's
-    `WriteAllText`) is
-    run further on in the command, by a shell or an interpreter on a line that names it,
-    inside a quoted command too, or as a command itself: `bash run.sh`, `. run.sh`,
-    `./run.sh`, `bash -c "./run.sh"`, `eval "$(cat run.sh)"` (round 1 of #1054); or by a
-    program that reads it by its name, a Makefile by `make`, a justfile by `just` (round 2),
-    a hook by `git` (round 5). Otherwise a body is text only where the command uses it in a
-    way known to be data (round 6): read on the input of a program that keeps nothing, piped
-    on to such programs too (`cat > notes.md <<'EOF'`, `git commit -F - <<'EOF'`, `'@ | gh
-    pr create --body-file -`); given as an option's value (`gh pr create --body "$(cat
-    <<'EOF'`, `git commit -m @'`); or kept in a variable in a way the guard knows, `$s = @'`,
-    `s=$(cat <<'EOF'`, `read -r s <<'EOF'` (with `IFS=` and `-d ''` too), whose every use the
-    command makes is known to be data: given as an option's value to a program that runs
-    nothing and keeps nothing in a variable, `gh pr create --body $s`, `git commit -m "$s"`,
-    `-Body:$s`; printed, by `echo`, `printf`, `Write-Output` or `Write-Host` with no option
-    they are not known to take, or in PowerShell by the variable alone; or written to a
-    file. A body kept any other way keeps it: `[string]$s = @'`, `Set-Variable s @'`, `$s +=
-    @'`, `$env:s = @'`, `export s=$(cat <<'EOF'`, `mapfile -t a <<'EOF'`, and a heredoc given
-    to a program a variable names, `$cmd <<'EOF'`. A file a body is written to, by a `>` or
-    a writer, is data where its name is written out (not `$f`), nothing in the command runs
-    it, and every other line names it only as a file sent as text, `git commit -F
-    notes.md`, `gh pr create --body-file notes.md`, or printed to the terminal, `cat
-    notes.md`. Each use is read with the lines a shell reads with it (round 7): a line that
-    ends in `|`, `||`, `&&`, or a backslash or a backtick that continues it, goes on to the
-    next line outside the bodies, so that `echo "$s" |` and `sh` after it are one pipeline,
-    and a line that still ends in one is no data use. A use is read in the command as it
-    was given, a commit's message too, on a body's own line as well (`cat <<'EOF' | git
-    commit -F - -m "$(sh)"`): the variable named by `$` or `@`; by its name after a drive or an `=`, or in quotes
-    (`variable:s`, `declare -n t=s`, `'s'`); or by its bare name, given to a program that
-    takes a variable's name (`Get-Variable s`, `export s`, `unset s`). Every other use keeps
-    the body, as `main` does: `Invoke-Expression $s`, `& $s`, `$t = $s`, `Set-Variable -Name
-    t -Value $s`, `& ([Management.Automation.ScriptBlock]::Create($s))`, `trap 'eval "$s"'
-    EXIT`, `git rebase --exec "$s"`, `Write-Output $s -OutVariable t`, `git commit -m
-    "$(eval $s)"`, `$s | Tee-Object -Variable:t`, `t=$(<notes.md)`, `cp notes.md go.sh`, and
-    `$s` inside another body.
-    Rounds 2 to 5 each found another way a shell runs a variable; Basile chose to hold every
-    use not known to be data over lengthening that list ("Data only in known uses",
-    2026-12-12), and round 6 held a body's own use and its file's to the same rule. And
-    `--submission` is a marker only as an option of the tool, in the same command: `grep --
-    "--submission" docs` is no submission. Basile chose the rest 2026-12-11.
-    Pinned by `tests/test_hooks.py::test_the_body_of_a_heredoc_nothing_runs_is_not_read_as_a_command`
-    and `tests/test_hooks.py::test_the_body_of_a_heredoc_a_shell_runs_is_read_as_a_command`.
-    - A body read by a program the list does not name, `ipython <<'EOF'`, is text, and a
-      submission in it is let through. Accepted.
-    - A body's file written by a program the list above does not name, `dd of=run.sh
-      <<'EOF'`, is text where a later line runs it, and so is a file a later command
-      outside this one runs, `echo "$s" >> ~/.bashrc`. Basile chose the later line that
-      runs the file itself over reading every body a later shell follows, which would
-      bring the false alarm back after `uv run` or `make`. Accepted.
-    - A harmless use of a body, a kept variable or a body's file that the rule does not
-      know as data is refused, as `main` refuses it: a line with a bracket, a brace or a
-      backtick, `& (Get-Command gh) pr create --body $note` or `if ($ok) { gh pr create
-      --body $s }`, and PowerShell's `` "`n" ``; the body or the variable as a program's
-      argument, not an option's value, `Set-Content notes.md $note`, `jq -n --arg b "$(cat
-      <<'EOF'`; a variable piped on to a program that writes no file, `echo "$s" | gh pr
-      create --body-file -`, or read on its input, `git commit -F - <<< "$s"`; on a line
-      where a shell or an interpreter starts any command, `git commit -m "$s"; bash
-      build.sh`; written to a file the command runs anywhere, before the write too,
-      `./run.ps1; $note | Out-File run.ps1`, where a function defined first could run it
-      after, or to a file a variable names, `echo "$s" > "$out/notes.md"`; a commit's
-      message over several lines that names the variable on a later one; a body kept a way
-      the guard does not know and then used as data, `Set-Variable s @'` and then `gh pr
-      create --body $s`; a body piped on to a line that opens another body, `cat <<'A' |`
-      and then `cat <<'B' > notes.md`, since a line that goes on is followed only as far as
-      the next body's opening, so that a command of many bodies is read in a time its length
-      sets; a line a shell starts a command on in a commit's message on a body's own line; a body's file given to any other program or option, `git add
-      notes.md`, `wc -l notes.md`, or read on a program's input or printed into a pipe, `gh
-      pr create --body-file - < notes.md`, `cat notes.md | gh pr create --body-file -`;
-      and `$s` inside another body. Accepted.
-    - A program that prints a body's file is not asked what its options do: `bat
-      --paging=always --pager=sh notes.md` has the note read by `sh`, and is let through.
-      And a word after any flag is taken for its value, so that `setsid -f $s` and `strace -f
-      $s`, whose `-f` takes none and which run the word after it, let the body through.
-      Accepted.
-    - An option whose value a program runs is data where `_RUNS_ITS_VALUE` does not hold
-      its name: `man -P "$s" ls`, whose `-P` names the pager it starts, lets the body
-      through, and so does a script of the project given the variable as an option's value,
-      `./publish.ps1 -Body $s`, which may do with it what it likes. A program that takes a
-      variable's name and is not in `_TAKES_NAMES` reads a bare name as no use of it. The list holds `-c`, `-e`, `-x`, `-i` and the long options a piece of whose
-      name is `exec`, `command`, `eval`, `script`, `shell`, `run`, `hook`, `editor`,
-      `pager`, `program`, `filter` and a few more. Accepted.
-    - A later line where a shell or an interpreter starts a command keeps the body of
-      every file the line names, even one it reads as data: after `cat > notes.md
-      <<'EOF'`, a line `python render.py notes.md` has the note read as a script, and so
-      after a variable written to that file, `$note | Set-Content notes.md`. Accepted.
-    - A shell or an interpreter anywhere on the line that opens a body keeps it, even one
-      that starts an earlier command: `source .venv/bin/activate && cat > notes.md <<'EOF'`
-      and `make docs; cat > notes.md <<EOF` have the note read as a command, as before
-      2026-12-11. Telling the opening line's commands apart would mean reading its quotes
-      and brackets as a shell does. Accepted.
-    - A build tool `_READS_BY_NAME` does not list, or one given its file under another
-      name or through a program that starts it (`sudo make`), reads a body as text: the list
-      holds `make`, `just`, `rake`, `ninja`, `snakemake`, `nox`, `tox` and the package
-      managers' `package.json`. Accepted.
+  - *The body of a heredoc or a here-string is text only in a few exact forms.* Until
+    2026-12-11 a note written with `cat > notes.md <<'EOF'`, or a pull request's body given
+    through a heredoc, was refused in a project that fails where a sentence in it named
+    `--submission` (athlete-leakage-study A5). The body is now blanked before the markers
+    are asked, to its own length with its line ends kept, where the whole command as it was
+    given is one of these forms and nothing else. A heredoc read on its input by `git
+    commit`, `git tag` or `git notes add` under `-F -`, `--file -` or `--file=-`, or by `gh
+    pr create`, `edit`, `comment` or `review` or `gh issue create`, `edit` or `comment` under
+    `-F -`, `--body-file -` or `--body-file=-`: `git commit -F - <<'EOF'`. A heredoc given
+    through `"$(cat <<'EOF'`, its word and then `)"` on the last two lines, as the value of
+    git's `-m` or `--message` or gh's `-b`, `--body`, `-t` or `--title`: `gh pr create
+    --title hooks --body "$(cat <<'EOF'`. A heredoc written to a file by `cat`: `cat >
+    notes.md <<'EOF'`, `cat <<'EOF' > notes.md`. And in PowerShell, a here-string kept in a
+    variable, `$s = @'`, then one line that gives it once as the value of one of those
+    options, `gh pr create --title hooks --body $s`; or a here-string written by
+    `Set-Content`, `'@ | Set-Content notes.md`. The heredoc's word is in single or double
+    quotes and the here-string single-quoted, so that nothing in the body is expanded. Every
+    other word on a form's lines is plain: letters, digits and `_./:=+-` (and `\` in
+    PowerShell), a string in single quotes, or one in double quotes with no `$`, `!`,
+    backtick or backslash in it, and in neither any of the curly quotes PowerShell also reads
+    as quotes. The forms are read line by line,
+    nothing joined, and only those of the shell the command was sent to count: PowerShell's
+    for the PowerShell tool, the POSIX shells' for Bash, Monitor and any other tool. A line
+    of the body that only looks as if it might end it leaves the command read whole: the
+    heredoc's word after white space or with more after it, `'@` after white space or after
+    a curly quote. Every other command is read whole, its bodies too, as `main` reads it.
+    A reader of what a command goes on to do with a body did not settle, rounds 5 to 8 of
+    #1054 finding 1, 6, 5 and 3 ways round it, and Basile chose the exact forms ("Exact
+    forms only", 2026-12-12). And `--submission` is a marker only as an option of the
+    tool, in the same command: `grep -- "--submission" docs` is no submission. Basile chose
+    that 2026-12-11.
+    Pinned by `tests/test_hooks.py::test_the_body_of_an_exact_form_is_not_read_as_a_command`
+    and `tests/test_hooks.py::test_a_body_outside_the_exact_forms_is_read_as_a_command`.
+    - A harmless body outside the forms is refused, as `main` refuses it: a heredoc whose
+      word is bare, `cat > notes.md <<EOF`, or whose tabs are taken off, `<<-'EOF'`; a body
+      piped to a program, `cat <<'EOF' | gh pr create --body-file -`; a form with a line
+      after it, `cat > notes.md <<'EOF'` and then `git add notes.md`; a body kept in a
+      shell's variable, `s=$(cat <<'EOF'`, since zsh ties `path` and other lowercase names
+      to its own settings, so that the body would choose the program a later line runs; a
+      here-string given as a message, `git commit -m @'`, or in double quotes, `@"`;
+      `Out-File` or `Add-Content` in place of `Set-Content`; two bodies in one command; and
+      a POSIX form sent by the PowerShell tool, or PowerShell's by any other. Accepted.
+    - A form that writes a file lets the body through whatever the file is, and a later
+      command that runs it, `bash notes.md`, or `make` after `cat > Makefile <<'EOF'`, has
+      no marker in it to hold: the guard reads one command at a time. Accepted.
     - The tool named through an alias or a variable, `alias mg=manuscript-guard; mg check
       --submission` or `MG=mguard; $MG check --submission`, is no submission to the
       markers, where `main` held the bare `--submission`. Accepted.
-    - `<<` inside a quoted string is read as a heredoc where a later line is the word after
-      it, and the lines between are blanked: after `echo "a <<b"`, a line
-      `manuscript-guard submit` and then a line `b`, the submission is not held. Accepted.
     - A program that names the tool's arguments as a list, `subprocess.run(["mguard",
       "check", "--submission"])`, is no submission to the markers, which read the tool and
       its subcommand as words of a command. `main` held it for the bare `--submission`, and

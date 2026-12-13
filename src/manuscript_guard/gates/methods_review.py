@@ -76,7 +76,8 @@ def check_method_passages(project: Project) -> Report:
         outcome, looked_in, why = looked_for(sources, method.citekey, method.passage, read,
                                              kept)  # fmt: skip
         found[outcome] += 1
-        report = report.with_findings(*_passage_findings(method, outcome, looked_in, why, path))
+        report = report.with_findings(*_passage_findings(
+            method, outcome, looked_in, why, path, _abstracts(sources, method.citekey)))
     return report.with_counts(
         similar_passages=len(review.methods),
         similar_passages_verified=found[VERIFIED],
@@ -86,8 +87,27 @@ def check_method_passages(project: Project) -> Report:
     )
 
 
+def _abstracts(sources: Path, citekey: str) -> tuple[str, ...]:
+    """The names of a work's stored files where each is its abstract, and none otherwise."""
+    from manuscript_guard.literature.sources import is_abstract, stored_files
+
+    held = stored_files(sources, citekey) if sources.is_dir() else []
+    return tuple(one.name for one in held) if held and all(map(is_abstract, held)) else ()
+
+
+def _no_copy(citekey: str, abstracts: tuple[str, ...]) -> str:
+    """Why a passage has no copy to be held to: none stored, or the abstract alone, a part
+    of the work that cannot show a passage is not in the rest (F19 of the Known-gaps triage:
+    both were "no stored copy")."""
+    if abstracts:
+        return (f"the only stored copy of @{citekey} is its abstract "
+                f"({', '.join(abstracts)}), and a passage is held to the whole work")
+    return f"no stored copy of @{citekey}"
+
+
 def _passage_findings(
-    method: Method, outcome: str, looked_in: tuple[str, ...], why: str | None, path: Path
+    method: Method, outcome: str, looked_in: tuple[str, ...], why: str | None, path: Path,
+    abstracts: tuple[str, ...] = (),
 ) -> list[Finding]:
     context = method.passage[:140]
     found: list[Finding] = []
@@ -122,7 +142,7 @@ def _passage_findings(
             code="similar-passage-unchecked",
             severity=WARN,
             message=f"{method.named}: the passage could not be checked: "
-            + (f"no stored copy of @{method.citekey}" if outcome == NO_SOURCE
+            + (_no_copy(method.citekey, abstracts) if outcome == NO_SOURCE
                else f"{outcome} ({why})"),
             path=path,
             context=context,

@@ -24,6 +24,23 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: count cells
+    why: >-
+      a deposited table's cell states a count in more shapes (F07 of the Known-gaps triage):
+      "3 of the 412", a share as an interval with its percent sign, "3 (0.7% to 1.2%)",
+      thousands grouped by a comma or a space in the count or its denominator, and the
+      footnote marks "#", "‖", every superscript letter and any of them between carets,
+      which the base reads as no count. A number past a hundred in the brackets, a
+      denominator, a rate or a year, is read as the base reads it. The generated inputs now
+      plant each of those shapes
+  - reading: decimal tables
+    why: >-
+      a new reading (F07 of the Known-gaps triage; Basile, 2026-12-14): a count with a comma
+      in its share and no percent sign, "4 (2,7)", is no count where another cell of its
+      table writes a decimal point inside a count's or an estimate's brackets, "12 (3.5%)",
+      a median and its quartiles, where the base reads the count 4 whatever the table
+      writes; a decimal outside such brackets, a code, a period, a version, a row's name and
+      a denominator grouped by a comma, "4 (1,234)", change nothing (#1075)
   - reading: label lists
     why: >-
       every label of a list in order after a label word is a label (HTA B6): "grade 3 or 4",

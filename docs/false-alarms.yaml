@@ -11,10 +11,10 @@
 #          each row is one report and code of one paper, [paper, report, warnings, judged
 #          true, judged false], the code unnamed
 tuning:
-  run: main-5e6555da9
-  commit: 5e6555da9108d703a27557adcf2841732c98b513
-  version: 0.2.524
-  date: '2026-12-03'
+  run: main-028846c01
+  commit: 028846c0176eea27dfb4534a72d88c73ee1b6339
+  version: 0.2.549
+  date: '2026-12-13'
   verdicts:
     first: 2547
     batches: 1899
@@ -189,7 +189,7 @@ tuning:
       G6/ai-phrasing: 83
       G6/revision-residue: 3
       G6/vague-attribution: 10
-      G7/entries-not-told-apart: 16
+      G7/entries-not-told-apart: 6
       G7/entry-never-cited: 22
       audit/does-not-fit: 16
       audit/sum-off: 3
@@ -206,7 +206,7 @@ tuning:
       G6/ai-phrasing: 12
       G6/vague-attribution: 2
       G7/citation-beyond-list: 1
-      G7/entries-not-told-apart: 5
+      G7/entries-not-told-apart: 1
       G7/entry-never-cited: 2
     check:
       BUILD/tex-not-input: 7
@@ -229,6 +229,7 @@ tuning:
       G6/revision-residue: 2
       G6/vague-attribution: 8
       G7/novelty-unsearched: 35
+      G7/reference-title-locked: 18
       G8/p-decision-error: 1
       G8/p-inconsistent: 5
       G9/analysis-not-in-methods: 17
@@ -667,12 +668,10 @@ tuning:
   - [pdf-med-3, audit, G14/abbreviation-unused, 1, 0, 1]
   - [pdf-med-A1, audit, G14/abbreviation-unused, 2, 1, 0]
   - [pdf-med-A1, audit, G14/spelling-variant, 2, 2, 0]
-  - [pdf-med-A1, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-med-B2, audit, G14/abbreviation-redefined, 1, 1, 0]
   - [pdf-med-B2, audit, G14/abbreviation-unused, 5, 2, 2]
   - [pdf-med-B2, audit, G14/spelling-mixed, 1, 1, 0]
   - [pdf-med-B2, audit, G6/ai-phrasing, 1, 1, 0]
-  - [pdf-med-B2, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-med-C1, audit, G14/abbreviation-redefined, 4, 0, 4]
   - [pdf-med-C1, audit, G14/abbreviation-unused, 3, 2, 1]
   - [pdf-med-C1, audit, G14/spelling-variant, 2, 1, 1]
@@ -708,7 +707,6 @@ tuning:
   - [pdf-multi-C3, audit, G14/abbreviation-redefined, 4, 4, 0]
   - [pdf-multi-C3, audit, G14/abbreviation-unused, 5, 5, 0]
   - [pdf-multi-C3, audit, G6/ai-phrasing, 2, 1, 1]
-  - [pdf-multi-C3, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-multi-C4, audit, G14/abbreviation-redefined, 25, 24, 1]
   - [pdf-multi-C4, audit, G14/abbreviation-unused, 3, 3, 0]
   - [pdf-multi-C4, audit, G14/notation-sign-spacing, 1, 0, 1]
@@ -737,18 +735,14 @@ tuning:
   - [pdf-psych-1, audit, G6/ai-cadence, 1, 1, 0]
   - [pdf-psych-1, audit, G6/ai-phrasing, 1, 0, 1]
   - [pdf-psych-1, audit, G6/vague-attribution, 1, 1, 0]
-  - [pdf-psych-1, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-psych-A2, audit, G14/abbreviation-redefined, 5, 5, 0]
   - [pdf-psych-A2, audit, G14/abbreviation-unused, 1, 1, 0]
   - [pdf-psych-A2, audit, G6/ai-phrasing, 2, 2, 0]
-  - [pdf-psych-A2, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-psych-A2, audit, audit/does-not-fit, 3, 3, 0]
   - [pdf-psych-B3, audit, G14/abbreviation-redefined, 1, 1, 0]
   - [pdf-psych-B3, audit, G14/abbreviation-unused, 1, 1, 0]
-  - [pdf-psych-B3, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-psych-C1, audit, G14/abbreviation-unused, 1, 1, 0]
   - [pdf-psych-C1, audit, G6/ai-phrasing, 1, 0, 1]
-  - [pdf-psych-C1, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-pubh-1, audit, G14/abbreviation-unused, 2, 1, 1]
   - [pdf-pubh-1, audit, G7/entries-not-told-apart, 1, 0, 1]
   - [pdf-pubh-2, audit, G14/notation-sign-spacing, 1, 0, 1]
@@ -764,13 +758,10 @@ tuning:
   - [pdf-pubh-C3, audit, audit/does-not-fit, 1, 1, 0]
   - [pdf-socio-A3, audit, G14/notation-unit, 1, 1, 0]
   - [pdf-socio-A3, audit, G6/ai-phrasing, 3, 3, 0]
-  - [pdf-socio-A3, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-socio-B1, audit, G14/spelling-mixed, 1, 0, 1]
   - [pdf-socio-B1, audit, G14/spelling-variant, 1, 0, 1]
   - [pdf-socio-B1, audit, G6/ai-phrasing, 1, 1, 0]
-  - [pdf-socio-B1, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [pdf-sport-A1, audit, G14/abbreviation-unused, 1, 1, 0]
-  - [pdf-sport-A1, audit, G7/entries-not-told-apart, 1, 1, 0]
   - [tex-astro-ga-A1, audit, G14/abbreviation-redefined, 2, 2, 0]
   - [tex-astro-ga-A1, audit, G14/abbreviation-unused, 11, 6, 0]
   - [tex-astro-ga-A1, check, G14/abbreviation-redefined, 2, 2, 0]
@@ -803,7 +794,6 @@ tuning:
   - [tex-astro-ga-B2, audit-pdf, G14/abbreviation-unused, 3, 2, 0]
   - [tex-astro-ga-B2, audit-pdf, G14/notation-space-missing, 1, 0, 1]
   - [tex-astro-ga-B2, audit-pdf, G14/spelling-variant, 1, 1, 0]
-  - [tex-astro-ga-B2, audit-pdf, G7/entries-not-told-apart, 1, 1, 0]
   - [tex-astro-ga-B2, check, G14/abbreviation-redefined, 1, 0, 1]
   - [tex-astro-ga-B2, check, G14/abbreviation-used-before-defined, 3, 3, 0]
   - [tex-astro-ga-B2, check, G14/spelling-variant, 1, 1, 0]
@@ -879,7 +869,6 @@ tuning:
   - [tex-econ-em-B2, audit-pdf, G14/abbreviation-unused, 4, 3, 0]
   - [tex-econ-em-B2, audit-pdf, G6/ai-phrasing, 1, 1, 0]
   - [tex-econ-em-B2, audit-pdf, G6/vague-attribution, 1, 1, 0]
-  - [tex-econ-em-B2, audit-pdf, G7/entries-not-told-apart, 1, 1, 0]
   - [tex-econ-em-B2, check, G14/abbreviation-redefined, 8, 8, 0]
   - [tex-econ-em-B2, check, G3/figure-colours-confused, 32, 32, 0]
   - [tex-econ-em-B2, check, G6/ai-phrasing, 1, 1, 0]
@@ -962,7 +951,6 @@ tuning:
   - [tex-stat-ap-B1, audit-pdf, G14/spelling-variant, 1, 1, 0]
   - [tex-stat-ap-B1, audit-pdf, G6/ai-cadence, 1, 1, 0]
   - [tex-stat-ap-B1, audit-pdf, G6/ai-phrasing, 3, 3, 0]
-  - [tex-stat-ap-B1, audit-pdf, G7/entries-not-told-apart, 1, 1, 0]
   - [tex-stat-ap-B1, check, G14/abbreviation-redefined, 4, 4, 0]
   - [tex-stat-ap-B1, check, G14/abbreviation-used-before-defined, 3, 3, 0]
   - [tex-stat-ap-B1, check, G14/spelling-variant, 1, 1, 0]
@@ -975,7 +963,6 @@ tuning:
   - [tex-stat-ap-B2, audit-pdf, G14/abbreviation-unused, 2, 0, 1]
   - [tex-stat-ap-B2, audit-pdf, G14/spelling-variant, 6, 3, 0]
   - [tex-stat-ap-B2, audit-pdf, G6/ai-phrasing, 1, 1, 0]
-  - [tex-stat-ap-B2, audit-pdf, G7/entries-not-told-apart, 1, 1, 0]
   - [tex-stat-ap-B2, check, G14/abbreviation-used-before-defined, 2, 2, 0]
   - [tex-stat-ap-B2, check, G14/spelling-variant, 6, 6, 0]
   - [tex-stat-ap-B2, check, G3/figure-colours-confused, 16, 13, 3]

@@ -13449,6 +13449,9 @@ COUNT_CELLS = (
     "{n} of the {m}", "{n} ({p}% to {q}%)", "{n} [{p}\N{EN DASH}{q}%]", "{grouped}",
     "{grouped} ({p}%)", "{n}/{big}", "{n} of {big} ({p}%)", "{n}#", "{n}\N{DOUBLE VERTICAL LINE}",
     "{n}\N{MODIFIER LETTER SMALL F}", "{n}^\N{DAGGER}^",
+    # Round 1 of #1075: a number past a hundred in the brackets, a denominator, n (N), its
+    # thousands grouped by a comma or not, a rate, or a year the custodian signs off.
+    "{n} ({over})", "{n} ({over}.{d})", "{n} ({g},{t})", "{n} ({year})",
 )  # fmt: skip
 #: What groups the thousands of a count: a comma, a space, a no-break, a thin or a narrow
 #: no-break space.
@@ -13457,67 +13460,107 @@ NO_COUNT_CELLS = (
     "{n}.0", "{n}.00 (ref)", "<{n}", "\N{LESS-THAN OR EQUAL TO}{n}", "{n} (reference)",
     "{n}-{m}", "{n} to {m}", "{n}%", "{p}", "-{n}", "+{n}", "{n} ({p} to {q})", "{n}, {m}",
     "{n} [{p} to {q}]", "~{n}", "{n}e3",
-    # F07: a year, or a share past a hundred; a decimal comma that groups no thousands.
-    "{n} ({year})", "{n} ({p}% to {over}%)", "{n},{cents}",
+    # F07: a decimal comma that groups no thousands.
+    "{n},{cents}",
 )  # fmt: skip
 
 
 @st.composite
 def count_cells(draw: st.DrawFn) -> list[tuple[str, int | None]]:
     """A cell of each shape, in an order drawn, each with its own numbers, and the count each
-    states, or None."""
+    states, or None. Only the numbers a shape writes are drawn, so that the smallest input
+    stays small."""
     shapes = [(shape, True) for shape in COUNT_CELLS] + [(s, False) for s in NO_COUNT_CELLS]
     out = []
     for shape, counts in draw(st.permutations(shapes)):
-        n = draw(st.integers(0, 120))
-        p = f"{draw(st.integers(0, 99))}.{draw(st.integers(0, 9))}"
-        q = f"{draw(st.integers(0, 99))}.{draw(st.integers(0, 9))}"
-        # A number of thousands, grouped by one of the separators a table writes, as the
-        # count (`grouped`) or as its denominator (`big`).
-        whole, big = draw(st.integers(1000, 9_999_999)), draw(st.integers(1000, 9_999_999))
-        between = draw(st.sampled_from(THOUSANDS))
-        cell = shape.format(n=n, p=p, q=q, m=draw(st.integers(1, 9999)),
-                            dot=p.replace(".", "\N{MIDDLE DOT}"), comma=p.replace(".", ","),
-                            frac=f".{draw(st.integers(0, 9))}",
-                            grouped=f"{whole:,}".replace(",", between),
-                            big=f"{big:,}".replace(",", between),
-                            year=draw(st.integers(101, 2100)), over=draw(st.integers(101, 999)),
-                            cents=draw(st.integers(0, 99)))  # fmt: skip
-        count = whole if "{grouped}" in shape else n
+        cell, count = _count_cell(draw, shape)
         out.append((cell, count if counts else None))
     return out
 
 
-#: What may stand beside a cell "4 (2,7)" in a table, and whether it says the table writes a
-#: decimal point (Basile, 2026-12-14): a point between digits, one before them, a P, a float, a
-#: point after grouped thousands; and a point that may group thousands, two points, a decimal
-#: comma, a whole number in text or as a number, which say nothing.
+def _count_cell(draw: st.DrawFn, shape: str) -> tuple[str, int]:
+    """`shape` filled with numbers drawn for the fields it names, and the count it states."""
+    def uses(*names: str) -> bool:
+        return any(f"{{{name}}}" in shape for name in names)
+
+    fields: dict[str, object] = {"n": draw(st.integers(0, 120))}
+    if uses("p", "dot", "comma"):
+        p = f"{draw(st.integers(0, 99))}.{draw(st.integers(0, 9))}"
+        fields.update(p=p, dot=p.replace(".", "\N{MIDDLE DOT}"), comma=p.replace(".", ","))
+    if uses("q"):
+        fields["q"] = f"{draw(st.integers(0, 99))}.{draw(st.integers(0, 9))}"
+    if uses("m"):
+        fields["m"] = draw(st.integers(1, 9999))
+    if uses("frac"):
+        fields["frac"] = f".{draw(st.integers(0, 9))}"
+    # A number of thousands, grouped by one of the separators a table writes, as the count
+    # (`grouped`) or as its denominator (`big`).
+    if uses("grouped", "big"):
+        between = draw(st.sampled_from(THOUSANDS))
+        for name in ("grouped", "big"):
+            if uses(name):
+                fields[name] = f"{draw(st.integers(1000, 9_999_999)):,}".replace(",", between)
+    for name, numbers in (("year", st.integers(1900, 2100)), ("over", st.integers(101, 99_999)),
+                          ("d", st.integers(0, 9)), ("g", st.integers(1, 999)),
+                          ("cents", st.integers(0, 99))):  # fmt: skip
+        if uses(name):
+            fields[name] = draw(numbers)
+    if uses("t"):
+        fields["t"] = f"{draw(st.integers(0, 999)):03d}"
+    cell = shape.format(**fields)
+    count = int(re.sub(r"\D", "", str(fields["grouped"]))) if uses("grouped") else fields["n"]
+    return cell, int(count)
+
+
+#: What may stand beside a cell "4 (2,7)" in a table, past the first column, and whether it
+#: says the table writes a decimal point (Basile, 2026-12-14): a point between digits, one
+#: before them, a P, a float, a point after grouped thousands; and a point that may group
+#: thousands, two points, a decimal comma, a whole number in text or as a number, a point in a
+#: code or a version glued to its letter (round 1 of #1075), which say nothing.
 DECIMAL_BESIDES = (
     ("{i}.{d}", True), (".{d}", True), ("<0.{t:03d}", True), ("float", True),
     ("{g},{t:03d}.{d}", True), ("{g}.{t:03d}", False), ("{i}.{d}.{d}", False),
-    ("{i},{d}", False), ("{i}", False), ("int", False),
+    ("{i},{d}", False), ("{i}", False), ("int", False), ("K{i}.{d}", False), ("v{i}.{d}", False),
 )  # fmt: skip
+#: The name of a row with a point in it, a code, a section or a decimal, which says nothing of
+#: how the table writes its decimals, since the first column names the rows (round 1 of
+#: #1075); and a name with none.
+DECIMAL_ROW_NAMES = ("K{i}.{d}", "ICD-10 K{i}.{d}", "{i}.{d}", "Stage {i}.{d}", "Group {i}")
+#: The cells of a table's count column: a share with a comma and no percent sign, "4 (2,7)",
+#: read only where the table writes no decimal point; one with its percent sign, "4 (2,7%)",
+#: and a denominator with its thousands grouped, "4 (1,234)", read whatever it writes.
+DECIMAL_CELLS = (("{n} ({low},{high})", False), ("{n} ({low},{high}%)", True),
+                 ("{n} ({g},{t:03d})", True))  # fmt: skip
 
 
 @st.composite
 def decimal_tables(draw: st.DrawFn) -> list[tuple[dict, list[tuple[str, int]]]]:
-    """A table of one row for each thing that may stand beside a count written with a comma in
-    its share, in an order drawn, the thing in the first column, where a row's name is: and
-    what `small_in` finds below a minimum no count reaches. The cell is a share with no
-    percent sign, "4 (2,7)", read only where nothing beside it writes a decimal point; or one
-    with its percent sign, "4 (2,7%)", read whatever stands beside it."""
+    """A table for each thing that may stand beside a count written with a comma in its share,
+    in an order drawn: a row for each cell of `DECIMAL_CELLS`, in an order drawn, each named
+    in the first column, the first with a point in its name, the thing in the second column
+    and the cell in the third. And what `small_in` finds below a minimum no count reaches:
+    the thing where it is a whole number, and each cell where the table writes no decimal
+    point or the cell is read whatever it writes."""
     out = []
     for at, (beside, point) in enumerate(draw(st.permutations(DECIMAL_BESIDES))):
         i, d = draw(st.integers(0, 9999)), draw(st.integers(1, 9))
         named: object = (float(f"{i}.{d}") if beside == "float" else i if beside == "int"
                          else beside.format(i=i, d=d, t=draw(st.integers(0, 999)),
                                             g=draw(st.integers(1, 999))))  # fmt: skip
-        n, low, high = draw(st.integers(1, 120)), draw(st.integers(0, 99)), draw(st.integers(0, 9))
-        percent = draw(st.booleans())
-        cell = f"{n} ({low},{high}{'%' if percent else ''})"
-        key = f"t{at}"
-        found = [] if point and not percent else [(f"table {key}, row 1, column 2", n)]
-        out.append(({"key": key, "columns": ["", "n (%)"], "rows": [[named, cell]]}, found))
+        key, rows, found = f"t{at}", [], []
+        for row_at, (shape, always) in enumerate(draw(st.permutations(DECIMAL_CELLS)), 1):
+            names = DECIMAL_ROW_NAMES[:-1] if row_at == 1 else DECIMAL_ROW_NAMES
+            name = draw(st.sampled_from(names)).format(i=draw(st.integers(0, 99)),
+                                                       d=draw(st.integers(0, 9)))
+            n = draw(st.integers(1, 120))
+            cell = shape.format(n=n, low=draw(st.integers(0, 99)), high=draw(st.integers(0, 9)),
+                                g=draw(st.integers(1, 999)), t=draw(st.integers(0, 999)))
+            rows.append([name, named, cell])
+            if beside in ("{i}", "int") and i >= 1:
+                found.append((f"table {key}, row {row_at}, column 2", i))
+            if always or not point:
+                found.append((f"table {key}, row {row_at}, column 3", n))
+        out.append(({"key": key, "columns": ["", "x", "n (%)"], "rows": rows}, found))
     return out
 
 

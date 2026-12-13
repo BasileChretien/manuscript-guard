@@ -13,8 +13,10 @@ custodian's minimum, each fragment is read for a count from one to below it:
   with a middle dot or a decimal comma or behind a bound, "3 (<1%)", or as an interval, "3
   (0.7% to 1.2%)", thousands grouped by a comma or a space (`count_in_cell`). In the first
   column, which names the rows, only a count with its share or its denominator: a row named
-  "2" is a category. A decimal comma is two numbers where another cell of the table writes a
-  decimal point, "4 (2,7)" beside "45.2" a median and its quartiles (Basile, 2026-12-14);
+  "2" is a category. A number past a hundred in the brackets is a denominator or a rate, "3
+  (412)" (round 1 of #1075). A decimal comma is two numbers where a cell past the first
+  column writes a decimal point, "4 (2,7)" beside "45.2" a median and its quartiles (Basile,
+  2026-12-14);
 - in a model card, the rows it read, used and dropped, its events and its trials, and its
   events at each level of each variable;
 - in a variable card, the rows it is missing from.
@@ -83,12 +85,13 @@ _COUNT_CELL = re.compile(
     rf"(?P<over>(?:/|\bof\b(?:\s+the\b)?)\s*(?:{_WHOLE})\s*)?"
     rf"(?:[(\[]\s*(?P<share>{_SPAN}|{_SHARE})\s*[)\]])?\s*{_MARKS}\s*"
 )
-#: The numbers of a share, each one a hundred at most: "2 (2020)" holds a year, not a share
-#: of the count (F07 of the Known-gaps triage).
-_SHARE_NUMBER = re.compile(_NUMBER)
+#: A number in brackets whose comma groups thousands, a denominator, "4 (1,234)": no list,
+#: whatever the table writes (round 1 of #1075).
+_GROUPED_COMMA = re.compile(r"[1-9]\d{0,2}(?:,\d{3})+")
 #: A number with points in it, which says the table writes a decimal point unless it may
-#: group thousands as a decimal comma's tables do, "1.234", or holds two, "4.3.1".
-_POINTED = re.compile(r"\d*(?:\.\d+)+")
+#: group thousands as a decimal comma's tables do, "1.234", or holds two, "4.3.1". One glued
+#: to a letter, "K70.3" or "v1.2", is a code or a version (round 1 of #1075).
+_POINTED = re.compile(r"(?<![A-Za-z\d.])\d*(?:\.\d+)+")
 _GROUPED = re.compile(r"[1-9]\d{0,2}\.\d{3}")
 
 #: The fields of a model card that count rows or events.
@@ -119,33 +122,30 @@ def count_in_cell(text: str, *, decimal_point: bool = False, alone: bool = True)
 
     `decimal_point` says the table writes a decimal point elsewhere, so that a comma in a
     share with no percent sign is a list, "4 (2,7)" a median and two quartiles, and the cell
-    states no count. `alone` says a count with neither a share nor a denominator is read: in
-    the first column, which names the rows, it is not."""
+    states no count, unless it groups thousands, "4 (1,234)". `alone` says a count with
+    neither a share nor a denominator is read: in the first column, which names the rows, it
+    is not. What the brackets hold may pass a hundred, a denominator "3 (412)" or a rate "3
+    (125.4)", and is read so, a year "2 (2020)" with them (round 1 of #1075)."""
     found = _COUNT_CELL.fullmatch(text)
     if found is None:
         return None
     share = found.groupdict().get("share")
-    if share is not None:
-        if any(_share_value(number) > 100 for number in _SHARE_NUMBER.findall(share)):
-            return None
-        if decimal_point and "," in share and "%" not in share:
-            return None
+    if (share is not None and decimal_point and "," in share and "%" not in share
+            and not _GROUPED_COMMA.fullmatch(share.strip())):
+        return None
     if not alone and share is None and found.groupdict().get("over") is None:
         return None
     return int(re.sub(r"\D", "", found["count"]))
 
 
-def _share_value(number: str) -> float:
-    """A share's number, written with a point, a middle dot or a decimal comma."""
-    return float(re.sub(r"[,\N{MIDDLE DOT}]", ".", number))
-
-
 def writes_a_decimal_point(rows: list) -> bool:
-    """Whether any cell of a table's rows writes a decimal point: a number that is not whole,
-    or a point between digits that groups no thousands, "45.2" or ".7" but not "1.234" nor
-    "4.3.1" (Basile, 2026-12-14)."""
+    """Whether any cell of a table's rows past the first column writes a decimal point: a
+    number that is not whole, or a point between digits that groups no thousands, "45.2" or
+    ".7" but not "1.234" nor "4.3.1" (Basile, 2026-12-14). The first column names the rows,
+    and a code there, "K70.3", or one glued to its letter anywhere, says nothing (round 1 of
+    #1075)."""
     for row in rows:
-        for cell in row if isinstance(row, list) else ():
+        for cell in row[1:] if isinstance(row, list) else ():
             if isinstance(cell, float) and not cell.is_integer():
                 return True
             if isinstance(cell, str) and any(

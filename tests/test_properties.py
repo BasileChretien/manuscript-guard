@@ -8331,8 +8331,9 @@ def test_a_cell_is_read_as_a_count_only_where_it_states_one(
 ) -> None:
     """A cell that is a count alone, with its share in brackets or as an interval or over its
     denominator, is read as that count, whatever the spaces and however its thousands are
-    grouped; one with a point, a bound, a label, a range, a sign, a year or a share past a
-    hundred is read as none."""
+    grouped, and so is one with a number past a hundred in its brackets, a denominator, a
+    rate or a year (round 1 of #1075); one with a point, a bound, a label, a range or a sign
+    is read as none."""
     from manuscript_guard.deposit.counts import count_in_cell
 
     for cell, count in drawn:
@@ -8344,9 +8345,11 @@ def test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_po
     drawn: list[tuple[dict, list[tuple[str, int]]]],
 ) -> None:
     """A count with a comma in its share and no percent sign, "4 (2,7)", is no count where
-    another cell of the table writes a decimal point, and a count where none does, a point
-    that may group thousands or two points saying nothing (Basile, 2026-12-14); with its
-    percent sign it is a count whatever the table writes."""
+    another cell past the first column writes a decimal point, and a count where none does,
+    a point that may group thousands, two points, a point glued to a letter or one in the
+    name of a row saying nothing (Basile, 2026-12-14; round 1 of #1075); with its percent
+    sign, or a denominator grouped by a comma, "4 (1,234)", it is a count whatever the table
+    writes."""
     from manuscript_guard.deposit.counts import small_in
 
     for table, found in drawn:
@@ -29060,8 +29063,35 @@ def _a_cell_reads_as_it_did_before_f07(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(deposit_counts, "_COUNT_CELL", re.compile(old))
 
 
-def _a_share_may_be_any_number(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(deposit_counts, "_SHARE_NUMBER", re.compile(r"(?!)"))
+def _a_share_is_a_hundred_at_most(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it stood at adbc7a12 (F07, before round 1 of #1075): a number past a hundred
+    in the brackets made the cell no count, a denominator "3 (412)" and a rate with it."""
+    real = deposit_counts.count_in_cell
+
+    def broken(text: str, **given: bool) -> int | None:
+        found = deposit_counts._COUNT_CELL.fullmatch(text)
+        share = found.groupdict().get("share") if found else None
+        numbers = re.findall(r"\d+(?:[.,\N{MIDDLE DOT}]\d+)?|[.\N{MIDDLE DOT}]\d+", share or "")
+        if any(float(re.sub(r"[,\N{MIDDLE DOT}]", ".", n)) > 100 for n in numbers):
+            return None
+        return real(text, **given)
+
+    patch.setattr(deposit_counts, "count_in_cell", broken)
+
+
+def _a_grouped_denominator_is_a_list(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "_GROUPED_COMMA", re.compile(r"(?!)"))
+
+
+def _the_names_of_the_rows_say_how_decimals_are_written(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it stood at adbc7a12: every cell of a row decided, its name too."""
+    real = deposit_counts.writes_a_decimal_point
+    patch.setattr(deposit_counts, "writes_a_decimal_point", lambda rows: real(
+        [[None, *row] for row in rows if isinstance(row, list)]))
+
+
+def _a_point_glued_to_a_letter_is_a_decimal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "_POINTED", re.compile(r"\d*(?:\.\d+)+"))
 
 
 def _a_table_writes_no_decimal_point(patch: pytest.MonkeyPatch) -> None:
@@ -40673,9 +40703,21 @@ BROKEN = {
         _a_cell_reads_as_it_did_before_f07,
         test_a_cell_is_read_as_a_count_only_where_it_states_one,
     ),
-    "a share may be any number": (
-        _a_share_may_be_any_number,
+    "a share is a hundred at most": (
+        _a_share_is_a_hundred_at_most,
         test_a_cell_is_read_as_a_count_only_where_it_states_one,
+    ),
+    "a grouped denominator is a list": (
+        _a_grouped_denominator_is_a_list,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
+    ),
+    "the names of the rows say how decimals are written": (
+        _the_names_of_the_rows_say_how_decimals_are_written,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
+    ),
+    "a point glued to a letter is a decimal": (
+        _a_point_glued_to_a_letter_is_a_decimal,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
     ),
     "a table writes no decimal point": (
         _a_table_writes_no_decimal_point,

@@ -11607,6 +11607,33 @@ def test_a_small_count_in_a_shape_the_package_did_not_read_stops_the_deposit(
         {"package-small-count"}  # fmt: skip
 
 
+@pytest.mark.parametrize(
+    "rows",
+    [[["Exposed", "3 (412)"]], [["Exposed", "3 (125.4)"]], [["K70.3", "3 (2,7)"]],
+     [["Exposed", "3 (1,234)"], ["Other", "45.2"]]],
+    ids=["beside its denominator", "beside a rate", "beside a coded row",
+         "over a grouped denominator"],
+)  # fmt: skip
+def test_a_small_count_beside_a_number_past_a_hundred_or_a_coded_row_stops_the_deposit(
+    project: Path, rows: list[list[str]]
+) -> None:
+    """Round 1 of #1075: a count below the custodian's minimum beside a number past a hundred,
+    n (N) or a rate, was read as no count; and so was one with a decimal comma in a table
+    whose only point was in the name of a row, an ICD-10 code, or one over a denominator
+    grouped by a comma in a table that writes a decimal point. Each stops the deposit, as at
+    442da06b."""
+    _packable(project)
+    _custodian(project, 5)
+    assert _deposit_preflight(project, "release").ok
+
+    def plant(document: dict) -> None:
+        document["tables"]["planted"] = {"columns": ["", "n (N)"], "rows": rows}
+
+    _resign(project, plant)
+    assert {f.code for f in _deposit_preflight(project, "release").failures} == \
+        {"package-small-count"}  # fmt: skip
+
+
 def test_a_count_below_the_minimum_planted_in_a_table_stops_the_deposit(project: Path) -> None:
     """The custodian's check comes before anything of a release is built: a count planted in
     a table of the results it carries stops it, for a repository and for the site, and

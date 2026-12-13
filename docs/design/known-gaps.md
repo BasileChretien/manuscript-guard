@@ -2946,6 +2946,12 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   - A name is matched in other capitals as Python's `str.lower` and R's `tolower` lower it,
     which agree on every ASCII letter; a name its folder lists in another Unicode
     normalization than the one written, as macOS may, is recorded as written. Accepted.
+  - A `dataset` of several files is fingerprinted from each file's recorded path as well as
+    its bytes, and F07 changed the recorded path of a name written in other capitals on
+    Windows, and of one written through a link before its last ".." on Linux and macOS. Such
+    a dataset pinned before F07 is refused as not the data pinned as extracted, and the
+    refusal asks for a new pin, though the extraction never changed (round 1 of #1075).
+    Accepted.
   - A `.txt` input is recorded as its bytes and compared, beside them, with each CR LF as LF
     and each LF as CR LF, which is what a checkout changes: so one whose only change is line
     ends made all LF or all CR LF passes. One recorded with the two mixed and checked out
@@ -10074,14 +10080,20 @@ Open, recorded as each change landed:
   `tests/test_package.py::test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column`.
   - A table cell is read for a count where it states one in a shape `count_in_cell` knows:
     "3", "3/412", "3 of the 412", "3 (0.7%)", "3/412 [0.7%]", "3 (<1%)", "3 (0.7% to
-    1.2%)", "1,234", "3/1 234", "3ᵃ", "3#". These read as counts, and the custodian signs
-    them off where they are none: a power written "10³" or "10^3^", as the count 10; an
-    estimate with its P, "1 (<0.001)"; a reference ratio typed as a bare "1"; and a decimal
-    comma with no percent sign, "4 (2,7)", which may be a median and two quartiles, in a
-    table that writes no decimal point. A bare number in the first column, which names the
-    rows, is not read: a row named "2" is a category (Basile, 2026-12-14). Accepted. Pinned by
-    `tests/test_package.py::test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows`
-    and `tests/test_package.py::test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point`.
+    1.2%)", "1,234", "3/1 234", "3ᵃ", "3#", "3 (412)". These read as counts, and the
+    custodian signs them off where they are none: a power written "10³" or "10^3^", as the
+    count 10; an estimate with its P, "1 (<0.001)"; a reference ratio typed as a bare "1";
+    a decimal comma with no percent sign, "4 (2,7)", which may be a median and two
+    quartiles, in a table whose cells past the first column write no decimal point; a year
+    or a share past a hundred in the brackets, "2 (2020)" or "2 (100.1%)", which no rule
+    tells from a denominator or a rate; an ordinal whose letters are raised, "2ⁿᵈ", "3ʳᵈ",
+    "1ˢᵗ", since every superscript letter is a footnote mark; and a row named as a fraction
+    in the first column, "3/4", as a count over its denominator (round 1 of #1075). A bare
+    number in the first column, which names the rows, is not read: a row named "2" is a
+    category (Basile, 2026-12-14). Accepted. Pinned by
+    `tests/test_package.py::test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows`,
+    `tests/test_package.py::test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point`
+    and `tests/test_package.py::test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column`.
 - **What a file is, the package takes from its folder and its name.** A file of `analysis/`
   that is data, committed beside the scripts, goes in as a script would; only a declared
   input is held to the declaration. Outside a git repository there is no record of what the

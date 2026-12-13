@@ -1042,15 +1042,22 @@ def test_a_cell_is_read_with_its_footnote_marks_and_its_share_behind_a_bound(
         ("3/1\N{THIN SPACE}234 [0.2%]", 3), ("3#", 3), ("3\N{DOUBLE VERTICAL LINE}", 3),
         ("3\N{MODIFIER LETTER SMALL F}", 3), ("3\N{MODIFIER LETTER SMALL Z}", 3),
         ("3\N{MODIFIER LETTER SMALL H}\N{DAGGER}", 3), ("3^\N{DAGGER}^", 3), ("3^A,b^", 3),
-        # Not a count: a share over a hundred, a year in brackets; an estimate's interval;
-        # a decimal comma, or a list, that groups no thousands.
-        ("2 (2020)", None), ("2 (100.1%)", None), ("3 (100%)", 3), ("3 (0.7 to 1.2)", None),
-        ("1,23", None), ("1,2345", None), ("3, 412", None), ("3 (0.7% to 101%)", None),
+        # A number past a hundred in the brackets is a denominator, n (N), or a rate (round
+        # 1 of #1075).
+        ("3 (412)", 3), ("3 (125.4)", 3), ("3 (1,234)", 3), ("3 (100%)", 3),
+        # Not a count: an estimate's interval; a decimal comma, or a list, that groups no
+        # thousands.
+        ("3 (0.7 to 1.2)", None), ("1,23", None), ("1,2345", None), ("3, 412", None),
         # Basile, 2026-12-14: read as counts, which the custodian signs off. A power of ten,
         # a count with its P, a bare 1, and a decimal comma alone (`small_in` reads it by
-        # the table's other cells).
+        # the table's other cells). Round 1 of #1075: a year in brackets and a share past a
+        # hundred, which a rule could not tell from a denominator, and an ordinal, whose
+        # letters are footnote marks.
         ("10\N{SUPERSCRIPT THREE}", 10), ("10^3^", 10), ("1 (<0.001)", 1), ("1", 1),
-        ("4 (2,7)", 4),
+        ("4 (2,7)", 4), ("2 (2020)", 2), ("2 (100.1%)", 2), ("3 (0.7% to 101%)", 3),
+        ("2\N{SUPERSCRIPT LATIN SMALL LETTER N}\N{MODIFIER LETTER SMALL D}", 2),
+        ("3\N{MODIFIER LETTER SMALL R}\N{MODIFIER LETTER SMALL D}", 3),
+        ("1\N{MODIFIER LETTER SMALL S}\N{MODIFIER LETTER SMALL T}", 1),
     ],
 )  # fmt: skip
 def test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows(
@@ -1060,8 +1067,9 @@ def test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows(
     not in the figures"), what is left of it accepted (Basile, 2026-12-14): a power of ten is
     read as the count 10, an estimate with its P and a bare 1 as counts, and a decimal comma
     alone as a share. F07 of the Known-gaps triage read "3 of the 412", a share's interval,
-    thousands separators and the other footnote marks, and left a share over a hundred, "2
-    (2020)", unread."""
+    thousands separators and the other footnote marks. Round 1 of #1075: a number past a
+    hundred in the brackets is read as a denominator or a rate, so a year, "2 (2020)", is a
+    count too, and so is an ordinal, "2nd" with its letters raised."""
     from manuscript_guard.deposit.counts import count_in_cell
 
     assert count_in_cell(cell) == count
@@ -1075,8 +1083,12 @@ def test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows(
         # No decimal point beside it: a decimal comma, as before.
         ("4 (2,7)", "45", True), ("4 (2,7)", "45,2", True), ("4 (2,7)", "1.234", True),
         ("4 (2,7)", "1.234.567", True), ("4 (2,7)", "version 4.3.1", True), ("4 (2,7)", 45, True),
-        # With its percent sign, a share whatever the table writes.
-        ("4 (2,7%)", "45.2", True), ("4 (2.7)", "45.2", True),
+        # With its percent sign, a share whatever the table writes; a denominator with its
+        # thousands grouped, n (N), is no list (round 1 of #1075).
+        ("4 (2,7%)", "45.2", True), ("4 (2.7)", "45.2", True), ("4 (1,234)", "45.2", True),
+        # A point glued to a letter is a code, ICD-10's or ATC's, or a version, not a
+        # decimal (round 1 of #1075).
+        ("4 (2,7)", "K70.3", True), ("4 (2,7)", "v1.2", True),
     ],
 )  # fmt: skip
 def test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point(
@@ -1095,6 +1107,20 @@ def test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point(
     assert found == ([("table t, row 1, column 2", 4)] if read else [])
 
 
+@pytest.mark.parametrize("label", ["K70.3", "ICD-10 K70.3", "2.1", "45.2", "Stage 1.5"])
+def test_the_names_of_the_rows_say_nothing_of_the_table_s_decimal_point(label: str) -> None:
+    """Round 1 of #1075: a code in the first column, which names the rows, "K70.3", made the
+    table write a decimal point, and "4 (2,7)" beside it went out unread where main read 4.
+    Only the cells past the first column say how the table writes its decimals (Basile,
+    2026-12-14: by the numbers its cells write)."""
+    from manuscript_guard.deposit.counts import small_in
+
+    table = {"tables": {"t": {"columns": ["", "Median (IQR)"],
+                              "rows": [[label, "4 (2,7)"]]}}}  # fmt: skip
+    found = [(s.where, s.count) for s in small_in(table, "results/x.json", 5)]
+    assert found == [("table t, row 1, column 2", 4)]
+
+
 def test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column(
     project: Path,
 ) -> None:
@@ -1108,10 +1134,12 @@ def test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column(
 
     table = {"tables": {"t": {"columns": ["", "n"], "rows": [
         ["2", "40"], ["Other", "2"], ["3 (0.7%)", "40"], ["2/412", "40"], ["3\N{DAGGER}", "40"],
-        [4, "40"]]}}}  # fmt: skip
+        [4, "40"], ["3/4", "40"]]}}}  # fmt: skip
+    # A row named as a fraction, "3/4", reads as a count over its denominator, which the
+    # custodian signs off (round 1 of #1075).
     assert [(s.where, s.count) for s in small_in(table, "results/x.json", 5)] == [
         ("table t, row 2, column 2", 2), ("table t, row 3, column 1", 3),
-        ("table t, row 4, column 1", 2)]  # fmt: skip
+        ("table t, row 4, column 1", 2), ("table t, row 7, column 1", 3)]  # fmt: skip
     ready(project)
     document = paper(project)
     document["custodian"] = {"minimum_cell_count": 5}

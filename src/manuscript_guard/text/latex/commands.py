@@ -105,7 +105,10 @@ RANGES = frozenset({"crefrange", "Crefrange", "cpagerefrange", "Cpagerefrange"})
 #: The commands of glossaries, glossaries-extra and acronym that take an entry's key and
 #: print the entry, or mark it used: a closed list, and a command of theirs that is not on
 #: it is read as an unknown one is (round 1 of #1052: the list is what the reader knows).
-GLOSSARY_USES = frozenset({
+#: By the package that defines each (the fix round of #1052): glossaries', which
+#: glossaries-extra loads; glossaries-extra's own; and acronym's, which glossaries gives too
+#: under its `shortcuts` option, read here as acronym's alone.
+GLOSSARIES_USES = frozenset({
     "gls", "Gls", "GLS", "glspl", "Glspl", "GLSpl",
     *(f"{g}{field}" for g in ("gls", "Gls", "GLS")
       for field in ("text", "first", "plural", "firstplural", "name", "symbol", "desc",
@@ -113,13 +116,19 @@ GLOSSARY_USES = frozenset({
     *(f"{g}entry{field}" for g in ("gls", "Gls")
       for field in ("text", "first", "plural", "firstplural", "name", "symbol", "desc",
                     "short", "long", "shortpl", "longpl", "full")),
-    *(f"{a}{form}{pl}" for a in ("acr", "Acr", "ACR", "glsxtr", "Glsxtr")
+    *(f"{a}{form}{pl}" for a in ("acr", "Acr", "ACR")
       for form in ("short", "long", "full") for pl in ("", "pl")),
     "glsadd", "glsreset", "glslocalreset", "glsunset", "glslocalunset",
+})  # fmt: skip
+GLOSSARIES_EXTRA_USES = frozenset(
+    f"{a}{form}{pl}" for a in ("glsxtr", "Glsxtr")
+    for form in ("short", "long", "full") for pl in ("", "pl"))  # fmt: skip
+ACRONYM_USES = frozenset({
     "ac", "Ac", "acp", "Acp", "acs", "acl", "Acl", "acf", "Acf", "acsp", "aclp", "Aclp",
     "acfp", "Acfp", "acfi", "iac", "Iac", "acsu", "aclu", "acused",
 })  # fmt: skip
-#: Theirs that take the key and then the words to print in the entry's place.
+GLOSSARY_USES = GLOSSARIES_USES | GLOSSARIES_EXTRA_USES | ACRONYM_USES
+#: glossaries' that take the key and then the words to print in the entry's place.
 GLOSSARY_LINKS = frozenset({"glsdisp", "Glsdisp", "glslink"})
 #: Commands and their arguments.
 COMMANDS = _specs(
@@ -439,9 +448,13 @@ PACKAGE_COMMANDS = {
     "rowcolors": ("xcolor",),
     # A paper that may not load glossaries defines `\\gls` for itself, as plain text: the
     # author's command then, read as an unknown one is (round 1 of #1052: refused as
-    # defined again, and nothing after its first use read).
-    **dict.fromkeys(GLOSSARY_USES | GLOSSARY_LINKS,
-                    ("glossaries", "glossaries-extra", "acronym")),
+    # defined again, and nothing after its first use read). Each by the packages that
+    # define it: a paper that loads glossaries writes its own `\\ac` over `\\gls`, and one
+    # that loads acronym its own `\\gls` over `\\ac` (the fix round: keyed to all three,
+    # either was refused).
+    **dict.fromkeys(GLOSSARIES_USES | GLOSSARY_LINKS, ("glossaries", "glossaries-extra")),
+    **dict.fromkeys(GLOSSARIES_EXTRA_USES, ("glossaries-extra",)),
+    **dict.fromkeys(ACRONYM_USES, ("acronym",)),
 }  # fmt: skip
 #: A table's rules and colours, which the reader blanks the arguments of but an author may
 #: define again where the package is loaded too, `\\renewcommand{\\toprule}{\\hline}`: read

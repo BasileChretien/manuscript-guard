@@ -158,27 +158,56 @@ def test_the_space_after_a_letter_command_closed_by_braces_is_a_space() -> None:
     assert " \N{LATIN SMALL LETTER O WITH ACUTE}d did." in _printed(text)
 
 
-@pytest.mark.parametrize(("definition", "use", "printed"), [
-    ("\\newcommand{\\gls}[1]{#1}", "\\gls{ckd}", "ckd"),
-    ("\\newcommand{\\ac}[1]{\\textsc{#1}}", "\\ac{hr}", "hr"),
-    ("\\newcommand{\\glsdisp}[2]{#2}", "\\glsdisp{ckd}{kidney}", "ckd kidney"),
+def _defining(preamble: str, use: str) -> str:
+    """A document whose preamble is `preamble`, with `use` in a sentence and text after it."""
+    return (OPEN.replace("\\begin{document}", preamble + "\n\\begin{document}")
+            + f"The {use} group rose. Later text is here.\n" + CLOSE)  # fmt: skip
+
+
+@pytest.mark.parametrize(("definition", "use", "package"), [
+    ("\\newcommand{\\gls}[1]{#1}", "\\gls{ckd}", "\\usepackage{glossaries}"),
+    ("\\renewcommand{\\gls}[1]{#1}", "\\gls{ckd}", "\\usepackage{glossaries-extra}"),
+    ("\\def\\gls#1{#1}", "\\gls{ckd}", "\\RequirePackage{glossaries}"),
+    ("\\newcommand{\\ac}[1]{\\textsc{#1}}", "\\ac{hr}", "\\usepackage{acronym}"),
+    ("\\newcommand{\\glsdisp}[2]{#2}", "\\glsdisp{ckd}{kidney}", "\\usepackage{glossaries}"),
+    ("\\newcommand{\\glsxtrshort}[1]{#1}", "\\glsxtrshort{ckd}",
+     "\\usepackage{glossaries-extra}"),
 ])
 def test_a_glossary_command_the_paper_defines_for_itself_is_its_own(
-    definition: str, use: str, printed: str
+    definition: str, use: str, package: str
 ) -> None:
     """Round 1 of #1052: a paper that may not load `glossaries` defines `\\gls` as plain text.
     Known to the reader, the command was refused as defined again, and nothing after its
-    first use was read. Where none of the packages is loaded it is the author's, read as an
-    unknown command is; where one is, it is the package's, defined again."""
+    first use was read. Where no package that gives it is loaded it is the author's, read
+    as an unknown command is; where one is, it is the package's, defined again."""
     from manuscript_guard.text.latex.mask import read
 
-    body = f"The {use} group rose. Later text is here.\n"
-    own = OPEN.replace("\\begin{document}", definition + "\n\\begin{document}") + body + CLOSE
-    assert definition in own
+    own = _defining(definition, use)
     assert not read(own).refusals, read(own).refusals
     assert " ".join(_printed(own).split()).endswith("group rose. Later text is here.")
-    loaded = own.replace(definition, "\\usepackage{glossaries}\n" + definition)
-    assert read(loaded).refusals
+    assert read(_defining(package + "\n" + definition, use)).refusals
+
+
+@pytest.mark.parametrize(("preamble", "use"), [
+    ("\\usepackage[acronym]{glossaries}\n\\newcommand{\\ac}[1]{\\gls{#1}}", "\\ac{ckd}"),
+    ("\\usepackage{acronym}\n\\newcommand{\\gls}[1]{\\ac{#1}}", "\\gls{ckd}"),
+    ("\\usepackage{glossaries}\n\\newcommand{\\glsxtrshort}[1]{\\acrshort{#1}}",
+     "\\glsxtrshort{ckd}"),
+    ("\\usepackage{glossaries}\n\\providecommand{\\gls}[1]{#1}", "\\gls{ckd}"),
+])
+def test_one_glossary_package_s_command_written_over_another_s_is_read_whole(
+    preamble: str, use: str
+) -> None:
+    """The fix round of #1052: a paper that loads `glossaries` writes its own `\\ac` over
+    `\\gls`, and one that loads `acronym` its own `\\gls` over `\\ac`. Each name is keyed to
+    the packages that define it, so neither is defined again; keyed to all three at once,
+    either was refused and nothing after its first use was read. And `\\providecommand` of
+    one its package gives defines nothing, as before."""
+    from manuscript_guard.text.latex.mask import read
+
+    text = _defining(preamble, use)
+    assert not read(text).refusals, read(text).refusals
+    assert " ".join(_printed(text).split()).endswith("group rose. Later text is here.")
 
 
 def test_the_second_backslash_of_a_line_break_is_read_as_an_accent() -> None:

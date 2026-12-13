@@ -9600,7 +9600,9 @@ Open, recorded as each change landed:
     and their key is passed over; the entry's text, which the document prints there, is read
     by no gate and counted by none. A command of those packages that is not on the list, for
     instance `\glsxtrpl{ckd_flag}`, is an unknown one. So is each of them where the paper
-    defines it for itself and loads none of the three.
+    defines it for itself and does not load the package that gives it: `\ac` is `acronym`'s
+    alone, though `glossaries` gives it too under its `shortcuts` option, so a paper that
+    loads `glossaries` so and defines `\ac` again has its definition read as its own.
     Pinned by `tests/test_code_names.py::test_a_glossary_key_is_no_name_from_the_code_and_an_unknown_command_s_argument_is_prose`.
   - Machine text a paper quotes is set aside in two exact shapes only, a placeholder in
     angle brackets and a configuration's `name = value` line under its `[section]` line

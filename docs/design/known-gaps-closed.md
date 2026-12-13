@@ -3,6 +3,27 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Where the emitters read an input, and five shapes of a count in a deposited table
+  (2026-12-14).** The 2026-11-09 triage planned them under F07. Under "The emitters": R read
+  a relative input from its working directory where a file of that name was there, and
+  Python always from the project root; both read it from the root, and refuse it in the
+  same words where the folder the analysis runs in holds another file of that name, which
+  the script's own reading opens (Basile, 2026-12-14). R recorded a path at `add_input` and
+  digested the file at `write()`, so a `setwd()` between them digested another file; it
+  digests the file declared. R listed the lockfiles in their case on Windows, and missed
+  `Requirements.txt`; both match a name in any case there. Python expanded `~name`, so a
+  project folder named `~raw` was read from beside the user's folder; both expand `~` alone
+  or before a separator. On Windows one file spelt in two cases was two inputs; each name is
+  recorded as its folder lists it. A path through a link was collapsed as text,
+  `data/linked/../x.csv` recorded as `data/x.csv` where Linux and macOS read the file beside
+  the link's target; the names up to the last ".." are resolved as the system resolves
+  them. Under "The custodian's minimum is read in the fragments, not in the figures": a
+  count written "3 of the 412", beside its share's interval, with its thousands or its
+  denominator's grouped, with a footnote mark "#", "‖" or a superscript letter past "ᵉ", or
+  with its share or its denominator in the first column, went out in the deposit unread,
+  and is read; a share past a hundred, "2 (2020)", was read as one, and is not; and a
+  decimal comma, "4 (2,7)", is two numbers where the table writes a decimal point elsewhere
+  (Basile, 2026-12-14). What is left of each is open under its title.
 - **`impact` found the answers of the other groups by a file's name, and a header that
   repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
   planned them as F17. A cited sentence or a value recorded its file's name alone, so

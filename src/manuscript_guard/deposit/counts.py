@@ -8,10 +8,13 @@ custodian's minimum, each fragment is read for a count from one to below it:
 
 - a value that is a count as G2 reads one (`is_count`: a whole number with no unit that is
   neither a parameter, a software version nor a label), whatever its display says;
-- a table cell, past the first column, that is a whole number alone, over its denominator,
-  with its share in brackets, or both: "3", "3/412", "3 (0.7%)", "3/412 (0.7%)", the share
-  with a middle dot or a decimal comma or behind a bound, "3 (<1%)" (`count_in_cell`). The
-  first column names the rows, and a row named "2" is a category;
+- a table cell that is a whole number alone, over its denominator, with its share in
+  brackets, or both: "3", "3/412", "3 of the 412", "3 (0.7%)", "3/412 (0.7%)", the share
+  with a middle dot or a decimal comma or behind a bound, "3 (<1%)", or as an interval, "3
+  (0.7% to 1.2%)", thousands grouped by a comma or a space (`count_in_cell`). In the first
+  column, which names the rows, only a count with its share or its denominator: a row named
+  "2" is a category. A decimal comma is two numbers where another cell of the table writes a
+  decimal point, "4 (2,7)" beside "45.2" a median and its quartiles (Basile, 2026-12-14);
 - in a model card, the rows it read, used and dropped, its events and its trials, and its
   events at each level of each variable;
 - in a variable card, the rows it is missing from.
@@ -43,28 +46,50 @@ _NUMBER = r"(?:\d+(?:[.,\N{MIDDLE DOT}]\d+)?|[.\N{MIDDLE DOT}]\d+)"
 #: A share as a cell writes it in brackets: the number, with a percent sign or none, behind a
 #: bound or not. A P behind a bound, "1 (<0.001)", is read as a share too: in a column of
 #: n (%), "2 (<0.1)" is a count, and a small count let through is worse than one signed off
-#: (the fix round of #388).
+#: (the fix round of #388; Basile kept it so on 2026-12-14).
 _BOUND = r"[<>\N{LESS-THAN OR EQUAL TO}\N{GREATER-THAN OR EQUAL TO}]"
 _SHARE = rf"{_BOUND}?\s*{_NUMBER}\s*%?"
-#: A footnote mark: "*", "†", "‡", "§", "¶", a superscript letter "ᵃ" to "ᵉ", or a
-#: superscript digit (round 2 and the fix round of #388).
+#: A share as an interval, its second bound with its percent sign: "0.7% to 1.2%", "0.7-1.2%"
+#: (F07 of the Known-gaps triage). With no percent sign it is an estimate's interval.
+_SPAN = rf"{_NUMBER}\s*%?\s*(?:to|-|\N{{EN DASH}})\s*{_NUMBER}\s*%"
+#: A whole number, its thousands grouped or not: "1,234", "1 234", with a no-break, a thin or
+#: a narrow no-break space (F07 of the Known-gaps triage).
+_SEPARATOR = r"[, \N{NO-BREAK SPACE}\N{THIN SPACE}\N{NARROW NO-BREAK SPACE}]"
+_WHOLE = rf"\d{{1,3}}(?:{_SEPARATOR}\d{{3}})+(?!\d)|\d+"
+#: The superscript letters "ᵃ" to "ᶻ", which Unicode has for every letter but q.
+_SUPERSCRIPT_LETTERS = "".join(map(chr, (
+    0x1D43, 0x1D47, 0x1D9C, 0x1D48, 0x1D49, 0x1DA0, 0x1D4D, 0x02B0, 0x2071, 0x02B2, 0x1D4F,
+    0x02E1, 0x1D50, 0x207F, 0x1D52, 0x1D56, 0x02B3, 0x02E2, 0x1D57, 0x1D58, 0x1D5B, 0x02B7,
+    0x02E3, 0x02B8, 0x1DBB)))  # fmt: skip
+#: A footnote mark: "*", "†", "‡", "§", "¶", "‖", "#", a superscript letter, or a superscript
+#: digit (round 2 and the fix round of #388; F07 of the Known-gaps triage). A superscript
+#: digit after 10 is read as a mark too, "10³" the count 10, which the custodian signs off
+#: where it is a power (Basile, 2026-12-14).
+_SIGNS = (r"*#\N{DAGGER}\N{DOUBLE DAGGER}\N{SECTION SIGN}\N{PILCROW SIGN}"
+          r"\N{DOUBLE VERTICAL LINE}")
 _MARK = (
-    r"[*\N{DAGGER}\N{DOUBLE DAGGER}\N{SECTION SIGN}\N{PILCROW SIGN}"
-    r"\N{MODIFIER LETTER SMALL A}\N{MODIFIER LETTER SMALL B}\N{MODIFIER LETTER SMALL C}"
-    r"\N{MODIFIER LETTER SMALL D}\N{MODIFIER LETTER SMALL E}\N{SUPERSCRIPT ZERO}"
-    r"\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}"
-    r"\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]"
+    rf"[{_SIGNS}{_SUPERSCRIPT_LETTERS}\N{{SUPERSCRIPT ZERO}}\N{{SUPERSCRIPT ONE}}"
+    r"\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]"
 )
 #: Footnote marks, one or several, with commas between or none, or Markdown's "^a,b^".
-_MARKS = rf"(?:{_MARK}+(?:,{_MARK}+)*|\^[a-z0-9*]+(?:,[a-z0-9*]+)*\^)?"
+_IN_CARETS = rf"[A-Za-z0-9{_SIGNS}]"
+_MARKS = rf"(?:{_MARK}+(?:,{_MARK}+)*|\^{_IN_CARETS}+(?:,{_IN_CARETS}+)*\^)?"
 #: A cell that states one count: the count alone, over its denominator ("3/412", "3 of
-#: 412", F14 of the Known-gaps triage), with its share in
-#: round or square brackets, or both ("3/412 (0.7%)", round 1 of #388), with footnote marks
-#: after the count or after the share. The count is a whole number with no sign and no point.
+#: 412", F14 of the Known-gaps triage, "3 of the 412"), with its share in round or square
+#: brackets, or both ("3/412 (0.7%)", round 1 of #388), with footnote marks after the count
+#: or after the share. The count is a whole number with no sign and no point.
 _COUNT_CELL = re.compile(
-    rf"\s*(?P<count>\d+)\s*{_MARKS}\s*(?:(?:/|\bof\b)\s*\d+\s*)?"
-    rf"(?:[(\[]\s*{_SHARE}\s*[)\]])?\s*{_MARKS}\s*"
+    rf"\s*(?P<count>{_WHOLE})\s*{_MARKS}\s*"
+    rf"(?P<over>(?:/|\bof\b(?:\s+the\b)?)\s*(?:{_WHOLE})\s*)?"
+    rf"(?:[(\[]\s*(?P<share>{_SPAN}|{_SHARE})\s*[)\]])?\s*{_MARKS}\s*"
 )
+#: The numbers of a share, each one a hundred at most: "2 (2020)" holds a year, not a share
+#: of the count (F07 of the Known-gaps triage).
+_SHARE_NUMBER = re.compile(_NUMBER)
+#: A number with points in it, which says the table writes a decimal point unless it may
+#: group thousands as a decimal comma's tables do, "1.234", or holds two, "4.3.1".
+_POINTED = re.compile(r"\d*(?:\.\d+)+")
+_GROUPED = re.compile(r"[1-9]\d{0,2}\.\d{3}")
 
 #: The fields of a model card that count rows or events.
 _MODEL_COUNTS = ("n_input", "n_used", "n_dropped", "events", "trials")
@@ -89,10 +114,46 @@ def read_fragment(path) -> dict:
     return document if isinstance(document, dict) else {}
 
 
-def count_in_cell(text: str) -> int | None:
-    """The count a table cell states, or None where it states none or several."""
+def count_in_cell(text: str, *, decimal_point: bool = False, alone: bool = True) -> int | None:
+    """The count a table cell states, or None where it states none or several.
+
+    `decimal_point` says the table writes a decimal point elsewhere, so that a comma in a
+    share with no percent sign is a list, "4 (2,7)" a median and two quartiles, and the cell
+    states no count. `alone` says a count with neither a share nor a denominator is read: in
+    the first column, which names the rows, it is not."""
     found = _COUNT_CELL.fullmatch(text)
-    return int(found["count"]) if found else None
+    if found is None:
+        return None
+    share = found.groupdict().get("share")
+    if share is not None:
+        if any(_share_value(number) > 100 for number in _SHARE_NUMBER.findall(share)):
+            return None
+        if decimal_point and "," in share and "%" not in share:
+            return None
+    if not alone and share is None and found.groupdict().get("over") is None:
+        return None
+    return int(re.sub(r"\D", "", found["count"]))
+
+
+def _share_value(number: str) -> float:
+    """A share's number, written with a point, a middle dot or a decimal comma."""
+    return float(re.sub(r"[,\N{MIDDLE DOT}]", ".", number))
+
+
+def writes_a_decimal_point(rows: list) -> bool:
+    """Whether any cell of a table's rows writes a decimal point: a number that is not whole,
+    or a point between digits that groups no thousands, "45.2" or ".7" but not "1.234" nor
+    "4.3.1" (Basile, 2026-12-14)."""
+    for row in rows:
+        for cell in row if isinstance(row, list) else ():
+            if isinstance(cell, float) and not cell.is_integer():
+                return True
+            if isinstance(cell, str) and any(
+                token.count(".") == 1 and not _GROUPED.fullmatch(token)
+                for token in _POINTED.findall(cell)
+            ):
+                return True
+    return False
 
 
 def _whole(number: object) -> int | None:
@@ -123,12 +184,15 @@ def _cells(document: dict) -> list[tuple[str, int]]:
     counts = spec.get("counts") if isinstance(spec, dict) else None
     for key, table in sorted((document.get("tables") or {}).items()):
         columns = table.get("columns") or []
-        for row_at, row in enumerate(table.get("rows") or [], 1):
-            for column_at, cell in enumerate(row[1:], 2):
+        rows = table.get("rows") or []
+        point = writes_a_decimal_point(rows)
+        for row_at, row in enumerate(rows, 1):
+            for column_at, cell in enumerate(row, 1):
                 if isinstance(counts, list) and (column_at > len(columns)
                                                  or columns[column_at - 1] not in counts):
                     continue
-                count = count_in_cell(str(cell)) if isinstance(cell, (str, int)) else None
+                count = (count_in_cell(str(cell), decimal_point=point, alone=column_at > 1)
+                         if isinstance(cell, (str, int)) else None)  # fmt: skip
                 if count is not None:
                     out.append((f"table {key}, row {row_at}, column {column_at}", count))
     return out

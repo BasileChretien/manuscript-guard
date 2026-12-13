@@ -121,6 +121,7 @@ from generated import (
     count_cells,
     counted_tables,
     credited_plans,
+    decimal_tables,
     decision_records,
     deposit_statements,
     deviation_titled,
@@ -8328,13 +8329,31 @@ def test_no_count_a_profile_holds_back_is_one_value_in_every_table_it_could_be(
 def test_a_cell_is_read_as_a_count_only_where_it_states_one(
     drawn: list[tuple[str, int | None]],
 ) -> None:
-    """A cell that is a count alone, with its share in brackets or over its denominator, is
-    read as that count, whatever the spaces; one with a point, a bound, a label, a range or
-    a sign is read as none."""
+    """A cell that is a count alone, with its share in brackets or as an interval or over its
+    denominator, is read as that count, whatever the spaces and however its thousands are
+    grouped; one with a point, a bound, a label, a range, a sign, a year or a share past a
+    hundred is read as none."""
     from manuscript_guard.deposit.counts import count_in_cell
 
     for cell, count in drawn:
         assert count_in_cell(cell) == count, cell
+
+
+@holds(100, decimal_tables())
+def test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point(
+    drawn: list[tuple[dict, list[tuple[str, int]]]],
+) -> None:
+    """A count with a comma in its share and no percent sign, "4 (2,7)", is no count where
+    another cell of the table writes a decimal point, and a count where none does, a point
+    that may group thousands or two points saying nothing (Basile, 2026-12-14); with its
+    percent sign it is a count whatever the table writes."""
+    from manuscript_guard.deposit.counts import small_in
+
+    for table, found in drawn:
+        document = {"tables": {table["key"]: {"columns": table["columns"],
+                                              "rows": table["rows"]}}}  # fmt: skip
+        read = [(small.where, small.count) for small in small_in(document, "x.json", 10**9)]
+        assert read == found, table
 
 
 # ------------------------------------------------------------- an output harvest reads
@@ -29025,6 +29044,35 @@ def _a_cell_ends_at_its_brackets(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(deposit_counts, "_COUNT_CELL", re.compile(old))
 
 
+def _a_cell_reads_as_it_did_before_f07(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it stood at 442da06b: no "of the", no share as an interval, no thousands
+    grouped, and only the footnote marks of #388."""
+    mark = (r"[*\N{DAGGER}\N{DOUBLE DAGGER}\N{SECTION SIGN}\N{PILCROW SIGN}"
+            r"\N{MODIFIER LETTER SMALL A}\N{MODIFIER LETTER SMALL B}\N{MODIFIER LETTER SMALL C}"
+            r"\N{MODIFIER LETTER SMALL D}\N{MODIFIER LETTER SMALL E}\N{SUPERSCRIPT ZERO}"
+            r"\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}"
+            r"\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]")
+    marks = rf"(?:{mark}+(?:,{mark}+)*|\^[a-z0-9*]+(?:,[a-z0-9*]+)*\^)?"
+    share = (r"[<>\N{LESS-THAN OR EQUAL TO}\N{GREATER-THAN OR EQUAL TO}]?\s*"
+             r"(?:\d+(?:[.,\N{MIDDLE DOT}]\d+)?|[.\N{MIDDLE DOT}]\d+)\s*%?")
+    old = (rf"\s*(?P<count>\d+)\s*{marks}\s*(?:(?:/|\bof\b)\s*\d+\s*)?"
+           rf"(?:[(\[]\s*{share}\s*[)\]])?\s*{marks}\s*")
+    patch.setattr(deposit_counts, "_COUNT_CELL", re.compile(old))
+
+
+def _a_share_may_be_any_number(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "_SHARE_NUMBER", re.compile(r"(?!)"))
+
+
+def _a_table_writes_no_decimal_point(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "writes_a_decimal_point", lambda rows: False)
+
+
+def _any_point_is_a_decimal_point(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "writes_a_decimal_point", lambda rows: any(
+        isinstance(cell, float) or "." in str(cell) for row in rows for cell in row))
+
+
 def _a_doi_begins_only_after_a_word_boundary(patch: pytest.MonkeyPatch) -> None:
     """The reading as it stood at 45348fe9 (round 1 of #388): the DOIs `_DOI` finds."""
     patch.setattr(data_statement, "_NAMED_DOI", data_statement._DOI)
@@ -40620,6 +40668,22 @@ BROKEN = {
     "a cell counts before whatever its brackets hold": (
         _a_cell_counts_before_any_brackets,
         test_a_cell_is_read_as_a_count_only_where_it_states_one,
+    ),
+    "a cell reads as it did before F07": (
+        _a_cell_reads_as_it_did_before_f07,
+        test_a_cell_is_read_as_a_count_only_where_it_states_one,
+    ),
+    "a share may be any number": (
+        _a_share_may_be_any_number,
+        test_a_cell_is_read_as_a_count_only_where_it_states_one,
+    ),
+    "a table writes no decimal point": (
+        _a_table_writes_no_decimal_point,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
+    ),
+    "any point is a decimal point": (
+        _any_point_is_a_decimal_point,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
     ),
     "a named label is matched in the case the auditor typed": (
         _a_named_label_is_matched_in_its_case,

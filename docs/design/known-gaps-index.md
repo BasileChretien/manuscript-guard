@@ -14,7 +14,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - Study designs and their plan sections.
-- The emitters.
 - A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
@@ -23,7 +22,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key of `glossaries` or …
 - What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
   - The methods review says "no stored copy of @key" of a work whose only copy is its abstract, and its …
-- The custodian's minimum is read in the fragments, not in the figures.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain` names is the first …
 - Left by round 2 of #452 (2026-10-28), to fix later.

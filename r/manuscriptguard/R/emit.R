@@ -364,24 +364,131 @@ mg_input_digest <- function(path) {
   mg_digest_in(path, c(MG_SOURCE_SUFFIXES, MG_DATA_SUFFIXES))
 }
 
+#' A path with a leading `~` alone or before a separator as the home folder
+#'
+#' As `expand_home` in the Python emitter: `~raw` is a name like any other, where
+#' `path.expand` may take it for the home of a user named raw (F07 of the Known-gaps triage).
+#' @noRd
+mg_expand_home <- function(path) {
+  separator <- if (.Platform$OS.type == "windows") "^~[/\\\\]" else "^~/"
+  if (identical(path, "~") || grepl(separator, path)) path.expand(path) else path
+}
+
+#' Whether a path is written from the top of a drive, or of the file system
+#' @noRd
+mg_path_rooted <- function(path) {
+  if (.Platform$OS.type == "windows") grepl("^([A-Za-z]:)?[/\\\\]", path) else startsWith(path, "/")
+}
+
+#' Where a file the analysis READ is read
+#'
+#' As `read_at` in the Python emitter: as written where it is absolute, otherwise from the
+#' project root, wherever the analysis runs (F07 of the Known-gaps triage; Basile,
+#' 2026-12-14).
+#' @noRd
+mg_input_full <- function(path, root) {
+  path <- mg_expand_home(path)
+  if (mg_path_rooted(path)) path else file.path(root, path)
+}
+
+#' Why a relative input cannot be recorded from the project root
+#'
+#' As `clash` in the Python emitter, word for word: where the folder the analysis runs in
+#' holds another file under that name, or the only one, the script's own reading of the path
+#' opens that one; NULL where it holds none, or the same file.
+#' @noRd
+mg_input_clash <- function(path, root) {
+  given <- mg_expand_home(path)
+  if (mg_path_rooted(given)) return(NULL)
+  here <- file.path(getwd(), given)
+  there <- file.path(root, given)
+  if (!file.exists(here)) return(NULL)
+  same <- function(a, b) {
+    a <- normalizePath(a, winslash = "/", mustWork = FALSE)
+    b <- normalizePath(b, winslash = "/", mustWork = FALSE)
+    if (.Platform$OS.type == "windows") tolower(a) == tolower(b) else a == b
+  }
+  if (file.exists(there) && same(here, there)) return(NULL)
+  named <- gsub("\\", "/", given, fixed = TRUE)
+  native <- function(text) if (.Platform$OS.type == "windows") gsub("/", "\\", text, fixed = TRUE) else text
+  if (file.exists(there)) {
+    at_root <- native(there)
+    held <- "another file of that name"
+  } else {
+    at_root <- paste0("where there is no ", named)
+    held <- "one"
+  }
+  paste0(named, ": the emitter reads a relative path from the project root, ", at_root,
+         ", and the folder the analysis runs in holds ", held, ", ", native(here),
+         ", which the script's own reading of the path opens. Run the analysis from the ",
+         "project root, or give the path in full")
+}
+
+#' A path with the names up to its last ".." resolved as the system resolves them
+#'
+#' As `as_the_system_reads` in the Python emitter: on Linux and macOS `a/link/..` is the
+#' folder above the link's target, and the names after the last ".." are kept, so that a
+#' file that is itself a link keeps its own name. Windows collapses ".." as text before it
+#' follows a link, and the path is kept.
+#' @noRd
+mg_as_the_system_reads <- function(path) {
+  if (.Platform$OS.type == "windows") return(path)
+  parts <- strsplit(path, "/", fixed = TRUE)[[1]]
+  dots <- which(parts == "..")
+  if (length(dots) == 0) return(path)
+  last <- max(dots)
+  prefix <- paste(parts[seq_len(last)], collapse = "/")
+  rest <- parts[seq_along(parts) > last]
+  paste(c(normalizePath(prefix, mustWork = FALSE), rest), collapse = "/")
+}
+
+#' A recorded path inside the project, each name as its folder lists it
+#'
+#' As `in_disk_case` in the Python emitter: a name the folder lists as written is kept; one it
+#' lists once in other capitals takes the folder's spelling; from the first it lists in
+#' neither way, the rest is kept as written. Nothing changes where the path as written names
+#' no file, as on a system that tells case apart.
+#' @noRd
+mg_in_disk_case <- function(recorded, root) {
+  full <- file.path(root, recorded)
+  linked <- !is.na(Sys.readlink(full)) && nzchar(Sys.readlink(full))
+  if (recorded %in% c("", ".") || !(file.exists(full) || linked)) return(recorded)
+  names <- strsplit(recorded, "/", fixed = TRUE)[[1]]
+  folder <- root
+  for (at in seq_along(names)) {
+    listed <- list.files(folder, all.files = TRUE, no.. = TRUE)
+    if (!(names[[at]] %in% listed)) {
+      others <- listed[tolower(listed) == tolower(names[[at]])]
+      if (length(others) != 1L) return(recorded)
+      names[[at]] <- others
+    }
+    folder <- file.path(folder, names[[at]])
+  }
+  paste(names, collapse = "/")
+}
+
 #' The path a file the analysis READ is recorded under
 #'
-#' Mirrors `Emitter._input_path` in the Python emitter and must stay identical to it: the
-#' path from the project root, with "." and ".." collapsed as text, so that one file spelt
-#' two ways is one input (the review of 76880fc3, #392). Unlike `normalizePath`, it follows
-#' no link: a git-annex input is a link into .git/annex, and its own path is the one that
-#' names it. Where the path as written leaves the project, as one written through a link to
-#' it does (a home folder that is a link, on a cluster), the folder it is in is resolved, as
-#' the root is, and the name kept (round 1 of #409). A relative `path` is read from the
-#' working directory, as R reads it.
+#' Mirrors `recorded_path` in the Python emitter and must stay identical to it: the path
+#' from the project root, with "." and ".." collapsed as the system reads them, so that one
+#' file spelt two ways is one input (the review of 76880fc3, #392), in the case its folders
+#' list it (F07 of the Known-gaps triage). Unlike `normalizePath`, it follows no link after
+#' the last "..": a git-annex input is a link into .git/annex, and its own path is the one
+#' that names it. Where the path as written leaves the project, as one written through a link
+#' to it does (a home folder that is a link, on a cluster), the folder it is in is resolved,
+#' as the root is, and the name kept (round 1 of #409). `path` is where the file is read,
+#' `mg_input_full`'s.
 #' @noRd
 mg_input_path <- function(path, root) {
-  path <- path.expand(path)
+  path <- mg_as_the_system_reads(mg_expand_home(path))
   recorded <- mg_path_from(path, root)
-  if (!mg_path_outside(recorded)) return(recorded)
-  folder <- normalizePath(dirname(path), winslash = "/", mustWork = FALSE)
-  inside <- mg_path_from(paste0(folder, "/", basename(path)), root)
-  if (mg_path_outside(inside)) recorded else inside
+  if (mg_path_outside(recorded)) {
+    folder <- normalizePath(dirname(path), winslash = "/", mustWork = FALSE)
+    inside <- mg_path_from(paste0(folder, "/", basename(path)), root)
+    if (mg_path_outside(inside)) return(recorded)
+    recorded <- inside
+  }
+  mg_in_disk_case(recorded, root)
 }
 
 #' Whether a recorded path is outside the project: above it, or on another drive
@@ -1458,16 +1565,27 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
          call. = FALSE)
   }
   project_root <- if (is.null(root)) mg_find_root(dirname(script_path)) else normalizePath(root, winslash = "/")
-  # Where a data file is read, as given or from the project root, and the path it is
-  # recorded under, which says whether two spellings are one file (`mg_input_path`).
-  input_full <- function(path) if (file.exists(path)) path else file.path(project_root, path)
+  # Where a data file is read, from the project root where it is relative (`mg_input_full`),
+  # and the path it is recorded under, which says whether two spellings are one file
+  # (`mg_input_path`). A file declared is refused where the folder the analysis runs in
+  # holds another of that name (`mg_input_clash`), as in Python.
+  input_full <- function(path) mg_input_full(path, project_root)
   input_path <- function(path) mg_input_path(input_full(path), project_root)
+  input_declared <- function(path) {
+    said <- mg_input_clash(path, project_root)
+    if (!is.null(said)) stop(said, call. = FALSE)
+    input_full(path)
+  }
   state <- new.env(parent = emptyenv())
   state$values <- list()
   state$inputs <- as.character(inputs)
+  # Where each input is read, resolved when it is declared, so that a `setwd()` before
+  # `write()` digests the file declared (F07 of the Known-gaps triage).
+  state$full <- vapply(state$inputs, input_declared, character(1), USE.NAMES = FALSE)
   # The path each input is recorded under, beside it, so that `add_input` lists a file once
   # without working out the path of every input before it.
-  state$recorded <- vapply(state$inputs, input_path, character(1), USE.NAMES = FALSE)
+  state$recorded <- vapply(state$full, mg_input_path, character(1), root = project_root,
+                           USE.NAMES = FALSE)
   state$restricted <- character()
   state$synthetic <- character()
   # The controls the run emitted, each with the files of its own it read, and the control
@@ -1739,7 +1857,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     }
     read <- NULL
     if (!is.null(release_file)) {
-      full <- if (file.exists(release_file)) release_file else file.path(project_root, release_file)
+      full <- input_declared(release_file)
       if (!file.exists(full) || dir.exists(full)) {
         stop("dictionary ", name, ": no file ", release_file, call. = FALSE)
       }
@@ -1791,7 +1909,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     if (!is.character(path) || length(path) == 0) {
       stop("dataset ", name, ": name the file or files the data are in", call. = FALSE)
     }
-    full <- vapply(path, input_full, character(1), USE.NAMES = FALSE)
+    full <- vapply(path, input_declared, character(1), USE.NAMES = FALSE)
     for (i in seq_along(full)) {
       if (!file.exists(full[i]) || dir.exists(full[i])) {
         stop("dataset ", name, ": no file ", path[i], call. = FALSE)
@@ -2380,7 +2498,9 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     # One path or several, as `list.files()` gives them. One already declared, however it is
     # spelt, is not listed twice, and its marks go by the path it is recorded under.
     path <- as.character(path)
-    recorded <- vapply(path, input_path, character(1), USE.NAMES = FALSE)
+    full <- vapply(path, input_declared, character(1), USE.NAMES = FALSE)
+    recorded <- vapply(full, mg_input_path, character(1), root = project_root,
+                       USE.NAMES = FALSE)
     if (!is.null(state$ledger_at) && input_path(state$ledger_at) %in% recorded) {
       stop(mg_ledger_read_by_entry(input_path(state$ledger_at)), call. = FALSE)
     }
@@ -2392,6 +2512,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     }
     new <- !duplicated(recorded) & !(recorded %in% state$recorded)
     state$inputs <- c(state$inputs, path[new])
+    state$full <- c(state$full, full[new])
     state$recorded <- c(state$recorded, recorded[new])
     if (isTRUE(restricted)) state$restricted <- c(state$restricted, recorded)
     if (isTRUE(synthetic)) state$synthetic <- c(state$synthetic, recorded)
@@ -2439,7 +2560,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     # Each file once, digested where the analysis read it.
     input_records <- lapply(which(!duplicated(state$recorded)), function(i) {
       path <- state$recorded[[i]]
-      full <- input_full(state$inputs[[i]])
+      full <- state$full[[i]]
       if (!file.exists(full)) stop("declared input does not exist: ", full, call. = FALSE)
       record <- list(
         path = path,
@@ -2511,10 +2632,14 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     # Python emitter's `environment`, in the same order: by name, as bytes compare. G1 says
     # when one changed after the results were written.
     # Listed, not globbed: a root whose path holds brackets, "Study [2024]", is no pattern.
-    lock_paths <- unique(c(
-      file.path(project_root, c("renv.lock", "uv.lock", "poetry.lock", "environment.yml")),
-      file.path(project_root, list.files(project_root, pattern = "^requirements.*\\.txt$"))
-    ))
+    # Each under the name the folder lists, matched in any case where the system ignores
+    # case, on Windows, as Python's `fnmatch` matches it (F07 of the Known-gaps triage).
+    lock_names <- list.files(project_root, all.files = TRUE, no.. = TRUE)
+    lock_names <- lock_names[grepl(
+      "^(renv\\.lock|uv\\.lock|poetry\\.lock|environment\\.yml|requirements.*\\.txt)$",
+      lock_names, ignore.case = .Platform$OS.type == "windows"
+    )]
+    lock_paths <- file.path(project_root, lock_names)
     lock_paths <- lock_paths[file.exists(lock_paths) & !dir.exists(lock_paths)]
     lock_paths <- lock_paths[order(basename(lock_paths), method = "radix")]
     environment <- lapply(lock_paths, function(path) {
@@ -2635,7 +2760,8 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     checksum <- digest::digest(file = path, algo = "sha256")
     mg_write_lf(paste0(checksum, "  ", basename(path)), paste0(path, ".sha256"))
     if (!mg_counts_only(document)) {
-      every <- length(state$inputs) > 0 && all(state$inputs %in% state$synthetic)
+      # By the path each is recorded under, which is how `synthetic` names them.
+      every <- length(state$recorded) > 0 && all(state$recorded %in% state$synthetic)
       mg_freeze_plan(project_root, relative(script_path), every)
     }
     mg_record_first_reads(project_root, relative(script_path), document$provenance$inputs)

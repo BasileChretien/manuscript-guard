@@ -429,6 +429,28 @@ def test_a_small_input_that_is_the_data_is_hashed_as_before(project: Path) -> No
     assert "input-changed" in codes(gate_report(project))
 
 
+def test_an_analysis_run_beside_another_copy_of_its_input_is_refused(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F07 of the Known-gaps triage (Basile, 2026-12-14): an analysis run from `analysis/`,
+    which holds an edited copy of `data/reports.csv`, reads that copy with its own
+    `pd.read_csv("data/reports.csv")`, and the emitter recorded the root's file, so G1 held
+    the results to data they were not computed from. The emitter refuses, naming both."""
+    from manuscript_guard.emit import Emitter
+
+    copy = project / "analysis" / "data" / "reports.csv"
+    copy.parent.mkdir(parents=True)
+    copy.write_bytes((project / "data" / "reports.csv").read_bytes() + b"\n")
+    monkeypatch.chdir(project / "analysis")
+    with pytest.raises(ValueError, match="another file of that name"):
+        Emitter(project / "analysis" / "02_more.py", root=project, inputs=["data/reports.csv"])
+    em = Emitter(project / "analysis" / "02_more.py", root=project)
+    with pytest.raises(ValueError, match="another file of that name"):
+        em.add_input("data/reports.csv")
+    copy.unlink()
+    em.add_input("data/reports.csv")
+
+
 def test_an_input_kept_by_git_lfs_is_misjudged_at_its_edges(project: Path, monkeypatch) -> None:
     """A known gap (DESIGN.md, Known gaps, "Inputs kept by Git LFS or git-annex"): results
     written from an analysis run on an unfetched pointer read as `input-changed`; a
@@ -11559,6 +11581,30 @@ def _deposit_preflight(root: Path, bundle: str):
     _namespace, results, _literature, _ = load_namespace(loaded)
     return preflight.first(loaded, results, _carried(loaded, results, bundle),
                            preprint=bundle == "preprint")[0]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("column", "cell"),
+    [(1, "3 of the 412"), (1, "3/1,234 (0.2%)"), (1, "3 (0.7% to 1.2%)"), (1, "3#"),
+     (1, "3\N{MODIFIER LETTER SMALL F}"), (1, "3^\N{DAGGER}^"), (0, "3 (0.7%)"), (0, "2/412")],
+)  # fmt: skip
+def test_a_small_count_in_a_shape_the_package_did_not_read_stops_the_deposit(
+    project: Path, column: int, cell: str
+) -> None:
+    """F07 of the Known-gaps triage: a count below the custodian's minimum written "of the",
+    over a denominator with its thousands grouped, beside its share's interval, with a
+    footnote mark of another kind, or with its share or its denominator in the first column,
+    went out in the deposit unread. Each stops it now."""
+    _packable(project)
+    _custodian(project, 5)
+    assert _deposit_preflight(project, "release").ok
+
+    def plant(document: dict) -> None:
+        document["tables"]["two_by_two"]["rows"][0][column] = cell
+
+    _resign(project, plant)
+    assert {f.code for f in _deposit_preflight(project, "release").failures} == \
+        {"package-small-count"}  # fmt: skip
 
 
 def test_a_count_below_the_minimum_planted_in_a_table_stops_the_deposit(project: Path) -> None:

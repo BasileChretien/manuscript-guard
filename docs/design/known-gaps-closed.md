@@ -25,6 +25,17 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   and is read; and a decimal comma, "4 (2,7)", is two numbers where another cell writes a
   decimal point inside a count's or an estimate's brackets, "12 (3.5%)", and not where a
   date, a code or a section number alone writes one (Basile, 2026-12-14; #1075). What is left of each is open under its title.
+- **LaTeX accents, glossary keys, and four small ones (2026-12-11).** The 2026-11-09 triage
+  planned them as F19. Under "Left by round 2 of #452": the printed view lost the letter of
+  a letter command beside an accent (`\L{}\'od\'z`), and printed a heading's title with
+  its accents off (`\section{Caf\'e}` as "Cafe"); both are folded as the prose is. Under
+  "G14 reads a name from the code by its shape": a key of `glossaries` or `acronym` with an
+  underscore was reported as a name from the code; what is left is in that point. The
+  methods review said "no stored copy" of a work whose only copy is its abstract; it names
+  the abstract. "A ref in a reply to the reviewers is not held": `check` now refuses a ref
+  there that names nothing placed or that the count cannot number; what is left is the entry
+  "A ref in a reply the count cannot number is printed as typed". Under "Figure estimates":
+  R's `rt`, `rchisq`, `rlnorm`, `rnbinom`, `rweibull` and `sample.int` are among the draws.
 - **`impact` found the answers of the other groups by a file's name, and a header that
   repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
   planned them as F17. A cited sentence or a value recorded its file's name alone, so

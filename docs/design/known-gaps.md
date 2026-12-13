@@ -4763,8 +4763,9 @@ Open, recorded as each change landed:
     Found in the review of #137.
     Pinned by `tests/test_hooks.py::test_a_message_not_blanked_is_read_as_a_command`.
   - *The body of a heredoc or a here-string is text only in a few exact forms.* Until
-    2026-12-11 a commit's message or a pull request's body given through a heredoc was
-    refused in a project that fails where a sentence in it named `--submission`
+    2026-12-11 a commit's message read from a heredoc by `-F -`, or a pull request's body
+    given through one, was refused in a project that fails where a sentence in it named
+    `--submission`
     (athlete-leakage-study A5). The body is now blanked before the markers
     are asked, to its own length with its line ends kept, where the whole command as it was
     given is one of these forms and nothing else. A heredoc read on its input by `git

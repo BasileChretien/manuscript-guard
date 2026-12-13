@@ -20,7 +20,7 @@ import yaml
 
 from manuscript_guard import cli, running
 from manuscript_guard.checking import ItemsError
-from manuscript_guard.checking.bundle import same_page, standing_page
+from manuscript_guard.checking.bundle import same_page, standing_page, why_replaced
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 
@@ -392,6 +392,33 @@ def _edited(page: Path, other: Path, edit) -> None:
     edit(data)
     written = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     other.write_text(text.replace(line, f"const BUNDLE = {written};"), encoding="utf-8")
+
+
+def test_a_page_built_before_a_sentence_recorded_its_path_asks_the_same(project: Path) -> None:
+    """Round 1 of #1041: a sentence's `file` went into each page's data and was compared, so
+    every page built before it was written again with a new token, as asked of other words.
+    The path is left out as the line is; a sentence's own words are not."""
+    write_pages(project)
+    page, other = pages(project)[0], project / "checks" / "other.html"
+
+    def sentences(data: dict) -> list[dict]:
+        return [sentence for item in data["items"] for sentence in item.get("sentences") or ()]
+
+    def before(data: dict) -> None:
+        for sentence in sentences(data):
+            sentence.pop("file", None)
+
+    def reworded(data: dict) -> None:
+        before(data)
+        sentences(data)[0]["text"] += " More."
+
+    assert any("file" in sentence for sentence in sentences(_payload(page)))
+    _edited(page, other, before)
+    assert not any("file" in sentence for sentence in sentences(_payload(other)))
+    assert same_page(page, other) and same_page(other, page)
+    assert why_replaced(other, page) == []
+    _edited(page, other, reworded)
+    assert not same_page(page, other)
 
 
 def test_a_step_s_code_moved_down_its_script_is_no_change_and_code_that_changed_is(

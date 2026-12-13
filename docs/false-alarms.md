@@ -2,7 +2,7 @@
 
 manuscript-guard was run over real papers that nobody wrote for it, and the warnings it gave were judged true or false against each paper's text. This page gives, for each kind of warning, its code, the share judged false: how far an editor, a referee or an author can take a warning of that kind on trust. It counts warnings and failures only. A note or a question accuses nothing, and the notices that say how a paper was read say nothing about the paper.
 
-Measured with manuscript-guard 0.2.524 (commit `5e6555da9`), in the corpus's run `main-5e6555da9`, on 146 papers, and counted on 2026-12-03. The verdicts read are 2,547 from the first judging and 1,899 from the later batches; left out: 19 verdicts on papers found after judging not to be manuscripts; 12 problems a judge noticed that no warning raised; 7 warnings a judge could not settle from the text. The page is drawn by `tools/false_alarms.py` from [its counts](false-alarms.yaml), which hold no paper's text, and is drawn again whenever a new run of main becomes the base of the corpus gate ([Measuring the gates on real papers](corpus.md)).
+Measured with manuscript-guard 0.2.549 (commit `028846c01`), in the corpus's run `main-028846c01`, on 146 papers, and counted on 2026-12-13. The verdicts read are 2,547 from the first judging and 1,899 from the later batches; left out: 19 verdicts on papers found after judging not to be manuscripts; 12 problems a judge noticed that no warning raised; 7 warnings a judge could not settle from the text. The page is drawn by `tools/false_alarms.py` from [its counts](false-alarms.yaml), which hold no paper's text, and is drawn again whenever a new run of main becomes the base of the corpus gate ([Measuring the gates on real papers](corpus.md)).
 
 ## In all
 
@@ -10,12 +10,12 @@ By command, `audit` first: it is the one an editor or a referee runs on a paper 
 
 | command | papers | warnings | in papers with a verdict | judged | false | share false | 95% interval |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `audit` | all, 133 | 1,278 | 1,190 | 1,149 | 175 | 15% | 12% to 19% |
+| `audit` | all, 133 | 1,264 | 1,176 | 1,135 | 175 | 15% | 12% to 19% |
 |  | Word, 51 |  | 522 | 507 | 44 | 8.6% | 5.9% to 12% |
-|  | PDF, 45 |  | 337 | 333 | 84 | 25% | 18% to 33% |
-|  | LaTeX, 28 |  | 301 | 279 | 43 | 15% | 9.9% to 20% |
+|  | PDF, 45 |  | 327 | 323 | 84 | 26% | 19% to 34% |
+|  | LaTeX, 28 |  | 297 | 275 | 43 | 15% | 9.9% to 21% |
 |  | Markdown, 9 |  | 30 | 30 | 4 | 13% | 0% to 30% |
-| `check` | all, 71 | 942 | 637 | 625 | 79 | 12% | 8.8% to 17% |
+| `check` | all, 71 | 960 | 637 | 625 | 79 | 12% | 8.8% to 17% |
 |  | Word, 45 |  | 390 | 382 | 40 | 10% | 7.4% to 14% |
 |  | LaTeX, 26 |  | 247 | 243 | 39 | 16% | 8.4% to 25% |
 | `compare` | all, 6 | 64 | 54 | 40 | 13 | 24% | 8.3% to 52% |
@@ -33,7 +33,6 @@ A code's share is given where 10 or more of its warnings were judged, from 3 pap
 | `G6/ai-cadence` | audit, check | 71 | 39 | 3 | 7.7% | 0% to 20% | 27 (Word 18, PDF 2, LaTeX 5, Markdown 2) |
 | `G6/ai-phrasing` | audit, check, compare | 156 | 156 | 34 | 22% | 11% to 34% | 53 (Word 21, PDF 19, LaTeX 12, Markdown 1) |
 | `G6/vague-attribution` | audit, check | 20 | 12 | 5 | 42% | 9.1% to 77% | 9 (Word 3, PDF 2, LaTeX 4) |
-| `G7/entries-not-told-apart` | audit | 21 | 21 | 2 | 9.5% | 0% to 29% | 21 (PDF 16, LaTeX 5) |
 | `G7/entry-never-cited` | audit | 24 | 24 | 5 | 21% | 3.3% to 42% | 5 (Word 2, PDF 1, LaTeX 2) |
 | `G7/novelty-unsearched` | check | 35 | 34 | 5 | 14% | 2.6% to 31% | 19 (Word 15, LaTeX 4) |
 | `G14/abbreviation-redefined` | audit, check, compare | 547 | 535 | 58 | 11% | 6.0% to 17% | 72 (Word 30, PDF 22, LaTeX 18, Markdown 2) |
@@ -57,6 +56,7 @@ Fewer than 10 judged, or from fewer than 3 papers: too few to say what share is 
 | `G5/guideline-claimed-not-declared` | check | 5 | 5 | 4 | 1 | 5 |
 | `G6/revision-residue` | audit, check | 5 | 3 | 1 | 2 | 2 |
 | `G7/citation-beyond-list` | audit | 1 | 1 | 0 | 1 | 1 |
+| `G7/entries-not-told-apart` | audit | 7 | 7 | 5 | 2 | 7 |
 | `G8/p-decision-error` | check | 1 | 1 | 1 | 0 | 1 |
 | `G8/p-inconsistent` | check | 5 | 5 | 5 | 0 | 4 |
 | `G12/registration-undeclared` | check | 1 | 1 | 1 | 0 | 1 |
@@ -69,11 +69,11 @@ Fewer than 10 judged, or from fewer than 3 papers: too few to say what share is 
 | `compare/claim-stronger` | compare | 7 | 7 | 1 | 6 | 2 |
 | `compare/claim-weaker` | compare | 4 | 4 | 2 | 2 | 2 |
 
-4 other codes gave 87 warnings, none of them judged.
+5 other codes gave 105 warnings, none of them judged.
 
 <details><summary>The codes, with their warnings</summary>
 
-`G2/cited-out-of-order` 15, `G2/display-not-cited` 47, `G2/pointer-to-nothing` 8, `G9/analysis-not-in-methods` 17
+`G2/cited-out-of-order` 15, `G2/display-not-cited` 47, `G2/pointer-to-nothing` 8, `G7/reference-title-locked` 18, `G9/analysis-not-in-methods` 17
 
 </details>
 
@@ -144,7 +144,7 @@ The tuning papers are openly licensed preprints and articles, most of them in En
 ## What these shares do not measure
 
 - **Warnings never given.** Only what the tool said was judged. A problem in a paper that no rule flagged is counted nowhere, so this page says nothing of how much the tool misses. The judges noted 12 such problems in passing, but they were not asked to look for them, and that number is no measure of what is missed.
-- **Papers unlike these.** The papers above come from the fields and the sources listed, and most are in English. A field with notation of its own, another language or another kind of file may fare worse. `audit`'s share false on the held-out PDFs was 33%, against 25% on the tuning PDFs.
+- **Papers unlike these.** The papers above come from the fields and the sources listed, and most are in English. A field with notation of its own, another language or another kind of file may fare worse. `audit`'s share false on the held-out PDFs was 33%, against 26% on the tuning PDFs.
 - **The same papers tuned on.** A share above is of the papers the rules were corrected against, and flatters them; the held-out shares show by how much.
 - **Who judged.** Model judges, each given the paper's text and one written brief of what each code claims: in the first judging one judge for each field, and in the later batches two judges blind to each other, the findings they split on decided by the toolkit's author, who also read 20 of their agreements once. No editor judged them.
 - **True but minor.** A warning judged true is one whose statement about the text holds. It may still not be worth an author's time.

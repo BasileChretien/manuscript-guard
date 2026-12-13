@@ -14,6 +14,15 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   there that names nothing placed or that the count cannot number; what is left is the entry
   "A ref in a reply the count cannot number is printed as typed". Under "Figure estimates":
   R's `rt`, `rchisq`, `rlnorm`, `rnbinom`, `rweibull` and `sample.int` are among the draws.
+- **`impact` found the answers of the other groups by a file's name, and a header that
+  repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
+  planned them as F17. A cited sentence or a value recorded its file's name alone, so
+  `manuscript/main.md` and `manuscript/supplementary/main.md` listed each other's co-author
+  answers in `impact`; each sentence records its path too, as `file`, outside the item's
+  digest, so no answer already given is asked again. What is left is the entry "`impact`
+  does not read a project's own items". A `decisions.csv` whose header
+  names a column twice kept the last cell of the two, and an edit to the first left the
+  chain's head as it was; such a record is refused.
 - **Five of the build's pointers, staleness and messages (2026-12-11).** The 2026-11-09
   triage planned them as F08. "A range between two nums covers what the build numbers
   between them": a range written with two nums took in a table placed between its ends

@@ -10,8 +10,6 @@ hand: run it after adding an entry, closing one or changing a title.
 Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
-- `impact` finds the answers of the other groups by a file's name.
-- A header that repeats a column hides its first cell from the chain.
 - Review panels and their records.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
@@ -70,7 +68,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A methods item's code is read from disk, and only what the step's digest holds.
 - An "ok" given on code edited and not yet run again is about the old code.
 - A cross-reference in a Methods item prints only where the count is exact.
-- `impact` finds the answers of the other groups by a file's name.
+- `impact` does not read a project's own items.
 - A project's own `methods` group is read, and no longer built.
 - Answers about a group that could not be made are refused, not kept.
 - An open Methods paragraph is known by its place.
@@ -86,7 +84,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The pack's copy leaves the notes out, and lists the names.
 - The record keeps a name as it was written.
 - Two authors of one name share their row's counts.
-- A header that repeats a column hides its first cell from the chain.
 - `coauthor-flag-open` is held to the person, not to the item.
 - G1 fails only on the script that wrote a results file and on the inputs it declared.
 - The environment is the lockfiles at the project root, and only a warning.

@@ -523,8 +523,9 @@ def write_release(project, box: Outbox, named: list[str], who: tuple[str, str | 
     going = [*box.fragments, *(one for one, _entry in box.harvested), *box.plan, *box.reads,
              *named]  # fmt: skip
     # The run's copy of the project had its results emptied, so the plan it kept cannot say
-    # that the project held results already; asked before anything is written (`_kept`).
-    late = results_written(root / RESULTS)
+    # that the project held results already; asked before anything is written (`_kept`), and
+    # only where the release holds a plan.
+    late = bool(box.plan) and results_written(root / RESULTS)
     if blocked := through_links(root, going):
         raise Refused(f"the release would write through a link: {', '.join(blocked)}")
     files = []

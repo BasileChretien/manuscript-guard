@@ -2214,8 +2214,10 @@ class Emitter:
         path.parent.mkdir(parents=True, exist_ok=True)
         document = self.document()
         payload = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=False)
-        # Asked before the write, which replaces this script's own results of a run before.
-        late = not counts_only(document) and results_written(path.parent)
+        # Asked before the write, which replaces this script's own results of a run before;
+        # not at all once the plan is kept, as on every run after the first.
+        late = (not counts_only(document) and not (root / FROZEN_PLAN).exists()
+                and results_written(path.parent))
         path.write_text(payload + "\n", encoding="utf-8", newline="\n")
         write_digest(path)
         if not counts_only(document):

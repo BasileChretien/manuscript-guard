@@ -2835,7 +2835,9 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   its name with a version, or an extension `data/study_types.yaml` names (Basile,
   2026-12-14): an extension the table does not name yet, or one written as its topic and not
   its acronym ("CONSORT for cluster trials"), is told as none of the design's guidelines
-  until the table names it. Accepted.
+  until the table names it. The table names extensions of STROBE, RECORD, CONSORT, SPIRIT,
+  PRISMA, PRISMA-P and TRIPOD, so an extension of another, "STARD-AI" among them, which
+  counted by the start of its name before, is told as none (round 1 of #1078). Accepted.
 - **Planned results.** A nested subsection also titled "Planned results" is read twice, a
   dotted code span (`data.table`, `table1.csv`) is taken for a key, and a key copied with
   its braces is skipped. At the analysis stage every planned key not yet emitted warns, by
@@ -6389,14 +6391,20 @@ Open, recorded as each change landed:
   - A plan changed between writing the analysis and its first run cannot be told from one
     written first: the plan is held to its first results, not to its code. Accepted.
   - A new entry under Deviations satisfies the check whatever it says. An entry is an edit
-    of one the kept copy had, and no new entry, where half of the words of the two are the
-    same in order, so an entry rewritten in more than half of its words reads as new.
-    Accepted.
+    of one the kept copy had, and no new entry, where at least half of the words of the two,
+    punctuation aside, are the same in order, so a short entry whose words all change
+    ("None." to "Nothing.") reads as new, and so does any entry rewritten in more than half
+    of its words. Pinned by
+    `tests/test_corruption.py::test_a_deviation_is_an_entry_of_its_own_and_an_edit_keeps_half_its_words`.
+  - A plan in UTF-8 with a NUL after each of two line breaks or more, each at an even byte,
+    reads as UTF-16 (`plan-not-utf8` all the same): its bytes decode in that order with no
+    NUL and with lines. Accepted.
   - A copy an earlier release kept at a feasibility script's write (before #808) stays the
     one the plan is held to. Accepted.
   - A plan that is not UTF-8 text, or that holds a NUL, is not frozen until it is put right:
     G12 says it is not UTF-8 (`plan-not-utf8`) and the `plan-not-frozen` hint says to save
-    it as UTF-8. Pinned by
+    it as UTF-8 and run the analysis again with the results folder emptied, since a write
+    with results already there keeps it as having come late. Pinned by
     `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
 - **A count named as the data's is taken at its word.** What a key under `feasibility.` or
   `quality.` holds is not read: an estimate or a comparison of groups emitted there freezes no

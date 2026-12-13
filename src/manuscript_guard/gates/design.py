@@ -198,9 +198,9 @@ def _read_plan(path: Path) -> tuple[str, Finding | None]:
     is not an underline.
 
     A plan saved in UTF-16 is read as UTF-16, by its byte-order mark or, with none, by the
-    NULs of its characters' high bytes, and is said not to be UTF-8: with no mark, its NULs
-    decoded as UTF-8 and nothing was said, and none of its headings was read (Basile,
-    2026-12-14). A NUL in a plan otherwise UTF-8 is said, and read as nothing.
+    order of its bytes that reads as text (`_utf16`), and is said not to be UTF-8: with no
+    mark, its NULs decoded as UTF-8 and nothing was said, and none of its headings was read
+    (Basile, 2026-12-14). A NUL in a plan otherwise UTF-8 is said, and read as nothing.
     """
     raw = path.read_bytes()
 
@@ -237,20 +237,32 @@ def _read_plan(path: Path) -> tuple[str, Finding | None]:
 
 def _utf16(raw: bytes) -> str | None:
     """The codec a plan saved in UTF-16 is read with, or None where it is not: by its
-    byte-order mark, or, with none, by NULs at one parity of its bytes in at least half of
-    its characters, as a text mostly of letters below U+0100 saved in UTF-16 holds them.
-    One NUL in a UTF-8 text is not that."""
+    byte-order mark, or, with none, by the order that reads it as text, with no NUL and with
+    a line break among it. A plan's line ends and the marks of its headings are ASCII, whose
+    UTF-16 high byte is a NUL, so the order also has two NULs at least where its high bytes
+    are, which one NUL in a UTF-8 text has not; where both orders read, the one whose high
+    bytes hold more of the NULs. Not by how many of its characters have a NUL high byte,
+    which a plan mostly of characters above U+00FF, in Japanese, has few of (round 1 of
+    #1078)."""
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return "utf-16"
-    if len(raw) < 2 or len(raw) % 2:
+    if len(raw) < 4 or len(raw) % 2:
         return None
-    units = len(raw) // 2
-    high_last, high_first = raw[1::2].count(0), raw[0::2].count(0)
-    if high_last * 2 >= units and high_last > high_first:
-        return "utf-16-le"
-    if high_first * 2 >= units and high_first > high_last:
-        return "utf-16-be"
-    return None
+    high = {"utf-16-le": raw[1::2].count(0), "utf-16-be": raw[0::2].count(0)}
+    fits = [order for order in high if high[order] >= 2 and _reads_as(raw, order)]
+    if len(fits) == 2 and high["utf-16-le"] != high["utf-16-be"]:
+        fits = [max(fits, key=high.__getitem__)]
+    return fits[0] if len(fits) == 1 else None
+
+
+def _reads_as(raw: bytes, order: str) -> bool:
+    """Whether the bytes decode in this order of UTF-16 as text with lines: no NUL, and a
+    line break."""
+    try:
+        text = raw.decode(order)
+    except UnicodeDecodeError:
+        return False
+    return "\x00" not in text and ("\n" in text or "\r" in text)
 
 
 #: The Unicode hyphens a heading may hold where its words have one: Word writes the
@@ -510,8 +522,9 @@ def _results_freeze(folder: Path) -> bool:
 
 
 _NOT_KEPT = ("the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as "
-             "one saved in UTF-16 is: save it as UTF-8, and the next write of a result keeps "
-             "it")  # fmt: skip
+             "one saved in UTF-16 is: save it as UTF-8, and run the analysis again with the "
+             "results folder emptied; a write with results already there keeps it as having "
+             "come late")  # fmt: skip
 
 
 def _unkeepable(plan: Path) -> bool:
@@ -540,8 +553,9 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                         f"plan as it stood when they were first written",
                         path=path,
                         hint=_NOT_KEPT if _unkeepable(path) else
-                        "the emitter keeps it on the next write of a result; a plan "
-                        "changed before then cannot be told from one written first",
+                        "the emitter keeps it on the next write of a result, as having come "
+                        "late while results are already there; a plan changed before then "
+                        "cannot be told from one written first",
                     ),
                 )
             )
@@ -606,16 +620,28 @@ def _kept_late(record: dict, frozen: Path) -> Report:
                 f"({record.get('frozen_at', 'date not recorded')}) when results were already "
                 "written, so whether it was written before them cannot be told",
                 path=frozen,
-                hint="say under Deviations when the plan was written and which results were "
-                "known by then; where the copy kept with the first results is in version "
-                "control, restore it",
+                hint="only a copy kept before the results clears it: where one is in version "
+                "control, restore it; otherwise the warning stays, and the Methods say when "
+                "the plan was written and which results were known by then",
             ),
         )
     )
 
 
-#: A line that opens an item of a list: a bullet, or a number and its stop.
-_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)")
+#: A line that opens an item of a list: a bullet, or a number, a letter or a roman numeral
+#: and its stop or its parentheses, "1.", "a)", "(a)", "iv." (round 1 of #1078).
+_ITEM = re.compile(
+    r"^[ \t]*(?:[-*+]|\(?(?:\d{1,9}|[A-Za-z]|[ivxlcdmIVXLCDM]{1,8})[.)])(?:[ \t]+|$)"
+)
+#: A row of a pipe or grid table, each an entry of its own, or a grid table's border; not a
+#: bullet "+" (round 1 of #1078).
+_TABLE_ROW = re.compile(r"^[ \t]*(?:\||\+[-=])")
+#: A table's rule, which is no entry: of dashes or equals signs, with pipes, pluses, colons
+#: and spaces between them.
+_TABLE_RULE = re.compile(r"^[ \t|+:]*[-=]{3,}[-=|+: \t]*$")
+#: The rule under a simple table's header: two or more runs of dashes apart. Each line of a
+#: paragraph that holds one is a row; one run alone underlines a heading.
+_SIMPLE_RULE = re.compile(r"^[ \t]*-{2,}(?:[ \t]+-{2,})+[ \t]*$")
 
 
 def deviation_entries(text: str) -> list[str]:
@@ -640,32 +666,78 @@ def deviation_entries(text: str) -> list[str]:
 
 
 def _entries(body: str) -> list[str]:
-    found, current = [], []
-    for line in body.split("\n"):
-        item = _ITEM.match(line)
-        if item or not line.strip():
-            found.append(" ".join(current))
-            current = []
-        current += (line[item.end():] if item else line).split()
-    found.append(" ".join(current))
+    """The entries of a body: each paragraph, each item of a list, each row of a table."""
+    found: list[str] = []
+    for block in re.split(r"\n[ \t]*\n", body):
+        lines = block.split("\n")
+        if any(_SIMPLE_RULE.match(line) for line in lines):
+            found += [" ".join(line.split()) for line in lines if not _TABLE_RULE.match(line)]
+            continue
+        current: list[str] = []
+        for line in lines:
+            item = _ITEM.match(line)
+            if item or _TABLE_ROW.match(line):
+                found.append(" ".join(current))
+                current = []
+            if _TABLE_ROW.match(line):
+                if not _TABLE_RULE.match(line):
+                    found.append(" ".join(line.split()))
+                continue
+            current += (line[item.end():] if item else line).split()
+        found.append(" ".join(current))
     return [entry for entry in found if entry]
+
+
+def _words(entry: str) -> tuple[str, ...]:
+    """An entry's words in lower case, each without the punctuation at its ends, so that
+    "far." and "far," are one word and a table's pipes are none (round 1 of #1078)."""
+    stripped = (re.sub(r"^\W+|\W+$", "", word).casefold() for word in entry.split())
+    return tuple(word for word in stripped if word)
 
 
 def new_deviation(text: str, kept: str) -> bool:
     """Whether the plan's Deviations hold an entry the kept copy's do not (Basile,
     2026-12-14): one that is no entry of the kept copy, wherever it stands, and not one of
-    the kept entries that is gone, edited. An entry is an edit of another where at least
-    half of the words of the two are the same, in order (`difflib`'s ratio): a word or a
-    date changed, added or taken out. Before, any change to the section said it."""
+    the kept entries that is gone, edited. Entries are compared by their words (`_words`),
+    and an entry is an edit of another where at least half of the words of the two are the
+    same, in order (`difflib`'s ratio): a word or a date changed, added or taken out. Each
+    entry gone is the edit of one entry at most, so that an entry edited beside a new one of
+    the same form leaves the new one new (round 1 of #1078). Before, any change to the
+    section said it."""
+    from collections import Counter
+
+    left = Counter(words for words in map(_words, deviation_entries(kept)) if words)
+    added = []
+    for words in filter(None, map(_words, deviation_entries(text))):
+        if left[words]:
+            left[words] -= 1
+        else:
+            added.append(words)
+    gone = list(left.elements())
+    return _edits(gone, added) < len(added)
+
+
+def _edits(gone: list[tuple[str, ...]], added: list[tuple[str, ...]]) -> int:
+    """How many of the entries added are edits of the entries gone, each gone entry the edit
+    of one at most: the largest matching of the two, of the pairs at a ratio of a half or
+    more (Kuhn's augmenting paths; a section holds few entries)."""
     import difflib
 
-    before, after = deviation_entries(kept), deviation_entries(text)
-    gone = [entry.split() for entry in before if entry not in after]
-    return any(
-        entry not in before and not any(
-            difflib.SequenceMatcher(None, old, entry.split(), autojunk=False).ratio() >= 0.5
-            for old in gone)
-        for entry in after)  # fmt: skip
+    near = [[j for j, new in enumerate(added)
+             if difflib.SequenceMatcher(None, old, new, autojunk=False).ratio() >= 0.5]
+            for old in gone]  # fmt: skip
+    edited: dict[int, int] = {}
+
+    def matched(i: int, seen: set[int]) -> bool:
+        for j in near[i]:
+            if j not in seen:
+                seen.add(j)
+                if j not in edited or matched(edited[j], seen):
+                    edited[j] = i
+                    return True
+        return False
+
+    return sum(matched(i, set()) for i in range(len(gone)))
 
 
 def check_design(

@@ -10389,14 +10389,15 @@ def comparison_plans(draw: st.DrawFn) -> list[tuple[dict[str, str], str, bool]]:
 DESIGN_HEADINGS = {
     "a trial's data monitoring": ("trial", "interim analyses", True, (
         "Monitoring", "Data monitoring", "Data and safety monitoring",
-        "Data safety monitoring board", "Monitoring committee")),
+        "Data safety monitoring board", "Monitoring committee", "Safety monitoring")),
     "a trial's monitoring of its conduct": ("trial", "interim analyses", False, (
-        "Trial monitoring", "Site monitoring", "Monitoring of adherence", "Quality monitoring")),
+        "Trial monitoring", "Site monitoring", "Monitoring of adherence", "Quality monitoring",
+        "Monitoring plan")),
     "the measure, one": ("disproportionality", "measure", True, (
         "Measure", "The measure", "Signal definition", "Disproportionality measures",
-        "Measures of disproportionality")),
-    "measures listed": ("disproportionality", "measure", False, (
-        "Measures", "Measures and variables", "Measures taken")),
+        "Measures of disproportionality", "Measures of association",
+        "Measures and thresholds")),
+    "measures alone": ("disproportionality", "measure", False, ("Measures",)),
     "a risk interval": ("self-controlled", "risk windows", True, (
         "Risk interval", "Risk intervals", "Exposure interval", "Control intervals",
         "Referent interval")),
@@ -10419,12 +10420,15 @@ DESIGN_HEADINGS = {
         "Case-control design", "Case\u2013control study", "Case control design")),
     "the design named, not the controls": ("case-control", "controls", False, (
         "Case-control design", "Case\u2013control study", "Case control design")),
-    # Round 2 of #292 held "Case/control design" to the design: a slash names both sections
-    # unless a design's word follows.
+    # Round 2 of #292 held "Case/control design" to the design, and round 1 of #1078 the
+    # ratio, the matching and the analysis: a slash names both sections only where the
+    # heading ends there or goes on to their selection.
     "the design named with a slash, not the cases": ("case-control", "cases", False, (
-        "Case/control design", "Case / control study", "Case/control studies")),
+        "Case/control design", "Case / control study", "Case/control studies",
+        "Case/control ratio", "Case/control matching", "Case/control analysis")),
     "the design named with a slash, not the controls": ("case-control", "controls", False, (
-        "Case/control design", "Case / control study", "Case/control studies")),
+        "Case/control design", "Case / control study", "Case/control studies",
+        "Case/control ratio", "Case/control matching", "Case/control analysis")),
 }  # fmt: skip
 
 
@@ -10450,6 +10454,187 @@ def design_heading_plans(draw: st.DrawFn) -> list[tuple[dict[str, str], str, str
         stage = draw(st.sampled_from(("design", "analysis", "drafting", "submission")))
         plans.append(({"paper": paper, "plan": plan, "stage": stage}, section, heading, found))
     return plans
+
+
+#: What a Deviations entry may say, each of words no other holds, and a date in each.
+_DEVIATION_SAYS = (
+    "On 2026-11-01 the risk window was widened to sixty days by the steering group.",
+    "The dose groups were merged on 2026-10-12 after the data manager found coding errors.",
+    "Reports from one country were dropped in 2026-09 since duplicates could not be told apart.",
+    "On 2026-08-30 a sensitivity analysis excluding vaccines was planned before any result.",
+)
+#: An entry added after the results, of words none of those holds.
+_DEVIATION_ADDED = ("On 2026-12-14 a second outcome was added, decided by the authors once "
+                    "the first results were known.")
+#: Each way a Deviations entry is written: as an item of a list of each marker, a paragraph,
+#: or a row of a table (round 1 of #1078).
+DEVIATION_FORMS = ("bullet", "star", "plus", "number", "letter", "letter in parentheses",
+                   "roman", "paragraph", "pipe table", "simple table")
+_ROMAN = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii")
+
+
+def deviations_written(entries: list[str], form: str, wrapped: bool = False) -> str:
+    """A Deviations section's body of these entries in this form; `wrapped`, each item or
+    paragraph broken over two lines, where the form has lines to break."""
+    def broken(entry: str, indent: str) -> str:
+        words = entry.split()
+        half = len(words) // 2
+        return " ".join(words[:half]) + "\n" + indent + " ".join(words[half:])
+
+    if form == "pipe table":
+        return "| Change |\n|---|\n" + "".join(f"| {entry} |\n" for entry in entries)
+    if form == "simple table":
+        return ("No.  Change\n---  ------\n"
+                + "".join(f"{n}    {entry}\n" for n, entry in enumerate(entries, 1)))
+    if form == "paragraph":
+        return "\n\n".join(broken(e, "") if wrapped else e for e in entries) + "\n"
+    markers = {"bullet": lambda n: "- ", "star": lambda n: "* ", "plus": lambda n: "+ ",
+               "number": lambda n: f"{n + 1}. ", "letter": lambda n: f"{'abcdefgh'[n]}) ",
+               "letter in parentheses": lambda n: f"({'abcdefgh'[n]}) ",
+               "roman": lambda n: f"{_ROMAN[n]}. "}
+    lines = []
+    for n, entry in enumerate(entries):
+        marker = markers[form](n)
+        lines.append(marker + (broken(entry, " " * len(marker)) if wrapped else entry))
+    return "\n".join(lines) + "\n"
+
+
+def _deviations_plan(body: str, outcome: str) -> str:
+    return f"# Analysis plan\n\n## Outcome\n\n{outcome}\n\n## Deviations\n\n{body}"
+
+
+@st.composite
+def deviation_edits(draw: st.DrawFn) -> list[tuple[str, str, bool, str]]:
+    """Plans whose Deviations changed after the results, each with the kept copy's plan,
+    whether the change adds an entry (`new_deviation`), and its kind; each example holds one
+    of every kind (Basile, 2026-12-14; round 1 of #1078). An entry added in each form of
+    `DEVIATION_FORMS`, at the end or between two; and, each in a form drawn: a word changed
+    in an entry, a date added to a short entry ("None so far."), the entries wrapped
+    otherwise or their punctuation taken off, two entries swapped, and an entry edited
+    beside a new one that has most of its words, none of which adds nothing."""
+    drawn: list[tuple[str, str, bool, str]] = []
+
+    def kept_entries() -> list[str]:
+        return draw(st.lists(st.sampled_from(_DEVIATION_SAYS), min_size=2, max_size=3,
+                             unique=True))  # fmt: skip
+
+    def add(kept: list[str], now: list[str], form: str, declared: bool, kind: str,
+            wrapped: bool = False) -> None:
+        drawn.append((_deviations_plan(deviations_written(now, form, wrapped), "Two outcomes."),
+                      _deviations_plan(deviations_written(kept, form), "One outcome."),
+                      declared, kind))  # fmt: skip
+
+    for form in DEVIATION_FORMS:
+        kept = kept_entries()
+        at = draw(st.integers(1, len(kept)))
+        add(kept, [*kept[:at], _DEVIATION_ADDED, *kept[at:]], form, True, f"added, {form}")
+    forms = st.sampled_from(DEVIATION_FORMS)
+    kept = kept_entries()
+    which = draw(st.integers(0, len(kept) - 1))
+    words = kept[which].split()
+    word = draw(st.integers(0, len(words) - 1))
+    edited = " ".join([*words[:word], "otherwise", *words[word + 1:]])
+    add(kept, [*kept[:which], edited, *kept[which + 1:]], draw(forms), False, "a word changed")
+    add(["None so far."], ["None so far, as of 2026-12-14."], draw(forms), False,
+        "a short entry dated")
+    form = draw(forms)
+    kept = kept_entries()
+    if form in ("pipe table", "simple table"):
+        add(kept, [entry.replace(",", "").removesuffix(".") for entry in kept], form, False,
+            "punctuation taken off")
+    else:
+        add(kept, kept, form, False, "wrapped otherwise", wrapped=True)
+    kept = kept_entries()
+    add(kept, [kept[1], kept[0], *kept[2:]], draw(forms), False, "two entries swapped")
+    kept = kept_entries()
+    first = kept[0].split()
+    redated = " ".join(["Again", *first[1:]])
+    near = " ".join(["Later", *first[1:-2], "instead", "now."])
+    add(kept, [redated, *kept[1:], near], draw(forms), True, "an entry edited beside a new one")
+    return drawn
+
+
+#: Guidelines `data/study_types.yaml` names extensions of, each with two of them: one that
+#: opens with its name and one written with a space.
+GUIDELINE_EXTENSIONS = {
+    "STROBE": ("STROBE-MR", "STREGA"), "CONSORT": ("CONSORT-Outcomes", "CONSORT-PRO"),
+    "SPIRIT": ("SPIRIT-PRO", "SPENT"), "PRISMA": ("PRISMA-ScR", "PRISMA-DTA"),
+    "TRIPOD": ("TRIPOD+AI", "TRIPOD-Cluster"), "RECORD": ("RECORD-PE", "RECORD-PE"),
+}
+#: A version after a guideline's name, as authors write one.
+_GUIDELINE_VERSIONS = ("2007", "v4", "V 2", "version 2", "2.0", "-2015", "2025")
+
+
+@st.composite
+def guideline_spellings(draw: st.DrawFn) -> list[tuple[str, str, bool, str]]:
+    """Guidelines as paper.yaml may declare them, each with the guideline of a design it is
+    asked for, whether it counts as that one (`reporting._counts_as`), and its kind; each
+    example holds one of every kind (Basile, 2026-12-14). Its name in capitals or not; with
+    a version; an extension the table names, with a version or not, and one written with
+    spaces for its hyphens; and the near misses: its name and a word ("STROBE-anything"),
+    its name run into a word, a version and more ("STROBE 2007x"), and another guideline."""
+    name = draw(st.sampled_from(sorted(GUIDELINE_EXTENSIONS)))
+    other = draw(st.sampled_from(sorted(set(GUIDELINE_EXTENSIONS) - {name})))
+    case = draw(st.sampled_from((str.upper, str.lower, str.title, str)))
+    joiner = draw(st.sampled_from((" ", "-", "_", "")))
+    version = draw(st.sampled_from(_GUIDELINE_VERSIONS))
+    extension = draw(st.sampled_from(GUIDELINE_EXTENSIONS[name]))
+    word = draw(st.sampled_from(("anything", "lite", "extended", "X")))
+    return [
+        (case(name), name, True, "its name"),
+        (f"{name}{joiner}{version}", name, True, "its name and a version"),
+        (case(extension) + draw(st.sampled_from(("", f" {version}"))), name, True,
+         "an extension"),
+        (extension.replace("-", " ").replace("+", " + ").lower(), name, True,
+         "an extension written with spaces"),
+        (f"{name}-{word}", name, False, "its name and a word"),
+        (f"{name}{word.upper()}", name, False, "its name run into a word"),
+        (f"{name} {version}x", name, False, "a version and more"),
+        (other, name, False, "another guideline"),
+    ]
+
+
+#: Words of each script a plan's body may be in: ASCII; Latin with accents; Cyrillic, whose
+#: UTF-16 bytes are ASCII's; and Japanese, mostly characters above U+00FF, so that its
+#: UTF-16 holds few NUL high bytes, with the ideographic space and a kanji whose low byte is
+#: the NUL (round 1 of #1078).
+_PLAN_WORDS = {
+    "ascii": ("the", "outcome", "window", "was", "widened", "reports", "cases"),
+    "latin": ("caf\xe9", "na\xefve", "\xfcber", "d\xe9j\xe0", "se\xf1al"),
+    "cyrillic": ("\u043f\u043b\u0430\u043d", "\u0430\u043d\u0430\u043b\u0438\u0437",
+                 "\u0432\u043e\u043f\u0440\u043e\u0441", "\u0438\u0441\u0445\u043e\u0434"),
+    "japanese": ("\u85ac\u5264", "\u6709\u5bb3\u4e8b\u8c61", "\u95a2\u9023", "\u89e3\u6790",
+                 "\u4e00", "\u3000", "\u75c7\u4f8b", "\u5bfe\u7167"),
+}
+_PLAN_ENCODINGS = ("utf-8", "utf-16-le", "utf-16-be", "utf-16", "utf-8 and a NUL")
+
+
+@st.composite
+def plan_encodings(draw: st.DrawFn) -> list[tuple[str, str, str]]:
+    """Plans of a body in each script of `_PLAN_WORDS`, its headings in English, each saved
+    in every way of `_PLAN_ENCODINGS`: their bytes as hexadecimal digits, the text G12 should
+    read (`design._read_plan`) and how it was saved. UTF-16 with no byte-order mark in
+    either order, with one, UTF-8, and UTF-8 with a NUL at a character's edge; lines ended
+    by LF or CRLF."""
+    drawn = []
+    for script, words in _PLAN_WORDS.items():
+        headings = draw(st.lists(st.sampled_from(("Question", "Design", "Outcome", "Deviations")),
+                                 min_size=1, max_size=4, unique=True))  # fmt: skip
+        # Japanese is written with no space between its words.
+        joined = "" if script == "japanese" else " "
+        lines = [joined.join(draw(st.lists(st.sampled_from(words), min_size=6, max_size=40)))
+                 for _heading in headings]  # fmt: skip
+        text = "# Analysis plan\n\n" + "".join(
+            f"## {heading}\n\n{line}\n\n" for heading, line in zip(headings, lines, strict=True))
+        written = text.replace("\n", draw(st.sampled_from(("\n", "\r\n"))))
+        for encoding in _PLAN_ENCODINGS:
+            if encoding == "utf-8 and a NUL":
+                at = draw(st.integers(0, len(written)))
+                raw = (written[:at] + "\x00" + written[at:]).encode("utf-8")
+            else:
+                raw = written.encode(encoding)
+            drawn.append((raw.hex(), text, encoding))
+    return drawn
 
 
 #: How a fenced `yaml` block opens and closes, each a way pandoc reads one (items 5 and 11).
@@ -28151,6 +28336,13 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     # every kind in each input, since one drawn from them left kinds undrawn in a hundred.
     "design section headings": design_heading_plans().map(
         lambda drawn: [plan for plan, _section, _heading, _found in drawn]),
+    # Round 1 of #1078: each a list, of every kind in each input.
+    "deviation entries": deviation_edits().map(
+        lambda drawn: [[now, kept] for now, kept, _declared, _kind in drawn]),
+    "guideline counted": guideline_spellings().map(
+        lambda drawn: [[given, name] for given, name, _counts, _kind in drawn]),
+    "plan encodings": plan_encodings().map(
+        lambda drawn: [raw for raw, _text, _encoding in drawn]),
     "registration named": st.fixed_dictionaries(
         {
             "text": texts(tuple(written for written, _kept, _found in REGISTERED) + NOT_REGISTERED),

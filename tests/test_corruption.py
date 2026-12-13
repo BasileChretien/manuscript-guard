@@ -15587,6 +15587,69 @@ def test_a_word_changed_in_a_deviation_already_written_declares_no_change(
     assert _plan_said(project) == []
 
 
+#: A Deviations table of three rows, as round 1 of #1078 kept one.
+_DEVIATIONS_TABLE = ("| Date | Change | Reason |\n|---|---|---|\n"
+                     "| 2026-11-01 | The window was widened | Too few reports |\n"
+                     "| 2026-11-09 | The dose was capped | The label changed |\n")
+
+
+@pytest.mark.parametrize(
+    ("kept", "now", "declared"),
+    [
+        # A row or an item of each form is an entry of its own.
+        (_DEVIATIONS_TABLE, _DEVIATIONS_TABLE
+         + "| 2026-12-14 | A second outcome | Asked by the reviewers |\n", True),
+        ("a) The window was widened.\nb) The dose was capped.",
+         "a) The window was widened.\nb) The dose was capped.\n"
+         "c) A second outcome was added after the results.", True),
+        ("(a) The window was widened.\n(b) The dose was capped.",
+         "(a) The window was widened.\n(b) The dose was capped.\n"
+         "(c) A second outcome was added after the results.", True),
+        ("i. The window was widened.\nii. The dose was capped.",
+         "i. The window was widened.\nii. The dose was capped.\n"
+         "iii. A second outcome was added after the results.", True),
+        ("Date        Change\n----------  ------\n2026-11-01  Window\n",
+         "Date        Change\n----------  ------\n2026-11-01  Window\n2026-12-14  Outcome\n",
+         True),
+        # A row edited is no new entry.
+        (_DEVIATIONS_TABLE, _DEVIATIONS_TABLE.replace("The label changed", "The label"), False),
+        # Words are compared without their punctuation: a date added to a short entry is an
+        # edit of it.
+        ("None so far.", "None so far, as of 2026-12-14.", False),
+        ("- The window was widened, after review.", "- The window was widened after review",
+         False),
+        # An entry edited beside a new one of its form leaves the new one new: each entry gone
+        # is the edit of one at most.
+        ("- On 2026-11-01 the window was widened by the authors.",
+         "- On 2026-11-02 the window was widened by the authors.\n"
+         "- On 2026-12-14 the outcome was widened by the authors.", True),
+        # A short entry whose words all change reads as new (DESIGN.md, Known gaps).
+        ("None.", "Nothing.", True),
+        # A bullet "+" continued on the next line is one entry, as a "-" is.
+        ("+ The window was widened\n  after review.", "+ The window was\n  widened after review.",
+         False),
+    ],
+    ids=["table-row", "letter", "letter-in-parentheses", "roman", "simple-table", "row-edited",
+         "date-added-to-a-short-entry", "punctuation", "edit-beside-new", "all-words-changed",
+         "plus-bullet"],
+)  # fmt: skip
+def test_a_deviation_is_an_entry_of_its_own_and_an_edit_keeps_half_its_words(
+    kept: str, now: str, declared: bool
+) -> None:
+    """Round 1 of #1078: a Deviations table, or a list lettered "a)", was one entry, so a row
+    or an item added read as an edit and `plan-changed-after-results` was said of a declared
+    deviation; "None so far." dated "None so far, as of 2026-12-14." was new, its words
+    compared with their punctuation, and an undeclared change passed; and an entry edited
+    beside a new one of the same form made both edits."""
+    from manuscript_guard.gates.design import new_deviation
+
+    def plan(deviations: str, outcome: str) -> str:
+        return (f"# Analysis plan\n\n## Outcome\n\n{outcome}\n\n## Deviations\n\n"
+                f"{deviations}\n")  # fmt: skip
+
+    assert new_deviation(plan(now, "Two outcomes."), plan(kept, "One outcome.")) is declared
+
+
 def _feasibility_run(root: Path, **more: int) -> None:
     """The results a feasibility script wrote, and no other: the emitter's own write."""
     from manuscript_guard.emit import Emitter
@@ -15705,7 +15768,8 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") in said, said
     assert hint() == (
         "the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as one saved "
-        "in UTF-16 is: save it as UTF-8, and the next write of a result keeps it")
+        "in UTF-16 is: save it as UTF-8, and run the analysis again with the results folder "
+        "emptied; a write with results already there keeps it as having come late")
     assert freeze_plan(project, script) is None and not frozen.exists()
     # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
@@ -15713,18 +15777,27 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
 
 
 
+@pytest.mark.parametrize("japanese", [False, True], ids=["latin", "japanese"])
 @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-16"])
 def test_a_plan_saved_in_utf16_is_read_and_said_not_to_be_utf8(
-    project: Path, encoding: str
+    project: Path, encoding: str, japanese: bool
 ) -> None:
     """Closed from Known gaps (DESIGN.md, Known gaps closed, "A frozen plan holds the plan of
     the first run, whenever that was"): a plan saved in UTF-16 with no byte-order mark
     decoded as UTF-8, NULs and all, so G12 did not say it is not UTF-8, and found none of
     its headings; with the mark, its headings were not found either. Its sections are read
     as they are written, and it is said not to be UTF-8 (Basile, 2026-12-14). Saved as
-    UTF-8 with a NUL in it, it is said not to be UTF-8 text, and read without the NUL."""
+    UTF-8 with a NUL in it, it is said not to be UTF-8 text, and read without the NUL.
+    Round 1 of #1078: a plan written in Japanese, its headings in English, saved with no
+    mark, was said not to be UTF-8 and none of its headings read, since few of its
+    characters have a NUL high byte."""
     plan = project / "design" / "plan.md"
     text = plan.read_text(encoding="utf-8")
+    if japanese:
+        text = "\n".join(line if not line.strip() or line.startswith("#") else
+                         "\u85ac\u5264\u3068\u6709\u5bb3\u4e8b\u8c61\u306e\u95a2\u9023\u3002"
+                         for line in text.split("\n"))  # fmt: skip
+        plan.write_text(text, encoding="utf-8")
     asked = _plan_asked(project)
     plan.write_bytes(text.encode(encoding))
     assert _plan_asked(project) == asked
@@ -45764,9 +45837,15 @@ def test_the_table_s_designs_are_named_and_another_is_other(project: Path) -> No
         ("trial", "## Monitoring", "interim analyses", True),
         ("trial", "## Data and safety monitoring", "interim analyses", True),
         ("trial", "## Monitoring committee", "interim analyses", True),
-        # "Measures" lists what is measured; the measure is one, or named as the paper's.
+        # Round 1 of #1078: safety monitoring is the data's, a monitoring plan the conduct's.
+        ("trial", "## Safety monitoring", "interim analyses", True),
+        ("trial", "## Monitoring plan", "interim analyses", False),
+        # "Measures" alone lists what is measured; the measure is one, or named as the paper's,
+        # and "Measures" before other words is as main read it (round 1 of #1078).
         ("disproportionality", "## Measures", "measure", False),
         ("disproportionality", "## 2. Measures", "measure", False),
+        ("disproportionality", "## Measures of association", "measure", True),
+        ("disproportionality", "## Measures and thresholds", "measure", True),
         ("disproportionality", "## Measure", "measure", True),
         ("disproportionality", "## Disproportionality measures", "measure", True),
         ("disproportionality", "## Signal definition", "measure", True),
@@ -45787,9 +45866,12 @@ def test_the_table_s_designs_are_named_and_another_is_other(project: Path) -> No
         ("case-control", "## Case/control selection", "cases", True),
         ("case-control", "## Case/control selection", "controls", True),
         ("case-control", "## Case / control selection", "cases", True),
-        # Unless a design's word follows (round 2 of #292).
+        # Before any other word, the design (round 2 of #292, round 1 of #1078).
         ("case-control", "## Case/control design", "cases", False),
         ("case-control", "## Case / control study", "controls", False),
+        ("case-control", "## Case/control ratio", "cases", False),
+        ("case-control", "## Case/control matching", "controls", False),
+        ("case-control", "## Case/control analysis", "cases", False),
         ("case-control", "## Case-control design", "cases", False),
         ("case-control", "## Case\u2013control design", "controls", False),
     ],

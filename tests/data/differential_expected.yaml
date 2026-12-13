@@ -28,12 +28,21 @@ expected:
     why: >-
       a design's sections are found under the headings F14 of the Known-gaps triage found
       read wrongly (Basile, 2026-12-14): "Trial monitoring", "Site monitoring", "Monitoring
-      of adherence" and "Quality monitoring" no longer answer a trial's interim analyses, nor
-      a bare "Measures" a disproportionality analysis's measure; "Risk interval", "Events of
-      interest", "Definition of cases", "Case-finding", "Comparison", "Reference database",
-      "Control group", "Background population" and "Signal definition" are found, and a
-      slash between case and control, "Cases/controls", "Case/control selection", finds the
-      cases as well as the controls, unless a design's word follows, "Case/control design"
+      of adherence", "Quality monitoring" and "Monitoring plan" no longer answer a trial's
+      interim analyses, nor "Measures" as the whole heading a disproportionality analysis's
+      measure; "Risk interval", "Events of interest", "Definition of cases", "Case-finding",
+      "Comparison", "Reference database", "Control group", "Background population" and
+      "Signal definition" are found, and a slash between case and control finds the cases as
+      well as the controls where the heading ends there or goes on to their selection,
+      "Cases/controls", "Case/control selection", and not before another word, "Case/control
+      design", "Case/control ratio"
+  - reading: plan encodings
+    why: >-
+      a plan saved in UTF-16 is read as UTF-16 and said not to be UTF-8 (Basile,
+      2026-12-14), with a byte-order mark or none, in Japanese too (round 1 of #1078), where
+      the base read it as UTF-8, its NULs or its undecodable bytes replaced, and with no
+      mark said nothing of it; a reading new in this pull request, of a function the base
+      has
   - reading: count cells
     why: >-
       a deposited table's cell states a count in more shapes (F07 of the Known-gaps triage):

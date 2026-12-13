@@ -2775,8 +2775,11 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     for (written in names(marks)) {
       json <- gsub(paste0("\"", marks[[written]], "\""), written, json, fixed = TRUE)
     }
-    # Asked before the write, which replaces this script's own results of a run before.
-    late <- !mg_counts_only(document) && mg_results_written(dirname(path))
+    # Asked before the write, which replaces this script's own results of a run before;
+    # not at all once the plan is kept, as on every run after the first.
+    late <- !mg_counts_only(document) &&
+      !file.exists(file.path(project_root, "design", "plan.frozen.yaml")) &&
+      mg_results_written(dirname(path))
     mg_write_lf(json, path)
 
     # The sidecar digest, byte-identical in intent to the Python emitter's: hash the file

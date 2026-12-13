@@ -125,6 +125,7 @@ from generated import (
     decision_records,
     deposit_statements,
     design_heading_plans,
+    deviation_edits,
     deviation_titled,
     dictionary_pairs,
     embargo_times,
@@ -135,6 +136,7 @@ from generated import (
     floored_means,
     flow_lists,
     generated,
+    guideline_spellings,
     harvest_cells,
     harvest_tables,
     help_commands,
@@ -199,6 +201,7 @@ from generated import (
     passage_files,
     pdf_figures,
     pdf_renders,
+    plan_encodings,
     plan_pairs,
     planned_plans,
     post_links,
@@ -8890,8 +8893,11 @@ def _a_trial_s_monitoring_is_its_interim_analyses(patch: pytest.MonkeyPatch) -> 
 
 
 def _a_bare_measures_is_the_measure(patch: pytest.MonkeyPatch) -> None:
-    _a_heading_of(patch, "disproportionality", ("measure",),
-                  _replaced(r")+measures?|measure)\b", r")*measures?)\b"))
+    _a_heading_of(patch, "disproportionality", ("measure",), _replaced(_BARE_MEASURES, ""))
+
+
+#: What refuses "Measures" as the whole heading.
+_BARE_MEASURES = r"(?![\W\d]*(?:(?:[A-Za-z]|[IVXivx]+)[.)]\s*)?measures\W*(?:\([^()]*\)\W*)?$)"
 
 
 def _a_slash_between_case_and_control_names_the_design(patch: pytest.MonkeyPatch) -> None:
@@ -8899,11 +8905,17 @@ def _a_slash_between_case_and_control_names_the_design(patch: pytest.MonkeyPatch
                   _replaced(r"[^\w/]", r"\W"))
 
 
-def _a_slash_before_a_design_s_word_names_the_sections(patch: pytest.MonkeyPatch) -> None:
-    _a_heading_of(patch, "case-control", ("cases",),
-                  _replaced(r"(?!\s*/\s*controls?\s+(?:design|stud(?:y|ies))\b)", ""))
-    _a_heading_of(patch, "case-control", ("controls",), _replaced(
-        r"(?:(?<!/)(?<!/\s)(?<!/\s\s)|(?!controls?\s+(?:design|stud(?:y|ies))\b))", ""))
+def _a_slash_names_the_sections_whatever_follows(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "case-control", ("cases",), _replaced(_SLASH_CASES, ""))
+    _a_heading_of(patch, "case-control", ("controls",), _replaced(_SLASH_CONTROLS, ""))
+
+
+#: What keeps a slash between case and control from naming the sections before another word.
+_SELECTION = (r"(?:selection|definitions?|identification|ascertainment|sampling|recruitment"
+              r"|sources?)")
+_ENDS = r"\s*(?:\([^()]*\))?\W*$"
+_SLASH_CASES = rf"(?!\s*/\s*controls?\b(?!\s+{_SELECTION}\b)(?!{_ENDS}))"
+_SLASH_CONTROLS = rf"(?:(?<!/)(?<!/\s)(?<!/\s\s)|(?=controls?\b(?:\s+{_SELECTION}\b|{_ENDS})))"
 
 
 def _an_interval_is_no_risk_window(patch: pytest.MonkeyPatch) -> None:
@@ -8918,6 +8930,155 @@ def _the_reference_group_is_found_by_its_words_alone(patch: pytest.MonkeyPatch) 
 def _events_of_interest_define_no_case(patch: pytest.MonkeyPatch) -> None:
     _a_heading_of(patch, "disproportionality", ("case definition",), lambda heading: (
         r"(?i)\bcase definition|\bcase selection|\bevent selection|\bdrugs? and events?"))
+
+
+# --------------------------------------------- a plan's Deviations, its guideline, its bytes
+
+
+@holds(20, deviation_edits())
+def test_a_deviation_added_is_told_from_one_edited_whatever_its_form(
+    drawn: list[tuple[str, str, bool, str]],
+) -> None:
+    """A plan changed after its first results is declared by a new entry under Deviations
+    (Basile, 2026-12-14). Round 1 of #1078: a table, or a list lettered "a)", was one entry,
+    so a row or an item added read as an edit; "None so far." dated was new, its words
+    compared with their punctuation; and an entry edited beside a new one of its form made
+    both edits. Each example holds an entry added in every form, and a word changed, a short
+    entry dated, the entries wrapped otherwise, two swapped and an entry edited beside a new
+    one, each in a form drawn."""
+    from manuscript_guard.gates import design
+
+    for now, kept, declared, kind in drawn:
+        assert design.new_deviation(now, kept) is declared, (kind, now, kept)
+
+
+def _a_table_is_one_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import design
+
+    patch.setattr(design, "_TABLE_ROW", re.compile(r"(?!)"))
+
+
+def _a_simple_table_is_one_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import design
+
+    patch.setattr(design, "_SIMPLE_RULE", re.compile(r"(?!)"))
+
+
+def _a_letter_or_a_roman_numeral_opens_no_item(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import design
+
+    patch.setattr(design, "_ITEM", re.compile(r"^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)"))
+
+
+def _punctuation_is_part_of_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import design
+
+    patch.setattr(design, "_words", lambda entry: tuple(entry.split()))
+
+
+def _an_entry_gone_is_the_edit_of_any_number(patch: pytest.MonkeyPatch) -> None:
+    import difflib
+
+    from manuscript_guard.gates import design
+
+    def edits(gone: list[tuple[str, ...]], added: list[tuple[str, ...]]) -> int:
+        return sum(any(difflib.SequenceMatcher(None, old, new, autojunk=False).ratio() >= 0.5
+                       for old in gone) for new in added)  # fmt: skip
+
+    patch.setattr(design, "_edits", edits)
+
+
+@holds(20, guideline_spellings())
+def test_a_guideline_counts_as_its_name_a_version_or_an_extension_the_table_names(
+    drawn: list[tuple[str, str, bool, str]],
+) -> None:
+    """A guideline counted by the start of its name, so "STROBE-anything" counted for a
+    cohort (F14 of the Known-gaps triage); it counts as its name, its name with a version, or
+    an extension `data/study_types.yaml` names (Basile, 2026-12-14). Each example holds every
+    kind: the name in capitals or not, with a version, an extension, one written with spaces,
+    and the near misses."""
+    from manuscript_guard.gates import design, reporting
+
+    for declared, name, counts, kind in drawn:
+        assert reporting._counts_as(declared, name, design.extensions(name)) is counts, (
+            kind, declared, name)
+
+
+def _a_guideline_counts_by_the_start_of_its_name(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting
+
+    def counts(given: str, name: str, extensions: tuple[str, ...]) -> bool:
+        return reporting._spelt(given).startswith(reporting._spelt(name))
+
+    patch.setattr(reporting, "_counts_as", counts)
+
+
+def _any_suffix_is_a_version(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting
+
+    patch.setattr(reporting, "_VERSION", re.compile(r".*", re.S))
+
+
+def _no_extension_counts(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting
+
+    counted = reporting._counts_as
+    patch.setattr(reporting, "_counts_as", lambda given, name, extensions: counted(given, name, ()))
+
+
+def _a_guideline_is_compared_as_it_is_written(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import reporting
+
+    patch.setattr(reporting, "_spelt", lambda name: name.strip().upper())
+
+
+@holds(20, plan_encodings())
+def test_a_plan_is_read_in_the_encoding_it_was_saved_in(
+    drawn: list[tuple[str, str, str]],
+) -> None:
+    """A plan saved in UTF-16 is read as UTF-16 and said not to be UTF-8 (Basile,
+    2026-12-14); round 1 of #1078: one in Japanese saved with no byte-order mark was said not
+    to be UTF-8, and none of its headings read, since few of its characters have a NUL high
+    byte. Each example holds a plan in each script, saved in every way: UTF-8, UTF-8 with a
+    NUL, and UTF-16 in either order with no mark or with one."""
+    from manuscript_guard.gates import design
+
+    folder = Path(tempfile.mkdtemp(prefix="mg-plan-"))
+    try:
+        for n, (raw, text, encoding) in enumerate(drawn):
+            path = folder / f"plan{n}.md"
+            path.write_bytes(bytes.fromhex(raw))
+            read, warning = design._read_plan(path)
+            assert read == text, (encoding, text[:80], read[:80])
+            said = None if warning is None else warning.code
+            assert said == (None if encoding == "utf-8" else "plan-not-utf8"), (encoding, said)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _utf16_is_found_by_half_its_units(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import design
+
+    def found(raw: bytes) -> str | None:
+        if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            return "utf-16"
+        if len(raw) < 2 or len(raw) % 2:
+            return None
+        units, last, first = len(raw) // 2, raw[1::2].count(0), raw[0::2].count(0)
+        if last * 2 >= units and last > first:
+            return "utf-16-le"
+        if first * 2 >= units and first > last:
+            return "utf-16-be"
+        return None
+
+    patch.setattr(design, "_utf16", found)
+
+
+def _utf16_is_found_by_its_mark_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import design
+
+    patch.setattr(design, "_utf16", lambda raw: "utf-16" if raw.startswith(
+        (b"\xff\xfe", b"\xfe\xff")) else None)
 
 
 # ------------------------------------------------------------- the results a plan promises
@@ -38262,8 +38423,52 @@ BROKEN = {
         _a_slash_between_case_and_control_names_the_design,
         test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
     ),
-    "a slash before a design's word names the sections": (
-        _a_slash_before_a_design_s_word_names_the_sections,
+    "a table is one entry": (
+        _a_table_is_one_entry,
+        test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
+    ),
+    "a simple table is one paragraph": (
+        _a_simple_table_is_one_paragraph,
+        test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
+    ),
+    "a letter or a roman numeral opens no item": (
+        _a_letter_or_a_roman_numeral_opens_no_item,
+        test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
+    ),
+    "punctuation is part of a word": (
+        _punctuation_is_part_of_a_word,
+        test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
+    ),
+    "an entry gone is the edit of any number": (
+        _an_entry_gone_is_the_edit_of_any_number,
+        test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
+    ),
+    "a guideline counts by the start of its name": (
+        _a_guideline_counts_by_the_start_of_its_name,
+        test_a_guideline_counts_as_its_name_a_version_or_an_extension_the_table_names,
+    ),
+    "any suffix is a version": (
+        _any_suffix_is_a_version,
+        test_a_guideline_counts_as_its_name_a_version_or_an_extension_the_table_names,
+    ),
+    "no extension counts": (
+        _no_extension_counts,
+        test_a_guideline_counts_as_its_name_a_version_or_an_extension_the_table_names,
+    ),
+    "a guideline is compared as it is written": (
+        _a_guideline_is_compared_as_it_is_written,
+        test_a_guideline_counts_as_its_name_a_version_or_an_extension_the_table_names,
+    ),
+    "UTF-16 is found by half its units": (
+        _utf16_is_found_by_half_its_units,
+        test_a_plan_is_read_in_the_encoding_it_was_saved_in,
+    ),
+    "UTF-16 is found by its mark alone": (
+        _utf16_is_found_by_its_mark_alone,
+        test_a_plan_is_read_in_the_encoding_it_was_saved_in,
+    ),
+    "a slash names the sections whatever follows": (
+        _a_slash_names_the_sections_whatever_follows,
         test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
     ),
     "an interval is no risk window": (

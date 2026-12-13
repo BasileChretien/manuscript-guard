@@ -215,9 +215,10 @@ types:
         url: https://www.consort-spirit.org/
         read_on: 2026-10-15
       - id: interim analyses
-        # Data monitoring, by a committee or a board, or "Monitoring" as the whole heading:
-        # not "Trial monitoring", which may be the audit of the trial's conduct.
-        heading: '(?i)\binterim|\bstopping|\bdata (?:and )?(?:safety )?monitoring|\bmonitoring (?:committee|board)s?\b|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)[.)]\s*|\d+(?:\.\d+)*\s+)?monitoring(?:\s*\([^()]*\))?\W*$'
+        # Data or safety monitoring, by a committee or a board, or "Monitoring" as the whole
+        # heading: not "Trial monitoring" nor a "Monitoring plan", which may be the audit of
+        # the trial's conduct.
+        heading: '(?i)\binterim|\bstopping|\bdata (?:and )?(?:safety )?monitoring|\bsafety monitoring\b|\bmonitoring (?:committee|board)s?\b|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)[.)]\s*|\d+(?:\.\d+)*\s+)?monitoring(?:\s*\([^()]*\))?\W*$'
         says: any interim analysis and stopping rule, who sees the results and who decides
         ask: >-
           Will anyone look at the results before the trial ends, and what would make it stop
@@ -296,10 +297,11 @@ types:
     sections:
       - id: cases
         # Not "case" in "Case-control", "Case–control" or "Case crossover", which name a
-        # design: whatever joins the two words but a slash, which names both, "Cases/controls"
-        # and "Case/control selection", unless a design's word follows, "Case/control design"
-        # (round 2 of #292).
-        heading: '(?i)\bcases?\b(?![^\w/]{0,3}(?:controls?|crossover|cohort|series)\b)(?!\s*/\s*controls?\s+(?:design|stud(?:y|ies))\b)|\bascertain'
+        # design: whatever joins the two words. A slash names both where the heading ends
+        # there, "Cases/controls", or goes on to their selection, "Case/control selection";
+        # before any other word it names the design as the rest do, "Case/control design"
+        # (round 2 of #292), "Case/control ratio" (round 1 of #1078).
+        heading: '(?i)\bcases?\b(?![^\w/]{0,3}(?:controls?|crossover|cohort|series)\b)(?!\s*/\s*controls?\b(?!\s+(?:selection|definitions?|identification|ascertainment|sampling|recruitment|sources?)\b)(?!\s*(?:\([^()]*\))?\W*$))|\bascertain'
         says: the case definition, and the sources and methods of case ascertainment
         ask: >-
           Who counts as a case, and how will the cases be found?
@@ -311,8 +313,8 @@ types:
         read_on: 2026-10-15
       - id: controls
         # Not "control" in "Case-control", which names the design; after a slash, as the
-        # cases are, and not there before a design's word either, "Case/control design".
-        heading: '(?i)(?<!case[^\w/])(?<!case[^\w/]{2})(?<!case[^\w/]{3})(?:(?<!/)(?<!/\s)(?<!/\s\s)|(?!controls?\s+(?:design|stud(?:y|ies))\b))\bcontrols?\b'
+        # cases are: where the heading ends there or goes on to their selection.
+        heading: '(?i)(?<!case[^\w/])(?<!case[^\w/]{2})(?<!case[^\w/]{3})(?:(?<!/)(?<!/\s)(?<!/\s\s)|(?=controls?\b(?:\s+(?:selection|definitions?|identification|ascertainment|sampling|recruitment|sources?)\b|\s*(?:\([^()]*\))?\W*$)))\bcontrols?\b'
         says: the sources and methods of control selection, and why these cases and controls
         ask: >-
           Who will the controls be, where will they come from, and why are they the right
@@ -958,8 +960,9 @@ types:
       - id: measure
         # The measure the paper estimates, numbered or not (by a letter too), and not the
         # "Outcome measures", "Data quality measures" or "Disproportionality analysis" such a
-        # plan has, nor the bare "Measures" it lists what it measures under.
-        heading: '(?i)^[\W\d]*(?:(?:[A-Za-z]|[IVXivx]+)[.)]\s*)?(?:(?:(?:primary|main|choice of|the|disproportionality|statistical)\s+)+measures?|measure)\b(?!\s+of\s+(?:\w+\s+)?(?:outcomes?|exposures?)\b)|\bmeasures? of disproportionality|\bdisproportionality measures?\b|\bsignal (?:threshold|detection|criteri|definition)'
+        # plan has, nor "Measures" as the whole heading, under which it lists what it
+        # measures.
+        heading: '(?i)^(?![\W\d]*(?:(?:[A-Za-z]|[IVXivx]+)[.)]\s*)?measures\W*(?:\([^()]*\)\W*)?$)[\W\d]*(?:(?:[A-Za-z]|[IVXivx]+)[.)]\s*)?(?:(?:primary|main|choice of|the|disproportionality|statistical)\s+)*measures?\b(?!\s+of\s+(?:\w+\s+)?(?:outcomes?|exposures?)\b)|\bmeasures? of disproportionality|\bdisproportionality measures?\b|\bsignal (?:threshold|detection|criteri|definition)'
         says: the measure of disproportionality and any threshold, with the reasons
         ask: >-
           Which measure of disproportionality will you use, and what threshold, if any, counts

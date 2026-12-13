@@ -132,9 +132,13 @@ because the results folder is cleared and written again on every run, and a copy
 would be frozen again on the changed plan. Written as JSON, which is YAML too, so that R needs
 no package to write it. G12 warns (`plan-changed-after-results`) when the plan's words differ
 from the copy's and its Deviations section has no entry the copy's did not have: changed with
-nothing said. An entry is a paragraph or a list item of that section, compared by its words,
-so a word or a date changed in an entry already written declares nothing, and one rewritten in
-more than half of its words is new (Basile, 2026-12-14). A copy kept when the results folder
+nothing said. An entry is a paragraph of that section, an item of a list (a bullet, a number, a
+letter or a roman numeral) or a row of a table, compared by its words without their
+punctuation. An entry whose words are at least half the same, in order, as those of one the
+copy had and the plan has no longer is an edit of it, each gone entry the edit of one at
+most: a word or a date changed in an entry already written declares nothing, and a short
+entry whose words all change, "None." to "Nothing.", reads as new (Basile, 2026-12-14; round 1
+of #1078). A copy kept when the results folder
 already held results, of a run before the copy or after it was deleted, says so (`"late":
 true`), and G12 warns (`plan-frozen-late`): such a plan may have been written after the
 results, and only version control can tell. The vault's release marks its copy the same way

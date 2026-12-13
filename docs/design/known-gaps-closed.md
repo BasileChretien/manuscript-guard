@@ -21,9 +21,11 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   the results already on disk, the copy says it came late, and G12 warns
   (`plan-frozen-late`), as the vault's release does of a project that held results. Any
   change to the Deviations section, a word or a date, satisfied the check; a new entry is
-  asked now. A plan saved in UTF-16 with no byte-order mark was not said not to be UTF-8,
-  and none of its headings was read; it is said, and read as UTF-16. What is left of both
-  is open under their titles.
+  asked now: a paragraph, an item of a list or a row of a table, compared by its words
+  without their punctuation. A plan saved in UTF-16 with no byte-order mark was not said not
+  to be UTF-8, and none of its headings was read; it is said, and read as UTF-16, in
+  Japanese as in English (round 1 of #1078). What is left of both is open under their
+  titles.
 - **Where the emitters read an input, and five shapes of a count in a deposited table
   (2026-12-14).** The 2026-11-09 triage planned them under F07. Under "The emitters": R read
   a relative input from its working directory where a file of that name was there, and

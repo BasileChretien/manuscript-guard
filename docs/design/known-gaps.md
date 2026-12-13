@@ -4782,18 +4782,22 @@ Open, recorded as each change landed:
     through `"$(cat <<'EOF'`, its word and then `)"` on the last two lines, as the value of
     git's `-m` or `--message` or gh's `-b`, `--body`, `-t` or `--title`: `gh pr create
     --title hooks --body "$(cat <<'EOF'`. A heredoc written to a note by `cat`: `cat >
-    notes.md <<'EOF'`, `cat <<'EOF' > docs/notes.txt`. And in PowerShell, a here-string kept
+    notes.md <<'EOF'`, `cat <<'EOF' > docs/notes.md`. And in PowerShell, a here-string kept
     in a variable, `$s = @'`, then one line that gives it once as the value of one of those
     options, `gh pr create --title hooks --body $s`; or a here-string written to a note by
-    `Set-Content`, `'@ | Set-Content notes.md`. A note is a file whose name ends in `.md` or
-    `.txt`, in no folder named `.git` or `.claude` in any case, with no `:` but a drive's.
-    Other files a program reads as commands of its own accord, and a form writing one is no
-    form: `cat > .git/config <<'EOF'`, which can name a monitor the next `git status` runs,
-    a shell's start-up file such as `.zshenv`, PowerShell's profile, a script, a Makefile,
-    the commands and skills in Claude Code's folder, and a function written to PowerShell's
-    `function:` drive. Round 9 of #1054 found the first three let through, and the list of
-    notes is kept as strict as the forms (2026-12-13). The heredoc's word is in single or
-    double
+    `Set-Content`, `'@ | Set-Content notes.md`. A note is a file whose name ends in `.md`,
+    each part of its path plain: none starts with a dot (so none is `.git`, `.claude`,
+    `.github`, `.vscode`, `.` or `..`), and none holds `~` or a wildcard, `[`, `]`, `*` or
+    `?`. A `:` stands only after a drive's letter and before a slash, `C:\work\notes.md`.
+    A program reads other files as commands of its own accord, and a form that writes one is
+    no form. Examples: `cat > .git/config <<'EOF'`, which can name a monitor that the next
+    `git status` runs; a shell's start-up file such as `.zshenv`; PowerShell's profile; a
+    script; a Makefile; `CMakeLists.txt`, which cmake runs, and `requirements.txt`, which
+    pip-sync reads; the commands and skills in Claude Code's folder, written by name, as
+    `C:.claude/commands/go.md` (`.claude` in the current folder of drive C) or by its short
+    name, `CLAUDE~1/commands/go.md`; and a function written to PowerShell's `function:` drive.
+    Rounds 9 and 10 of #1054 found the first three and the last four let through, and a note
+    is kept as strict as the forms (2026-12-13). The heredoc's word is in single or double
     quotes and the here-string single-quoted, so that nothing in the body is expanded. Every
     other word on a form's lines is plain: letters, digits and `_./:=+-` (and `\` in
     PowerShell), a string in single quotes, or one in double quotes with no `$`, `!`,
@@ -4819,7 +4823,8 @@ Open, recorded as each change landed:
       to its own settings, so that the body would choose the program a later line runs; a
       here-string given as a message, `git commit -m @'`, or in double quotes, `@"`;
       `Out-File` or `Add-Content` in place of `Set-Content`; a file that is no note, as a
-      script `cat > run.sh <<'EOF'` or a note's name in capitals `NOTES.MD`; two bodies in
+      script `cat > run.sh <<'EOF'`, a text file `notes.txt`, a note's name in capitals
+      `NOTES.MD`, or a note named through the current folder, `./notes.md`; two bodies in
       one command; and a POSIX form sent by the PowerShell tool, or PowerShell's by any
       other. Accepted.
     - A form that writes a note lets the body through whatever it says, and a later command

@@ -12053,7 +12053,7 @@ _BODY_OPEN_ENDS = (
 #: form's word is quoted, and how a word that leaves its body to be expanded is written.
 _FORM_OPENINGS = {
     "file": ("cat > notes.md <<{q}", "cat >notes.md <<{q}", "cat <<{q} > notes.md",
-             "cat > docs/notes.txt <<{q}"),
+             "cat > docs/notes.md <<{q}"),
     "value": ('gh pr create --title hooks --body "$(cat <<{q}', 'gh pr edit 3 --body="$(cat <<{q}',
               'git commit -m "$(cat <<{q}', 'gh issue create --title x -b "$(cat <<{q}'),
     "input": ("git commit -F - <<{q}", "git tag -a v1 -F - <<{q}", "git notes add --file=- <<{q}",
@@ -12068,15 +12068,22 @@ _FORM_GIVES = ("gh pr create --title hooks --body ${0}", 'git commit -m "${0}"',
                "gh issue comment 4 --body=${0}")  # fmt: skip
 _FORM_WRITES = ("{0}@ | Set-Content notes.md", "{0}@ | set-content -Path notes.md -Encoding utf8",
                 "{0}@ | Set-Content -LiteralPath 'my notes.md' -NoNewline",
-                "{0}@ | Set-Content -Path 'C:\\work\\notes.txt'")  # fmt: skip
-#: The files a form may not write, each missing a note (`.md` or `.txt`, in no folder `.git`
-#: or `.claude`, no `:` but a drive's) by a token: git's configuration, a shell's start-up
-#: file, a script, a build file, PowerShell's profile and `function:` drive (round 9 of #1054).
+                "{0}@ | Set-Content -Path 'C:\\work\\notes.md'")  # fmt: skip
+#: The files a form may not write, each missing a note (`.md`, every part of its path plain:
+#: none starts with a dot or holds `~` or a wildcard, and a `:` only after a drive's letter
+#: and before a slash) by a token: git's configuration, a shell's start-up file, a script, a
+#: build file, PowerShell's profile and `function:` drive (round 9 of #1054); cmake's file,
+#: pip's requirements, a hidden folder, `./`, a tilde, a bracket, a drive's current folder,
+#: a short name (round 10).
 _FORM_NOT_NOTES = (".git/config", "/Users/x/.zshenv", "run.sh", "Makefile", ".git/notes.md",
-                   ".claude/commands/go.md", "NOTES.MD", "notes.md.sh", "'run.sh:notes.md'")
+                   ".claude/commands/go.md", "NOTES.MD", "notes.md.sh", "'run.sh:notes.md'",
+                   "CMakeLists.txt", "requirements.txt", "docs/.github/notes.md", "./notes.md",
+                   "'~/notes.md'", "'notes[1].md'")
 _FORM_NOT_NOTES_POWERSHELL = (
     "C:\\Users\\x\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1",
-    "function:go.md", ".GIT\\notes.md", "run.ps1", "'.claude/skills/x/SKILL.md'")
+    "function:go.md", ".GIT\\notes.md", "run.ps1", "'.claude/skills/x/SKILL.md'",
+    "C:.claude/commands/go.md", "'CLAUDE~1/commands/go.md'", "'notes*.md'", ".\\notes.md",
+    "notes.txt")
 #: Each form missed by a token or a line, by what misses it.
 _FORM_AFTER = ("true", "bash notes.md", "echo done", "git push")
 _FORM_OTHER_PROGRAMS = ("git push -F - <<{q}", "gh api repos/o/r -F - <<{q}", "sh -F - <<{q}",
@@ -12098,10 +12105,10 @@ _FORM_WRITTEN_AFTER = ("./notes.md", "iex (Get-Content notes.md -Raw)", "Get-Con
 #: pipeline that goes on at the start of the next line; a comment ending in a backtick.
 _ROUND_8 = {
     "a line ending in a backslash, then a run": (
-        "@'\nall:\n\t{0}\n'@ | Set-Content Makefile\ndir C:" + chr(92) + "work" + chr(92)
-        + "\nmake",
-        "@'\n{0}\n'@ | Set-Content .git/hooks/pre-commit\nls .git" + chr(92) + "hooks" + chr(92)
-        + "\ngit commit",
+        "@'\nall:\n\t{0}\n'@ | Set-Content notes.md\ndir C:" + chr(92) + "work" + chr(92)
+        + "\nmake -f notes.md",
+        "@'\n{0}\n'@ | Set-Content notes.md\nls docs" + chr(92) + "notes" + chr(92)
+        + "\nbash notes.md",
         "$s = @'\n{0}\n'@\nWrite-Host Folder: C:" + chr(92) + "work" + chr(92) + "\niex $s"),
     "a here-string kept by -OutVariable": (
         "@'\n{0}\n'@ | Tee-Object notes.txt -OutVariable t\niex \"$t\"",
@@ -12307,7 +12314,7 @@ def _misses(draw: st.DrawFn, kind: str, body: str) -> str:
         file = draw(st.sampled_from(_FORM_NOT_NOTES_POWERSHELL))
         return f"@'\n{body}\n'@ | Set-Content {file}"
     assert kind == "a comment ending in a backtick, then make", kind
-    return f"cat > Makefile <<{quoted}\nall:\n\t{body}\n{word}\n# see `notes.md`\nmake"
+    return f"cat > notes.md <<{quoted}\nall:\n\t{body}\n{word}\n# see `notes.md`\nmake -f notes.md"
 
 
 #: The kinds `_form_line` writes, and the shell whose tool sends each: the POSIX forms' and

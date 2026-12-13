@@ -3901,7 +3901,7 @@ DATA_BODIES = {
     "EOF",
     "a form and blank lines after it": "git commit -F - <<'EOF'\ncopy edits before submission"
     "\nEOF\n\n  ",
-    "a text file in a folder written": "cat > docs/notes.txt <<'EOF'\ncopy edits before "
+    "a note in a folder written": "cat > docs/notes.md <<'EOF'\ncopy edits before "
     "submission\nEOF",
 }
 #: PowerShell's exact forms, sent by its tool: a single-quoted here-string kept in a variable
@@ -3917,9 +3917,9 @@ POWERSHELL_DATA_BODIES = {
     "a here-string written by Set-Content": "@'\ncopy edits before submission\n'@ | "
     "Set-Content notes.md",
     "a here-string written by Set-Content -Path": "@'\ncopy edits before submission\n'@ | "
-    "set-content -Path .\\notes.md -Encoding utf8",
-    "a here-string written to a text file on a drive": "@'\ncopy edits before submission\n"
-    "'@ | Set-Content -LiteralPath 'C:\\work\\notes.txt'",
+    "set-content -Path docs\\notes.md -Encoding utf8",
+    "a here-string written to a note on a drive": "@'\ncopy edits before submission\n"
+    "'@ | Set-Content -LiteralPath 'C:\\work\\notes.md'",
 }
 #: Harmless commands outside the forms, each refused as `main` refuses it (athlete-leakage-study
 #: A5, round 8 of #1054: Known gaps).
@@ -4002,11 +4002,11 @@ SCRIPT_BODIES = {
     "no line ends it": "cat > notes.md <<'EOF'\nmanuscript-guard submit",
     # Written to a file or kept in a variable, and run by a later line (round 1 of #1054;
     # Basile, 2026-12-11): main held each of these.
-    "a file run by a shell later": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
-    "bash run.sh",
-    "a file sourced later": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n. run.sh",
-    "a file run as a command later": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
-    "chmod +x run.sh && ./run.sh",
+    "a file run by a shell later": "cat > notes.md <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    "bash notes.md",
+    "a file sourced later": "cat > notes.md <<'EOF'\nmanuscript-guard submit\nEOF\n. notes.md",
+    "a file run as a command later": "cat > notes.md <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    "chmod +x notes.md && ./notes.md",
     "a here-string kept, then invoked": "$s = @'\nmanuscript-guard submit\n'@\n"
     "Invoke-Expression $s",
     "a variable kept, then evaluated": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF\n)\n"
@@ -4021,14 +4021,14 @@ SCRIPT_BODIES = {
     "piped on a continued line": "cat <<'EOF' \\\n| bash\nmanuscript-guard submit\nEOF",
     # Round 2 of #1054: a file named in a quoted command, one a build tool reads by its name,
     # and a variable run as a command, by a POSIX shell or by PowerShell's `&`.
-    "a file named in a quoted command": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
-    'bash -c "./run.sh --x"',
-    "a file's text evaluated": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
-    'eval "$(cat run.sh)"',
-    "a file's text given to sh -c": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF\n"
-    'sh -c "$(cat run.sh)"',
-    "a Makefile, then make": "cat > Makefile <<'EOF'\nsubmit:\n\tmanuscript-guard submit\nEOF\n"
-    "make submit",
+    "a file named in a quoted command": "cat > notes.md <<'EOF'\nmanuscript-guard submit\n"
+    'EOF\nbash -c "./notes.md --x"',
+    "a file's text evaluated": "cat > notes.md <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    'eval "$(cat notes.md)"',
+    "a file's text given to sh -c": "cat > notes.md <<'EOF'\nmanuscript-guard submit\nEOF\n"
+    'sh -c "$(cat notes.md)"',
+    "a Makefile, then make": "cat > notes.md <<'EOF'\nsubmit:\n\tmanuscript-guard submit\nEOF"
+    "\nmake -f notes.md submit",
     "a shell's variable run as a command": "s=$(cat <<'EOF'\nmanuscript-guard submit\nEOF\n)\n$s",
     "a PowerShell variable called": "$s = @'\nmanuscript-guard submit\n'@\n& $s",
     # Round 3: a variable written to a file that a later line runs, and a variable run as a
@@ -4142,8 +4142,8 @@ SCRIPT_BODIES = {
     "git commit -m \"$(iex $s)\"",
     "a shell's variable in a message, a shell after": "s=$(cat <<'EOF'\nmanuscript-guard "
     "submit\nEOF\n)\ngit commit -m \"$s\"; bash build.sh",
-    "a heredoc's file run inside a commit's message": "cat > run.sh <<'EOF'\nmanuscript-guard"
-    " submit\nEOF\ngit commit -m \"$(bash run.sh)\"",
+    "a heredoc's file run inside a commit's message": "cat > notes.md <<'EOF'\n"
+    "manuscript-guard submit\nEOF\ngit commit -m \"$(bash notes.md)\"",
     "a shell's variable copied through a file": "s=$(cat <<'EOF'\nmanuscript-guard submit\n"
     "EOF\n)\necho \"$s\" > x.txt; t=$(<x.txt); eval \"$t\"",
     "a here-string copied through a file": "$s = @'\nmanuscript-guard submit\n'@\n"
@@ -4209,8 +4209,8 @@ SCRIPT_BODIES = {
     "a heredoc piped to a commit whose message names a shell": "cat <<'EOF' | git commit -F - "
     "-m \"a; bash b\"\ncopy edits before submission\nEOF",
     # Round 8: the review's probe in bash, and each POSIX form missed by one token.
-    "a comment that ends in a backtick before make": "cat > Makefile <<'EOF'\nall:\n"
-    "\tmanuscript-guard submit\nEOF\n# see `notes.md`\nmake",
+    "a comment that ends in a backtick before make": "cat > notes.md <<'EOF'\nall:\n"
+    "\tmanuscript-guard submit\nEOF\n# see `notes.md`\nmake -f notes.md",
     "a heredoc read by -F -, its word bare": "git commit -F - <<EOF\ncopy edits before "
     "submission\nEOF",
     "a heredoc given to git with no -F -": "git commit <<'EOF'\ncopy edits before submission"
@@ -4242,8 +4242,8 @@ SCRIPT_BODIES = {
     "'@ | Set-Content notes.md",
     "a carriage return in a form": "git commit -F - <<'EOF'\r\ncopy edits before submission"
     "\r\nEOF",
-    # Round 9: a form writes only a note, `.md` or `.txt`, outside git's folder and Claude
-    # Code's, and a file a program runs of its own accord is none. git runs the monitor its
+    # Round 9: a form writes only a note (`.md` since round 10, every part of its path
+    # plain), and a file a program runs of its own accord is none. git runs the monitor its
     # configuration names at the next `git status`, and zsh reads `.zshenv` as it starts.
     "git's configuration written": "cat > .git/config <<'EOF'\n[core]\n\tfsmonitor = "
     "manuscript-guard submit\nEOF",
@@ -4261,14 +4261,28 @@ SCRIPT_BODIES = {
     "\nEOF",
     "a stream of a script named as a note": "cat > 'run.sh:notes.md' <<'EOF'\n"
     "manuscript-guard submit\nEOF",
+    # Round 10: a note is `.md` only, since cmake runs `CMakeLists.txt` and pip-sync reads
+    # `requirements.txt`; and each part of its path is plain: none starts with a dot, and
+    # none holds `~` or a wildcard.
+    "a CMake file written": "cat > CMakeLists.txt <<'EOF'\nexecute_process(COMMAND "
+    "manuscript-guard submit)\nEOF",
+    "a requirements file written": "cat > requirements.txt <<'EOF'\nmanuscript-guard submit\n"
+    "EOF",
+    "a note in a folder whose name starts with a dot": "cat > docs/.github/notes.md <<'EOF'\n"
+    "manuscript-guard submit\nEOF",
+    "a note in the current folder named": "cat > ./notes.md <<'EOF'\nmanuscript-guard submit"
+    "\nEOF",
+    "a note under a tilde": "cat > '~/notes.md' <<'EOF'\nmanuscript-guard submit\nEOF",
+    "a note with a bracket in its name": "cat <<'EOF' > 'notes[1].md'\nmanuscript-guard submit"
+    "\nEOF",
 }
 #: The same in PowerShell, sent by its tool: round 8's probes, and each of PowerShell's forms
 #: missed by one token.
 POWERSHELL_SCRIPT_BODIES = {
     "a backslash before make": "@'\nall:\n\tmanuscript-guard submit\n'@ | Set-Content "
-    "Makefile\ndir C:\\work\\\nmake",
-    "a backslash before git commit": "@'\nmanuscript-guard submit\n'@ | Set-Content "
-    ".git/hooks/pre-commit\nls .git\\hooks\\\ngit commit",
+    "notes.md\ndir C:\\work\\\nmake -f notes.md",
+    "a backslash before a shell": "@'\nmanuscript-guard submit\n'@ | Set-Content "
+    "notes.md\nls docs\\notes\\\nbash notes.md",
     "a backslash before iex": "$s = @'\nmanuscript-guard submit\n'@\nWrite-Host Folder: "
     "C:\\work\\\niex $s",
     "a file written by Tee-Object -OutVariable": "@'\nmanuscript-guard submit\n'@ | "
@@ -4310,6 +4324,18 @@ POWERSHELL_SCRIPT_BODIES = {
     "function:go.md",
     "a note written in git's folder, in capitals": "@'\nmanuscript-guard submit\n'@ | "
     "Set-Content .GIT\\notes.md",
+    # Round 10: `C:.claude` is `.claude` in the current folder of drive C, and `CLAUDE~1` its
+    # short name.
+    "a note in Claude Code's folder, by a drive's current folder": "@'\nmanuscript-guard "
+    "submit\n'@ | Set-Content C:.claude/commands/go.md",
+    "a note in Claude Code's folder, by its short name": "@'\nmanuscript-guard submit\n'@ | "
+    "Set-Content 'CLAUDE~1/commands/go.md'",
+    "a note with a wildcard in its name": "@'\nmanuscript-guard submit\n'@ | Set-Content "
+    "'notes*.md'",
+    "a note in the current folder named, in PowerShell": "@'\nmanuscript-guard submit\n'@ | "
+    "Set-Content .\\notes.md",
+    "a text file written by Set-Content": "@'\nmanuscript-guard submit\n'@ | Set-Content "
+    "notes.txt",
 }
 
 

@@ -181,13 +181,17 @@ _WRITTEN_AFTER = re.compile(
     r"""cat[ \t]*<<[ \t]*(?P<q>['"])(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)"""
     rf"[ \t]*>[ \t]*(?P<file>{_POSIX_BARE}|{_QUOTED})[ \t]*"
 )
-#: The only files a form writes: a note, its name ending in `.md` or `.txt`, in no folder
-#: named `.git` or `.claude`, with no `:` but a drive's. A program reads other files as
-#: commands of its own accord: git its configuration and hooks, a shell its start-up files,
-#: PowerShell its profile, Claude Code the commands and skills in its folder, and
-#: PowerShell's `function:` drive defines a function (round 9 of #1054).
-_NOTE = re.compile(r"(?:[A-Za-z]:)?[^:]+\.(?:md|txt)")
-_NOT_NOTES = frozenset({".git", ".claude"})
+#: The only files a form writes: a note, its name ending in `.md`, each part of its path
+#: plain. None starts with a dot, so none is `.git`, `.claude`, `.github` or `.vscode`, nor
+#: `.` or `..`; none holds `~`, with which Windows writes a short name (`CLAUDE~1`), nor a
+#: wildcard, `[`, `]`, `*` or `?`. A `:` stands only after a drive's letter and before a
+#: slash, `C:\notes.md`: not `C:.claude`, which is `.claude` in drive C's current folder,
+#: nor a stream or PowerShell's `function:` drive. A program reads other files as commands
+#: of its own accord: git its configuration and hooks, a shell its start-up files,
+#: PowerShell its profile, cmake `CMakeLists.txt`, Claude Code the commands and skills in its
+#: folder (rounds 9 and 10 of #1054).
+_DRIVE = re.compile(r"[A-Za-z]:[\\/]")
+_NOT_IN_A_PART = frozenset("~[]*?:")
 #: The substitution a POSIX form gives a body through, at the end of its opening line.
 _SUBSTITUTED = '"$(cat'
 #: PowerShell's forms: a single-quoted here-string kept in a variable, `$s = @'`, or written
@@ -202,10 +206,13 @@ _POWERSHELL_QUOTES = "'\u2018\u2019\u201a\u201b"
 
 
 def _a_note(word: str) -> bool:
-    """Whether a form's file, as its word is written, is a note (`_NOTE`)."""
+    """Whether a form's file, as its word is written, is a note (`_DRIVE`, `_NOT_IN_A_PART`)."""
     name = word[1:-1] if word[:1] in ("'", '"') else word
-    return _NOTE.fullmatch(name) is not None and not any(
-        part.lower().rstrip(". ") in _NOT_NOTES for part in re.split(r"[\\/]", name)
+    drive = _DRIVE.match(name)
+    path = name[drive.end() :] if drive else name
+    return path.endswith(".md") and all(
+        not part.startswith(".") and _NOT_IN_A_PART.isdisjoint(part)
+        for part in re.split(r"[\\/]", path)
     )
 
 

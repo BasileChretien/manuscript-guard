@@ -7866,7 +7866,7 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     or read on their input by `-F -`; in PowerShell, a single-quoted here-string kept in a
     variable and given once as such a value, or written by `Set-Content`; each sent by its
     own shell's tool, with nothing else in the command, and the file written a note, `.md`
-    or `.txt` outside `.git` and `.claude` (round 9). Held: every command of rounds 1 to 7,
+    with every part of its path plain (rounds 9 and 10). Held: every command of rounds 1 to 7,
     those rounds' data that are no form, each form missed by a token or a line, and round 8's
     commands. And `--submission` is a marker only as an option of the tool
     (`hooks_base.SUBMISSION_MARKERS`)."""

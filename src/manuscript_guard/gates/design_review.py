@@ -403,7 +403,9 @@ def override_signables(project: Project) -> list[Signable]:
 
 #: The fields of an overridden finding the statistician's signature covers where the finding
 #: has them, besides its words and the reason (Basile, 2026-12-14): an override signed
-#: before any was written keeps its signature, as a reading's seal takes `ask`.
+#: before any was written keeps its signature, as a reading's seal takes `ask`. One signed
+#: without those the finding has, by a version before them or before they were written, is
+#: signed once again, and the hint names what its signature did not take (round 1 of #1076).
 SIGNED_WHERE_GIVEN = ("where", "ask", "overridden_by")
 
 
@@ -425,7 +427,10 @@ def _overridden(number: int, who: str, document: dict, record: Path) -> list[Sig
         )  # fmt: skip
         given = {field: finding[field] for field in SIGNED_WHERE_GIVEN if field in finding}
         digest = digest_of(key, finding.get("finding"), reason, *([given] if given else []))
-        out.append(Signable("statistician", key, digest, (raised,)))
+        fields = [f"`{field}`" for field in given]
+        untaken = " and ".join([", ".join(fields[:-1]), fields[-1]] if len(fields) > 1 else fields)
+        earlier = ((digest_of(key, finding.get("finding"), reason), untaken),) if given else ()
+        out.append(Signable("statistician", key, digest, (raised,), earlier))
     return out
 
 

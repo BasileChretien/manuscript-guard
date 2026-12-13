@@ -40952,6 +40952,13 @@ def test_a_router_s_readings_are_told_apart_by_the_vendor_their_model_names(
         "round 1: every reading came from models of one family, moonshot (read through kimi "
         "and moonshot), whose models share their blind spots"
     ]
+    # OpenRouter's `~` names the vendor's latest model: the vendor all the same.
+    _read_by_models(project, monkeypatch, "openrouter/~anthropic/claude-x-latest",
+                    "openrouter/anthropic/claude-y")  # fmt: skip
+    assert _one_family(project) == [
+        "round 1: every reading came from models of one family, anthropic (read through "
+        "openrouter), whose models share their blind spots"
+    ]
     # The other side: one provider's own models are one family, as they were.
     _read_by_models(project, monkeypatch, "openai/gpt-x", "openai/gpt-y")
     assert _one_family(project) == [
@@ -44176,20 +44183,56 @@ def test_a_signed_design_override_is_bound_to_its_place_its_ask_and_who_decided_
     ]
     record.write_text(record.read_text(encoding="utf-8").replace(
         "- id: d1\n", "- id: d1\n" + added), encoding="utf-8")  # fmt: skip
+    field, _colon, value = added.strip().partition(": ")
     [(code, severity, hint)] = _override_said(project)
-    assert (code, severity) == ("design-override-unsigned", "warn") and "changed since" in hint
+    assert (code, severity) == ("design-override-unsigned", "warn")
+    assert " signed it off on " in hint and "changed since" not in hint
+    assert f", and the signature did not take its `{field}`; if it still stands, " \
+        "they sign it again with `manuscript-guard sign --as " in hint, hint  # fmt: skip
     # Signed again with it, the override is signed; changed again, it is not.
     assert main(["sign", str(project), "--as", "Sample", "--finding", key]) == 0
     assert [said[:2] for said in _override_said(project)] == [
         ("design-override-unsigned", "info")
     ]
-    field, _colon, value = added.strip().partition(": ")
     record.write_text(record.read_text(encoding="utf-8").replace(
         added, f"  {field}: {'disclosure' if field == 'ask' else value + ' too'}\n"),
         encoding="utf-8")  # fmt: skip
+    [(code, severity, hint)] = _override_said(project)
+    assert (code, severity) == ("design-override-unsigned", "warn") and "changed since" in hint
+
+
+@pytest.mark.parametrize("field", ["where", "ask", "overridden_by"])
+def test_a_design_override_signed_before_the_signature_took_its_ask_is_signed_again(
+    project: Path, field: str
+) -> None:
+    """Round 1 of #1076: an override signed by a version whose digest was of the finding
+    and the reason alone was told it had "changed since" where its finding already had a
+    `where`, an `ask` (a model's) or an `overridden_by` (the replies import's), with nothing
+    changed. Such a signature did not take them, and that is what is said; it is signed
+    once again, as Basile chose (2026-12-14). A sign-off keeps the digest alone, and that
+    version's is the digest of the key, the words and the reason."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.sign_offs import digest_of, path_of
+
+    given = {"where": "the comparators", "ask": "computation", "overridden_by": "Ada Example"}
+    _design_recorded(project, _DESIGN_MAJOR.replace(
+        "- id: d1\n", f"- id: d1\n  {field}: {given[field]}\n") + _OVERRIDDEN)  # fmt: skip
+    assert main(["review", str(project), "--design", "--seal", "methodologist"]) == 0
+    key = "G12/design-override/1/methodologist/d1"
+    assert main(["sign", str(project), "--as", "Sample", "--finding", key]) == 0
     assert [said[:2] for said in _override_said(project)] == [
-        ("design-override-unsigned", "warn")
+        ("design-override-unsigned", "info")
     ]
+    finding = yaml.safe_load(_DESIGN_MAJOR + _OVERRIDDEN)["findings"][0]
+    earlier = digest_of(key, finding["finding"], finding["overridden"].strip())
+    signed = path_of(load_project(project)[0], key)
+    record = yaml.safe_load(signed.read_text(encoding="utf-8"))
+    assert record["signed_sha256"] != earlier
+    record["signed_sha256"] = earlier
+    signed.write_text(yaml.safe_dump(record, sort_keys=False), encoding="utf-8")
+    [(code, severity, hint)] = _override_said(project)
+    assert (code, severity) == ("design-override-unsigned", "warn")
+    assert "changed since" not in hint and f"did not take its `{field}`;" in hint
 
 
 def test_a_misfiled_design_reading_s_override_is_not_listed(project: Path) -> None:

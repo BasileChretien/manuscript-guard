@@ -7,8 +7,9 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   (2026-12-14).** The 2026-11-09 triage planned them as F15, under "Review panels and their
   records". A round read through OpenRouter by models of two vendors was warned of as one
   provider's (`round-one-provider`); a reading's family is now the vendor its model id names
-  before its `/`, OpenRouter's names for a built-in provider's vendor are that provider, and
-  Kimi is Moonshot's (Basile, 2026-12-14). A remit about a chart review or medical charts
+  before its `/`, OpenRouter's names for a built-in provider's vendor are that provider, its
+  `~` names for a vendor's latest model are that vendor, and Kimi is Moonshot's (Basile,
+  2026-12-14). A remit about a chart review or medical charts
   had a model's pass of it said as figures not seen, and now asks for no figure. A
   superseded round kept its `round-one-provider`, `figures-not-seen` and `reading-unnamed`
   as warnings, which are history now; `reading-unsealed` stays, since its open majors still
@@ -19,7 +20,9 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   reading was superseded by a later one of its reviewer whatever the remit, and a plain
   record only by a plain one, and is now superseded by a later reading of the same remit by
   the same reader, a plain record's being who `reviewed_by` names; the digest a statistician
-  signs takes the finding's `where`, `ask` and `overridden_by` where it has them; a named
+  signs takes the finding's `where`, `ask` and `overridden_by` where it has them, and an
+  override signed without those its finding has is signed once again, its hint naming what
+  the signature did not take; a named
   reading is found by its name folded as G11 folds it, so one filed under other capitals is
   read and two under one name are said (`design-duplicate-reading`), and a misfiled
   reading's override is not listed for signing; the remit is looked up under the round's

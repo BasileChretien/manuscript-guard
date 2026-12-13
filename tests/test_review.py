@@ -764,6 +764,8 @@ NOT_SEALING = [
     ["--submission"],
     ["--one-each"],
     ["--yes"],
+    ["--ai-use"],
+    ["--suggestions"],
 ]
 
 

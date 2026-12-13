@@ -766,13 +766,15 @@ def model_family(provenance: dict) -> tuple[str, str]:
     The family is the vendor a model's id names before its `/`, as a router names models
     (`openai/gpt-4o` sent through `openrouter`), and the provider where the id names none:
     a round read through one router by models of several vendors is not one family's blind
-    spots (F15 of the Known-gaps triage; Basile, 2026-12-14). A local server's model with no
+    spots (F15 of the Known-gaps triage; Basile, 2026-12-14); OpenRouter's `~anthropic/...`,
+    a vendor's latest model, is that vendor's. A local server's model with no
     vendor in its name (Ollama's `llama3.1`) is of its provider's family: the name does not
     say whose it is.
     """
     provider = str(provenance.get("provider") or "").strip().lower()
     vendor, slash, rest = str(provenance.get("model") or "").partition("/")
-    named = vendor.strip().lower() if slash and vendor.strip() and rest.strip() else ""
+    vendor = vendor.strip().lower().lstrip("~")
+    named = vendor if slash and vendor and rest.strip() else ""
     family = named or provider
     return _VENDORS.get(family, family), provider
 
@@ -781,9 +783,10 @@ def model_family(provenance: dict) -> tuple[str, str]:
 _ASKS = {"disclosure": "a disclosure", "computation": "a computation", "new-data": "new data"}
 #: A remit that covers the figures, which a model is never sent.
 _FIGURES = re.compile(r"\b(?:figures?|plots?|graphs?|charts?|graphics?)\b", re.IGNORECASE)
-#: Where a chart is a patient's record and no figure: a chart review, abstraction, audit or
-#: its notes, and a medical, patient's, clinical, hospital, nursing, paper or electronic
-#: chart (F15 of the Known-gaps triage).
+#: Where a chart is a patient's record and no figure: a chart review, its reviewers, a chart
+#: abstraction, its abstractors, a chart audit and chart notes, and a medical, patient's,
+#: clinical, hospital, inpatient, outpatient, nursing, paper or electronic chart (F15 of the
+#: Known-gaps triage).
 _RECORD_CHARTS = re.compile(
     r"\bcharts?(?:[\s-]+(?:reviews?|reviewed|reviewers?|reviewing|abstractions?|abstracted"
     r"|abstractors?|abstracting|audits?|audited|notes?))+\b"

@@ -6034,9 +6034,11 @@ Open, recorded as each change landed:
   and that is out of scope. Accepted.
 - **A remit covers the figures by its words.** One that names figures, plots, graphs or
   charts is taken to cover them, and one that says "visual" or "the display items" is not.
-  A chart is a patient's record in a chart review, abstraction or audit and in a medical,
-  patient's, clinical or hospital chart, and a figure in any other words, so "the charts of
-  cases were abstracted" is taken to ask for the figures.
+  A chart is a patient's record where the words next to it say so, and a figure in any
+  others: a chart review, its reviewers, a chart abstraction, its abstractors, a chart audit
+  and chart notes, and a medical, patient's, clinical, hospital, inpatient, outpatient,
+  nursing, paper or electronic chart. So "the charts of cases were abstracted" is taken to
+  ask for the figures.
   Only a pass is said: a model that asked for a minor revision of a remit covering the
   figures says nothing of them either. A round read by one provider's models under several
   providers' names, a local server passing the request on, counts as several.

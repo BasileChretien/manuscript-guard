@@ -98,7 +98,8 @@ def _ai_use(args: argparse.Namespace) -> int:
 #: held while seeming to set one.
 _NOT_SEALING = (
     "record", "record_figure", "providers", "run", "dry_run", "digest", "files",
-    "submission", "one_each", "yes", "verdict", "summary", "by", "remit",
+    "submission", "one_each", "yes", "verdict", "summary", "by", "remit", "ai_use",
+    "suggestions",
 )  # fmt: skip
 
 

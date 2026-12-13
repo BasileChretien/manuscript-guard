@@ -100,8 +100,12 @@ An override of a design-round major, a reason given for leaving the objection st
 the statistician's to accept, not the author's alone (`sign_offs`): G12 warns
 (`design-override-unsigned`) until the statistician `authors.yaml` names signs it, with
 `manuscript-guard sign --as <them> --finding G12/design-override/<round>/<reviewer>/<id>`.
-The sign-off is bound to the objection's words and the reason, so a reason rewritten after
-it wants it again. A finding with a resolution needs none: the plan changed to meet it.
+The sign-off is bound to the objection's words and the reason, and to its `where`, `ask`
+and `overridden_by` where it has them (Basile, 2026-12-14), so a reason rewritten or an ask
+changed after it wants it again. An override signed without those its finding has, before
+they were written or by a version before they were signed, is signed once again, and the
+hint says what the signature did not take rather than that anything changed. A finding with
+a resolution needs none: the plan changed to meet it.
 
 **The results the plan promised are reported.** G2 says when the analysis emits a value
 that nothing quotes (`unquoted-result`); nothing said when the plan promised a result the

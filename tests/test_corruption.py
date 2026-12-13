@@ -41118,9 +41118,10 @@ def test_a_patient_s_chart_said_another_way_is_taken_for_a_figure(
     project: Path, monkeypatch
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "A remit covers the figures by its words"): a
-    chart is a record in a chart review, abstraction or audit and in a medical, patient's,
-    clinical or hospital chart, and a figure in any other words, so "the charts of cases
-    were abstracted" asks for the figures."""
+    chart is taken for a patient's record where the words beside it say so, for instance a
+    chart review or audit, chart notes, or a medical, nursing or electronic chart, and for a
+    figure otherwise: "the charts of cases were abstracted" is taken to ask for the
+    figures."""
     _read_by_models(project, monkeypatch, "openai/model-a", verdict="pass", findings=[],
                     remit="Whether the charts of cases were abstracted twice.")  # fmt: skip
     assert _review_warnings(project).count("figures-not-seen") == 1

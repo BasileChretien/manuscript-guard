@@ -402,10 +402,11 @@ def override_signables(project: Project) -> list[Signable]:
 
 
 #: The fields of an overridden finding the statistician's signature covers where the finding
-#: has them, besides its words and the reason (Basile, 2026-12-14): an override signed
-#: before any was written keeps its signature, as a reading's seal takes `ask`. One signed
-#: without those the finding has, by a version before them or before they were written, is
-#: signed once again, and the hint names what its signature did not take (round 1 of #1076).
+#: has them, besides its words and the reason, as a reading's seal takes `ask` (Basile,
+#: 2026-12-14): the override of a finding that has none of them keeps its signature. One
+#: signed without those the finding has, by a version before them or before they were
+#: written, is signed once again, and the hint names what its signature did not take (round
+#: 1 of #1076).
 SIGNED_WHERE_GIVEN = ("where", "ask", "overridden_by")
 
 

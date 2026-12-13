@@ -7,15 +7,17 @@ came from one family of models, and says nothing where a person read any of it. 
 the vendor a model's id names before its `/`, as a router names models
 (`openrouter/openai/gpt-4o` is OpenAI's), and the provider where the id names none;
 OpenRouter's names for a built-in provider's vendor are that provider, its `~anthropic/`
-for a vendor's latest model is that vendor, and Kimi is Moonshot's (Basile, 2026-12-14). A model is never sent the figures, so a model that passed
-a remit covering them passed what it did not see: G11 warns (`figures-not-seen`) where a
-model's reading passed a remit whose words name figures, plots, graphs or charts; a chart
-that is a patient's record (a chart review, abstraction, audit or notes, their reviewers
-and abstractors, a medical, patient's, clinical, hospital, inpatient, outpatient, nursing,
-paper or electronic chart) is no figure. Both are warnings at every stage, as a new rule starts. Once a later round
-supersedes it, a round's two warnings are history, information, as its staleness is, and so
-is a file left beside one of its records (`reading-unnamed`); `reading-unsealed` stays a
-warning, since the round's open majors still bind.
+for a vendor's latest model is that vendor, and Kimi is Moonshot's (Basile, 2026-12-14). A
+model is never sent the figures, so a model that passed a remit covering them passed what
+it did not see: G11 warns (`figures-not-seen`) where a model's reading passed a remit whose
+words name figures, plots, graphs or charts. A chart is taken for a patient's record where
+the words beside it say so, for instance a chart review or audit, chart notes, or a
+medical, nursing or electronic chart, and for a figure otherwise: "the charts of cases were
+abstracted" is taken to ask for the figures. Both are warnings at every stage, as a new
+rule starts. Once a later round supersedes it, a round's two warnings are history,
+information, as its staleness is, and so is a file left beside one of its records
+(`reading-unnamed`); `reading-unsealed` stays a warning, since the round's open majors still
+bind.
 
 And a finding may say what it asks of the authors (`ask`): a disclosure of what they have, a
 computation of a new number, or new data. A computation is a new emitted result and a new

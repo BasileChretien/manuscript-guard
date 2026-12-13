@@ -783,10 +783,10 @@ def model_family(provenance: dict) -> tuple[str, str]:
 _ASKS = {"disclosure": "a disclosure", "computation": "a computation", "new-data": "new data"}
 #: A remit that covers the figures, which a model is never sent.
 _FIGURES = re.compile(r"\b(?:figures?|plots?|graphs?|charts?|graphics?)\b", re.IGNORECASE)
-#: Where a chart is a patient's record and no figure: a chart review, its reviewers, a chart
-#: abstraction, its abstractors, a chart audit and chart notes, and a medical, patient's,
-#: clinical, hospital, inpatient, outpatient, nursing, paper or electronic chart (F15 of the
-#: Known-gaps triage).
+#: Where a chart is taken for a patient's record and no figure: where the words beside it say
+#: so, for instance a chart review or audit, chart notes, or a medical, nursing or electronic
+#: chart (F15 of the Known-gaps triage). Any other chart is a figure: "the charts of cases
+#: were abstracted" is taken to ask for the figures.
 _RECORD_CHARTS = re.compile(
     r"\bcharts?(?:[\s-]+(?:reviews?|reviewed|reviewers?|reviewing|abstractions?|abstracted"
     r"|abstractors?|abstracting|audits?|audited|notes?))+\b"

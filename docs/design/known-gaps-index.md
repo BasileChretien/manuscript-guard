@@ -12,14 +12,11 @@ fix changes the test that pins it and moves the item to the closed page.
 
 - `impact` finds the answers of the other groups by a file's name.
 - A header that repeats a column hides its first cell from the chain.
-- The figure-caption style reads one convention and nothing else.
-- The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
 - Review panels and their records.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - Study designs and their plan sections.
 - The emitters.
-- A range between two nums covers what the build numbers between them.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
 - A frozen plan holds the plan of the first run, whenever that was.
@@ -30,10 +27,6 @@ fix changes the test that pins it and moves the item to the closed page.
   - `--replaces N`, where N cannot be used: a reading N whose file fails its schema or its YAML is not among …
 - What round 1 of #367's review recorded and left.
   - *An edit dropped when the document was made goes unmentioned.* A finding with one edit written and accepted …
-- Left by round 2 of #452 (2026-10-28), to fix later.
-  - `build` sets aside `supplementary.docx`'s staleness when the supplement's folder holds any file, though it …
-  - A `docx-unreadable` from the live-field check says the journal's review is blind.
-  - With `--skip-checks`, the count of failing checks `build` prints is one short of `check`'s for each stale …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
 
@@ -137,7 +130,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - `verify` cannot hide from the code it runs.
 - `verify` runs untrusted code, so its own machinery is part of the attack surface.
 - A figure render manifest is a drift detector, not a proof.
-- The other rendered keys in a manuscript's front matter are read by G2 and printed by nothing.
 - The two titles are compared as typed, not as pandoc prints them.
 - A front matter is composed at 15 to 20 seconds a megabyte.
 - The search for a merged abstract or title is not linear, and runs on every block.
@@ -276,7 +268,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A ref numbers only what is placed by binding, and only one kind of one document at a time.
 - `bind --pointers` offers what G2 reads as a pointer, and some of that is not one.
 - A ref counts two words.
-- A range between two nums covers what the build numbers between them.
+- A range between two nums is noted, and never judged.
 - A ref in a reply the count cannot number is printed as typed.
 - A caption typed "Table 2 Counts" reads as a sentence.
 - A caption's number is written one way.

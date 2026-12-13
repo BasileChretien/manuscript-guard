@@ -43,9 +43,18 @@ from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.crossref import NUM, NUMBER, Display, Numbers, Refused, project_forms
+from manuscript_guard.crossref import (
+    NUM,
+    NUMBER,
+    Display,
+    Numbers,
+    Refused,
+    number_of,
+    project_forms,
+)
 from manuscript_guard.findings import INFO, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
+from manuscript_guard.keys import subject
 from manuscript_guard.text.blocks import find_headings, scannable
 from manuscript_guard.text.masking import without_front_matter
 from manuscript_guard.text.placeholders import Placeholder, parse
@@ -498,7 +507,65 @@ def _bound(text: str, path: Path, numbers: Numbers, found: list[Pointer]) -> Rep
                 f"that name a {display.kind} of {_where(display.supplementary)}",
             )
         )
-    return report
+    return report.with_findings(*_ranges(text, shown, path, numbers))
+
+
+#: What stands between the two nums of a range: a dash, or "to", "through" or "and" where a
+#: range is meant by it ("Tables 1 to 3"); "and" names two, so it is left out.
+_BETWEEN = re.compile(r"[^\S\n]*(?:[" + _DASHES + r"]|to|through)[^\S\n]*", re.IGNORECASE)
+
+
+def _ranges(text: str, shown: str, path: Path, numbers: Numbers) -> list[Finding]:
+    """A note for each range written with two nums that takes in a display between its ends.
+
+    "Tables {{num.table.a}}-{{num.table.c}}", written when a and c were Tables 1 and 3, prints
+    "Tables 1-5" once two tables are placed between them. Each end is right, and nothing
+    records what the dash was meant to take in, so no rule can say the range grew: the note
+    names what it covers as the document stands, at every check, and the author reads it.
+    A range of two refs is two pointers, held as pointers are."""
+    nums = [b for b in parse(text)[0]
+            if b.namespace == NUM and shown[b.start : b.end] == b.raw]  # fmt: skip
+    found = []
+    for first, last in zip(nums, nums[1:], strict=False):
+        if not _BETWEEN.fullmatch(shown, first.end, last.start):
+            continue
+        low, high = numbers.display(first), numbers.display(last)
+        if isinstance(low, Refused) or isinstance(high, Refused):
+            continue
+        if (low.kind, low.supplementary) != (high.kind, high.supplementary):
+            continue
+        between = sorted(
+            (display.number, display.key)
+            for (kind, _key), placed in numbers.placed.items() if kind == low.kind
+            for display in placed
+            if display.supplementary == low.supplementary
+            and low.number < display.number < high.number
+        )  # fmt: skip
+        if not between:
+            continue
+        form = numbers.forms[low.supplementary, low.kind]
+        covered = ", ".join(f"{form.replace(NUMBER, str(n))} ({key})" for n, key in between)
+        found.append(
+            Finding(
+                gate=GATE,
+                code="num-range-covers",
+                severity=INFO,
+                # As `num` prints each end: "S1 to S3" in a supplement (round 1 of #1032).
+                message=f"the range {first.raw} to {last.raw} prints "
+                f"{number_of(form, low.number)} to {number_of(form, high.number)}, and so "
+                f"takes in {covered}",
+                path=path,
+                line=first.line,
+                col=first.col,
+                # The range is its two ends, whatever stands between them this time.
+                subject=subject(f"{first.raw} {last.raw}"),
+                hint="if the range is meant to cover them, nothing is to do; if it was "
+                f"written for its two ends, name each {low.kind} by its key, "
+                f"`{{{{ref.{low.kind}.<key>}}}}`: a {low.kind} placed between the ends of a "
+                "range joins it without a word",
+            )
+        )
+    return found
 
 
 def _blocks(shown: str) -> list[tuple[int, int]]:

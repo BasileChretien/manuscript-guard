@@ -11875,7 +11875,9 @@ _OTHER_OPTIONS = ('grep -rn -- "--submission" docs', "pytest -q --submission",
                   "echo 'pass --submission to check'")  # fmt: skip
 _TOOL_OPTIONS = ("manuscript-guard check --submission", "mguard check paper --submission",
                  "python -m manuscript_guard check --strict --submission")  # fmt: skip
-_BODY_FILES = ("run.sh", "steps", "notes.txt")
+#: The files a body is written to, then run or used: a note among them, so that the form
+#: holds and only what follows it refuses the command (round 10 of #1054).
+_BODY_FILES = ("run.sh", "steps", "notes.txt", "notes.md")
 #: What a later line does with the file a body is written to: gives it as an option's value
 #: to a program that runs nothing, or prints it (round 6 of #1054); or uses it in another
 #: way, which may copy it to what runs it; or runs it.
@@ -11907,6 +11909,7 @@ _BODY_BUILDS = (
     ("justfile", "submit:", "    ", "just submit"),
     ("Snakefile", "rule submit:\n    shell:", "        ", "snakemake --cores 1"),
     (".git/hooks/pre-commit", "#!/bin/sh", "", "git commit -m hooks"),
+    ("notes.md", "submit:", "\t", "make -f notes.md submit"),
 )
 #: A PowerShell variable made a script block and run, and one called in quotes or in
 #: parentheses (round 3 of #1054), each a kind of its own, so that every example holds both.

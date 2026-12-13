@@ -4788,8 +4788,9 @@ Open, recorded as each change landed:
     pip-sync reads; the commands and skills in Claude Code's folder, written by name, as
     `C:.claude/commands/go.md` (`.claude` in the current folder of drive C) or by its short
     name, `CLAUDE~1/commands/go.md`; and a function written to PowerShell's `function:` drive.
-    Rounds 9 and 10 of #1054 found the first three and the last four let through, and a note
-    is kept as strict as the forms (2026-12-13). The heredoc's word is in single or double
+    Round 9 of #1054 found git's configuration, `.zshenv` and the profile let through, and
+    round 10 `CMakeLists.txt`, `requirements.txt` and the two spellings of Claude Code's
+    folder; a note is kept as strict as the forms (2026-12-13). The heredoc's word is in single or double
     quotes and the here-string single-quoted, so that nothing in the body is expanded. Every
     other word on a form's lines is plain: letters, digits and `_./:=+-` (and `\` in
     PowerShell), a string in single quotes, or one in double quotes with no `$`, `!`,

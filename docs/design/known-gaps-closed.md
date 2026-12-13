@@ -17,13 +17,14 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   recorded as its folder lists it. A path through a link was collapsed as text,
   `data/linked/../x.csv` recorded as `data/x.csv` where Linux and macOS read the file beside
   the link's target; the names up to the last ".." are resolved as the system resolves
-  them, and a dataset of several files pinned before through either is pinned again. Under "The custodian's minimum is read in the fragments, not in the figures": a
+  them, and a dataset of several files pinned before through either is refused until its
+  author pins it again. Under "The custodian's minimum is read in the fragments, not in the figures": a
   count written "3 of the 412", beside its share's interval, with its thousands or its
   denominator's grouped, with a footnote mark "#", "‖" or a superscript letter past "ᵉ", or
   with its share or its denominator in the first column, went out in the deposit unread,
-  and is read; and a decimal comma, "4 (2,7)", is two numbers where a cell past the first
-  column writes a decimal point, not a code glued to its letter, "K70.3" (Basile,
-  2026-12-14; round 1 of #1075). What is left of each is open under its title.
+  and is read; and a decimal comma, "4 (2,7)", is two numbers where another cell writes a
+  decimal point inside a count's or an estimate's brackets, "12 (3.5%)", and not where a
+  date, a code or a section number alone writes one (Basile, 2026-12-14; #1075). What is left of each is open under its title.
 - **`impact` found the answers of the other groups by a file's name, and a header that
   repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
   planned them as F17. A cited sentence or a value recorded its file's name alone, so

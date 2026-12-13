@@ -11610,9 +11610,14 @@ def test_a_small_count_in_a_shape_the_package_did_not_read_stops_the_deposit(
 @pytest.mark.parametrize(
     "rows",
     [[["Exposed", "3 (412)"]], [["Exposed", "3 (125.4)"]], [["K70.3", "3 (2,7)"]],
-     [["Exposed", "3 (1,234)"], ["Other", "45.2"]]],
+     [["Exposed", "3 (1,234)"], ["Other", "12 (3.5%)"]],
+     [["Period", "03.2018\N{EN DASH}12.2020"], ["Exposed", "3 (2,7)"]],
+     [["Cirrhosis", "571.2"], ["Exposed", "3 (2,7)"]],
+     [["Software", "R 4.3"], ["Exposed", "3 (2,7)"]],
+     [["1", "2.1 Alcoholic", "3 (2,7)"]]],
     ids=["beside its denominator", "beside a rate", "beside a coded row",
-         "over a grouped denominator"],
+         "over a grouped denominator", "beside a study period", "beside an ICD-9 code",
+         "beside a version", "after an index column"],
 )  # fmt: skip
 def test_a_small_count_beside_a_number_past_a_hundred_or_a_coded_row_stops_the_deposit(
     project: Path, rows: list[list[str]]
@@ -11620,14 +11625,16 @@ def test_a_small_count_beside_a_number_past_a_hundred_or_a_coded_row_stops_the_d
     """Round 1 of #1075: a count below the custodian's minimum beside a number past a hundred,
     n (N) or a rate, was read as no count; and so was one with a decimal comma in a table
     whose only point was in the name of a row, an ICD-10 code, or one over a denominator
-    grouped by a comma in a table that writes a decimal point. Each stops the deposit, as at
-    442da06b."""
+    grouped by a comma in a table that writes a decimal point. The fix-only round: and one
+    in a table whose only point was in a study period, an ICD-9 code, a version or a section
+    number after an index column. Each stops the deposit, as at 442da06b."""
     _packable(project)
     _custodian(project, 5)
     assert _deposit_preflight(project, "release").ok
 
     def plant(document: dict) -> None:
-        document["tables"]["planted"] = {"columns": ["", "n (N)"], "rows": rows}
+        columns = ["", "Section", "n (N)"][-len(rows[0]):]
+        document["tables"]["planted"] = {"columns": columns, "rows": rows}
 
     _resign(project, plant)
     assert {f.code for f in _deposit_preflight(project, "release").failures} == \

@@ -1078,17 +1078,28 @@ def test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows(
 @pytest.mark.parametrize(
     ("cell", "beside", "read"),
     [
-        ("4 (2,7)", "45.2", False), ("4 (2,7)", ".7", False), ("4 (2,7)", "<0.001", False),
-        ("4 (2,7)", 45.2, False), ("4 (2,7)", "1,234.5", False),
-        # No decimal point beside it: a decimal comma, as before.
-        ("4 (2,7)", "45", True), ("4 (2,7)", "45,2", True), ("4 (2,7)", "1.234", True),
-        ("4 (2,7)", "1.234.567", True), ("4 (2,7)", "version 4.3.1", True), ("4 (2,7)", 45, True),
+        # A point inside a count's or an estimate's brackets: the table writes a decimal
+        # point (the fix-only round of #1075).
+        ("4 (2,7)", "12 (3.5%)", False), ("4 (2,7)", "12 (3.5)", False),
+        ("4 (2,7)", "1.2 (0.9\N{EN DASH}1.6)", False), ("4 (2,7)", "1.2 (0.9 to 1.6)", False),
+        ("4 (2,7)", "12/412 (2.9%)", False), ("4 (2,7)", "12 [3.5]", False),
+        ("4 (2,7)", "1.20 (0.95, 1.61)", False), ("4 (2,7)", "-0.4 (-0.9 to 0.1)", False),
+        ("4 (2,7)", "12* (3.5%)", False),
+        # No decimal point in such brackets: a decimal comma, as before. A decimal that stands
+        # outside them, a mean, a P, a float, says nothing, and neither does a point that may
+        # group thousands, two points, a code, a version, a period or a section number.
+        ("4 (2,7)", "45.2", True), ("4 (2,7)", ".7", True), ("4 (2,7)", "<0.001", True),
+        ("4 (2,7)", 45.2, True), ("4 (2,7)", "1,234.5", True), ("4 (2,7)", "45", True),
+        ("4 (2,7)", "45,2", True), ("4 (2,7)", "1.234", True), ("4 (2,7)", "1.234.567", True),
+        ("4 (2,7)", "version 4.3.1", True), ("4 (2,7)", 45, True), ("4 (2,7)", "K70.3", True),
+        ("4 (2,7)", "v1.2", True), ("4 (2,7)", "03.2018\N{EN DASH}12.2020", True),
+        ("4 (2,7)", "571.2", True), ("4 (2,7)", "R 4.3", True), ("4 (2,7)", "2.1 Alcoholic", True),
+        ("4 (2,7)", "12 (1.234)", True), ("4 (2,7)", "Overweight (25.0\N{EN DASH}29.9)", True),
+        ("4 (2,7)", "12 (3,5%)", True), ("4 (2,7)", "1,2 (0,9\N{EN DASH}1,6)", True),
         # With its percent sign, a share whatever the table writes; a denominator with its
         # thousands grouped, n (N), is no list (round 1 of #1075).
-        ("4 (2,7%)", "45.2", True), ("4 (2.7)", "45.2", True), ("4 (1,234)", "45.2", True),
-        # A point glued to a letter is a code, ICD-10's or ATC's, or a version, not a
-        # decimal (round 1 of #1075).
-        ("4 (2,7)", "K70.3", True), ("4 (2,7)", "v1.2", True),
+        ("4 (2,7%)", "12 (3.5%)", True), ("4 (2.7)", "12 (3.5%)", True),
+        ("4 (1,234)", "12 (3.5%)", True),
     ],
 )  # fmt: skip
 def test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point(
@@ -1096,9 +1107,10 @@ def test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point(
 ) -> None:
     """F07 of the Known-gaps triage (Basile, 2026-12-14): "4 (2,7)", a median and two
     quartiles or a count and its share with a decimal comma, was read as the count 4. Where
-    another cell of the table writes a decimal point, "45.2", it is two numbers and no count;
-    a point that may group thousands, "1.234", or that two points show is no decimal, "4.3.1",
-    says nothing. With a percent sign it is a share."""
+    another cell of the table writes a decimal point inside a count's or an estimate's
+    brackets, "12 (3.5%)" or "1.2 (0.9-1.6)", it is two numbers and no count. A decimal that
+    stands outside such brackets says nothing, since a date, a code, a version or a section
+    number writes one too (the fix-only round of #1075). With a percent sign it is a share."""
     from manuscript_guard.deposit.counts import small_in
 
     table = {"tables": {"t": {"columns": ["", "Median (IQR)", "Other"],
@@ -1107,18 +1119,26 @@ def test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point(
     assert found == ([("table t, row 1, column 2", 4)] if read else [])
 
 
-@pytest.mark.parametrize("label", ["K70.3", "ICD-10 K70.3", "2.1", "45.2", "Stage 1.5"])
-def test_the_names_of_the_rows_say_nothing_of_the_table_s_decimal_point(label: str) -> None:
+@pytest.mark.parametrize(
+    "label",
+    ["K70.3", "ICD-10 K70.3", "2.1", "45.2", "Stage 1.5", "2.1 Alcoholic", "571.2",
+     "Overweight (25.0\N{EN DASH}29.9)"],
+)  # fmt: skip
+@pytest.mark.parametrize("index", [False, True], ids=["names first", "after an index"])
+def test_the_names_of_the_rows_say_nothing_of_the_table_s_decimal_point(
+    label: str, index: bool
+) -> None:
     """Round 1 of #1075: a code in the first column, which names the rows, "K70.3", made the
     table write a decimal point, and "4 (2,7)" beside it went out unread where main read 4.
-    Only the cells past the first column say how the table writes its decimals (Basile,
-    2026-12-14: by the numbers its cells write)."""
+    The fix-only round: so did a section number in the second column, where a leading index
+    column puts the names. A name is no count's or estimate's bracket, so it says nothing
+    (Basile, 2026-12-14: by the numbers its cells write)."""
     from manuscript_guard.deposit.counts import small_in
 
-    table = {"tables": {"t": {"columns": ["", "Median (IQR)"],
-                              "rows": [[label, "4 (2,7)"]]}}}  # fmt: skip
+    row = [0, label, "4 (2,7)"] if index else [label, "4 (2,7)"]
+    table = {"tables": {"t": {"columns": ["", "Median (IQR)"], "rows": [row]}}}
     found = [(s.where, s.count) for s in small_in(table, "results/x.json", 5)]
-    assert found == [("table t, row 1, column 2", 4)]
+    assert found == [(f"table t, row 1, column {len(row)}", 4)]
 
 
 def test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column(

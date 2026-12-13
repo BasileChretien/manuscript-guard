@@ -13512,19 +13512,27 @@ def _count_cell(draw: st.DrawFn, shape: str) -> tuple[str, int]:
     return cell, int(count)
 
 
-#: What may stand beside a cell "4 (2,7)" in a table, past the first column, and whether it
-#: says the table writes a decimal point (Basile, 2026-12-14): a point between digits, one
-#: before them, a P, a float, a point after grouped thousands; and a point that may group
-#: thousands, two points, a decimal comma, a whole number in text or as a number, a point in a
-#: code or a version glued to its letter (round 1 of #1075), which say nothing.
+#: What may stand beside a cell "4 (2,7)" in a table, and whether it says the table writes a
+#: decimal point (Basile, 2026-12-14). It does where a point stands inside a count's or an
+#: estimate's brackets: "12 (3.5%)", "12 (3.5)", "12/412 (2.9%)", "1.2 (0.9-1.6)", "1.2 (0.9
+#: to 1.6)". A decimal outside them says nothing (the fix-only round of #1075): a mean, a P, a
+#: float, a point after grouped thousands, a point that may group thousands, two points, a
+#: decimal comma, a whole number, a code with a letter or none, a version, a study period, a
+#: section number, a name with its range in brackets, and a point grouping thousands inside a
+#: count's brackets. "{n}" leads a count `small_in` reads, and so does a whole number "{i}".
 DECIMAL_BESIDES = (
-    ("{i}.{d}", True), (".{d}", True), ("<0.{t:03d}", True), ("float", True),
-    ("{g},{t:03d}.{d}", True), ("{g}.{t:03d}", False), ("{i}.{d}.{d}", False),
-    ("{i},{d}", False), ("{i}", False), ("int", False), ("K{i}.{d}", False), ("v{i}.{d}", False),
+    ("{n} ({i}.{d}%)", True), ("{n} ({i}.{d})", True), ("{n}/{m} ({i}.{d}%)", True),
+    ("{n} [{i}.{d}]", True), ("{i}.{d} ({i}.{d}\N{EN DASH}{j}.{d})", True),
+    ("{i}.{d} ({i}.{d} to {j}.{d})", True), ("-{i}.{d} (-{j}.{d} to {i}.{d})", True),
+    ("{i}.{d}", False), (".{d}", False), ("<0.{t:03d}", False), ("float", False),
+    ("{g},{t:03d}.{d}", False), ("{g}.{t:03d}", False), ("{i}.{d}.{d}", False),
+    ("{i},{d}", False), ("{i}", False), ("int", False), ("K{i}.{d}", False),
+    ("v{i}.{d}", False), ("R {i}.{d}", False), ("{i}.{d} Alcoholic", False),
+    ("{mm:02d}.{y}\N{EN DASH}{mm:02d}.{y}", False), ("{n} ({g}.{t:03d})", False),
+    ("Overweight ({i}.{d}\N{EN DASH}{j}.{d})", False), ("{n} ({i},{d}%)", False),
 )  # fmt: skip
 #: The name of a row with a point in it, a code, a section or a decimal, which says nothing of
-#: how the table writes its decimals, since the first column names the rows (round 1 of
-#: #1075); and a name with none.
+#: how the table writes its decimals (round 1 of #1075); and a name with none.
 DECIMAL_ROW_NAMES = ("K{i}.{d}", "ICD-10 K{i}.{d}", "{i}.{d}", "Stage {i}.{d}", "Group {i}")
 #: The cells of a table's count column: a share with a comma and no percent sign, "4 (2,7)",
 #: read only where the table writes no decimal point; one with its percent sign, "4 (2,7%)",
@@ -13539,27 +13547,33 @@ def decimal_tables(draw: st.DrawFn) -> list[tuple[dict, list[tuple[str, int]]]]:
     in an order drawn: a row for each cell of `DECIMAL_CELLS`, in an order drawn, each named
     in the first column, the first with a point in its name, the thing in the second column
     and the cell in the third. And what `small_in` finds below a minimum no count reaches:
-    the thing where it is a whole number, and each cell where the table writes no decimal
+    the thing where it leads with a count, and each cell where the table writes no decimal
     point or the cell is read whatever it writes."""
     out = []
     for at, (beside, point) in enumerate(draw(st.permutations(DECIMAL_BESIDES))):
-        i, d = draw(st.integers(0, 9999)), draw(st.integers(1, 9))
+        i, j, d = draw(st.integers(0, 9999)), draw(st.integers(0, 9999)), draw(st.integers(1, 9))
+        n = draw(st.integers(1, 120))
         named: object = (float(f"{i}.{d}") if beside == "float" else i if beside == "int"
-                         else beside.format(i=i, d=d, t=draw(st.integers(0, 999)),
-                                            g=draw(st.integers(1, 999))))  # fmt: skip
+                         else beside.format(i=i, j=j, d=d, n=n, m=draw(st.integers(1, 9999)),
+                                            t=draw(st.integers(0, 999)),
+                                            g=draw(st.integers(1, 999)),
+                                            mm=draw(st.integers(1, 12)),
+                                            y=draw(st.integers(1990, 2030))))  # fmt: skip
+        leads = n if beside.startswith("{n}") else i if beside in ("{i}", "int") else 0
         key, rows, found = f"t{at}", [], []
         for row_at, (shape, always) in enumerate(draw(st.permutations(DECIMAL_CELLS)), 1):
             names = DECIMAL_ROW_NAMES[:-1] if row_at == 1 else DECIMAL_ROW_NAMES
             name = draw(st.sampled_from(names)).format(i=draw(st.integers(0, 99)),
                                                        d=draw(st.integers(0, 9)))
-            n = draw(st.integers(1, 120))
-            cell = shape.format(n=n, low=draw(st.integers(0, 99)), high=draw(st.integers(0, 9)),
-                                g=draw(st.integers(1, 999)), t=draw(st.integers(0, 999)))
+            count = draw(st.integers(1, 120))
+            cell = shape.format(n=count, low=draw(st.integers(0, 99)),
+                                high=draw(st.integers(0, 9)), g=draw(st.integers(1, 999)),
+                                t=draw(st.integers(0, 999)))  # fmt: skip
             rows.append([name, named, cell])
-            if beside in ("{i}", "int") and i >= 1:
-                found.append((f"table {key}, row {row_at}, column 2", i))
+            if leads >= 1:
+                found.append((f"table {key}, row {row_at}, column 2", leads))
             if always or not point:
-                found.append((f"table {key}, row {row_at}, column 3", n))
+                found.append((f"table {key}, row {row_at}, column 3", count))
         out.append(({"key": key, "columns": ["", "x", "n (%)"], "rows": rows}, found))
     return out
 

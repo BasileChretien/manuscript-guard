@@ -8345,11 +8345,12 @@ def test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_po
     drawn: list[tuple[dict, list[tuple[str, int]]]],
 ) -> None:
     """A count with a comma in its share and no percent sign, "4 (2,7)", is no count where
-    another cell past the first column writes a decimal point, and a count where none does,
-    a point that may group thousands, two points, a point glued to a letter or one in the
-    name of a row saying nothing (Basile, 2026-12-14; round 1 of #1075); with its percent
-    sign, or a denominator grouped by a comma, "4 (1,234)", it is a count whatever the table
-    writes."""
+    another cell writes a decimal point inside a count's or an estimate's brackets, "12
+    (3.5%)" or "1.2 (0.9-1.6)", and a count where none does: a decimal outside such brackets,
+    a code, a version, a period, a section number, the name of a row or a point that may
+    group thousands says nothing (Basile, 2026-12-14; round 1 and the fix-only round of
+    #1075). With its percent sign, or a denominator grouped by a comma, "4 (1,234)", it is a
+    count whatever the table writes."""
     from manuscript_guard.deposit.counts import small_in
 
     for table, found in drawn:
@@ -29083,15 +29084,28 @@ def _a_grouped_denominator_is_a_list(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(deposit_counts, "_GROUPED_COMMA", re.compile(r"(?!)"))
 
 
-def _the_names_of_the_rows_say_how_decimals_are_written(patch: pytest.MonkeyPatch) -> None:
-    """The rule as it stood at adbc7a12: every cell of a row decided, its name too."""
-    real = deposit_counts.writes_a_decimal_point
-    patch.setattr(deposit_counts, "writes_a_decimal_point", lambda rows: real(
-        [[None, *row] for row in rows if isinstance(row, list)]))
+def _a_point_past_the_first_column_decides(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it stood at a67bc74e (round 1 of #1075): any point between digits past the
+    first column, but one glued to a letter or grouping thousands, said the table writes a
+    decimal point, a study period, an ICD-9 code, a version after a space and a section
+    number with them."""
+    pointed = re.compile(r"(?<![A-Za-z\d.])\d*(?:\.\d+)+")
+    grouped = re.compile(r"[1-9]\d{0,2}\.\d{3}")
+
+    def old(rows: list) -> bool:
+        return any(
+            (isinstance(cell, float) and not cell.is_integer())
+            or (isinstance(cell, str) and any(token.count(".") == 1
+                                              and not grouped.fullmatch(token)
+                                              for token in pointed.findall(cell)))
+            for row in rows if isinstance(row, list) for cell in row[1:]
+        )  # fmt: skip
+
+    patch.setattr(deposit_counts, "writes_a_decimal_point", old)
 
 
-def _a_point_glued_to_a_letter_is_a_decimal(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(deposit_counts, "_POINTED", re.compile(r"\d*(?:\.\d+)+"))
+def _a_point_grouping_thousands_in_brackets_is_a_decimal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "_GROUPED", re.compile(r"(?!)"))
 
 
 def _a_table_writes_no_decimal_point(patch: pytest.MonkeyPatch) -> None:
@@ -40711,12 +40725,12 @@ BROKEN = {
         _a_grouped_denominator_is_a_list,
         test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
     ),
-    "the names of the rows say how decimals are written": (
-        _the_names_of_the_rows_say_how_decimals_are_written,
+    "a point past the first column decides": (
+        _a_point_past_the_first_column_decides,
         test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
     ),
-    "a point glued to a letter is a decimal": (
-        _a_point_glued_to_a_letter_is_a_decimal,
+    "a point grouping thousands in brackets is a decimal": (
+        _a_point_grouping_thousands_in_brackets_is_a_decimal,
         test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
     ),
     "a table writes no decimal point": (

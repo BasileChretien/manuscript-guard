@@ -10084,7 +10084,9 @@ Open, recorded as each change landed:
     custodian signs them off where they are none: a power written "10³" or "10^3^", as the
     count 10; an estimate with its P, "1 (<0.001)"; a reference ratio typed as a bare "1";
     a decimal comma with no percent sign, "4 (2,7)", which may be a median and two
-    quartiles, in a table whose cells past the first column write no decimal point; a year
+    quartiles, in a table none of whose cells writes a decimal point inside a count's or an
+    estimate's brackets, "12 (3.5%)" or "1.2 (0.9–1.6)", for a decimal standing outside such
+    brackets, "45.2" alone, counts as none (the fix-only round of #1075); a year
     or a share past a hundred in the brackets, "2 (2020)" or "2 (100.1%)", which no rule
     tells from a denominator or a rate; an ordinal whose letters are raised, "2ⁿᵈ", "3ʳᵈ",
     "1ˢᵗ", since every superscript letter is a footnote mark; and a row named as a fraction

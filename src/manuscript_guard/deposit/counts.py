@@ -14,9 +14,9 @@ custodian's minimum, each fragment is read for a count from one to below it:
   (0.7% to 1.2%)", thousands grouped by a comma or a space (`count_in_cell`). In the first
   column, which names the rows, only a count with its share or its denominator: a row named
   "2" is a category. A number past a hundred in the brackets is a denominator or a rate, "3
-  (412)" (round 1 of #1075). A decimal comma is two numbers where a cell past the first
-  column writes a decimal point, "4 (2,7)" beside "45.2" a median and its quartiles (Basile,
-  2026-12-14);
+  (412)" (round 1 of #1075). A decimal comma is two numbers where another cell writes a
+  decimal point inside a count's or an estimate's brackets, "4 (2,7)" beside "12 (3.5%)" a
+  median and its quartiles (Basile, 2026-12-14; the fix-only round of #1075);
 - in a model card, the rows it read, used and dropped, its events and its trials, and its
   events at each level of each variable;
 - in a variable card, the rows it is missing from.
@@ -88,10 +88,22 @@ _COUNT_CELL = re.compile(
 #: A number in brackets whose comma groups thousands, a denominator, "4 (1,234)": no list,
 #: whatever the table writes (round 1 of #1075).
 _GROUPED_COMMA = re.compile(r"[1-9]\d{0,2}(?:,\d{3})+")
-#: A number with points in it, which says the table writes a decimal point unless it may
-#: group thousands as a decimal comma's tables do, "1.234", or holds two, "4.3.1". One glued
-#: to a letter, "K70.3" or "v1.2", is a code or a version (round 1 of #1075).
-_POINTED = re.compile(r"(?<![A-Za-z\d.])\d*(?:\.\d+)+")
+#: A cell that is a count or an estimate with numbers in brackets after it, "12 (3.5%)", "12/412
+#: (2.9%)", "1.2 (0.9-1.6)", "-0.4 (-0.9 to 0.1)": where those brackets hold a point, the
+#: table writes a decimal point (the fix-only round of #1075). Each number inside is written
+#: with a point or none, and the numbers are told apart by a separator alone, so that a cell
+#: that is none is refused without trying every way of splitting it.
+_SIGN = r"[-\N{MINUS SIGN}]?"
+_INSIDE_NUMBER = rf"(?:{_BOUND}\s*)?{_SIGN}(?:\d+(?:\.\d+)?|\.\d+)(?:\s*%)?"
+_BRACKETED = re.compile(
+    rf"(?:{_BOUND}\s*)?{_SIGN}(?:{_WHOLE})(?:\.\d+)?\s*{_MARKS}\s*"
+    rf"(?:(?:/|\bof\b(?:\s+the\b)?)\s*(?:{_WHOLE})\s*)?"
+    rf"[(\[]\s*(?P<inside>{_INSIDE_NUMBER}"
+    rf"(?:\s*(?:to|[-,;\N{{EN DASH}}])\s*{_INSIDE_NUMBER})*)\s*[)\]]\s*{_MARKS}\s*"
+)
+#: A point between digits, and one that may group thousands as a decimal comma's tables do,
+#: "1.234", which says nothing.
+_POINT = re.compile(r"\d*\.\d+")
 _GROUPED = re.compile(r"[1-9]\d{0,2}\.\d{3}")
 
 #: The fields of a model card that count rows or events.
@@ -139,19 +151,17 @@ def count_in_cell(text: str, *, decimal_point: bool = False, alone: bool = True)
 
 
 def writes_a_decimal_point(rows: list) -> bool:
-    """Whether any cell of a table's rows past the first column writes a decimal point: a
-    number that is not whole, or a point between digits that groups no thousands, "45.2" or
-    ".7" but not "1.234" nor "4.3.1" (Basile, 2026-12-14). The first column names the rows,
-    and a code there, "K70.3", or one glued to its letter anywhere, says nothing (round 1 of
-    #1075)."""
+    """Whether a cell of a table's rows writes a decimal point inside a count's or an
+    estimate's brackets, "12 (3.5%)" or "1.2 (0.9-1.6)", one that groups no thousands
+    (Basile, 2026-12-14: by the table's decimals). A decimal standing outside such brackets
+    says nothing, since a date, a code, a version, a section number or the name of a row
+    writes one too: "03.2018", "571.2", "R 4.3", "2.1 Alcoholic" (the fix-only round of
+    #1075). A table whose decimals all stand there is read as writing none."""
     for row in rows:
-        for cell in row[1:] if isinstance(row, list) else ():
-            if isinstance(cell, float) and not cell.is_integer():
-                return True
-            if isinstance(cell, str) and any(
-                token.count(".") == 1 and not _GROUPED.fullmatch(token)
-                for token in _POINTED.findall(cell)
-            ):
+        for cell in row if isinstance(row, list) else ():
+            found = _BRACKETED.fullmatch(cell) if isinstance(cell, str) else None
+            if found is not None and any(not _GROUPED.fullmatch(point)
+                                         for point in _POINT.findall(found["inside"])):
                 return True
     return False
 

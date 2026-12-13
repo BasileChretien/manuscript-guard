@@ -36,10 +36,11 @@ expected:
   - reading: decimal tables
     why: >-
       a new reading (F07 of the Known-gaps triage; Basile, 2026-12-14): a count with a comma
-      in its share and no percent sign, "4 (2,7)", is no count where a cell of its table
-      past the first column writes a decimal point, a median and its quartiles, where the
-      base reads the count 4 whatever the table writes; a code in a row's name, "K70.3",
-      and a denominator grouped by a comma, "4 (1,234)", change nothing (round 1 of #1075)
+      in its share and no percent sign, "4 (2,7)", is no count where another cell of its
+      table writes a decimal point inside a count's or an estimate's brackets, "12 (3.5%)",
+      a median and its quartiles, where the base reads the count 4 whatever the table
+      writes; a decimal outside such brackets, a code, a period, a version, a row's name and
+      a denominator grouped by a comma, "4 (1,234)", change nothing (#1075)
   - reading: label lists
     why: >-
       every label of a list in order after a label word is a label (HTA B6): "grade 3 or 4",

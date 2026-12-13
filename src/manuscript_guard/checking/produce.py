@@ -41,6 +41,7 @@ from typing import Any
 
 from manuscript_guard.checking.items import SCHEMA
 from manuscript_guard.checking.methods import GROUP as METHODS_GROUP
+from manuscript_guard.checking.methods import _section
 from manuscript_guard.literature.bibfile import read_entries as _records_read_here
 from manuscript_guard.text.placeholders import ANCHOR, PLACEHOLDER, without_anchors
 from manuscript_guard.titles import printed_setting
@@ -419,8 +420,12 @@ def _manuscript(project) -> list[Document]:
     return documents
 
 
-def _uses_of(key: str, documents: list[Document]) -> list[dict]:
-    """Where the manuscript uses one binding, as sentences a reader can judge."""
+def _uses_of(key: str, documents: list[Document], folder: Path) -> list[dict]:
+    """Where the manuscript uses one binding, as sentences a reader can judge. `file` is
+    the sentence's file under `manuscript/`, which `impact` matches an answer by: `section`,
+    the file's name, is what a co-author is shown and what the item's digest holds, and a
+    file of the main text and one of the supplement may share it (F17 of the Known-gaps
+    triage)."""
     found: list[dict] = []
     for path, text, sentences in documents:
         if not _uses_binding(text, key):
@@ -431,6 +436,7 @@ def _uses_of(key: str, documents: list[Document]) -> list[dict]:
                     {
                         "text": _without_bindings(sentence),
                         "section": path.name,
+                        "file": _section(path, folder),
                         "line": line,
                     }
                 )
@@ -934,7 +940,7 @@ def _literature_items(project, literature, documents,
             "group": "literature",
             "title": f"{shown} — lit.{key}",
             "facts": facts,
-            "sentences": _uses_of(f"lit.{key}", documents),
+            "sentences": _uses_of(f"lit.{key}", documents, project.path("manuscript")),
             "evidence": evidence or [{"kind": "none"}],
         }
         # An attested value has no stored copy by definition, and its attestation says so.
@@ -1029,6 +1035,7 @@ def _claim_items(project, literature, documents, passages=(),
                     {
                         "text": _without_bindings(sentence),
                         "section": path.name,
+                        "file": _section(path, project.path("manuscript")),
                         "line": line,
                     }
                 ],

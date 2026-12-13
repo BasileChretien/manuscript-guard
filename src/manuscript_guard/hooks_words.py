@@ -55,14 +55,16 @@ _ESCAPE = re.compile(r"\\(.)")
 # module to run, and what another command takes after `-m` is not known. A quote escaped
 # inside the value ends it here, and the rest is read.
 #
-# And only a value in which nothing is expanded, that ends where every shell ends it, on the
-# option's line. In double quotes no `$` and no backtick, which bash and PowerShell expand
-# and run; in either quotes none of the curly quotes PowerShell also reads as quotes, which
-# end the value there. A heredoc's word in quotes, so that its body is not expanded, and no
-# `<<-`; the first line that is its word ends it, `)"` on the next, and a line before that
-# only looks as if it might, the word after white space or with more after it, leaves the
-# command read whole. A value on the line after the option is a command of its own. `main`
-# blanked each of these, and a submission inside it went through (found in #1054's review).
+# And only a value that starts on the option's line, in which nothing is expanded and that
+# ends where every shell ends it. In double quotes no `$` and no backtick, which bash and
+# PowerShell expand and run; in either quotes none of the curly quotes PowerShell also reads
+# as quotes, which end the value there. A heredoc's word in quotes, so that its body is not
+# expanded, and no `<<-`; the first line that is its word ends it, `)"` on the next. A word
+# after a backslash, which bash does not expand either, and a line before the end that only
+# looks as if it might, the word after white space or with more after it, which bash keeps as
+# text, leave the command read whole. A value on the line after the option is a command of its
+# own. `main` blanked them all, and a submission went through in each but the last two
+# (found in #1054's review).
 _MESSAGE_OPTION = r"(?<![\w-])(?:-[A-Za-z]*m|--message)[ \t]*=?[ \t]*"
 _MESSAGE_HEREDOC = (
     r""""\$\(cat[ \t]*<<[ \t]*(?P<q>['"])(?P<end>\w+)(?P=q)[ \t]*\n"""

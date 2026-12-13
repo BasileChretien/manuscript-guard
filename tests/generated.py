@@ -11831,7 +11831,8 @@ BODY_DATA = ("a body given as an option's value", "a body read on the input",
 #: written to a file by `cat` or `Set-Content`, a note or a file a later program runs, which
 #: rounds 8 to 10 let through as a form where the file was a note (round 11). And a commit's
 #: message that a shell expands or ends elsewhere, and a subcommand in quotes, which `main`
-#: let through (the follow-up to #1054).
+#: let through, and a heredoc message with a line that only looks like its end, which bash
+#: keeps as text and the guard reads whole (the follow-up to #1054).
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
             "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
             "the tool's option", "written, then run later", "kept, then run",

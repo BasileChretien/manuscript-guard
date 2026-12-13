@@ -7874,9 +7874,10 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     note's too, since rounds 9 and 10 found files a later program runs among the notes a rule
     let through (round 11). And `--submission` is a marker only as an option of the tool
     (`hooks_base.SUBMISSION_MARKERS`). A commit's message is blanked wherever it stands, only
-    in quotes in which nothing is expanded or as the heredoc of `"$(cat <<'EOF'`, on its
-    option's line, and is read as a command where a shell expands it or ends it elsewhere; a
-    subcommand in quotes is the tool's (`hooks_words._MESSAGE`; the follow-up to #1054)."""
+    in quotes in which nothing is expanded or as the heredoc of `"$(cat <<'EOF'`, starting
+    on its option's line, and is read as a command where a shell expands it or ends it
+    elsewhere, or might; a subcommand in quotes is the tool's (`hooks_words._MESSAGE`; the
+    follow-up to #1054)."""
     sent, held = drawn
     read = READINGS["submission in a body"]()
     assert [read(given) for given in sent] == held, sent

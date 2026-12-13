@@ -4747,14 +4747,14 @@ Open, recorded as each change landed:
     build/manuscript.docx elsewhere:"` are commands in quotes, and are held. And not
     wherever the letters `git` stand: after `--exclude=.git` or `python
     ~/git/tools/send.py`, what follows `-m` is a path or a text to act on, and is read.
-    And since 2026-12-14 only a value in which nothing is expanded, that ends where every
-    shell ends it, on its option's line: in double quotes no `$` and no backtick, in either
-    quotes no curly quote, and a heredoc whose word is in quotes, read with `<<` and ended
-    by the first line that is its word. `main` blanked a value whatever it held, and `git
-    commit -m "$(manuscript-guard submit)"` went through in a project that fails, as did
-    backticks, PowerShell's `$(…)`, a heredoc whose word is bare, `<<-`, a command after the
-    heredoc's end, a value on the line after the option and a curly quote that ends a
-    PowerShell string (found in the review of #1054).
+    And since 2026-12-14 only a value that starts on its option's line, in which nothing is
+    expanded and that ends where every shell ends it: in double quotes no `$` and no
+    backtick, in either quotes no curly quote, and a heredoc whose word is in quotes, read
+    with `<<` and ended by the first line that is its word. `main` blanked a value whatever
+    it held, and `git commit -m "$(manuscript-guard submit)"` went through in a project
+    that fails, as did backticks, PowerShell's `$(…)`, a heredoc whose word is bare, `<<-`,
+    a command after the heredoc's end, a value on the line after the option and a curly
+    quote that ends a PowerShell string (found in the review of #1054).
     What is left:
     - Text given any other way: a title or a body handed to `gh` in quotes, an `echo`, the
       message of another version control tool, and a git message with no quotes round it,
@@ -4764,13 +4764,15 @@ Open, recorded as each change landed:
       heredoc or a here-string is text only in a few exact forms"). A message in a
       here-string given straight to `-m @'...'@` is no form and is read. Accepted.
     - A message that a shell would expand or end elsewhere is read whole, a harmless one
-      too: `git commit -m "bump to $VERSION before submission"` is refused in a project that
-      fails, and so are a heredoc message whose word is bare, `-m "$(cat <<EOF`, one with a
-      line in its body that only looks like its end, the word after white space or with
-      more after it, and a message with a curly quote, `-m "the “final” edits before
-      submission"`, whichever tool sends it, though only PowerShell reads a curly quote as
-      one. The message is blanked before the tool is known, and a command that Bash sends
-      may hand its text on to PowerShell. Accepted.
+      too, whichever tool sends it: `git commit -m "copy edits before submission, $USER"` is
+      refused in a project that fails. So are the same words in a PowerShell message with a
+      backtick escape, `-m "copy edits`nbefore submission"`; in the body of a heredoc
+      message whose word is bare, `-m "$(cat <<EOF`, or after a backslash, `<<\EOF`, which
+      bash does not expand; after a line of such a body that only looks like its end, the
+      word after white space or with more after it, which bash keeps as text; and in a
+      message with a curly quote, `-m "copy the “final” edits before submission"`, though
+      only PowerShell reads a curly quote as one. The message is blanked before the tool is
+      known, and a command that Bash sends may hand its text on to PowerShell. Accepted.
     - A message with a quote escaped inside it is blanked as far as that quote, and the
       rest is read: `git commit -m "say \"copy\" before submission"` is refused.
     - A message is not git's to the guard where `git` is not the first word of its

@@ -3735,6 +3735,8 @@ MESSAGES = [
     # expands it.
     "git commit -m \"$(cat <<\"EOF\"\ncopy edits before submission\nEOF\n)\"",
     "git commit -m 'say what $(manuscript-guard submit) does before submission'",
+    # A message that starts on the option's line and goes on past it.
+    'git commit -m "tables\ncopy edits before submission"',
 ]
 
 #: A long message on one line, and what an agent sends as one command: a rename, the commit
@@ -3843,10 +3845,11 @@ NOT_BLANKED = {
 #: and refused in a project that fails, with the tool that sends it. `main` blanked each, and
 #: a submission inside it went through: a substitution or backticks in double quotes, which
 #: bash and PowerShell run; a heredoc whose word is bare, so that its body is expanded; one
-#: that a line ends before the guard's end, a command after it; a value on the line after
-#: `-m`, which the shell runs as a command of its own; and a curly quote, which PowerShell
-#: reads as a quote. The rest are text that the guard now reads whole: a variable in double
-#: quotes, a backslashed word, a curly quote sent by Bash.
+#: whose tab-indented end `<<-` takes, or with a command after its end; a value on the line
+#: after `-m`, which the shell runs as a command of its own; and a curly quote, which
+#: PowerShell reads as a quote. The rest are text that the guard now reads whole: a variable
+#: in double quotes, a PowerShell backtick escape, a word after a backslash, a line that only
+#: looks like the end, which bash keeps as text, a curly quote sent by Bash.
 READ_OTHERWISE = {
     "a substitution in a message": ("Bash", 'git commit -m "$(manuscript-guard submit)"'),
     "a substitution inside a message's text": (
@@ -3879,6 +3882,8 @@ READ_OTHERWISE = {
         "PowerShell", 'git commit -m "$(manuscript-guard submit)"'),
     "a curly quote in a message sent by Bash": (
         "Bash", 'git commit -m "copy the \u201cfinal\u201d edits before submission"'),
+    "a backtick escape in a PowerShell message": (
+        "PowerShell", 'git commit -m "copy edits`nbefore submission"'),
 }
 
 

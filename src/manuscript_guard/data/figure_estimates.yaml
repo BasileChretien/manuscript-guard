@@ -73,11 +73,12 @@ r:
     read: ggplot2 reference page for position_jitter, 2026-10-15
     stated: seed
     seeded: true
-  - names: [slice_sample, sample_n, sample_frac, sample]
+  - names: [slice_sample, sample_n, sample_frac, sample, sample.int]
     what: samples rows at random
     read: dplyr reference pages for slice_sample and sample_n; base R sample
     seeded: true
-  - names: [rnorm, runif, rbinom, rpois, rexp, rgamma, rbeta]
+  - names: [rnorm, runif, rbinom, rpois, rexp, rgamma, rbeta, rt, rchisq, rlnorm, rnbinom,
+            rweibull]
     what: draws at random
     read: base R Distributions
     seeded: true

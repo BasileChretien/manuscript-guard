@@ -14,19 +14,11 @@ fix changes the test that pins it and moves the item to the closed page.
 - The year of a citation typed as text is read in the author-year forms only.
 - Figure estimates.
 - The emitters.
-- A ref in a reply to the reviewers is not held.
 - `review --seal` goes on its own, and is not told so of every flag.
 - The submission guard said nothing about a project it could not read.
-- G14 reads a name from the code by its shape, and a key or a variable by its spelling.
-  - In LaTeX, the argument of a command the reader does not know is read as prose, so a key of `glossaries` or …
-- What `sync-sources` fetches from the web is held to the work's DOI or title, not read through.
-  - The methods review says "no stored copy of @key" of a work whose only copy is its abstract, and its …
 - The custodian's minimum is read in the fragments, not in the figures.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain` names is the first …
-- Left by round 2 of #452 (2026-10-28), to fix later.
-  - The printed view folds an accent beside a letter command from the unfolded mask, so `\L{}\'od\'z` loses its Ł …
-  - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
 
@@ -268,7 +260,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - `bind --pointers` offers what G2 reads as a pointer, and some of that is not one.
 - A ref counts two words.
 - A range between two nums is noted, and never judged.
-- A ref in a reply to the reviewers is not held.
+- A ref in a reply the count cannot number is printed as typed.
 - A caption typed "Table 2 Counts" reads as a sentence.
 - A caption's number is written one way.
 - A ref G2 does not see is still printed.

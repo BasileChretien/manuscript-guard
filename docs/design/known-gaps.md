@@ -2813,8 +2813,7 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
 - **Figure estimates.** `def std(values):` is read as a call; an `.Rmd` or `.qmd` is lexed
   as R throughout, its Python chunks missed and "sample (" in its prose read; a form feed
   counts as a line break for one count and not the other. `stripplot` is not marked seeded,
-  `geom_jitter(position = "jitter")` passes quietly, and R's `rt`, `rchisq`, `rlnorm`,
-  `rnbinom`, `rweibull` and `sample.int` are not among the draws.
+  and `geom_jitter(position = "jitter")` passes quietly.
   To fix. Pinned by `tests/test_corruption.py::test_figure_estimates_reads_as_the_known_gaps_say`
   and `tests/test_corruption.py::test_an_rmd_figure_script_is_read_as_r_throughout`.
 - **Figure files.** With no `widths_mm` in the profile and no `print_width_mm` beside the
@@ -3278,14 +3277,12 @@ Open, recorded as each change landed:
   tables, and no note; nor is one written, for instance, with other words between its ends.
   A range written with two refs reads as two pointers and is held like them.
   Pinned by `tests/test_corruption.py::test_a_range_between_two_nums_takes_in_what_is_placed_between_them`.
-- **A ref in a reply to the reviewers is not held.** A reply's value binding that names
-  nothing is `unresolved-binding`; a ref there that the count cannot number (its figures
-  sent as files) passes, and `response-to-reviewers.md` prints it as written. Where an
-  abstract is left out of the pack for such a ref, the reason given names the formatting the
-  build does, not a pointer with no number; `check` refuses that ref in the manuscript
-  (round 2 of #378).
-  To fix. Pinned by `tests/test_corruption.py::test_a_binding_in_a_reply_that_names_nothing_fails`
-  and `tests/test_corruption.py::test_a_ref_the_count_cannot_number_passes_in_a_reply_and_prints_as_written`.
+- **A ref in a reply the count cannot number is printed as typed.** `check` refuses it
+  there as in the manuscript (`ref-number-unknown`), and `response-to-reviewers.md` still
+  prints it as written. Where an abstract is left out of the pack for such a ref, the reason
+  given names the formatting the build does, not a pointer with no number (round 2 of #378).
+  Pinned by `tests/test_corruption.py::test_a_binding_in_a_reply_that_names_nothing_fails`
+  and `tests/test_corruption.py::test_a_ref_the_count_cannot_number_is_refused_in_a_reply_as_in_the_manuscript`.
 - **A caption typed "Table 2 Counts" reads as a sentence.** With nothing but a space after
   its number, as Springer sets a caption, a paragraph above a table cannot be told from "Table
   2 shows the counts.", so it is no caption: the build numbers the emitted caption as well,
@@ -4115,8 +4112,12 @@ Open, recorded as each change landed:
   guard cannot know, and it does not know the module's file run by its path, `python
   src/manuscript_guard/cli.py submit`, nor `-m` written against the module's name,
   `python -mmanuscript_guard.cli submit`, nor a line continued between the name and
-  `submit`. An option is seen under any name: `mg build --submission` is refused. `tests/test_hooks.py` holds the names to `[project.scripts]` in
-  `pyproject.toml`. Found in the review of #136. Accepted.
+  `submit`. A subcommand in quotes, `manuscript-guard "submit"`, is held since 2026-12-14,
+  where `main` held only `--submission` after one, but not one spelt in pieces that a shell
+  joins, `manuscript-guard sub"mit"` or `s\ubmit`
+  (`tests/test_hooks.py::test_a_subcommand_in_pieces_is_no_marker`). An option is seen
+  under any name: `mg build --submission` is refused. `tests/test_hooks.py` holds the names
+  to `[project.scripts]` in `pyproject.toml`. Found in the review of #136. Accepted.
 - **`AGENTS.md` is read by some agent tools and not by others, and it is written once.**
   Read from each tool's documentation on 2026-10-02, none of it observed in a session: Codex
   reads it before any work, from the repository's root down to the working directory, up to
@@ -4724,7 +4725,8 @@ Open, recorded as each change landed:
     that one, as the same copy is from the folder above.
     Pinned by `tests/test_hooks.py::test_a_failing_project_is_held_for_a_passing_one_sent`
     and `tests/test_hooks.py::test_inside_a_project_a_second_one_the_command_names_is_held_too`.
-  - *A message that is not git's, or not in quotes, is read as a command.* Until
+  - *A message that is not git's, is not in quotes or is expanded by a shell is read as a
+    command.* Until
     2026-10-08 so was git's: `git add paper/manuscript/main.md && git commit -m "copy-edit
     the abstract before submission"` was refused in a project that fails, from inside it
     and from the folder above, because the markers matched the message, a verb and then
@@ -4737,6 +4739,14 @@ Open, recorded as each change landed:
     build/manuscript.docx elsewhere:"` are commands in quotes, and are held. And not
     wherever the letters `git` stand: after `--exclude=.git` or `python
     ~/git/tools/send.py`, what follows `-m` is a path or a text to act on, and is read.
+    And since 2026-12-14 only a value that starts on its option's line, in which nothing is
+    expanded and that ends where every shell ends it: in double quotes no `$` and no
+    backtick, in either quotes no curly quote, and a heredoc whose word is in quotes, read
+    with `<<` and ended by the first line that is its word. `main` blanked a value whatever
+    it held, and `git commit -m "$(manuscript-guard submit)"` went through in a project
+    that fails, as did backticks, PowerShell's `$(…)`, a heredoc whose word is bare, `<<-`,
+    a command after the heredoc's end, a value on the line after the option and a curly
+    quote that ends a PowerShell string (found in the review of #1054).
     What is left:
     - Text given any other way: a title or a body handed to `gh` in quotes, an `echo`, the
       message of another version control tool, and a git message with no quotes round it,
@@ -4745,12 +4755,30 @@ Open, recorded as each change landed:
       only where the whole command is one of the exact forms (below, "The body of a
       heredoc or a here-string is text only in a few exact forms"). A message in a
       here-string given straight to `-m @'...'@` is no form and is read. Accepted.
+    - A message that a shell would expand or end elsewhere is read whole, a harmless one
+      too, whichever tool sends it: `git commit -m "copy edits before submission, $USER"` is
+      refused in a project that fails. So are the same words in a PowerShell message with a
+      backtick escape, `-m "copy edits`nbefore submission"`; in the body of a heredoc
+      message whose word is bare, `-m "$(cat <<EOF`, or after a backslash, `<<\EOF`, which
+      bash does not expand; after a line of such a body that only looks like its end, the
+      word after white space or with more after it, which bash keeps as text; and in a
+      message with a curly quote, `-m "copy the “final” edits before submission"`, though
+      only PowerShell reads a curly quote as one. The message is blanked before the tool is
+      known, and a command that Bash sends may hand its text on to PowerShell. Accepted.
     - A message with a quote escaped inside it is blanked as far as that quote, and the
       rest is read: `git commit -m "say \"copy\" before submission"` is refused.
     - A message is not git's to the guard where `git` is not the first word of its
       command (`/usr/bin/git`, `sudo git`, `(git commit ...)`), or where a quoted `;`,
       `&` or `|` stands between `git` and the option, as in `git commit --author="A & B
       <a@b.example>" -m "..."`.
+    - The guard finds `-m` and its quotes without reading the quotes before them, so an
+      option that stands inside another quoted string is taken for git's, and what the shell
+      runs after that string is blanked with the message: `git log --grep='-m "x' ;
+      manuscript-guard submit ; git log --grep='"'` goes through, as it does on `main`. A
+      reader of every quote from the start of the command would also read the quotes of a
+      heredoc's body or a comment before it, and refuse the messages `main` blanks after
+      one; no agent writes such a command but to get round the guard.
+      Pinned by `tests/test_hooks.py::test_an_option_inside_another_quote_is_taken_for_a_message`.
     - What the line goes on to do is read: after the commit, `git push origin
       submission-v2` is still held, and a verb before the commit with `submission` or
       `.docx` after it, on one line and within 120 characters, reads as a submission as
@@ -9666,9 +9694,17 @@ Open, recorded as each change landed:
     Pinned by `tests/test_code_names.py::test_the_reference_list_is_not_read`
     and `tests/test_code_names.py::test_a_key_or_a_variable_in_code_is_not_read_where_the_prose_is_not`.
   - In LaTeX, the argument of a command the reader does not know is read as prose, so a key
-    of `glossaries` or `acronym` with an underscore, `\gls{ckd_flag}` or `\ac{hr_adj}`, is
-    reported though the document prints the entry's text and not the key.
-    To fix. Pinned by `tests/test_code_names.py::test_an_unknown_latex_command_s_argument_is_prose`.
+    with an underscore given to one, `\mykey{ckd_flag}`, is reported. The commands of
+    `glossaries`, `glossaries-extra` and `acronym` on a closed list are known
+    (`commands.GLOSSARY_USES` and `GLOSSARY_LINKS`: `\gls` and its forms by field, the
+    `\glsentry...` and `\acr...` families, `\glsdisp`, `\glslink`, `\ac` and its forms),
+    and their key is passed over; the entry's text, which the document prints there, is read
+    by no gate and counted by none. A command of those packages that is not on the list, for
+    instance `\glsxtrpl{ckd_flag}`, is an unknown one. So is each of them where the paper
+    defines it for itself and does not load the package that gives it: `\ac` is `acronym`'s
+    alone, though `glossaries` gives it too under its `shortcuts` option, so a paper that
+    loads `glossaries` so and defines `\ac` again has its definition read as its own.
+    Pinned by `tests/test_code_names.py::test_a_glossary_key_is_no_name_from_the_code_and_an_unknown_command_s_argument_is_prose`.
   - Machine text a paper quotes is set aside in two exact shapes only, a placeholder in
     angle brackets and a configuration's `name = value` line under its `[section]` line
     (Basile, 2026-11-22, "Exact shapes only"). A prompt in a `tcolorbox` is read as prose
@@ -10029,9 +10065,6 @@ Open, recorded as each change landed:
     follow", as of a redirect; the test of a refused page link holds only a link that
     cannot be read, not one that is not https or is this computer's network's. Nothing is
     fetched either way. Accepted.
-  - The methods review says "no stored copy of @key" of a work whose only copy is its
-    abstract, and its `similar-passage-not-in-source` became a warning there, unsaid here.
-    To fix. Pinned by `tests/test_methods_review.py::test_an_abstract_alone_is_no_stored_copy`.
   - A passage mistyped from an abstract that is the work's only copy, the author's own saved
     one included, failed on main and now warns; a near match could keep it failing.
     Accepted.
@@ -11752,16 +11785,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
 
 - **Left by round 2 of #452 (2026-10-28), to fix later.** Each is small, and none is a
   regression against main. Accepted.
-  - The printed view folds an accent beside a letter command from the unfolded mask, so
-    `\L{}\'od\'z` loses its Ł there; the words view reads "Łódź".
-    To fix. Pinned by `tests/test_latex_words.py::test_a_letter_command_beside_an_accent_is_lost_in_the_printed_view_only`.
   - The second backslash of `\\` is read as the start of an accent: `a\\`Text'` prints
     "T̀ext".
     Pinned by `tests/test_latex_words.py::test_the_second_backslash_of_a_line_break_is_read_as_an_accent`.
   - Inside `tabbing`, `\=`, `\'` and `\`` are tab commands, read as accents.
     Pinned by `tests/test_latex_words.py::test_a_tab_command_inside_tabbing_is_read_as_an_accent`.
-  - A heading's title is not folded: `\section{Caf\'e}` prints "Cafe" in the printed view.
-    To fix. Pinned by `tests/test_latex_words.py::test_a_heading_s_title_is_not_folded_in_the_printed_view`.
   - An accent at a line's end does not take the next line's letter, as TeX does (as on main).
     Pinned by `tests/test_latex_words.py::test_an_accent_at_a_line_s_end_does_not_take_the_next_line_s_letter`.
   - A `\par` inside `\verb` or a group ends the paragraph for the pairing of quotation marks.

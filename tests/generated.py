@@ -11813,10 +11813,11 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
 #: the value of git's or gh's option for the text through `"$(cat <<'EOF'`, or read on their
 #: input by `-F -`; in PowerShell, a single-quoted here-string kept in a variable and given
 #: once as such a value; and nothing else in the command. And `--submission` as another
-#: program's option. Each body reads as a submission to the markers, and the guard holds none
-#: of them.
+#: program's option, and a commit's message in quotes in which nothing is expanded. Each body
+#: reads as a submission to the markers, and the guard holds none of them.
 BODY_DATA = ("a body given as an option's value", "a body read on the input",
-             "a here-string kept, then given", "another program's option")  # fmt: skip
+             "a here-string kept, then given", "another program's option",
+             "a message in quotes")  # fmt: skip
 #: And every other command, each held as `main` holds it: the commands rounds 1 to 7 of #1054
 #: found a shell or an interpreter to run a body in, a body no line ends, `--submission`
 #: given to the tool; the commands those rounds read as data that are no form (a here-string
@@ -11828,7 +11829,9 @@ BODY_DATA = ("a body given as an option's value", "a body read on the input",
 #: tool; round 8's commands, a backslash or a backtick ending a line after a form,
 #: `Tee-Object -OutVariable`, a pipeline continued at the start of the next line; and a body
 #: written to a file by `cat` or `Set-Content`, a note or a file a later program runs, which
-#: rounds 8 to 10 let through as a form where the file was a note (round 11).
+#: rounds 8 to 10 let through as a form where the file was a note (round 11). And a commit's
+#: message that a shell expands or ends elsewhere, and a subcommand in quotes, which `main`
+#: let through (the follow-up to #1054).
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
             "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
             "the tool's option", "written, then run later", "kept, then run",
@@ -11860,7 +11863,11 @@ BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interp
             "a line ending in a backslash, then a run", "a here-string kept by -OutVariable",
             "a pipeline continued on the next line",
             "a comment ending in a backtick after a form", "a heredoc written to a file",
-            "a here-string written to a file")  # fmt: skip
+            "a here-string written to a file", "a message with a substitution",
+            "a message with backticks", "a heredoc message, its word bare",
+            "a heredoc message, a command after its end", "a heredoc message, its tabs taken off",
+            "a heredoc message, a line like its end", "a message's value on the next line",
+            "a message with a curly quote", "a quoted subcommand")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
 _BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
 _BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
@@ -12258,9 +12265,10 @@ def _body_line(draw: st.DrawFn, kind: str) -> str:
 
 def _posix_form(draw: st.DrawFn, body: str, quotes: tuple[str, ...], shape: str = "") -> str:
     """One of the POSIX forms around `body`, of the shape given or any, its word written one
-    of the ways in `quotes`. A form that is missed (`shape` not given) is no commit's
-    `-m`: a message is blanked as `main` blanks it, whatever its word and whatever follows
-    it (`_without_messages`)."""
+    of the ways in `quotes`. A form that is missed (`shape` not given) is no commit's `-m`:
+    a message is blanked wherever it stands in a command, whatever follows it and whatever
+    the tool (`_without_messages`), so a line after it or the other shell's tool misses no
+    form of it. `_message_line` writes a message's own near misses."""
     openings = _FORM_OPENINGS[shape] if shape else [
         one for kind in sorted(_FORM_OPENINGS) for one in _FORM_OPENINGS[kind]
         if not one.startswith("git commit -m")]  # fmt: skip
@@ -12365,14 +12373,84 @@ def _form_line(draw: st.DrawFn, kind: str) -> tuple[str, str]:
     return _misses(draw, kind, body), tool
 
 
+#: A commit's message, by the command that records it and how its option is written (the
+#: follow-up to #1054): the guard blanks one in quotes in which nothing is expanded, or the
+#: heredoc of `"$(cat <<'EOF'`, and reads every other as a command.
+_MESSAGE_GITS = ("git commit", "git tag -a v1", "git -C . commit --amend",
+                 "GIT_AUTHOR_DATE=now git commit")  # fmt: skip
+_MESSAGE_OPTIONS = ("-m ", "-m", "--message ", "--message=", "-am ")
+#: A message in quotes, text in which no shell expands anything: a `$(` in single quotes too.
+_MESSAGE_TEXTS = ('"{0}"', "'{0}'", "'{0}, not $({1})'")
+#: The text round a substitution; a line before a heredoc message's end that only looks like
+#: it; what stands on the line after the option, which the shell runs as a command of its own;
+#: a curly quote, which PowerShell reads as a quote; and a subcommand in quotes.
+_MESSAGE_AROUND = (("", ""), ("tables, then ", ""), ("", " (see the notes)"))
+_MESSAGE_LIKE_ENDS = (" {0}", "{0})", "{0} ", "\t{0}", "{0}x")
+_MESSAGE_NEXT_LINES = ('"manuscript-guard" submit', "'mguard' check --submission",
+                       '"manuscript-guard" "submit"')  # fmt: skip
+_MESSAGE_CURLY = ('"x\u201d; {0}; \u201cy"', "'x\u2019; {0}; \u2018y'",
+                  '"copy the \u201cfinal\u201d edits before submission"')  # fmt: skip
+_QUOTED_SUBCOMMANDS = ('manuscript-guard "submit"', "mguard 'submit' --offline",
+                       'manuscript-guard "build" --stage submission', '"mguard" "submit"')
+#: The kinds `_message_line` writes.
+MESSAGE_KINDS = ("a message in quotes", "a message with a substitution",
+                 "a message with backticks", "a heredoc message, its word bare",
+                 "a heredoc message, a command after its end",
+                 "a heredoc message, its tabs taken off", "a heredoc message, a line like its end",
+                 "a message's value on the next line", "a message with a curly quote",
+                 "a quoted subcommand")  # fmt: skip
+
+
+def _message_value(draw: st.DrawFn, kind: str, run: str) -> str:
+    """The value of a commit's message of one of `MESSAGE_KINDS`, `run` a submission."""
+    word = draw(st.sampled_from(_BODY_WORDS))
+    quoted = draw(st.sampled_from(_FORM_QUOTES)).format(word)
+    if kind == "a message in quotes":
+        said = draw(st.sampled_from(_BODY_SAYS + _BODY_RUNS))
+        return draw(st.sampled_from(_MESSAGE_TEXTS)).format(said, run)
+    if kind in ("a message with a substitution", "a message with backticks"):
+        before, after = draw(st.sampled_from(_MESSAGE_AROUND))
+        inner = f"$({run})" if kind.endswith("substitution") else f"`{run}`"
+        return f'"{before}{inner}{after}"'
+    if kind == "a heredoc message, its word bare":
+        bare = draw(st.sampled_from(_FORM_BARE)).format(word)
+        body = draw(st.sampled_from((run, f"$({run})")))
+        return f'"$(cat <<{bare}\n{body}\n{word}\n)"'
+    if kind == "a heredoc message, a command after its end":
+        return f'"$(cat <<{quoted}\nx\n{word}\n{run}\ncat <<{quoted}\ny\n{word}\n)"'
+    if kind == "a heredoc message, its tabs taken off":
+        end = draw(st.sampled_from(("{0}", "\t{0}"))).format(word)
+        return f'"$(cat <<-{quoted.strip()}\n{run}\n{end}\n)"'
+    if kind == "a heredoc message, a line like its end":
+        like = draw(st.sampled_from(_MESSAGE_LIKE_ENDS)).format(word)
+        return f'"$(cat <<{quoted}\nx\n{like}\n{run}\n{word}\n)"'
+    if kind == "a message's value on the next line":
+        return "\n" + draw(st.sampled_from(_MESSAGE_NEXT_LINES))
+    assert kind == "a message with a curly quote", kind
+    return draw(st.sampled_from(_MESSAGE_CURLY)).format(run)
+
+
+def _message_line(draw: st.DrawFn, kind: str) -> tuple[str, str]:
+    """A command of one of `MESSAGE_KINDS` and the tool that sends it, any: the guard blanks a
+    message whatever the tool (`_without_messages`)."""
+    tool = draw(st.sampled_from(("Bash", "Monitor", "PowerShell")))
+    if kind == "a quoted subcommand":
+        return draw(st.sampled_from(_QUOTED_SUBCOMMANDS)), tool
+    git = draw(st.sampled_from(_MESSAGE_GITS))
+    option = draw(st.sampled_from(_MESSAGE_OPTIONS))
+    value = _message_value(draw, kind, draw(st.sampled_from(_BODY_RUNS)))
+    return f"{git} {option}{value}", tool
+
+
 @st.composite
 def body_commands(draw: st.DrawFn) -> tuple[list[dict[str, str]], list[bool]]:
     """A command for each of `BODY_DATA` and `BODY_RUN` and the tool that sends it, in an
     order drawn each time; and whether the submission guard holds it. Every example holds
     every kind, so that a rule broken for one meets it under any seed."""
     kinds = draw(st.permutations(BODY_DATA + BODY_RUN))
-    sent = [_form_line(draw, kind) if kind in _FORM_TOOLS else (_body_line(draw, kind), "Bash")
-            for kind in kinds]  # fmt: skip
+    sent = [_message_line(draw, kind) if kind in MESSAGE_KINDS
+            else _form_line(draw, kind) if kind in _FORM_TOOLS
+            else (_body_line(draw, kind), "Bash") for kind in kinds]  # fmt: skip
     return ([{"command": command, "tool": tool} for command, tool in sent],
             [kind in BODY_RUN for kind in kinds])  # fmt: skip
 

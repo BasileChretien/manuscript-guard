@@ -983,6 +983,7 @@ features:
       - tests/test_latex_submit.py
       - tests/test_corruption.py::test_funding_none_on_an_author_declares_none
       - tests/test_hooks.py::test_the_body_of_an_exact_form_is_not_read_as_a_command
+      - tests/test_hooks.py::test_a_message_a_shell_reads_otherwise_is_read_as_a_command
       - tests/test_properties.py::test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text
 
   - id: reviewer-response

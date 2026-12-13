@@ -7873,7 +7873,10 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     form missed by a token or a line, round 8's commands, and a body written to a file, a
     note's too, since rounds 9 and 10 found files a later program runs among the notes a rule
     let through (round 11). And `--submission` is a marker only as an option of the tool
-    (`hooks_base.SUBMISSION_MARKERS`)."""
+    (`hooks_base.SUBMISSION_MARKERS`). A commit's message is blanked wherever it stands, only
+    in quotes in which nothing is expanded or as the heredoc of `"$(cat <<'EOF'`, on its
+    option's line, and is read as a command where a shell expands it or ends it elsewhere; a
+    subcommand in quotes is the tool's (`hooks_words._MESSAGE`; the follow-up to #1054)."""
     sent, held = drawn
     read = READINGS["submission in a body"]()
     assert [read(given) for given in sent] == held, sent
@@ -30030,6 +30033,81 @@ def _a_file_write_is_let_through(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(hooks_words, "_powershell_form", set_content)
 
 
+def _messages_as(patch: pytest.MonkeyPatch, **parts: str) -> None:
+    """`_MESSAGE` built from its parts, one or more of them given in place of the guard's:
+    `option`, `heredoc`, `quoted`."""
+    from manuscript_guard import hooks_words as words
+
+    option = parts.get("option", words._MESSAGE_OPTION)
+    heredoc = parts.get("heredoc", words._MESSAGE_HEREDOC)
+    quoted = parts.get("quoted", words._MESSAGE_QUOTED)
+    patch.setattr(words, "_MESSAGE", re.compile(
+        rf"{option}(?P<said>{heredoc}|{quoted})", re.DOTALL))  # fmt: skip
+
+
+def _a_message_may_hold_what_a_shell_expands(patch: pytest.MonkeyPatch) -> None:
+    """A message in double quotes is blanked with a `$` or a backtick in it, as `main` did."""
+    _messages_as(patch, quoted=r""""[^"\u201c-\u201e]*"|'[^'\u2018-\u201b]*'""")
+
+
+def _a_bare_word_opens_a_message(patch: pytest.MonkeyPatch) -> None:
+    """A heredoc message's word may stand bare or after a backslash, and its body is
+    expanded."""
+    _messages_as(patch, heredoc=(
+        r""""\$\(cat[ \t]*<<[ \t]*\\?(?P<q>['"]?)(?P<end>\w+)(?P=q)[ \t]*\n"""
+        r"""(?:(?![ \t]*(?P=end))[^\n]*\n)*(?P=end)\n[ \t]*\)\""""))  # fmt: skip
+
+
+def _a_message_goes_on_past_its_end(patch: pytest.MonkeyPatch) -> None:
+    """A heredoc message runs on to the first line like its end that `)"` follows, as `main`
+    read it, past any line that is its word, and what stands between is blanked with it."""
+    _messages_as(patch, heredoc=(
+        r""""\$\(cat[ \t]*<<[ \t]*(?P<q>['"])(?P<end>\w+)(?P=q)[ \t]*\n"""
+        r""".*?\n[ \t]*(?P=end)[ \t]*\n?[ \t]*\)\""""))  # fmt: skip
+
+
+def _a_line_like_a_message_end_is_body(patch: pytest.MonkeyPatch) -> None:
+    """Only a line that is a heredoc message's word ends it, and one that only looks as if it
+    might is part of its body."""
+    _messages_as(patch, heredoc=(
+        r""""\$\(cat[ \t]*<<[ \t]*(?P<q>['"])(?P<end>\w+)(?P=q)[ \t]*\n"""
+        r"""(?:(?!(?P=end)\n)[^\n]*\n)*(?P=end)\n[ \t]*\)\""""))  # fmt: skip
+
+
+def _a_message_may_take_its_tabs_off(patch: pytest.MonkeyPatch) -> None:
+    _messages_as(patch, heredoc=(
+        r""""\$\(cat[ \t]*<<-?[ \t]*(?P<q>['"])(?P<end>\w+)(?P=q)[ \t]*\n"""
+        r"""(?:(?![ \t]*(?P=end))[^\n]*\n)*(?P=end)\n[ \t]*\)\""""))  # fmt: skip
+
+
+def _a_message_may_stand_on_the_next_line(patch: pytest.MonkeyPatch) -> None:
+    """White space after the option takes in a line's end, as `main` read it."""
+    _messages_as(patch, option=r"(?<![\w-])(?:-[A-Za-z]*m|--message)\s*=?\s*")
+
+
+def _a_curly_quote_ends_no_message(patch: pytest.MonkeyPatch) -> None:
+    _messages_as(patch, quoted=r""""[^"$`]*"|'[^']*'""")
+
+
+def _no_message_is_blanked(patch: pytest.MonkeyPatch) -> None:
+    """`_MESSAGE` finds nothing. `hooks.py` imports `_without_messages` by name, so the
+    function itself is not the one to replace."""
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_MESSAGE", re.compile(r"(?!)"))
+
+
+def _a_quoted_subcommand_is_not_the_tools(patch: pytest.MonkeyPatch) -> None:
+    """Only `--submission` after a quoted subcommand is a marker, as `main` read it."""
+    from manuscript_guard import hooks_base
+
+    markers = hooks_base.SUBMISSION_MARKERS
+    pattern = markers.pattern.replace(r"[\"']?(?:submit\b", r"(?:submit\b", 1).replace(
+        r"|[A-Za-z]", r"|[\"']?[A-Za-z]", 1)  # fmt: skip
+    assert pattern != markers.pattern
+    patch.setattr(hooks_base, "SUBMISSION_MARKERS", re.compile(pattern, markers.flags))
+
+
 def _any_option_takes_the_text(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
@@ -36184,6 +36262,42 @@ BROKEN = {
     ),
     "a file write is let through": (
         _a_file_write_is_let_through,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a message may hold what a shell expands": (
+        _a_message_may_hold_what_a_shell_expands,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a bare word opens a heredoc message": (
+        _a_bare_word_opens_a_message,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a heredoc message goes on past its end": (
+        _a_message_goes_on_past_its_end,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a line like a heredoc message's end is part of it": (
+        _a_line_like_a_message_end_is_body,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a heredoc message may take its tabs off": (
+        _a_message_may_take_its_tabs_off,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a message may stand on the line after its option": (
+        _a_message_may_stand_on_the_next_line,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a curly quote ends no message": (
+        _a_curly_quote_ends_no_message,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "no message is blanked": (
+        _no_message_is_blanked,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a quoted subcommand is not the tool's": (
+        _a_quoted_subcommand_is_not_the_tools,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (

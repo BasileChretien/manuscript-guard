@@ -3360,10 +3360,11 @@ def test_impact_lists_a_supplements_answers_for_the_supplement_and_not_for_its_n
 
 
 def test_impact_lists_no_answer_on_a_project_s_own_item(project: Path) -> None:
-    """DESIGN.md, Known gaps, "`impact` does not read a project's own items": `checker
-    build` alone merges `checks/items.json` in, so an answer on one of its items is listed
-    for no file, with a `file` in its sentence or with a `section` alone (round 1 of #1041:
-    the entry said such a sentence was matched by its file's name)."""
+    """DESIGN.md, Known gaps, "`impact` does not read a project's own items": it reads the
+    items the toolkit makes, and the commands that send or count a round merge
+    `checks/items.json` in. So an answer on one of its items is listed for no file, with a
+    `file` in its sentence or with a `section` alone (round 1 of #1041: the entry said such a
+    sentence was matched by its file's name)."""
     import json
 
     from manuscript_guard.checking.store import Decision, _append

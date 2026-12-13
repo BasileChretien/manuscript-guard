@@ -286,9 +286,9 @@ def _answers(project: Project, read: set[str]) -> list[str]:
     """The co-author answers given on items whose sentences stand in one of the files
     `read`, each a path under `manuscript/`. A Methods item records that path as its
     sentence's `section`, and a cited sentence or a value as its `file`, beside a `section`
-    that is the file's name alone. Only the items the toolkit makes are read: a project's
-    own `checks/items.json` is merged in by `checker build` alone, so an answer on one of its
-    items is listed for no file (Known gaps)."""
+    that is the file's name alone. Only the items the toolkit makes are read (`produce`):
+    the commands that send or count a round merge the project's own `checks/items.json` in,
+    and this does not, so an answer on one of its items is listed for no file (Known gaps)."""
     from manuscript_guard.checking.produce import produce
     from manuscript_guard.checking.store import read_decisions
 

@@ -569,9 +569,10 @@ a fix".
   binding is shown by its name, `[ref.figure.forest]`, as an unresolved value is.
   Pinned by `tests/test_checking.py::test_a_cross_reference_in_a_methods_claim_is_shown_by_name_where_the_count_is_not_exact`.
 - **`impact` does not read a project's own items.** It lists the co-author answers given on
-  the items the toolkit makes, each matched by the path its sentence records. A project's own
-  `checks/items.json` is merged in by `checker build` alone, so an answer on one of its items
-  is listed for no file, whatever `section` its sentences give.
+  the items the toolkit makes (`produce`), each matched by the path its sentence records. The
+  commands that send or count a round merge the project's own `checks/items.json` in, and
+  `impact` does not, so an answer on one of its items is listed for no file, whatever
+  `section` its sentences give.
   Pinned by `tests/test_checking.py::test_impact_lists_no_answer_on_a_project_s_own_item`.
 - **A project's own `methods` group is read, and no longer built.** A project whose
   `checks/items.json` declared a group `methods` before the toolkit had one has it refused by

@@ -126,17 +126,88 @@ def _printed(text: str) -> str:
     return " ".join(printed_view(list(read_tree({"main.tex": text}).sources)).split())
 
 
-def test_a_letter_command_beside_an_accent_is_lost_in_the_printed_view_only() -> None:
-    """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
-    later"): the printed view folds an accent beside a letter command from the unfolded
-    mask, so `\\L{}\\'od\\'z` loses its Ł there, where the words view reads "Łódź"; a letter
-    command with no accent beside it is kept. The 2026-11-09 triage planned a fix (F19),
-    which will change this test."""
+def test_a_letter_command_beside_an_accent_is_kept_in_both_views() -> None:
+    """F19 of the Known-gaps triage: the printed view folded an accent beside a letter
+    command from the unfolded mask, so `\\L{}\\'od\\'z` lost its Ł there, where the words
+    view read "Łódź". Both read it; and a letter command with an accent before it is kept
+    as one with a letter before it is."""
     text = OPEN + "In \\L{}odz and \\L{}\\'od\\'z we met.\n" + CLOSE
     stroke = "\N{LATIN CAPITAL LETTER L WITH STROKE}"
     lodz = "\N{LATIN SMALL LETTER O WITH ACUTE}d\N{LATIN SMALL LETTER Z WITH ACUTE}"
-    assert _printed(text) == f"In {stroke}odz and {lodz} we met."
+    assert _printed(text) == f"In {stroke}odz and {stroke}{lodz} we met."
     assert _read(_words(text)) == f"In {stroke}odz and {stroke}{lodz} we met."
+    after = OPEN + "The \\'a\\l{} one.\n" + CLOSE
+    assert _printed(after) == (
+        "The \N{LATIN SMALL LETTER A WITH ACUTE}\N{LATIN SMALL LETTER L WITH STROKE} one.")
+    # The other side: a letter command beside no letter is not read as one.
+    assert stroke not in _printed(OPEN + "A \\L{} here.\n" + CLOSE)
+    spaced = _printed(OPEN + "In \\L \\'od\\'z we met.\n" + CLOSE)
+    lodz = stroke + "\N{LATIN SMALL LETTER O WITH ACUTE}d\N{LATIN SMALL LETTER Z WITH ACUTE}"
+    assert spaced == f"In {lodz} we met.", spaced
+
+
+def test_the_space_after_a_letter_command_closed_by_braces_is_a_space() -> None:
+    """Round 1 of #1052: the space that ends a letter command's name is not printed, and
+    the one after `{}`, which ended the name already, is: `Pawe\\l{} \\'Swi\\k{a}tek` printed
+    "PawełŚwiątek", two words as one, to G4's counts and G7's comparisons."""
+    text = OPEN + "Pawe\\l{} \\'Swi\\k{a}tek met, and \\L{} \\'od did.\n" + CLOSE
+    stroke, s = "\N{LATIN SMALL LETTER L WITH STROKE}", "\N{LATIN CAPITAL LETTER S WITH ACUTE}"
+    a = "\N{LATIN SMALL LETTER A WITH OGONEK}"
+    assert _printed(text).startswith(f"Pawe{stroke} {s}wi{a}tek met, and "), _printed(text)
+    assert _read(_words(text)).startswith(f"Pawe{stroke} {s}wi{a}tek met, and ")
+    assert " \N{LATIN SMALL LETTER O WITH ACUTE}d did." in _printed(text)
+
+
+def _defining(preamble: str, use: str) -> str:
+    """A document whose preamble is `preamble`, with `use` in a sentence and text after it."""
+    return (OPEN.replace("\\begin{document}", preamble + "\n\\begin{document}")
+            + f"The {use} group rose. Later text is here.\n" + CLOSE)  # fmt: skip
+
+
+@pytest.mark.parametrize(("definition", "use", "package"), [
+    ("\\newcommand{\\gls}[1]{#1}", "\\gls{ckd}", "\\usepackage{glossaries}"),
+    ("\\renewcommand{\\gls}[1]{#1}", "\\gls{ckd}", "\\usepackage{glossaries-extra}"),
+    ("\\def\\gls#1{#1}", "\\gls{ckd}", "\\RequirePackage{glossaries}"),
+    ("\\newcommand{\\ac}[1]{\\textsc{#1}}", "\\ac{hr}", "\\usepackage{acronym}"),
+    ("\\newcommand{\\glsdisp}[2]{#2}", "\\glsdisp{ckd}{kidney}", "\\usepackage{glossaries}"),
+    ("\\newcommand{\\glsxtrshort}[1]{#1}", "\\glsxtrshort{ckd}",
+     "\\usepackage{glossaries-extra}"),
+])
+def test_a_glossary_command_the_paper_defines_for_itself_is_its_own(
+    definition: str, use: str, package: str
+) -> None:
+    """Round 1 of #1052: a paper that may not load `glossaries` defines `\\gls` as plain text.
+    Known to the reader, the command was refused as defined again, and nothing after its
+    first use was read. Where no package that gives it is loaded it is the author's, read
+    as an unknown command is; where one is, it is the package's, defined again."""
+    from manuscript_guard.text.latex.mask import read
+
+    own = _defining(definition, use)
+    assert not read(own).refusals, read(own).refusals
+    assert " ".join(_printed(own).split()).endswith("group rose. Later text is here.")
+    assert read(_defining(package + "\n" + definition, use)).refusals
+
+
+@pytest.mark.parametrize(("preamble", "use"), [
+    ("\\usepackage[acronym]{glossaries}\n\\newcommand{\\ac}[1]{\\gls{#1}}", "\\ac{ckd}"),
+    ("\\usepackage{acronym}\n\\newcommand{\\gls}[1]{\\ac{#1}}", "\\gls{ckd}"),
+    ("\\usepackage{glossaries}\n\\newcommand{\\glsxtrshort}[1]{\\acrshort{#1}}",
+     "\\glsxtrshort{ckd}"),
+    ("\\usepackage{glossaries}\n\\providecommand{\\gls}[1]{#1}", "\\gls{ckd}"),
+])
+def test_one_glossary_package_s_command_written_over_another_s_is_read_whole(
+    preamble: str, use: str
+) -> None:
+    """The fix round of #1052: a paper that loads `glossaries` writes its own `\\ac` over
+    `\\gls`, and one that loads `acronym` its own `\\gls` over `\\ac`. Each name is keyed to
+    the packages that define it, so neither is defined again; keyed to all three at once,
+    either was refused and nothing after its first use was read. And `\\providecommand` of
+    one its package gives defines nothing, as before."""
+    from manuscript_guard.text.latex.mask import read
+
+    text = _defining(preamble, use)
+    assert not read(text).refusals, read(text).refusals
+    assert " ".join(_printed(text).split()).endswith("group rose. Later text is here.")
 
 
 def test_the_second_backslash_of_a_line_break_is_read_as_an_accent() -> None:
@@ -160,13 +231,15 @@ def test_a_tab_command_inside_tabbing_is_read_as_an_accent() -> None:
     assert _read(_words(text)) == accents
 
 
-def test_a_heading_s_title_is_not_folded_in_the_printed_view() -> None:
-    """A known gap (DESIGN.md, Known gaps, "Left by round 2 of #452 (2026-10-28), to fix
-    later"): `\\section{Caf\\'e}` prints "Cafe" in the printed view, where the same word in
-    the prose after it prints "Café". The 2026-11-09 triage planned a fix (F19), which will
-    change this test."""
+def test_a_heading_s_title_is_folded_in_the_printed_view() -> None:
+    """F19 of the Known-gaps triage: `\\section{Caf\\'e}` printed "Cafe" in the printed
+    view, where the same word in the prose after it printed "Café". The title is folded as
+    the prose is, with a short title in an option passed over as before."""
+    cafe = "Caf\N{LATIN SMALL LETTER E WITH ACUTE}"
     text = OPEN + "\\section{Caf\\'e}\nCaf\\'e here.\n" + CLOSE
-    assert _printed(text) == "# Cafe Caf\N{LATIN SMALL LETTER E WITH ACUTE} here."
+    assert _printed(text) == f"# {cafe} {cafe} here."
+    short = OPEN + "\\subsection[Short]{The \\emph{Caf\\'e} years}\nText.\n" + CLOSE
+    assert _printed(short) == f"# The {cafe} years Text."
 
 
 def test_an_accent_at_a_line_s_end_does_not_take_the_next_line_s_letter() -> None:

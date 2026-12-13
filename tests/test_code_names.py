@@ -348,18 +348,36 @@ def test_a_latex_manuscript_is_read(project: Path) -> None:
     assert variable.line == 4 and variable.message.endswith("first in a code span")
 
 
-def test_an_unknown_latex_command_s_argument_is_prose(
+def test_a_glossary_key_is_no_name_from_the_code_and_an_unknown_command_s_argument_is_prose(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "G14 reads a name from the code by its shape, and
-    a key or a variable by its spelling", its ninth point): a `glossaries` or `acronym` key
-    with an underscore, `\\gls{ckd_flag}` or `\\ac{hr_adj}`, is reported though the document
-    prints the entry's text, while the key of a command the reader knows, `\\cite`, is not.
-    The 2026-11-09 triage planned a fix (F19), which will change this test."""
+    """F19 of the Known-gaps triage: a `glossaries` or `acronym` key with an underscore,
+    `\\gls{ckd_flag}` or `\\ac{hr_adj}`, was reported though the document prints the
+    entry's text. The uses of those packages are known, each with its star and its option. A
+    known gap still (DESIGN.md, Known gaps, "G14 reads a name from the code by its shape, and
+    a key or a variable by its spelling", its ninth point): the argument of a command the
+    reader does not know is prose."""
     report = _latex(project, OPEN + (
-        "The \\gls{ckd_flag} and \\ac{hr_adj} groups differed \\cite{smith_2019}.\n"
+        "The \\gls{ckd_flag} and \\ac{hr_adj} groups differed \\cite{smith_2019}, as "
+        "\\Glspl[noindex]{ckd_flag} and \\acs*{hr_adj} and \\acrshort{hr_adj} do.\n"
     ) + CLOSE)  # fmt: skip
-    assert [message.split("'")[1] for _name, message in coded(report)] == ["ckd_flag", "hr_adj"]
+    assert coded(report) == []
+    # Round 1 of #1052: the closed list is the packages' commands by field and by form.
+    report = _latex(project, OPEN + (
+        "The \\glsuseri{ckd_flag} and \\acfi{ckd_flag} groups, \\iac{hr_adj} and "
+        "\\Aclp{hr_adj}, \\Acrshortpl{hr_adj} and \\glsxtrfull{hr_adj}, "
+        "\\glsentryfirst{ckd_flag} and \\glsdisp{ckd_flag}{the flagged} and "
+        "\\glslink[noindex]{ckd_flag}{flagged ones} differed.\n"
+    ) + CLOSE)  # fmt: skip
+    assert coded(report) == []
+    # The words given to print in the entry's place are prose.
+    report = _latex(project, OPEN + "The \\glsdisp{ckd}{hr\\_adj\\_main group} rose.\n" + CLOSE)
+    assert [message.split("'")[1] for _name, message in coded(report)] == ["hr_adj_main"]
+    # One of theirs that is not on the list is an unknown command, as the entry says.
+    report = _latex(project, OPEN + "The \\glsxtrpl{ckd_flag} group differed.\n" + CLOSE)
+    assert [message.split("'")[1] for _name, message in coded(report)] == ["ckd_flag"]
+    report = _latex(project, OPEN + "The \\mykey{ckd_flag} group differed.\n" + CLOSE)
+    assert [message.split("'")[1] for _name, message in coded(report)] == ["ckd_flag"]
 
 
 def test_a_latex_figure_s_caption_and_reference_list_are_not_read_in_code(project: Path) -> None:

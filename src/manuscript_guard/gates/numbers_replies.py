@@ -51,6 +51,35 @@ def _replies(
             report = report.merge(
                 reply_numbers(text, path, where, classifier, namespace, refused)
             )
+            report = report.merge(_reply_refs(project, text, path, where))
+    return report
+
+
+def _reply_refs(project: Project, text: str, path: Path, where: str) -> Report:
+    """A reply's `{{ref....}}` and `{{num....}}` that print no number: one that names nothing
+    placed, and one the count cannot number, as G2 refuses each in the manuscript (F19 of the
+    Known-gaps triage: either passed in a reply, and the letter printed it as typed)."""
+    refs = [one for one in parse(text)[0] if one.is_ref]
+    if not refs:
+        return Report()
+    from manuscript_guard.crossref import Refused
+    from manuscript_guard.gates.pointers import display_numbers
+
+    numbers = display_numbers(project)
+    report = Report()
+    for ref in refs:
+        display = numbers.display(ref)
+        if isinstance(display, Refused):
+            report = report.with_findings(
+                Finding(
+                    gate=GATE,
+                    code=display.code,
+                    message=f"{where}: {display.why}",
+                    path=path,
+                    hint=display.hint,
+                    subject=ref.ref, at=ref.start, sentence=placed(text, ref.start),
+                )
+            )
     return report
 
 

@@ -24,7 +24,10 @@ Basile's choices of 2026-10-20, each asked with the alternatives:
   that no pointer word stands before, is `pointer-word-mismatch`. That fails from the
   internal review, as a typed pointer's findings do: the words go stale as the table moves,
   the way a typed number does. A ref is held the same way, so "Supplementary
-  {{ref.table.a}}" is refused too.
+  {{ref.table.a}}" is refused too. A range written with two nums, "Tables
+  {{num.table.a}}-{{num.table.c}}", takes in whatever is placed between its ends, and
+  nothing records what was meant: `check` notes what it covers (`num-range-covers`), and
+  the author reads it.
 - **The journal's form.** How a pointer is written is the target journal's: the profile's
   `pointers:` gives a form for each kind of each document, "eTable {n}", "Fig. {n}",
   "Supplementary Table {n}", quoted under `pointers.<kind>` like any rule of the page. Where

@@ -18,9 +18,10 @@ common case and the one worth naming.
 And it notices a plan changed after the results were known. The emitter keeps the plan as it
 stood the first time results were written (`design/plan.frozen.yaml`, never overwritten),
 counts of what the data hold, on which the plan is settled, aside (`emit.counts_only`). A plan
-that differs from that copy while its Deviations section reads as it
-did is a plan rewritten after the results with nothing said, which is the pattern of a
-hypothesis fitted to its results; a warning, as everything here.
+that differs from that copy with no new entry under its Deviations is a plan rewritten after
+the results with nothing said, which is the pattern of a hypothesis fitted to its results; a
+warning, as everything here. A copy kept when results were already written says so, and is
+a warning too: whether the plan came first cannot then be told.
 """
 
 from __future__ import annotations
@@ -96,6 +97,12 @@ def _table() -> dict:
 def study_types() -> dict:
     """Each study design, the plan sections it needs beyond the seven, and its guidelines."""
     return _table()["types"]
+
+
+def extensions(guideline: str) -> tuple[str, ...]:
+    """The names a guideline counts by beyond its own: its published extensions, as the
+    table's `extensions` names them (none for a guideline it does not list)."""
+    return tuple((_table().get("extensions") or {}).get(guideline, {}).get("names", ()))
 
 
 def every_plan() -> tuple[tuple[str, str, str], ...]:
@@ -189,25 +196,61 @@ def _read_plan(path: Path) -> tuple[str, Finding | None]:
     of the first `#` it stops the title being a heading, and line endings are made `\\n`,
     since decoding bytes does not translate them and a setext underline followed by `\\r`
     is not an underline.
+
+    A plan saved in UTF-16 is read as UTF-16, by its byte-order mark or, with none, by the
+    NULs of its characters' high bytes, and is said not to be UTF-8: with no mark, its NULs
+    decoded as UTF-8 and nothing was said, and none of its headings was read (Basile,
+    2026-12-14). A NUL in a plan otherwise UTF-8 is said, and read as nothing.
     """
     raw = path.read_bytes()
 
     def lines(text: str) -> str:
         return text.replace("\r\n", "\n").replace("\r", "\n")
 
-    try:
-        return lines(raw.decode("utf-8-sig")), None
-    except UnicodeDecodeError as exc:
-        return lines(raw.decode("utf-8", errors="replace")), Finding(
+    def warned(said: str) -> Finding:
+        return Finding(
             gate=GATE,
             code="plan-not-utf8",
             severity=WARN,
-            message=f"{PLAN.as_posix()} is not UTF-8 (byte {exc.start}), so it was read with "
-            f"the undecodable characters replaced",
+            message=f"{PLAN.as_posix()} {said}",
             path=path,
             hint="re-save it as UTF-8; pandoc, git diffs and every other reader of the plan "
             "expect it",
         )
+
+    order = _utf16(raw)
+    if order:
+        text = raw.decode(order, errors="replace").removeprefix("\ufeff")
+        return lines(text), warned("is UTF-16, not UTF-8, so it was read as UTF-16")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        return lines(raw.decode("utf-8", errors="replace")), warned(
+            f"is not UTF-8 (byte {exc.start}), so it was read with the undecodable characters "
+            "replaced")  # fmt: skip
+    if "\x00" in text:
+        return lines(text.replace("\x00", "")), warned(
+            f"holds a NUL (byte {raw.index(0)}), which UTF-8 text does not, so it was read "
+            "without it")  # fmt: skip
+    return lines(text), None
+
+
+def _utf16(raw: bytes) -> str | None:
+    """The codec a plan saved in UTF-16 is read with, or None where it is not: by its
+    byte-order mark, or, with none, by NULs at one parity of its bytes in at least half of
+    its characters, as a text mostly of letters below U+0100 saved in UTF-16 holds them.
+    One NUL in a UTF-8 text is not that."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "utf-16"
+    if len(raw) < 2 or len(raw) % 2:
+        return None
+    units = len(raw) // 2
+    high_last, high_first = raw[1::2].count(0), raw[0::2].count(0)
+    if high_last * 2 >= units and high_last > high_first:
+        return "utf-16-le"
+    if high_first * 2 >= units and high_first > high_last:
+        return "utf-16-be"
+    return None
 
 
 #: The Unicode hyphens a heading may hold where its words have one: Word writes the
@@ -522,28 +565,107 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                 ),
             )
         )
+    late = _kept_late(record, frozen)
     # Unchanged by its bytes, or by its words: a plan re-wrapped says what it said. A copy
     # kept with a byte-order mark, before the emitters took it off, is read without it.
-    kept = record["plan"].removeprefix("﻿")
+    kept = record["plan"].removeprefix("\ufeff")
     if source_digest_matches(path, record["sha256"]) or text.split() == kept.split():
-        return Report()
-    if deviations_said(text) != deviations_said(kept):
+        return late
+    if new_deviation(text, kept):
+        return late
+    return late.with_findings(
+        Finding(
+            gate=GATE,
+            code="plan-changed-after-results",
+            severity=WARN,
+            message=f"the plan has changed since the first results were written "
+            f"({record.get('frozen_at', 'date not recorded')}), and its Deviations "
+            f"section has no entry it did not have then",
+            path=path,
+            hint="add an entry under Deviations that says what changed, when, who decided, "
+            "and whether the results it affects were known by then; a word or a date "
+            "changed in an entry already there does not say it",
+        )
+    )
+
+
+def _kept_late(record: dict, frozen: Path) -> Report:
+    """A warning where the copy says it was kept when results were already written
+    (`emit.freeze_plan`'s `late`): a plan written after a first run, or kept again after its
+    copy was deleted, which nothing can now tell from one written first (Basile,
+    2026-12-14)."""
+    if record.get("late") is not True:
         return Report()
     return Report(
         (
             Finding(
                 gate=GATE,
-                code="plan-changed-after-results",
+                code="plan-frozen-late",
                 severity=WARN,
-                message=f"the plan has changed since the first results were written "
-                f"({record.get('frozen_at', 'date not recorded')}), and its Deviations "
-                f"section says what it said then",
-                path=path,
-                hint="say under Deviations what changed, when, who decided, and whether the "
-                "results it affects were known by then",
+                message=f"{FROZEN_PLAN.as_posix()} kept the plan "
+                f"({record.get('frozen_at', 'date not recorded')}) when results were already "
+                "written, so whether it was written before them cannot be told",
+                path=frozen,
+                hint="say under Deviations when the plan was written and which results were "
+                "known by then; where the copy kept with the first results is in version "
+                "control, restore it",
             ),
         )
     )
+
+
+#: A line that opens an item of a list: a bullet, or a number and its stop.
+_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)")
+
+
+def deviation_entries(text: str) -> list[str]:
+    """The entries of a plan's Deviations section, each as its words: each paragraph, and
+    each item of a list, without its bullet or number, so that an entry re-wrapped or
+    renumbered is the entry it was. A block that declares controls or held-out data is left
+    out, as `deviations_said` leaves it."""
+    from manuscript_guard.gates.declarations import without_declarations
+
+    pattern = dict((name, rule) for name, rule, _purpose in _required())["deviations"]
+    sections = _plan_sections(without_declarations(text))
+    read: set[int] = set()
+    entries: list[str] = []
+    for index, section in enumerate(sections):
+        if not re.search(pattern, section.title):
+            continue
+        for part in subsections(sections, index):
+            if part.line not in read:
+                read.add(part.line)
+                entries += _entries(part.body)
+    return entries
+
+
+def _entries(body: str) -> list[str]:
+    found, current = [], []
+    for line in body.split("\n"):
+        item = _ITEM.match(line)
+        if item or not line.strip():
+            found.append(" ".join(current))
+            current = []
+        current += (line[item.end():] if item else line).split()
+    found.append(" ".join(current))
+    return [entry for entry in found if entry]
+
+
+def new_deviation(text: str, kept: str) -> bool:
+    """Whether the plan's Deviations hold an entry the kept copy's do not (Basile,
+    2026-12-14): one that is no entry of the kept copy, wherever it stands, and not one of
+    the kept entries that is gone, edited. An entry is an edit of another where at least
+    half of the words of the two are the same, in order (`difflib`'s ratio): a word or a
+    date changed, added or taken out. Before, any change to the section said it."""
+    import difflib
+
+    before, after = deviation_entries(kept), deviation_entries(text)
+    gone = [entry.split() for entry in before if entry not in after]
+    return any(
+        entry not in before and not any(
+            difflib.SequenceMatcher(None, old, entry.split(), autojunk=False).ratio() >= 0.5
+            for old in gone)
+        for entry in after)  # fmt: skip
 
 
 def check_design(

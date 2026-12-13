@@ -3,6 +3,27 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A design's sections under their guideline's headings, a guideline's extensions by
+  name, and a plan kept late (2026-12-14).** The 2026-11-09 triage left them to fix, and
+  Basile chose how (2026-12-14). Under "Study designs and their plan sections": "Trial
+  monitoring" answered a trial's interim analyses and a bare "Measures" a
+  disproportionality analysis's measure; "Risk interval", "Events of interest",
+  "Definition of cases", "Case-finding", "Comparison", "Reference database", "Control
+  group", "Background population" and "Signal definition" were not found, and
+  "Cases/controls" found the controls alone and "Case/control selection" neither. Each
+  section's words take those headings now (a slash names both sections unless a design's
+  word follows, "Case/control design", as round 2 of #292 had it), held over generated plans of every kind
+  (`DESIGN_HEADINGS` in `tests/generated.py`). A guideline counted by the start of its
+  name, so "STROBE-anything" counted for a cohort; it counts as its name, its name with a
+  version, or an extension `data/study_types.yaml` names. Under "A frozen plan holds the
+  plan of the first run, whenever that was": a plan written after results, or kept again
+  after its copy was deleted, could not be told from one written first; the emitters see
+  the results already on disk, the copy says it came late, and G12 warns
+  (`plan-frozen-late`), as the vault's release does of a project that held results. Any
+  change to the Deviations section, a word or a date, satisfied the check; a new entry is
+  asked now. A plan saved in UTF-16 with no byte-order mark was not said not to be UTF-8,
+  and none of its headings was read; it is said, and read as UTF-16. What is left of both
+  is open under their titles.
 - **`impact` found the answers of the other groups by a file's name, and a header that
   repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
   planned them as F17. A cited sentence or a value recorded its file's name alone, so

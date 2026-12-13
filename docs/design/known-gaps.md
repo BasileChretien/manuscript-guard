@@ -2831,16 +2831,11 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   not ordered. A run of `{` before one `}` is read again from each brace. In PDF, a
   `MediaBox` written as a number or a name, which page is first, an inline image's `EI`
   inside its data, and a form decoded once per use are not handled. Accepted.
-- **Study designs and their plan sections.** A section is found by words of its heading:
-  "Trial monitoring" answers interim analyses, a bare "Measures" answers the measure, and
-  "Risk interval", "Events of interest", "Definition of cases", "Case-finding",
-  "Comparison", "Reference database", "Control group", "Background population", "Signal
-  definition", "Cases/controls" (which finds controls and not cases) and "Case/control
-  selection" are not found. A guideline counts by its name's start, so "STROBE-anything"
-  counts for a cohort; the guideline of the design's protocol counts as itself, and a
-  checklist for abstracts does not count.
-  To fix. Pinned by `tests/test_corruption.py::test_a_design_s_section_is_found_by_some_headings_and_not_others`
-  and `tests/test_corruption.py::test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist_does_not`.
+- **Study designs and their plan sections.** A guideline counts for a design as its name,
+  its name with a version, or an extension `data/study_types.yaml` names (Basile,
+  2026-12-14): an extension the table does not name yet, or one written as its topic and not
+  its acronym ("CONSORT for cluster trials"), is told as none of the design's guidelines
+  until the table names it. Accepted.
 - **Planned results.** A nested subsection also titled "Planned results" is read twice, a
   dotted code span (`data.table`, `table1.csv`) is taken for a key, and a key copied with
   its braces is skipped. At the analysis stage every planned key not yet emitted warns, by
@@ -6355,18 +6350,24 @@ Open, recorded as each change landed:
   corpus). Closing these needs the line before read as pandoc parses it, not by its last
   character.
   Pinned by `tests/test_writing.py::test_an_assistant_s_opener_is_read_by_the_last_character_of_the_line_before`.
-- **A frozen plan holds the plan of the first run, whenever that was.** A plan written after
-  results already existed is frozen as it stood on the next run, and cannot be told from one
-  written first; nor can a plan changed between writing the analysis and running it. Any
-  change to the Deviations section, a word or a date, satisfies the check, whatever it says.
-  The copy is in version control like the plan, and a person can delete it; the next run that
-  writes a result then freezes the plan as it is. A copy an earlier release kept at a feasibility script's write
-  (before #808) stays the one the plan is held to. A plan that is not UTF-8 text, or that holds
-  a NUL, is not frozen until it is put right; one saved in UTF-16 with no byte-order mark
-  decodes as UTF-8 where its text is ASCII, so G12 does not say it is not UTF-8; the
-  `plan-not-frozen` hint says to save it as UTF-8.
-  To fix. Pinned by `tests/test_corruption.py::test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was`
-  and `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
+- **A frozen plan holds the plan of the first run, whenever that was.** The emitters see
+  results already on disk when they keep the plan, and the copy then says it came late
+  (`plan-frozen-late`); a copy deleted with the results, or kept by a run that empties the
+  results folder first, is kept as though it were the first, and nothing but version
+  control can tell it from one written first (Basile chose not to read git's history,
+  2026-12-14). Accepted.
+  - A plan changed between writing the analysis and its first run cannot be told from one
+    written first: the plan is held to its first results, not to its code. Accepted.
+  - A new entry under Deviations satisfies the check whatever it says. An entry is an edit
+    of one the kept copy had, and no new entry, where half of the words of the two are the
+    same in order, so an entry rewritten in more than half of its words reads as new.
+    Accepted.
+  - A copy an earlier release kept at a feasibility script's write (before #808) stays the
+    one the plan is held to. Accepted.
+  - A plan that is not UTF-8 text, or that holds a NUL, is not frozen until it is put right:
+    G12 says it is not UTF-8 (`plan-not-utf8`) and the `plan-not-frozen` hint says to save
+    it as UTF-8. Pinned by
+    `tests/test_corruption.py::test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen`.
 - **A count named as the data's is taken at its word.** What a key under `feasibility.` or
   `quality.` holds is not read: an estimate or a comparison of groups emitted there freezes no
   plan, dates no first results for a registration or a pre-registration, and leaves the plan

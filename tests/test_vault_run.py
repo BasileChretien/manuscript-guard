@@ -657,6 +657,36 @@ def test_a_column_of_one_value_per_row_is_warned_of(
     assert any("one value per row" in one for one in record["warnings"])
 
 
+@pytest.mark.parametrize("held", [False, True])
+def test_a_plan_released_where_the_project_held_results_says_it_came_late(
+    paper: Path, vault: Path, terminal, held: bool
+) -> None:
+    """The run's copy of the project has its results emptied, so the plan its first results
+    froze could not say that the project held results already, a copy deleted there among
+    them: the release says it, as the emitter says it of a copy kept with results on disk
+    (Basile, 2026-12-14). The other side: a project with none keeps the copy as written."""
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates import check_design
+
+    if held:
+        (paper / "results").mkdir(exist_ok=True)
+        (paper / "results" / "00_before.json").write_text(
+            '{"values": {"ror.point": {"value": 3.2}}}', encoding="utf-8")
+    run = _ran(paper, vault, terminal)
+    answers, _asked = terminal
+    answers.append("y")
+    assert vault_cli(paper, "release", run, "--as", "Lovelace") == 0
+    kept = json.loads((paper / "design" / "plan.frozen.yaml").read_text(encoding="utf-8"))
+    assert kept.get("late") is (True if held else None)
+    said = {f.code for f in check_design(load_project(paper)[0]).findings}
+    assert ("plan-frozen-late" in said) is held
+    record = json.loads((paper / "approvals" / "vault-releases" / f"{run}.json").read_text(
+        encoding="utf-8"))  # fmt: skip
+    frozen = paper / "design" / "plan.frozen.yaml"
+    assert {"path": "design/plan.frozen.yaml", "sha256": sha256_of(frozen),
+            "bytes": frozen.stat().st_size, "kind": "plan"} in record["files"]
+
+
 def test_a_file_no_check_reads_is_released_only_where_its_path_is_typed(
     paper: Path, vault: Path, terminal, capsys
 ) -> None:

@@ -10371,6 +10371,78 @@ def comparison_plans(draw: st.DrawFn) -> list[tuple[dict[str, str], str, bool]]:
     return plans
 
 
+#: The headings of a design's own sections that F14 of the Known-gaps triage found read wrongly,
+#: by kind: the design, the section, whether the kind is that section, and its headings (Basile,
+#: 2026-12-14). Each kind's headings all turn on the one change of the rule it holds, so that a
+#: rule put back as it was fails every example whatever is drawn: "Trial monitoring" is no
+#: interim analysis, a bare "Measures" no measure, an interval a risk window, a slash between
+#: case and control the two sections and not the design.
+DESIGN_HEADINGS = {
+    "a trial's data monitoring": ("trial", "interim analyses", True, (
+        "Monitoring", "Data monitoring", "Data and safety monitoring",
+        "Data safety monitoring board", "Monitoring committee")),
+    "a trial's monitoring of its conduct": ("trial", "interim analyses", False, (
+        "Trial monitoring", "Site monitoring", "Monitoring of adherence", "Quality monitoring")),
+    "the measure, one": ("disproportionality", "measure", True, (
+        "Measure", "The measure", "Signal definition", "Disproportionality measures",
+        "Measures of disproportionality")),
+    "measures listed": ("disproportionality", "measure", False, (
+        "Measures", "Measures and variables", "Measures taken")),
+    "a risk interval": ("self-controlled", "risk windows", True, (
+        "Risk interval", "Risk intervals", "Exposure interval", "Control intervals",
+        "Referent interval")),
+    "events and drugs of interest, cases defined or found": (
+        "disproportionality", "case definition", True, (
+            "Events of interest", "Drugs of interest", "Definition of cases",
+            "Definitions of the cases", "Case-finding", "Case finding")),
+    "the reference group in other words": ("disproportionality", "comparator", True, (
+        "Comparison", "Reference database", "Control group", "Control groups",
+        "Background population")),
+    "an analysis's comparisons": ("disproportionality", "comparator", False, (
+        "Comparisons", "Statistical comparisons", "Comparison of outcomes")),
+    "cases and controls with a slash, the cases": ("case-control", "cases", True, (
+        "Cases/controls", "Case/control selection", "Case / control definitions",
+        "Cases/Controls")),
+    "cases and controls with a slash, the controls": ("case-control", "controls", True, (
+        "Cases/controls", "Case/control selection", "Case / control definitions",
+        "Cases/Controls")),
+    "the design named, not the cases": ("case-control", "cases", False, (
+        "Case-control design", "Case\u2013control study", "Case control design")),
+    "the design named, not the controls": ("case-control", "controls", False, (
+        "Case-control design", "Case\u2013control study", "Case control design")),
+    # Round 2 of #292 held "Case/control design" to the design: a slash names both sections
+    # unless a design's word follows.
+    "the design named with a slash, not the cases": ("case-control", "cases", False, (
+        "Case/control design", "Case / control study", "Case/control studies")),
+    "the design named with a slash, not the controls": ("case-control", "controls", False, (
+        "Case/control design", "Case / control study", "Case/control studies")),
+}  # fmt: skip
+
+
+@st.composite
+def design_heading_plans(draw: st.DrawFn) -> list[tuple[dict[str, str], str, str, bool]]:
+    """Plans of one heading each, one for each kind of `DESIGN_HEADINGS`, each with its
+    section and whether the heading is that section, as the reading "design section
+    headings" takes them: the heading numbered or not (by a letter too), in capitals or not,
+    with Word's hyphens or not, closed by a colon or a parenthesis or not, and a section of
+    its own or a subsection of the analysis."""
+    plans = []
+    for design, section, found, headings in DESIGN_HEADINGS.values():
+        heading = draw(st.sampled_from(headings))
+        heading = draw(st.sampled_from(("", "3. ", "B) ", "2.1 "))) + heading
+        heading = draw(st.sampled_from((heading, heading.upper())))
+        heading = heading.replace("-", draw(st.sampled_from((chr(0x2010), chr(0x2011), "-"))))
+        heading += draw(st.sampled_from(("", ":", " (item 7)")))
+        under = draw(st.booleans())
+        mark = "###" if under else "##"
+        analysis = "## Analysis\n\nCounts and ratios.\n\n" if under else ""
+        plan = f"# Analysis plan\n\n{analysis}{mark} {heading}\n\nWhat it says.\n"
+        paper = f'schema: manuscript-guard/paper/1\ntitle: "A study"\nstudy_type: {design}\n'
+        stage = draw(st.sampled_from(("design", "analysis", "drafting", "submission")))
+        plans.append(({"paper": paper, "plan": plan, "stage": stage}, section, heading, found))
+    return plans
+
+
 #: How a fenced `yaml` block opens and closes, each a way pandoc reads one (items 5 and 11).
 _YAML_FENCES = (("```yaml", "```"), ("~~~yaml", "~~~"), ("```` yaml", "````"),
                 ("``` {.yaml}", "```"), ("```YAML", "```"), ("```yml", "```"))  # fmt: skip
@@ -27877,6 +27949,11 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     # under another heading, and a hundred of them missed the closed list's change to it.
     "case series comparison": comparison_plans().flatmap(
         lambda drawn: st.sampled_from([plan for plan, _heading, _found in drawn])),
+    # A heading of a design's own section of each kind F14 found read wrongly, which the plans
+    # of every design draw too seldom to see a change to one (Basile, 2026-12-14): a plan of
+    # every kind in each input, since one drawn from them left kinds undrawn in a hundred.
+    "design section headings": design_heading_plans().map(
+        lambda drawn: [plan for plan, _section, _heading, _found in drawn]),
     "registration named": st.fixed_dictionaries(
         {
             "text": texts(tuple(written for written, _kept, _found in REGISTERED) + NOT_REGISTERED),

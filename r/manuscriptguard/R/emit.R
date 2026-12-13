@@ -1223,11 +1223,32 @@ mg_counts_only <- function(document) {
     length(document$tables) == 0 && length(document$models) == 0
 }
 
+# Whether a folder holds a results file the emitters would have kept the plan on writing, as
+# `results_written` in Python: one that is more than counts of what the data hold, or one
+# that does not read. Its values must be a mapping, as Python's `counts_only` asks, or none.
+# Asked before a write, so that a plan kept when results were already there says it came
+# late (Basile, 2026-12-14).
+mg_results_written <- function(folder) {
+  if (!dir.exists(folder)) return(FALSE)
+  for (path in sort(list.files(folder, pattern = "\\.json$", full.names = TRUE))) {
+    document <- tryCatch(jsonlite::fromJSON(path, simplifyVector = FALSE),
+                         error = function(e) NULL)
+    if (!is.list(document) || (length(document) > 0 && is.null(names(document)))) {
+      return(TRUE)
+    }
+    values <- document[["values"]]
+    mapping <- is.list(values) && (length(values) == 0 || !is.null(names(values)))
+    if (!mapping || !mg_counts_only(document)) return(TRUE)
+  }
+  FALSE
+}
+
 # Keep the plan as it stands the first time the analysis writes results, and never again,
 # mirroring the Python emitter's `freeze_plan`: design/plan.frozen.yaml holds the plan's
 # text, its digest, the day and the script, written as JSON, which is YAML too. `synthetic`
-# says every input of that first write was declared synthetic, as in Python.
-mg_freeze_plan <- function(project_root, script, synthetic = FALSE) {
+# says every input of that first write was declared synthetic, and `late` that results were
+# already in the folder before it, as in Python.
+mg_freeze_plan <- function(project_root, script, synthetic = FALSE, late = FALSE) {
   plan <- file.path(project_root, "design", "plan.md")
   frozen <- file.path(project_root, "design", "plan.frozen.yaml")
   if (!file.exists(plan) || file.exists(frozen)) return(invisible(NULL))
@@ -1252,6 +1273,7 @@ mg_freeze_plan <- function(project_root, script, synthetic = FALSE) {
     plan = text
   )
   if (isTRUE(synthetic)) record$synthetic <- TRUE
+  if (isTRUE(late)) record$late <- TRUE
   json <- jsonlite::toJSON(record, auto_unbox = TRUE, pretty = 2)
   mg_write_lf(as.character(json), frozen)
   invisible(frozen)
@@ -2628,6 +2650,8 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     for (written in names(marks)) {
       json <- gsub(paste0("\"", marks[[written]], "\""), written, json, fixed = TRUE)
     }
+    # Asked before the write, which replaces this script's own results of a run before.
+    late <- !mg_counts_only(document) && mg_results_written(dirname(path))
     mg_write_lf(json, path)
 
     # The sidecar digest, byte-identical in intent to the Python emitter's: hash the file
@@ -2636,7 +2660,7 @@ mg_emitter <- function(script, inputs = character(), root = NULL, ci_level = NUL
     mg_write_lf(paste0(checksum, "  ", basename(path)), paste0(path, ".sha256"))
     if (!mg_counts_only(document)) {
       every <- length(state$inputs) > 0 && all(state$inputs %in% state$synthetic)
-      mg_freeze_plan(project_root, relative(script_path), every)
+      mg_freeze_plan(project_root, relative(script_path), every, late)
     }
     mg_record_first_reads(project_root, relative(script_path), document$provenance$inputs)
     invisible(path)

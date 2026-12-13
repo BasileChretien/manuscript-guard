@@ -1686,6 +1686,22 @@ def _case_series_comparison() -> Reading:
     return _plan_sections_asked()
 
 
+@reading("design section headings")
+def _design_section_headings() -> Reading:
+    """What G12 says of each of a list of plans, each of one heading of a design's own
+    section, one of every kind of `DESIGN_HEADINGS` (the headings F14 of the Known-gaps
+    triage found read wrongly), as "plan sections asked" says it of one. A reading of its
+    own, so that a change to those sections' words is seen on every input. The whole list in
+    every input, since one plan drawn from it left some kinds undrawn in a hundred inputs,
+    and a change to them unseen."""
+    asked = _plan_sections_asked()
+
+    def each(given: list[dict[str, str]]) -> list[dict[str, Any]]:
+        return [asked(plan) for plan in given]
+
+    return each
+
+
 @reading("registration named")
 def _registration_named() -> Reading:
     from manuscript_guard.gates.registration import named_in

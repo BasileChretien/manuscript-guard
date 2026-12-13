@@ -362,7 +362,24 @@ def counts_only(document: Mapping) -> bool:
             and not document.get("tables") and not document.get("models"))  # fmt: skip
 
 
-def freeze_plan(root: Path, script: Path | str, *, synthetic: bool = False) -> Path | None:
+def results_written(folder: Path) -> bool:
+    """Whether `folder` holds a results file the emitters would have kept the plan on writing:
+    one that is more than counts of what the data hold (`counts_only`), or one that does not
+    read, whose content is not known. Asked before a write, so that a plan kept when results
+    were already on disk says it came late (`freeze_plan`)."""
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else ():
+        try:
+            document = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return True
+        if not isinstance(document, Mapping) or not counts_only(document):
+            return True
+    return False
+
+
+def freeze_plan(
+    root: Path, script: Path | str, *, synthetic: bool = False, late: bool = False
+) -> Path | None:
     """Keep the plan as it stands, the first time the analysis writes results, and never again.
 
     A plan rewritten after the results are known is how a hypothesis comes to fit its
@@ -375,14 +392,19 @@ def freeze_plan(root: Path, script: Path | str, *, synthetic: bool = False) -> P
 
     A plan that is not UTF-8 text, or that holds a NUL as one saved in UTF-16 does, is not
     kept, and the first run after it is put right keeps it. G12 says a plan is not UTF-8
-    (`plan-not-utf8`) where its bytes do not decode; UTF-16 with no byte-order mark, of
-    ASCII text, decodes, NULs and all, and is not said to be. R cannot hold a NUL in a
+    (`plan-not-utf8`) where its bytes do not decode, where it holds a NUL, and where it is
+    UTF-16, which it then reads as UTF-16 (Basile, 2026-12-14). R cannot hold a NUL in a
     string, and stopped there with the results already written (round 1 of #271).
 
     `synthetic` says every input of that first write was declared synthetic: a dry run on
     simulated data. The copy says so, and G12 then does not date the study's first results
     by it, which a registration made after the dry run would otherwise be held to (Basile's
     choice, 2026-10-21, round 1 of #390).
+
+    `late` says results were already in the folder before this write (`results_written`): a
+    plan written after a first run, or a copy deleted and kept again. The copy says so, and
+    G12 warns that whether the plan came first cannot be told (`plan-frozen-late`; Basile,
+    2026-12-14). A copy deleted with the results is kept as though it were the first.
     """
     plan, frozen = root / PLAN, root / FROZEN_PLAN
     if not plan.is_file() or frozen.exists():
@@ -404,6 +426,8 @@ def freeze_plan(root: Path, script: Path | str, *, synthetic: bool = False) -> P
     }
     if synthetic:
         record["synthetic"] = True
+    if late:
+        record["late"] = True
     frozen.write_text(
         json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
@@ -2202,11 +2226,13 @@ class Emitter:
         path.parent.mkdir(parents=True, exist_ok=True)
         document = self.document()
         payload = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=False)
+        # Asked before the write, which replaces this script's own results of a run before.
+        late = not counts_only(document) and results_written(path.parent)
         path.write_text(payload + "\n", encoding="utf-8", newline="\n")
         write_digest(path)
         if not counts_only(document):
             every = bool(self.inputs) and all(str(i) in self._synthetic for i in self.inputs)
-            freeze_plan(root, self.script, synthetic=every)
+            freeze_plan(root, self.script, synthetic=every, late=late)
         provenance = document["provenance"]
         record_first_reads(root, provenance["generated_by"], provenance["inputs"])
         return path

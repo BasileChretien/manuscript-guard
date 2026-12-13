@@ -123,6 +123,7 @@ from generated import (
     credited_plans,
     decision_records,
     deposit_statements,
+    design_heading_plans,
     deviation_titled,
     dictionary_pairs,
     embargo_times,
@@ -8784,6 +8785,89 @@ def _a_comparison_s_object_need_not_end_the_heading(patch: pytest.MonkeyPatch) -
         return heading.removesuffix(_ENDS_THE_HEADING)
 
     _the_comparison_heading_is(patch, unended)
+
+
+@holds(20, design_heading_plans())
+def test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss(
+    drawn: list[tuple[dict[str, str], str, str, bool]],
+) -> None:
+    """F14 of the Known-gaps triage (DESIGN.md, Known gaps closed, "A design's sections under
+    their guideline's headings"; Basile, 2026-12-14): "Trial monitoring" answered a trial's interim
+    analyses and a bare "Measures" a disproportionality analysis's measure, and "Risk
+    interval", "Events of interest", "Definition of cases", "Case-finding", "Comparison",
+    "Reference database", "Control group", "Background population" and "Case/control
+    selection" were not found. Each example holds a plan of every kind of `DESIGN_HEADINGS`,
+    and its section is found under the kinds that are it and under no other, numbered,
+    in capitals, with Word's hyphens or a section of the analysis."""
+    answers = READINGS["design section headings"]()([plan for plan, *_ in drawn])
+    for (plan, section, heading, found), said in zip(drawn, answers, strict=True):
+        missing = {f["message"] for f in said["findings"]
+                   if f["code"] == "plan-section-missing"}  # fmt: skip
+        assert (f"the plan says nothing about {section}" not in missing) is found, (
+            heading, plan["paper"], plan["plan"])
+
+
+def _a_heading_of(
+    patch: pytest.MonkeyPatch, design_name: str, sections: tuple[str, ...],
+    change: Callable[[str], str],
+) -> None:
+    """The table with the headings of `sections` of a design changed, each change one that
+    applies (a pattern it does not change is no broken rule)."""
+    import copy
+
+    from manuscript_guard.gates import design
+
+    table = copy.deepcopy(design.study_types())
+    for section in table[design_name]["sections"]:
+        if section["id"] in sections:
+            changed = change(section["heading"])
+            assert changed != section["heading"], section["id"]
+            section["heading"] = changed
+    patch.setattr(design, "study_types", lambda: table)
+
+
+def _replaced(old: str, new: str) -> Callable[[str], str]:
+    def change(heading: str) -> str:
+        assert old in heading, (old, heading)
+        return heading.replace(old, new)
+
+    return change
+
+
+def _a_trial_s_monitoring_is_its_interim_analyses(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "trial", ("interim analyses",),
+                  lambda heading: r"(?i)\binterim|\bstopping|\bmonitoring\b|\bdata monitoring")
+
+
+def _a_bare_measures_is_the_measure(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "disproportionality", ("measure",),
+                  _replaced(r")+measures?|measure)\b", r")*measures?)\b"))
+
+
+def _a_slash_between_case_and_control_names_the_design(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "case-control", ("cases", "controls"),
+                  _replaced(r"[^\w/]", r"\W"))
+
+
+def _a_slash_before_a_design_s_word_names_the_sections(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "case-control", ("cases",),
+                  _replaced(r"(?!\s*/\s*controls?\s+(?:design|stud(?:y|ies))\b)", ""))
+    _a_heading_of(patch, "case-control", ("controls",), _replaced(
+        r"(?:(?<!/)(?<!/\s)(?<!/\s\s)|(?!controls?\s+(?:design|stud(?:y|ies))\b))", ""))
+
+
+def _an_interval_is_no_risk_window(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "self-controlled", ("risk windows",), _replaced("|interval)", ")"))
+
+
+def _the_reference_group_is_found_by_its_words_alone(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "disproportionality", ("comparator",),
+                  lambda heading: r"(?i)\bcomparator|\breference group|\bcomparison group")
+
+
+def _events_of_interest_define_no_case(patch: pytest.MonkeyPatch) -> None:
+    _a_heading_of(patch, "disproportionality", ("case definition",), lambda heading: (
+        r"(?i)\bcase definition|\bcase selection|\bevent selection|\bdrugs? and events?"))
 
 
 # ------------------------------------------------------------- the results a plan promises
@@ -37921,6 +38005,36 @@ BROKEN = {
     "a comparison's object need not end the heading": (
         _a_comparison_s_object_need_not_end_the_heading,
         test_a_case_series_comparison_is_found_under_a_listed_heading_and_no_other,
+    ),
+    # F14's headings of a design's own sections (Basile, 2026-12-14): each example holds a
+    # plan of every kind, and each rule put back as it was turns every heading of a kind.
+    "a trial's monitoring is its interim analyses": (
+        _a_trial_s_monitoring_is_its_interim_analyses,
+        test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
+    ),
+    "a bare Measures is the measure": (
+        _a_bare_measures_is_the_measure,
+        test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
+    ),
+    "a slash between case and control names the design": (
+        _a_slash_between_case_and_control_names_the_design,
+        test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
+    ),
+    "a slash before a design's word names the sections": (
+        _a_slash_before_a_design_s_word_names_the_sections,
+        test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
+    ),
+    "an interval is no risk window": (
+        _an_interval_is_no_risk_window,
+        test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
+    ),
+    "the reference group is found by its words alone": (
+        _the_reference_group_is_found_by_its_words_alone,
+        test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
+    ),
+    "events of interest define no case": (
+        _events_of_interest_define_no_case,
+        test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
     ),
     "the mask keeps a comment's line breaks": (
         _the_mask_keeps_a_comment_s_line_breaks,

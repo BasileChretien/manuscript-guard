@@ -21,7 +21,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.values import DisplayError
 from manuscript_guard.digests import input_digest, sha256_of, write_digest
-from manuscript_guard.emit import Emitter, freeze_plan, record_first_reads
+from manuscript_guard.emit import Emitter, freeze_plan, record_first_reads, results_written
 from manuscript_guard.harvest.config import Entry, HarvestError
 from manuscript_guard.harvest.read import read_output
 
@@ -80,11 +80,13 @@ def write_fragment(root: Path, entry: Entry, document: dict) -> Path:
     path = not_emitted(root, entry)
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(document, indent=2, ensure_ascii=False)
+    # Asked before the write, as the emitter asks it (`emit.freeze_plan`'s `late`).
+    late = results_written(path.parent)
     path.write_text(payload + "\n", encoding="utf-8", newline="\n")
     write_digest(path)
     # Never counts alone (`emit.counts_only`): what `harvest` writes holds a table.
     synthetic = bool(entry.inputs) and all(given.synthetic for given in entry.inputs)
-    freeze_plan(root, root / entry.script, synthetic=synthetic)
+    freeze_plan(root, root / entry.script, synthetic=synthetic, late=late)
     # Its inputs are first read now, when the tool learns of them (DESIGN.md, Known gaps).
     provenance = document["provenance"]
     record_first_reads(root, provenance["generated_by"], provenance.get("inputs", []))

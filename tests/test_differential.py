@@ -81,6 +81,7 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "written shares": 40,
                                             "plan sections asked": 100,
                                             "case series comparison": 100,
+                                            "design section headings": 100,
                                             # A hundred papers in each input, every kind.
                                             "abstracts read apart": 40,
                                             # Every shape of a name and of a value.
@@ -91,6 +92,7 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
                                           "plan sections asked": 20,
                                           "case series comparison": 20, "pdf paragraphs": 4,
+                                          "design section headings": 20,
                                           "abstracts read apart": 6,
                                           "numbers against outputs": 6}
 
@@ -313,6 +315,39 @@ CHANGED = {
         "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)(?:\\s*\\([^()]*\\))?\\W*$'\n",
         "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)'\n",
         "case series comparison",
+    ),
+    # F14's headings of a design's own sections (Basile, 2026-12-14): each input of their
+    # reading is a plan of one heading of `DESIGN_HEADINGS`, which each rule put back as it
+    # was reads otherwise for every heading of a kind.
+    "a trial's monitoring is its interim analyses": (
+        "data/study_types.yaml",
+        "        heading: '(?i)\\binterim|\\bstopping|\\bdata (?:and )?(?:safety )?monitoring|",
+        "        heading: '(?i)\\binterim|\\bstopping|\\bmonitoring\\b|\\bdata monitoring|",
+        "design section headings",
+    ),
+    "a bare Measures is the measure": (
+        "data/study_types.yaml",
+        "|statistical)\\s+)+measures?|measure)\\b",
+        "|statistical)\\s+)*measures?)\\b",
+        "design section headings",
+    ),
+    "a slash between case and control names the design, not the cases": (
+        "data/study_types.yaml",
+        "        heading: '(?i)\\bcases?\\b(?![^\\w/]{0,3}",
+        "        heading: '(?i)\\bcases?\\b(?!\\W{0,3}",
+        "design section headings",
+    ),
+    "a slash before a design's word names the cases": (
+        "data/study_types.yaml",
+        "(?!\\s*/\\s*controls?\\s+(?:design|stud(?:y|ies))\\b)|\\bascertain'",
+        "|\\bascertain'",
+        "design section headings",
+    ),
+    "an interval is no risk window": (
+        "data/study_types.yaml",
+        " (window|period|interval)s?\\b'",
+        " (window|period)s?\\b'",
+        "design section headings",
     ),
     # A heading that names its section exactly, `{#sample-size}`, is its section's whatever
     # its words; the drawn plans hold one in every example.

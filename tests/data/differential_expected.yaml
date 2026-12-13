@@ -24,6 +24,16 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: design section headings
+    why: >-
+      a design's sections are found under the headings F14 of the Known-gaps triage found
+      read wrongly (Basile, 2026-12-14): "Trial monitoring", "Site monitoring", "Monitoring
+      of adherence" and "Quality monitoring" no longer answer a trial's interim analyses, nor
+      a bare "Measures" a disproportionality analysis's measure; "Risk interval", "Events of
+      interest", "Definition of cases", "Case-finding", "Comparison", "Reference database",
+      "Control group", "Background population" and "Signal definition" are found, and a
+      slash between case and control, "Cases/controls", "Case/control selection", finds the
+      cases as well as the controls, unless a design's word follows, "Case/control design"
   - reading: label lists
     why: >-
       every label of a list in order after a label word is a label (HTA B6): "grade 3 or 4",

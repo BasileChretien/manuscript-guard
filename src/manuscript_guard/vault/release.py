@@ -14,7 +14,7 @@ decision 10a). The outbox is read before anything is asked:
 - a table column whose values are all different, over at least the minimum of rows, is a
   warning: an identifier, or a value per person;
 - the plan the run's first results froze, where it holds the project's plan and nothing
-  else, as the results are;
+  else, as the results are, saying it was kept late where the project held results before;
 - the record of first reads the run kept, where it holds what the emitters write and nothing
   else, merged into the project's (`_reads_added`); one that holds more stays in the vault;
 - each other file, which no check reads (a figure, a profile, a CSV no entry harvests), is
@@ -243,7 +243,9 @@ _FROZEN_AT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:[+-]\d\d:\d\d|Z)")
 def _plan_only(project, path: Path, manifest: dict) -> bool:
     """Whether the plan the run's first results froze holds the project's plan, its digest,
     a time, a script the run ran and nothing else, and the project has no frozen plan yet:
-    then it is released as the results are. Anything else is a file no check reads."""
+    then it is released as the results are. Anything else is a file no check reads. A copy
+    that says it was kept when results were already written (`late`, Basile, 2026-12-14) is
+    released too, and G12 says so of it in the project."""
     from manuscript_guard.digests import source_digest
     from manuscript_guard.emit import PLAN
 
@@ -254,13 +256,31 @@ def _plan_only(project, path: Path, manifest: dict) -> bool:
     except (OSError, UnicodeDecodeError, ValueError):
         return False
     return (isinstance(record, dict) and not (root / FROZEN_PLAN).exists()
-            and set(record) <= {"schema", "frozen_at", "by", "sha256", "plan", "synthetic"}
+            and set(record) <= {"schema", "frozen_at", "by", "sha256", "plan", "synthetic",
+                                "late"}
+            and record.get("late", True) is True
             and record.get("schema") == "manuscript-guard/plan-frozen/1"
             and record.get("plan") == plan and record.get("sha256") == source_digest(root / PLAN)
             and isinstance(record.get("frozen_at"), str)
             and _FROZEN_AT.fullmatch(record["frozen_at"]) is not None
             and record.get("by") in (manifest.get("ran") or ())
             and record.get("synthetic", False) is False)  # fmt: skip
+
+
+def _kept(source: Path, late: bool) -> bytes:
+    """The plan the run's first results froze, as it goes into the project: as the run wrote
+    it, or, where the project held results before the release (`late`), saying it was kept
+    late, as the emitter says it of a copy kept with results already on disk (Basile,
+    2026-12-14). The run's copy of the project had its results emptied, and could not see
+    them."""
+    written = source.read_bytes()
+    if not late:
+        return written
+    record = json.loads(written.decode("utf-8"))
+    if record.get("late") is True:
+        return written
+    record["late"] = True
+    return (json.dumps(record, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 def _distinct(name: str, values: list[str], minimum: int, where: str) -> str | None:
@@ -496,11 +516,15 @@ def write_release(project, box: Outbox, named: list[str], who: tuple[str, str | 
     """Put the results, the harvested outputs and the files named into the project, and
     record the release. Returns the record's path."""
     from manuscript_guard.digests import sha256_of, write_digest
+    from manuscript_guard.emit import results_written
     from manuscript_guard.vault.records import release_file
 
     root = Path(project.root)
     going = [*box.fragments, *(one for one, _entry in box.harvested), *box.plan, *box.reads,
              *named]  # fmt: skip
+    # The run's copy of the project had its results emptied, so the plan it kept cannot say
+    # that the project held results already; asked before anything is written (`_kept`).
+    late = results_written(root / RESULTS)
     if blocked := through_links(root, going):
         raise Refused(f"the release would write through a link: {', '.join(blocked)}")
     files = []
@@ -524,6 +548,8 @@ def write_release(project, box: Outbox, named: list[str], who: tuple[str, str | 
         if kind == "results":
             target.write_bytes(_released_bytes(source))
             write_digest(target)
+        elif kind == "plan":
+            target.write_bytes(_kept(source, late))
         else:
             shutil.copyfile(source, target)
         files.append({"path": relative, "sha256": sha256_of(target),

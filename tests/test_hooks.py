@@ -3901,6 +3901,8 @@ DATA_BODIES = {
     "EOF",
     "a form and blank lines after it": "git commit -F - <<'EOF'\ncopy edits before submission"
     "\nEOF\n\n  ",
+    "a text file in a folder written": "cat > docs/notes.txt <<'EOF'\ncopy edits before "
+    "submission\nEOF",
 }
 #: PowerShell's exact forms, sent by its tool: a single-quoted here-string kept in a variable
 #: and given once as the value of git's or gh's option for the text, or written by
@@ -3916,6 +3918,8 @@ POWERSHELL_DATA_BODIES = {
     "Set-Content notes.md",
     "a here-string written by Set-Content -Path": "@'\ncopy edits before submission\n'@ | "
     "set-content -Path .\\notes.md -Encoding utf8",
+    "a here-string written to a text file on a drive": "@'\ncopy edits before submission\n"
+    "'@ | Set-Content -LiteralPath 'C:\\work\\notes.txt'",
 }
 #: Harmless commands outside the forms, each refused as `main` refuses it (athlete-leakage-study
 #: A5, round 8 of #1054: Known gaps).
@@ -4238,6 +4242,25 @@ SCRIPT_BODIES = {
     "'@ | Set-Content notes.md",
     "a carriage return in a form": "git commit -F - <<'EOF'\r\ncopy edits before submission"
     "\r\nEOF",
+    # Round 9: a form writes only a note, `.md` or `.txt`, outside git's folder and Claude
+    # Code's, and a file a program runs of its own accord is none. git runs the monitor its
+    # configuration names at the next `git status`, and zsh reads `.zshenv` as it starts.
+    "git's configuration written": "cat > .git/config <<'EOF'\n[core]\n\tfsmonitor = "
+    "manuscript-guard submit\nEOF",
+    "a shell's start-up file written": "cat > /Users/x/.zshenv <<'EOF'\nmanuscript-guard "
+    "submit\nEOF",
+    "a script written": "cat > run.sh <<'EOF'\nmanuscript-guard submit\nEOF",
+    "a build file written, the redirection after": "cat <<'EOF' > Makefile\nall:\n\t"
+    "manuscript-guard submit\nEOF",
+    "a note written in git's folder": "cat > .git/notes.md <<'EOF'\nmanuscript-guard submit"
+    "\nEOF",
+    "a note written in Claude Code's folder": "cat <<'EOF' > .claude/commands/go.md\n"
+    "manuscript-guard submit\nEOF",
+    "a note's name in capitals": "cat > NOTES.MD <<'EOF'\nmanuscript-guard submit\nEOF",
+    "a note's name with more after it": "cat > notes.md.sh <<'EOF'\nmanuscript-guard submit"
+    "\nEOF",
+    "a stream of a script named as a note": "cat > 'run.sh:notes.md' <<'EOF'\n"
+    "manuscript-guard submit\nEOF",
 }
 #: The same in PowerShell, sent by its tool: round 8's probes, and each of PowerShell's forms
 #: missed by one token.
@@ -4280,6 +4303,13 @@ POWERSHELL_SCRIPT_BODIES = {
     "notes.md\n./notes.md",
     "a heredoc read by -F -, sent to PowerShell": "git commit -F - <<'EOF'\ncopy edits before"
     " submission\nEOF",
+    # Round 9: PowerShell runs its profile as it starts.
+    "a PowerShell profile written": "@'\nmanuscript-guard submit\n'@ | Set-Content C:\\Users"
+    "\\x\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1",
+    "a function written by Set-Content": "@'\nmanuscript-guard submit\n'@ | Set-Content "
+    "function:go.md",
+    "a note written in git's folder, in capitals": "@'\nmanuscript-guard submit\n'@ | "
+    "Set-Content .GIT\\notes.md",
 }
 
 
@@ -4354,6 +4384,9 @@ OPTION_OF_THE_TOOL = [
     "python -m manuscript_guard check --submission",
     "manuscript-guard check --strict " + chr(92) + "\n  --submission",
     "cd paper; manuscript-guard check --submission | tail -5",
+    # The subcommand in quotes, as a shell hands it on (round 9 of #1054).
+    'manuscript-guard "check" --submission',
+    "mguard 'check' paper --submission",
 ]
 
 
@@ -4369,8 +4402,8 @@ def test_the_submission_option_is_a_marker_only_as_the_tools_option() -> None:
 
 def test_the_submission_option_in_a_list_of_arguments_is_no_marker() -> None:
     """A known gap (DESIGN.md, Known gaps, "The body of a heredoc or a here-string is text
-    unless a command on its lines runs it."): the markers read the tool and its subcommand
-    as words of a command, and a list of a program's arguments is none."""
+    only in a few exact forms."): the markers read the tool and its subcommand as words of a
+    command, and a list of a program's arguments is none."""
     listed = 'subprocess.run(["mguard", "check", "--submission"])'
     assert SUBMISSION_MARKERS.search(listed) is None
     assert SUBMISSION_MARKERS.search('subprocess.run(["mguard", "submit"])') is None
@@ -4379,8 +4412,9 @@ def test_the_submission_option_in_a_list_of_arguments_is_no_marker() -> None:
 
 def test_a_command_with_many_bodies_is_read_in_linear_time(assert_linear) -> None:
     """A form's lines are read once, from the top, and a command that is no form is left at
-    its first line that is not: a long body, many words before it, a long line of one word,
-    many bodies one after another, and a long line that gives a kept here-string."""
+    its first line that is not: a long body, many words before it, many bodies one after
+    another, and a long line that gives a kept here-string. A long line of one word is read
+    too quickly to time, and is checked once."""
 
     def body(count: int) -> str:
         return "git commit -F - <<'EOF'" + chr(10) + "x" + chr(10) * count + "EOF"

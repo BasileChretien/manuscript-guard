@@ -7865,7 +7865,8 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     file, given as the value of git's or gh's option for the text through `"$(cat <<'EOF'`,
     or read on their input by `-F -`; in PowerShell, a single-quoted here-string kept in a
     variable and given once as such a value, or written by `Set-Content`; each sent by its
-    own shell's tool, with nothing else in the command. Held: every command of rounds 1 to 7,
+    own shell's tool, with nothing else in the command, and the file written a note, `.md`
+    or `.txt` outside `.git` and `.claude` (round 9). Held: every command of rounds 1 to 7,
     those rounds' data that are no form, each form missed by a token or a line, and round 8's
     commands. And `--submission` is a marker only as an option of the tool
     (`hooks_base.SUBMISSION_MARKERS`)."""
@@ -30001,6 +30002,13 @@ def _a_kept_here_string_is_given_any_way(patch: pytest.MonkeyPatch) -> None:
         line) is not None)  # fmt: skip
 
 
+def _any_file_is_a_note(patch: pytest.MonkeyPatch) -> None:
+    """A form writes any file, a shell's start-up file and git's configuration too."""
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_a_note", lambda word: True)
+
+
 def _any_option_takes_the_text(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_words
 
@@ -36098,6 +36106,10 @@ BROKEN = {
     ),
     "any option takes the text as its value": (
         _any_option_takes_the_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a form writes any file": (
+        _any_file_is_a_note,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (

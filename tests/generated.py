@@ -11826,8 +11826,9 @@ BODY_DATA = ("a file written", "a body given as an option's value", "a body read
 #: token or one line: its word bare, a line after it, a program or an option outside the
 #: forms, nothing that reads the input, a word a shell expands, a line that looks like the
 #: end of the body, a here-string in double quotes or given otherwise, the other shell's
-#: tool; and round 8's commands, a backslash or a backtick ending a line before a run,
-#: `Tee-Object -OutVariable`, a pipeline continued at the start of the next line.
+#: tool; round 8's commands, a backslash or a backtick ending a line before a run,
+#: `Tee-Object -OutVariable`, a pipeline continued at the start of the next line; and round
+#: 9's, a form that writes a file that is no note.
 BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
             "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
             "the tool's option", "written, then run later", "kept, then run",
@@ -11857,7 +11858,9 @@ BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interp
             "a here-string form sent to bash", "a heredoc form sent to PowerShell",
             "a line ending in a backslash, then a run", "a here-string kept by -OutVariable",
             "a pipeline continued on the next line",
-            "a comment ending in a backtick, then make")  # fmt: skip
+            "a comment ending in a backtick, then make",
+            "a heredoc writing a file that is no note",
+            "a here-string writing a file that is no note")  # fmt: skip
 _BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
 _BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
 _BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
@@ -12049,7 +12052,8 @@ _BODY_OPEN_ENDS = (
 #: The opening lines of the POSIX forms, by shape, `{q}` the heredoc's quoted word; how a
 #: form's word is quoted, and how a word that leaves its body to be expanded is written.
 _FORM_OPENINGS = {
-    "file": ("cat > notes.md <<{q}", "cat >notes.md <<{q}", "cat <<{q} > notes.md"),
+    "file": ("cat > notes.md <<{q}", "cat >notes.md <<{q}", "cat <<{q} > notes.md",
+             "cat > docs/notes.txt <<{q}"),
     "value": ('gh pr create --title hooks --body "$(cat <<{q}', 'gh pr edit 3 --body="$(cat <<{q}',
               'git commit -m "$(cat <<{q}', 'gh issue create --title x -b "$(cat <<{q}'),
     "input": ("git commit -F - <<{q}", "git tag -a v1 -F - <<{q}", "git notes add --file=- <<{q}",
@@ -12063,7 +12067,16 @@ _FORM_BARE = ("{}", chr(92) + "{}")
 _FORM_GIVES = ("gh pr create --title hooks --body ${0}", 'git commit -m "${0}"',
                "gh issue comment 4 --body=${0}")  # fmt: skip
 _FORM_WRITES = ("{0}@ | Set-Content notes.md", "{0}@ | set-content -Path notes.md -Encoding utf8",
-                "{0}@ | Set-Content -LiteralPath 'my notes.md' -NoNewline")  # fmt: skip
+                "{0}@ | Set-Content -LiteralPath 'my notes.md' -NoNewline",
+                "{0}@ | Set-Content -Path 'C:\\work\\notes.txt'")  # fmt: skip
+#: The files a form may not write, each missing a note (`.md` or `.txt`, in no folder `.git`
+#: or `.claude`, no `:` but a drive's) by a token: git's configuration, a shell's start-up
+#: file, a script, a build file, PowerShell's profile and `function:` drive (round 9 of #1054).
+_FORM_NOT_NOTES = (".git/config", "/Users/x/.zshenv", "run.sh", "Makefile", ".git/notes.md",
+                   ".claude/commands/go.md", "NOTES.MD", "notes.md.sh", "'run.sh:notes.md'")
+_FORM_NOT_NOTES_POWERSHELL = (
+    "C:\\Users\\x\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1",
+    "function:go.md", ".GIT\\notes.md", "run.ps1", "'.claude/skills/x/SKILL.md'")
 #: Each form missed by a token or a line, by what misses it.
 _FORM_AFTER = ("true", "bash notes.md", "echo done", "git push")
 _FORM_OTHER_PROGRAMS = ("git push -F - <<{q}", "gh api repos/o/r -F - <<{q}", "sh -F - <<{q}",
@@ -12286,6 +12299,13 @@ def _misses(draw: st.DrawFn, kind: str, body: str) -> str:
         return written + "\n" + draw(st.sampled_from(_FORM_WRITTEN_AFTER))
     if kind in _ROUND_8:
         return draw(st.sampled_from(_ROUND_8[kind])).format(body)
+    if kind == "a heredoc writing a file that is no note":
+        file = draw(st.sampled_from(_FORM_NOT_NOTES))
+        opening = draw(st.sampled_from(("cat > {f} <<{q}", "cat <<{q} > {f}")))
+        return opening.format(f=file, q=quoted) + f"\n{body}\n{word}"
+    if kind == "a here-string writing a file that is no note":
+        file = draw(st.sampled_from(_FORM_NOT_NOTES_POWERSHELL))
+        return f"@'\n{body}\n'@ | Set-Content {file}"
     assert kind == "a comment ending in a backtick, then make", kind
     return f"cat > Makefile <<{quoted}\nall:\n\t{body}\n{word}\n# see `notes.md`\nmake"
 
@@ -12300,11 +12320,13 @@ _FORM_TOOLS = {
                      "a heredoc given with nothing that reads it",
                      "a heredoc form with a word not plain", "a heredoc with a line like its end",
                      "a substitution given to another option", "a here-string form sent to bash",
-                     "a comment ending in a backtick, then make"), "posix"),
+                     "a comment ending in a backtick, then make",
+                     "a heredoc writing a file that is no note"), "posix"),
     **dict.fromkeys(("a here-string kept, then given", "a here-string written by Set-Content",
                      "a here-string in double quotes", "a here-string with a look-alike end",
                      "a here-string kept, given otherwise", "a here-string written, then a line",
-                     "a heredoc form sent to PowerShell", *_ROUND_8), "PowerShell"),
+                     "a heredoc form sent to PowerShell", *_ROUND_8,
+                     "a here-string writing a file that is no note"), "PowerShell"),
 }  # fmt: skip
 
 

@@ -4753,9 +4753,11 @@ Open, recorded as each change landed:
     What is left:
     - Text given any other way: a title or a body handed to `gh` in quotes, an `echo`, the
       message of another version control tool, and a git message with no quotes round it,
-      written `$'...'` or on the line after a continued `-m`. A message in a PowerShell
-      here-string (`-m @'...'@`) or read from a heredoc by `-F -` is blanked since
-      2026-12-11, as the body of a heredoc that nothing runs (below).
+      written `$'...'` or on the line after a continued `-m`. A message read from a
+      heredoc by `-F -`, or kept in a PowerShell here-string and given as `-m`, is blanked
+      only where the whole command is one of the exact forms (below, "The body of a
+      heredoc or a here-string is text only in a few exact forms"). A message in a
+      here-string given straight to `-m @'...'@` is no form and is read. Accepted.
     - A message with a quote escaped inside it is blanked as far as that quote, and the
       rest is read: `git commit -m "say \"copy\" before submission"` is refused.
     - A message is not git's to the guard where `git` is not the first word of its
@@ -4779,11 +4781,19 @@ Open, recorded as each change landed:
     `-F -`, `--body-file -` or `--body-file=-`: `git commit -F - <<'EOF'`. A heredoc given
     through `"$(cat <<'EOF'`, its word and then `)"` on the last two lines, as the value of
     git's `-m` or `--message` or gh's `-b`, `--body`, `-t` or `--title`: `gh pr create
-    --title hooks --body "$(cat <<'EOF'`. A heredoc written to a file by `cat`: `cat >
-    notes.md <<'EOF'`, `cat <<'EOF' > notes.md`. And in PowerShell, a here-string kept in a
-    variable, `$s = @'`, then one line that gives it once as the value of one of those
-    options, `gh pr create --title hooks --body $s`; or a here-string written by
-    `Set-Content`, `'@ | Set-Content notes.md`. The heredoc's word is in single or double
+    --title hooks --body "$(cat <<'EOF'`. A heredoc written to a note by `cat`: `cat >
+    notes.md <<'EOF'`, `cat <<'EOF' > docs/notes.txt`. And in PowerShell, a here-string kept
+    in a variable, `$s = @'`, then one line that gives it once as the value of one of those
+    options, `gh pr create --title hooks --body $s`; or a here-string written to a note by
+    `Set-Content`, `'@ | Set-Content notes.md`. A note is a file whose name ends in `.md` or
+    `.txt`, in no folder named `.git` or `.claude` in any case, with no `:` but a drive's.
+    Other files a program reads as commands of its own accord, and a form writing one is no
+    form: `cat > .git/config <<'EOF'`, which can name a monitor the next `git status` runs,
+    a shell's start-up file such as `.zshenv`, PowerShell's profile, a script, a Makefile,
+    the commands and skills in Claude Code's folder, and a function written to PowerShell's
+    `function:` drive. Round 9 of #1054 found the first three let through, and the list of
+    notes is kept as strict as the forms (2026-12-13). The heredoc's word is in single or
+    double
     quotes and the here-string single-quoted, so that nothing in the body is expanded. Every
     other word on a form's lines is plain: letters, digits and `_./:=+-` (and `\` in
     PowerShell), a string in single quotes, or one in double quotes with no `$`, `!`,
@@ -4808,11 +4818,19 @@ Open, recorded as each change landed:
       shell's variable, `s=$(cat <<'EOF'`, since zsh ties `path` and other lowercase names
       to its own settings, so that the body would choose the program a later line runs; a
       here-string given as a message, `git commit -m @'`, or in double quotes, `@"`;
-      `Out-File` or `Add-Content` in place of `Set-Content`; two bodies in one command; and
-      a POSIX form sent by the PowerShell tool, or PowerShell's by any other. Accepted.
-    - A form that writes a file lets the body through whatever the file is, and a later
-      command that runs it, `bash notes.md`, or `make` after `cat > Makefile <<'EOF'`, has
-      no marker in it to hold: the guard reads one command at a time. Accepted.
+      `Out-File` or `Add-Content` in place of `Set-Content`; a file that is no note, as a
+      script `cat > run.sh <<'EOF'` or a note's name in capitals `NOTES.MD`; two bodies in
+      one command; and a POSIX form sent by the PowerShell tool, or PowerShell's by any
+      other. Accepted.
+    - A form that writes a note lets the body through whatever it says, and a later command
+      that runs the note, `bash notes.md`, has no marker in it to hold: the guard reads one
+      command at a time. So does a note that is already a link to another file, which `cat
+      >` writes through. Accepted.
+    - Bash before version 4 was not tried, macOS's `/bin/bash` 3.2 among them. It reads
+      `$(` by heuristics and may take a `)` in the body of `"$(cat <<'EOF'` for the end of
+      the substitution, so that what follows it would run. Bash 5.2 and dash were given such
+      bodies in each form and ran nothing. `main` blanks git's `-m "$(cat <<'EOF'` on the
+      same ground. Accepted.
     - The tool named through an alias or a variable, `alias mg=manuscript-guard; mg check
       --submission` or `MG=mguard; $MG check --submission`, is no submission to the
       markers, where `main` held the bare `--submission`. Accepted.

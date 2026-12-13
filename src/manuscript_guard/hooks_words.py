@@ -176,11 +176,18 @@ _AS_VALUE = {"git": frozenset({"-m", "--message"}),
 _HEREDOC_TAIL = re.compile(r"""<<[ \t]*(?P<q>['"])(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)[ \t]*""")
 #: A file a POSIX form writes: `cat > notes.md <<'EOF'` (what stands before the operator), and
 #: `cat <<'EOF' > notes.md`.
-_WRITES = re.compile(rf"cat[ \t]*>[ \t]*(?:{_POSIX_BARE}|{_QUOTED})[ \t]*")
+_WRITES = re.compile(rf"cat[ \t]*>[ \t]*(?P<file>{_POSIX_BARE}|{_QUOTED})[ \t]*")
 _WRITTEN_AFTER = re.compile(
     r"""cat[ \t]*<<[ \t]*(?P<q>['"])(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)"""
-    rf"[ \t]*>[ \t]*(?:{_POSIX_BARE}|{_QUOTED})[ \t]*"
+    rf"[ \t]*>[ \t]*(?P<file>{_POSIX_BARE}|{_QUOTED})[ \t]*"
 )
+#: The only files a form writes: a note, its name ending in `.md` or `.txt`, in no folder
+#: named `.git` or `.claude`, with no `:` but a drive's. A program reads other files as
+#: commands of its own accord: git its configuration and hooks, a shell its start-up files,
+#: PowerShell its profile, Claude Code the commands and skills in its folder, and
+#: PowerShell's `function:` drive defines a function (round 9 of #1054).
+_NOTE = re.compile(r"(?:[A-Za-z]:)?[^:]+\.(?:md|txt)")
+_NOT_NOTES = frozenset({".git", ".claude"})
 #: The substitution a POSIX form gives a body through, at the end of its opening line.
 _SUBSTITUTED = '"$(cat'
 #: PowerShell's forms: a single-quoted here-string kept in a variable, `$s = @'`, or written
@@ -188,10 +195,18 @@ _SUBSTITUTED = '"$(cat'
 _KEPT = re.compile(r"\$(?P<name>[A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*@'[ \t]*")
 _SET_CONTENT = re.compile(
     r"'@[ \t]*\|[ \t]*(?i:set-content)(?:[ \t]+-(?i:path|literalpath))?"
-    rf"[ \t]+(?!-)(?:{_POWERSHELL_BARE}|{_QUOTED})"
+    rf"[ \t]+(?!-)(?P<file>{_POWERSHELL_BARE}|{_QUOTED})"
     r"(?:[ \t]+-(?i:encoding)[ \t]+[A-Za-z0-9-]+)?(?:[ \t]+-(?i:nonewline))?[ \t]*"
 )
 _POWERSHELL_QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
+def _a_note(word: str) -> bool:
+    """Whether a form's file, as its word is written, is a note (`_NOTE`)."""
+    name = word[1:-1] if word[:1] in ("'", '"') else word
+    return _NOTE.fullmatch(name) is not None and not any(
+        part.lower().rstrip(". ") in _NOT_NOTES for part in re.split(r"[\\/]", name)
+    )
 
 
 def _plain_words(text: str, word: re.Pattern[str]) -> list[str] | None:
@@ -257,14 +272,14 @@ def _posix_opening(line: str) -> tuple[tuple[str, ...], str] | None:
     as an option's value; None where the line opens no form."""
     written = _WRITTEN_AFTER.fullmatch(line)
     if written is not None:
-        return (), written["end"]
+        return ((), written["end"]) if _a_note(written["file"]) else None
     at = line.rfind("<<")
     opener = _HEREDOC_TAIL.fullmatch(line, at) if at >= 0 else None
     if opener is None:
         return None
     before = line[:at].rstrip(" \t")
-    if _WRITES.fullmatch(before):
-        return (), opener["end"]
+    if (writes := _WRITES.fullmatch(before)) is not None:
+        return ((), opener["end"]) if _a_note(writes["file"]) else None
     if before.endswith(_SUBSTITUTED):
         head = before[: -len(_SUBSTITUTED)]
         if head.endswith("="):
@@ -321,8 +336,8 @@ def _powershell_form(lines: list[str]) -> tuple[int, int] | None:
     if last is None:
         return None
     if kept is None:
-        written = last == len(lines) - 1 and _SET_CONTENT.fullmatch(lines[last]) is not None
-        return (1, last) if written else None
+        written = _SET_CONTENT.fullmatch(lines[last]) if last == len(lines) - 1 else None
+        return (1, last) if written is not None and _a_note(written["file"]) else None
     if lines[last].rstrip(" \t") != "'@" or last != len(lines) - 2:
         return None
     return (1, last) if _gives(lines[-1], kept["name"]) else None

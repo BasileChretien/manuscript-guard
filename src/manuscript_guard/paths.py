@@ -18,6 +18,8 @@ the project being worked on, which is also where the gates already look first.
 
 from __future__ import annotations
 
+import fnmatch
+import os
 from pathlib import Path
 
 PACKAGE = Path(__file__).parent
@@ -94,6 +96,15 @@ LOCKFILES = ("renv.lock", "uv.lock", "poetry.lock", "environment.yml", "requirem
 
 
 def lockfiles(root: Path) -> list[Path]:
-    """Every file at `root` that pins the packages an analysis runs with, in order of name."""
-    found = {path for pattern in LOCKFILES for path in root.glob(pattern) if path.is_file()}
+    """Every file at `root` that pins the packages an analysis runs with, in order of name,
+    each under the name the folder lists. A name is matched in any case where the system
+    ignores case, on Windows, as `fnmatch` matches it and R's emitter lists them: there
+    `Requirements.txt` is one, which R missed (F07 of the Known-gaps triage)."""
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    found = [root / name for name in names
+             if any(fnmatch.fnmatch(name, pattern) for pattern in LOCKFILES)
+             and (root / name).is_file()]  # fmt: skip
     return sorted(found, key=lambda path: path.name)

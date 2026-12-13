@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
@@ -77,19 +77,22 @@ def design_panels(project: Project) -> list[tuple[int, Path]]:
     return sorted(found)
 
 
-def plan_digest(project: Project, *, checks: bool = True) -> str:
+def plan_digest(project: Project, *, checks: bool = True, plan: bytes | None = None) -> str:
     """What a design round reads: the plan's bytes, each feasibility result's and each
     data check's value and display, by key, and the methods review's bytes where there is
     one. A plan edited, the data counted again, or a method appraised or decided again is
     another plan to read. A project with no methods review has the digest it had before
-    there was one. `checks=False` leaves the data checks' counts out."""
+    there was one. `checks=False` leaves the data checks' counts out. `plan` is the plan's
+    bytes as they were read for a request, so that the digest is of what was sent."""
     from manuscript_guard.gates.design import plan_path
     from manuscript_guard.methods_review import review_path
 
     wanted = (FEASIBILITY, QUALITY) if checks else (FEASIBILITY,)
     digest = hashlib.sha256()
-    plan = plan_path(project)
-    digest.update(plan.read_bytes() if plan.is_file() else b"")
+    if plan is None:
+        path = plan_path(project)
+        plan = path.read_bytes() if path.is_file() else b""
+    digest.update(plan)
     review = review_path(project)
     if review.is_file():
         digest.update(b"\0methods review\0" + review.read_bytes())
@@ -119,26 +122,30 @@ def plan_digests(project: Project) -> frozenset[str]:
 
 def check_design_rounds(project: Project, *, submission: bool = False) -> Report:
     """Each design round's readings against the plan as it stands, and their major
-    findings answered."""
+    findings answered; and the files in a round's folder that no panel asks for."""
     found = design_panels(project)
     if not found:
         # Nothing, counts included: a project with no design round reads as it did before.
-        return Report()
+        # A round folder with no panel is said, and counts nothing.
+        return _unasked(project, {})
     severity = FAIL if submission else WARN
     current = plan_digests(project)
     report = Report()
     open_major = 0
-    readings: list[tuple[int, tuple[str, str], str, Report, bool]] = []
+    readings: list[tuple[int, _Read]] = []
+    listed: dict[int, list[str]] = {}
     current_rounds = 0
     for number, path in found:
         try:
             panel = read_structured(path)
         except ContractError as exc:
             report = report.with_findings(_finding("design-panel-unreadable", str(exc), path))
+            listed[number] = []
             continue
         checked = validate(panel, "panel", path, gate=GATE)
         report = report.merge(checked)
         if not checked.ok or not isinstance(panel, dict):
+            listed[number] = []
             continue
         repeated = _repeated([reviewer["id"] for reviewer in panel["reviewers"]])
         if repeated:
@@ -149,40 +156,113 @@ def check_design_rounds(project: Project, *, submission: bool = False) -> Report
                 hint="give each reviewer a distinct id; two reviewers with the same remit are "
                 "one reviewer",
             ))  # fmt: skip
+        listed[number] = [str(reviewer["id"]) for reviewer in panel["reviewers"]]
         fresh_round = True
         for reviewer in _once_each(panel["reviewers"]):
             said, filed = _readings(project, number, reviewer, current, severity)
             report = report.merge(said)
-            for who, label, read, fresh, opened in filed:
-                readings.append((number, who, label, read, fresh))
-                fresh_round = fresh_round and fresh
-                open_major += opened
+            for read in filed:
+                readings.append((number, read))
+                fresh_round = fresh_round and read.fresh
+                open_major += read.opened
         current_rounds += int(fresh_round)
-    # A stale reading is superseded by a later reading of the plan as it stands by the same
-    # reader of the same remit: rounds 1 and 2 of #308, the further round the stale hint
-    # asks for left it stale for good, and then a later round of one reviewer silenced the
-    # others' too. Its open majors still bind: a later reading does not answer them.
-    read_again: dict[tuple[str, str], int] = {}
-    for number, who, _label, _read, fresh in readings:
-        if fresh:
-            read_again[who] = max(read_again.get(who, 0), number)
-    for number, who, label, read, fresh in readings:
-        later = read_again.get(who, 0)
-        if not fresh and later > number:
-            read = Report(tuple(
-                replace(f, code="design-review-superseded", severity=INFO,
-                        message=f"{f.message} [superseded by design round {later}]",
-                        hint=f"{label} read the plan as it stands in design round {later}")
-                if f.code == "design-review-stale" else f
-                for f in read.findings
-            ))  # fmt: skip
-        report = report.merge(read)
+    report = report.merge(_superseded(readings)).merge(_unasked(project, listed))
     for signable in override_signables(project):
         report = report.with_findings(*settle(project, signable))
     return report.with_counts(
         design_rounds=len(found), design_rounds_current=current_rounds,
         design_open_major=open_major,
     )  # fmt: skip
+
+
+@dataclass(frozen=True)
+class _Read:
+    """One reading a design round asks for: as it is shown, what is said of it, whether it
+    read the plan as it stands, how many of its major findings are open, and whom it is
+    of (`_keys`)."""
+
+    label: str
+    report: Report
+    fresh: bool
+    opened: int
+    keys: frozenset[tuple[str, str, str]]
+
+
+def _keys(remit: object, name: str, reader: str | None, reviewed_by: object) -> frozenset:
+    """Whom a reading is of, for a later one to supersede it: its remit, its spaces folded,
+    read by its reader, a named reading's `reader` or a plain record's `reviewed_by`; and a
+    plain record's reviewer, whose plain records of the remit supersede each other as they
+    always did (F15 of the Known-gaps triage; Basile, 2026-12-14)."""
+    folded = " ".join(str(remit or "").split())
+    who = reading_slug(reader if reader is not None else str(reviewed_by or ""))
+    keys = {("reader", folded, who)} if who else set()
+    if reader is None:
+        keys.add(("plain", folded, name))
+    return frozenset(keys)
+
+
+def _superseded(readings: list[tuple[int, _Read]]) -> Report:
+    """What the readings say, a stale one said as superseded where a later reading of the
+    plan as it stands is of the same remit by the same reader (`_keys`): rounds 1 and 2 of
+    #308, the further round the stale hint asks for left it stale for good, and then a later
+    round of one reviewer silenced the others' too. Its open majors still bind: a later
+    reading does not answer them."""
+    read_again: dict[tuple[str, str, str], tuple[int, str]] = {}
+    for number, read in readings:
+        for key in read.keys if read.fresh else ():
+            read_again[key] = max(read_again.get(key, (0, "")), (number, read.label))
+    report = Report()
+    for number, read in readings:
+        later, by = max((read_again.get(key, (0, "")) for key in read.keys), default=(0, ""))
+        said = read.report
+        if not read.fresh and later > number:
+            said = Report(tuple(
+                replace(f, code="design-review-superseded", severity=INFO,
+                        message=f"{f.message} [superseded by design round {later}]",
+                        hint=f"{by} read the plan as it stands in design round {later}")
+                if f.code == "design-review-stale" else f
+                for f in said.findings
+            ))  # fmt: skip
+        report = report.merge(said)
+    return report
+
+
+def _unasked(project: Project, listed: dict[int, list[str]]) -> Report:
+    """The files in a design round's folder that no panel asks for, said and not read: a
+    reading by a reviewer the round's panel does not list, and each file of a round folder
+    with no panel (F15 of the Known-gaps triage: both were passed over in silence, their
+    major findings with them). `listed` holds the reviewers of each round whose panel was
+    read, and no reviewer for one that could not be, whose fault is said already. A file
+    beside a listed reviewer's record is that reviewer's to say (`_readings`)."""
+    root = design_root(project)
+    report = Report()
+    for folder in sorted(root.glob("round-*")) if root.is_dir() else ():
+        number = folder.name.split("-", 1)[1]
+        if not (folder.is_dir() and number.isascii() and number.isdigit()):
+            continue
+        ids = listed.get(int(number))
+        if ids == []:
+            continue
+        panel = design_panel_path(project, int(number)).name
+        seen = {folder / f"{reviewer}.yaml" for reviewer in ids or ()}
+        for reviewer in ids or ():
+            seen.update(path for paths in files_beside(folder, reviewer).values()
+                        for path in paths)  # fmt: skip
+        for path in sorted(folder.glob("*.yaml")):
+            if not path.is_file() or path in seen:
+                continue
+            by = path.name.split(".", 1)[0]
+            report = report.with_findings(_finding(
+                "design-reading-unnamed",
+                f"design round {number}: {path.name} is by {by}, who is not on the panel, so "
+                "it is not read" if ids is not None else f"design round {number}: {path.name} "
+                "is in a design round with no panel, so it is not read", path, severity=WARN,
+                hint=(f"if it is a reading, add {by} to {panel} with a remit" if ids is not None
+                      else f"a design round's panel names who reads it: write {panel} with "
+                      f"{by} and a remit") + "; if it is a copy or a note, keep it outside the "
+                "round",
+            ))  # fmt: skip
+    return report
 
 
 def _repeated(names: list) -> list:
@@ -245,43 +325,63 @@ def _asked(
     return asked, report
 
 
-def _readings(
-    project: Project, number: int, reviewer: dict, current: frozenset[str], severity: str
-) -> tuple[Report, list[tuple[tuple[str, str], str, Report, bool, int]]]:
-    """What is wrong with one remit's names and the files beside it, and each reading the
-    round asks for: who made it, as (reviewer, reader's file name) and as it is shown, what
-    it says, whether it read the plan as it stands, and how many of its major findings are
-    open. A file beside the record that the panel names no reader for is said and not
-    read, as G11 leaves one."""
+def _located(
+    project: Project, number: int, reviewer: dict, severity: str = WARN
+) -> tuple[list[tuple[str | None, list[Path]]], list[Path], Report]:
+    """Each reading the round asks of one remit with the files it is filed in, the files
+    beside the record whose reader the panel does not name, and what is wrong with the
+    names. A named reading is found as G11 finds one, by its reader's name composed and in
+    lower case (`files_beside`): opened at the path its name gives, one filed under other
+    capitals was missing on a file system that tells case apart, and of two files that are
+    one reader's, one went unsaid (F15 of the Known-gaps triage)."""
     name = reviewer["id"]
     asked, report = _asked(project, number, reviewer, severity)
+    plain = design_record_path(project, number, name)
+    beside = files_beside(plain.parent, name) if plain.parent.is_dir() else {}
+    found = [
+        (reader, ([plain] if plain.is_file() else []) if reader is None
+         else beside.pop(reading_slug(reader), []))
+        for reader in asked
+    ]  # fmt: skip
+    return found, [path for paths in beside.values() for path in paths], report
+
+
+def _readings(
+    project: Project, number: int, reviewer: dict, current: frozenset[str], severity: str
+) -> tuple[Report, list[_Read]]:
+    """What is wrong with one remit's names and the files beside it, and each reading the
+    round asks for (`_Read`). A file beside the record that the panel names no reader for
+    is said and not read, as G11 leaves one."""
+    name = reviewer["id"]
+    found, stray, report = _located(project, number, reviewer, severity)
     filed = []
-    for reader in asked:
+    for reader, paths in found:
         label = name if reader is None else f"{name} ({reader})"
-        read, fresh, opened = _reading(project, number, name, reader, current, severity)
-        filed.append(((name, reading_slug(reader) if reader else ""), label, read, fresh, opened))
-    directory = design_record_path(project, number, name).parent
-    named = {reading_slug(reader) for reader in asked if reader is not None}
-    for slug, paths in files_beside(directory, name).items() if directory.is_dir() else ():
-        for path in paths if slug not in named else ():
-            report = report.with_findings(_finding(
-                "design-reading-unnamed",
-                f"design round {number}: {path.name} is not a reading the panel asks for, "
-                "so it is not read", path, severity=WARN,
-                hint=f"if it is a reading, add its reader to {name}'s `readers` in "
-                f"{design_panel_path(project, number).name}; if it is a copy or a note, keep "
-                "it outside the round",
-            ))  # fmt: skip
+        read, fresh, opened, by = _reading(project, number, name, reader, paths, current,
+                                           severity)  # fmt: skip
+        keys = _keys(reviewer.get("remit"), name, reader, by)
+        filed.append(_Read(label, read, fresh, opened, keys))
+    for path in stray:
+        report = report.with_findings(_finding(
+            "design-reading-unnamed",
+            f"design round {number}: {path.name} is not a reading the panel asks for, "
+            "so it is not read", path, severity=WARN,
+            hint=f"if it is a reading, add its reader to {name}'s `readers` in "
+            f"{design_panel_path(project, number).name}; if it is a copy or a note, keep "
+            "it outside the round",
+        ))  # fmt: skip
     return report, filed
 
 
 def override_signables(project: Project) -> list[Signable]:
     """Each major finding of a design round that is overridden and not resolved: the
     statistician signs the override, bound to the finding's words and to the reason given,
-    so that a reason rewritten after the signature wants it again. An objection to the design
-    left standing is a judgement of the design, and the author's reason alone does not settle
-    it. A named reader's findings are signed apart from the plain record's: their ids are
-    numbered by each reading."""
+    and to its place, its ask and who decided it where it has them, so that any of these
+    rewritten after the signature wants it again. An objection to the design left standing
+    is a judgement of the design, and the author's reason alone does not settle it. A named
+    reader's findings are signed apart from the plain record's: their ids are numbered by
+    each reading. Only readings G12 counts: one misfiled, or one of two files that are one
+    reader's, has no override to sign (F15 of the Known-gaps triage)."""
     out: list[Signable] = []
     for number, path in design_panels(project):
         panel = _read(path)
@@ -289,14 +389,22 @@ def override_signables(project: Project) -> list[Signable]:
             continue
         for reviewer in _once_each(panel["reviewers"]):
             name = reviewer["id"]
-            for reader in _asked(project, number, reviewer)[0]:
-                record = design_record_path(project, number, name, reader)
-                document = _read(record)
-                if not validate(document, "design-review", record, gate=GATE).ok:
+            for reader, paths in _located(project, number, reviewer)[0]:
+                if len(paths) != 1:
+                    continue
+                document = _read(paths[0])
+                if not validate(document, "design-review", paths[0], gate=GATE).ok or \
+                        _misfiled(document, number, name, reader) is not None:  # fmt: skip
                     continue
                 who = name if reader is None else f"{name}.{reading_slug(reader)}"
-                out += _overridden(number, who, document, record)
+                out += _overridden(number, who, document, paths[0])
     return out
+
+
+#: The fields of an overridden finding the statistician's signature covers where the finding
+#: has them, besides its words and the reason (Basile, 2026-12-14): an override signed
+#: before any was written keeps its signature, as a reading's seal takes `ask`.
+SIGNED_WHERE_GIVEN = ("where", "ask", "overridden_by")
 
 
 def _overridden(number: int, who: str, document: dict, record: Path) -> list[Signable]:
@@ -315,7 +423,8 @@ def _overridden(number: int, who: str, document: dict, record: Path) -> list[Sig
             f"({reason if len(reason) <= 100 else reason[:99] + '…'})",
             record, severity=WARN,
         )  # fmt: skip
-        digest = digest_of(key, finding.get("finding"), reason)
+        given = {field: finding[field] for field in SIGNED_WHERE_GIVEN if field in finding}
+        digest = digest_of(key, finding.get("finding"), reason, *([given] if given else []))
         out.append(Signable("statistician", key, digest, (raised,)))
     return out
 
@@ -335,30 +444,40 @@ def _reading(
     number: int,
     name: str,
     reader: str | None,
+    paths: list[Path],
     current: frozenset[str],
     severity: str,
-) -> tuple[Report, bool, int]:
-    """What one reading says: the report, whether it read the plan as it stands, and how
-    many of its major findings are open."""
-    path = design_record_path(project, number, name, reader)
+) -> tuple[Report, bool, int, str | None]:
+    """What one reading says: the report, whether it read the plan as it stands, how many
+    of its major findings are open, and who it says read it (`reviewed_by`), from the files
+    it is filed in."""
     label = name if reader is None else f"{name} ({reader})"
     named = "" if reader is None else f" --reading {_quoted(reader)}"
     report = Report()
-    if not path.is_file():
+    if not paths:
         return report.with_findings(_finding(
             "design-review-missing", f"design round {number}: {label} has not read the plan",
-            path, severity=WARN,
+            design_record_path(project, number, name, reader), severity=WARN,
             hint=f"once they have, `manuscript-guard review --record {name} --design --round "
             f"{number}{named} --verdict <verdict>`",
-        )), False, 0  # fmt: skip
+        )), False, 0, None  # fmt: skip
+    if len(paths) > 1:
+        return report.with_findings(_finding(
+            "design-duplicate-reading",
+            f"design round {number}: {name} has two readings by {reader} "
+            f"({' and '.join(path.name for path in paths)})", paths[1], severity=severity,
+            hint="one reader reads a remit once in a design round, and neither is read while "
+            "both are there; a second reading of a changed plan is a further design round",
+        )), False, 0, None  # fmt: skip
+    path = paths[0]
     try:
         document = read_structured(path)
     except ContractError as exc:
         return report.with_findings(_finding("design-review-unreadable", str(exc), path)), \
-            False, 0  # fmt: skip
+            False, 0, None  # fmt: skip
     checked = validate(document, "design-review", path, gate=GATE)
     if not checked.ok or not isinstance(document, dict):
-        return report.merge(checked), False, 0
+        return report.merge(checked), False, 0, None
     misfiled = _misfiled(document, number, name, reader)
     if misfiled is not None:
         return report.with_findings(_finding(
@@ -366,7 +485,7 @@ def _reading(
             path, severity=severity,
             hint="a reading is filed under its reviewer and its reader, and says the same "
             "inside; it is not counted until it does",
-        )), False, 0  # fmt: skip
+        )), False, 0, None  # fmt: skip
     fresh = document["plan_sha256"] in current
     if not fresh:
         report = report.with_findings(_finding(
@@ -409,7 +528,7 @@ def _reading(
                 "`overridden` with why it stands; a design objection answered before the "
                 "analysis is one the analysis can still meet",
             ))  # fmt: skip
-    return report, fresh, opened
+    return report, fresh, opened, str(document.get("reviewed_by") or "")
 
 
 def _misfiled(document: dict, number: int, name: str, reader: str | None) -> str | None:

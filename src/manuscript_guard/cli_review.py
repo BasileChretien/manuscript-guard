@@ -92,6 +92,21 @@ def _ai_use(args: argparse.Namespace) -> int:
     return 0
 
 
+#: What `review --seal` takes besides the reviewer: the round, the reading and `--design`.
+#: Every other flag is refused (F15 of the Known-gaps triage): `--digest` was answered and
+#: nothing sealed, and `--verdict pass` was passed over, sealing whatever verdict the record
+#: held while seeming to set one.
+_NOT_SEALING = (
+    "record", "record_figure", "providers", "run", "dry_run", "digest", "files",
+    "submission", "one_each", "yes", "verdict", "summary", "by", "remit",
+)  # fmt: skip
+
+
+def _not_sealing(args: argparse.Namespace) -> bool:
+    """Whether `review --seal` was given a flag it does not take."""
+    return any(getattr(args, name, None) not in (None, False) for name in _NOT_SEALING)
+
+
 def cmd_review(args: argparse.Namespace) -> int:
     """Show where the review stands, and write the record a reviewer has to file."""
     if args.reading is not None and not (args.record or args.seal):
@@ -102,9 +117,7 @@ def cmd_review(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
-    if args.seal and (
-        args.record or args.record_figure or args.providers or args.run or args.dry_run
-    ):
+    if args.seal and _not_sealing(args):
         print(
             "manuscript-guard: --seal seals a reading already filed, on its own: "
             "`review --seal <reviewer> --round <n>`",
@@ -335,7 +348,29 @@ def _design_round(args: argparse.Namespace) -> int:
             args.path, round_number=args.round, one_each=args.one_each,
             dry_run=args.dry_run, yes=args.yes, design=True,
         )  # fmt: skip
+    if args.files:
+        # Passed over, the status was printed in its place (F15 of the Known-gaps triage).
+        print(
+            "manuscript-guard: a design reading records the digest of the plan it read, not "
+            "the digests of the manuscript's files: `review --design --digest` prints the "
+            "plan's",
+            file=sys.stderr,
+        )
+        return 2
+    if args.digest and args.record:
+        print(
+            "manuscript-guard: --digest prints the plan's digest, on its own: `review "
+            "--design --digest`. `--record` writes it into the reading itself",
+            file=sys.stderr,
+        )
+        return 2
     project, _ = load_project(args.path)
+    if args.digest:
+        # What `--record --design` writes into a reading of the plan as it stands.
+        from manuscript_guard.gates.design_review import plan_digest
+
+        print(plan_digest(project))
+        return 0
     round_number = 1 if args.round is None else args.round
     try:
         if args.seal:
@@ -366,7 +401,18 @@ def _design_round(args: argparse.Namespace) -> int:
     except RecordError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
+    from manuscript_guard.gates.design_review import design_panels
+
     report = check_design_rounds(project, submission=args.submission)
+    if not design_panels(project) and not report.findings:
+        # "(nothing to report)" alone read as a clean design review (F15 of the Known-gaps
+        # triage).
+        print(
+            "no design rounds. `manuscript-guard review --design --run` has the models in "
+            "review.models read the plan, and `manuscript-guard review --record <reviewer> "
+            "--design --verdict <verdict>` files a reading by hand."
+        )
+        return 0
     print(report.render(project.root))
     return 0 if report.ok else 1
 

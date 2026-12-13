@@ -40915,28 +40915,102 @@ def test_a_round_every_reading_of_which_came_from_one_provider_is_said(
     assert "round-one-provider" not in _review_warnings(project)
 
 
-@pytest.mark.parametrize("router", ["openrouter", "ollama"])
-def test_a_router_serving_several_families_is_one_provider(
-    project: Path, monkeypatch, router: str
-) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a provider is
-    judged by its name, so a round read through OpenRouter or a local Ollama by models of
-    two families is said to come from one provider. The 2026-11-09 triage planned a fix
-    (F15), which will change this test."""
+def _one_family(root: Path) -> list[str]:
     from manuscript_guard.gates import check_review
 
-    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-0123456789SECRETC")
-    _read_by_models(project, monkeypatch, f"{router}/openai-gpt-x", f"{router}/mistral-large")
-    said = [f for f in check_review(load_project(project)[0]).warnings
+    return [f.message for f in check_review(load_project(root)[0]).warnings
             if f.code == "round-one-provider"]  # fmt: skip
-    assert [f.message for f in said] == [
-        f"round 1: every reading came from one provider, {router}, whose models share their "
-        "blind spots"
+
+
+def test_a_router_s_readings_are_told_apart_by_the_vendor_their_model_names(
+    project: Path, monkeypatch
+) -> None:
+    """F15 of the Known-gaps triage: a provider was judged by its name, so a round read
+    through OpenRouter by models of two families was said to come from one provider. A
+    reading's family is the vendor its model id names before its `/`, as OpenRouter names
+    models, and its provider where the id names none (Basile, 2026-12-14); OpenRouter's names
+    for a vendor a built-in provider serves are that provider, and Kimi is Moonshot's."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test-0123456789SECRETC")
+    monkeypatch.setenv("MOONSHOT_API_KEY", "sk-test-moonshot-0123456789SECRETD")
+    _read_by_models(project, monkeypatch, "openrouter/openai/gpt-x",
+                    "openrouter/mistralai/mistral-large")  # fmt: skip
+    assert _one_family(project) == []
+    # The same vendor reached two ways is one family, and the message says through what.
+    _read_by_models(project, monkeypatch, "openrouter/openai/gpt-x", "openai/gpt-y")
+    assert _one_family(project) == [
+        "round 1: every reading came from models of one family, openai (read through openai "
+        "and openrouter), whose models share their blind spots"
     ]
-    # The other side of judging by the name: the same two families under their own
-    # providers' names are two providers.
-    _read_by_models(project, monkeypatch, "openai/openai-gpt-x", "mistral/mistral-large")
-    assert "round-one-provider" not in _review_warnings(project)
+    _read_by_models(project, monkeypatch, "openrouter/MistralAI/mistral-large",
+                    "mistral/mistral-small")  # fmt: skip
+    assert _one_family(project) == [
+        "round 1: every reading came from models of one family, mistral (read through "
+        "mistral and openrouter), whose models share their blind spots"
+    ]
+    _read_by_models(project, monkeypatch, "kimi/k2", "moonshot/m1")
+    assert _one_family(project) == [
+        "round 1: every reading came from models of one family, moonshot (read through kimi "
+        "and moonshot), whose models share their blind spots"
+    ]
+    # The other side: one provider's own models are one family, as they were.
+    _read_by_models(project, monkeypatch, "openai/gpt-x", "openai/gpt-y")
+    assert _one_family(project) == [
+        "round 1: every reading came from models of one family, openai, whose models share "
+        "their blind spots"
+    ]
+
+
+def test_a_local_server_s_models_with_no_vendor_in_their_names_are_one_family(
+    project: Path, monkeypatch
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a model id
+    with no `/` is of its provider's family, so a round read by a local Ollama's `llama3.1`
+    and `qwen2.5`, two families, is said to come from one. The other side: one written
+    with a vendor before its `/` is told apart."""
+    _read_by_models(project, monkeypatch, "ollama/llama3.1", "ollama/qwen2.5")
+    assert _one_family(project) == [
+        "round 1: every reading came from models of one family, ollama, whose models share "
+        "their blind spots"
+    ]
+    _read_by_models(project, monkeypatch, "ollama/meta/llama3.1", "ollama/qwen/qwen2.5")
+    assert _one_family(project) == []
+
+
+def test_a_superseded_round_s_panel_warnings_are_history_and_its_lost_seal_is_not(
+    project: Path, monkeypatch
+) -> None:
+    """F15 of the Known-gaps triage: once a later round supersedes it, a round read by one
+    family's models that passed a remit covering the figures says both as history
+    (information), as it says its staleness. A reading of it whose seal was taken out is
+    still a warning: the round's open majors still bind, and only the seal shows that none
+    was softened (Basile, 2026-12-14)."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+    from manuscript_guard.gates import check_review
+
+    figures = "Whether the figures show what the text says, and are labelled."
+    filed = _read_by_models(project, monkeypatch, "openai/model-a", verdict="pass",
+                            findings=[], remit=figures)  # fmt: skip
+    _edit(filed[0], lambda document: document.pop("reading_sha256"))
+    text = project / "manuscript" / "main.md"
+    text.write_text(text.read_text(encoding="utf-8") + "\nA sentence added.\n", "utf-8")
+
+    def round_one() -> dict[str, tuple[str, str]]:
+        return {f.code: (f.severity, f.message)
+                for f in check_review(load_project(project)[0]).findings
+                if f.message.startswith("round 1:")}  # fmt: skip
+
+    before = round_one()
+    assert {code: before[code][0] for code in ("round-one-provider", "figures-not-seen",
+            "reading-unsealed", "review-stale")} == dict.fromkeys(  # fmt: skip
+        ("round-one-provider", "figures-not-seen", "reading-unsealed", "review-stale"), "warn")
+    assert main(["review", str(project), "--record", "reader", "--round", "2", "--remit",
+                 figures, "--verdict", "minor-revision"]) == 0  # fmt: skip
+    after = round_one()
+    for code in ("round-one-provider", "figures-not-seen"):
+        assert after[code][0] == INFO and after[code][1].endswith("[superseded by round 2]")
+    assert after["reading-unsealed"] == before["reading-unsealed"]
+    assert "review-stale" not in after and after["review-superseded"][0] == INFO
 
 
 def test_a_model_that_passed_a_remit_covering_the_figures_is_said(
@@ -41016,24 +41090,33 @@ def test_a_round_read_by_one_server_s_models_under_two_providers_names_counts_as
 @pytest.mark.parametrize("remit", [
     "Whether the chart review was blinded to exposure.",
     "Whether the medical charts were abstracted twice.",
+    "Whether the patients\u2019 charts were read by two abstractors.",
 ])  # fmt: skip
-def test_a_remit_that_speaks_of_charts_is_taken_to_ask_for_the_figures(
+def test_a_remit_that_speaks_of_patients_charts_does_not_ask_for_the_figures(
     project: Path, monkeypatch, remit: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a remit
-    covers the figures by its words, so one about a chart review or medical charts, which
-    asks for no figure, has a model's pass of it said as figures not seen. The 2026-11-09
-    triage planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: a remit about a chart review or medical charts, which
+    asks for no figure, had a model's pass of it said as figures not seen. A chart that is
+    a patient's record is no figure now."""
     _read_by_models(project, monkeypatch, "openai/model-a", verdict="pass", findings=[],
                     remit=remit)  # fmt: skip
-    assert _review_warnings(project).count("figures-not-seen") == 1
-    # The other side of reading the remit's words: the same remit about records, with no
-    # word of a chart in it, is not said.
-    other = remit.replace("chart review", "record review").replace("medical charts",
-                                                                     "medical records")
-    _read_by_models(project, monkeypatch, "openai/model-a", verdict="pass", findings=[],
-                    remit=other)  # fmt: skip
     assert "figures-not-seen" not in _review_warnings(project)
+    # The other side: a chart that is a figure, beside one that is a record, still asks.
+    _read_by_models(project, monkeypatch, "openai/model-a", verdict="pass", findings=[],
+                    remit=remit[:-1] + ", and whether the bar chart shows it.")  # fmt: skip
+    assert _review_warnings(project).count("figures-not-seen") == 1
+
+
+def test_a_patient_s_chart_said_another_way_is_taken_for_a_figure(
+    project: Path, monkeypatch
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A remit covers the figures by its words"): a
+    chart is a record in a chart review, abstraction or audit and in a medical, patient's,
+    clinical or hospital chart, and a figure in any other words, so "the charts of cases
+    were abstracted" asks for the figures."""
+    _read_by_models(project, monkeypatch, "openai/model-a", verdict="pass", findings=[],
+                    remit="Whether the charts of cases were abstracted twice.")  # fmt: skip
+    assert _review_warnings(project).count("figures-not-seen") == 1
 
 
 def test_a_finding_whose_quote_is_not_in_what_its_reader_read_is_noted(
@@ -43969,13 +44052,13 @@ def test_a_named_reader_s_overridden_design_objection_is_signed_apart(project: P
     assert "--finding G12/design-override/1/methodologist.openai-gpt-x/d1" in hint
 
 
-def test_a_design_reading_outside_the_panel_or_outside_any_panel_is_passed_over(
+def test_a_design_reading_outside_the_panel_or_outside_any_panel_is_said(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a design
-    reading by a reviewer the panel does not list, and a design round folder with no panel,
-    are not read and not said, their major findings with them. The 2026-11-09 triage planned
-    a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: a design reading by a reviewer the panel does not list,
+    and a design round folder with no panel, were not read and not said, their major
+    findings with them. Each is said now, as a file the panel does not name, and still not
+    read: the panel says who reads."""
     record = _design_recorded(project)
     major = record.read_text(encoding="utf-8").replace("findings: []\n", _DESIGN_MAJOR)
     (record.parent / "clinician.yaml").write_text(major, encoding="utf-8")
@@ -43985,7 +44068,13 @@ def test_a_design_reading_outside_the_panel_or_outside_any_panel_is_passed_over(
     from manuscript_guard.gates.design_review import check_design_rounds
 
     report = check_design_rounds(load_project(project)[0])
-    assert report.findings == () and report.counts["design_rounds"] == 1
+    assert sorted((f.code, f.severity, f.path.name, f.message.split(":")[0])
+                  for f in report.findings) == [  # fmt: skip
+        ("design-reading-unnamed", "warn", "clinician.yaml", "design round 1"),
+        ("design-reading-unnamed", "warn", "methodologist.yaml", "design round 2"),
+    ]
+    assert report.counts["design_rounds"] == 1
+    assert "clinician" in report.findings[0].message + report.findings[1].message
     # The other side: once a panel lists the reviewer, and once the folder has a panel, the
     # same files are read and their majors said.
     panel = project / "review" / "design" / "panel-1.yaml"
@@ -43996,114 +44085,143 @@ def test_a_design_reading_outside_the_panel_or_outside_any_panel_is_passed_over(
     (panel.parent / "panel-2.yaml").write_text(yaml.safe_dump({**document, "round": 2}),
                                                encoding="utf-8")  # fmt: skip
     assert _design_said(project).count(("design-major-open", "warn")) == 2
+    assert ("design-reading-unnamed", "warn") not in _design_said(project)
 
 
-def test_a_stale_design_reading_is_superseded_by_its_reviewer_not_by_its_remit(
-    project: Path,
-) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a later
-    reading of the plan as it stands by another reviewer with the same remit leaves a stale
-    one stale, and one by the same reviewer under another remit supersedes it. The
-    2026-11-09 triage planned a fix (F15), which will change this test."""
+def test_a_project_with_only_a_design_round_folder_has_its_files_said(project: Path) -> None:
+    """A design round folder with no panel at all is said as well, with no counts: there is
+    no design round."""
+    from manuscript_guard.gates.design_review import check_design_rounds
+
+    folder = project / "review" / "design" / "round-1"
+    folder.mkdir(parents=True)
+    (folder / "methodologist.yaml").write_text("verdict: pass\n", encoding="utf-8")
+    report = check_design_rounds(load_project(project)[0])
+    assert [(f.code, f.severity) for f in report.findings] == [("design-reading-unnamed", "warn")]
+    assert "design_rounds" not in report.counts
+
+
+def _design_record(root: Path, reviewer: str, round_: int, *flags: str) -> None:
     from manuscript_guard.cli import main
 
+    assert main(["review", str(root), "--design", "--record", reviewer, "--round",
+                 str(round_), "--verdict", "pass", *flags]) == 0  # fmt: skip
+
+
+def test_a_stale_design_reading_is_superseded_by_its_remit_read_again_by_its_reader(
+    project: Path,
+) -> None:
+    """F15 of the Known-gaps triage: a stale reading was superseded by a later one under
+    the same reviewer's id whatever its remit. It is superseded by a later reading of the
+    plan as it stands, of the same remit, its spaces folded, by the same reader (Basile,
+    2026-12-14). Another reviewer reading the remit is another reader; the same reviewer
+    reading another remit answers another question."""
     _design_recorded(project)
     _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome.\n")
-    assert main(["review", str(project), "--design", "--record", "statistician", "--round",
-                 "2", "--verdict", "pass", "--remit", _DESIGN_REMIT]) == 0  # fmt: skip
+    _design_record(project, "statistician", 2, "--remit", _DESIGN_REMIT)
     assert _design_said(project) == [("design-review-stale", "warn")]
-    assert main(["review", str(project), "--design", "--record", "methodologist", "--round",
-                 "3", "--verdict", "pass", "--remit", "Whether the outcome can be counted"
-                 ]) == 0  # fmt: skip
-    assert _design_said(project) == [("design-review-superseded", "info")]
+    _design_record(project, "methodologist", 3, "--remit", "Whether the outcome can be counted")
+    assert _design_said(project) == [("design-review-stale", "warn")]
+    _design_record(project, "methodologist", 4, "--remit", _DESIGN_REMIT.replace(" ", "  \n"))
+    [said] = _design_said(project)
+    assert said == ("design-review-superseded", "info")
 
 
-def test_a_stale_plain_design_record_is_superseded_only_by_a_later_plain_one(
+def test_a_stale_plain_design_record_is_superseded_by_its_reader_s_named_reading(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a named
-    reading of the reviewer's remit in a later round does not supersede the reviewer's
-    stale plain record; a later plain record does. The 2026-11-09 triage planned a fix
-    (F15), which will change this test."""
-    from manuscript_guard.cli import main
+    """F15 of the Known-gaps triage: a stale plain record was superseded only by a later
+    plain one. Its reader is who `reviewed_by` names, and a named reading of the remit by
+    that reader supersedes it; one by another reader does not (Basile, 2026-12-14)."""
+    from manuscript_guard.gates.design_review import check_design_rounds
 
-    _design_recorded(project)
+    _design_record(project, "methodologist", 1, "--remit", _DESIGN_REMIT, "--by", "Dr Tanaka")
     _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome.\n")
     _design_read_by(project, "openai/gpt-x", round_=2)
     assert _design_said(project) == [("design-review-stale", "warn")]
-    assert main(["review", str(project), "--design", "--record", "methodologist", "--round",
-                 "3", "--verdict", "pass"]) == 0  # fmt: skip
+    _design_read_by(project, "Dr Tanaka", round_=3)
+    [said] = check_design_rounds(load_project(project)[0]).findings
+    assert (said.code, said.severity) == ("design-review-superseded", "info")
+    assert said.hint == ("methodologist (Dr Tanaka) read the plan as it stands in design "
+                         "round 3")  # fmt: skip
+
+
+def test_plain_design_records_of_one_reviewer_supersede_each_other(project: Path) -> None:
+    """As they did: a later plain record of the remit by the same reviewer supersedes an
+    earlier one, whoever `reviewed_by` names in each."""
+    _design_record(project, "methodologist", 1, "--remit", _DESIGN_REMIT, "--by", "Dr A")
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome.\n")
+    _design_record(project, "methodologist", 2, "--by", "Dr B")
     assert _design_said(project) == [("design-review-superseded", "info")]
 
 
-def test_a_signed_design_override_is_bound_to_its_finding_and_reason_alone(
-    project: Path,
+@pytest.mark.parametrize("added", [
+    "  where: the comparators\n", "  ask: computation\n", "  overridden_by: Ada Example\n",
+])  # fmt: skip
+def test_a_signed_design_override_is_bound_to_its_place_its_ask_and_who_decided_it(
+    project: Path, added: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): the digest a
-    statistician signs is of the finding's words and the reason, so `where`, `ask` and
-    `overridden_by` added after the signature leave it signed; the finding's words changed
-    want it again. The 2026-11-09 triage planned a fix (F15), which will change this
-    test."""
+    """F15 of the Known-gaps triage: the digest a statistician signs was of the finding's
+    words and the reason, so `where`, `ask` and `overridden_by` added after the signature
+    left it signed. Each is in the digest where the finding has it (Basile, 2026-12-14),
+    so an override signed before any was written keeps its signature."""
     from manuscript_guard.cli import main
 
     record = _design_recorded(project, _DESIGN_MAJOR + _OVERRIDDEN)
     assert main(["review", str(project), "--design", "--seal", "methodologist"]) == 0
     key = "G12/design-override/1/methodologist/d1"
     assert main(["sign", str(project), "--as", "Sample", "--finding", key]) == 0
-    text = record.read_text(encoding="utf-8")
-    record.write_text(text.replace("- id: d1\n", "- id: d1\n  where: the comparators\n"
-                                   "  ask: computation\n  overridden_by: Ada Example\n"),
-                      encoding="utf-8")  # fmt: skip
-    assert [(code, severity) for code, severity, _hint in _override_said(project)] == [
+    assert [said[:2] for said in _override_said(project)] == [
         ("design-override-unsigned", "info")
     ]
-    # The other side: the finding's own words are in the digest.
     record.write_text(record.read_text(encoding="utf-8").replace(
-        "share the indication only in part", "share the indication in part"), "utf-8")  # fmt: skip
+        "- id: d1\n", "- id: d1\n" + added), encoding="utf-8")  # fmt: skip
     [(code, severity, hint)] = _override_said(project)
     assert (code, severity) == ("design-override-unsigned", "warn") and "changed since" in hint
+    # Signed again with it, the override is signed; changed again, it is not.
+    assert main(["sign", str(project), "--as", "Sample", "--finding", key]) == 0
+    assert [said[:2] for said in _override_said(project)] == [
+        ("design-override-unsigned", "info")
+    ]
+    field, _colon, value = added.strip().partition(": ")
+    record.write_text(record.read_text(encoding="utf-8").replace(
+        added, f"  {field}: {'disclosure' if field == 'ask' else value + ' too'}\n"),
+        encoding="utf-8")  # fmt: skip
+    assert [said[:2] for said in _override_said(project)] == [
+        ("design-override-unsigned", "warn")
+    ]
 
 
-def test_a_misfiled_design_reading_s_override_is_listed_under_its_file_s_name(
-    project: Path,
-) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): a named
-    design reading that says another reader inside is not counted, and its override is
-    still listed, named by the slug its file is filed under rather than by either reader.
-    The 2026-11-09 triage planned a fix (F15), which will change this test."""
-    from manuscript_guard.gates.design_review import check_design_rounds
-
+def test_a_misfiled_design_reading_s_override_is_not_listed(project: Path) -> None:
+    """F15 of the Known-gaps triage: a named design reading that says another reader inside
+    is not counted, and its override was still listed for the statistician to sign, named
+    by the slug its file is filed under rather than by either reader. A reading G12 does
+    not count has no override to sign: the misfiling is what is said."""
     record = _design_read_by(project, "OpenAI/GPT-X", _DESIGN_MAJOR + _OVERRIDDEN)
     record.write_text(record.read_text(encoding="utf-8").replace(
         "reader: OpenAI/GPT-X", "reader: mistral/m"), encoding="utf-8")  # fmt: skip
-    said = check_design_rounds(load_project(project)[0]).findings
-    assert [(f.code, f.severity) for f in said] == [("design-reading-misfiled", "warn"),
-                                                    ("design-override-unsigned", "warn")]
-    assert said[1].message == ("design round 1: methodologist.openai-gpt-x d1 is overridden "
-                               "(The indication is recorded for too few reports to restrict "
-                               "on.)")  # fmt: skip
+    assert _design_said(project) == [("design-reading-misfiled", "warn")]
 
 
-def test_a_named_design_reading_is_opened_at_the_path_its_name_gives(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): on a file
-    system that tells case apart, a named design reading filed under other capitals is read
-    as missing, and not said as a file the panel does not name. The 2026-11-09 triage
-    planned a fix (F15), which will change this test."""
+def test_a_named_design_reading_filed_under_other_capitals_is_read(project: Path) -> None:
+    """F15 of the Known-gaps triage: on a file system that tells case apart, a named design
+    reading filed under other capitals was read as missing, and not said as a file the
+    panel does not name. It is found by its name as a reader's is, composed and in lower
+    case, as G11 finds one."""
     record = _design_read_by(project, "openai/gpt-x", _DESIGN_MAJOR)
-    assert _design_said(project) == [("design-reading-unsealed", "warn"),
-                                     ("design-major-open", "warn")]  # fmt: skip
+    read = _design_said(project)
+    assert read == [("design-reading-unsealed", "warn"), ("design-major-open", "warn")]
     record.rename(record.with_name("methodologist.OpenAI-GPT-X.yaml"))
     if record.exists():
         pytest.skip("this file system does not tell case apart")
-    assert _design_said(project) == [("design-review-missing", "warn")]
+    assert _design_said(project) == read
 
 
-def test_two_design_readings_under_one_name_stored_two_ways_go_unsaid(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): two files
-    whose names are one reader's, composed and decomposed, are read as one in a design
-    round, and the second, a major finding in it, is not said; G11 says the same two in a
-    manuscript round (`duplicate-reading`). The 2026-11-09 triage planned a fix (F15),
-    which will change this test."""
+def test_two_design_readings_under_one_name_stored_two_ways_are_said(project: Path) -> None:
+    """F15 of the Known-gaps triage: two files whose names are one reader's, composed and
+    decomposed, were read as one in a design round, and the second, a major finding in it,
+    was not said. They are said as two readings by one reader, as G11 says them in a
+    manuscript round, and neither is counted."""
     import unicodedata
 
     first = _design_read_by(project, "Zo" + chr(0xE9))
@@ -44113,10 +44231,12 @@ def test_two_design_readings_under_one_name_stored_two_ways_go_unsaid(project: P
         pytest.skip("this file system does not tell the two spellings apart")
     second.write_text(first.read_text(encoding="utf-8").replace("findings: []\n",
                                                                 _DESIGN_MAJOR), "utf-8")
-    assert _design_said(project) == []
-    # The other side, the file the panel's name gives: the major written there is said.
-    first.write_text(second.read_text(encoding="utf-8"), encoding="utf-8")
-    assert ("design-major-open", "warn") in _design_said(project)
+    assert _design_said(project) == [("design-duplicate-reading", "warn")]
+    assert _design_said(project, submission=True) == [("design-duplicate-reading", "fail")]
+    # The other side: with one of them gone, the one left is read, under either spelling.
+    first.unlink()
+    assert _design_said(project) == [("design-reading-unsealed", "warn"),
+                                     ("design-major-open", "warn")]  # fmt: skip
 
 
 def test_a_design_reader_named_o_brien_is_given_a_command_that_parses(
@@ -44155,9 +44275,8 @@ def test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_is_refus
     """F15 of the Known-gaps triage: a design panel written as a YAML list raised an
     AttributeError out of `review --record --design`, both where an earlier panel is read
     for the reviewer's remit and where the round's own panel is read. It is refused, naming
-    the file. A known gap still (DESIGN.md, Known gaps, "Review panels and their records"):
-    the earlier panels are read for the remit outside the round's lock, the round's own
-    panel inside it."""
+    the file. And the earlier panels are read for the remit under the round's lock, as the
+    round's own panel is: before it, a panel being written was read."""
     from contextlib import contextmanager
 
     from manuscript_guard import record as recording
@@ -44201,32 +44320,49 @@ def test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_is_refus
     monkeypatch.setattr(recording, "panel_lock", lock)
     monkeypatch.setattr(_schema, "read_structured", read)
     recording.write_design_review(projekt, "methodologist", verdict="pass", round_number=2)
-    assert ("panel-1.yaml", False) in reads and ("panel-1.yaml", True) not in reads
+    assert ("panel-1.yaml", True) in reads and ("panel-1.yaml", False) not in reads
     assert ("panel-2.yaml", True) in reads
 
 
-@pytest.mark.parametrize("flag", ["--digest", "--files"])
-def test_the_design_status_passes_over_the_digest_and_the_files(
-    project: Path, flag: str, capsys
+def test_the_design_status_answers_the_digest_with_the_plan_s_and_refuses_the_files(
+    project: Path, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): `review
-    --design` with `--digest` or `--files` prints the design rounds' status and neither,
-    and with no design round it says nothing. The 2026-11-09 triage planned a fix (F15),
-    which will change this test."""
+    """F15 of the Known-gaps triage: `review --design` with `--digest` or `--files` printed
+    the design rounds' status and neither, and with no design round it printed only
+    "(nothing to report)". `--digest` prints the digest a reading of the plan as it stands
+    records, `--files` is refused (a design reading records no file's digest), and a project
+    with no design round is told how to start one."""
     from manuscript_guard.cli import main
+    from manuscript_guard.gates.design_review import plan_digest
 
-    assert main(["review", str(project), "--design", flag]) == 0
-    assert capsys.readouterr().out == "  (nothing to report)\n"
-    _design_recorded(project, _DESIGN_MAJOR)
+    assert main(["review", str(project), "--design"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("no design rounds.") and "review --design --run" in out
+    assert main(["review", str(project), "--design", "--digest"]) == 0
+    assert capsys.readouterr().out == plan_digest(load_project(project)[0]) + "\n"
+    assert main(["review", str(project), "--design", "--files"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and "records the digest of the plan" in captured.err
+    record = _design_recorded(project, _DESIGN_MAJOR)
+    assert yaml.safe_load(record.read_text(encoding="utf-8"))["plan_sha256"] == plan_digest(
+        load_project(project)[0])
     capsys.readouterr()
-    assert main(["review", str(project), "--design", flag]) == 0
-    out = capsys.readouterr().out
-    assert "design round 1: methodologist d1:" in out
-    assert "file_sha256:" not in out and "design_rounds=1" in out
-    # The other side: without `--design` the flag is answered.
-    assert main(["review", str(project), flag]) == 0
-    out = capsys.readouterr().out
-    assert ("file_sha256:" in out) if flag == "--files" else (len(out.strip()) == 64)
+    assert main(["review", str(project), "--design", "--digest"]) == 0
+    assert capsys.readouterr().out == plan_digest(load_project(project)[0]) + "\n"
+    # `--digest` goes on its own: with `--record` it would have been answered and nothing
+    # filed.
+    assert main(["review", str(project), "--design", "--digest", "--record", "statistician",
+                 "--verdict", "pass", "--remit", "R"]) == 2  # fmt: skip
+    assert "on its own" in capsys.readouterr().err
+    assert not (record.parent / "statistician.yaml").exists()
+    # The other side: the status is said once there is a round, and without `--design` the
+    # flags are the manuscript's.
+    assert main(["review", str(project), "--design"]) == 0
+    assert "design round 1: methodologist d1:" in capsys.readouterr().out
+    assert main(["review", str(project), "--files"]) == 0
+    assert "file_sha256:" in capsys.readouterr().out
+    assert main(["review", str(project), "--digest"]) == 0
+    assert len(capsys.readouterr().out.strip()) == 64
 
 
 # --------------------------------------------------------------------------------------

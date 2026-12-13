@@ -2700,39 +2700,11 @@ Added by the adversarial review, verified and **not** fixed:
 Recorded by review, judged contrived or rare by the reviewer that found each, and left
 (2026-10-19). Each is named so that it is not trusted beyond it:
 
-- **Review panels and their records.** A provider is judged by its name, so a router such as
-  OpenRouter or a local Ollama, which serves models of several families under one name, is
-  warned of as one provider (`round-one-provider`) though its models are not one family. A
-  remit that speaks of "chart review" or "medical charts" is taken to ask for the figures.
-  A superseded round's own new warnings are not lowered, only `review-stale` and
-  `review-uncovered`. An unreadable plain record drops the overrides of the named readings
-  beside it, and is called "a record". A design reading by a reviewer not on the panel, and
-  a design round folder with no panel, are passed over; a design reading is superseded by its
-  reviewer and reader, not by its remit, and a stale plain record only by a later plain
-  one. An override's digest is of the finding and the reason, not of `where`, `ask` or
-  `overridden_by`. A named design reading is opened at the path its name gives, so a file
-  system that tells case apart reads one filed under other capitals as missing, and two
-  files under one slug go unsaid (G11 finds both in a manuscript round); a misfiled reading is named by its slug where its overrides are
-  listed. The design remit is
-  looked up outside the record's lock. `review
-  --design` passes over `--digest` and `--files`, and says nothing for a project with no
-  design round. The plan sent and its `plan_sha256` come from two reads.
-  To fix. Pinned by `tests/test_corruption.py::test_a_router_serving_several_families_is_one_provider`,
-  `tests/test_corruption.py::test_a_remit_that_speaks_of_charts_is_taken_to_ask_for_the_figures`,
-  `tests/test_review.py::test_a_superseded_round_s_own_other_warnings_are_not_lowered`,
-  `tests/test_submission.py::test_a_record_that_cannot_be_read_is_listed_and_the_pack_is_assembled`,
-  `tests/test_submission.py::test_an_unreadable_record_drops_the_overrides_of_the_readings_beside_it`,
-  `tests/test_corruption.py::test_a_design_reading_outside_the_panel_or_outside_any_panel_is_passed_over`,
-  `tests/test_corruption.py::test_a_stale_design_reading_is_superseded_by_its_reviewer_not_by_its_remit`,
-  `tests/test_corruption.py::test_a_stale_plain_design_record_is_superseded_only_by_a_later_plain_one`,
-  `tests/test_corruption.py::test_a_signed_design_override_is_bound_to_its_finding_and_reason_alone`,
-  `tests/test_corruption.py::test_a_named_design_reading_is_opened_at_the_path_its_name_gives`,
-  `tests/test_corruption.py::test_two_design_readings_under_one_name_stored_two_ways_go_unsaid`,
-  `tests/test_review.py::test_two_files_under_one_name_stored_two_ways_are_reported`,
-  `tests/test_corruption.py::test_a_misfiled_design_reading_s_override_is_listed_under_its_file_s_name`,
-  `tests/test_corruption.py::test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_is_refused`,
-  `tests/test_corruption.py::test_the_design_status_passes_over_the_digest_and_the_files`
-  and `tests/test_review_design_run.py::test_the_plan_sent_and_its_digest_come_from_two_reads`.
+- **Review panels and their records.** A reading's family of models is the vendor its
+  model id names before its `/`, as a router names models, and its provider where the id
+  names none. So a round read by a local Ollama's `llama3.1` and `qwen2.5`, two families,
+  is warned of as one (`round-one-provider`): the name does not say whose a model is.
+  Pinned by `tests/test_corruption.py::test_a_local_server_s_models_with_no_vendor_in_their_names_are_one_family`.
 - **Sign-offs and approvals.** One authorisation is given per provider, so a cloud model
   added later to a provider already authorised goes unasked, and a `-cloud` model added to
   a local provider voids the sign-off with the message of any other change. The backstop
@@ -3794,20 +3766,14 @@ Open, recorded as each change landed:
     abstract read less of the paper is not measured: no such reading has been seen (Basile,
     2026-11-08: shown, with no note).
     Pinned by `tests/test_review_places.py::test_a_reading_s_sections_are_counted_a_finding_once_each`.
-- **`review --seal` goes on its own, and is not told so of every flag.** It refuses
-  `--record`, `--record-figure`, `--providers`, `--run` and `--dry-run`. `--digest` with it
-  is answered first and nothing is sealed, and `--verdict`, `--summary`, `--by`, `--remit`,
-  `--files`, `--submission`, `--one-each` and `--yes` are passed over. The command
+- **The command printed for sealing quotes a reader's name for bash.** The command
   `review --record` prints for sealing quotes the reader's name as plainly as a shell allows
   (`shell_words.word`): between single quotes where it holds `"`, `$`, a backtick, a
   backslash or a `!` that is not its one last character, which cmd does not take, and as
   bash quotes it where it holds an apostrophe too, which PowerShell does not read. A name
   with a `%`, an `@` in front or one closing `!` goes between double quotes, which every
   shell takes; cmd still fills in a `%name%` it knows.
-  To fix. Pinned by `tests/test_review.py::test_sealing_refuses_a_record_and_the_models_and_seals_nothing`,
-  `tests/test_review.py::test_sealing_with_the_digest_prints_the_digest_and_seals_nothing`,
-  `tests/test_review.py::test_sealing_passes_over_the_flags_it_does_not_take`,
-  `tests/test_review.py::test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell`
+  To fix. Pinned by `tests/test_review.py::test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell`
   and `tests/test_review.py::test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows`.
 - **A plain record is not checked against where it is filed.** A named reading must say
   the reader, the reviewer and the round its place says. `<reviewer>.yaml` is read as it
@@ -6068,10 +6034,14 @@ Open, recorded as each change landed:
   and that is out of scope. Accepted.
 - **A remit covers the figures by its words.** One that names figures, plots, graphs or
   charts is taken to cover them, and one that says "visual" or "the display items" is not.
+  A chart is a patient's record in a chart review, abstraction or audit and in a medical,
+  patient's, clinical or hospital chart, and a figure in any other words, so "the charts of
+  cases were abstracted" is taken to ask for the figures.
   Only a pass is said: a model that asked for a minor revision of a remit covering the
   figures says nothing of them either. A round read by one provider's models under several
   providers' names, a local server passing the request on, counts as several.
   Pinned by `tests/test_corruption.py::test_a_remit_covers_the_figures_by_its_words`,
+  `tests/test_corruption.py::test_a_patient_s_chart_said_another_way_is_taken_for_a_figure`,
   `tests/test_corruption.py::test_a_model_that_passed_a_remit_covering_the_figures_is_said`
   and `tests/test_corruption.py::test_a_round_read_by_one_server_s_models_under_two_providers_names_counts_as_two`.
 - **The submission pack does not convert figures to a journal's required format.** It

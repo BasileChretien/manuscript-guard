@@ -389,7 +389,12 @@ def _named_reading(
 
 
 def _readings(
-    project: Project, number: int, reviewer: dict, severity: str
+    project: Project,
+    number: int,
+    reviewer: dict,
+    severity: str,
+    *,
+    unreadable: list[Path] | None = None,
 ) -> tuple[list[_Filed], Report, bool]:
     """Every reading of one remit that counts, what is wrong with the rest, and whether the
     remit is unfinished.
@@ -404,6 +409,10 @@ def _readings(
     another code page took the gate down. The author chose to stop guessing. Which files are
     readings is written in the panel, by `review --record --reading` when it files one, and
     a file the panel does not name is reported and left unread.
+
+    `unreadable`, where it is given, takes the reviewer's plain record when it cannot be
+    parsed, and the readings beside it are read all the same: what the submission manifest
+    lists of the overrides (`overrides`). Where it is not, such a record stops the gate.
     """
     name = reviewer["id"]
     directory = round_dir(project, number)
@@ -416,13 +425,20 @@ def _readings(
     plain = directory / f"{name}.yaml"
     refused = False
     if plain.exists():
-        document = read_structured(plain)
-        schema_report = validate(document, "review", plain, gate=GATE)
-        report = report.merge(schema_report)
-        if schema_report.ok and isinstance(document, dict):
-            filed.append(_Filed(plain, None, document))
-        else:
+        try:
+            document = read_structured(plain)
+        except ContractError:
+            if unreadable is None:
+                raise
+            unreadable.append(plain)
             refused = unfinished = True
+        else:
+            schema_report = validate(document, "review", plain, gate=GATE)
+            report = report.merge(schema_report)
+            if schema_report.ok and isinstance(document, dict):
+                filed.append(_Filed(plain, None, document))
+            else:
+                refused = unfinished = True
 
     expected = [str(reader) for reader in reviewer.get("readers") or ()]
     asked: dict[str, str] = {}
@@ -546,6 +562,12 @@ def _answered(finding: dict) -> bool:
 #: What a round says when it no longer describes the manuscript: a record is stale, or a
 #: file is on nobody's list. Both are superseded by a later round that is complete.
 OUTDATED = frozenset({"review-stale", "review-uncovered"})
+#: A round's own warnings that a later complete round makes history too: what its panel was
+#: (`round-one-provider`, `figures-not-seen`) and a file left beside one of its records
+#: (`reading-unnamed`), said of a round that no longer describes the manuscript (F15 of the
+#: Known-gaps triage; Basile, 2026-12-14). Not `reading-unsealed`: the round's open major
+#: findings still bind, and only the seal shows that none was softened.
+HISTORY = frozenset({"round-one-provider", "figures-not-seen", "reading-unnamed"})
 
 
 @dataclass(frozen=True)
@@ -577,21 +599,27 @@ def _superseded(round_: _Round, latest: int) -> Report:
     of them. `check --submission` then passed only if somebody hand-edited a digest or
     deleted a round, the two things a record exists to prevent. Once a later round is
     complete and current, the earlier ones are the history of the review: still listed,
-    still counted, and their unanswered major findings still bind.
+    still counted, and their unanswered major findings still bind. The round's warnings of
+    what its panel was are history with it (`HISTORY`), under their own codes.
     """
-    findings = tuple(
-        replace(
-            finding,
-            code="review-superseded",
-            severity=INFO,
-            message=f"{finding.message}  [superseded by round {latest}]",
-            hint=f"round {latest} read the manuscript as it stands; this record stays as "
-            "the history of the review",
-        )
-        if finding.code in OUTDATED
-        else finding
-        for finding in round_.report.findings
-    )
+
+    def lowered(finding: Finding) -> Finding:
+        if finding.code in OUTDATED:
+            return replace(
+                finding,
+                code="review-superseded",
+                severity=INFO,
+                message=f"{finding.message}  [superseded by round {latest}]",
+                hint=f"round {latest} read the manuscript as it stands; this record stays as "
+                "the history of the review",
+            )
+        if finding.code in HISTORY and finding.severity == WARN:
+            return replace(
+                finding, severity=INFO, message=f"{finding.message}  [superseded by round {latest}]"
+            )
+        return finding
+
+    findings = tuple(lowered(finding) for finding in round_.report.findings)
     return replace(round_.report, findings=findings)
 
 
@@ -720,10 +748,57 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
     )
 
 
+#: The vendors a model's family is named by, where one has several names: OpenRouter's name
+#: for a vendor a built-in provider serves, and the built-in providers that are one vendor
+#: (`panel/providers.py`). Any other name is its own family.
+_VENDORS = {
+    "mistralai": "mistral",
+    "moonshotai": "moonshot",
+    "kimi": "moonshot",
+    "moonshot-cn": "moonshot",
+    "google": "gemini",
+}
+
+
+def model_family(provenance: dict) -> tuple[str, str]:
+    """The family of the models a reading came from, and the provider it came through.
+
+    The family is the vendor a model's id names before its `/`, as a router names models
+    (`openai/gpt-4o` sent through `openrouter`), and the provider where the id names none:
+    a round read through one router by models of several vendors is not one family's blind
+    spots (F15 of the Known-gaps triage; Basile, 2026-12-14). A local server's model with no
+    vendor in its name (Ollama's `llama3.1`) is of its provider's family: the name does not
+    say whose it is.
+    """
+    provider = str(provenance.get("provider") or "").strip().lower()
+    vendor, slash, rest = str(provenance.get("model") or "").partition("/")
+    named = vendor.strip().lower() if slash and vendor.strip() and rest.strip() else ""
+    family = named or provider
+    return _VENDORS.get(family, family), provider
+
+
 #: What a finding asks, as the open finding names it.
 _ASKS = {"disclosure": "a disclosure", "computation": "a computation", "new-data": "new data"}
 #: A remit that covers the figures, which a model is never sent.
 _FIGURES = re.compile(r"\b(?:figures?|plots?|graphs?|charts?|graphics?)\b", re.IGNORECASE)
+#: Where a chart is a patient's record and no figure: a chart review, abstraction, audit or
+#: its notes, and a medical, patient's, clinical, hospital, nursing, paper or electronic
+#: chart (F15 of the Known-gaps triage).
+_RECORD_CHARTS = re.compile(
+    r"\bcharts?(?:[\s-]+(?:reviews?|reviewed|reviewers?|reviewing|abstractions?|abstracted"
+    r"|abstractors?|abstracting|audits?|audited|notes?))+\b"
+    r"|\b(?:medical|patients?(?:['\N{RIGHT SINGLE QUOTATION MARK}]s?)?|clinical|hospital"
+    r"|inpatient|outpatient|nursing|paper|electronic)[\s-]+charts?\b",
+    re.IGNORECASE,
+)
+
+
+def covers_figures(remit: str) -> bool:
+    """Whether a remit's words ask for the figures: it names figures, plots, graphs,
+    graphics or charts, a chart that is a patient's record left out. "Whether the chart
+    review was blinded" asks for no figure, and a model's pass of it was said as figures
+    not seen (F15 of the Known-gaps triage)."""
+    return _FIGURES.search(_RECORD_CHARTS.sub(" ", remit)) is not None
 
 
 def _check_round(
@@ -738,8 +813,9 @@ def _check_round(
     covered: set[str] = set()
     read_everything = False
     records = anchored = unanchored = 0
-    # Who made each reading: a model's provider from its provenance, or None for a person.
-    providers: list[str | None] = []
+    # Who made each reading: a model's family and provider from its provenance, or None for
+    # a person.
+    families: list[tuple[str, str] | None] = []
 
     for reviewer in panel["reviewers"]:
         name = reviewer["id"]
@@ -786,7 +862,7 @@ def _check_round(
             report = report.merge(_check_seal(reading.path, document, number, who, severity))
             report = report.merge(_unseen(reading.path, document, reviewer, number, who))
             sent = document.get("provenance")
-            providers.append(sent.get("provider") if isinstance(sent, dict) else None)
+            families.append(model_family(sent) if isinstance(sent, dict) else None)
             found, missed = quotes_of(document) or ([], [])
             anchored += len(found)
             unanchored += len(missed)
@@ -821,7 +897,9 @@ def _check_round(
                 )
             )
 
-    if providers and None not in providers and len(set(providers)) == 1:
+    if families and None not in families and len({one[0] for one in families}) == 1:
+        family = families[0][0]
+        through = sorted({one[1] for one in families})
         report = report.with_findings(
             Finding(
                 gate=GATE,
@@ -829,11 +907,14 @@ def _check_round(
                 # A warning at every stage, as a new rule starts: it says what the panel is,
                 # not that the paper is wrong.
                 severity=WARN,
-                message=f"round {number}: every reading came from one provider, "
-                f"{providers[0]}, whose models share their blind spots",
+                message=f"round {number}: every reading came from models of one family, "
+                f"{family}"
+                + (f" (read through {' and '.join(through)})" if through != [family] else "")
+                + ", whose models share their blind spots",
                 path=directory,
-                hint="have the round read by a model of another provider as well "
-                "(review.models in paper.yaml), or by a person",
+                hint="have the round read by a model of another family as well "
+                "(review.models in paper.yaml), or by a person. Behind a router such as "
+                "openrouter, a model's family is the vendor its id names before its '/'",
             )
         )
     return _Round(
@@ -896,7 +977,7 @@ def _unseen(path: Path, document: dict, reviewer: dict, number: int, who: str) -
     sent: the reading passed what its reader never saw."""
     if "provenance" not in document or document.get("verdict") != "pass":
         return Report()
-    if not _FIGURES.search(str(reviewer.get("remit") or "")):
+    if not covers_figures(str(reviewer.get("remit") or "")):
         return Report()
     return Report(
         (
@@ -1074,7 +1155,8 @@ def overrides(project: Project) -> list[dict]:
     made each. Only readings the gate counts, as in `round_summaries`. A panel or a record
     that cannot be read is listed as such: G11 reports it, and a pack assembled with
     `--skip-checks` despite it is still assembled. So an entry is one of three: an
-    override, a panel that could not be read, or a record that could not be read."""
+    override, a panel that could not be read, or a reviewer's record that could not be read,
+    by its file's name. The named readings beside such a record are read all the same."""
     found: list[dict] = []
     for number, path in panels(project):
         try:
@@ -1085,13 +1167,14 @@ def overrides(project: Project) -> list[dict]:
         if not validate(document, "panel", path, gate=GATE).ok or not isinstance(document, dict):
             continue
         for reviewer in document["reviewers"]:
-            try:
-                filed, _problems, _incomplete = _readings(project, number, reviewer, WARN)
-            except ContractError:
-                found.append(
-                    {"round": number, "reviewer": reviewer["id"], "unreadable": "a record"}
-                )
-                continue
+            unreadable: list[Path] = []
+            filed, _problems, _incomplete = _readings(
+                project, number, reviewer, WARN, unreadable=unreadable
+            )
+            found += [
+                {"round": number, "reviewer": reviewer["id"], "unreadable": record.name}
+                for record in unreadable
+            ]
             for reading in filed:
                 for finding in reading.document.get("findings", []):
                     reason = " ".join(str(finding.get("overridden", "")).split())

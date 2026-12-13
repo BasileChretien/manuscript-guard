@@ -428,8 +428,10 @@ def _misfiled(document: dict, number: int, name: str, reader: str | None) -> str
 
 
 def _quoted(reader: str) -> str:
-    """A reader's name as it is typed after `--reading`: in quotes where it has a space."""
-    return f'"{reader}"' if any(char.isspace() for char in reader) else reader
+    """A reader's name as it is typed after `--reading` (`shell_words.word`)."""
+    from manuscript_guard import shell_words
+
+    return shell_words.word(reader)
 
 
 def _finding(

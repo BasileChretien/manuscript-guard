@@ -122,8 +122,8 @@ The rules decide from two readings that agree. The second is made by a second ag
 fresh context that has not seen the first, from the works records alone, with
 `references --explain` as in step 4 and never with `--readings`. Do not copy or
 compare with the first. Where the two disagree on a field that can change the outcome, the
-entry is `uncertain` and nothing is proposed: a third reading, or a person's decision with
-why, settles it.
+entry is `uncertain` and nothing is proposed: a person's decision with why settles it, or
+a reader's corrected reading filed with `--replaces N`; a third reading does not.
 
 ## 6. What the rules decide, and what the author answers
 

@@ -132,6 +132,10 @@
                 "section": {
                   "type": "string"
                 },
+                "file": {
+                  "type": "string",
+                  "description": "The sentence's file under the manuscript folder, where `section` is the file's name alone. No part of the item's digest: `impact` matches an answer to a file by it."
+                },
                 "line": {
                   "type": "integer"
                 },

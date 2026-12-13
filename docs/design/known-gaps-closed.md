@@ -3,6 +3,15 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **`impact` found the answers of the other groups by a file's name, and a header that
+  repeats a column hid its first cell from the chain (2026-12-11).** The 2026-11-09 triage
+  planned them as F17. A cited sentence or a value recorded its file's name alone, so
+  `manuscript/main.md` and `manuscript/supplementary/main.md` listed each other's co-author
+  answers in `impact`; each sentence records its path too, as `file`, outside the item's
+  digest, so no answer already given is asked again. What is left is the entry "`impact`
+  does not read a project's own items". A `decisions.csv` whose header
+  names a column twice kept the last cell of the two, and an edit to the first left the
+  chain's head as it was; such a record is refused.
 - **Five of the build's pointers, staleness and messages (2026-12-11).** The 2026-11-09
   triage planned them as F08. "A range between two nums covers what the build numbers
   between them": a range written with two nums took in a table placed between its ends
@@ -16,6 +25,20 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   `docx-unreadable` from the live-field check was told the journal's review is blind, and
   is now told the document could not be opened; and with `--skip-checks` the count of
   failing checks was one short of `check`'s for each stale document, and is now `check`'s.
+- **Six messages of the review panels and of reference currency (2026-12-11).** The
+  2026-11-09 triage planned them as F15. Under "Review panels and their records": a reader
+  named O'Brien left an unclosed quote in a design hint's command, and a design panel written
+  as a YAML list raised an AttributeError; the name is quoted for a shell
+  (`shell_words.word`) and the panel is refused by name. Under "`review --seal` goes on its
+  own": the seal command put the reader's name in double quotes whatever it held; what is
+  left of the quoting is in that entry. "An edit dropped when the document was made goes
+  unmentioned": the resolution says the edit was not offered in the document. "The
+  `currency-uncertain` hint, and the literature-currency skill's step 5": both said a third
+  reading settles an `uncertain` entry, which it cannot; they name a person's decision and
+  `--replaces N`. "Without `--readings`, `--explain` counts a missing work": the line says
+  where the work is named. "`--replaces N`, where N cannot be used": a reading that cannot
+  be read was called "replaced already", and an edited one was replaced without a word
+  while G7 still failed it; each is refused as what it is.
 - **The brief's limitations and a licence's page (2026-12-11).** The 2026-11-09 triage
   planned them as F13, and Basile chose both (2026-12-11). Under "What `communicate check`
   reads of a text, the brief and the graphical abstract": the limitations were taken only

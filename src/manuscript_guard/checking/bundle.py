@@ -313,14 +313,18 @@ def standing_page(path: Path) -> Standing | None:
 def _asked(data: dict) -> dict:
     """What a page asks and shows: its data less what is its own, and less the line a sentence
     is on and the lines the toolkit lists a step's code at, which an edit above moves. A source's
-    own lines, in an excerpt, stay: no edit of the manuscript moves them."""
+    own lines, in an excerpt, stay: no edit of the manuscript moves them. A sentence's `file`,
+    its path under `manuscript/`, is left out as its line is: the page shows the `section`, and
+    a page built before a sentence recorded its path asks the same as one built after (round 1
+    of #1041: each was written again, as asked of other words)."""
     kept = {name: value for name, value in data.items() if name not in _OF_ITS_OWN}
     items = []
     for item in kept.get("items") or []:
         item = dict(item)
         if item.get("sentences"):
             item["sentences"] = [{name: value for name, value in sentence.items()
-                                  if name != "line"} for sentence in item["sentences"]]  # fmt: skip
+                                  if name not in ("line", "file")}
+                                 for sentence in item["sentences"]]  # fmt: skip
         if any("of" in block for block in item.get("evidence") or ()):
             # A work's page by what it is of, not by how it was drawn: the same file and the
             # same passage are the same page on a computer with no poppler.

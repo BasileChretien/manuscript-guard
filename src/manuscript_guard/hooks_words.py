@@ -54,12 +54,24 @@ _ESCAPE = re.compile(r"\\(.)")
 # a verb and then the word. Only a value in quotes, and only git's: `python -m` names a
 # module to run, and what another command takes after `-m` is not known. A quote escaped
 # inside the value ends it here, and the rest is read.
-_MESSAGE = re.compile(
-    r"""(?<![\w-])(?:-[A-Za-z]*m|--message)\s*=?\s*(?P<said>"""
-    r""""\$\(cat\s*<<-?\s*['"]?(?P<end>\w+)['"]?\n.*?\n[ \t]*(?P=end)[ \t]*\n?[ \t]*\)\""""
-    r"""|"[^"]*"|'[^']*')""",
-    re.DOTALL,
+#
+# And only a value that starts on the option's line, in which nothing is expanded and that
+# ends where every shell ends it. In double quotes no `$` and no backtick, which bash and
+# PowerShell expand and run; in either quotes none of the curly quotes PowerShell also reads
+# as quotes, which end the value there. A heredoc's word in quotes, so that its body is not
+# expanded, and no `<<-`; the first line that is its word ends it, `)"` on the next. A word
+# after a backslash, which bash does not expand either, and a line before the end that only
+# looks as if it might, the word after white space or with more after it, which bash keeps as
+# text, leave the command read whole. A value on the line after the option is a command of its
+# own. `main` blanked them all, and a submission went through in each but the last two
+# (found in #1054's review).
+_MESSAGE_OPTION = r"(?<![\w-])(?:-[A-Za-z]*m|--message)[ \t]*=?[ \t]*"
+_MESSAGE_HEREDOC = (
+    r""""\$\(cat[ \t]*<<[ \t]*(?P<q>['"])(?P<end>\w+)(?P=q)[ \t]*\n"""
+    r"""(?:(?![ \t]*(?P=end))[^\n]*\n)*(?P=end)\n[ \t]*\)\""""
 )
+_MESSAGE_QUOTED = r""""[^"$`\u201c-\u201e]*"|'[^'\u2018-\u201b]*'"""
+_MESSAGE = re.compile(rf"{_MESSAGE_OPTION}(?P<said>{_MESSAGE_HEREDOC}|{_MESSAGE_QUOTED})")
 _BETWEEN_COMMANDS = re.compile(r"[;&|\n]")
 # Git as the command, not as a word: the first word of its command, after any `NAME=value`.
 # The letters stand in `--exclude=.git`, in `~/git/tools/send.py` and in a string that is

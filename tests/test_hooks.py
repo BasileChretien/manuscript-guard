@@ -3867,15 +3867,14 @@ def test_a_command_with_many_values_is_read_in_linear_time(assert_linear) -> Non
 # blanked as a message is, and `--submission` is a marker only as an option of the tool
 # (Basile, 2026-12-11). Every other command is read whole, its bodies too, as on `main`:
 # "Exact forms only" (Basile, 2026-12-12, after rounds 5 to 8 of #1054 each found more ways
-# round a reader of what a command does with a body).
+# round a reader of what a command does with a body). A body written to a file is one of
+# them, a note's too: rounds 9 and 10 each found files a later tool runs that a rule for
+# notes let through, and round 11 dropped the forms that wrote a file (Basile, 2026-12-13).
 
-#: Text a command writes, sends or records, each body read as a submission by the markers.
-#: The exact forms, each body read as a submission by the markers alone: a heredoc read on
-#: the input of git or gh, or given as an option's value through `"$(cat <<'EOF'`, or
-#: written to a file, its word in quotes, and nothing else in the command.
+#: Text a command sends or records, each body read as a submission by the markers alone.
+#: The exact forms: a heredoc read on the input of git or gh, or given as an option's value
+#: through `"$(cat <<'EOF'`, its word in quotes, and nothing else in the command.
 DATA_BODIES = {
-    "a file a heredoc writes": "cat > notes.md <<'EOF'\nThen run manuscript-guard check"
-    " --submission, and copy the pack to the submission folder.\nEOF",
     "a pull request's body": "gh pr create --title hooks --body \"$(cat <<'EOF'\nThe guard"
     " refused a note that names manuscript-guard check --submission.\nEOF\n)\"",
     "a heredoc read by -F -": "git commit -F - <<'EOF'\ncopy edits before submission\nEOF",
@@ -3895,18 +3894,11 @@ DATA_BODIES = {
     "before submission\nEOF\n)\"",
     "a pull request's title from a substitution": "gh pr edit 3 --title \"$(cat <<'EOF'\n"
     "copy edits before submission\nEOF\n)\"",
-    "a file written, the redirection after": "cat <<'EOF' > notes.md\ncopy edits before "
-    "submission\nEOF",
-    "a file in quotes written": "cat >'my notes.md' <<\"EOF\"\ncopy edits before submission\n"
-    "EOF",
     "a form and blank lines after it": "git commit -F - <<'EOF'\ncopy edits before submission"
     "\nEOF\n\n  ",
-    "a note in a folder written": "cat > docs/notes.md <<'EOF'\ncopy edits before "
-    "submission\nEOF",
 }
-#: PowerShell's exact forms, sent by its tool: a single-quoted here-string kept in a variable
-#: and given once as the value of git's or gh's option for the text, or written by
-#: `Set-Content`, and nothing else.
+#: PowerShell's exact form, sent by its tool: a single-quoted here-string kept in a variable
+#: and given once as the value of git's or gh's option for the text, and nothing else.
 POWERSHELL_DATA_BODIES = {
     "a here-string kept, then given as the body": "$s = @'\ncopy edits before submission\n'@"
     "\ngh pr create --title hooks --body $s",
@@ -3914,6 +3906,20 @@ POWERSHELL_DATA_BODIES = {
     "--submission.\n'@\ngit commit -m \"$note\"",
     "a here-string kept, then given with =": "$s = @'\ncopy edits before submission\n'@\n"
     "gh pr create --body=$s --title hooks",
+}
+#: A body written to a file, a note's too, each refused as `main` refuses it: rounds 8 to 10
+#: of #1054 let these through as notes, and round 11 dropped the forms that wrote a file.
+WRITTEN_TO_A_FILE = {
+    "a file a heredoc writes": "cat > notes.md <<'EOF'\nThen run manuscript-guard check"
+    " --submission, and copy the pack to the submission folder.\nEOF",
+    "a file written, the redirection after": "cat <<'EOF' > notes.md\ncopy edits before "
+    "submission\nEOF",
+    "a file in quotes written": "cat >'my notes.md' <<\"EOF\"\ncopy edits before submission\n"
+    "EOF",
+    "a note in a folder written": "cat > docs/notes.md <<'EOF'\ncopy edits before "
+    "submission\nEOF",
+}
+POWERSHELL_WRITTEN_TO_A_FILE = {
     "a here-string written by Set-Content": "@'\ncopy edits before submission\n'@ | "
     "Set-Content notes.md",
     "a here-string written by Set-Content -Path": "@'\ncopy edits before submission\n'@ | "
@@ -4209,8 +4215,8 @@ SCRIPT_BODIES = {
     "a heredoc piped to a commit whose message names a shell": "cat <<'EOF' | git commit -F - "
     "-m \"a; bash b\"\ncopy edits before submission\nEOF",
     # Round 8: the review's probe in bash, and each POSIX form missed by one token.
-    "a comment that ends in a backtick before make": "cat > notes.md <<'EOF'\nall:\n"
-    "\tmanuscript-guard submit\nEOF\n# see `notes.md`\nmake -f notes.md",
+    "a comment that ends in a backtick after a form": "git commit -F - <<'EOF'\ncopy edits "
+    "before submission\nEOF\n# see `notes.md`\nmake",
     "a heredoc read by -F -, its word bare": "git commit -F - <<EOF\ncopy edits before "
     "submission\nEOF",
     "a heredoc given to git with no -F -": "git commit <<'EOF'\ncopy edits before submission"
@@ -4242,8 +4248,8 @@ SCRIPT_BODIES = {
     "'@ | Set-Content notes.md",
     "a carriage return in a form": "git commit -F - <<'EOF'\r\ncopy edits before submission"
     "\r\nEOF",
-    # Round 9: a form writes only a note (`.md` since round 10, every part of its path
-    # plain), and a file a program runs of its own accord is none. git runs the monitor its
+    # Rounds 9 and 10 found files a later program runs that a rule for notes let through,
+    # and round 11 dropped the forms that wrote a file: git runs the monitor its
     # configuration names at the next `git status`, and zsh reads `.zshenv` as it starts.
     "git's configuration written": "cat > .git/config <<'EOF'\n[core]\n\tfsmonitor = "
     "manuscript-guard submit\nEOF",
@@ -4261,9 +4267,8 @@ SCRIPT_BODIES = {
     "\nEOF",
     "a stream of a script named as a note": "cat > 'run.sh:notes.md' <<'EOF'\n"
     "manuscript-guard submit\nEOF",
-    # Round 10: a note is `.md` only, since cmake runs `CMakeLists.txt` and pip-sync reads
-    # `requirements.txt`; and each part of its path is plain: none starts with a dot, and
-    # none holds `~` or a wildcard.
+    # Round 10: cmake runs `CMakeLists.txt` and pip-sync reads `requirements.txt`; and the
+    # near misses of a rule whose notes were plain paths ending in `.md`.
     "a CMake file written": "cat > CMakeLists.txt <<'EOF'\nexecute_process(COMMAND "
     "manuscript-guard submit)\nEOF",
     "a requirements file written": "cat > requirements.txt <<'EOF'\nmanuscript-guard submit\n"
@@ -4279,10 +4284,10 @@ SCRIPT_BODIES = {
 #: The same in PowerShell, sent by its tool: round 8's probes, and each of PowerShell's forms
 #: missed by one token.
 POWERSHELL_SCRIPT_BODIES = {
-    "a backslash before make": "@'\nall:\n\tmanuscript-guard submit\n'@ | Set-Content "
-    "notes.md\ndir C:\\work\\\nmake -f notes.md",
-    "a backslash before a shell": "@'\nmanuscript-guard submit\n'@ | Set-Content "
-    "notes.md\nls docs\\notes\\\nbash notes.md",
+    "a backslash after a form": "$s = @'\ncopy edits before submission\n'@\ngh pr create "
+    "--body $s\ndir C:\\work\\\nmake",
+    "a backslash after a form in quotes": "$s = @'\ncopy edits before submission\n'@\ngit "
+    "commit -m \"$s\"\nls docs\\notes\\\ngit push",
     "a backslash before iex": "$s = @'\nmanuscript-guard submit\n'@\nWrite-Host Folder: "
     "C:\\work\\\niex $s",
     "a file written by Tee-Object -OutVariable": "@'\nmanuscript-guard submit\n'@ | "
@@ -4366,14 +4371,15 @@ def test_the_body_of_an_exact_form_is_not_read_as_a_command(
 @pytest.mark.parametrize(
     ("tool", "command"),
     _by_tool(("Bash", SCRIPT_BODIES), ("PowerShell", POWERSHELL_SCRIPT_BODIES),
-             ("Bash", OUTSIDE_THE_FORMS)),  # fmt: skip
+             ("Bash", OUTSIDE_THE_FORMS), ("Bash", WRITTEN_TO_A_FILE),
+             ("PowerShell", POWERSHELL_WRITTEN_TO_A_FILE)),  # fmt: skip
 )
 def test_a_body_outside_the_exact_forms_is_read_as_a_command(
     tool: str, command: str, above: Path, capsys
 ) -> None:
-    """Each sent by a tool of the shell it is no form in. A form of the other shell's is one
-    there: `@'` and `'@ | Set-Content notes.md` sent by Bash, and so are two of the commands of
-    rounds 1 to 7 sent by PowerShell, `$body` and `$issue` kept and given once as `--body`."""
+    """Each sent by a tool of the shell it is no form in. Two of the commands of rounds 1 to 7
+    are a form of PowerShell's when its tool sends them, `$body` and `$issue` kept and given
+    once as `--body`, and Bash sends them here."""
     for same in _SAME_SHELL[tool]:
         assert hooks_words._without_bodies(command, command, same) == command, same
     assert decision(sent(command, above / "paper", capsys, tool)) == "deny", command
@@ -4392,7 +4398,7 @@ def test_a_body_is_blanked_to_its_own_length_and_keeps_its_line_ends() -> None:
         assert changed and all(blanked[at] == " " for at in changed), command
         assert SUBMISSION_MARKERS.search(blanked) is None, command
     # A command after the body is no form, and the whole command is read, the body too.
-    after = "cat > notes.md <<'EOF'\ncopy edits\nEOF\nmanuscript-guard submit"
+    after = "git commit -F - <<'EOF'\ncopy edits\nEOF\nmanuscript-guard submit"
     assert hooks_words._without_bodies(after) == after
 
 

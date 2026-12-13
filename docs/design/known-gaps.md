@@ -4763,9 +4763,9 @@ Open, recorded as each change landed:
     Found in the review of #137.
     Pinned by `tests/test_hooks.py::test_a_message_not_blanked_is_read_as_a_command`.
   - *The body of a heredoc or a here-string is text only in a few exact forms.* Until
-    2026-12-11 a note written with `cat > notes.md <<'EOF'`, or a pull request's body given
-    through a heredoc, was refused in a project that fails where a sentence in it named
-    `--submission` (athlete-leakage-study A5). The body is now blanked before the markers
+    2026-12-11 a commit's message or a pull request's body given through a heredoc was
+    refused in a project that fails where a sentence in it named `--submission`
+    (athlete-leakage-study A5). The body is now blanked before the markers
     are asked, to its own length with its line ends kept, where the whole command as it was
     given is one of these forms and nothing else. A heredoc read on its input by `git
     commit`, `git tag` or `git notes add` under `-F -`, `--file -` or `--file=-`, or by `gh
@@ -4773,25 +4773,10 @@ Open, recorded as each change landed:
     `-F -`, `--body-file -` or `--body-file=-`: `git commit -F - <<'EOF'`. A heredoc given
     through `"$(cat <<'EOF'`, its word and then `)"` on the last two lines, as the value of
     git's `-m` or `--message` or gh's `-b`, `--body`, `-t` or `--title`: `gh pr create
-    --title hooks --body "$(cat <<'EOF'`. A heredoc written to a note by `cat`: `cat >
-    notes.md <<'EOF'`, `cat <<'EOF' > docs/notes.md`. And in PowerShell, a here-string kept
-    in a variable, `$s = @'`, then one line that gives it once as the value of one of those
-    options, `gh pr create --title hooks --body $s`; or a here-string written to a note by
-    `Set-Content`, `'@ | Set-Content notes.md`. A note is a file whose name ends in `.md`,
-    each part of its path plain: none starts with a dot (so none is `.git`, `.claude`,
-    `.github`, `.vscode`, `.` or `..`), and none holds `~` or a wildcard, `[`, `]`, `*` or
-    `?`. A `:` stands only after a drive's letter and before a slash, `C:\work\notes.md`.
-    A program reads other files as commands of its own accord, and a form that writes one is
-    no form. Examples: `cat > .git/config <<'EOF'`, which can name a monitor that the next
-    `git status` runs; a shell's start-up file such as `.zshenv`; PowerShell's profile; a
-    script; a Makefile; `CMakeLists.txt`, which cmake runs, and `requirements.txt`, which
-    pip-sync reads; the commands and skills in Claude Code's folder, written by name, as
-    `C:.claude/commands/go.md` (`.claude` in the current folder of drive C) or by its short
-    name, `CLAUDE~1/commands/go.md`; and a function written to PowerShell's `function:` drive.
-    Round 9 of #1054 found git's configuration, `.zshenv` and the profile let through, and
-    round 10 `CMakeLists.txt`, `requirements.txt` and the two spellings of Claude Code's
-    folder; a note is kept as strict as the forms (2026-12-13). The heredoc's word is in single or double
-    quotes and the here-string single-quoted, so that nothing in the body is expanded. Every
+    --title hooks --body "$(cat <<'EOF'`. And in PowerShell, a here-string kept in a
+    variable, `$s = @'`, then one line that gives it once as the value of one of those
+    options, `gh pr create --title hooks --body $s`. The heredoc's word is in single or
+    double quotes and the here-string single-quoted, so that nothing in the body is expanded. Every
     other word on a form's lines is plain: letters, digits and `_./:=+-` (and `\` in
     PowerShell), a string in single quotes, or one in double quotes with no `$`, `!`,
     backtick or backslash in it, and in neither any of the curly quotes PowerShell also reads
@@ -4809,21 +4794,26 @@ Open, recorded as each change landed:
     Pinned by `tests/test_hooks.py::test_the_body_of_an_exact_form_is_not_read_as_a_command`
     and `tests/test_hooks.py::test_a_body_outside_the_exact_forms_is_read_as_a_command`.
     - A harmless body outside the forms is refused, as `main` refuses it: a heredoc whose
-      word is bare, `cat > notes.md <<EOF`, or whose tabs are taken off, `<<-'EOF'`; a body
+      word is bare, `git commit -F - <<EOF`, or whose tabs are taken off, `<<-'EOF'`; a body
       piped to a program, `cat <<'EOF' | gh pr create --body-file -`; a form with a line
-      after it, `cat > notes.md <<'EOF'` and then `git add notes.md`; a body kept in a
-      shell's variable, `s=$(cat <<'EOF'`, since zsh ties `path` and other lowercase names
-      to its own settings, so that the body would choose the program a later line runs; a
-      here-string given as a message, `git commit -m @'`, or in double quotes, `@"`;
-      `Out-File` or `Add-Content` in place of `Set-Content`; a file that is no note, as a
-      script `cat > run.sh <<'EOF'`, a text file `notes.txt`, a note's name in capitals
-      `NOTES.MD`, or a note named through the current folder, `./notes.md`; two bodies in
-      one command; and a POSIX form sent by the PowerShell tool, or PowerShell's by any
-      other. Accepted.
-    - A form that writes a note lets the body through whatever it says, and a later command
-      that runs the note, `bash notes.md`, has no marker in it to hold: the guard reads one
-      command at a time. So does a note that is already a link to another file, which `cat
-      >` writes through. Accepted.
+      after it, `git commit -F - <<'EOF'` and then `git push`; a body kept in a shell's
+      variable, `s=$(cat <<'EOF'`, since zsh ties `path` and other lowercase names to its
+      own settings, so that the body would choose the program a later line runs; a
+      here-string given as a message, `git commit -m @'`, or in double quotes, `@"`; two
+      bodies in one command; and a POSIX form sent by the PowerShell tool, or PowerShell's by
+      any other. Accepted.
+    - A body that a heredoc or a here-string writes to a file, `cat > notes.md <<'EOF'` or
+      `'@ | Set-Content notes.md`, is refused where it holds a marker, as `main` refuses it,
+      though the file is only a note: athlete-leakage-study A5's first case among them.
+      Rounds 8 to 10 of #1054 let a body written to a note through, and rounds 9 and 10 each
+      found files that a later program runs among those a rule took for notes. git's
+      configuration names a monitor that the next `git status` runs, a shell reads its
+      start-up file and PowerShell its profile, cmake runs `CMakeLists.txt` and pip-sync
+      reads `requirements.txt`, and Claude Code's folder has other spellings, `C:.claude`
+      and `CLAUDE~1`. Some `.md` files run as well: MyST-NB's and jupyter-book's code cells,
+      mkdocs's markdown-exec blocks, pytest's doctests under `--doctest-glob='*.md'`, and a
+      plugin's skills and commands. No rule told every such file from a note, and the forms
+      that wrote a file went (Basile, 2026-12-13). Accepted.
     - Bash before version 4 was not tried, macOS's `/bin/bash` 3.2 among them. It reads
       `$(` by heuristics and may take a `)` in the body of `"$(cat <<'EOF'` for the end of
       the substitution, so that what follows it would run. Bash 5.2 and dash were given such

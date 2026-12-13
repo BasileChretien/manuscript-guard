@@ -143,10 +143,12 @@ def _without_messages(command: str) -> str:
 
 # The body of a heredoc or a here-string is text, and blanked as a message is, only where the
 # whole command is one of a few exact forms: a body given to git or gh as a message or as the
-# text of a pull request or an issue, or written to a file, with nothing else in the command
-# (athlete-leakage-study A5; Basile, 2026-12-12, "Exact forms only"). Every other command is
-# read whole, its bodies too, as `main` reads it. A reader of what a command goes on to do
-# with a body did not settle: four rounds of review found 1, 6, 5 and 3 ways round it.
+# text of a pull request or an issue, with nothing else in the command (athlete-leakage-study
+# A5; Basile, 2026-12-12, "Exact forms only"). Every other command is read whole, its bodies
+# too, as `main` reads it. A reader of what a command goes on to do with a body did not
+# settle: four rounds of review found 1, 6, 5 and 3 ways round it. Nor did a rule for the
+# files a body may be written to: rounds 9 and 10 each found files that a later program runs
+# among those it took for notes, and the forms that wrote a file went (Basile, 2026-12-13).
 #
 # A form is read on the command as it was given, line by line, nothing joined, and only the
 # forms of the shell the command was sent to count: PowerShell's for the PowerShell tool, a
@@ -174,46 +176,12 @@ _AS_VALUE = {"git": frozenset({"-m", "--message"}),
 #: A heredoc's operator ending its line, its word in quotes so that nothing in the body is
 #: expanded: `<<'EOF'`, `<< "EOF"`.
 _HEREDOC_TAIL = re.compile(r"""<<[ \t]*(?P<q>['"])(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)[ \t]*""")
-#: A file a POSIX form writes: `cat > notes.md <<'EOF'` (what stands before the operator), and
-#: `cat <<'EOF' > notes.md`.
-_WRITES = re.compile(rf"cat[ \t]*>[ \t]*(?P<file>{_POSIX_BARE}|{_QUOTED})[ \t]*")
-_WRITTEN_AFTER = re.compile(
-    r"""cat[ \t]*<<[ \t]*(?P<q>['"])(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)"""
-    rf"[ \t]*>[ \t]*(?P<file>{_POSIX_BARE}|{_QUOTED})[ \t]*"
-)
-#: The only files a form writes: a note, its name ending in `.md`, each part of its path
-#: plain. None starts with a dot, so none is `.git`, `.claude`, `.github` or `.vscode`, nor
-#: `.` or `..`; none holds `~`, with which Windows writes a short name (`CLAUDE~1`), nor a
-#: wildcard, `[`, `]`, `*` or `?`. A `:` stands only after a drive's letter and before a
-#: slash, `C:\notes.md`: not `C:.claude`, which is `.claude` in drive C's current folder,
-#: nor a stream or PowerShell's `function:` drive. A program reads other files as commands
-#: of its own accord: git its configuration and hooks, a shell its start-up files,
-#: PowerShell its profile, cmake `CMakeLists.txt`, Claude Code the commands and skills in its
-#: folder (rounds 9 and 10 of #1054).
-_DRIVE = re.compile(r"[A-Za-z]:[\\/]")
-_NOT_IN_A_PART = frozenset("~[]*?:")
 #: The substitution a POSIX form gives a body through, at the end of its opening line.
 _SUBSTITUTED = '"$(cat'
-#: PowerShell's forms: a single-quoted here-string kept in a variable, `$s = @'`, or written
-#: to a file by `Set-Content`; and the quotes PowerShell reads as a single one.
+#: PowerShell's form: a single-quoted here-string kept in a variable, `$s = @'`; and the
+#: quotes PowerShell reads as a single one.
 _KEPT = re.compile(r"\$(?P<name>[A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*@'[ \t]*")
-_SET_CONTENT = re.compile(
-    r"'@[ \t]*\|[ \t]*(?i:set-content)(?:[ \t]+-(?i:path|literalpath))?"
-    rf"[ \t]+(?!-)(?P<file>{_POWERSHELL_BARE}|{_QUOTED})"
-    r"(?:[ \t]+-(?i:encoding)[ \t]+[A-Za-z0-9-]+)?(?:[ \t]+-(?i:nonewline))?[ \t]*"
-)
 _POWERSHELL_QUOTES = "'\u2018\u2019\u201a\u201b"
-
-
-def _a_note(word: str) -> bool:
-    """Whether a form's file, as its word is written, is a note (`_DRIVE`, `_NOT_IN_A_PART`)."""
-    name = word[1:-1] if word[:1] in ("'", '"') else word
-    drive = _DRIVE.match(name)
-    path = name[drive.end() :] if drive else name
-    return path.endswith(".md") and all(
-        not part.startswith(".") and _NOT_IN_A_PART.isdisjoint(part)
-        for part in re.split(r"[\\/]", path)
-    )
 
 
 def _plain_words(text: str, word: re.Pattern[str]) -> list[str] | None:
@@ -275,18 +243,13 @@ def _here_string_end(lines: list[str], first: int) -> int | None:
 
 def _posix_opening(line: str) -> tuple[tuple[str, ...], str] | None:
     """What must follow the body of a POSIX form opened by `line`, and its heredoc's word:
-    nothing for a file written or a body read from the input, `)"` for a substitution given
-    as an option's value; None where the line opens no form."""
-    written = _WRITTEN_AFTER.fullmatch(line)
-    if written is not None:
-        return ((), written["end"]) if _a_note(written["file"]) else None
+    nothing for a body read from the input, `)"` for a substitution given as an option's
+    value; None where the line opens no form."""
     at = line.rfind("<<")
     opener = _HEREDOC_TAIL.fullmatch(line, at) if at >= 0 else None
     if opener is None:
         return None
     before = line[:at].rstrip(" \t")
-    if (writes := _WRITES.fullmatch(before)) is not None:
-        return ((), opener["end"]) if _a_note(writes["file"]) else None
     if before.endswith(_SUBSTITUTED):
         head = before[: -len(_SUBSTITUTED)]
         if head.endswith("="):
@@ -334,17 +297,14 @@ def _gives(line: str, name: str) -> bool:
 
 
 def _powershell_form(lines: list[str]) -> tuple[int, int] | None:
-    """The first line of the body and the line that ends it, where the lines are one of
-    PowerShell's forms and nothing else; None where they are not."""
+    """The first line of the body and the line that ends it, where the lines are PowerShell's
+    form and nothing else; None where they are not."""
     kept = _KEPT.fullmatch(lines[0])
-    if kept is None and lines[0].rstrip(" \t") != "@'":
+    if kept is None:
         return None
     last = _here_string_end(lines, 1)
     if last is None:
         return None
-    if kept is None:
-        written = _SET_CONTENT.fullmatch(lines[last]) if last == len(lines) - 1 else None
-        return (1, last) if written is not None and _a_note(written["file"]) else None
     if lines[last].rstrip(" \t") != "'@" or last != len(lines) - 2:
         return None
     return (1, last) if _gives(lines[-1], kept["name"]) else None

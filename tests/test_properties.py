@@ -7865,14 +7865,14 @@ def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
     """The body of a heredoc or a here-string is text only where the whole command is one of
     a few exact forms, and the guard reads every other command whole, as `main` does
     (`hooks_words._without_bodies`; athlete-leakage-study A5; round 8 of #1054, Basile,
-    2026-12-12: "Exact forms only"). The forms: a heredoc, its word in quotes, writing a
-    file, given as the value of git's or gh's option for the text through `"$(cat <<'EOF'`,
-    or read on their input by `-F -`; in PowerShell, a single-quoted here-string kept in a
-    variable and given once as such a value, or written by `Set-Content`; each sent by its
-    own shell's tool, with nothing else in the command, and the file written a note, `.md`
-    with every part of its path plain (rounds 9 and 10). Held: every command of rounds 1 to 7,
-    those rounds' data that are no form, each form missed by a token or a line, and round 8's
-    commands. And `--submission` is a marker only as an option of the tool
+    2026-12-12: "Exact forms only"). The forms: a heredoc, its word in quotes, given as the
+    value of git's or gh's option for the text through `"$(cat <<'EOF'`, or read on their
+    input by `-F -`; in PowerShell, a single-quoted here-string kept in a variable and given
+    once as such a value; each sent by its own shell's tool, with nothing else in the
+    command. Held: every command of rounds 1 to 7, those rounds' data that are no form, each
+    form missed by a token or a line, round 8's commands, and a body written to a file, a
+    note's too, since rounds 9 and 10 found files a later program runs among the notes a rule
+    let through (round 11). And `--submission` is a marker only as an option of the tool
     (`hooks_base.SUBMISSION_MARKERS`)."""
     sent, held = drawn
     read = READINGS["submission in a body"]()
@@ -30006,11 +30006,28 @@ def _a_kept_here_string_is_given_any_way(patch: pytest.MonkeyPatch) -> None:
         line) is not None)  # fmt: skip
 
 
-def _any_file_is_a_note(patch: pytest.MonkeyPatch) -> None:
-    """A form writes any file, a shell's start-up file and git's configuration too."""
+def _a_file_write_is_let_through(patch: pytest.MonkeyPatch) -> None:
+    """A body that `cat` or `Set-Content` writes to a file is text, whatever the file, as
+    rounds 8 to 10 of #1054 took a note's to be: forms 3 and 5 back, with no rule for notes."""
     from manuscript_guard import hooks_words
 
-    patch.setattr(hooks_words, "_a_note", lambda word: True)
+    posix, powershell = hooks_words._posix_form, hooks_words._powershell_form
+    heredoc = r"""<<[ \t]*(['"])(\w+)\{}"""
+    opening = re.compile(rf"cat[ \t]*(?:>[^<]*{heredoc.format(1)}|{heredoc.format(3)}[ \t]*>.*)")
+
+    def written(lines: list[str]) -> Any:
+        found = opening.fullmatch(lines[0].rstrip(" \t"))
+        end = found and (found[2] or found[4])
+        return (1, len(lines) - 1) if end and lines[-1] == end else posix(lines)
+
+    def set_content(lines: list[str]) -> Any:
+        if (lines[0].rstrip(" \t") == "@'" and lines[-1].startswith("'@")
+                and "set-content" in lines[-1].lower()):  # fmt: skip
+            return 1, len(lines) - 1
+        return powershell(lines)
+
+    patch.setattr(hooks_words, "_posix_form", written)
+    patch.setattr(hooks_words, "_powershell_form", set_content)
 
 
 def _any_option_takes_the_text(patch: pytest.MonkeyPatch) -> None:
@@ -36165,8 +36182,8 @@ BROKEN = {
         _any_option_takes_the_text,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
-    "a form writes any file": (
-        _any_file_is_a_note,
+    "a file write is let through": (
+        _a_file_write_is_let_through,
         test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (

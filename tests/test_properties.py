@@ -121,6 +121,7 @@ from generated import (
     count_cells,
     counted_tables,
     credited_plans,
+    decimal_tables,
     decision_records,
     deposit_statements,
     design_heading_plans,
@@ -8356,13 +8357,35 @@ def test_no_count_a_profile_holds_back_is_one_value_in_every_table_it_could_be(
 def test_a_cell_is_read_as_a_count_only_where_it_states_one(
     drawn: list[tuple[str, int | None]],
 ) -> None:
-    """A cell that is a count alone, with its share in brackets or over its denominator, is
-    read as that count, whatever the spaces; one with a point, a bound, a label, a range or
-    a sign is read as none."""
+    """A cell that is a count alone, with its share in brackets or as an interval or over its
+    denominator, is read as that count, whatever the spaces and however its thousands are
+    grouped, and so is one with a number past a hundred in its brackets, a denominator, a
+    rate or a year (round 1 of #1075); one with a point, a bound, a label, a range or a sign
+    is read as none."""
     from manuscript_guard.deposit.counts import count_in_cell
 
     for cell, count in drawn:
         assert count_in_cell(cell) == count, cell
+
+
+@holds(100, decimal_tables())
+def test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point(
+    drawn: list[tuple[dict, list[tuple[str, int]]]],
+) -> None:
+    """A count with a comma in its share and no percent sign, "4 (2,7)", is no count where
+    another cell writes a decimal point inside a count's or an estimate's brackets, "12
+    (3.5%)" or "1.2 (0.9-1.6)", and a count where none does: a decimal outside such brackets,
+    a code, a version, a period, a section number, the name of a row or a point that may
+    group thousands says nothing (Basile, 2026-12-14; round 1 and the fix-only round of
+    #1075). With its percent sign, or a denominator grouped by a comma, "4 (1,234)", it is a
+    count whatever the table writes."""
+    from manuscript_guard.deposit.counts import small_in
+
+    for table, found in drawn:
+        document = {"tables": {table["key"]: {"columns": table["columns"],
+                                              "rows": table["rows"]}}}  # fmt: skip
+        read = [(small.where, small.count) for small in small_in(document, "x.json", 10**9)]
+        assert read == found, table
 
 
 # ------------------------------------------------------------- an output harvest reads
@@ -29136,6 +29159,75 @@ def _a_cell_ends_at_its_brackets(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(deposit_counts, "_COUNT_CELL", re.compile(old))
 
 
+def _a_cell_reads_as_it_did_before_f07(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it stood at 442da06b: no "of the", no share as an interval, no thousands
+    grouped, and only the footnote marks of #388."""
+    mark = (r"[*\N{DAGGER}\N{DOUBLE DAGGER}\N{SECTION SIGN}\N{PILCROW SIGN}"
+            r"\N{MODIFIER LETTER SMALL A}\N{MODIFIER LETTER SMALL B}\N{MODIFIER LETTER SMALL C}"
+            r"\N{MODIFIER LETTER SMALL D}\N{MODIFIER LETTER SMALL E}\N{SUPERSCRIPT ZERO}"
+            r"\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}"
+            r"\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT NINE}]")
+    marks = rf"(?:{mark}+(?:,{mark}+)*|\^[a-z0-9*]+(?:,[a-z0-9*]+)*\^)?"
+    share = (r"[<>\N{LESS-THAN OR EQUAL TO}\N{GREATER-THAN OR EQUAL TO}]?\s*"
+             r"(?:\d+(?:[.,\N{MIDDLE DOT}]\d+)?|[.\N{MIDDLE DOT}]\d+)\s*%?")
+    old = (rf"\s*(?P<count>\d+)\s*{marks}\s*(?:(?:/|\bof\b)\s*\d+\s*)?"
+           rf"(?:[(\[]\s*{share}\s*[)\]])?\s*{marks}\s*")
+    patch.setattr(deposit_counts, "_COUNT_CELL", re.compile(old))
+
+
+def _a_share_is_a_hundred_at_most(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it stood at adbc7a12 (F07, before round 1 of #1075): a number past a hundred
+    in the brackets made the cell no count, a denominator "3 (412)" and a rate with it."""
+    real = deposit_counts.count_in_cell
+
+    def broken(text: str, **given: bool) -> int | None:
+        found = deposit_counts._COUNT_CELL.fullmatch(text)
+        share = found.groupdict().get("share") if found else None
+        numbers = re.findall(r"\d+(?:[.,\N{MIDDLE DOT}]\d+)?|[.\N{MIDDLE DOT}]\d+", share or "")
+        if any(float(re.sub(r"[,\N{MIDDLE DOT}]", ".", n)) > 100 for n in numbers):
+            return None
+        return real(text, **given)
+
+    patch.setattr(deposit_counts, "count_in_cell", broken)
+
+
+def _a_grouped_denominator_is_a_list(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "_GROUPED_COMMA", re.compile(r"(?!)"))
+
+
+def _a_point_past_the_first_column_decides(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it stood at a67bc74e (round 1 of #1075): any point between digits past the
+    first column, but one glued to a letter or grouping thousands, said the table writes a
+    decimal point, a study period, an ICD-9 code, a version after a space and a section
+    number with them."""
+    pointed = re.compile(r"(?<![A-Za-z\d.])\d*(?:\.\d+)+")
+    grouped = re.compile(r"[1-9]\d{0,2}\.\d{3}")
+
+    def old(rows: list) -> bool:
+        return any(
+            (isinstance(cell, float) and not cell.is_integer())
+            or (isinstance(cell, str) and any(token.count(".") == 1
+                                              and not grouped.fullmatch(token)
+                                              for token in pointed.findall(cell)))
+            for row in rows if isinstance(row, list) for cell in row[1:]
+        )  # fmt: skip
+
+    patch.setattr(deposit_counts, "writes_a_decimal_point", old)
+
+
+def _a_point_grouping_thousands_in_brackets_is_a_decimal(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "_GROUPED", re.compile(r"(?!)"))
+
+
+def _a_table_writes_no_decimal_point(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "writes_a_decimal_point", lambda rows: False)
+
+
+def _any_point_is_a_decimal_point(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(deposit_counts, "writes_a_decimal_point", lambda rows: any(
+        isinstance(cell, float) or "." in str(cell) for row in rows for cell in row))
+
+
 def _a_doi_begins_only_after_a_word_boundary(patch: pytest.MonkeyPatch) -> None:
     """The reading as it stood at 45348fe9 (round 1 of #388): the DOIs `_DOI` finds."""
     patch.setattr(data_statement, "_NAMED_DOI", data_statement._DOI)
@@ -40884,6 +40976,34 @@ BROKEN = {
     "a cell counts before whatever its brackets hold": (
         _a_cell_counts_before_any_brackets,
         test_a_cell_is_read_as_a_count_only_where_it_states_one,
+    ),
+    "a cell reads as it did before F07": (
+        _a_cell_reads_as_it_did_before_f07,
+        test_a_cell_is_read_as_a_count_only_where_it_states_one,
+    ),
+    "a share is a hundred at most": (
+        _a_share_is_a_hundred_at_most,
+        test_a_cell_is_read_as_a_count_only_where_it_states_one,
+    ),
+    "a grouped denominator is a list": (
+        _a_grouped_denominator_is_a_list,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
+    ),
+    "a point past the first column decides": (
+        _a_point_past_the_first_column_decides,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
+    ),
+    "a point grouping thousands in brackets is a decimal": (
+        _a_point_grouping_thousands_in_brackets_is_a_decimal,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
+    ),
+    "a table writes no decimal point": (
+        _a_table_writes_no_decimal_point,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
+    ),
+    "any point is a decimal point": (
+        _any_point_is_a_decimal_point,
+        test_a_comma_in_a_share_is_a_decimal_comma_only_where_the_table_writes_no_point,
     ),
     "a named label is matched in the case the auditor typed": (
         _a_named_label_is_matched_in_its_case,

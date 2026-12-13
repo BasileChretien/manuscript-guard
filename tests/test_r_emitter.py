@@ -254,17 +254,16 @@ def test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans(
     assert (by_r, frozen.exists()) == (kept, kept)
 
 
-@pytest.mark.skipif(os.name != "nt", reason="a file system that ignores case")
-@pytest.mark.parametrize(("name", "by_r"), [("Requirements.txt", []),
-                                            ("requirements.txt", ["requirements.txt"])])
-def test_r_lists_lockfiles_in_their_case_on_windows(
-    tmp_path: Path, name: str, by_r: list[str]
+@pytest.mark.parametrize("name", ["Requirements.txt", "requirements.txt", "RENV.lock"])
+def test_both_emitters_list_a_lockfile_in_another_case_where_the_system_ignores_case(
+    tmp_path: Path, name: str
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The emitters"): on Windows R lists the lockfiles
-    in their case, so `Requirements.txt` is not seen, where Python records it. The 2026-11-09
-    triage planned a fix (F07), which will change this test."""
+    """F07 of the Known-gaps triage: on Windows R listed the lockfiles in their case, so
+    `Requirements.txt` was not seen where Python recorded it. Both match a name in any case
+    on Windows, and record it as the folder lists it; elsewhere only in its own case."""
     root = _built_r_project(tmp_path, {name: "pandas==2.2.2\n"})
-    assert _environments(root) == (by_r, [name])
+    seen = [name] if os.name == "nt" or name == name.lower() else []
+    assert _environments(root) == (seen, seen)
 
 
 def test_r_fragment_matches_the_schema(r_project: Path) -> None:
@@ -2083,43 +2082,55 @@ def _added_in_r(input: str) -> str:
     return f'em$add_input("{input}")'
 
 
+def _without_paths(said: str) -> str:
+    """A refusal with the paths it names taken out, the same words in R and in Python."""
+    return re.sub(r"(?:[A-Za-z]:[/\\]|(?<![\w.~])/)[^,]*", "<path>", said.strip())
+
+
 @pytest.mark.parametrize(
-    ("ran_in", "between", "input", "recorded", "read"),
+    ("ran_in", "between", "input", "recorded"),
     [
-        (".", "", "data/tiny.csv", "data/tiny.csv", "data/tiny.csv"),
-        # Run from a folder that holds a file of that name, R reads and records that one.
-        ("analysis", "", "data/tiny.csv", "analysis/data/tiny.csv", "analysis/data/tiny.csv"),
-        # A `setwd()` between adding the input and `write()` digests another file.
-        (".", 'setwd("analysis")', "data/tiny.csv", "data/tiny.csv", "analysis/data/tiny.csv"),
-        # A dictionary's release file is an input, looked for where any is.
-        ("analysis", "", "release:data/tiny.csv", "analysis/data/tiny.csv",
-         "analysis/data/tiny.csv"),
+        (".", "", "data/tiny.csv", "data/tiny.csv"),
+        # Run from a folder that holds another file of that name, both refuse.
+        ("analysis", "", "data/tiny.csv", None),
+        # Run from a folder that holds none, both read the root's.
+        ("elsewhere", "", "data/tiny.csv", "data/tiny.csv"),
+        # A `setwd()` between adding the input and `write()` digests the file added.
+        (".", 'setwd("analysis")', "data/tiny.csv", "data/tiny.csv"),
+        # A dictionary's release file is an input, read where any is.
+        ("analysis", "", "release:data/tiny.csv", None),
+        ("elsewhere", "", "release:data/tiny.csv", "data/tiny.csv"),
+        # `~raw` is a folder of the project, where Python expanded it.
+        (".", "", "~raw/tiny.csv", "~raw/tiny.csv"),
         # On Windows `~` is R's home, R_USER (Documents unless set), where Python's is the
-        # user's folder.
-        pytest.param(".", "", "~/tiny.csv", "../r_home/tiny.csv", "../r_home/tiny.csv",
+        # user's folder: each the folder its language's own readers open (Accepted).
+        pytest.param(".", "", "~/tiny.csv", "home",
                      marks=pytest.mark.skipif(os.name != "nt", reason="Windows's home")),
     ],
-    ids=["from the root", "from another folder", "setwd before write", "a release file",
+    ids=["from the root", "beside another file", "from a folder without one",
+         "setwd before write", "a release file beside another", "a release file", "~raw",
          "home"],
-)
-def test_r_reads_a_relative_input_where_it_runs_and_digests_it_at_write(
+)  # fmt: skip
+def test_both_emitters_read_a_relative_input_from_the_root_and_refuse_another_where_it_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ran_in: str, between: str, input: str,
-    recorded: str, read: str,
+    recorded: str | None,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The emitters"): R reads a relative input from its
-    working directory where a file of that name is there, records its path when it is
-    added and digests it at `write()`; `~` is R's home. Python reads every relative input
-    from the project root, and `~` from the user's folder. The 2026-11-09 triage planned a
-    fix (F07), which will change this test."""
+    """F07 of the Known-gaps triage (Basile, 2026-12-14): R read a relative input from its
+    working directory where a file of that name was there, recorded its path when it was
+    added and digested it at `write()`, and took `~raw` for a home. Both emitters read a
+    relative input from the project root, refuse it in the same words where the folder the
+    analysis runs in holds another file of that name, and digest the file declared; `~` is
+    still each language's home."""
     from manuscript_guard.digests import input_digest
     from manuscript_guard.emit import Emitter
 
     root = _parameter_project(tmp_path)
     r_home, py_home = tmp_path / "r_home", tmp_path / "py_home"
     for folder, text in ((root / "data", "a\n1\n"), (root / "analysis" / "data", "a\n2\n"),
-                         (r_home, "a\n3\n"), (py_home, "a\n4\n")):  # fmt: skip
+                         (r_home, "a\n3\n"), (py_home, "a\n4\n"), (root / "~raw", "a\n5\n")):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "tiny.csv").write_text(text, encoding="utf-8")
+    (root / "elsewhere").mkdir()
     script = root / "analysis" / "work.R"
     script.write_text(WORKDIR_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
                                    "add": _added_in_r(input), "between": between},
@@ -2131,24 +2142,120 @@ def test_r_reads_a_relative_input_where_it_runs_and_digests_it_at_write(
     )  # fmt: skip
     if out.returncode == 3:
         pytest.skip("R packages jsonlite and digest are not installed")
-    assert out.returncode == 0, out.stderr
-    [from_r] = json.loads((root / "results" / "work.json").read_text(encoding="utf-8"))[
-        "provenance"]["inputs"]  # fmt: skip
-    assert (from_r["path"], from_r["sha256"]) == (recorded, input_digest(root / read))
     for name, value in homes.items():
         monkeypatch.setenv(name, value)
     monkeypatch.chdir(root / ran_in)
     em = Emitter(script, root=root)
     named = input.removeprefix("release:")
-    if named != input:
-        em.dictionary("Terms", "1.0", release_file=named)
-    else:
-        em.add_input(input)
+
+    def declare() -> None:
+        if named != input:
+            em.dictionary("Terms", "1.0", release_file=named)
+        else:
+            em.add_input(input)
+
+    if recorded is None:
+        assert out.returncode != 0
+        with pytest.raises(ValueError) as raised:
+            declare()
+        # R says "Error" and "Execution halted" in the system's language: the refusal alone.
+        found = re.search(r"\S+: the emitter reads .*? give the path in full", out.stderr, re.S)
+        assert found, out.stderr
+        by_r = found.group(0)
+        assert _without_paths(by_r) == _without_paths(str(raised.value))
+        for said in (by_r, str(raised.value)):
+            assert said.replace("\\", "/").count("/analysis/data/tiny.csv") == 1, said
+        return
+    assert out.returncode == 0, out.stderr
+    [from_r] = json.loads((root / "results" / "work.json").read_text(encoding="utf-8"))[
+        "provenance"]["inputs"]  # fmt: skip
+    declare()
     [from_python] = em.document()["provenance"]["inputs"]
-    python_read = "../py_home/tiny.csv" if input.startswith("~") else named
-    assert (from_python["path"], from_python["sha256"]) == (
-        python_read, input_digest(root / python_read)
-    )
+    if recorded == "home":
+        assert (from_r["path"], from_r["sha256"]) == (
+            "../r_home/tiny.csv", input_digest(r_home / "tiny.csv"))
+        assert (from_python["path"], from_python["sha256"]) == (
+            "../py_home/tiny.csv", input_digest(py_home / "tiny.csv"))
+        return
+    for written in (from_r, from_python):
+        assert (written["path"], written["sha256"]) == (recorded, input_digest(root / recorded))
+
+
+CASES_R = """
+if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
+  cat("MISSING_DEPS\\n"); quit(status = 3)
+}
+source("%(emit)s")
+em <- mg_emitter("%(script)s")
+for (spelt in c(%(spelt)s)) em$add_input(spelt)
+em$value("n", 1L)
+em$write()
+"""
+
+
+def _inputs_by_r(root: Path, spelt: list[str]) -> list[tuple[str, str]]:
+    """What R records of the inputs `spelt`, each declared in turn, run from the root."""
+    script = root / "analysis" / "cases.R"
+    script.write_text(CASES_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix(),
+                                 "spelt": ", ".join(f'"{one}"' for one in spelt)},
+                      encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode == 0, out.stderr
+    inputs = json.loads((root / "results" / "cases.json").read_text(encoding="utf-8"))[
+        "provenance"]["inputs"]  # fmt: skip
+    return [(one["path"], one["sha256"]) for one in inputs]
+
+
+def _inputs_by_python(root: Path, spelt: list[str]) -> list[tuple[str, str]]:
+    from manuscript_guard.emit import Emitter
+
+    em = Emitter(root / "analysis" / "cases.R", root=root)
+    for one in spelt:
+        em.add_input(one)
+    return [(one["path"], one["sha256"]) for one in em.document()["provenance"]["inputs"]]
+
+
+def test_both_emitters_record_one_file_spelt_in_two_cases_as_the_disk_names_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F07 of the Known-gaps triage: on Windows a path was recorded in the case it was written
+    in, so one file spelt in two cases was two inputs. Where the system ignores case, both
+    emitters record each name as its folder lists it."""
+    from manuscript_guard.digests import input_digest
+
+    root = _parameter_project(tmp_path)
+    (root / "data" / "sub").mkdir(parents=True)
+    (root / "data" / "sub" / "x.csv").write_text("a\n1\n", encoding="utf-8")
+    if not (root / "DATA" / "SUB" / "X.csv").exists():
+        pytest.skip("a file system that tells case apart")
+    spelt = ["DATA/Sub/X.CSV", "data/sub/x.csv", "data/./SUB/x.csv"]
+    monkeypatch.chdir(root)
+    expected = [("data/sub/x.csv", input_digest(root / "data" / "sub" / "x.csv"))]
+    assert _inputs_by_r(root, spelt) == expected
+    assert _inputs_by_python(root, spelt) == expected
+
+
+def test_both_emitters_record_a_path_through_a_link_as_the_file_the_system_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F07 of the Known-gaps triage: `data/linked/../x.csv`, where `data/linked` is a link,
+    was recorded as `data/x.csv` while Linux and macOS read the file beside the link's
+    target. Both emitters record the file the system reads; Windows collapses ".." as text."""
+    from test_review_plan import link_directory
+
+    from manuscript_guard.digests import input_digest
+
+    root = _parameter_project(tmp_path)
+    (root / "data").mkdir()
+    (root / "data" / "x.csv").write_text("here\n1\n", encoding="utf-8")
+    (root / "elsewhere" / "inner").mkdir(parents=True)
+    (root / "elsewhere" / "x.csv").write_text("beside the target\n2\n", encoding="utf-8")
+    link_directory(root / "data" / "linked", root / "elsewhere" / "inner")
+    monkeypatch.chdir(root)
+    read = "data/x.csv" if os.name == "nt" else "elsewhere/x.csv"
+    expected = [(read, input_digest(root / read))]
+    assert _inputs_by_r(root, ["data/linked/../x.csv"]) == expected
+    assert _inputs_by_python(root, ["data/linked/../x.csv"]) == expected
 
 
 FLOW_STEPS_R = """

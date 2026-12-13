@@ -1353,6 +1353,20 @@ def _count_cells() -> Reading:
     return read
 
 
+@reading("decimal tables")
+def _decimal_tables() -> Reading:
+    from manuscript_guard.deposit.counts import small_in
+
+    def read(tables: list[dict]) -> list[list[tuple[str, int]]]:
+        """The counts a package finds in each table, a comma in a share read as a decimal
+        comma or as a list by the table's other cells."""
+        return [[(small.where, small.count) for small in small_in(
+            {"tables": {table["key"]: {"columns": table["columns"], "rows": table["rows"]}}},
+            "results/x.json", 10**9)] for table in tables]  # fmt: skip
+
+    return read
+
+
 @reading("harvest cells")
 def _harvest_cells() -> Reading:
     from manuscript_guard.harvest.read import cell

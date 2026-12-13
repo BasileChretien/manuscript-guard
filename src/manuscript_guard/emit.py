@@ -67,6 +67,7 @@ from manuscript_guard.emit_code import (
     step_code,
 )
 from manuscript_guard.emit_models import _level, read_statsmodels
+from manuscript_guard.input_paths import clash, read_at, recorded_path
 from manuscript_guard.ledger_entries import entry_digests_of
 from manuscript_guard.paths import lockfiles
 from manuscript_guard.places import checked_places
@@ -319,21 +320,6 @@ def _of_variable(key: str, variable: object, skewed_ok: object) -> dict:
             )
         fields["skewed_ok"] = skewed_ok
     return fields
-
-
-def _from_root(path: Path, root: Path) -> str:
-    """`path` from `root`, with "." and ".." collapsed as text, or whole where it is on
-    another drive."""
-    full = os.path.normpath(path)
-    try:
-        return os.path.relpath(full, root).replace("\\", "/")
-    except ValueError:  # on another drive than the project
-        return Path(full).as_posix()
-
-
-def _outside(recorded: str) -> bool:
-    """Whether a recorded path is outside the project: above it, or on another drive."""
-    return recorded == ".." or recorded.startswith(("../", "/")) or recorded[1:2] == ":"
 
 
 #: The analysis plan, and the copy of it frozen when the first results are written.
@@ -807,6 +793,8 @@ class Emitter:
             raise ValueError(
                 f"ci_level {self.ci_level!r}: a level is a percentage, \"95%\" or \"90%\""
             )
+        for given in self.inputs:
+            self._refuse_a_clash(given)
         self._recorded = {self._input_path(given) for given in self.inputs}
 
     @staticmethod
@@ -1197,9 +1185,8 @@ class Emitter:
             )
         read = None
         if release_file is not None:
-            path = Path(release_file)
-            if not path.is_absolute() and self.root is not None:
-                path = self.root / path
+            self._refuse_a_clash(release_file)
+            path = self._read_at(release_file)
             if not path.is_file():
                 raise FileNotFoundError(f"dictionary {name!r}: no file {path}")
             if path.name.lower() == "meddra_release.asc":
@@ -1275,6 +1262,7 @@ class Emitter:
         assert self.root is not None
         files: list[tuple[str, Path]] = []
         for raw in given:
+            self._refuse_a_clash(raw)
             full = self._read_at(raw)
             if not full.is_file():
                 raise FileNotFoundError(f"dataset {name!r}: no file {full}")
@@ -1871,6 +1859,7 @@ class Emitter:
         forbids it leaving their hands: G1 then fails while git tracks it. `synthetic` says it
         is not the real data, a simulation, a dummy extract or a test fixture: G1 then says
         so of every result the manuscript quotes from this run, and fails at submission."""
+        self._refuse_a_clash(path)
         recorded = self._input_path(path)
         if self._ledger_at is not None and recorded == self._input_path(self._ledger_at):
             raise ValueError(_LEDGER_READ_BY_ENTRY.format(path=recorded))
@@ -1973,26 +1962,25 @@ class Emitter:
         return self.root / folder / "ledger.yaml"
 
     def _read_at(self, path: str | Path) -> Path:
-        """Where an input is read: as written, from the project root where it is relative."""
+        """Where an input is read: as written, from the project root where it is relative,
+        `~` alone or before a separator the home folder (`input_paths.read_at`)."""
         assert self.root is not None
-        given = Path(path).expanduser()
-        return given if given.is_absolute() else self.root / given
+        return read_at(path, self.root)
+
+    def _refuse_a_clash(self, path: str | Path) -> None:
+        """Refuse a relative input where the folder the analysis runs in holds another file
+        under that name, or the only one (`input_paths.clash`). R's `mg_input_clash` is the
+        same."""
+        assert self.root is not None
+        said = clash(path, self.root)
+        if said is not None:
+            raise ValueError(said)
 
     def _input_path(self, path: str | Path) -> str:
-        """The path an input is recorded under: from the project root, with "." and ".."
-        collapsed as text, so that one file spelt two ways is one input (the review of
-        76880fc3, #392). No link is followed: a git-annex input is a link into .git/annex,
-        and its own path is the one that names it. Where the path as written leaves the
-        project, as one written through a link to it does (a home folder that is a link,
-        on a cluster), the folder it is in is resolved, as the root is, and the name kept
-        (round 1 of #409). R's `mg_input_path` is the same."""
+        """The path an input is recorded under (`input_paths.recorded_path`). R's
+        `mg_input_path` is the same."""
         assert self.root is not None
-        written = self._read_at(path)
-        recorded = _from_root(written, self.root)
-        if not _outside(recorded):
-            return recorded
-        inside = _from_root(Path(os.path.realpath(written.parent)) / written.name, self.root)
-        return recorded if _outside(inside) else inside
+        return recorded_path(path, self.root)
 
     def _provenance(self) -> dict:
         root = self.root
@@ -2231,7 +2219,9 @@ class Emitter:
         path.write_text(payload + "\n", encoding="utf-8", newline="\n")
         write_digest(path)
         if not counts_only(document):
-            every = bool(self.inputs) and all(str(i) in self._synthetic for i in self.inputs)
+            # By the path each is recorded under, which is how `_synthetic` names them.
+            every = bool(self.inputs) and all(self._input_path(i) in self._synthetic
+                                              for i in self.inputs)  # fmt: skip
             freeze_plan(root, self.script, synthetic=every, late=late)
         provenance = document["provenance"]
         record_first_reads(root, provenance["generated_by"], provenance["inputs"])

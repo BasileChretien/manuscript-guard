@@ -1032,40 +1032,134 @@ def test_a_cell_is_read_with_its_footnote_marks_and_its_share_behind_a_bound(
         ("3\N{MODIFIER LETTER SMALL E}", 3), ("3\N{DAGGER}", 3), ("3\N{DOUBLE DAGGER}", 3),
         ("3\N{SECTION SIGN}", 3), ("3\N{PILCROW SIGN}", 3), ("3\N{SUPERSCRIPT ONE}", 3),
         ("3^1^", 3), ("3 of 412", 3), ("3 of 412 (0.7%)", 3), ("3* of 412", 3),
-        ("3 of", None), ("3 often", None), ("3 of the 412", None),
-        ("3 (0.7% to 1.2%)", None), ("1,234", None), ("1 234", None),
-        ("3#", None), ("3\N{DOUBLE VERTICAL LINE}", None), ("3\N{MODIFIER LETTER SMALL F}", None),
-        ("10\N{SUPERSCRIPT THREE}", 10), ("10^3^", 10),
-        ("4 (2,7)", 4), ("2 (2020)", 2), ("1 (<0.001)", 1), ("1", 1),
+        ("3 of", None), ("3 often", None),
+        # F07 of the Known-gaps triage: "of the", a share's interval, thousands grouped by
+        # a comma or a space, in the count or its denominator, and the other footnote marks.
+        ("3 of the 412", 3), ("3 of the 412 (0.7%)", 3), ("3 (0.7% to 1.2%)", 3),
+        ("3 (0.7 to 1.2%)", 3), ("3 [0.7%\N{EN DASH}1.2%]", 3), ("1,234", 1234),
+        ("1 234", 1234), ("1\N{NARROW NO-BREAK SPACE}234", 1234), ("12,345,678", 12345678),
+        ("1,234 (12.5%)", 1234), ("3/1,234", 3), ("3 of 1 234 (0.2%)", 3),
+        ("3/1\N{THIN SPACE}234 [0.2%]", 3), ("3#", 3), ("3\N{DOUBLE VERTICAL LINE}", 3),
+        ("3\N{MODIFIER LETTER SMALL F}", 3), ("3\N{MODIFIER LETTER SMALL Z}", 3),
+        ("3\N{MODIFIER LETTER SMALL H}\N{DAGGER}", 3), ("3^\N{DAGGER}^", 3), ("3^A,b^", 3),
+        # A number past a hundred in the brackets is a denominator, n (N), or a rate (round
+        # 1 of #1075).
+        ("3 (412)", 3), ("3 (125.4)", 3), ("3 (1,234)", 3), ("3 (100%)", 3),
+        # Not a count: an estimate's interval; a decimal comma, or a list, that groups no
+        # thousands.
+        ("3 (0.7 to 1.2)", None), ("1,23", None), ("1,2345", None), ("3, 412", None),
+        # Basile, 2026-12-14: read as counts, which the custodian signs off. A power of ten,
+        # a count with its P, a bare 1, and a decimal comma alone (`small_in` reads it by
+        # the table's other cells). Round 1 of #1075: a year in brackets and a share past a
+        # hundred, which a rule could not tell from a denominator, and an ordinal, whose
+        # letters are footnote marks.
+        ("10\N{SUPERSCRIPT THREE}", 10), ("10^3^", 10), ("1 (<0.001)", 1), ("1", 1),
+        ("4 (2,7)", 4), ("2 (2020)", 2), ("2 (100.1%)", 2), ("3 (0.7% to 101%)", 3),
+        ("2\N{SUPERSCRIPT LATIN SMALL LETTER N}\N{MODIFIER LETTER SMALL D}", 2),
+        ("3\N{MODIFIER LETTER SMALL R}\N{MODIFIER LETTER SMALL D}", 3),
+        ("1\N{MODIFIER LETTER SMALL S}\N{MODIFIER LETTER SMALL T}", 1),
     ],
 )  # fmt: skip
 def test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows(
     cell: str, count: int | None
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "The custodian's minimum is read in the fragments,
-    not in the figures"): a cell states a count in the shapes listed, "3 of 412" among them
-    since F14 of the Known-gaps triage, and a share
-    as an interval, thousands separators and a footnote mark other than `*†‡§¶`, ᵃ to ᵉ, the
-    superscript digits and `^…^` are not read; a power is read as the count 10, a decimal
-    comma as a share, a year in brackets as one, an estimate with its P and a bare 1 as
-    counts."""
+    not in the figures"), what is left of it accepted (Basile, 2026-12-14): a power of ten is
+    read as the count 10, an estimate with its P and a bare 1 as counts, and a decimal comma
+    alone as a share. F07 of the Known-gaps triage read "3 of the 412", a share's interval,
+    thousands separators and the other footnote marks. Round 1 of #1075: a number past a
+    hundred in the brackets is read as a denominator or a rate, so a year, "2 (2020)", is a
+    count too, and so is an ordinal, "2nd" with its letters raised."""
     from manuscript_guard.deposit.counts import count_in_cell
 
     assert count_in_cell(cell) == count
+
+
+@pytest.mark.parametrize(
+    ("cell", "beside", "read"),
+    [
+        # A point inside a count's or an estimate's brackets: the table writes a decimal
+        # point (the fix-only round of #1075).
+        ("4 (2,7)", "12 (3.5%)", False), ("4 (2,7)", "12 (3.5)", False),
+        ("4 (2,7)", "1.2 (0.9\N{EN DASH}1.6)", False), ("4 (2,7)", "1.2 (0.9 to 1.6)", False),
+        ("4 (2,7)", "12/412 (2.9%)", False), ("4 (2,7)", "12 [3.5]", False),
+        ("4 (2,7)", "1.20 (0.95, 1.61)", False), ("4 (2,7)", "-0.4 (-0.9 to 0.1)", False),
+        ("4 (2,7)", "12* (3.5%)", False),
+        # No decimal point in such brackets: a decimal comma, as before. A decimal that stands
+        # outside them, a mean, a P, a float, says nothing, and neither does a point that may
+        # group thousands, two points, a code, a version, a period or a section number.
+        ("4 (2,7)", "45.2", True), ("4 (2,7)", ".7", True), ("4 (2,7)", "<0.001", True),
+        ("4 (2,7)", 45.2, True), ("4 (2,7)", "1,234.5", True), ("4 (2,7)", "45", True),
+        ("4 (2,7)", "45,2", True), ("4 (2,7)", "1.234", True), ("4 (2,7)", "1.234.567", True),
+        ("4 (2,7)", "version 4.3.1", True), ("4 (2,7)", 45, True), ("4 (2,7)", "K70.3", True),
+        ("4 (2,7)", "v1.2", True), ("4 (2,7)", "03.2018\N{EN DASH}12.2020", True),
+        ("4 (2,7)", "571.2", True), ("4 (2,7)", "R 4.3", True), ("4 (2,7)", "2.1 Alcoholic", True),
+        ("4 (2,7)", "12 (1.234)", True), ("4 (2,7)", "Overweight (25.0\N{EN DASH}29.9)", True),
+        ("4 (2,7)", "12 (3,5%)", True), ("4 (2,7)", "1,2 (0,9\N{EN DASH}1,6)", True),
+        # With its percent sign, a share whatever the table writes; a denominator with its
+        # thousands grouped, n (N), is no list (round 1 of #1075).
+        ("4 (2,7%)", "12 (3.5%)", True), ("4 (2.7)", "12 (3.5%)", True),
+        ("4 (1,234)", "12 (3.5%)", True),
+    ],
+)  # fmt: skip
+def test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point(
+    cell: str, beside: object, read: bool
+) -> None:
+    """F07 of the Known-gaps triage (Basile, 2026-12-14): "4 (2,7)", a median and two
+    quartiles or a count and its share with a decimal comma, was read as the count 4. Where
+    another cell of the table writes a decimal point inside a count's or an estimate's
+    brackets, "12 (3.5%)" or "1.2 (0.9-1.6)", it is two numbers and no count. A decimal that
+    stands outside such brackets says nothing, since a date, a code, a version or a section
+    number writes one too (the fix-only round of #1075). With a percent sign it is a share."""
+    from manuscript_guard.deposit.counts import small_in
+
+    table = {"tables": {"t": {"columns": ["", "Median (IQR)", "Other"],
+                              "rows": [["Age", cell, beside]]}}}  # fmt: skip
+    found = [(s.where, s.count) for s in small_in(table, "results/x.json", 5)]
+    assert found == ([("table t, row 1, column 2", 4)] if read else [])
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["K70.3", "ICD-10 K70.3", "2.1", "45.2", "Stage 1.5", "2.1 Alcoholic", "571.2",
+     "Overweight (25.0\N{EN DASH}29.9)"],
+)  # fmt: skip
+@pytest.mark.parametrize("index", [False, True], ids=["names first", "after an index"])
+def test_the_names_of_the_rows_say_nothing_of_the_table_s_decimal_point(
+    label: str, index: bool
+) -> None:
+    """Round 1 of #1075: a code in the first column, which names the rows, "K70.3", made the
+    table write a decimal point, and "4 (2,7)" beside it went out unread where main read 4.
+    The fix-only round: so did a section number in the second column, where a leading index
+    column puts the names. A name is no count's or estimate's bracket, so it says nothing
+    (Basile, 2026-12-14: by the numbers its cells write)."""
+    from manuscript_guard.deposit.counts import small_in
+
+    row = [0, label, "4 (2,7)"] if index else [label, "4 (2,7)"]
+    table = {"tables": {"t": {"columns": ["", "Median (IQR)"], "rows": [row]}}}
+    found = [(s.where, s.count) for s in small_in(table, "results/x.json", 5)]
+    assert found == [(f"table t, row 1, column {len(row)}", 4)]
 
 
 def test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column(
     project: Path,
 ) -> None:
     """A known gap (DESIGN.md, Known gaps, "The custodian's minimum is read in the fragments,
-    not in the figures"): a cell in the first column, which names the rows, is not read; a
-    figure drawn from a small count shows it in the package, and a dataset's own file
-    deposited by `package.share` is read for no small cell."""
+    not in the figures"): a bare number in the first column, which names the rows, is not
+    read (Basile, 2026-12-14), where since F07 of the Known-gaps triage a count there with its
+    share or its denominator is, as no row's name holds one; a figure drawn from a small count
+    shows it in the package, and a dataset's own file deposited by `package.share` is read
+    for no small cell."""
     from manuscript_guard.deposit.counts import small_in
 
-    table = {"tables": {"t": {"columns": ["", "n"], "rows": [["2", "40"], ["Other", "2"]]}}}
+    table = {"tables": {"t": {"columns": ["", "n"], "rows": [
+        ["2", "40"], ["Other", "2"], ["3 (0.7%)", "40"], ["2/412", "40"], ["3\N{DAGGER}", "40"],
+        [4, "40"], ["3/4", "40"]]}}}  # fmt: skip
+    # A row named as a fraction, "3/4", reads as a count over its denominator, which the
+    # custodian signs off (round 1 of #1075).
     assert [(s.where, s.count) for s in small_in(table, "results/x.json", 5)] == [
-        ("table t, row 2, column 2", 2)]  # fmt: skip
+        ("table t, row 2, column 2", 2), ("table t, row 3, column 1", 3),
+        ("table t, row 4, column 1", 2), ("table t, row 7, column 1", 3)]  # fmt: skip
     ready(project)
     document = paper(project)
     document["custodian"] = {"minimum_cell_count": 5}

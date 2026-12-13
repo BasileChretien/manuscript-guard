@@ -2778,11 +2778,12 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
 - **Typed releases of a dictionary.** Any number equal to the release within 60 characters
   after the dictionary's name is taken for it, and a second release overlapping the first
   ("2025" in "Global B3 March 2025") draws a second finding. A slug with a doubled or
-  trailing underscore ("MedDRA®") is never found. A `release_file` is an input, and R
-  looks for a relative one where it looks for any (see "The emitters").
+  trailing underscore ("MedDRA®") is never found. A `release_file` is an input, and both
+  emitters read a relative one where they read any, from the project root (see "The
+  emitters").
   Pinned by `tests/test_corruption.py::test_a_typed_release_is_read_by_its_text_within_60_characters_of_the_name`,
   `tests/test_emit.py::test_a_dictionary_is_its_release_as_the_analysis_has_it`
-  and `tests/test_r_emitter.py::test_r_reads_a_relative_input_where_it_runs_and_digests_it_at_write`.
+  and `tests/test_r_emitter.py::test_both_emitters_read_a_relative_input_from_the_root_and_refuse_another_where_it_runs`.
 - **The year of a citation typed as text is read in the author-year forms only.** G2's hint
   names the key for "(Name, 2018)", "(Name 2018)", "(Name et al., 2018)", "(Name & Other,
   2018)", "(Name, Other, & Third, 2018)", each part of a group, and "Name (2018)" with "et
@@ -2921,36 +2922,37 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
 - **Hooks.** An `attested.yaml` that cannot be read gives no prompt, and an Edit whose
   `old_string` uses curly quotes may pass unasked (not confirmed live).
   Pinned by `tests/test_hooks.py::test_an_unreadable_or_curly_quoted_attester_is_not_asked`.
-- **The emitters.** R lists lockfiles in their case on Windows (`Requirements.txt` is not
-  seen); an empty lockfile is digested alike by R and Python, and R's `validUTF8` refuses a
-  plan's overlong, surrogate and out-of-range forms as Python's decoder does. R reads
-  a relative input from its working directory where a file of that name is there, and
-  Python always from the project root, so an analysis run from another folder that holds
-  one may read and record another file in R; and on Windows `~` is R's home (Documents) and
-  the user's folder to Python. An input's path is collapsed as text inside the project
-  (round 1 of #409): `data/linked/../x.csv`, where `data/linked` is a link, is recorded as
-  `data/x.csv`, while on Linux and macOS the file read and digested is the one beside the
-  link's target. Python expands `~name` as well as `~`, so a project folder named `~raw`
-  is read elsewhere, and R records a path when it is added and digests the file at
-  `write()`, so a `setwd()` between the two may digest another file of that name (round 2
-  of #409). On Windows a path is recorded in the case it was written in, so one file
-  spelt in two cases is two inputs, and a path in another case than the disk's names no
-  file in a clone on Linux. A `.txt` input is recorded as its bytes and compared, beside
-  them, with each CR LF as LF and each LF as CR LF, which is what a checkout changes: so one
-  whose only change is line ends made all LF or all CR LF passes. One recorded with the
-  two mixed and checked out with one kind is `input-changed`, and so is one over 64 MiB,
-  which is compared as its bytes only, read with CRLF. The fix planned for the paths (R's
-  working directory, the link, `~name`, the case on Windows) is still to come.
-  To fix. Pinned by `tests/test_r_emitter.py::test_r_lists_lockfiles_in_their_case_on_windows`,
-  `tests/test_r_emitter.py::test_both_emitters_digest_an_empty_lockfile_alike`,
-  `tests/test_r_emitter.py::test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans`,
-  `tests/test_r_emitter.py::test_r_reads_a_relative_input_where_it_runs_and_digests_it_at_write`,
-  `tests/test_emit.py::test_a_path_through_a_link_is_collapsed_as_text`,
-  `tests/test_emit.py::test_python_expands_a_tilde_and_a_name_where_r_reads_its_own_home`,
-  `tests/test_emit.py::test_one_file_spelt_in_two_cases_is_two_inputs_on_windows`,
-  `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`,
-  `tests/test_input_digests.py::test_a_txt_input_checked_out_with_other_line_ends_is_the_file_that_was_read`
-  and `tests/test_input_digests.py::test_a_txt_input_over_the_limit_is_compared_as_its_bytes`.
+- **The emitters.** An empty lockfile is digested alike by R and Python, and R's
+  `validUTF8` refuses a plan's overlong, surrogate and out-of-range forms as Python's decoder
+  does. Pinned by `tests/test_r_emitter.py::test_both_emitters_digest_an_empty_lockfile_alike`
+  and `tests/test_r_emitter.py::test_r_s_validutf8_and_python_s_decoder_refuse_the_same_plans`.
+  - On Windows `~` is R's home, `R_USER` or Documents, and the user's folder to Python: each
+    the folder its own language's readers open, so that each emitter records the file its
+    analysis read (Basile, 2026-12-14). Accepted. Pinned by
+    `tests/test_r_emitter.py::test_both_emitters_read_a_relative_input_from_the_root_and_refuse_another_where_it_runs`.
+  - A relative input is looked for in the folder the analysis runs in when it is declared,
+    and nowhere else: a script that changes folder before it reads the file, or reads it
+    through a path it builds itself, is not held to the root's. Accepted.
+  - Results written on Windows before the emitters recorded a path in the disk's case may
+    name an input in other capitals, which in a clone on Linux names no file:
+    `input-missing`, until the analysis runs again. Accepted. Pinned by
+    `tests/test_input_digests.py::test_a_path_recorded_in_another_case_names_no_file_on_linux`.
+  - A name is matched in other capitals as Python's `str.lower` and R's `tolower` lower it,
+    which agree on every ASCII letter; a name its folder lists in another Unicode
+    normalization than the one written, as macOS may, is recorded as written. Accepted.
+  - A `dataset` of several files is fingerprinted from each file's recorded path as well as
+    its bytes, and F07 changed the recorded path of a name written in other capitals on
+    Windows, and of one written through a link before its last ".." on Linux and macOS. Such
+    a dataset pinned before F07 is refused as not the data pinned as extracted, and the
+    refusal asks for a new pin, though the extraction never changed (round 1 of #1075).
+    Accepted.
+  - A `.txt` input is recorded as its bytes and compared, beside them, with each CR LF as LF
+    and each LF as CR LF, which is what a checkout changes: so one whose only change is line
+    ends made all LF or all CR LF passes. One recorded with the two mixed and checked out
+    with one kind is `input-changed`, and so is one over 64 MiB, which is compared as its
+    bytes only, read with CRLF (Basile, 2026-12-14). Accepted. Pinned by
+    `tests/test_input_digests.py::test_a_txt_input_checked_out_with_other_line_ends_is_the_file_that_was_read`
+    and `tests/test_input_digests.py::test_a_txt_input_over_the_limit_is_compared_as_its_bytes`.
 - **An infinity in a results file.** A fragment holding an infinite value, an open end
   printed as a comparator, carries a bare `Infinity`, as the Python emitter's always did and
   the R emitter's now does: `check` reads it, and a strict JSON reader (R's
@@ -10106,20 +10108,28 @@ Open, recorded as each change landed:
   compare: Basile chose on 2026-10-21 that G4 check only that the statement names
   `package.doi`, and left this out. Accepted.
 - **The custodian's minimum is read in the fragments, not in the figures.** A figure drawn
-  from a small count shows it in the package as it does in the paper. A table cell is read for
-  a count only where it states one in a shape `count_in_cell` knows: "3", "3/412", "3 of
-  412", "3 (0.7%)", "3/412 [0.7%]", "3 (<1%)", "3 (0.7%)*", "3ᵃ"; "3 of the 412", "3 (0.7% to 1.2%)", a count
-  with thousands separators, a footnote mark other than `*†‡§¶`, ᵃ to ᵉ, the superscript
-  digits and Markdown's `^…^`, and a cell in the first column, which names the rows, are not;
-  a power written "10³" or "10^3^" is read as the count 10. A decimal comma
-  cannot be told from a list: "4 (2,7)", a median and two whole numbers, is read as the count
-  4 and its share 2.7, and "2 (2020)" as 2 and a share; "1 (<0.001)", an estimate and its P, is
-  read as the count 1. These, and a reference ratio typed as a bare "1", are read as counts,
-  and the
-  custodian signs it off. A dataset's own file deposited by `package.share` is the author's
-  declaration, and nothing reads it for small cells.
-  To fix. Pinned by `tests/test_package.py::test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows`
-  and `tests/test_package.py::test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column`.
+  from a small count shows it in the package as it does in the paper, and a dataset's own
+  file deposited by `package.share` is the author's declaration: nothing reads either for
+  small cells. Pinned by
+  `tests/test_package.py::test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column`.
+  - A table cell is read for a count where it states one in a shape `count_in_cell` knows:
+    "3", "3/412", "3 of the 412", "3 (0.7%)", "3/412 [0.7%]", "3 (<1%)", "3 (0.7% to
+    1.2%)", "1,234", "3/1 234", "3ᵃ", "3#", "3 (412)". These read as counts, and the
+    custodian signs them off where they are none: a power written "10³" or "10^3^", as the
+    count 10; an estimate with its P, "1 (<0.001)"; a reference ratio typed as a bare "1";
+    a decimal comma with no percent sign, "4 (2,7)", which may be a median and two
+    quartiles, in a table none of whose cells writes a decimal point inside a count's or an
+    estimate's brackets, "12 (3.5%)" or "1.2 (0.9–1.6)", for a decimal standing outside such
+    brackets, "45.2" alone, counts as none (the fix-only round of #1075); a year
+    or a share past a hundred in the brackets, "2 (2020)" or "2 (100.1%)", which no rule
+    tells from a denominator or a rate; an ordinal whose letters are raised, "2ⁿᵈ", "3ʳᵈ",
+    "1ˢᵗ", since every superscript letter is a footnote mark; and a row named as a fraction
+    in the first column, "3/4", as a count over its denominator (round 1 of #1075). A bare
+    number in the first column, which names the rows, is not read: a row named "2" is a
+    category (Basile, 2026-12-14). Accepted. Pinned by
+    `tests/test_package.py::test_a_cell_is_read_for_a_count_only_in_the_shapes_count_in_cell_knows`,
+    `tests/test_package.py::test_a_decimal_comma_is_two_numbers_where_the_table_writes_a_decimal_point`
+    and `tests/test_package.py::test_the_custodian_s_minimum_is_read_in_the_fragments_past_the_first_column`.
 - **What a file is, the package takes from its folder and its name.** A file of `analysis/`
   that is data, committed beside the scripts, goes in as a script would; only a declared
   input is held to the declaration. Outside a git repository there is no record of what the

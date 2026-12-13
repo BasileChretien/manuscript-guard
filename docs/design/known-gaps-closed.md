@@ -24,6 +24,28 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   asked now. A plan saved in UTF-16 with no byte-order mark was not said not to be UTF-8,
   and none of its headings was read; it is said, and read as UTF-16. What is left of both
   is open under their titles.
+- **Where the emitters read an input, and five shapes of a count in a deposited table
+  (2026-12-14).** The 2026-11-09 triage planned them under F07. Under "The emitters": R read
+  a relative input from its working directory where a file of that name was there, and
+  Python always from the project root; both read it from the root, and refuse it in the
+  same words where the folder the analysis runs in holds another file of that name, which
+  the script's own reading opens (Basile, 2026-12-14). R recorded a path at `add_input` and
+  digested the file at `write()`, so a `setwd()` between them digested another file; it
+  digests the file declared. R listed the lockfiles in their case on Windows, and missed
+  `Requirements.txt`; both match a name in any case there. Python expanded `~name`, so a
+  project folder named `~raw` was read from beside the user's folder; both expand `~` alone
+  or before a separator. On Windows one file spelt in two cases was two inputs; each name is
+  recorded as its folder lists it. A path through a link was collapsed as text,
+  `data/linked/../x.csv` recorded as `data/x.csv` where Linux and macOS read the file beside
+  the link's target; the names up to the last ".." are resolved as the system resolves
+  them, and a dataset of several files pinned before through either is refused until its
+  author pins it again. Under "The custodian's minimum is read in the fragments, not in the figures": a
+  count written "3 of the 412", beside its share's interval, with its thousands or its
+  denominator's grouped, with a footnote mark "#", "‖" or a superscript letter past "ᵉ", or
+  with its share or its denominator in the first column, went out in the deposit unread,
+  and is read; and a decimal comma, "4 (2,7)", is two numbers where another cell writes a
+  decimal point inside a count's or an estimate's brackets, "12 (3.5%)", and not where a
+  date, a code or a section number alone writes one (Basile, 2026-12-14; #1075). What is left of each is open under its title.
 - **LaTeX accents, glossary keys, and four small ones (2026-12-11).** The 2026-11-09 triage
   planned them as F19. Under "Left by round 2 of #452": the printed view lost the letter of
   a letter command beside an accent (`\L{}\'od\'z`), and printed a heading's title with

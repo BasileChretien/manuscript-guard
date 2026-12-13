@@ -96,6 +96,27 @@ def test_a_plan_kept_when_results_were_already_written_says_it_came_late(
     assert kept.get("late") is (True if late else None)
 
 
+@pytest.mark.parametrize("spelt", ["absolute", "other capitals"])
+def test_a_synthetic_input_spelt_otherwise_than_it_is_recorded_is_synthetic(
+    scratch: Path, spelt: str
+) -> None:
+    """F07 of the Known-gaps triage: whether every input is synthetic was asked of each input
+    as it was written, and `synthetic` names them as they are recorded, so one declared by its
+    full path, as `vault_input` declares a synthetic copy, or in other capitals than the
+    disk's, froze the plan as a run on the real data."""
+    frozen = _planned(scratch)
+    (scratch / "data").mkdir()
+    (scratch / "data" / "simulated.csv").write_text("x\n1\n", encoding="utf-8")
+    if spelt == "other capitals" and not (scratch / "DATA" / "Simulated.csv").exists():
+        pytest.skip("a file system that tells case apart")
+    em = emitter(scratch)
+    em.add_input(scratch / "data" / "simulated.csv" if spelt == "absolute"
+                 else "DATA/Simulated.csv", synthetic=True)  # fmt: skip
+    em.value("n", 1)
+    em.write()
+    assert json.loads(frozen.read_text(encoding="utf-8")).get("synthetic") is True
+
+
 def _planned(scratch: Path) -> Path:
     (scratch / "design").mkdir()
     (scratch / "design" / "plan.md").write_text("# Analysis plan\n", encoding="utf-8")
@@ -806,12 +827,12 @@ def _inputs_of(em: Emitter) -> list[tuple[str, str]]:
     return [(i["path"], i["sha256"]) for i in em.document()["provenance"]["inputs"]]
 
 
-def test_a_path_through_a_link_is_collapsed_as_text(scratch: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The emitters"): `data/linked/../x.csv`, where
-    `data/linked` is a link, is recorded as `data/x.csv`, while on Linux and macOS the file
-    read and digested is the one beside the link's target. Windows collapses the path as
-    text too, and reads `data/x.csv`. The 2026-11-09 triage planned a fix (F07), which will
-    change this test."""
+def test_a_path_through_a_link_is_recorded_as_the_file_the_system_reads(scratch: Path) -> None:
+    """F07 of the Known-gaps triage: `data/linked/../x.csv`, where `data/linked` is a link, was
+    recorded as `data/x.csv`, collapsed as text, while Linux and macOS read the file beside
+    the link's target. It is recorded as the file the system reads: there, the one beside the
+    target; on Windows, which collapses ".." as text before it follows a link, `data/x.csv`.
+    A ".." through no link is collapsed as before."""
     from test_review_plan import link_directory
 
     (scratch / "data").mkdir()
@@ -821,22 +842,40 @@ def test_a_path_through_a_link_is_collapsed_as_text(scratch: Path) -> None:
     link_directory(scratch / "data" / "linked", scratch / "elsewhere" / "inner")
     em = emitter(scratch)
     em.add_input("data/linked/../x.csv")
-    read = scratch / ("data" if os.name == "nt" else "elsewhere") / "x.csv"
-    assert _inputs_of(em) == [("data/x.csv", input_digest(read))]
+    em.add_input("analysis/../data/x.csv")
+    here = ("data/x.csv", input_digest(scratch / "data" / "x.csv"))
+    beside = ("elsewhere/x.csv", input_digest(scratch / "elsewhere" / "x.csv"))
+    assert _inputs_of(em) == ([here] if os.name == "nt" else [beside, here])
 
 
-@pytest.mark.skipif(os.name != "nt", reason="the home folder as Windows names it")
-def test_python_expands_a_tilde_and_a_name_where_r_reads_its_own_home(
+def test_a_link_after_the_last_dotdot_is_not_followed(scratch: Path) -> None:
+    """F07 of the Known-gaps triage: only the names up to the last ".." are resolved, as the
+    system resolves them; a file that is itself a link, as a git-annex input is, keeps its own
+    name after one."""
+    (scratch / "data").mkdir()
+    (scratch / "store").mkdir()
+    (scratch / "store" / "object").write_text("a\n1\n", encoding="utf-8")
+    try:
+        (scratch / "data" / "x.csv").symlink_to(scratch / "store" / "object")
+    except (OSError, NotImplementedError):
+        pytest.skip("this system makes no symbolic links")
+    em = emitter(scratch)
+    em.add_input("analysis/../data/x.csv")
+    assert [path for path, _digest in _inputs_of(em)] == ["data/x.csv"]
+
+
+def test_a_tilde_before_a_name_is_a_folder_of_the_project(
     scratch: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The emitters"): Python expands `~name` as well
-    as `~`, so an input in a project folder named `~raw` is read from beside the user's
-    folder; `~` alone is the user's folder. The 2026-11-09 triage planned a fix (F07), which
-    will change this test."""
+    """F07 of the Known-gaps triage: Python expanded `~name` as well as `~`, so an input in a
+    project folder named `~raw` was read from beside the user's folder, where R reads it in
+    the project. Both expand `~` alone or before a separator, and `~raw/x.csv` is the
+    project's; `~/x.csv` is still in the home folder."""
     home = scratch.parent / "users" / "me"
     (home.parent / "raw").mkdir(parents=True)
     home.mkdir()
-    monkeypatch.setenv("USERPROFILE", str(home))
+    for name in ("USERPROFILE", "HOME"):
+        monkeypatch.setenv(name, str(home))
     monkeypatch.setenv("USERNAME", "me")
     (home.parent / "raw" / "x.csv").write_text("beside the user's folder\n", encoding="utf-8")
     (home / "x.csv").write_text("in the user's folder\n", encoding="utf-8")
@@ -845,23 +884,89 @@ def test_python_expands_a_tilde_and_a_name_where_r_reads_its_own_home(
     em = emitter(scratch)
     em.add_input("~raw/x.csv")
     em.add_input("~/x.csv")
-    assert [digest for _path, digest in _inputs_of(em)] == [
-        input_digest(home.parent / "raw" / "x.csv"), input_digest(home / "x.csv")
-    ]  # fmt: skip
+    [project, homed] = _inputs_of(em)
+    assert project == ("~raw/x.csv", input_digest(scratch / "~raw" / "x.csv"))
+    assert homed[1] == input_digest(home / "x.csv")
 
 
-@pytest.mark.skipif(os.name != "nt", reason="a file system that ignores case")
-def test_one_file_spelt_in_two_cases_is_two_inputs_on_windows(scratch: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The emitters"): on Windows a path is recorded in
-    the case it was written in, so one file spelt in two cases is two inputs; spelt two ways
-    in one case, it is one. The 2026-11-09 triage planned a fix (F07), which will change this
-    test."""
-    (scratch / "data").mkdir()
-    (scratch / "data" / "x.csv").write_text("a\n1\n", encoding="utf-8")
+def test_one_file_spelt_in_two_cases_is_one_input_in_the_disk_s_case(scratch: Path) -> None:
+    """F07 of the Known-gaps triage: on Windows a path was recorded in the case it was written
+    in, so one file spelt in two cases was two inputs, and the path in another case than the
+    disk's named no file in a clone on Linux. Where the system ignores case, each name is
+    recorded as its folder lists it, whichever spelling comes first."""
+    (scratch / "data" / "sub").mkdir(parents=True)
+    (scratch / "data" / "sub" / "x.csv").write_text("a\n1\n", encoding="utf-8")
+    if not (scratch / "DATA" / "SUB" / "X.csv").exists():
+        pytest.skip("a file system that tells case apart")
     em = emitter(scratch)
-    for spelt in ("data/x.csv", "DATA/X.csv", "data/./x.csv"):
+    for spelt in ("DATA/Sub/X.CSV", "data/sub/x.csv", "data/./SUB/x.csv"):
         em.add_input(spelt)
-    assert [path for path, _digest in _inputs_of(em)] == ["data/x.csv", "DATA/X.csv"]
+    assert _inputs_of(em) == [("data/sub/x.csv", input_digest(scratch / "data/sub/x.csv"))]
+
+
+def _from_another_folder(scratch: Path, here: str | None) -> Path:
+    """The project with `data/tiny.csv` at its root, and in `analysis/`, where the analysis
+    runs, `here`: no `data/` (None), another file of that name ("other"), the root's `data/`
+    through a link ("link"), or that file alone, the root holding none ("alone")."""
+    from test_review_plan import link_directory
+
+    (scratch / "data").mkdir()
+    (scratch / "data" / "tiny.csv").write_text("a\n1\n", encoding="utf-8")
+    if here == "link":
+        link_directory(scratch / "analysis" / "data", scratch / "data")
+    elif here is not None:
+        (scratch / "analysis" / "data").mkdir()
+        (scratch / "analysis" / "data" / "tiny.csv").write_text("a\n2\n", encoding="utf-8")
+        if here == "alone":
+            (scratch / "data" / "tiny.csv").unlink()
+    return scratch / "analysis"
+
+
+@pytest.mark.parametrize(
+    ("ran_in", "here", "refused"),
+    [("root", None, False), ("analysis", None, False), ("analysis", "link", False),
+     ("analysis", "other", True), ("analysis", "alone", True), ("root", "other", False)],
+    ids=["from the root", "from a folder without one", "the same file through a link",
+         "another file", "the only file", "from the root beside another"],
+)  # fmt: skip
+@pytest.mark.parametrize("declared", ["add_input", "inputs", "dataset", "dictionary"])
+def test_a_relative_input_is_read_from_the_root_and_another_where_it_runs_is_refused(
+    scratch: Path, monkeypatch: pytest.MonkeyPatch, ran_in: str, here: str | None,
+    refused: bool, declared: str,
+) -> None:
+    """F07 of the Known-gaps triage (Basile, 2026-12-14): both emitters read a relative input
+    from the project root. Where the folder the analysis runs in holds another file under
+    that name, which the script's own reader opened, or the only one, the emitter stops and
+    names both rather than record the root's; the same file reached through a link is no
+    other. Whether it is declared with `add_input`, given to the emitter, named by a dataset
+    or a dictionary's release file."""
+    folder = _from_another_folder(scratch, here)
+    monkeypatch.chdir(scratch if ran_in == "root" else folder)
+
+    def declare() -> Emitter:
+        if declared == "inputs":
+            return Emitter(scratch / "analysis" / "run.py", root=scratch,
+                           inputs=["data/tiny.csv"])  # fmt: skip
+        em = emitter(scratch)
+        if declared == "add_input":
+            em.add_input("data/tiny.csv")
+        elif declared == "dataset":
+            data = scratch / "data" / "tiny.csv"
+            em.dataset("tiny", "data/tiny.csv", extracted="2024-03-01",
+                       fingerprint=sha256_of(data)[:16] if data.exists() else "0" * 16)
+        else:
+            em.dictionary("Terms", "1.0", release_file="data/tiny.csv")
+        return em
+
+    if refused:
+        with pytest.raises(ValueError) as raised:
+            declare()
+        said = str(raised.value).replace("\\", "/")
+        assert "data/tiny.csv" in said and "analysis/data/tiny.csv" in said
+        return
+    em = declare()
+    em.value("n", 1)
+    assert _inputs_of(em) == [("data/tiny.csv", input_digest(scratch / "data" / "tiny.csv"))]
 
 
 # ------------------------------------------------- what an ordinary clinical table needs

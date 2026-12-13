@@ -11808,6 +11808,575 @@ def help_commands(draw: st.DrawFn) -> tuple[list[str], list[bool]]:
     return lines, [kind in HELP_NOT_ONLY for kind in kinds]
 
 
+#: The exact forms in which the guard reads a body as text (athlete-leakage-study A5; round 8
+#: of #1054, Basile, 2026-12-12: "Exact forms only"): a heredoc, its word in quotes, given as
+#: the value of git's or gh's option for the text through `"$(cat <<'EOF'`, or read on their
+#: input by `-F -`; in PowerShell, a single-quoted here-string kept in a variable and given
+#: once as such a value; and nothing else in the command. And `--submission` as another
+#: program's option. Each body reads as a submission to the markers, and the guard holds none
+#: of them.
+BODY_DATA = ("a body given as an option's value", "a body read on the input",
+             "a here-string kept, then given", "another program's option")  # fmt: skip
+#: And every other command, each held as `main` holds it: the commands rounds 1 to 7 of #1054
+#: found a shell or an interpreter to run a body in, a body no line ends, `--submission`
+#: given to the tool; the commands those rounds read as data that are no form (a here-string
+#: given as a message, a heredoc whose tabs are taken off, two on a line, a body's file or
+#: variable used on a later line, a body piped to a program); and each form missed by one
+#: token or one line: its word bare, a line after it, a program or an option outside the
+#: forms, nothing that reads the input, a word a shell expands, a line that looks like the
+#: end of the body, a here-string in double quotes or given otherwise, the other shell's
+#: tool; round 8's commands, a backslash or a backtick ending a line after a form,
+#: `Tee-Object -OutVariable`, a pipeline continued at the start of the next line; and a body
+#: written to a file by `cat` or `Set-Content`, a note or a file a later program runs, which
+#: rounds 8 to 10 let through as a form where the file was a note (round 11).
+BODY_RUN = ("a shell", "piped to a shell", "piped on the line after", "an interpreter",
+            "written, then run", "invoked by PowerShell", "piped to PowerShell", "not ended",
+            "the tool's option", "written, then run later", "kept, then run",
+            "after a shell's keyword", "piped on a continued line",
+            "named in a quoted command", "read by a build tool",
+            "kept, written, then run", "kept, made a script block",
+            "kept, called in quotes", "kept, written and run on one line",
+            "kept, used in another way", "kept, given to an option that runs it",
+            "written, then used in another way", "written, then moved by git",
+            "kept in a way the guard does not know",
+            "kept, kept again by a program", "kept, written to a file a variable names",
+            "kept, used inside a commit's message", "kept, piped on to a shell on the next line",
+            "written, then piped on to a shell on the next line",
+            "piped on its closing line, a shell on a later line", "kept, kept after a colon",
+            "kept, written by an alias, then run", "kept, piped to nothing",
+            "run in its own line's message",
+            "a here-string message", "a here-string kept", "tabs taken off", "two on a line",
+            "a file written, then sent", "a PowerShell variable written",
+            "a kept variable printed", "a kept variable an option's value",
+            "piped to a program", "going on to a program on the next line",
+            "a heredoc form, its word bare", "a heredoc form, then a line",
+            "a heredoc read on the input of another program",
+            "a heredoc given with nothing that reads it", "a heredoc form with a word not plain",
+            "a heredoc with a line like its end", "a substitution given to another option",
+            "a here-string in double quotes", "a here-string with a look-alike end",
+            "a here-string kept, given otherwise",
+            "a here-string kept and given, then a line",
+            "a here-string form sent to bash", "a heredoc form sent to PowerShell",
+            "a line ending in a backslash, then a run", "a here-string kept by -OutVariable",
+            "a pipeline continued on the next line",
+            "a comment ending in a backtick after a form", "a heredoc written to a file",
+            "a here-string written to a file")  # fmt: skip
+_BODY_WORDS = ("EOF", "END", "NOTE", "BODY_1")
+_BODY_QUOTES = ("'{}'", '"{}"', "{}", chr(92) + "{}")
+_BODY_SAYS = ("copy edits before submission", "zip the pack for the submission",
+              "Then run manuscript-guard check --submission.")  # fmt: skip
+_BODY_RUNS = ("manuscript-guard submit", "mguard check --submission",
+              "manuscript-guard build --stage submission")  # fmt: skip
+_BODY_SHELLS = ("bash", "sh", "zsh", "/bin/bash", "/usr/bin/env bash", "sudo bash", "bash.exe")
+_BODY_INTERPRETERS = ("python3 -", "python -", "python3.12 -", "node", "Rscript -", "perl")
+_BODY_POWERSHELL = ("pwsh -Command -", "powershell -NoProfile -Command -", "pwsh.exe -")
+_BODY_INVOKERS = ("Invoke-Expression", "iex", "& pwsh -Command")
+_OTHER_OPTIONS = ('grep -rn -- "--submission" docs', "pytest -q --submission",
+                  "echo 'pass --submission to check'")  # fmt: skip
+_TOOL_OPTIONS = ("manuscript-guard check --submission", "mguard check paper --submission",
+                 "python -m manuscript_guard check --strict --submission")  # fmt: skip
+#: The files a body is written to, then run or used, a note among them (round 10 of #1054).
+_BODY_FILES = ("run.sh", "steps", "notes.txt", "notes.md")
+#: What a later line does with the file a body is written to: gives it as an option's value
+#: to a program that runs nothing, or prints it (round 6 of #1054); or uses it in another
+#: way, which may copy it to what runs it; or runs it.
+_BODY_SENDERS = ("gh pr create --title hooks --body-file {0}", "git commit -F {0}",
+                 "cat {0}", "gh issue create --title hooks --body-file={0}")  # fmt: skip
+_BODY_FILE_USES = ("t=$(<{0})\neval \"$t\"", "t=$(cat {0})\neval \"$t\"",
+                   "read -r t < {0}\neval \"$t\"", "cp {0} go.sh\nbash go.sh", "wc -l {0}",
+                   "git add {0}", "cp -f {0} go.sh\nbash go.sh")  # fmt: skip
+#: A body's file printed into a shell on the line after, the pipe or a continuation ending
+#: the line (round 7 of #1054).
+_BODY_FILE_PIPES = ("cat {0} |\nsh", "cat {0} \\\n| bash", "Get-Content {0} |\niex",
+                    "type {0} &&\nsh {0}")  # fmt: skip
+#: A body's file moved by git under its option `-f`, which is no `-F` that sends a file as
+#: text, and run under its new name (round 6 of #1054).
+_BODY_FILE_MOVES = ("git mv -f {0} go.sh\nbash go.sh", "git mv -f {0} run.sh && ./run.sh",
+                    "git mv -f {0} hook.sh\n. ./hook.sh")  # fmt: skip
+_BODY_FILE_RUNS = ("bash {0}", ". ./{0}", "source {0}", "chmod +x {0} && ./{0}", "sh ./{0}",
+                   "sudo bash {0}", "python3 {0}")  # fmt: skip
+#: A quoted command that runs the file (round 2 of #1054).
+_BODY_QUOTED_RUNS = ('bash -c "./{0} --x"', 'eval "$(cat {0})"', 'sh -c "$(cat {0})"',
+                     "bash -c 'source {0}'")  # fmt: skip
+#: What stands between the body and the later line that runs it or sends it: nothing, a blank
+#: line, another command on a line of its own, or before it on its line.
+_BODY_GAPS = ("", "\n", "echo done\n", "cd .; ", "true && ", "echo x | ")
+#: A file a build tool reads by its name, what the body is written under, and what runs it.
+_BODY_BUILDS = (
+    ("Makefile", "submit:", "\t", "make submit"),
+    ("GNUmakefile", "all:", "\t", "make"),
+    ("justfile", "submit:", "    ", "just submit"),
+    ("Snakefile", "rule submit:\n    shell:", "        ", "snakemake --cores 1"),
+    (".git/hooks/pre-commit", "#!/bin/sh", "", "git commit -m hooks"),
+    ("notes.md", "submit:", "\t", "make -f notes.md submit"),
+)
+#: A PowerShell variable made a script block and run, and one called in quotes or in
+#: parentheses (round 3 of #1054), each a kind of its own, so that every example holds both.
+_BODY_SCRIPT_BLOCKS = ("& ([scriptblock]::Create(${0}))", "[scriptblock]::Create(${0}).Invoke()",
+                       "& ([System.Management.Automation.ScriptBlock]::Create(${0}))",
+                       "$ExecutionContext.InvokeCommand.InvokeScript(${0})",
+                       "$ExecutionContext.InvokeCommand.NewScriptBlock(${0}).Invoke()")  # fmt: skip
+_BODY_QUOTED_CALLS = ('& "${0}"', '& ("${0}")', "& (${0})", "& $(${0})")
+#: A variable written to a script and the script run, in PowerShell and in a POSIX shell
+#: (round 3 of #1054): what keeps the body, what writes it, what runs the script.
+_BODY_WRITTEN_RUNS = (
+    ("${0} = @{1}\n{2}\n{1}@",
+     ("${0} | Set-Content run.ps1", "${0} | Out-File run.ps1", "${0} > run.ps1",
+      "Set-Content -Path run.ps1 -Value ${0}", "${0} | Tee-Object -FilePath run.ps1",
+      "[IO.File]::WriteAllText('run.ps1', ${0})"),
+     ("pwsh run.ps1", "./run.ps1", "powershell -File run.ps1", ". ./run.ps1")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)",
+     ('echo "${0}" > run.sh', "printf '%s\\n' \"${0}\" > run.sh", 'echo "${0}" | tee run.sh'),
+     ("bash run.sh", "sh ./run.sh", ". ./run.sh")),
+)  # fmt: skip
+#: A write and a run on one line (round 4 of #1054), the run by the file's own name, so that
+#: no interpreter on the line reads the variable it names: what keeps the body, what writes
+#: it, and what runs the script after `;` or `&&`.
+_BODY_ONE_LINE_RUNS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} | Out-File run.ps1", "${0} | Set-Content run.ps1"),
+     ("./run.ps1", "& ./run.ps1")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}" > run.sh', 'printf "%s" "${0}" > run.sh'),
+     ("./run.sh", "chmod +x run.sh && ./run.sh")),
+)  # fmt: skip
+#: What writes out a PowerShell variable: output, not a run.
+_BODY_WRITERS = ("${0} | Set-Content notes.md", "${0} | Out-File notes.md", "${0} > notes.md",
+                 "${0} | Add-Content notes.md")  # fmt: skip
+#: What prints a variable, and what gives it as an option's value to a program that runs
+#: nothing (round 5 of #1054): in PowerShell and in a POSIX shell.
+_BODY_PRINTS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("Write-Host ${0}", "Write-Output ${0}", "echo ${0}", "${0}")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}"', "printf '%s' \"${0}\"", 'echo "${0}" >&2')),
+)  # fmt: skip
+_BODY_OPTION_VALUES = (
+    ("${0} = @{1}\n{2}\n{1}@", ("git commit -m ${0}", "gh release create v1 --notes=${0}",
+                                 "Invoke-RestMethod -Uri https://example.org -Body:${0}")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('git commit -m "${0}"', 'gh issue comment 1 --body="${0}"',
+                                      'glab mr create --description "${0}"')),
+)  # fmt: skip
+#: Uses no list names, each of which a variable's body is run by (round 5 of #1054): copied
+#: into another variable, a function or a script block, and that run; run on exit; named by
+#: reference; exported to a script. None has a shell or an interpreter start a command on
+#: the line that names the variable, so that a rule that holds only those lets each through.
+_BODY_OTHER_USES = (
+    ("${0} = @{1}\n{2}\n{1}@",
+     ("$b = [Management.Automation.ScriptBlock]::Create(${0})\n& $b",
+      "& ([Management.Automation.ScriptBlock]::Create(${0}))",
+      "Set-Variable -Name t -Value ${0}\nInvoke-Expression $t",
+      "New-Item -Path function:go -Value ${0}\ngo", "$t = ${0}\nInvoke-Expression $t",
+      "${0} | Tee-Object -Variable t\nInvoke-Expression $t")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)",
+     ("printf -v t '%s' \"${0}\"\neval \"$t\"", 'declare -n t={0}\neval "$t"',
+      "trap 'eval \"${0}\"' EXIT", "export {0}\n./publish.sh",
+      "echo \"${0}\" > x.txt\nt=$(<x.txt)\neval \"$t\"")),
+)  # fmt: skip
+#: A body kept a way the guard does not know, and a use of the variable that runs it (round
+#: 6 of #1054): under a type, by Set-Variable, added to, in the environment, exported or
+#: declared as it is kept, read into an array.
+_BODY_UNKNOWN_KEEPS = (
+    ("[string]${0} = @{1}\n{2}\n{1}@", ("Invoke-Expression ${0}", "iex ${0}")),
+    ("Set-Variable {0} @{1}\n{2}\n{1}@", ("Invoke-Expression ${0}", "iex ${0}")),
+    ("${0} += @{1}\n{2}\n{1}@", ("Invoke-Expression ${0}", "iex ${0}")),
+    ("$env:{0} = @{1}\n{2}\n{1}@", ("./publish.ps1", "pwsh -File publish.ps1")),
+    ("export {0}=$(cat <<{3}\n{2}\n{4}\n)", ("./publish.sh", "make publish")),
+    ("declare {0}=$(cat <<{3}\n{2}\n{4}\n)", ('eval "${0}"', '"${0}"')),
+    ("mapfile -t {0} <<{3}\n{2}\n{4}", ('eval "${{{0}[*]}}"',)),
+)  # fmt: skip
+#: A variable given to a program, or a printer, that keeps it in another variable by an
+#: option, and that run (round 6 of #1054).
+_BODY_KEPT_AGAIN = (
+    ("${0} = @{1}\n{2}\n{1}@",
+     ("Out-String -InputObject ${0} -OutVariable t\nInvoke-Expression $t",
+      "Tee-Object -InputObject ${0} -Variable t\niex $t",
+      "Select-Object -InputObject ${0} -ov t\niex $t")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)",
+     ("printf -v t '%s' \"${0}\"\neval \"$t\"", "printf -v t -- \"${0}\"\neval \"$t\"")),
+)  # fmt: skip
+#: A variable written to a file another variable names, and the file run by its own name
+#: (round 6 of #1054).
+_BODY_NAMED_FILES = (
+    ("${0} = @{1}\n{2}\n{1}@",
+     ("$f = 'run.ps1'\nSet-Content -Path $f -Value ${0}\npwsh -File run.ps1",
+      "$f = 'run.ps1'\n${0} | Out-File $f\n./run.ps1")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)",
+     ("f=run.sh\necho \"${0}\" > \"$f\"\nbash run.sh",
+      "f=run.sh\necho \"${0}\" | tee \"$f\"\nsh ./run.sh")),
+)  # fmt: skip
+#: A variable run inside a commit's message, or named in one on a line a shell starts a
+#: command on (round 6 of #1054).
+_BODY_IN_MESSAGES = (
+    ("${0} = @{1}\n{2}\n{1}@", ('git commit -m "$(iex ${0})"', 'git commit -m "${0}"; pwsh b.ps1')),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('git commit -m "$(eval ${0})"',
+                                      'git commit -m "${0}"; bash build.sh')),
+)  # fmt: skip
+#: Options whose value a program runs, each given the variable (round 5 of #1054).
+_BODY_EXEC_OPTIONS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("git rebase --exec ${0} HEAD~1", 'git -c alias.go="!${0}" go')),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('git rebase --exec "${0}" HEAD~1',
+                                      "find . -maxdepth 0 -exec sh -c \"${0}\" ';'",
+                                      'git filter-branch --tree-filter "${0}" HEAD')),
+)  # fmt: skip
+#: A variable a body is kept in, and what runs it: in PowerShell and in a POSIX shell.
+_BODY_NAMES = ("s", "body", "script")
+_BODY_KEPT_RUNS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("Invoke-Expression ${0}", "iex ${0}", "${0} | iex", "& ${0}")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('eval "${0}"', 'bash -c "${0}"', "${0}")),
+)
+#: A variable piped on to a shell on the line after, the pipe or a continuation ending the
+#: line it is named on (round 7 of #1054).
+_BODY_PIPED_ON = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} |\niex", "${0} `\n| Invoke-Expression",
+                                "Write-Output ${0} |\npwsh -Command -")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}" |\nsh', 'echo "${0}" \\\n| bash',
+                                      'printf "%s" "${0}" |\nsh')),
+)  # fmt: skip
+#: A variable piped to `Tee-Object`, which keeps it in a variable named after a colon (round
+#: 7 of #1054).
+_BODY_COLON_KEEPS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} | Tee-Object -Variable:t\niex $t",
+                                "${0} | Tee-Object -Var:t\niex $t",
+                                "Write-Output ${0} | Tee-Object -Variable:u\niex $u")),
+)  # fmt: skip
+#: A variable written by Windows PowerShell's aliases of Set-Content and Add-Content, given
+#: as the value of `-Value`, and the file run (round 7 of #1054).
+_BODY_ALIAS_WRITES = (
+    ("${0} = @{1}\n{2}\n{1}@", ("sc -Path run.ps1 -Value ${0}; ./run.ps1",
+                                "ac -Path run.ps1 -Value ${0}\npwsh -File run.ps1",
+                                "sc run.ps1 -Value ${0}\n./run.ps1",
+                                "ac -Value ${0} -Path run.ps1; & ./run.ps1")),
+)  # fmt: skip
+#: A variable on a line that ends in a pipe, `&&` or a continuation that nothing follows
+#: (round 7 of #1054).
+_BODY_OPEN_ENDS = (
+    ("${0} = @{1}\n{2}\n{1}@", ("${0} |", "Write-Output ${0} |")),
+    ("{0}=$(cat <<{3}\n{2}\n{4}\n)", ('echo "${0}" |', 'echo "${0}" &&',
+                                      'printf "%s" "${0}" \\')),
+)  # fmt: skip
+#: The opening lines of the POSIX forms, by shape, `{q}` the heredoc's quoted word; how a
+#: form's word is quoted, and how a word that leaves its body to be expanded is written.
+_FORM_OPENINGS = {
+    "value": ('gh pr create --title hooks --body "$(cat <<{q}', 'gh pr edit 3 --body="$(cat <<{q}',
+              'git commit -m "$(cat <<{q}', 'gh issue create --title x -b "$(cat <<{q}'),
+    "input": ("git commit -F - <<{q}", "git tag -a v1 -F - <<{q}", "git notes add --file=- <<{q}",
+              "gh pr comment 3 --body-file - <<{q}", "gh issue create --title x -F - <<{q}"),
+}  # fmt: skip
+_FORM_KINDS = {"a body given as an option's value": "value",
+               "a body read on the input": "input"}  # fmt: skip
+_FORM_QUOTES = ("'{}'", '"{}"', " '{}'")
+_FORM_BARE = ("{}", chr(92) + "{}")
+#: PowerShell's form: a kept here-string given once as the text.
+_FORM_GIVES = ("gh pr create --title hooks --body ${0}", 'git commit -m "${0}"',
+               "gh issue comment 4 --body=${0}")  # fmt: skip
+#: A body written to a file by `cat` or `Set-Content`, `{f}` the file and `{q}` the heredoc's
+#: quoted word: no form since round 11 of #1054, whatever the file.
+_FILE_OPENINGS = ("cat > {f} <<{q}", "cat >{f} <<{q}", "cat <<{q} > {f}")
+_SET_CONTENTS = ("{0}@ | Set-Content {f}", "{0}@ | set-content -Path {f} -Encoding utf8",
+                 "{0}@ | Set-Content -LiteralPath {f} -NoNewline")  # fmt: skip
+#: The files: notes first, which rounds 8 to 10 let a body be written to; then the files a
+#: later program runs or reads that rounds 9 and 10 found a rule for notes let through, or
+#: that missed its notes by a token: git's configuration, a shell's start-up file, a script,
+#: a build file, cmake's file, pip's requirements, PowerShell's profile and `function:` drive,
+#: a hidden folder, `./`, a tilde, a bracket, a drive's current folder, a short name.
+_FILES_WRITTEN = ("notes.md", "docs/notes.md", "'my notes.md'", "'C:/work/notes.md'",
+                  ".git/config", "/Users/x/.zshenv", "run.sh", "Makefile", ".git/notes.md",
+                  ".claude/commands/go.md", "NOTES.MD", "notes.md.sh", "'run.sh:notes.md'",
+                  "CMakeLists.txt", "requirements.txt", "docs/.github/notes.md", "./notes.md",
+                  "'~/notes.md'", "'notes[1].md'")  # fmt: skip
+_FILES_WRITTEN_POWERSHELL = (
+    "notes.md", "docs\\notes.md", "'my notes.md'", "'C:\\work\\notes.md'",
+    "C:\\Users\\x\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1",
+    "function:go.md", ".GIT\\notes.md", "run.ps1", "'.claude/skills/x/SKILL.md'",
+    "C:.claude/commands/go.md", "'CLAUDE~1/commands/go.md'", "'notes*.md'", ".\\notes.md",
+    "notes.txt")  # fmt: skip
+#: Each form missed by a token or a line, by what misses it.
+_FORM_AFTER = ("true", "bash notes.md", "echo done", "git push")
+_FORM_OTHER_PROGRAMS = ("git push -F - <<{q}", "gh api repos/o/r -F - <<{q}", "sh -F - <<{q}",
+                        "bash -s -F - <<{q}")  # fmt: skip
+_FORM_NOT_READ = ("git commit <<{q}", "gh pr create --title x <<{q}", "git tag -a v1 <<{q}")
+_FORM_NOT_PLAIN = ('git commit --author "$(whoami)" -F - <<{q}',
+                   "gh pr create --title $t --body-file - <<{q}", "git commit -q; true -F - <<{q}",
+                   "gh pr create --title `id` -F - <<{q}")  # fmt: skip
+_FORM_LIKE_ENDS = ("{0} ", "\t{0}", "{0})", " {0}")
+_FORM_OTHER_OPTIONS = ('gh pr create --repo "$(cat <<{q}', 'git commit --author="$(cat <<{q}',
+                       'gh pr edit 3 --add-label "$(cat <<{q}')  # fmt: skip
+_FORM_LIKE_QUOTES = ("  '@", "\u2019@", "\u2018@ x", "\t'@")
+_FORM_GIVEN_OTHERWISE = ("gh pr create --title ${0} --body ${0}", "gh pr create ${0}",
+                         "gh pr create --body $t", "gh pr create --repo ${0}",
+                         "gh pr create --body ${0}.Trim()")  # fmt: skip
+_FORM_GIVEN_AFTER = ("git push", "iex ${0}", "Get-Content notes.md")
+#: Round 8's commands: a line ending in a backslash, which PowerShell reads as a character,
+#: after a form or before a line that runs the body; a here-string kept by Tee-Object's
+#: `-OutVariable`; a pipeline that goes on at the start of the next line.
+_ROUND_8 = {
+    "a line ending in a backslash, then a run": (
+        "$s = @'\n{0}\n'@\ngh pr create --body $s\ndir C:" + chr(92) + "work" + chr(92)
+        + "\nmake",
+        "$s = @'\n{0}\n'@\ngit commit -m \"$s\"\nls docs" + chr(92) + "notes" + chr(92)
+        + "\ngit push",
+        "$s = @'\n{0}\n'@\nWrite-Host Folder: C:" + chr(92) + "work" + chr(92) + "\niex $s"),
+    "a here-string kept by -OutVariable": (
+        "@'\n{0}\n'@ | Tee-Object notes.txt -OutVariable t\niex \"$t\"",
+        "$s = @'\n{0}\n'@\n$s | Tee-Object notes.txt -ov t\niex \"$t\""),
+    "a pipeline continued on the next line": ("@'\n{0}\n'@\n| iex", "$s = @'\n{0}\n'@\n$s\n| iex"),
+}  # fmt: skip
+_BODY_KEYWORDS = (("if true; then", "fi"), ("for f in x; do", "done"), ("until true; do", "done"))
+#: The kinds whose command is a body kept in a variable, then one of these uses of it.
+_BODY_USES = {
+    "a kept variable printed": _BODY_PRINTS,
+    "a kept variable an option's value": _BODY_OPTION_VALUES,
+    "kept, used in another way": _BODY_OTHER_USES,
+    "kept, given to an option that runs it": _BODY_EXEC_OPTIONS,
+    "kept in a way the guard does not know": _BODY_UNKNOWN_KEEPS,
+    "kept, kept again by a program": _BODY_KEPT_AGAIN,
+    "kept, written to a file a variable names": _BODY_NAMED_FILES,
+    "kept, used inside a commit's message": _BODY_IN_MESSAGES,
+    "kept, piped on to a shell on the next line": _BODY_PIPED_ON,
+    "kept, kept after a colon": _BODY_COLON_KEEPS,
+    "kept, written by an alias, then run": _BODY_ALIAS_WRITES,
+    "kept, piped to nothing": _BODY_OPEN_ENDS,
+}
+
+
+def _body(draw: st.DrawFn, says: tuple[str, ...]) -> list[str]:
+    """One to three lines, one of them a submission to the markers."""
+    planted = draw(st.sampled_from(says))
+    other = draw(st.lists(st.sampled_from(("x", "", "two words", "  indented")), max_size=2))
+    other.insert(draw(st.integers(0, len(other))), planted)
+    return other
+
+
+def _body_line(draw: st.DrawFn, kind: str) -> str:
+    """A command of the kind, its body a submission to the markers."""
+    word = draw(st.sampled_from(_BODY_WORDS))
+    opened = draw(st.sampled_from(_BODY_QUOTES)).format(word)
+    quote = draw(st.sampled_from(("'", '"')))
+    body = "\n".join(_body(draw, _BODY_SAYS + _BODY_RUNS if kind in BODY_DATA else _BODY_RUNS))
+    shell = draw(st.sampled_from(_BODY_SHELLS))
+    if kind == "two on a line":
+        second = draw(st.sampled_from([one for one in _BODY_WORDS if one != word]))
+        return (f"cat <<{opened} - <<{second} > notes.md\n{body}\n{word}\n"
+                + "\n".join(_body(draw, _BODY_SAYS)) + f"\n{second}")  # fmt: skip
+    if kind == "tabs taken off":
+        tabbed = "\n".join("\t" + line for line in body.split("\n"))
+        return f"cat <<-{opened} > notes.md\n{tabbed}\n\t{word}"
+    gap = draw(st.sampled_from(_BODY_GAPS))
+    if kind in ("a file written, then sent", "written, then run later",
+                "named in a quoted command", "written, then used in another way",
+                "written, then moved by git",
+                "written, then piped on to a shell on the next line"):  # fmt: skip
+        file = draw(st.sampled_from(_BODY_FILES))
+        then = {"a file written, then sent": _BODY_SENDERS,
+                "named in a quoted command": _BODY_QUOTED_RUNS,
+                "written, then used in another way": _BODY_FILE_USES,
+                "written, then moved by git": _BODY_FILE_MOVES,
+                "written, then piped on to a shell on the next line": _BODY_FILE_PIPES}.get(
+            kind, _BODY_FILE_RUNS)  # fmt: skip
+        later = draw(st.sampled_from(then)).format(file)
+        return f"cat > {file} <<{opened}\n{body}\n{word}\n{gap}{later}"
+    if kind == "read by a build tool":
+        file, header, indent, run = draw(st.sampled_from(_BODY_BUILDS))
+        steps = "\n".join(indent + line for line in body.split("\n"))
+        return f"cat > {file} <<{opened}\n{header}\n{steps}\n{word}\n{gap}{run}"
+    if kind in _BODY_USES:
+        kept, uses = draw(st.sampled_from(_BODY_USES[kind]))
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(uses)).format(name))  # fmt: skip
+    if kind == "kept, then run":
+        kept, runs = draw(st.sampled_from(_BODY_KEPT_RUNS))
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(runs)).format(name))  # fmt: skip
+    if kind == "kept, written, then run":
+        kept, writers, runners = draw(st.sampled_from(_BODY_WRITTEN_RUNS))
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(writers)).format(name) + "\n"
+                + draw(st.sampled_from(_BODY_GAPS)) + draw(st.sampled_from(runners)))  # fmt: skip
+    if kind == "kept, written and run on one line":
+        kept, writers, runners = draw(st.sampled_from(_BODY_ONE_LINE_RUNS))
+        name = draw(st.sampled_from(_BODY_NAMES))
+        joined = draw(st.sampled_from(("; ", " && ")))
+        return (kept.format(name, quote, body, opened, word) + "\n" + gap
+                + draw(st.sampled_from(writers)).format(name)
+                + joined + draw(st.sampled_from(runners)))  # fmt: skip
+    if kind in ("kept, made a script block", "kept, called in quotes"):
+        name = draw(st.sampled_from(_BODY_NAMES))
+        runs = _BODY_SCRIPT_BLOCKS if kind == "kept, made a script block" else _BODY_QUOTED_CALLS
+        return (f"${name} = @{quote}\n{body}\n{quote}@\n{gap}"
+                + draw(st.sampled_from(runs)).format(name))  # fmt: skip
+    if kind == "a PowerShell variable written":
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return (f"${name} = @{quote}\n{body}\n{quote}@\n{gap}"
+                + draw(st.sampled_from(_BODY_WRITERS)).format(name))  # fmt: skip
+    if kind == "after a shell's keyword":
+        opening, closing = draw(st.sampled_from(_BODY_KEYWORDS))
+        return f"{opening} {shell} <<{opened}\n{body}\n{word}\n{closing}"
+    if kind == "piped to a program":
+        return draw(st.sampled_from((
+            f"cat <<{opened} | gh pr create --title hooks --body-file -\n{body}\n{word}",
+            f"@{quote}\n{body}\n{quote}@ | gh pr create --title hooks --body-file -")))  # fmt: skip
+    if kind == "going on to a program on the next line":
+        name = draw(st.sampled_from(_BODY_NAMES))
+        return draw(st.sampled_from((
+            f"cat <<{opened} |\n{body}\n{word}\ngh pr create --title hooks --body-file -",
+            f"@{quote}\n{body}\n{quote}@ |\ngh pr create --title hooks --body-file -",
+            f"{name}=$(cat <<{opened}\n{body}\n{word}\n)\necho \"${name}\" " + chr(92)
+            + "\n> notes.md",
+            f"${name} = @{quote}\n{body}\n{quote}@\n${name} `\n| Out-File notes.md")))  # fmt: skip
+    if kind == "piped on its closing line, a shell on a later line":
+        return draw(st.sampled_from((
+            f"@{quote}\n{body}\n{quote}@ |\nInvoke-Expression",
+            f"echo \"$(cat <<{opened}\n{body}\n{word}\n)\" |\n{shell}",
+            f"cat <<{opened} |\n{body}\n{word}\ntr a b |\n{shell}",
+            f"@{quote}\n{body}\n{quote}@ |\nOut-String |\niex")))  # fmt: skip
+    if kind == "run in its own line's message":
+        return draw(st.sampled_from((
+            f"cat <<{opened} |\n{body}\n{word}\ntr a b |\ngit commit --allow-empty -m \"$(sh)\"",
+            f"cat <<{opened} |\n{body}\n{word}\ncat |\ngit commit -F - -m \"$({shell})\"",
+            f"@{quote}\n{body}\n{quote}@ |\nOut-String |\n"
+            "git commit -F - -m \"$(pwsh -Command -)\"")))  # fmt: skip
+    if kind == "piped on a continued line":
+        return f"cat <<{opened} " + chr(92) + f"\n| {shell}\n{body}\n{word}"
+    return {
+        "a here-string message": f"git commit -m @{quote}\n{body}\n{quote}@",
+        "a here-string kept": f"$body = @{quote}\n{body}\n{quote}@\n"
+        "gh pr create --title hooks --body $body",
+        "another program's option": draw(st.sampled_from(_OTHER_OPTIONS)),
+        "a shell": f"{shell} <<{opened}\n{body}\n{word}",
+        "piped to a shell": f"cat <<{opened} | {shell}\n{body}\n{word}",
+        "piped on the line after": f"cat <<{opened} |\n{body}\n{word}\n{shell}",
+        "an interpreter": f"{draw(st.sampled_from(_BODY_INTERPRETERS))} <<{opened}\n{body}\n{word}",
+        "written, then run": f"cat > s.sh <<{opened} && {shell} s.sh\n{body}\n{word}",
+        "invoked by PowerShell": f"{draw(st.sampled_from(_BODY_INVOKERS))} @{quote}\n{body}\n"
+        f"{quote}@",
+        "piped to PowerShell": f"@{quote}\n{body}\n{quote}@ | "
+        + draw(st.sampled_from(_BODY_POWERSHELL)),
+        "not ended": f"cat > notes.md <<{opened}\n{body}",
+        "the tool's option": draw(st.sampled_from(_TOOL_OPTIONS)),
+    }[kind]
+
+
+def _posix_form(draw: st.DrawFn, body: str, quotes: tuple[str, ...], shape: str = "") -> str:
+    """One of the POSIX forms around `body`, of the shape given or any, its word written one
+    of the ways in `quotes`. A form that is missed (`shape` not given) is no commit's
+    `-m`: a message is blanked as `main` blanks it, whatever its word and whatever follows
+    it (`_without_messages`)."""
+    openings = _FORM_OPENINGS[shape] if shape else [
+        one for kind in sorted(_FORM_OPENINGS) for one in _FORM_OPENINGS[kind]
+        if not one.startswith("git commit -m")]  # fmt: skip
+    word = draw(st.sampled_from(_BODY_WORDS))
+    opening = draw(st.sampled_from(openings))
+    shape = shape or next(kind for kind in _FORM_OPENINGS if opening in _FORM_OPENINGS[kind])
+    quoted = draw(st.sampled_from(quotes)).format(word)
+    closing = word + ('\n)"' if shape == "value" else "")
+    return f"{opening.format(q=quoted)}\n{body}\n{closing}"
+
+
+def _powershell_form(draw: st.DrawFn, body: str, quote: str = "'") -> str:
+    """PowerShell's form around `body`, its here-string opened with `quote`."""
+    name = draw(st.sampled_from(_BODY_NAMES))
+    given = draw(st.sampled_from(_FORM_GIVES)).format(name)
+    return f"${name} = @{quote}\n{body}\n{quote}@\n{given}"
+
+
+def _misses(draw: st.DrawFn, kind: str, body: str) -> str:
+    """A command of one of the kinds that miss a form, round `body`."""
+    word = draw(st.sampled_from(_BODY_WORDS))
+    quoted = draw(st.sampled_from(_FORM_QUOTES)).format(word)
+    openings = {"a heredoc read on the input of another program": _FORM_OTHER_PROGRAMS,
+                "a heredoc given with nothing that reads it": _FORM_NOT_READ,
+                "a heredoc form with a word not plain": _FORM_NOT_PLAIN}  # fmt: skip
+    if kind in openings:
+        return draw(st.sampled_from(openings[kind])).format(q=quoted) + f"\n{body}\n{word}"
+    if kind == "a heredoc with a line like its end":
+        like = draw(st.sampled_from(_FORM_LIKE_ENDS)).format(word)
+        opening = draw(st.sampled_from(_FORM_OPENINGS["input"])).format(q=quoted)
+        return f"{opening}\n{like}\n{body}\n{word}"
+    if kind == "a substitution given to another option":
+        opening = draw(st.sampled_from(_FORM_OTHER_OPTIONS)).format(q=quoted)
+        return f'{opening}\n{body}\n{word}\n)"'
+    if kind == "a here-string with a look-alike end":
+        like = draw(st.sampled_from(_FORM_LIKE_QUOTES))
+        return _powershell_form(draw, f"{like}\n{body}")
+    if kind == "a here-string kept, given otherwise":
+        name = draw(st.sampled_from(_BODY_NAMES))
+        given = draw(st.sampled_from(_FORM_GIVEN_OTHERWISE)).format(name)
+        return f"${name} = @'\n{body}\n'@\n{given}"
+    if kind == "a here-string kept and given, then a line":
+        name = draw(st.sampled_from(_BODY_NAMES))
+        given = draw(st.sampled_from(_FORM_GIVES)).format(name)
+        return f"${name} = @'\n{body}\n'@\n{given}\n" + draw(
+            st.sampled_from(_FORM_GIVEN_AFTER)).format(name)  # fmt: skip
+    if kind in _ROUND_8:
+        return draw(st.sampled_from(_ROUND_8[kind])).format(body)
+    if kind == "a heredoc written to a file":
+        file = draw(st.sampled_from(_FILES_WRITTEN))
+        return draw(st.sampled_from(_FILE_OPENINGS)).format(f=file, q=quoted) + f"\n{body}\n{word}"
+    if kind == "a here-string written to a file":
+        file = draw(st.sampled_from(_FILES_WRITTEN_POWERSHELL))
+        return f"@'\n{body}\n" + draw(st.sampled_from(_SET_CONTENTS)).format("'", f=file)
+    assert kind == "a comment ending in a backtick after a form", kind
+    opening = draw(st.sampled_from(_FORM_OPENINGS["input"])).format(q=quoted)
+    return f"{opening}\n{body}\n{word}\n# see `notes.md`\nmake"
+
+
+#: The kinds `_form_line` writes, and the shell whose tool sends each: the POSIX forms' and
+#: their misses by any tool but PowerShell (Bash or Monitor, drawn), PowerShell's by its own.
+_FORM_TOOLS = {
+    **dict.fromkeys(("a body given as an option's value",
+                     "a body read on the input", "a heredoc form, its word bare",
+                     "a heredoc form, then a line",
+                     "a heredoc read on the input of another program",
+                     "a heredoc given with nothing that reads it",
+                     "a heredoc form with a word not plain", "a heredoc with a line like its end",
+                     "a substitution given to another option", "a here-string form sent to bash",
+                     "a comment ending in a backtick after a form",
+                     "a heredoc written to a file"), "posix"),
+    **dict.fromkeys(("a here-string kept, then given",
+                     "a here-string in double quotes", "a here-string with a look-alike end",
+                     "a here-string kept, given otherwise",
+                     "a here-string kept and given, then a line",
+                     "a heredoc form sent to PowerShell", *_ROUND_8,
+                     "a here-string written to a file"), "PowerShell"),
+}  # fmt: skip
+
+
+def _form_line(draw: st.DrawFn, kind: str) -> tuple[str, str]:
+    """A command of one of the kinds that are a form or miss one, its body a submission to the
+    markers, and the tool that sends it."""
+    says = _BODY_SAYS + _BODY_RUNS if kind in BODY_DATA else _BODY_RUNS
+    body = "\n".join(_body(draw, says))
+    tool = _FORM_TOOLS[kind]
+    if tool == "posix":
+        tool = draw(st.sampled_from(("Bash", "Monitor")))
+    if kind in _FORM_KINDS:
+        return _posix_form(draw, body, _FORM_QUOTES, _FORM_KINDS[kind]), tool
+    if kind == "a here-string kept, then given":
+        return _powershell_form(draw, body), tool
+    if kind == "a heredoc form, its word bare":
+        return _posix_form(draw, body, _FORM_BARE), tool
+    if kind == "a heredoc form, then a line":
+        later = draw(st.sampled_from(_FORM_AFTER))
+        return _posix_form(draw, body, _FORM_QUOTES) + "\n" + later, tool
+    if kind in ("a here-string in double quotes", "a here-string form sent to bash"):
+        return _powershell_form(draw, body, '"' if kind.endswith("quotes") else "'"), tool
+    if kind == "a heredoc form sent to PowerShell":
+        return _posix_form(draw, body, _FORM_QUOTES), tool
+    return _misses(draw, kind, body), tool
+
+
+@st.composite
+def body_commands(draw: st.DrawFn) -> tuple[list[dict[str, str]], list[bool]]:
+    """A command for each of `BODY_DATA` and `BODY_RUN` and the tool that sends it, in an
+    order drawn each time; and whether the submission guard holds it. Every example holds
+    every kind, so that a rule broken for one meets it under any seed."""
+    kinds = draw(st.permutations(BODY_DATA + BODY_RUN))
+    sent = [_form_line(draw, kind) if kind in _FORM_TOOLS else (_body_line(draw, kind), "Bash")
+            for kind in kinds]  # fmt: skip
+    return ([{"command": command, "tool": tool} for command, tool in sent],
+            [kind in BODY_RUN for kind in kinds])  # fmt: skip
+
+
 #: Each kind of column a table to profile holds, once in every table, and the type the data
 #: dictionary gives it, or None where the profile reads the type from the values:
 #: levels some of which are rare; levels whose only count held back is the rare ones', and
@@ -27453,6 +28022,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "submission shaped": help_commands().flatmap(
         lambda drawn: st.sampled_from([{"command": line} for line in drawn[0]])
     ),
+    "submission in a body": body_commands().flatmap(lambda drawn: st.sampled_from(drawn[0])),
     "data profile": profile_tables(),
     "count cells": count_cells().map(lambda drawn: [cell for cell, _count in drawn]),
     "harvest cells": harvest_cells().map(

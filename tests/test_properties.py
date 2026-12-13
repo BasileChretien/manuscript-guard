@@ -103,6 +103,7 @@ from generated import (
     answered_papers,
     beside_edited,
     bindings,
+    body_commands,
     bold_planted,
     bold_pointers,
     bound_word_counts,
@@ -7852,6 +7853,30 @@ def test_a_submission_asked_only_for_its_help_is_let_through_and_no_other(
     lines, held = drawn
     read = READINGS["submission shaped"]()
     assert [read({"command": line}) for line in lines] == held, lines
+
+
+# ------------------------------------------------ a submission in the body of a heredoc
+
+
+@holds(60, body_commands())
+def test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text(
+    drawn: tuple[list[dict[str, str]], list[bool]],
+) -> None:
+    """The body of a heredoc or a here-string is text only where the whole command is one of
+    a few exact forms, and the guard reads every other command whole, as `main` does
+    (`hooks_words._without_bodies`; athlete-leakage-study A5; round 8 of #1054, Basile,
+    2026-12-12: "Exact forms only"). The forms: a heredoc, its word in quotes, given as the
+    value of git's or gh's option for the text through `"$(cat <<'EOF'`, or read on their
+    input by `-F -`; in PowerShell, a single-quoted here-string kept in a variable and given
+    once as such a value; each sent by its own shell's tool, with nothing else in the
+    command. Held: every command of rounds 1 to 7, those rounds' data that are no form, each
+    form missed by a token or a line, round 8's commands, and a body written to a file, a
+    note's too, since rounds 9 and 10 found files a later program runs among the notes a rule
+    let through (round 11). And `--submission` is a marker only as an option of the tool
+    (`hooks_base.SUBMISSION_MARKERS`)."""
+    sent, held = drawn
+    read = READINGS["submission in a body"]()
+    assert [read(given) for given in sent] == held, sent
 
 
 # ------------------------------------------------------------- the profile of a vault's file
@@ -29872,6 +29897,154 @@ def _no_help_is_let_through(patch: pytest.MonkeyPatch) -> None:
     _loosened(patch, r"(?!)")
 
 
+def _every_body_is_text(patch: pytest.MonkeyPatch) -> None:
+    """Every command of more than one line is read as a form, its lines between the first and
+    the last blanked."""
+    from manuscript_guard import hooks_words
+
+    for form in ("_posix_form", "_powershell_form"):
+        patch.setattr(hooks_words, form, lambda lines: (1, len(lines) - 1))
+
+
+def _no_body_is_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_without_bodies", lambda command, said=None, tool="": command)
+
+
+def _a_bare_word_opens_a_form(patch: pytest.MonkeyPatch) -> None:
+    """A heredoc's word opens a form bare or after a backslash, `<<EOF`, as well as in quotes,
+    though then the body is expanded."""
+    from manuscript_guard import hooks_words
+
+    tail = r"""<<[ \t]*\\?(?P<q>['"]?)(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)[ \t]*"""
+    patch.setattr(hooks_words, "_HEREDOC_TAIL", re.compile(tail))
+
+
+def _a_double_quoted_here_string_is_a_form(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    real = hooks_words._powershell_form
+    patch.setattr(hooks_words, "_powershell_form", lambda lines: real(
+        [line.replace('@"', "@'").replace('"@', "'@") for line in lines]))  # fmt: skip
+
+
+def _a_line_after_a_form_is_let_be(patch: pytest.MonkeyPatch) -> None:
+    """A form is read at the start of the command, and what follows it is not asked."""
+    from manuscript_guard import hooks_words
+
+    for name in ("_posix_form", "_powershell_form"):
+        real = getattr(hooks_words, name)
+
+        def form(lines: list[str], real: Any = real) -> Any:
+            return next((found for count in range(len(lines), 1, -1)
+                         if (found := real(lines[:count]))), None)  # fmt: skip
+
+        patch.setattr(hooks_words, name, form)
+
+
+def _any_program_takes_a_body(patch: pytest.MonkeyPatch) -> None:
+    """Any command's first word is taken for a program of the forms, gh's options and all."""
+    from manuscript_guard import hooks_words
+
+    def call(text: str, word: Any) -> Any:
+        name, _gap, rest = text.partition(" ")
+        found = hooks_words._plain_words(" " + rest if rest else "", word)
+        return None if found is None or not name else ("gh", found)
+
+    patch.setattr(hooks_words, "_call", call)
+
+
+def _nothing_need_read_the_input(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_reads_input", lambda program, words: True)
+
+
+def _every_word_is_plain(patch: pytest.MonkeyPatch) -> None:
+    """A form's words are split at white space, and none is asked what a shell does with it."""
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_plain_words", lambda text, word: text.split())
+
+
+def _a_line_like_the_end_is_body(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_heredoc_end", lambda lines, first, end: next(
+        (at for at in range(first, len(lines)) if lines[at] == end), None))  # fmt: skip
+
+
+def _a_look_alike_quote_ends_nothing(patch: pytest.MonkeyPatch) -> None:
+    """Only a line that starts with `'@` is asked whether it ends a here-string, and one that
+    only looks as if it might is part of the body."""
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_here_string_end", lambda lines, first: next(
+        (at for at in range(first, len(lines)) if lines[at].startswith("'@")), None))  # fmt: skip
+
+
+def _a_powershell_form_is_any_shells(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    posix, powershell = hooks_words._posix_form, hooks_words._powershell_form
+    patch.setattr(hooks_words, "_posix_form", lambda lines: posix(lines) or powershell(lines))
+
+
+def _a_posix_form_is_powershells(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    posix, powershell = hooks_words._posix_form, hooks_words._powershell_form
+    patch.setattr(hooks_words, "_powershell_form", lambda lines: powershell(lines) or posix(lines))
+
+
+def _a_kept_here_string_is_given_any_way(patch: pytest.MonkeyPatch) -> None:
+    """A kept here-string's line of use is only asked whether it calls a program of the forms."""
+    from manuscript_guard import hooks_words
+
+    patch.setattr(hooks_words, "_gives", lambda line, name: hooks_words._GIVEN_TO.match(
+        line) is not None)  # fmt: skip
+
+
+def _a_file_write_is_let_through(patch: pytest.MonkeyPatch) -> None:
+    """A body that `cat` or `Set-Content` writes to a file is text, whatever the file, as
+    rounds 8 to 10 of #1054 took a note's to be: forms 3 and 5 back, with no rule for notes."""
+    from manuscript_guard import hooks_words
+
+    posix, powershell = hooks_words._posix_form, hooks_words._powershell_form
+    heredoc = r"""<<[ \t]*(['"])(\w+)\{}"""
+    opening = re.compile(rf"cat[ \t]*(?:>[^<]*{heredoc.format(1)}|{heredoc.format(3)}[ \t]*>.*)")
+
+    def written(lines: list[str]) -> Any:
+        found = opening.fullmatch(lines[0].rstrip(" \t"))
+        end = found and (found[2] or found[4])
+        return (1, len(lines) - 1) if end and lines[-1] == end else posix(lines)
+
+    def set_content(lines: list[str]) -> Any:
+        if (lines[0].rstrip(" \t") == "@'" and lines[-1].startswith("'@")
+                and "set-content" in lines[-1].lower()):  # fmt: skip
+            return 1, len(lines) - 1
+        return powershell(lines)
+
+    patch.setattr(hooks_words, "_posix_form", written)
+    patch.setattr(hooks_words, "_powershell_form", set_content)
+
+
+def _any_option_takes_the_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_words
+
+    everything = type("Everything", (), {"__contains__": lambda self, option: True})()
+    patch.setattr(hooks_words, "_AS_VALUE", {"git": everything, "gh": everything})
+
+
+def _the_submission_option_is_anyones(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import hooks_base
+
+    markers = hooks_base.SUBMISSION_MARKERS
+    patch.setattr(hooks_base, "SUBMISSION_MARKERS",
+                  re.compile(markers.pattern + r"|--submission\b", markers.flags))  # fmt: skip
+
+
 def _a_word_joined_by_colons_is_read_whole(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import hooks_vault
 
@@ -35948,6 +36121,70 @@ BROKEN = {
     "no help is let through": (
         _no_help_is_let_through,
         test_a_submission_asked_only_for_its_help_is_let_through_and_no_other,
+    ),
+    "the body of a heredoc a shell reads is text": (
+        _every_body_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "the body of a heredoc nothing runs is read": (
+        _no_body_is_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "--submission is a marker after any program": (
+        _the_submission_option_is_anyones,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a bare word opens a form": (
+        _a_bare_word_opens_a_form,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a here-string in double quotes is a form": (
+        _a_double_quoted_here_string_is_a_form,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a line after a form is let be": (
+        _a_line_after_a_form_is_let_be,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "any program takes a body": (
+        _any_program_takes_a_body,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a form needs nothing that reads the input": (
+        _nothing_need_read_the_input,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "every word on a form's line is plain": (
+        _every_word_is_plain,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a line like a heredoc's end is part of its body": (
+        _a_line_like_the_end_is_body,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a look-alike of a here-string's end ends nothing": (
+        _a_look_alike_quote_ends_nothing,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a PowerShell form is a form in any shell": (
+        _a_powershell_form_is_any_shells,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a POSIX form is a form in PowerShell": (
+        _a_posix_form_is_powershells,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a kept here-string may be given in any way": (
+        _a_kept_here_string_is_given_any_way,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "any option takes the text as its value": (
+        _any_option_takes_the_text,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
+    ),
+    "a file write is let through": (
+        _a_file_write_is_let_through,
+        test_a_submission_is_held_where_something_runs_it_and_not_where_it_is_text,
     ),
     "import cuts a citation it shows at its spaces": (
         _a_citation_is_cut_at_its_spaces,

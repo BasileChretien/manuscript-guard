@@ -6,7 +6,8 @@ PowerShell would have, `_without_messages` takes a commit's message out of it, a
 `_tool_words` find where a command runs the tool itself, in each of the ways it is run
 (`_TOOL_WORD`, `_NAMES_TOOL`), and give the words after it: the guards of `set`, `checker
 import`, `deposit`, `report-issue` and `communicate` in `hooks.py`, and the vault's in
-`hooks_vault.py`, read a command with them.
+`hooks_vault.py`, read a command with them. `_without_bodies` takes out the body of a heredoc
+or a here-string where the whole command is one of a few exact forms.
 """
 
 from __future__ import annotations
@@ -138,6 +139,202 @@ def _without_messages(command: str) -> str:
         else:
             searched = found.start("said")  # not a message: what it holds is read as before
     return "".join(pieces) + command[at:]
+
+
+# The body of a heredoc or a here-string is text, and blanked as a message is, only where the
+# whole command is one of a few exact forms: a body given to git or gh as a message or as the
+# text of a pull request or an issue, with nothing else in the command (athlete-leakage-study
+# A5; Basile, 2026-12-12, "Exact forms only"). Every other command is read whole, its bodies
+# too, as `main` reads it. A reader of what a command goes on to do with a body did not
+# settle: four rounds of review found 1, 6, 5 and 3 ways round it. Nor did a rule for the
+# files a body may be written to: rounds 9 and 10 each found files that a later program runs
+# among those it took for notes, and the forms that wrote a file went (Basile, 2026-12-13).
+#
+# A form is read on the command as it was given, line by line, nothing joined, and only the
+# forms of the shell the command was sent to count: PowerShell's for the PowerShell tool, a
+# POSIX shell's for every other. Each word on a form's lines is plain: letters, digits and
+# `_./:=+-` (and `\` in PowerShell, where it escapes nothing), or a string in quotes with
+# nothing a shell expands in it and none of the curly quotes PowerShell also reads as quotes.
+_POSIX_BARE = r"[A-Za-z0-9_./:=+-]+"
+_POWERSHELL_BARE = r"[A-Za-z0-9_./:=+\\-]+"
+_QUOTED = r"'[^'\n\u2018-\u201b]*'" + "|" + r'"[^"$`\\!\n\u201c-\u201e]*"'
+_POSIX_WORD = re.compile(rf"{_POSIX_BARE}|{_QUOTED}")
+_GAP = re.compile(r"[ \t]+")
+#: The commands a form gives a body to: git's that record a message, and gh's that send the
+#: text of a pull request or an issue.
+_GIVEN_TO = re.compile(
+    r"(?:(?P<git>git)[ \t]+(?:commit|tag|notes[ \t]+add)"
+    r"|gh[ \t]+(?:pr[ \t]+(?:create|edit|comment|review)|issue[ \t]+(?:create|edit|comment)))"
+    r"(?![^ \t])"
+)
+#: The options under which each reads its text from its input, `-`, and those whose value is
+#: the text.
+_FROM_INPUT = {"git": (("-F", "-"), ("--file", "-"), ("--file=-",)),
+               "gh": (("-F", "-"), ("--body-file", "-"), ("--body-file=-",))}  # fmt: skip
+_AS_VALUE = {"git": frozenset({"-m", "--message"}),
+             "gh": frozenset({"-b", "--body", "-t", "--title"})}  # fmt: skip
+#: A heredoc's operator ending its line, its word in quotes so that nothing in the body is
+#: expanded: `<<'EOF'`, `<< "EOF"`.
+_HEREDOC_TAIL = re.compile(r"""<<[ \t]*(?P<q>['"])(?P<end>[A-Za-z_][A-Za-z0-9_]*)(?P=q)[ \t]*""")
+#: The substitution a POSIX form gives a body through, at the end of its opening line.
+_SUBSTITUTED = '"$(cat'
+#: PowerShell's form: a single-quoted here-string kept in a variable, `$s = @'`; and the
+#: quotes PowerShell reads as a single one.
+_KEPT = re.compile(r"\$(?P<name>[A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*@'[ \t]*")
+_POWERSHELL_QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
+def _plain_words(text: str, word: re.Pattern[str]) -> list[str] | None:
+    """The words of `text`, each after white space, where every one is one `word`; None where
+    one is not. Read once, from the left."""
+    words: list[str] = []
+    at = 0
+    while at < len(text):
+        gap = _GAP.match(text, at)
+        if gap is None:
+            return None
+        at = gap.end()
+        found = word.match(text, at) if at < len(text) else None
+        if found is None:
+            return None if at < len(text) else words
+        words.append(found.group())
+        at = found.end()
+    return words
+
+
+def _call(text: str, word: re.Pattern[str]) -> tuple[str, list[str]] | None:
+    """The program of `_GIVEN_TO` that `text` calls, `git` or `gh`, and its words after the
+    command's name; None where it calls another or a word is not one `word`."""
+    found = _GIVEN_TO.match(text)
+    if found is None:
+        return None
+    words = _plain_words(text[found.end() :], word)
+    return None if words is None else ("git" if found["git"] else "gh", words)
+
+
+def _reads_input(program: str, words: list[str]) -> bool:
+    """Whether the words give the program its text from its input, `-F -` and the like."""
+    return any(tuple(words[at : at + len(option)]) == option
+               for option in _FROM_INPUT[program] for at in range(len(words)))  # fmt: skip
+
+
+def _heredoc_end(lines: list[str], first: int, end: str) -> int | None:
+    """The line that ends a heredoc's body begun at `first`: the first that is its word and
+    nothing else. None where none is, or where a line before it only looks as if it might,
+    the word after white space or with more after it, which shells and `$(` read apart."""
+    for at in range(first, len(lines)):
+        if lines[at] == end:
+            return at
+        if lines[at].lstrip().startswith(end):
+            return None
+    return None
+
+
+def _here_string_end(lines: list[str], first: int) -> int | None:
+    """The line that ends a here-string's body begun at `first`, which starts with `'@`; None
+    where none does, or where a line before it only looks as if it might: `'@` after white
+    space, or after a curly quote, which PowerShell also reads as a quote."""
+    for at in range(first, len(lines)):
+        stripped = lines[at].lstrip()
+        if len(stripped) > 1 and stripped[0] in _POWERSHELL_QUOTES and stripped[1] == "@":
+            return at if lines[at].startswith("'@") else None
+    return None
+
+
+def _posix_opening(line: str) -> tuple[tuple[str, ...], str] | None:
+    """What must follow the body of a POSIX form opened by `line`, and its heredoc's word:
+    nothing for a body read from the input, `)"` for a substitution given as an option's
+    value; None where the line opens no form."""
+    at = line.rfind("<<")
+    opener = _HEREDOC_TAIL.fullmatch(line, at) if at >= 0 else None
+    if opener is None:
+        return None
+    before = line[:at].rstrip(" \t")
+    if before.endswith(_SUBSTITUTED):
+        head = before[: -len(_SUBSTITUTED)]
+        if head.endswith("="):
+            head = head[:-1]
+        elif head[-1:] in (" ", "\t"):
+            head = head.rstrip(" \t")
+        else:
+            return None
+        called = _call(head, _POSIX_WORD)
+        if called is None or not called[1] or called[1][-1] not in _AS_VALUE[called[0]]:
+            return None
+        return (')"',), opener["end"]
+    called = _call(before, _POSIX_WORD)
+    return ((), opener["end"]) if called and _reads_input(*called) else None
+
+
+def _posix_form(lines: list[str]) -> tuple[int, int] | None:
+    """The first line of the body and the line that ends it, where the lines are one of the
+    POSIX forms and nothing else; None where they are not."""
+    opening = _posix_opening(lines[0])
+    if opening is None:
+        return None
+    after, end = opening
+    last = _heredoc_end(lines, 1, end)
+    if last is None or [line.rstrip(" \t") for line in lines[last + 1 :]] != list(after):
+        return None
+    return 1, last
+
+
+def _gives(line: str, name: str) -> bool:
+    """Whether `line` calls a program of `_GIVEN_TO` and gives it the variable `name` once, as
+    the value of an option whose value is the text, every other word plain."""
+    reference = rf'(?:-[A-Za-z-]+=)?(?:"\${name}"|\${name})(?![A-Za-z0-9_])'
+    called = _call(line, re.compile(rf"{reference}|{_POWERSHELL_BARE}|{_QUOTED}"))
+    if called is None:
+        return False
+    program, words = called
+    given = [at for at, word in enumerate(words) if f"${name}" in word]
+    if len(given) != 1:
+        return False
+    word = words[given[0]]
+    option = word.partition("=")[0] if word.startswith("-") else (
+        words[given[0] - 1] if given[0] else "")  # fmt: skip
+    return option in _AS_VALUE[program]
+
+
+def _powershell_form(lines: list[str]) -> tuple[int, int] | None:
+    """The first line of the body and the line that ends it, where the lines are PowerShell's
+    form and nothing else; None where they are not."""
+    kept = _KEPT.fullmatch(lines[0])
+    if kept is None:
+        return None
+    last = _here_string_end(lines, 1)
+    if last is None:
+        return None
+    if lines[last].rstrip(" \t") != "'@" or last != len(lines) - 2:
+        return None
+    return (1, last) if _gives(lines[-1], kept["name"]) else None
+
+
+def _without_bodies(command: str, said: str | None = None, tool: str = "Bash") -> str:
+    """The command with the body of its heredoc or here-string blanked, where the command as
+    it was given (`said`, which `command` is with its messages blanked) is one of the forms
+    of the shell `tool` runs; otherwise the command as it is.
+
+    Blanked to its own length, its line ends kept, as a message is, so that what stands round
+    it is read where it stood. Lines of nothing but white space after the form say nothing
+    and are let be; a carriage return anywhere and no form is read.
+    """
+    given = command if said is None else said
+    if "\r" in given or len(given) != len(command):
+        return command
+    lines = given.split("\n")
+    while len(lines) > 2 and not lines[-1].strip(" \t"):
+        lines.pop()
+    if len(lines) < 2:
+        return command
+    body = (_powershell_form if tool == "PowerShell" else _posix_form)(lines)
+    if body is None:
+        return command
+    first, end = body
+    blanked = command.split("\n")
+    for at in range(first, end):
+        blanked[at] = _NOT_A_LINE_END.sub(" ", blanked[at])
+    return "\n".join(blanked)
 
 
 def _spelt(word: str, cwd: Path) -> Path | None:

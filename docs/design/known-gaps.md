@@ -4743,10 +4743,13 @@ Open, recorded as each change landed:
     wherever the letters `git` stand: after `--exclude=.git` or `python
     ~/git/tools/send.py`, what follows `-m` is a path or a text to act on, and is read.
     What is left:
-    - Text given any other way: a title or a body handed to `gh`, an `echo`, the message
-      of another version control tool, and a git message with no quotes round it, in a
-      PowerShell here-string (`-m @'...'@`), written `$'...'`, on the line after a
-      continued `-m`, or read from a heredoc by `-F -`.
+    - Text given any other way: a title or a body handed to `gh` in quotes, an `echo`, the
+      message of another version control tool, and a git message with no quotes round it,
+      written `$'...'` or on the line after a continued `-m`. A message read from a
+      heredoc by `-F -`, or kept in a PowerShell here-string and given as `-m`, is blanked
+      only where the whole command is one of the exact forms (below, "The body of a
+      heredoc or a here-string is text only in a few exact forms"). A message in a
+      here-string given straight to `-m @'...'@` is no form and is read. Accepted.
     - A message with a quote escaped inside it is blanked as far as that quote, and the
       rest is read: `git commit -m "say \"copy\" before submission"` is refused.
     - A message is not git's to the guard where `git` is not the first word of its
@@ -4759,6 +4762,72 @@ Open, recorded as each change landed:
       it did before.
     Found in the review of #137.
     Pinned by `tests/test_hooks.py::test_a_message_not_blanked_is_read_as_a_command`.
+  - *The body of a heredoc or a here-string is text only in a few exact forms.* Until
+    2026-12-11 a commit's message read from a heredoc by `-F -`, or a pull request's body
+    given through one, was refused in a project that fails where a sentence in it named
+    `--submission`
+    (athlete-leakage-study A5). The body is now blanked before the markers
+    are asked, to its own length with its line ends kept, where the whole command as it was
+    given is one of these forms and nothing else. A heredoc read on its input by `git
+    commit`, `git tag` or `git notes add` under `-F -`, `--file -` or `--file=-`, or by `gh
+    pr create`, `edit`, `comment` or `review` or `gh issue create`, `edit` or `comment` under
+    `-F -`, `--body-file -` or `--body-file=-`: `git commit -F - <<'EOF'`. A heredoc given
+    through `"$(cat <<'EOF'`, its word and then `)"` on the last two lines, as the value of
+    git's `-m` or `--message` or gh's `-b`, `--body`, `-t` or `--title`: `gh pr create
+    --title hooks --body "$(cat <<'EOF'`. And in PowerShell, a here-string kept in a
+    variable, `$s = @'`, then one line that gives it once as the value of one of those
+    options, `gh pr create --title hooks --body $s`. The heredoc's word is in single or
+    double quotes and the here-string single-quoted, so that nothing in the body is expanded. Every
+    other word on a form's lines is plain: letters, digits and `_./:=+-` (and `\` in
+    PowerShell), a string in single quotes, or one in double quotes with no `$`, `!`,
+    backtick or backslash in it, and in neither any of the curly quotes PowerShell also reads
+    as quotes. The forms are read line by line,
+    nothing joined, and only those of the shell the command was sent to count: PowerShell's
+    for the PowerShell tool, the POSIX shells' for Bash, Monitor and any other tool. A line
+    of the body that only looks as if it might end it leaves the command read whole: the
+    heredoc's word after white space or with more after it, `'@` after white space or after
+    a curly quote. Every other command is read whole, its bodies too, as `main` reads it.
+    A reader of what a command goes on to do with a body did not settle, rounds 5 to 8 of
+    #1054 finding 1, 6, 5 and 3 ways round it, and Basile chose the exact forms ("Exact
+    forms only", 2026-12-12). And `--submission` is a marker only as an option of the
+    tool, in the same command: `grep -- "--submission" docs` is no submission. Basile chose
+    that 2026-12-11.
+    Pinned by `tests/test_hooks.py::test_the_body_of_an_exact_form_is_not_read_as_a_command`
+    and `tests/test_hooks.py::test_a_body_outside_the_exact_forms_is_read_as_a_command`.
+    - A harmless body outside the forms is refused, as `main` refuses it: a heredoc whose
+      word is bare, `git commit -F - <<EOF`, or whose tabs are taken off, `<<-'EOF'`; a body
+      piped to a program, `cat <<'EOF' | gh pr create --body-file -`; a form with a line
+      after it, `git commit -F - <<'EOF'` and then `git push`; a body kept in a shell's
+      variable, `s=$(cat <<'EOF'`, since zsh ties `path` and other lowercase names to its
+      own settings, so that the body would choose the program a later line runs; a
+      here-string given as a message, `git commit -m @'`, or in double quotes, `@"`; two
+      bodies in one command; and a POSIX form sent by the PowerShell tool, or PowerShell's by
+      any other. Accepted.
+    - A body that a heredoc or a here-string writes to a file, `cat > notes.md <<'EOF'` or
+      `'@ | Set-Content notes.md`, is refused where it holds a marker, as `main` refuses it,
+      though the file is only a note: athlete-leakage-study A5's first case among them.
+      Rounds 8 to 10 of #1054 let a body written to a note through, and rounds 9 and 10 each
+      found files that a later program runs among those a rule took for notes. git's
+      configuration names a monitor that the next `git status` runs, a shell reads its
+      start-up file and PowerShell its profile, cmake runs `CMakeLists.txt` and pip-sync
+      reads `requirements.txt`, and Claude Code's folder has other spellings, `C:.claude`
+      and `CLAUDE~1`. Some `.md` files run as well: MyST-NB's and jupyter-book's code cells,
+      mkdocs's markdown-exec blocks, pytest's doctests under `--doctest-glob='*.md'`, and a
+      plugin's skills and commands. No rule told every such file from a note, and the forms
+      that wrote a file went (Basile, 2026-12-13). Accepted.
+    - Bash before version 4 was not tried, macOS's `/bin/bash` 3.2 among them. It reads
+      `$(` by heuristics and may take a `)` in the body of `"$(cat <<'EOF'` for the end of
+      the substitution, so that what follows it would run. Bash 5.2 and dash were given such
+      bodies in each form and ran nothing. `main` blanks git's `-m "$(cat <<'EOF'` on the
+      same ground. Accepted.
+    - The tool named through an alias or a variable, `alias mg=manuscript-guard; mg check
+      --submission` or `MG=mguard; $MG check --submission`, is no submission to the
+      markers, where `main` held the bare `--submission`. Accepted.
+    - A program that names the tool's arguments as a list, `subprocess.run(["mguard",
+      "check", "--submission"])`, is no submission to the markers, which read the tool and
+      its subcommand as words of a command. `main` held it for the bare `--submission`, and
+      already let `["mguard", "submit"]` through.
+      Pinned by `tests/test_hooks.py::test_the_submission_option_in_a_list_of_arguments_is_no_marker`.
   - *A word that is the folder's name is taken for the folder.* With the paper in `paper/`,
     `git push origin paper  # submission` from the folder above is held to it, though the
     word is a branch. So is `Paper` on Windows, which ignores case, `paper.` there too,

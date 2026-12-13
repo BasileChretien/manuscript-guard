@@ -677,6 +677,14 @@ expected:
       (athlete-leakage-study A2; Basile, 2026-12-11): the base reads the statement whole and
       the working tree leaves its gap markers out, so the inputs of DOI_IN_A_GAP, new in
       this pull request, are named in the base and not in the working tree
+  - reading: submission in a body
+    why: >-
+      the body of a heredoc or a here-string is blanked before the markers are asked where
+      the whole command is one of a few exact forms, and `--submission` is a marker only as
+      an option of the tool (athlete-leakage-study A5; Basile, 2026-12-11 and 2026-12-12,
+      "Exact forms only"): a commit's message read by `git commit -F - <<'EOF'` that says
+      "copy edits before submission", held by the base, is let through by the working tree;
+      the base has no such blanking and reads every body
   - reading: pdf evidence
     why: >-
       athlete-leakage-study A6 (Basile, 2026-12-11): a title with a margin's stamp or a

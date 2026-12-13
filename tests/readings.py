@@ -1306,6 +1306,26 @@ def _submission_shaped() -> Reading:
     return read
 
 
+@reading("submission in a body")
+def _submission_in_a_body() -> Reading:
+    from manuscript_guard import hooks_words
+    from manuscript_guard.hooks import _submission_shaped as shaped
+
+    def read(given: dict[str, str]) -> bool:
+        """Whether the submission guard holds a shell command, sent by `tool` (Bash where none
+        is named), as a submission, once what it leaves out is left out: a commit's message,
+        and the body of a heredoc or a here-string where the whole command is one of the
+        exact forms of that tool's shell (a source from before athlete-leakage-study A5 reads
+        every body)."""
+        command = hooks_words._without_messages(given["command"])
+        bodies = getattr(hooks_words, "_without_bodies", None)
+        if bodies is None:
+            return shaped(command)
+        return shaped(bodies(command, given["command"], given.get("tool", "Bash")))
+
+    return read
+
+
 @reading("data profile")
 def _data_profile() -> Reading:
     from manuscript_guard.contracts.dictionary import Dictionary, Variable

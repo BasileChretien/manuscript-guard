@@ -457,6 +457,20 @@ def test_unbound_numbers_are_reported_the_moment_they_are_written(project: Path,
     assert "{{results." in text, "the message says what to do about it"
 
 
+def test_a_name_with_digits_is_told_to_be_a_term_the_moment_it_is_written(
+    project: Path, capsys
+) -> None:
+    """HTA B6: "MA.17R" was told, as a number is, to be bound or added to `conventions:`. A
+    trial's name is declared under `terms:`, and the note says so; "grade 3 or 4" is a
+    label whole."""
+    path = project / "manuscript" / "main.md"
+    path.write_text("# Results\n\nIn the MA.17R trial, grade 3 or 4 events were rare.\n",
+                    encoding="utf-8")  # fmt: skip
+    text = context(run("after-edit", {"tool_input": {"file_path": str(path)}}, capsys))
+    assert "1 number(s) bound to nothing" in text, text
+    assert "'MA.17R'" in text and "`terms:`" in text, text
+
+
 def test_a_clean_manuscript_says_nothing(project: Path, capsys) -> None:
     path = project / "manuscript" / "main.md"
     assert run("after-edit", {"tool_input": {"file_path": str(path)}}, capsys) is None
@@ -2873,6 +2887,77 @@ def test_a_check_that_does_not_finish_in_time_is_said_not_to_have(
     assert result is not None and set(result) == {"systemMessage"}
     assert f"the check of {project.name} did not finish" in result["systemMessage"]
     assert len(hooks_base._LEFT_RUNNING) == 2, "left running, and not waited for"
+
+
+@pytest.mark.parametrize("build", ["build", "out"])
+@pytest.mark.usefixtures("slow_gates")
+def test_a_check_that_does_not_finish_gives_where_the_last_that_did_left_the_project(
+    project: Path, capsys, monkeypatch, build: str
+) -> None:
+    """athlete-leakage-study A9: its check took 94 s against the hook's 45, and the session
+    started with no more than that the check did not finish. The last check that finished is
+    kept in the build folder paper.yaml names, and the hook gives it with its time."""
+    from manuscript_guard import running
+    from manuscript_guard.cli import main
+
+    monkeypatch.delenv("CI", raising=False)
+    if build != "build":
+        add(project / "paper.yaml", f"\npaths:\n  build: {build}\n")
+    report, _project, stage, *_rest = running.gate_run(project, cached=True)
+    # What a run of the gates finds is kept by `check`, which says it, not by the gates.
+    assert not (project / build / ".cache" / "last-check.json").exists()
+    main(["check", str(project)])
+    capsys.readouterr()
+    assert (project / build / ".cache" / "last-check.json").is_file()
+
+    said = context(run("session-start", started(project), capsys))
+    assert "so where it stands now is not known." in said
+    assert (f"had it at stage '{stage}': {len(report.failures)} failing, "
+            f"{len(report.warnings)} warning(s). Run `manuscript-guard check`.") in said
+    assert re.search(r"The last check that finished, at \d\d:\d\d on \d{4}-\d\d-\d\d,", said)
+
+
+def test_the_status_line_keeps_where_it_left_the_project(
+    project: Path, capsys, monkeypatch
+) -> None:
+    """The hooks' own line, when its check finishes in time, is the last check that did."""
+    from manuscript_guard import last_check
+
+    monkeypatch.delenv("CI", raising=False)
+    said = context(run("session-start", started(project), capsys))
+    kept = last_check.read(project)
+    assert kept is not None, said
+    assert (f"at stage '{kept.stage}'" in said
+            and f"{kept.failing} failing, {kept.warnings} warning(s)." in said), said
+
+
+@pytest.mark.usefixtures("slow_gates")
+def test_no_last_check_is_kept_in_ci_nor_given_where_it_does_not_read(
+    project: Path, capsys, monkeypatch
+) -> None:
+    from manuscript_guard import last_check
+    from manuscript_guard.cli import main
+
+    kept = project / "build" / last_check.PLACE
+    monkeypatch.setenv("CI", "true")
+    main(["check", str(project)])
+    capsys.readouterr()
+    assert not kept.exists()
+
+    sound = {"schema": last_check.SCHEMA, "stage": "drafting", "failing": 2, "warnings": 0,
+             "finished": "2026-12-11T05:00:00+00:00"}  # fmt: skip
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text(json.dumps(sound), encoding="utf-8")
+    said = context(run("session-start", started(project), capsys))
+    assert "had it at stage 'drafting': 2 failing, 0 warning(s)." in said
+    for broken in ({"failing": True}, {"warnings": -1}, {"stage": "done"}, {"stage": ["x"]},
+                   {"finished": "2026-12-11T05:00:00"}, {"finished": "yesterday"},
+                   {"schema": "manuscript-guard/last-check/0"}):
+        kept.write_text(json.dumps({**sound, **broken}), encoding="utf-8")
+        said = context(run("session-start", started(project), capsys))
+        assert "did not finish" in said and "The last check" not in said, broken
+    kept.write_text("{", encoding="utf-8")
+    assert "The last check" not in context(run("session-start", started(project), capsys))
 
 
 def test_the_process_ends_without_waiting_for_the_gates_it_gave_up_on(

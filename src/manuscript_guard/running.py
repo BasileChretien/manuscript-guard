@@ -244,9 +244,14 @@ def gate_run(
     an input and a script. `cached` lets the run answer for a large input from the digests kept
     between runs, which a run at submission or in CI never does (`digest_cache`): `check`,
     `next` and the line the hooks print ask for it, and nothing that writes a document, a
-    pack or a deposit does.
+    pack or a deposit does. Such a run answers from the text of a stored PDF kept between runs
+    too (`text_cache`).
     """
-    with digests_once():
+    import contextlib
+
+    from manuscript_guard.text_cache import texts_kept
+
+    with digests_once(), contextlib.ExitStack() as kept:
         project, contract_report = load_project(start)
         namespace, results, literature, load_report = load_namespace(project)
 
@@ -254,6 +259,7 @@ def gate_run(
         at_submission = chosen == SUBMISSION
         if cached and digest_cache.wanted(at_submission=at_submission):
             keep_digests(project.path("build"))
+            kept.enter_context(texts_kept(project.path("build")))
 
         unreadable = _unreadable_sources(project)
         stopped: list[str] = []

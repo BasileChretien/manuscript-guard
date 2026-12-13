@@ -14477,12 +14477,17 @@ def _emit_copy(root: Path, key: str, copy: str) -> None:
     write_digest(fragment)
 
 
+def _range_notes(root: Path) -> list[tuple[str, str]]:
+    return [(f.severity, f.message) for f in gate_report(root).findings
+            if f.code == "num-range-covers"]  # fmt: skip
+
+
 def test_a_range_between_two_nums_takes_in_what_is_placed_between_them(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A range between two nums covers what the build
-    numbers between them"): "Tables 1-2", written with two nums, prints "Tables 1-3" once a
-    table is placed between its ends, and nothing is said. Written with two refs, the range
-    is two pointers, and the table between them is cited by neither. The 2026-11-09 triage
-    planned a fix (F08), which will change this test."""
+    """F08 of the Known-gaps triage: "Tables 1-2", written with two nums, prints "Tables
+    1-3" once a table is placed between its ends. Nothing records what the dash was meant to
+    take in, so the range is noted with what it covers, and never more than noted: a range
+    with nothing between its ends is not, nor two nums joined by "and". Written with two
+    refs, the range is two pointers, and the table between them is cited by neither."""
     _emit_copy(project, "baseline", "extra")
     _rewrite(
         project,
@@ -14491,9 +14496,21 @@ def test_a_range_between_two_nums_takes_in_what_is_placed_between_them(project: 
     )
     assert _ref_findings(project) == []
     assert "shown in Tables 1-2." in _assembled_main(project)
+    assert _range_notes(project) == []
     _rewrite(project, ("{{table.baseline}}", "{{table.baseline}}\n\n{{table.extra}}"))
     assert "shown in Tables 1-3." in _assembled_main(project)
     assert _ref_findings(project) == []
+    assert _range_notes(project) == [
+        ("info", "the range {{num.table.baseline}} to {{num.table.two_by_two}} prints 1 to "
+                 "3, and so takes in Table 2 (extra)")]  # fmt: skip
+    # The same two joined by "to" are a range; by "and", two tables, and no note.
+    _rewrite(project, ("}}-{{num.table.two_by_two}}", "}} to {{num.table.two_by_two}}"))
+    assert len(_range_notes(project)) == 1
+    _rewrite(project, ("}} to {{num.table.two_by_two}}", "}} through {{num.table.two_by_two}}"))
+    assert len(_range_notes(project)) == 1
+    _rewrite(project, ("}} through {{num.table.two_by_two}}", "}} and {{num.table.two_by_two}}"))
+    assert _range_notes(project) == []
+    _rewrite(project, ("}} and {{num.table.two_by_two}}", "}}-{{num.table.two_by_two}}"))
     # The other side: two refs are two pointers, and Table 2 is cited by neither.
     _rewrite(
         project,
@@ -14504,6 +14521,23 @@ def test_a_range_between_two_nums_takes_in_what_is_placed_between_them(project: 
     said = dict(_ref_findings(project))
     assert sorted(said) == ["cited-out-of-order", "display-not-cited"], said
     assert said["display-not-cited"].startswith("Table 2 ")
+    assert _range_notes(project) == []
+
+
+def test_a_range_s_note_prints_its_ends_as_the_supplement_numbers_them(project: Path) -> None:
+    """Round 1 of #1032: in a supplement `num` prints "S1" and "S3", and the note said the
+    range "prints 1 to 3". It says what the document prints, at both ends."""
+    _emit_copy(project, "baseline", "extra")
+    supplement = project / "manuscript" / "supplementary" / "S1_code_lists.md"
+    _rewrite(
+        project,
+        ("{{table.outcome_codes}}", "{{table.outcome_codes}}\n\n{{table.extra}}\n\nSee Tables "
+         "{{num.table.outcome_codes}}-{{num.table.model_adjusted}}."),
+        file=supplement,
+    )  # fmt: skip
+    assert _range_notes(project) == [
+        ("info", "the range {{num.table.outcome_codes}} to {{num.table.model_adjusted}} prints "
+                 "S1 to S3, and so takes in Table S2 (extra)")]  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -15189,6 +15223,135 @@ def test_a_list_of_tables_is_one_pointer(project: Path) -> None:
     report = gate_report(project)
     assert "unclassified-number" not in codes(report)
     assert _pointer_findings(project) == []
+
+
+def test_every_label_of_a_list_is_a_label_and_a_count_after_one_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6: "grade 3 or 4" took its 3 as a label and left its 4 bound to nothing, and so
+    did "grades 3-5" its range and "phases 2, 3 or 4" all but its first. A count after a
+    label and a comma, or after a label and "and" before the people it counts, is still
+    bound to nothing."""
+    reported = _reported(project, [
+        "Hypertension of grade 3 or 4 was rare, and events of grades 3-5 were counted in "
+        "phases 2, 3 or 4.\n\n",
+        "In grade 3, 17 events occurred. In group 2 and 19 patients withdrew.\n",
+    ])  # fmt: skip
+    assert {"4", "3-5", "2", "3"} & reported == set(), reported
+    assert {"17", "19"} <= reported, reported
+
+
+def test_a_trial_s_name_unbound_is_told_how_to_declare_it(project: Path) -> None:
+    """HTA B6: "MA.17R" and "MAP.3", trials' names, were each bound to nothing with the hint
+    of a number, which says to bind it or to add a writing convention. A name with digits is
+    told how to declare it as a term; a number is told what it was."""
+    _add_to_results(project, "As in the MA.17R trial, 23 women stopped.")
+    hints = {
+        f.message.split("'")[1]: f.hint
+        for f in gate_report(project).failures
+        if f.code == "unclassified-number"
+    }
+    assert "`terms: [MA.17R]`" in hints["MA.17R"], hints
+    assert "terms:" not in hints["23"], hints
+
+
+def test_a_name_beside_a_date_or_a_duration_keeps_that_hint_after_the_name_s(
+    project: Path,
+) -> None:
+    """Review round 9 of #1046: told first how to declare "V3" or "Q3" as a name, a visit's
+    or a quarter's, beside a duration or a date it lost the duration's hint, that a
+    follow-up window is a design parameter, and the date's, that a date is one placeholder,
+    which the base gave it. The name's hint comes first, and then the one it had. `check`
+    does not report "Q3", which the hint of a reply or a mark is still asked for, so it is
+    asked of the hint itself."""
+    def hints() -> dict[str, str]:
+        return {
+            f.message.split("'")[1]: f.hint
+            for f in gate_report(project).failures
+            if f.code == "unclassified-number"
+        }
+
+    visit, dated = ("Each patient had visit V3 at follow-up of 12 weeks.",
+                    "Visit V3 was held in March 2021.")
+    _add_to_results(project, visit)
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "design parameter" in told["V3"], told
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8").replace(visit, dated), encoding="utf-8")
+    told = hints()
+    assert "`terms: [V3]`" in told["V3"] and "one placeholder" in told["V3"], told
+
+    from manuscript_guard.gates.numbers_said import _hint_for
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    quarter = "Data were extracted in Q3 of March 2021."
+    [hint] = [_hint_for(a) for a in find_atoms(quarter, mask(quarter)) if a.text == "Q3"]
+    assert "`terms: [Q3]`" in hint and "one placeholder" in hint, hint
+
+
+def test_a_count_beside_a_label_out_of_order_or_before_what_it_counts_is_a_number(
+    project: Path,
+) -> None:
+    """HTA B6, review round 1 of #1046: a count joined to a label by "and" or "or" was read as
+    the list's next label wherever the people it counted did not follow it, and a plural
+    made "levels 3 to 5 times" a range of labels. Labels are in order, the next one after a
+    singular word and never joined by "and" there (Basile, 2026-12-11), and a list before
+    "times" or "x", the label word again or the people it counts is no list."""
+    reported = _reported(project, [
+        "Serious events occurred in 8 patients in arm 1 and 6 in arm 2. There were 5 grade 3 "
+        "and 2 grade 4 events, and 12 type 1 and 5 type 2 diabetes patients.\n\n",
+        "ALT levels 3 to 5 times the upper limit were seen, and AST levels 2-3x.\n\n",
+        "In group 2 and 12 volunteers withdrew, in arm 1 and 9 HER2-positive patients, and "
+        "in group 2 or 3 (60%) patients. Membership in Groups 1 and 3 rose.\n",
+    ])  # fmt: skip
+    assert {"6", "2", "5", "3", "2-3x", "12", "9"} <= reported, reported
+    assert "1" not in reported, reported
+
+
+def test_a_singular_word_s_range_or_lettered_labels_are_labels(project: Path) -> None:
+    """HTA B6, review round 2 of #1046 (Basile, 2026-12-11, "Ranges and letters"): after a
+    singular word only the next label was taken, so "grade 3-5" and "grade 1 to 3" left an
+    unbound range and number, "stage 3a or 3b" an unbound 3b, and a list a word before the
+    label word, "grades 3-4 in arm A", was no list. A range's end is any higher label, a
+    letter rising after the same number is in order, and the label word ends a list only
+    right after it."""
+    reported = _reported(project, [
+        "Grade 3-5 events and grade 1 to 3 toxicity were common. Stage 3a or 3b disease was "
+        "treated. Grades 3-4 in arm A were rarer.\n",
+    ])  # fmt: skip
+    assert not {"3-5", "3", "3b", "3-4"} & reported, reported
+
+
+def test_a_count_a_word_before_its_label_word_again_is_a_number(project: Path) -> None:
+    """HTA B6, review round 3 of #1046: once a label word a word after a list no longer ended
+    it (round 2), a count a word before the list's own label word again was read as its last
+    label, "Events fell from 8 in arm 1 to 6 in arm 2", where round 2's base reported the 6.
+    The list's own word again ends it a word apart, as the people it counts do, unless that
+    word is a join (Basile, 2026-12-12, after rounds 4 and 5): "grade 3 or 4 and grade 5" is
+    a list, and "from 12 after round 1 to 18 after round 2" reports its 18. The rule's own
+    joins are joins (round 6): "from grade 1 or 2 to grade 3 or 4" is two lists. A spaced
+    dash is none, and a bullet's on the next line hid "to 17" (round 7). Another label word,
+    "grades 3-4 in arm A", ends a list only at once."""
+    reported = _reported(project, [
+        "Events fell from 8 in arm 1 to 6 in arm 2, and scores rose from 3 at grade 1 to 9 at "
+        "grade 2. Grades 3-4 in arm A were rarer. Grade 3 or 4 and grade 5 events occurred. "
+        "Agreed items rose from 12 after round 1 to 18 after round 2. Toxicity shifted from "
+        "grade 1 or 2 to grade 3 or 4.\n",
+        "\n- Agreed items rose from 11 after round 1 to 17\n- Round 2 added three items\n",
+    ])  # fmt: skip
+    assert {"6", "9", "18", "17"} <= reported and not {"3-4", "4", "2"} & reported, reported
+
+
+def test_a_count_of_things_in_order_after_a_list_of_labels_is_read_as_a_label(
+    project: Path,
+) -> None:
+    """Known gaps: a count of twenty or less in order after a label and a join, of anything
+    but the people or reports `label-list` names, is read as the list's last label (HTA B6):
+    any higher number after a plural, the next one after a singular word."""
+    reported = _reported(project, ["In groups 2 and 12 hepatic events occurred. In arm 2 or 3 "
+                                   "renal events occurred.\n"])  # fmt: skip
+    assert not {"12", "3"} & reported, reported
 
 
 # ------------------------------------------------- the plan when the results were first known
@@ -16088,10 +16251,13 @@ def test_the_example_s_loop_leaves_nothing_git_does_not_know(tmp_path: Path) -> 
         for path in root.rglob("*")
         if path.is_file() and path.relative_to(root).as_posix() not in tracked
     )
-    ignored = git("check-ignore", "--stdin", given="".join(f"example/{n}\n" for n in written))
+    # Each name ended by a NUL, both ways: in text mode Windows sends a line end as `\r\n`,
+    # and git then reads the `\r` as the name's last letter and prints it back quoted.
+    ignored = git("check-ignore", "-z", "--stdin",
+                  given="".join(f"example/{n}\0" for n in written))  # fmt: skip
     # 0: some are ignored, 1: none are. Anything else is git failing, not an answer.
     assert ignored.returncode in (0, 1), ignored.stderr
-    unknown = set(written) - {name.removeprefix("example/") for name in ignored.stdout.splitlines()}
+    unknown = set(written) - {name.removeprefix("example/") for name in ignored.stdout.split("\0")}
     assert not unknown, f"written, and neither tracked nor ignored: {sorted(unknown)}"
 
 
@@ -21203,7 +21369,8 @@ def _bib_findings(root: Path) -> list[tuple[str, str]]:
     return [
         (f.code, f.message)
         for f in _g7(root).findings
-        if f.code in ("identifier-malformed", "reference-field-missing", "reference-undated")
+        if f.code in ("identifier-malformed", "reference-field-missing", "reference-undated",
+                      "reference-title-locked")
     ]
 
 
@@ -21283,6 +21450,82 @@ def test_an_entry_dated_its_own_way_or_by_its_parent_is_no_undated_one(
     assert _bib_findings(project) == []
     _bib_field(project, "year", None)
     assert [code for code, _message in _bib_findings(project)] == ["reference-field-missing"]
+
+
+def test_a_title_case_title_with_its_words_locked_is_a_warning_at_every_stage(
+    project: Path,
+) -> None:
+    """athlete-leakage-study A7: three items stored in Title Case in Zotero came through
+    `sync-bib` with every capital after the first word locked in braces, and printed in Title
+    Case among titles in sentence case; no gate said so. A warning at every stage, whatever
+    the journal's style, and never a failure (Basile, 2026-12-11)."""
+    from manuscript_guard.findings import WARN
+    from manuscript_guard.policy import DRAFTING, SUBMISSION, apply_stage
+
+    _appended(project, "\n@article{lockedTitle,\n  title = {More than a {{Feeling}}: "
+                       "{{Accuracy}} and {{Application}} of {{Sentiment Analysis}}},\n"
+                       "  author = {Someone, Ann},\n  journaltitle = {A Journal},\n"
+                       "  date = {2023}\n}\n")  # fmt: skip
+    found = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert [(f.severity, f.message) for f in found] == [(
+        WARN,
+        '@lockedTitle: the title is in Title Case with its words locked in braces ("Feeling", '
+        '"Application", "Sentiment", ...), so a style that sets titles in sentence case prints '
+        "it in Title Case",
+    )]  # fmt: skip
+    for stage in (DRAFTING, SUBMISSION):
+        report, _ = apply_stage(_g7(project), stage)
+        assert "reference-title-locked" not in {f.code for f in report.failures}
+        assert "reference-title-locked" in {f.code for f in report.warnings}
+
+
+def test_titles_locked_in_many_entries_are_one_warning_that_names_each(project: Path) -> None:
+    """The corpus gate of #1059: a paper whose list locked every title, as the astrophysics
+    data system writes them, had 254 warnings, one per entry. One warning says how many and
+    the first keys, and its context names every key, which `check --json` prints too (Basile,
+    2026-12-11)."""
+    from manuscript_guard.findings import WARN
+
+    title = "{{More Than a Feeling: Accuracy and Application of Sentiment Analysis}}"
+    _appended(project, "".join(
+        "\n@article{locked" + str(n) + ",\n  title = " + title + ",\n  author = {Someone, Ann},"
+        "\n  journaltitle = {A Journal},\n  date = {2023}\n}\n"
+        for n in range(1, 6)
+    ))  # fmt: skip
+    found = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert [(f.severity, f.message, f.context) for f in found] == [(
+        WARN,
+        "5 entries have their titles in Title Case with the words locked in braces (@locked1, "
+        "@locked2, @locked3, ...), so a style that sets titles in sentence case prints them in "
+        "Title Case",
+        "@locked1, @locked2, @locked3, @locked4, @locked5",
+    )]  # fmt: skip
+    assert "@locked5" in _g7(project).to_json()
+    # About the file, so its key holds still as one entry is put right (round 1 of #1059).
+    (finding,) = [f for f in _g7(project).findings if f.code == "reference-title-locked"]
+    assert finding.subject == "references.bib"
+
+
+@pytest.mark.parametrize(
+    ("title", "more"),
+    [
+        ("More than a Feeling: Accuracy and Application of Sentiment Analysis", ""),
+        ("{{WavLM}}: Large-Scale Self-Supervised Pre-Training for Speech Processing", ""),
+        ("Effects of {Paris} and {London} on mortality", ""),
+        ("{{Wirkung}} {{Neuer}} {{Arzneimittel}} in {{Japan}}", "  langid = {ngerman},\n"),
+        ("{Effects of the World Health Organization guidelines on mortality}", ""),
+        ("{Die Wirkung neuer Arzneimittel bei Kindern und Jugendlichen}", ""),
+    ],
+)  # fmt: skip
+def test_a_title_the_style_can_set_in_sentence_case_is_not_warned_of(
+    project: Path, title: str, more: str
+) -> None:
+    """A title in Title Case that braces do not lock, which pandoc lowers; names locked in a
+    title in sentence case; and a title in another language, whose capitals are its own."""
+    _appended(project, f"\n@article{{openTitle,\n  title = {{{title}}},\n{more}"
+                       "  author = {Someone, Ann},\n  journaltitle = {A Journal},\n"
+                       "  date = {2023}\n}\n")  # fmt: skip
+    assert _bib_findings(project) == []
 
 
 def test_a_malformed_identifier_fails_from_internal_review(project: Path) -> None:
@@ -30457,14 +30700,14 @@ _OTHER_RENDERED = {
 
 
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
-def test_the_other_rendered_keys_of_a_front_matter_are_checked_and_printed_by_nothing(
+def test_the_other_rendered_keys_of_a_front_matter_are_warned_of_and_printed_by_nothing(
     project: Path, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The other rendered keys in a manuscript's front
-    matter are read by G2 and printed by nothing"): a number in each is said by G2, and
-    nothing else is: the abstract alone is refused and the title alone compared. The build
-    strips the block, and none of the text is in the document. The 2026-11-09 triage
-    planned a fix (F08), which will change this test."""
+    """F08 of the Known-gaps triage: a subtitle, a summary, keywords and the two short
+    titles of a file's front matter are read by G2 and printed by nothing, the build
+    stripping the block. Each is now a warning at its line, of `check` and of `build`
+    (`front-matter-unprinted`); a key holding nothing pandoc would print is none. The
+    abstract is still refused and the title compared, by their own rules."""
     from manuscript_guard.cli import main
     from manuscript_guard.text.docx import read_docx
 
@@ -30478,14 +30721,62 @@ def test_the_other_rendered_keys_of_a_front_matter_are_checked_and_printed_by_no
         (f["code"], f["line"])
         for f in findings
         if f["path"] and Path(f["path"]).name == "main.md" and f["line"] in range(2, 7)
+        and f["code"] != "front-matter-unprinted"
     )
     assert in_header == [("unclassified-number", line) for line in range(2, 7)], in_header
     said = {f["code"] for f in findings}
     assert not said & {"front-matter-abstract", "two-titles"}, said
+    warned = sorted((f["line"], f["severity"], f["message"].split("`")[1])
+                    for f in findings if f["code"] == "front-matter-unprinted")  # fmt: skip
+    assert warned == [(line, "warn", key) for line, key in enumerate(_OTHER_RENDERED, 2)]
+    # paper.yaml prints the keywords and the short title: the hint names its key, and
+    # sends into the text only what paper.yaml has no key for (round 1 of #1032).
+    hints = {f["message"].split("`")[1]: f["hint"]
+             for f in findings if f["code"] == "front-matter-unprinted"}  # fmt: skip
+    assert "paper.yaml's `keywords`" in hints["keywords"], hints
+    assert "into the text" not in hints["keywords"], hints
+    for key in ("short_title", "running_title"):
+        assert "paper.yaml's `short_title`" in hints[key], hints
+        assert "into the text" not in hints[key], hints
+    for key in ("subtitle", "summary"):
+        assert "into the " in hints[key] and "paper.yaml has no key" in hints[key], hints
     assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
+    told = capsys.readouterr().out.count("in its front matter, which the build does not print")
+    assert told == len(_OTHER_RENDERED)
     printed = read_docx(project / "build" / "manuscript.UNCHECKED.docx")
     for value in _OTHER_RENDERED.values():
         assert value.split()[0] not in printed, value
+    # The other side: a key that holds nothing is not warned of, nor a file with no header.
+    from manuscript_guard.text.masking import front_matter_unprinted
+
+    empty = "---" + chr(10) + "subtitle:" + chr(10) + "keywords: []" + chr(10) + "---" + chr(10)
+    assert front_matter_unprinted(empty + "Text." + chr(10)) == []
+    assert front_matter_unprinted("# Title" + chr(10) + chr(10) + "subtitle: none here.") == []
+
+
+def test_a_supplement_s_keywords_and_short_title_are_not_sent_to_paper_yaml(
+    project: Path, capsys
+) -> None:
+    """Round 2 of #1032: the build gives a supplementary document no keywords and no short
+    title (`build/document.py`), so a supplementary file's `keywords` or `short_title`
+    put in paper.yaml would be printed in the paper and never in the supplement. Its hint
+    says so and sends the words into the supplement's text; the main text's hint still
+    names paper.yaml's key."""
+    from manuscript_guard.cli import main
+
+    keys = "---\nkeywords: [code lists, coding]\nshort_title: Code lists\nsubtitle: Lists\n---\n\n"
+    supplement = project / "manuscript" / "supplementary" / "S1_code_lists.md"
+    supplement.write_text(keys + supplement.read_text(encoding="utf-8"), encoding="utf-8")
+    main(["check", str(project), "--json"])
+    findings = json.loads(capsys.readouterr().out)["findings"]
+    hints = {f["message"].split("`")[1]: f["hint"]
+             for f in findings if f["code"] == "front-matter-unprinted"}  # fmt: skip
+    assert set(hints) == {"keywords", "short_title", "subtitle"}, hints
+    for key in ("keywords", "short_title"):
+        assert "paper.yaml's `" not in hints[key] and "put " not in hints[key], hints
+        assert "a supplement prints no" in hints[key], hints
+        assert "into the supplement's text" in hints[key], hints
+    assert "paper.yaml has no key" in hints["subtitle"], hints
 
 
 #: A header whose root has two merge keys. Under the first, `a` merges `m2` and then `y`,
@@ -47798,6 +48089,234 @@ def test_explain_says_a_declared_threshold_is_typed(
     main(["explain", str(main_md(project))])
     row = next(line for line in capsys.readouterr().out.splitlines() if " 0.05 " in line)
     assert row.startswith("FAIL") and "typed: write {{results.param.alpha}}" in row, row
+
+
+# ------------------------------------------------------- a value's place in its input (D30)
+
+
+def _trace_states(project: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict]:
+    from manuscript_guard.cli import main
+
+    capsys.readouterr()
+    code = main(["trace", str(project), "--json"])
+    rows = json.loads(capsys.readouterr().out)
+    return code, {row["binding"]: row for row in rows if row["binding"].startswith("results.n.")}
+
+
+@pytest.mark.parametrize("kind", ["row", "tsv", "line", "page", "cell"])
+def test_a_place_that_does_not_hold_its_number_is_a_mismatch_for_each_kind(
+    project: Path, kind: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Drug_Japan D30: a number could not be traced past the script to the row, the line,
+    the page or the cell it came from. A value names its place with `at`, and `trace` reads
+    it: a place that does not hold the number, another row, line, page or sheet holding
+    another, is a mismatch and `trace` exits 1; the place that holds it is checked, and
+    `trace` exits 0 once no place is wrong."""
+    from trace_files import DISPLAY, ELSEWHERE, HOLDS, VALUE, bind, emit, write_sources
+
+    from manuscript_guard.auditing.pdf_layout import program
+
+    if kind == "page" and program() is None:
+        pytest.skip("no pdftotext to read a PDF's page")
+    write_sources(project)
+    emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS[kind]}),
+                   ("n.other", VALUE, {"display": DISPLAY, "at": ELSEWHERE[kind]})])  # fmt: skip
+    bind(project, ["n.held", "n.other"])
+    code, rows = _trace_states(project, capsys)
+    assert code == 1
+    assert rows["results.n.other"]["state"] == "mismatch", rows["results.n.other"]
+    assert rows["results.n.held"]["state"] == "checked", rows["results.n.held"]
+    emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS[kind]}),
+                   ("n.other", VALUE, {"display": DISPLAY})])  # fmt: skip
+    code, rows = _trace_states(project, capsys)
+    assert code == 0, rows
+    assert rows["results.n.held"]["state"] == "checked"
+    assert rows["results.n.other"]["state"] == "no place given"
+
+
+def test_a_value_from_several_places_or_computed_is_not_checked(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A value computed from its places, several of them or one marked `computed`, is not
+    printed at any one: it is listed as computed, not checked, and no mismatch, however its
+    places read; a place that is a whole file is not checked either (Drug_Japan D30)."""
+    from trace_files import DISPLAY, ELSEWHERE, HOLDS, VALUE, bind, emit, write_sources
+
+    write_sources(project)
+    emit(project, [
+        ("n.several", 2, {"at": [ELSEWHERE["row"], ELSEWHERE["line"]]}),
+        ("n.computed", 51.6, {"digits": 1, "at": {**HOLDS["row"], "computed": True}}),
+        ("n.whole", VALUE, {"display": DISPLAY, "at": {"path": "data/rows.csv"}}),
+    ])  # fmt: skip
+    bind(project, ["n.several", "n.computed", "n.whole"])
+    code, rows = _trace_states(project, capsys)
+    assert code == 0
+    assert {key: row["state"] for key, row in rows.items()} == {
+        "results.n.several": "computed, not checked",
+        "results.n.computed": "computed, not checked",
+        "results.n.whole": "not checked",
+    }
+
+
+@pytest.mark.parametrize("kind", ["line", "page"])
+def test_a_count_held_with_spaces_after_a_number_is_found_in_its_column(
+    tmp_path: Path, kind: str
+) -> None:
+    """A table written as text, a line's columns or a page's laid out, parted by a tab or two
+    spaces or more: a count held with spaces after another number of its row is checked there
+    (Drug_Japan D30), where G7, which folds the spaces, reads "1.005  1 278 354" as one number
+    grouped by spaces. A row whose columns one space parts is read as G7 reads it, and the
+    count is a mismatch."""
+    from proof_pdf import Piece, pdf
+
+    from manuscript_guard import tracing
+    from manuscript_guard.auditing.pdf_layout import program
+
+    if kind == "page" and program() is None:
+        pytest.skip("no pdftotext to read a PDF's page")
+    cells = ["2019", "1.005", "1 278 354", "415"]
+    data = tmp_path / "data"
+    data.mkdir()
+    if kind == "line":
+        (data / "rows.txt").write_bytes("\n".join(["  ".join(cells), "\t".join(cells),
+                                                    " ".join(cells)]).encode("utf-8") + b"\n")
+        parted = [{"path": "data/rows.txt", "line": 1}, {"path": "data/rows.txt", "line": 2}]
+        joined = {"path": "data/rows.txt", "line": 3}
+    else:
+        (data / "rows.pdf").write_bytes(pdf([
+            [Piece(72 + 120 * at, 700, cell) for at, cell in enumerate(cells)],
+            [Piece(72, 700, " ".join(cells))],
+        ]))  # fmt: skip
+        parted = [{"path": "data/rows.pdf", "page": 1}]
+        joined = {"path": "data/rows.pdf", "page": 2}
+    for place in parted:
+        assert tracing.state_of(tmp_path, [place], "1,278,354", 1278354)[0] == tracing.CHECKED
+    state, why = tracing.state_of(tmp_path, [joined], "1,278,354", 1278354)
+    assert state == tracing.MISMATCH, why
+
+
+@pytest.mark.parametrize(("text", "held"), [
+    ("the count was 12.5 in all", False), ("the count was 12,000 in all", False),
+    ("the rate was 12\u00b75 in all", False), ("the rate was 9\u00b712 in all", False),
+    ("the rate was 12\u00b712", False), ("12,12", False), ("v12.0.1", False),
+    ("12.000.000", False), ("12\u00b70\u00b71", False),
+    ("the count was 12.", True), ("12, then 13", True), ("12.5 and later 12", True),
+    ("the count was 12.0 in all", True), ("12.00", True), ("the rate was 12\u00b70", True),
+    ("12.0, then 13", True), ("12, 12", True), ("95% CI (12.0,14.2)", True),
+    ("n,12.0,13", True), ("12\u00b70,13", True),
+])
+def test_a_place_whose_number_goes_on_past_the_value_does_not_hold_it(
+    tmp_path: Path, text: str, held: bool
+) -> None:
+    """A place whose number goes on past the value holds another number: after it by a point,
+    the middle dot the Lancet journals print or a comma and a digit, "12.5", "12·5" or
+    "12,000" for 12, or before it by a digit and a middle dot, "9·12". It is a mismatch, in a
+    line and in a CSV's cell, where G7, which refuses only a digit after it, let it through
+    as checked. The value again after such a mark, "12·12" or "12,12", is read with the digit
+    before it, which continues it too. A stop or a comma that ends the sentence or the number
+    ends it, a later 12 is found, and a fraction of zeros, "12.0" as pandas writes a whole
+    number in a column with a gap, is 12, unless a point or a middle dot and a digit follow
+    the zeros, "v12.0.1" or "12.000.000"; a comma after them ends it, "(12.0,14.2)"."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "notes.txt").write_bytes(text.encode("utf-8") + b"\n")
+    (tmp_path / "rows.csv").write_bytes(b'n\n"' + text.encode("utf-8") + b'"\n')
+    expected = tracing.CHECKED if held else tracing.MISMATCH
+    for place in ({"path": "notes.txt", "line": 1}, {"path": "rows.csv", "row": 1, "column": "n"}):
+        assert tracing.state_of(tmp_path, [place], "12", 12)[0] == expected, place
+
+
+def test_an_int_is_checked_at_a_cell_that_holds_it_with_a_fraction_of_zeros(
+    tmp_path: Path,
+) -> None:
+    """A cell that holds a whole value with a fraction of zeros, "1278354.0" as pandas writes a
+    float column with a gap, holds the value emitted as an int as it holds the float."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "rows.csv").write_bytes(b"n\n1278354.0\n1278354.00\n")
+    for row in (1, 2):
+        place = {"path": "rows.csv", "row": row, "column": "n"}
+        for value in (1278354, 1278354.0):
+            state = tracing.state_of(tmp_path, [place], "1.28 million", value)
+            assert state[0] == tracing.CHECKED, (row, value, state)
+
+
+def test_a_float_with_no_fraction_is_checked_at_its_whole_number(tmp_path: Path) -> None:
+    """A value emitted as a float with no fraction, 1278354.0 as pandas gives a sum or a
+    column with a gap, is held by a place that prints its whole number, as the int is."""
+    from manuscript_guard import tracing
+
+    (tmp_path / "rows.csv").write_bytes(b"year,n\n2019,1278354\n")
+    place = {"path": "rows.csv", "row": 1, "column": "n"}
+    for value in (1278354, 1278354.0):
+        assert tracing.state_of(tmp_path, [place], "1.28 million", value)[0] == tracing.CHECKED
+
+
+@pytest.mark.parametrize(("cell", "guarded"), [
+    ("-2+3+cmd|' /C calc'!A0", True), ("-3-5", True), ("=1+1", True), ("+A1", True),
+    ("-1.5", False), ("+1,200", False), ("-5%", False), ("1.28 million", False),
+])
+def test_a_csv_cell_led_by_a_sign_is_guarded_unless_it_is_a_number(
+    tmp_path: Path, cell: str, guarded: bool
+) -> None:
+    """`trace --csv` puts a quote before a cell a spreadsheet would run as a formula, a sign
+    and a digit followed by more than a number among them; a number a sign leads is written
+    as it is."""
+    import csv as csv_module
+
+    from manuscript_guard import tracing
+
+    row = tracing.TraceRow("manuscript/main.md", 3, "results.n", cell, 1, (), tracing.CHECKED)
+    out = tmp_path / "trace.csv"
+    tracing.write_csv(out, [row])
+    (_, written) = list(csv_module.reader(out.read_text(encoding="utf-8").splitlines()))
+    assert written[3] == ("'" + cell if guarded else cell)
+
+
+def test_a_place_in_a_file_its_results_did_not_read_is_not_read(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A place whose file is not among the inputs its fragment records, a fragment edited by
+    hand to name a file outside the project, is not read: listed as not checked, quoting
+    nothing of the file, in the rows, the CSV and the workbook (Drug_Japan D30)."""
+    from trace_files import DISPLAY, HOLDS, VALUE, bind, emit, write_sources
+
+    from manuscript_guard.cli import main
+
+    secret = project.parent / f"{project.name}-elsewhere.txt"
+    secret.write_text("someone else's line, 1,278,354 and a secret\n", encoding="utf-8")
+    write_sources(project)
+    fragment = emit(project, [("n.held", VALUE, {"display": DISPLAY, "at": HOLDS["line"]})])
+    bind(project, ["n.held"])
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    document["values"]["n.held"]["at"] = [{"path": secret.as_posix(), "line": 1}]
+    fragment.write_text(json.dumps(document), encoding="utf-8")
+    code, rows = _trace_states(project, capsys)
+    assert code == 0, rows
+    assert rows["results.n.held"]["state"] == "not checked", rows["results.n.held"]
+    assert "secret" not in rows["results.n.held"]["detail"], rows["results.n.held"]
+    main(["trace", str(project), "--csv", str(project / "trace.csv")])
+    assert "secret" not in (project / "trace.csv").read_text(encoding="utf-8")
+
+
+def test_the_emitter_refuses_a_place_in_a_file_it_did_not_read(tmp_path: Path) -> None:
+    """A place's path is one of the script's inputs, or the ledger it reads entry by entry:
+    a place in another file names a source nothing records the analysis read (Drug_Japan
+    D30). R refuses it as well (`tests/test_r_emitter.py`)."""
+    from trace_files import write_sources
+
+    from manuscript_guard.emit import Emitter
+
+    (tmp_path / "paper.yaml").write_text("schema: manuscript-guard/paper/1\ntitle: T\n",
+                                         encoding="utf-8")  # fmt: skip
+    write_sources(tmp_path)
+    (tmp_path / "s.py").write_text("# the analysis\n", encoding="utf-8")
+    em = Emitter(tmp_path / "s.py", root=tmp_path, inputs=["data/rows.csv"])
+    em.value("n", 1200, at={"path": "data/notes.txt", "line": 1})
+    with pytest.raises(ValueError, match="its place data/notes.txt is no input of"):
+        em.document()
+    em.add_input("data/notes.txt")
+    assert em.document()["values"]["n"]["at"] == [{"path": "data/notes.txt", "line": 1}]
 
 
 # --------------------------------------------------------------------------------------

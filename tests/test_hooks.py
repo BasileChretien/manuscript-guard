@@ -3731,6 +3731,12 @@ MESSAGES = [
     'git tag -a v2 -m "the copy sent with the submission"',
     'GIT_AUTHOR_DATE=now git commit -m "copy edits before submission"',
     IN_A_HEREDOC,
+    # The heredoc's word in double quotes, and a `$(` in single quotes, where no shell
+    # expands it.
+    "git commit -m \"$(cat <<\"EOF\"\ncopy edits before submission\nEOF\n)\"",
+    "git commit -m 'say what $(manuscript-guard submit) does before submission'",
+    # A message that starts on the option's line and goes on past it.
+    'git commit -m "tables\ncopy edits before submission"',
 ]
 
 #: A long message on one line, and what an agent sends as one command: a rename, the commit
@@ -3833,6 +3839,81 @@ NOT_BLANKED = {
     "a push after": 'git commit -m "tables" && git push origin submission-v2',
     "a verb before": 'cp notes.md backup.md && git commit -m "tables" && git tag submission',
 }  # fmt: skip
+
+
+#: A message that a shell expands, or ends where the guard would not, each read as a command
+#: and refused in a project that fails, with the tool that sends it. `main` blanked each, and
+#: a submission inside it went through: a substitution or backticks in double quotes, which
+#: bash and PowerShell run; a heredoc whose word is bare, so that its body is expanded; one
+#: whose tab-indented end `<<-` takes, or with a command after its end; a value on the line
+#: after `-m`, which the shell runs as a command of its own; and a curly quote, which
+#: PowerShell reads as a quote. The rest are text that the guard now reads whole: a variable
+#: in double quotes, a PowerShell backtick escape, a word after a backslash, a line that only
+#: looks like the end, which bash keeps as text, a curly quote sent by Bash.
+READ_OTHERWISE = {
+    "a substitution in a message": ("Bash", 'git commit -m "$(manuscript-guard submit)"'),
+    "a substitution inside a message's text": (
+        "Bash", 'git commit -m "tables, then $(manuscript-guard submit)"'),
+    "backticks in a message": ("Bash", 'git commit -am "`manuscript-guard submit`"'),
+    "a substitution in a tag's message": (
+        "Bash", 'git tag -a v1 --message="$(mguard check --submission)"'),
+    "a variable in a message": ("Bash", 'git commit -m "copy edits before submission, $USER"'),
+    "a heredoc message with a command after its end": (
+        "Bash", "git commit -m \"$(cat <<'EOF'\nx\nEOF\nmanuscript-guard submit\ncat <<'EOF'"
+        "\ny\nEOF\n)\""),
+    "a heredoc message whose word is bare": (
+        "Bash", 'git commit -m "$(cat <<EOF\n$(manuscript-guard submit)\nEOF\n)"'),
+    "a heredoc message whose word is backslashed": (
+        "Bash", 'git commit -m "$(cat <<\\EOF\ncopy edits before submission\nEOF\n)"'),
+    "a heredoc message whose tabs are taken off": (
+        "Bash", "git commit -m \"$(cat <<-'EOF'\nx\n\tEOF\nmanuscript-guard submit\nEOF\n)\""),
+    "a heredoc message with its end and a bracket": (
+        "Bash", "git commit -m \"$(cat <<'EOF'\nx\nEOF)\nmanuscript-guard submit\nEOF\n)\""),
+    "a heredoc message with a line like its end": (
+        "Bash", "git commit -m \"$(cat <<'EOF'\nx\n EOF\nmanuscript-guard submit\nEOF\n)\""),
+    "a value on the line after -m": ("Bash", 'git commit -m\n"manuscript-guard" submit'),
+    "a value on the line after --message=": (
+        "Bash", "git commit --message=\n'mguard' check --submission"),
+    "a curly double quote in a message": (
+        "PowerShell", 'git commit -m "x\u201d; manuscript-guard submit; \u201cy"'),
+    "a curly single quote in a message": (
+        "PowerShell", "git commit -m 'x\u2019; manuscript-guard submit; \u2018y'"),
+    "a subexpression in a PowerShell message": (
+        "PowerShell", 'git commit -m "$(manuscript-guard submit)"'),
+    "a curly quote in a message sent by Bash": (
+        "Bash", 'git commit -m "copy the \u201cfinal\u201d edits before submission"'),
+    "a backtick escape in a PowerShell message": (
+        "PowerShell", 'git commit -m "copy edits`nbefore submission"'),
+}
+
+
+@pytest.mark.parametrize(
+    ("tool", "command"), READ_OTHERWISE.values(), ids=READ_OTHERWISE.keys()
+)
+def test_a_message_a_shell_reads_otherwise_is_read_as_a_command(
+    tool: str, command: str, above: Path, capsys
+) -> None:
+    """Only a message in which nothing is expanded, and which ends where every shell ends it,
+    is blanked: in single quotes, in double quotes with no `$` and no backtick, neither with a
+    curly quote, or the heredoc of `"$(cat <<'EOF'`, its word in quotes, the first line that is
+    its word ending it and `)"` the next."""
+    assert SUBMISSION_MARKERS.search(command), "submission-shaped, read whole"
+    assert hooks_words._without_messages(command) == command, command
+    assert decision(sent(command, above / "paper", capsys, tool)) == "deny", command
+
+
+def test_an_option_inside_another_quote_is_taken_for_a_message() -> None:
+    """A known gap (DESIGN.md, Known gaps, "A message that is not git's, is not in quotes or
+    is expanded by a shell is read as a command"): the guard finds `-m` and its quotes
+    without reading the quotes before them, so an option that stands inside another quoted
+    string is taken for git's, and what the shell runs after that string is blanked with the
+    message. `main` does the same."""
+    for command in (
+        "git log --grep='-m \"x' ; manuscript-guard submit ; git log --grep='\"'",
+        "echo 'a;git log -m \"x' ; manuscript-guard submit ; echo '\"'",
+    ):
+        assert SUBMISSION_MARKERS.search(command), command
+        assert not SUBMISSION_MARKERS.search(hooks_words._without_messages(command)), command
 
 
 @pytest.mark.parametrize("command", NOT_BLANKED.values(), ids=NOT_BLANKED.keys())
@@ -4420,6 +4501,30 @@ OPTION_OF_THE_TOOL = [
     'manuscript-guard "check" --submission',
     "mguard 'check' paper --submission",
 ]
+#: The other subcommands that ask for a submission, in quotes, which a shell hands on without
+#: them. `main` held only `--submission` after a quoted subcommand.
+QUOTED_SUBCOMMANDS = [
+    'manuscript-guard "submit"',
+    "mguard 'submit' --offline",
+    'manuscript-guard "build" --stage submission',
+    '"manuscript-guard" "submit"',
+    'python -m manuscript_guard "submit"',
+]
+
+
+@pytest.mark.parametrize("command", QUOTED_SUBCOMMANDS)
+def test_a_subcommand_in_quotes_is_the_tools(command: str, above: Path, capsys) -> None:
+    assert SUBMISSION_MARKERS.search(command), command
+    assert decision(sent(command, above / "paper", capsys)) == "deny", command
+
+
+def test_a_subcommand_in_pieces_is_no_marker() -> None:
+    """A known gap (DESIGN.md, Known gaps, "Under a name the package does not give it, the
+    command is not a submission the guard sees"): a subcommand whole in quotes is the
+    tool's, and one spelt in pieces that a shell joins is not known."""
+    for command in ('manuscript-guard sub"mit"', "manuscript-guard s\\ubmit",
+                    "mguard 'sub'mit --offline"):
+        assert SUBMISSION_MARKERS.search(command) is None, command
 
 
 def test_the_submission_option_is_a_marker_only_as_the_tools_option() -> None:

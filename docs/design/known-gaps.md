@@ -4117,8 +4117,12 @@ Open, recorded as each change landed:
   guard cannot know, and it does not know the module's file run by its path, `python
   src/manuscript_guard/cli.py submit`, nor `-m` written against the module's name,
   `python -mmanuscript_guard.cli submit`, nor a line continued between the name and
-  `submit`. An option is seen under any name: `mg build --submission` is refused. `tests/test_hooks.py` holds the names to `[project.scripts]` in
-  `pyproject.toml`. Found in the review of #136. Accepted.
+  `submit`. A subcommand in quotes, `manuscript-guard "submit"`, is held since 2026-12-14,
+  where `main` held only `--submission` after one, but not one spelt in pieces that a shell
+  joins, `manuscript-guard sub"mit"` or `s\ubmit`
+  (`tests/test_hooks.py::test_a_subcommand_in_pieces_is_no_marker`). An option is seen
+  under any name: `mg build --submission` is refused. `tests/test_hooks.py` holds the names
+  to `[project.scripts]` in `pyproject.toml`. Found in the review of #136. Accepted.
 - **`AGENTS.md` is read by some agent tools and not by others, and it is written once.**
   Read from each tool's documentation on 2026-10-02, none of it observed in a session: Codex
   reads it before any work, from the repository's root down to the working directory, up to
@@ -4726,7 +4730,8 @@ Open, recorded as each change landed:
     that one, as the same copy is from the folder above.
     Pinned by `tests/test_hooks.py::test_a_failing_project_is_held_for_a_passing_one_sent`
     and `tests/test_hooks.py::test_inside_a_project_a_second_one_the_command_names_is_held_too`.
-  - *A message that is not git's, or not in quotes, is read as a command.* Until
+  - *A message that is not git's, is not in quotes or is expanded by a shell is read as a
+    command.* Until
     2026-10-08 so was git's: `git add paper/manuscript/main.md && git commit -m "copy-edit
     the abstract before submission"` was refused in a project that fails, from inside it
     and from the folder above, because the markers matched the message, a verb and then
@@ -4739,6 +4744,14 @@ Open, recorded as each change landed:
     build/manuscript.docx elsewhere:"` are commands in quotes, and are held. And not
     wherever the letters `git` stand: after `--exclude=.git` or `python
     ~/git/tools/send.py`, what follows `-m` is a path or a text to act on, and is read.
+    And since 2026-12-14 only a value that starts on its option's line, in which nothing is
+    expanded and that ends where every shell ends it: in double quotes no `$` and no
+    backtick, in either quotes no curly quote, and a heredoc whose word is in quotes, read
+    with `<<` and ended by the first line that is its word. `main` blanked a value whatever
+    it held, and `git commit -m "$(manuscript-guard submit)"` went through in a project
+    that fails, as did backticks, PowerShell's `$(…)`, a heredoc whose word is bare, `<<-`,
+    a command after the heredoc's end, a value on the line after the option and a curly
+    quote that ends a PowerShell string (found in the review of #1054).
     What is left:
     - Text given any other way: a title or a body handed to `gh` in quotes, an `echo`, the
       message of another version control tool, and a git message with no quotes round it,
@@ -4747,12 +4760,30 @@ Open, recorded as each change landed:
       only where the whole command is one of the exact forms (below, "The body of a
       heredoc or a here-string is text only in a few exact forms"). A message in a
       here-string given straight to `-m @'...'@` is no form and is read. Accepted.
+    - A message that a shell would expand or end elsewhere is read whole, a harmless one
+      too, whichever tool sends it: `git commit -m "copy edits before submission, $USER"` is
+      refused in a project that fails. So are the same words in a PowerShell message with a
+      backtick escape, `-m "copy edits`nbefore submission"`; in the body of a heredoc
+      message whose word is bare, `-m "$(cat <<EOF`, or after a backslash, `<<\EOF`, which
+      bash does not expand; after a line of such a body that only looks like its end, the
+      word after white space or with more after it, which bash keeps as text; and in a
+      message with a curly quote, `-m "copy the “final” edits before submission"`, though
+      only PowerShell reads a curly quote as one. The message is blanked before the tool is
+      known, and a command that Bash sends may hand its text on to PowerShell. Accepted.
     - A message with a quote escaped inside it is blanked as far as that quote, and the
       rest is read: `git commit -m "say \"copy\" before submission"` is refused.
     - A message is not git's to the guard where `git` is not the first word of its
       command (`/usr/bin/git`, `sudo git`, `(git commit ...)`), or where a quoted `;`,
       `&` or `|` stands between `git` and the option, as in `git commit --author="A & B
       <a@b.example>" -m "..."`.
+    - The guard finds `-m` and its quotes without reading the quotes before them, so an
+      option that stands inside another quoted string is taken for git's, and what the shell
+      runs after that string is blanked with the message: `git log --grep='-m "x' ;
+      manuscript-guard submit ; git log --grep='"'` goes through, as it does on `main`. A
+      reader of every quote from the start of the command would also read the quotes of a
+      heredoc's body or a comment before it, and refuse the messages `main` blanks after
+      one; no agent writes such a command but to get round the guard.
+      Pinned by `tests/test_hooks.py::test_an_option_inside_another_quote_is_taken_for_a_message`.
     - What the line goes on to do is read: after the commit, `git push origin
       submission-v2` is still held, and a verb before the commit with `submission` or
       `.docx` after it, on one line and within 120 characters, reads as a submission as

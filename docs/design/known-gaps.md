@@ -15138,6 +15138,22 @@ What papers converted from Word showed (see "What papers converted from Word sho
     one on fewer, as MNRAS sets its "MNRAS 000, 1-16 (2025)" at the foot of even pages only
     (tex-astro-ga-B2), is read as text. Pinned by
     `tests/test_g14_places.py::test_a_line_repeated_on_fewer_than_half_the_pages_is_read`.
+- **G14 tells a line a maths font read wrongly by how many of its characters the line holds
+  (Basile, 2026-12-14, "Garbled maths lines").** A line of a PDF's text that holds four or
+  more control characters, or of ð, Þ, ½, æ and Æ, which a maths font's brackets come out as
+  where the PDF gives its glyphs other characters' codes, is read by none of G14's readings:
+  not its short forms, its notation, its spelling, its terms or its code names. The count is
+  all it looks at. Pinned by
+  `tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over`.
+  - A line of prose that holds four of them, a degree sign read as a control character in
+    "28 \x05 C" four times, is passed over whole: a short form it defines is then asked as
+    used and not defined, and one it alone uses as defined and not used again. Accepted.
+  - A line with three or fewer, "Std(z)" read as "StdðzÞ", is read as before, and what the
+    readings find in its words is reported. Pinned by
+    `tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over`.
+  - A font whose glyphs come out as other characters, "þ" for a plus sign, "¼" for an
+    equals sign, is not counted, and neither is a private-use character. Accepted.
+  - G6 reads the line as before, and so does the rest of the audit. Accepted.
 - **Where a Word paper's parts begin and end is read from how they are typed (Basile,
   2026-11-27).** A list's title, a bold Abstract heading, the title again, Highlights and an
   indented code block are each read by their typing, and a paper that types its part

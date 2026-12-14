@@ -836,6 +836,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - An Abstract's percentage is looked for as a percentage, never as a proportion.
 - G14 reads a Word paper's shapes and places by how they are typed (Basile, 2026-11-27).
 - G14's places that owe no definition are read by their places, not their meaning (decision 28).
+- G14 tells a line a maths font read wrongly by how many of its characters the line holds (Basile, 2026-12-14, "Garbled maths lines").
 - Where a Word paper's parts begin and end is read from how they are typed (Basile, 2026-11-27).
 - An Abstract's power is found only as the same number in the same notation.
 - An answer to the audit's questions lasts one run.

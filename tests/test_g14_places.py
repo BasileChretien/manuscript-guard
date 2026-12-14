@@ -374,6 +374,23 @@ def test_a_definition_on_a_line_g14_asks_nothing_of_still_defines(line: str) -> 
     assert language._judge([file], nothing, Path(".")).findings == (), text
 
 
+def test_another_meaning_a_line_g14_asks_nothing_of_gives_is_said_where_read_next() -> None:
+    """Round 2 of #1087, blocking: a line G14 asks nothing of that gives a short form another
+    meaning does not count that meaning as said, so the next line to give it is warned of, as
+    main warns."""
+    from manuscript_guard.gates import language
+
+    text = ("# Methods\n\nThe hazard ratio (HR) was kept.\n"
+            "We report the heart rate (HR) \u00f0t\u00de over \u00f0s\u00de here.\n"
+            "The heart rate (HR) rose.\nThe HR fell.\n")
+    file = language._file(0, Path("main.md"), text, [], False, from_pdf=True)
+    nothing = language._Known(frozenset(), frozenset())
+    report = language._judge([file], nothing, Path("."))
+    said = [(f.code, f.line, f.message) for f in report.findings]
+    assert said == [("abbreviation-redefined", 5, "HR is defined as 'heart rate' here and as "
+                     "'hazard ratio' at main.md:3")], said
+
+
 #: Letters to tell lines apart by, since a repeated line's digits are read alike.
 _LETTERS = "abcdefghij"
 

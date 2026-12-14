@@ -3468,14 +3468,16 @@ def _given_again(
 
     Each other meaning is reported once, where it is first given: a later definition with a
     meaning already reported is not reported again, so one long form a paper gives in each
-    of six table notes is one finding and not six (`_told_before`)."""
+    of six table notes is one finding and not six (`_told_before`). A definition on a line G14
+    asks nothing of (`_Definition.passed`) is reported neither way, and its meaning is not
+    told by it, so the next definition to give it is reported (round 2 of #1087)."""
     first = definitions[0]
     given: _Definition | None = None
     told: list[_Definition] = []
     found = []
     for again in definitions:
         if again is not first and not _alike(first, again):
-            if not _told_before(again, told):
+            if not again.passed and not _told_before(again, told):
                 told.append(again)
                 found.append((
                     again,
@@ -3485,7 +3487,8 @@ def _given_again(
                     f"{said(first, again)}",
                     "one short form, one meaning: a reader keeps the first",
                 ))  # fmt: skip
-        elif again is not first and not again.restates and given is not None:
+        elif (again is not first and not again.restates and not again.passed
+                and given is not None):  # fmt: skip
             found.append((
                 again,
                 f"{short} is defined again; it was defined {said(given, again)}",
@@ -3584,7 +3587,8 @@ def _asked_of_displays(
     the text defines the form nowhere nothing is asked. `definitions` are in order; one
     whose `id` is in `warned` gives another meaning than its own display's first, which
     that display is warned of, and is passed over here, so the next display to give its
-    meaning is asked about. `said(mark, here, beside)` names
+    meaning is asked about; so is one on a line G14 asks nothing of (`_Definition.passed`,
+    round 2 of #1087). `said(mark, here, beside)` names
     where `mark` stands, seen from `here`, with `beside` for the same line."""
     text = [mark for mark in definitions if mark.display is None]
     if not text:
@@ -3592,7 +3596,7 @@ def _asked_of_displays(
     told: list[_Definition] = []
     found = []
     for mark in definitions:
-        if (mark.display is None or id(mark) in warned
+        if (mark.display is None or id(mark) in warned or mark.passed
                 or any(_alike(mark, each) for each in text)):  # fmt: skip
             continue
         if _told_before(mark, told):
@@ -3764,9 +3768,8 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         mark, here, "at", beside),
                 )
             ):
-                if not again.passed:
-                    findings.append(finding("abbreviation-redefined", again, short, message,
-                                            hint, asked))  # fmt: skip
+                findings.append(finding("abbreviation-redefined", again, short, message, hint,
+                                        asked))
 
             # A funder or a society named in full with its acronym, once, is how those
             # statements are written; nothing later is expected to use it.

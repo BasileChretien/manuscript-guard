@@ -3400,22 +3400,43 @@ GARBLED_ENGLISH = "en-GB"
 GARBLED_TERMS = ({"use": "participant", "avoid": ["subject", "cohort", "patient", "case"]},)
 GARBLED_CODE_NAMES = frozenset(word for kind in ("code name", "code span")
                                for word in GARBLED_FINDS[kind][1])  # fmt: skip
-#: The short forms a line defines or uses, each `(short, long)`.
+#: The short forms a line defines or uses, each `(short, long, other)`: `other` another
+#: meaning of the same letters.
 GARBLED_FORMS = (
-    ("QTV", "quiet tide value"), ("WBS", "wide band score"), ("LRI", "low rate index"),
-    ("MFG", "mean flow gap"), ("DPS", "deep pool size"), ("FWL", "far wave length"),
-    ("NBR", "new base rate"), ("SRV", "slow rise volume"),
-)
-#: How a line holds a short form, by kind: what a line before it says, what it says, what a
-#: line after it says, and the finding read on it gives; a line that defines it opens, so
-#: that the characters stand after the bracket, as a symbol's do. Round 1 of #1087: a
-#: definition on a line G14 asks nothing of still defines, and a use there is still one.
+    ("QTV", "quiet tide value", "quick turn volume"), ("WBS", "wide band score", "warm bath step"),
+    ("LRI", "low rate index", "long run interval"), ("MFG", "mean flow gap", "mild fever grade"),
+    ("DPS", "deep pool size", "dry patch spread"), ("FWL", "far wave length", "fine wire load"),
+    ("NBR", "new base rate", "near border range"), ("SRV", "slow rise volume", "short rest value"),
+    ("BKT", "bold kite tail", "brisk knee turn"), ("CJM", "cold jet mass", "calm jaw motion"),
+    ("GHP", "green hill path", "good hand pace"), ("PZR", "pale zone ratio", "prime zinc rest"),
+    ("TXD", "thin xenon dose", "tall xylem drift"), ("VLW", "vast lake width", "vivid lamp wick"),
+    ("YMC", "young moss count", "yellow mud crust"), ("HNE", "high noon echo", "hard nut edge"),
+)  # fmt: skip
+#: How a line holds a short form, by kind: the lines before it, what it says, the lines
+#: after it, and the finding it gives and where: on the line, which G14 says of the line
+#: read and not of the line passed over, or on a line of its own after it, which it says of
+#: both. A line that defines opens, so that the characters stand after the bracket, as a
+#: symbol's do. Rounds 1 and 2 of #1087: a definition on a line G14 asks nothing of still
+#: defines, gives no finding of its own and hides none of the others', and a use there is
+#: still one, owed no definition.
 GARBLED_DEFINES = {
-    "used after": (None, "We report the {long} ({short})", "The {short} rose.", None),
-    "not used": (None, "We report the {long} ({short})", None, "abbreviation-unused"),
-    "used only there": ("The {long} ({short}) was kept.", "The {short} rose.", None, None),
-    "defined again": ("The {long} ({short}) was kept.", "We report the {long} ({short})",
-                      "The {short} rose.", "abbreviation-redefined"),
+    "used after": ((), "We report the {long} ({short})", ("The {short} rose.",), None, None),
+    "not used": ((), "We report the {long} ({short})", (), "abbreviation-unused", "line"),
+    "used only there": (("The {long} ({short}) was kept.",), "The {short} rose.", (), None,
+                        None),
+    "defined again": (("The {long} ({short}) was kept.",), "We report the {long} ({short})",
+                      ("The {short} rose.",), "abbreviation-redefined", "line"),
+    "another meaning": (("The {long} ({short}) was kept.",), "We report the {other} ({short})",
+                        ("The {other} ({short}) rose.", "The {short} fell."),
+                        "abbreviation-redefined", "both"),
+    "defined there first": ((), "We report the {long} ({short})",
+                            ("The {long} ({short}) was kept.", "The {short} fell."),
+                            "abbreviation-redefined", "both"),
+    "another meaning there first": ((), "We report the {other} ({short})",
+                                    ("The {long} ({short}) was kept.", "The {short} fell."),
+                                    "abbreviation-redefined", "both"),
+    "used before": ((), "The {short} rose.", ("The {long} ({short}) was kept.",),
+                    "abbreviation-used-before-defined", "line"),
 }  # fmt: skip
 
 
@@ -3454,16 +3475,16 @@ def garbled_lines(draw: st.DrawFn, least: int) -> dict[str, Any]:
                 if tab:
                     read.append((code, said))
             continue
-        first, line, last, code = GARBLED_DEFINES[kind]
+        first, line, last, code, where = GARBLED_DEFINES[kind]
         for way, count, tab in ((kept, least - 1, True), (passed, least, False)):
-            short, long = next(forms)
-            given = {"short": short, "long": long}
-            before += [first.format(**given)] if first else []
-            after += [last.format(**given)] if last else []
+            short, long, other = next(forms)
+            given = {"short": short, "long": long, "other": other}
+            before += [each.format(**given) for each in first]
+            after += [each.format(**given) for each in last]
             lines.append(placed(line.format(**given), way, count, tab, "(" in line))
             if code:
                 every.append((code, short))
-                if tab:
+                if tab or where == "both":
                     read.append((code, short))
     order = draw(st.permutations(range(len(lines))))
     text = ("# Introduction\n\nWe read the records.\n"

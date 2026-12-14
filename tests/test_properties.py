@@ -3717,6 +3717,19 @@ def _a_garbled_definition_is_asked_about(patch: pytest.MonkeyPatch) -> None:
     _garbled_collect(patch, asked)
 
 
+def _a_garbled_definition_is_told(patch: pytest.MonkeyPatch) -> None:
+    """Round 2 of #1087's blocking finding: a definition on a garbled line counts its meaning
+    as told, though nothing is said of it, so the next to give that meaning is not said."""
+    real = language_gate._given_again
+
+    def given_again(short, definitions, said):
+        plain = [dataclasses.replace(mark, passed=False) for mark in definitions]
+        passed = {id(new) for new, old in zip(plain, definitions, strict=True) if old.passed}
+        return [each for each in real(short, plain, said) if id(each[0]) not in passed]
+
+    patch.setattr(language_gate, "_given_again", given_again)
+
+
 def _a_use_on_a_garbled_line_is_not_counted(patch: pytest.MonkeyPatch) -> None:
     def uncounted(files, scope) -> None:
         for short in list(scope.used):
@@ -5284,8 +5297,9 @@ def test_a_line_of_a_maths_font_read_wrongly_is_passed_over(drawn: dict[str, Any
     characters or the letters its brackets come out as, alone or in words of prose: neither
     its short forms, its numbers, its spelling, its terms nor its code names are found
     (pdf-multi-1 of the real-paper corpus). A short form it defines still defines, and one it
-    uses is still used (round 1 of #1087). A line with fewer, a tab beside them, is read,
-    and so is every line of a Markdown manuscript."""
+    uses is still used (round 1 of #1087); its definition hides no other's finding, another
+    meaning given after it or before it (round 2). A line with fewer, a tab beside them, is
+    read, and so is every line of a Markdown manuscript."""
     assert _garbled_said(drawn["text"], True) == drawn["read"], drawn["text"]
     assert _garbled_said(drawn["text"], False) == drawn["every"], drawn["text"]
 
@@ -41382,6 +41396,10 @@ BROKEN = {
     ),
     "a garbled line's definition is asked about": (
         _a_garbled_definition_is_asked_about,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a garbled line's definition is told": (
+        _a_garbled_definition_is_told,
         test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
     ),
     "a use on a garbled line is not counted": (

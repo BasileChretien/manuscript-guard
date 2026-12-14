@@ -261,22 +261,52 @@ def latex_boxes(source: Any, rules: list[BoxRule], namespace: dict[str, Any]) ->
     return [one for _start, one in sorted(found, key=lambda pair: pair[0])]
 
 
-def latex_spans(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule, str]]:
+def latex_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
+                ) -> list[tuple[int, int, BoxRule, str]]:  # fmt: skip
     """Where each box of a LaTeX file runs: from its `\\begin` to its `\\end`, or from its
-    heading to the next heading of its level or above, with the box and its title."""
-    reading, text = source.reading, source.text
+    heading to the next heading of its level or above or to where TeX stops reading the file
+    (`read_to`), with the box and its title. `whole`
+    takes the `\\begin` and the `\\end` in, and the heading's command, as a box cut from the
+    file goes (`build/apart_latex.py`)."""
+    reading = source.reading
     passed = _passed_over(reading)
-    spans = environment_spans(source, rules)
+    spans = environment_spans(source, rules, whole=whole)
     headings = sorted(reading.headings, key=lambda h: h.start)
-    last = reading.body_end if reading.body_end >= 0 else len(text)
+    last = read_to(source)
     for index, heading in enumerate(headings):
         rule = box_of(heading.title, rules) if _titled(heading) else None
-        if rule is None or passed(heading.start):
+        if rule is None or passed(heading.start) or heading.start >= last:
             continue
         closes = next((later.start for later in headings[index + 1 :]
                        if _closes(later, heading)), last)  # fmt: skip
-        spans.append((heading.end, closes, rule, heading.title))
+        spans.append((heading.start if whole else heading.end, min(closes, last), rule,
+                      heading.title))  # fmt: skip
     return spans
+
+
+def read_to(source: Any) -> int:
+    """Where TeX stops reading a file of a LaTeX document: the end of the line of the
+    `\\endinput` it stops at (`structure.endinput`), or else its `\\end{document}` or its end
+    (rounds 1 and 2 of #1083: a box in a file input ran on past its `\\endinput`, then ended
+    at it rather than at its line's end)."""
+    from manuscript_guard.text.latex.structure import endinput
+
+    found = endinput(source)
+    if found is not None:
+        return found[2]
+    return source.reading.body_end if source.reading.body_end >= 0 else len(source.text)
+
+
+def latex_extents(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule]]:
+    """Where each box of a LaTeX file stands whole (`latex_spans`), in the order of the file;
+    a box inside another is the outer one's, as a section of a Markdown file is."""
+    kept: list[tuple[int, int, BoxRule]] = []
+    found = latex_spans(source, rules, whole=True)
+    for start, end, rule, _title in sorted(found, key=lambda one: (one[0], -one[1])):
+        if kept and start < kept[-1][1]:
+            continue
+        kept.append((start, end, rule))
+    return kept
 
 
 def _titled(heading: Any) -> bool:
@@ -292,20 +322,29 @@ def _closes(later: Any, heading: Any) -> bool:
     return later.end < 0 or later.level <= heading.level
 
 
-def environment_spans(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule, str]]:
-    """Where each box a LaTeX file writes in its environment runs, `\\begin` to `\\end`."""
+def environment_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
+                      ) -> list[tuple[int, int, BoxRule, str]]:  # fmt: skip
+    """Where each box a LaTeX file writes in its environment runs, `\\begin` to `\\end`; the
+    two taken in where `whole`."""
+    from manuscript_guard.text.latex.structure import endinput
+
     reading, text = source.reading, source.text
     passed = _passed_over(reading)
+    stop = read_to(source)
+    # Past an `\\endinput`, TeX reads no `\\end` of a box (round 2 of #1083).
+    bound = stop if endinput(source) is not None else len(text)
     spans: list[tuple[int, int, BoxRule, str]] = []
     for rule in rules:
         name = re.escape(rule.environment)
         ending = re.compile(r"\\end\s*\{" + name + r"\}")
         for opened in re.finditer(r"\\begin\s*\{" + name + r"\}", text):
-            if passed(opened.start()):
+            if passed(opened.start()) or opened.start() >= stop:
                 continue
-            closed = next((m.start() for m in ending.finditer(text, opened.end())
-                           if not passed(m.start())), len(text))  # fmt: skip
-            spans.append((opened.end(), closed, rule, rule.environment))
+            closed = next((m.end() if whole else m.start()
+                           for m in ending.finditer(text, opened.end(), bound)
+                           if not passed(m.start())), bound)  # fmt: skip
+            spans.append((opened.start() if whole else opened.end(), closed, rule,
+                          rule.environment))  # fmt: skip
     return spans
 
 

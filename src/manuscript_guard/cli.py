@@ -313,8 +313,9 @@ def _latex_engine(project) -> str:
 def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
     """The PDFs compiled given as `build/manuscript.pdf` and `build/supplementary.pdf`, an
     unchecked one named so, or as `--output` names the paper and the supplement beside it
-    (`_supplement_beside`), each citation or reference LaTeX left undefined listed, and any
-    failing at `--submission` (steps 9 and 11)."""
+    (`_supplement_beside`), each box the journal takes as a file of its own as `<id>.pdf`
+    beside the paper, each citation or reference LaTeX left undefined listed, and any failing
+    at `--submission` (steps 9 and 11)."""
     mark = "" if report.ok else ".UNCHECKED"
     names = ("manuscript", "supplementary")
     project.path("build").mkdir(parents=True, exist_ok=True)
@@ -333,6 +334,15 @@ def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
                                    " (supplementary material, its own document)"))  # fmt: skip
         for left in document.undefined:
             print(f"  LaTeX left the {left} undefined")
+        for box_id, pdf in getattr(document, "boxes", ()):
+            # Beside the paper, as the Word build writes a box set apart (`apart_latex.py`).
+            box = target.with_name(f"{box_id}.pdf")
+            try:
+                box.write_bytes(pdf.read_bytes())
+            except OSError as exc:
+                print(f"manuscript-guard: {box} could not be written: {exc}", file=sys.stderr)
+                return 2
+            print(f"built {box} (the box {box_id}, a file of its own, as the journal takes it)")
     if not report.ok:
         print(f"{len(report.failures)} check(s) were failing, so this is named UNCHECKED. "
               "Fix them and rebuild before sending it anywhere.")  # fmt: skip

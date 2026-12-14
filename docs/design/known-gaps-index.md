@@ -5,14 +5,6 @@ the group it stands in and in the page's order. To read one, search that page fo
 first words of its title. Written by `python tools/known_gaps_index.py`, never by
 hand: run it after adding an entry, closing one or changing a title.
 
-## Waiting for a fix
-
-Defects, each pinned as it behaves today and marked `To fix.` in the page: the
-fix changes the test that pins it and moves the item to the closed page.
-
-- The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
-  - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
-
 ## From the start
 
 - `pip install manuscript-guard` takes the newest release, not the named one

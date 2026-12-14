@@ -31,6 +31,18 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   reader's choice; it names the cited work by its key there, and says why. What is left of
   the first is open under "The year of a citation typed as text is read for G2's hint by its
   first author's family name and its year".
+- **A box set apart stayed in a LaTeX manuscript (2026-12-14).** Under "The boxes a journal
+  prints beside the abstract (2026-10-28), what G4 does not read": `file: separate` was acted
+  on for a Markdown manuscript built as a Word document only, and a LaTeX manuscript kept its
+  box, which `check` noted (`box-not-set-apart`). The journal received the box twice, or not
+  as the file it asks for. Basile chose how (2026-12-14): the box is cut from what every
+  LaTeX route compiles and sends, the build's copy (its lines left blank), the submission
+  folder's `manuscript.tex` and the LaTeX pandoc writes of a Markdown manuscript, and is a
+  document of its own, `<id>.tex` and its PDF, made of the manuscript's preamble and the box.
+  One that holds a cross-reference, a reference list or an environment it opens or closes
+  alone is refused, beside a display and a citation; the note is gone. What is left is open
+  under the same title.
+
 - **Figure estimates (2026-12-14).** The 2026-11-09 triage left five misreadings of G3's
   `figure-estimates` to fix, and Basile chose how (2026-12-14). `def std(values):` was read
   as a call of `std`; a name Python's `def` or `class` defines is no call now. An `.Rmd` or

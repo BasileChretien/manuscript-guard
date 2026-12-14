@@ -11840,18 +11840,40 @@ What papers converted from Word showed (see "What papers converted from Word sho
     environment: an `\item` of another list environment (`compactitem`, `inparaenum`) nested
     in an item is counted as an item of the box.
     Pinned by `tests/test_journal_boxes.py::test_an_item_of_a_list_the_box_does_not_read_nested_in_an_item_is_the_box_s`.
-  - `file: separate` is acted on where the manuscript is Markdown and built as a Word
-    document: the box is left out of `manuscript.docx` and written as `build/<id>.docx`,
-    which the submission pack takes. A LaTeX manuscript keeps its box, and `check` notes it
-    (`box-not-set-apart`); the LaTeX routes are a later pull request.
-    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_latex_manuscript_stays_in_it_and_check_notes_it`.
+  - A box's PDF that an earlier LaTeX build wrote in `build/` stays there once the box is
+    no longer set apart or no longer written: the build takes away only the Word box files
+    it recorded writing, and the Word and LaTeX builds of one Markdown manuscript share
+    `build/` and that record. `submit` packs only a box's PDF its own compile wrote beside
+    the manuscript's, so the old one is never sent.
+    Accepted.
+  - Elsevier's CAS classes (`cas-sc`, `cas-dc`) keep a `highlights` environment for
+    `\maketitle` to print, so a box's own document, which has no `\maketitle`, prints no
+    page, and the build stops with LaTeX's own words for it. Calling `\maketitle` there would
+    print the manuscript's title pages too; a CAS manuscript writes its highlights as a
+    heading's box, or leaves them in.
+    Accepted.
+  - An `\endinput` under a condition in a LaTeX file's body is taken to stop nothing, since
+    no condition is worked out: a file that guards itself against a second input
+    (`\ifdefined\hlloaded\endinput\fi`) is read whole, as TeX reads it the first time, and a
+    box after the guard is a box, cut from the build's copy of the file. One whose condition
+    holds the first time is read past the line TeX stops at. The submission folder refuses a
+    file with a conditional in its body, as before (round 2 of #1083).
+    Accepted. Pinned by
+    `tests/test_latex_submit.py::test_an_endinput_under_a_condition_stops_nothing`.
+  - A command that acts on the whole manuscript (`\maketitle`, `\twocolumn`) keeps a box
+    from a file of its own wherever it is written in the box, inside `\verb` or a
+    `verbatim` environment too, where TeX prints it and runs nothing: such a build stops
+    and says so (round 2 of #1083).
+    Accepted. Pinned by
+    `tests/test_latex_submit.py::test_a_whole_manuscript_command_printed_as_code_still_refuses_a_box`.
   - A box set apart holds text only: one that places a table, a figure or a picture, or
     cites a work, stops the build, since the display would be numbered apart from the
     manuscript's and the box's file prints no reference list.
     Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused`.
   - A box set apart is in no document a co-author is sent: it is edited in the source, a
     comment of a review anchored in it has no paragraph to stand on, and a round of
-    `respond` keeps no copy of its file.
+    `respond` keeps no copy of its file. The text of a LaTeX manuscript a review panel is
+    sent leaves it out too, as the journal receives it.
     Accepted.
   - The graphical abstract's rules are read by `communicate check` (below).
     Pinned by `tests/test_communicate.py::test_the_graphical_abstract_is_drawn_and_its_report_is_what_check_says`.

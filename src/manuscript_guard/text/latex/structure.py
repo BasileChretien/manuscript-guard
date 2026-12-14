@@ -707,3 +707,51 @@ def read_document(manuscript_dir: Path, *, supplementary: bool = False) -> Docum
     classes, _ = gathered("*.cls")
     entry = SUPPLEMENT_ENTRY if supplementary else ENTRY
     return read_tree(files, entry, packages=packages, unreadable=unreadable, classes=classes)
+
+
+# ------------------------------------------------------------ where TeX stops reading a file
+
+#: An environment that writes what it holds to a file, in which `%` is no comment and an
+#: `\endinput` ends the file written, not the file it stands in.
+FILECONTENTS = re.compile(r"\\begin\s*\{filecontents\*?\}.*?\\end\s*\{filecontents\*?\}",
+                          re.DOTALL)  # fmt: skip
+#: Where TeX stops reading a file, at the end of the line it stands on.
+_ENDINPUT = re.compile(r"\\endinput(?![A-Za-z@])")
+#: An environment whose content TeX reads as characters, where `\endinput` is text.
+_RAW_ENVIRONMENT = re.compile(r"\\begin\s*\{(?P<name>verbatim\*?|Verbatim|lstlisting|comment)\}"
+                              r".*?\\end\s*\{(?P=name)\}", re.DOTALL)  # fmt: skip
+
+
+def as_text(source: Source, *, written_out: bool = True) -> list[tuple[int, int]]:
+    """Where TeX reads no command of `source`: a comment, what it never prints, a `\\verb`, a
+    listing, and, with `written_out`, a file `filecontents` writes. Not a `\\texttt`, which
+    the reader's code spans hold too and where TeX runs commands (round 3 of step 10)."""
+    reading, text = source.reading, source.text
+    verbs = [(start, end) for start, end in reading.code
+             if re.search(r"\\verb\*?$", text[max(0, start - 6) : start])]  # fmt: skip
+    files = [found.span() for found in FILECONTENTS.finditer(text)] if written_out else []
+    return [*reading.comments, *reading.unprinted, *verbs, *files,
+            *(found.span() for found in _RAW_ENVIRONMENT.finditer(text))]
+
+
+def endinput(source: Source) -> tuple[int, int, int] | None:
+    """The `\\endinput` TeX stops reading `source` at, as its start, its end and the end of
+    its line, to which TeX reads on; None where it reads to the end. One in the body, or in
+    the whole of a file with no `\\begin{document}`; not in a comment, what TeX never prints,
+    a definition's body, a `\\verb`, a listing, a file `filecontents` writes, or a
+    conditional the reader skipped, which works out no condition: a file that guards itself
+    against a second input (`\\ifdefined\\hlloaded\\endinput\\fi`) is read whole the first
+    time. The build's folder writes a file input to that line and a box set apart ends there
+    (round 2 of #1083: one a package written in the preamble ends with stopped the main file
+    there, and the box reader and the folder read a guarded file each its own way)."""
+    reading, text = source.reading, source.text
+    first = max(reading.body_start, 0)
+    last = reading.body_end if reading.body_end >= 0 else len(text)
+    passed = [*as_text(source), *reading.bodies,
+              *((block.offset, block.end) for block in reading.skipped
+                if block.kind == "conditional")]  # fmt: skip
+    for found in _ENDINPUT.finditer(text, first, last):
+        if not any(low <= found.start() < high for low, high in passed):
+            line_end = text.find("\n", found.end())
+            return found.start(), found.end(), len(text) if line_end < 0 else line_end
+    return None

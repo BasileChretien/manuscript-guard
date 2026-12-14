@@ -591,6 +591,22 @@ def test_the_totals_give_what_is_read_as_the_text_and_under_the_abstract():
     assert "| Read apart | Abstract |" in said
 
 
+def test_the_causes_of_what_is_read_as_the_text_stand_apart_from_the_others():
+    old = [score_.Score(f"pmc-{at}", number_form="1.", order="A T J Y V P",
+                        causes=collections.Counter({f"cause {at:02d}": 1})) for at in range(20)]
+    new = [score_.Score(f"pmc-n{at}", number_form="1.", order="A T J Y V P",
+                        causes=collections.Counter({"read as the text: a box": 2}))
+           for at in range(3)]  # fmt: skip
+    said = report_.render([*old, *new], {"sha": "a" * 40}, "r1")
+    # The twenty causes main lists keep their rows, which a cause in more papers took.
+    reach = said.split("## What was read wrong, by the papers it reaches")[1].split("## ")[0]
+    assert "| cause 19 | 1 | 1 |" in reach and "read as the text" not in reach
+    by_style = said.split("## What was read wrong, by style")[1].split("## ")[0]
+    assert "read as the text" not in by_style
+    apart = said.split("## What is read as the text, by the papers it reaches")[1]
+    assert "| read as the text: a box | 3 | 6 |" in apart
+
+
 # --- the tool ---------------------------------------------------------------------------
 
 

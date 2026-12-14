@@ -1,5 +1,6 @@
 """The Markdown `tools/reading.py score` writes: the totals, then by style, by publisher and
-by journal, and the causes of what was read wrong, by style. A held-out folder gets the totals
+by journal, the causes of what was read wrong, by style, and apart from them the causes of what
+is read as the text. A held-out folder gets the totals
 alone, so that nothing in it shows a builder where to look."""
 
 from __future__ import annotations
@@ -7,7 +8,7 @@ from __future__ import annotations
 import collections
 from collections.abc import Callable, Iterable
 
-from reading_score import Score
+from reading_score import Score, of_the_text
 
 #: What the totals give, each `(what, part, whole)`: a count of the scores' `counts`, or of
 #: papers where it names a flag of a score.
@@ -99,7 +100,8 @@ def render(scores: list[Score], record: dict, name: str, *, base: list[Score] | 
     journals = collections.Counter(one.journal for one in kept)
     lines += ["", *_grouped("By journal", kept, lambda one: one.journal
                             if journals[one.journal] >= LEAST_PAPERS else "others")]
-    lines += ["", *_reach(kept), "", *_causes(kept), "", *_templates(kept)]
+    lines += ["", *_reach(kept), "", *_causes(kept), "", *_templates(kept), "",
+              *_text_reach(kept)]
     return "\n".join(lines) + "\n"
 
 
@@ -121,19 +123,40 @@ def _cell(part: int, whole: int) -> str:
     return f"{100 * part / whole:.0f}% of {whole}" if whole else "-"
 
 
+def _listed(causes: collections.Counter) -> collections.Counter:
+    """The causes of what was read wrong, less those of what is read as the text."""
+    return collections.Counter({cause: count for cause, count in causes.items()
+                                if not of_the_text(cause)})  # fmt: skip
+
+
 def _reach(scores: list[Score]) -> list[str]:
     """Every cause, by how many papers it reaches: the order in which mending them would
-    reach the most papers."""
+    reach the most papers. Those of what is read as the text are apart (`_text_reach`)."""
+    return _reached(scores, "## What was read wrong, by the papers it reaches",
+                    _listed, REACHED)  # fmt: skip
+
+
+def _text_reach(scores: list[Score]) -> list[str]:
+    """Every cause of what is read as the text, by how many papers it reaches."""
+    return _reached(scores, "## What is read as the text, by the papers it reaches",
+                    lambda causes: collections.Counter({cause: count for cause, count
+                                                        in causes.items() if of_the_text(cause)}),
+                    None)  # fmt: skip
+
+
+def _reached(scores: list[Score], title: str,
+             kept: Callable[[collections.Counter], collections.Counter],
+             most: int | None) -> list[str]:  # fmt: skip
     papers: collections.Counter = collections.Counter()
     counted: collections.Counter = collections.Counter()
     for one in scores:
-        counted.update(one.causes)
-        papers.update(set(one.causes))
-    lines = ["## What was read wrong, by the papers it reaches", "",
-             "| Cause | Papers | Times |", "|---|---|---|"]
+        causes = kept(one.causes)
+        counted.update(causes)
+        papers.update(set(causes))
+    lines = [title, "", "| Cause | Papers | Times |", "|---|---|---|"]
     lines += [f"| {cause} | {count} | {counted[cause]} |"
               for cause, count in sorted(papers.items(), key=lambda one: (-one[1], one[0]))
-              [:REACHED]]  # fmt: skip
+              [:most]]  # fmt: skip
     return lines
 
 
@@ -149,8 +172,8 @@ def _causes(scores: list[Score]) -> list[str]:
         counted: collections.Counter = collections.Counter()
         papers: collections.Counter = collections.Counter()
         for one in members:
-            counted.update(one.causes)
-            papers.update(set(one.causes))
+            counted.update(_listed(one.causes))
+            papers.update(set(_listed(one.causes)))
         if not counted:
             continue
         lines += ["", f"**{group}** ({len(members)} papers)", ""]

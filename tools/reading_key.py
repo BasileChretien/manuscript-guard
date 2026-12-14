@@ -52,8 +52,9 @@ _INLINE = frozenset({
 #: graphical abstract, highlights or a plain-language summary, and its translation.
 _ABSTRACTS = ("abstract", "trans-abstract")
 #: What the front matter holds that the paper says itself, which a PDF prints as a statement:
-#: the authors' notes (a conflict of interest, a contribution), the funding, the notes, and
-#: the custom fields where PLOS keeps its data availability.
+#: a note (`fn`) the publisher does not write (`_PUBLISHERS`), such as a conflict of interest
+#: or a contribution, the funding, the notes, and the custom fields where PLOS keeps its data
+#: availability. The address for correspondence is no note, and stays in the front matter.
 _STATEMENTS = frozenset({"fn", "funding-group", "notes", "custom-meta-group"})
 #: The notes of the authors' that the publisher writes, by their `fn-type`.
 _PUBLISHERS = frozenset({"edited-by", "reviewed-by", "associateEditor", "present-address",

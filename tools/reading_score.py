@@ -41,6 +41,9 @@ RUN = 4
 #: it reads otherwise (the title page, the reference list, a display, a running line, a
 #: keywords line) or not at all.
 TEXT_PARTS = frozenset({"abstract", "beside", "main"})
+#: How the causes of what is read as the text open, which the report lists apart from the
+#: others: they reach most papers, and would push the reference list's causes out of its tables.
+OF_THE_TEXT = ("read as the text: ", "read under the Abstract: ", "the Abstract's words read ")
 #: Where else a stretch of the Abstract's words may have been read, by the part it stands in.
 READ_AS = {"title page": "on the title page", "main": "as the main text",
            "beside": "as another Abstract", "display": "as a table or a figure",
@@ -449,6 +452,11 @@ def _prose(found: Score, key: Key, printed: Printed, read: list | None) -> None:
             found.counts["prose_apart"] += end - start
             found.causes[f"read as the text: {_where(words[start:end], places)}"] += 1
     _abstract(found, key, printed, stretches, [("the XML's text", text), *places])
+
+
+def of_the_text(cause: str) -> bool:
+    """Whether `cause` is one of what is read as the text (`OF_THE_TEXT`)."""
+    return cause.startswith(OF_THE_TEXT)
 
 
 def _places(key: Key) -> list[tuple[str, frozenset]]:

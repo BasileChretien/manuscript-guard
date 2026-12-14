@@ -258,9 +258,9 @@ def reading_word(reader: str) -> str:
     (`shell_words.word`). Otherwise the name its reading is filed under, `dr-bob-smith` for
     `Dr "Bob" Smith`, which every shell reads bare: `--seal` finds the reading by that name,
     and `--record` writes the panel's spelling of the reader it names. So is a name that opens
-    with a hyphen, `bob` for `-bob`, which argparse takes for a flag after `--reading` however
-    it is quoted (round 1 of #1082). A name with no letter or digit names no reading, and is
-    given as bash would quote it.
+    with a hyphen, `bob` for `-bob`, which argparse may take for an option after `--reading`:
+    it took `-bob` for one, though not `-1` or `-Dr Tanaka` (round 1 of #1082). A name with
+    no letter or digit names no reading, and is given as bash would quote it.
     """
     import shlex
 

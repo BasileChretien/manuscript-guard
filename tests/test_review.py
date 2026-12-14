@@ -812,8 +812,9 @@ def test_sealing_a_design_reading_refuses_the_flags_it_does_not_take(
 @pytest.mark.parametrize(("reader", "typed"), [
     ('Dr "Bob" Smith', "dr-bob-smith"), ("Dr $HOME", "dr-home"),
     ("Dr `whoami`", "dr-whoami"), ("Dr Smith\\", "dr-smith"), ("O'Brien $x", "o-brien-x"),
-    # Round 1 of #1082: argparse takes a word that opens with a hyphen for a flag, however
-    # a shell quotes it, so `--reading -bob` stopped with "expected one argument".
+    # Round 1 of #1082: argparse may take a word that opens with a hyphen for an option, and
+    # `--reading -bob` stopped with "expected one argument". Every such name is printed as
+    # filed, `-Dr Tanaka` too, though argparse takes that one as a value.
     ("-bob", "bob"), ("-Dr Tanaka", "dr-tanaka"),
     # The other side: a name nothing acts in keeps the double quotes every shell takes,
     # and one of plain letters is bare.

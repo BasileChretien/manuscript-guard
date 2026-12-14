@@ -17,8 +17,8 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   the panel's spelling of the reader in the record (Basile, 2026-12-14). Two `%`, between
   which cmd fills in a variable it knows, a curved double quotation mark, which ends a
   string in PowerShell, and a character that does not print take the filed name as well,
-  and so does a name that opens with a hyphen, which argparse takes for a flag after
-  `--reading` however a shell quotes it.
+  and so does a name that opens with a hyphen, which argparse may take for an option
+  after `--reading`: `-bob` stopped the command with "expected one argument".
 - **Three files a gate reads by another route, and the hooks beside a `paths` entry in the
   wrong shape (2026-12-14).** The 2026-11-09 triage left them to fix, under "The submission
   guard said nothing about a project it could not read". A figure's `.guard.yaml` and

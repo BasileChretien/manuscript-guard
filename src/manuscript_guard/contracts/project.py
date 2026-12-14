@@ -685,21 +685,57 @@ def _settings(paper: object, path: Path) -> dict:
             f"{path}: holds {_held(paper)} where the settings of the paper are expected, "
             f"one `key: value` to a line{cause}"
         )
+    said = _paths_refused(paper, path)
+    if said:
+        raise ContractError(said)
+    return paper
+
+
+def _paths_refused(paper: dict, path: Path) -> str | None:
+    """Why `paths` names a folder in something other than text, or None where it does not."""
     if "paths" not in paper:
-        return paper
+        return None
     paths = paper["paths"]
     if not isinstance(paths, dict):
-        raise ContractError(
+        return (
             f"{path}: `paths` holds {_held(paths)} where a folder is expected for each name "
             f"it changes, as in `results: output`, indented on a line of its own"
         )
     for which in DEFAULT_PATHS:
         if which in paths and not isinstance(paths[which], str):
-            raise ContractError(
+            return (
                 f"{path}: `paths.{which}` holds {_held(paths[which])} where the name of a "
                 f"folder is expected, as in `{which}: {DEFAULT_PATHS[which]}`"
             )
-    return paper
+    return None
+
+
+def load_paths(start: Path) -> tuple[Project, str | None]:
+    """The project as far as the hooks need it, and the sentence `check` stops on where an
+    entry under `paths` names a folder in something other than text.
+
+    `load_project` stops there, as `check` has to. The hooks give no verdict, and stopping
+    with it left them reading no entry at all: with `figures:` left empty beside `results:
+    output`, the write guard let an edit under `output/` through and the note after an edit
+    said nothing. So each entry that names a folder in text is read, the usual name stands
+    for the rest, and the sentence is given, naming `paper.yaml` from the project's root,
+    to say beside what the hooks find.
+
+    Only `paper.yaml` is read: a hook asks where the project's folders are and which
+    conventions it declares, and `authors.yaml` is left as `None`, so a file there that
+    cannot be read does not hide the folders either. A `paper.yaml` that cannot be read, or
+    is not settings, is refused as `load_project` refuses it.
+    """
+    root = find_root(start)
+    path = root / PAPER_FILE
+    paper = read_structured(path)
+    said = _paths_refused(paper, Path(PAPER_FILE)) if isinstance(paper, dict) else None
+    if said:
+        paths = paper["paths"]
+        kept = ({which: folder for which, folder in paths.items() if isinstance(folder, str)}
+                if isinstance(paths, dict) else {})  # fmt: skip
+        paper = {**paper, "paths": kept}
+    return Project(root, _settings(paper, path), None), said
 
 
 def load_project(start: Path | None = None) -> tuple[Project, Report]:

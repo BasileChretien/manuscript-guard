@@ -349,13 +349,12 @@ def rendered_manuscript(project: Project, rendered: dict[str, str] | None = None
 
 def submitted_copy(project: Project, number: int) -> str | None:
     """The manuscript as the journal received it in round `number`, or None where the round
-    was opened without a copy."""
+    was opened without a copy. A copy that is not UTF-8 is refused in a sentence that names
+    it (`read_text`), where G13 "could not run" under the name of the error."""
     folder = project.root / REVISION_DIR / f"round-{number}" / SUBMITTED_DIR
     if not folder.is_dir():
         return None
-    return "\n\n".join(
-        path.read_text(encoding="utf-8") for path in sorted(folder.rglob("*.md"))
-    )
+    return "\n\n".join(read_text(path) for path in sorted(folder.rglob("*.md")))
 
 
 #: What a quote is compared without: comments, the marks of emphasis and code, and how the

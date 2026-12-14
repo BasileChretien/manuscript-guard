@@ -10863,6 +10863,29 @@ def test_a_binding_in_a_reply_that_names_nothing_fails(project: Path) -> None:
     assert any("round 1" in f.message for f in said), said
 
 
+def test_a_submitted_copy_not_in_utf8_is_said_in_the_project_s_sentence(project: Path) -> None:
+    """The copy of the manuscript `respond --open` keeps as the journal received it, saved in
+    UTF-16, ended G13 in "could not run: UnicodeDecodeError" with no file named. It is read
+    as the project's files are now, and the finding names it (DESIGN.md, Known gaps, closed:
+    "The submission guard said nothing about a project it could not read.")."""
+    from manuscript_guard.running import guarded
+
+    _round_with(project, [_point(
+        response="We now say so.",
+        changed=[{"kind": "text", "quote": "The adjusted ratio was {{results.ror.point}}.",
+                  "section": "Discussion"}],
+    )])  # fmt: skip
+    _in_the_discussion(project, "The adjusted ratio was\n{{results.ror.point}}.")
+    assert _said(_g13(project), "quoted-text-unchecked") == []  # the copy is read
+    copy = next((project / "revision" / "round-1" / "submitted").rglob("*.md"))
+    copy.write_bytes(copy.read_text(encoding="utf-8").encode("utf-16"))
+    said = [f.message for f in guarded("G13", lambda: _g13(project)).findings
+            if f.code == "gate-errored"]  # fmt: skip
+    assert len(said) == 1 and said[0].startswith("G13 could not run: "), said
+    assert f"{copy.name}: cannot read as UTF-8: the file is UTF-16" in said[0], said
+    assert "UnicodeDecodeError" not in said[0], said
+
+
 def test_a_quoted_revision_that_is_in_the_paper_and_new_passes(project: Path) -> None:
     _round_with(project, [_point(
         response="We now say so.",
@@ -44670,19 +44693,24 @@ def test_two_design_readings_under_one_name_stored_two_ways_are_said(project: Pa
 
 
 def test_a_design_reader_named_o_brien_is_given_a_command_that_parses(
-    project: Path,
+    project: Path, capsys
 ) -> None:
     """F15 of the Known-gaps triage: the command a missing design reading's hint prints
     quoted a reader's name only where it had a space, so `O'Brien` left an unclosed quote
-    that a shell cannot parse. It is quoted as `shell_words.word` quotes it."""
+    that a shell cannot parse. It is printed as `gates.review.reading_word` prints it: as
+    written where every shell reads it so, else as its reading is filed, and the command
+    as printed files the reading under the panel's spelling (DESIGN.md, Known gaps, closed:
+    "The command printed for sealing quotes a reader's name for bash")."""
     import shlex
 
+    from manuscript_guard.cli import main
     from manuscript_guard.gates.design_review import check_design_rounds
 
     _design_recorded(project)
     panel = project / "review" / "design" / "panel-1.yaml"
     document = yaml.safe_load(panel.read_text(encoding="utf-8"))
-    document["reviewers"][0]["readers"] = ["O'Brien", "Dr Tanaka", "Tanaka"]
+    readers = ["O'Brien", "Dr Tanaka", "Tanaka", 'Dr "Bob" Smith', "-bob"]
+    document["reviewers"][0]["readers"] = readers
     panel.write_text(yaml.safe_dump(document), encoding="utf-8")
     hints = [f.hint for f in check_design_rounds(load_project(project)[0]).findings
              if f.code == "design-review-missing"]  # fmt: skip
@@ -44694,9 +44722,31 @@ def test_a_design_reader_named_o_brien_is_given_a_command_that_parses(
         '"Dr Tanaka" --verdict <verdict>',
         "manuscript-guard review --record methodologist --design --round 1 --reading Tanaka "
         "--verdict <verdict>",
+        "manuscript-guard review --record methodologist --design --round 1 --reading "
+        "dr-bob-smith --verdict <verdict>",
+        # Round 1 of #1082: argparse takes `-bob` after `--reading` for a flag.
+        "manuscript-guard review --record methodologist --design --round 1 --reading "
+        "bob --verdict <verdict>",
     ]
     assert [shlex.split(command.replace("<verdict>", "pass"))[8] for command in commands] == [
-        "O'Brien", "Dr Tanaka", "Tanaka"]
+        "O'Brien", "Dr Tanaka", "Tanaka", "dr-bob-smith", "bob"]
+    for command, filed_as, reader in ((commands[3], "dr-bob-smith", 'Dr "Bob" Smith'),
+                                      (commands[4], "bob", "-bob")):  # fmt: skip
+        capsys.readouterr()
+        argv = shlex.split(command.replace("<verdict>", "pass"))[1:]
+        assert main([argv[0], str(project), *argv[1:]]) == 0
+        record = project / "review" / "design" / "round-1" / f"methodologist.{filed_as}.yaml"
+        filed = yaml.safe_load(record.read_text(encoding="utf-8"))
+        assert (filed["reader"], filed["reviewed_by"]) == (reader, reader)
+        # And the seal it then prints names the reading as filed, and seals it.
+        seal = ("manuscript-guard review --seal methodologist --design --round 1 --reading "
+                f"{filed_as}")  # fmt: skip
+        assert f"`{seal}`" in capsys.readouterr().out
+        argv = shlex.split(seal)[1:]
+        assert main([argv[0], str(project), *argv[1:]]) == 0
+        assert re.search(r"(?m)^reading_sha256: [0-9a-f]{64}$",
+                         record.read_text(encoding="utf-8"))  # fmt: skip
+    assert yaml.safe_load(panel.read_text(encoding="utf-8"))["reviewers"][0]["readers"] == readers
 
 
 def test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_is_refused(

@@ -380,10 +380,30 @@ def test_a_reader_the_panel_already_names_is_left_as_the_panel_spells_it(
     document["reviewers"][0]["readers"] = ["Dr. Tanaka"]
     panel.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
-    write_review(loaded(unreviewed), "statistics", verdict="pass", reading="Dr Tanaka")
+    written = write_review(loaded(unreviewed), "statistics", verdict="pass", reading="Dr Tanaka")
     assert read_structured(panel)["reviewers"][0]["readers"] == ["Dr. Tanaka"]
     report = check_review(loaded(unreviewed), submission=True)
     assert "reading-missing" not in codes(report)
+    # And the reading takes that spelling: a printed command names a reader whose name no
+    # shell reads alike as its file is named, `dr-bob-smith` for `Dr "Bob" Smith`
+    # (DESIGN.md, Known gaps, closed: "The command printed for sealing quotes a reader's
+    # name for bash").
+    said = read_structured(written.path)
+    assert (said["reader"], said["reviewed_by"]) == ("Dr. Tanaka", "Dr. Tanaka")
+
+
+def test_two_panel_readers_of_one_file_name_leave_the_name_as_typed(unreviewed: Path) -> None:
+    """Where the panel lists two spellings that make one file name, which G11 reports as
+    `duplicate-reader`, neither is taken for the reading."""
+    project = loaded(unreviewed)
+    write_review(project, "statistics", verdict="pass", remit="x")
+    panel = unreviewed / "review" / "panel-1.yaml"
+    document = yaml.safe_load(panel.read_text(encoding="utf-8"))
+    document["reviewers"][0]["readers"] = ["model.a", "Model A"]
+    panel.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+    written = write_review(loaded(unreviewed), "statistics", verdict="pass", reading="model-a")
+    assert read_structured(written.path)["reader"] == "model-a"
 
 
 @pytest.mark.parametrize("bad", ["///", "  ", "-"])

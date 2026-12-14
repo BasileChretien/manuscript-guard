@@ -41,8 +41,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from manuscript_guard import shell_words
-
 PER_READING = 10
 
 #: What an edit may not hold: a character Markdown can read as markup, which a tracked
@@ -146,7 +144,7 @@ def edits_of(project, number: int) -> Found:
     """Every edit suggested by a reading of round `number` that the gate counts, in the
     order of the panel and of each reading's findings. A reading that is not sealed, or no
     longer reads as it was sealed, has its edits left out and is named in `notes`."""
-    from manuscript_guard.gates.review import filed_readings, reading_digest
+    from manuscript_guard.gates.review import filed_readings, reading_digest, reading_word
 
     found = Found()
     for reviewer, reader, path, document in filed_readings(project, number):
@@ -158,7 +156,7 @@ def edits_of(project, number: int) -> Found:
             found.notes.append(
                 f"{path.name}: not sealed, so its edits are not written; seal what the reader "
                 f"wrote with `manuscript-guard review --seal {reviewer} --round {number}"
-                + (f" --reading {shell_words.word(reader)}" if reader else "")
+                + (f" --reading {reading_word(reader)}" if reader else "")
                 + "`"
             )
             continue

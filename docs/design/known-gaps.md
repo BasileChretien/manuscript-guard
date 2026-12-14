@@ -3766,15 +3766,6 @@ Open, recorded as each change landed:
     abstract read less of the paper is not measured: no such reading has been seen (Basile,
     2026-11-08: shown, with no note).
     Pinned by `tests/test_review_places.py::test_a_reading_s_sections_are_counted_a_finding_once_each`.
-- **The command printed for sealing quotes a reader's name for bash.** The command
-  `review --record` prints for sealing quotes the reader's name as plainly as a shell allows
-  (`shell_words.word`): between single quotes where it holds `"`, `$`, a backtick, a
-  backslash or a `!` that is not its one last character, which cmd does not take, and as
-  bash quotes it where it holds an apostrophe too, which PowerShell does not read. A name
-  with a `%`, an `@` in front or one closing `!` goes between double quotes, which every
-  shell takes; cmd still fills in a `%name%` it knows.
-  To fix. Pinned by `tests/test_review.py::test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell`
-  and `tests/test_review.py::test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows`.
 - **A plain record is not checked against where it is filed.** A named reading must say
   the reader, the reviewer and the round its place says. `<reviewer>.yaml` is read as it
   always was: its `reviewer` and `round` fields are not compared with its place, so a
@@ -4606,21 +4597,10 @@ Open, recorded as each change landed:
   before that stage or under `--skip-checks`.
   Whether a keyword should be printed as typed, with its asterisks and backslashes, rather
   than read as Markdown, is not decided; it would differ only in the document's properties.
-  Still open, and each fails at every stage, so none is a pass. A file a gate reads by
-  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. (A
-  folder under `manuscript/` named like a source no longer stops G11 or `review`, and a
-  results
-  fragment with the mark of UTF-8 in front is read now: see "Closed since".) Two more are of
-  the hooks, in a project whose `paper.yaml` parses and is refused for the shape of one
-  entry under `paths`, and were found in the review of #134. The write guard does not know
-  a folder that another entry moves: with `results: output` beside a `figures:` left empty,
-  an edit under `output/` goes through. It was refused before an entry in the wrong shape
-  stopped the whole file being read: the guard now keeps to the usual names there. `check`
-  exits 2 until the entry is put right, and G1 reports the edit after that. And the note
-  after an edit says nothing in such a project, where it named the unbound number. Both
-  were known when #134 merged, and neither is closed.
-  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`
-  and `tests/test_hooks.py::test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks`.
+  A file a gate reads by another route, a figure's `.guard.yaml` for one, and the hooks in a
+  project with one entry under `paths` in the wrong shape, are read as the project's files
+  are since (see "Closed since"). The limits this entry still states are kept as written.
+  Accepted.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails
   it.** The submission guard matches `--submission` anywhere in a shell command, so it holds
   `manuscript-guard check --submission`, `review --submission` and `respond --submission` to

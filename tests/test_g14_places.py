@@ -334,6 +334,27 @@ def test_a_line_repeated_on_fewer_than_half_the_pages_is_read(
     assert {"SOCIAL", "FORUMS"} <= said, said
 
 
+#: Lines of pdf-multi-1's page 5 as poppler reads them: a display formula whose maths font
+#: the PDF maps to other characters, and a piece of it set on a line of its own.
+_FORMULA = ("e{2isv cos A\u00bd2\x03ze{i\u00f0wzsv\u00de sin A\u00bd1\x03", "h", "{2itv",
+            "c:\x08 cos A\u00bd2\x03ze{i\u00f0wzsv\u00de sin A\u00bd1\x03\x08")
+
+
+def test_a_formula_s_piece_on_a_line_of_its_own_is_read() -> None:
+    """DESIGN.md, Known gaps: a line a maths font read wrongly is passed over (Basile,
+    2026-12-14, "Garbled maths lines"), but a piece of its formula that the PDF's reader sets
+    on a line of its own, with none of the font's characters, is read: pdf-multi-1's "{2itv"
+    is still a number run into a word, where the line's own "2isv" is not."""
+    from manuscript_guard.gates import language
+    from manuscript_guard.gates.notation import judge_notation
+
+    text = "# Methods\n\nWe measured it.\n" + "\n".join(_FORMULA) + "\nIt held.\n"
+    file = language._file(0, Path("main.md"), text, [], False, from_pdf=True)
+    passage = language.Passage(file.path, file.text, file.printed, file.line_of)
+    said = [f.message for f in judge_notation([passage], frozenset({file.path})).findings]
+    assert said == ["a number and a word run together once: '2itv'"], said
+
+
 #: Letters to tell lines apart by, since a repeated line's digits are read alike.
 _LETTERS = "abcdefghij"
 

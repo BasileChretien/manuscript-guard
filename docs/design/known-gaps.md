@@ -15151,6 +15151,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A line with three or fewer, "Std(z)" read as "StdðzÞ", is read as before, and what the
     readings find in its words is reported. Pinned by
     `tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over`.
+  - A piece of a formula that the PDF's reader sets on a line of its own, with none of the
+    font's characters on it, is read: pdf-multi-1's "{2isv" and "{iw{2itv" stand alone
+    beside lines the rule passes over, so its "a number and a word run together" is still
+    said of them. Pinned by
+    `tests/test_g14_places.py::test_a_formula_s_piece_on_a_line_of_its_own_is_read`.
   - A font whose glyphs come out as other characters, "þ" for a plus sign, "¼" for an
     equals sign, is not counted, and neither is a private-use character. Accepted.
   - G6 reads the line as before, and so does the rest of the audit. Accepted.

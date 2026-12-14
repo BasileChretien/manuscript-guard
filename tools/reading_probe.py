@@ -116,7 +116,8 @@ def _prose(staged: Any) -> list[list[str]]:
 
 def _part(file: Any, offset: int, running: bool, language: Any) -> str:
     """Where G14 places the line at `offset`: on the "title page", in the "references" (which
-    it does not read), in a "display", a "running" line the PDF repeats at its pages' edges,
+    it does not read), a "garbled" line it passes over as a maths font read wrongly (none of
+    its readings reads it), in a "display", a "running" line the PDF repeats at its pages' edges,
     "undue" (a keywords line, a statement run in: no short form is owed its definition
     there), "beside" (an Abstract beside the paper's own), the "abstract" or the "main" text."""
     if offset < file.title_page:
@@ -124,6 +125,8 @@ def _part(file: Any, offset: int, running: bool, language: Any) -> str:
     region = file.region_at(offset)
     if region.scope is None:
         return "references"
+    if any(start <= offset < end for start, end in file.garbled):
+        return "garbled"
     if file.display_of(offset) is not None:
         return "display"
     if running:

@@ -3639,6 +3639,32 @@ def _a_running_line_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_lines_at", lambda text, numbers: [])
 
 
+def _a_garbled_line_is_read(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_garbled", lambda text: [])
+
+
+def _a_tab_is_a_maths_font_s_character(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_maths_character", lambda char: (
+        char in language_gate._MATHS_FONT or unicodedata.category(char) == "Cc"))
+
+
+def _only_a_maths_font_s_letters_count(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_maths_character", lambda char: char in language_gate._MATHS_FONT)
+
+
+def _only_control_characters_count(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_maths_character", lambda char: (
+        unicodedata.category(char) == "Cc" and not char.isspace()))
+
+
+def _a_garbled_line_needs_one_more(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "GARBLED_LEAST", language_gate.GARBLED_LEAST + 1)
+
+
+def _a_garbled_line_needs_one_fewer(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "GARBLED_LEAST", language_gate.GARBLED_LEAST - 1)
+
+
 def _a_statement_s_label_in_plain_type_is_read_as_text(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_PLAIN_LABEL", re.compile(r"(?!)"))
 
@@ -5139,6 +5165,36 @@ def test_a_pdf_s_text_holds_no_display(drawn: dict[str, Any]) -> None:
                     "asked" if getattr(f, "question", False) else "warned")
                    for f in report.findings)  # fmt: skip
     assert found == drawn["found"], (found, drawn["text"])
+
+
+from generated import garbled_lines  # noqa: E402
+
+
+def _garbled_said(text: str, from_pdf: bool) -> list[tuple[str, str]]:
+    """What G14's short forms and its notation find in `text`, each `(code, what it says)`:
+    the short form, or each word the notation's finding quotes."""
+    from manuscript_guard.gates.notation import judge_notation
+
+    nothing = language_gate._Known(frozenset(), frozenset())
+    read = [language_gate._file(0, Path("main.md"), text, [], False, from_pdf=from_pdf)]
+    found = [(f.code, f.message.split()[0])
+             for f in _g14_warned(read, nothing, Path(".")).findings]  # fmt: skip
+    passages = [language_gate.Passage(f.path, f.text, f.printed, f.line_of) for f in read]
+    noted = judge_notation(passages, frozenset(f.path for f in read if f.from_pdf))
+    found += [(f.code, quoted) for f in noted.findings
+              for quoted in re.findall(r"'([^']+)'", f.message)]  # fmt: skip
+    return sorted(found)
+
+
+@holds(30, garbled_lines(language_gate.GARBLED_LEAST))
+def test_a_line_of_a_maths_font_read_wrongly_is_passed_over(drawn: dict[str, Any]) -> None:
+    """Basile, 2026-12-14, "Garbled maths lines": a line of a PDF's text that holds
+    `GARBLED_LEAST` or more characters a maths font read wrongly gives, control characters or
+    the letters its brackets come out as, is read by none of G14's readings, so neither its
+    short forms nor its numbers are found (pdf-multi-1 of the real-paper corpus). A line with
+    fewer, a tab beside them, is read, and so is every line of a Markdown manuscript."""
+    assert _garbled_said(drawn["text"], True) == drawn["read"], drawn["text"]
+    assert _garbled_said(drawn["text"], False) == drawn["every"], drawn["text"]
 
 
 from generated import pdf_layouts  # noqa: E402
@@ -40895,6 +40951,30 @@ BROKEN = {
     "a keywords line is read as text": (
         _a_keywords_line_is_read_as_text,
         test_no_definition_is_asked_where_none_is_due,
+    ),
+    "a garbled line is read": (
+        _a_garbled_line_is_read,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a tab is a maths font's character": (
+        _a_tab_is_a_maths_font_s_character,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "only a maths font's letters count": (
+        _only_a_maths_font_s_letters_count,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "only control characters count": (
+        _only_control_characters_count,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a garbled line needs one more character": (
+        _a_garbled_line_needs_one_more,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a garbled line needs one fewer character": (
+        _a_garbled_line_needs_one_fewer,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
     ),
     "a pdf's running line is read as text": (
         _a_running_line_is_read_as_text,

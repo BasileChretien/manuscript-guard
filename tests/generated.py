@@ -3359,6 +3359,70 @@ def pdf_displays(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "found": sorted(found)}
 
 
+# ------------------------------------------- a PDF's line of a maths font read wrongly
+
+#: The characters a maths font read wrongly gives in a PDF's text, by kind: control
+#: characters, which no text prints, and the letters and the fraction its brackets come out
+#: as, "\u00f04\u00de" for "(4)" (`gates.language._MATHS_FONT`).
+GARBLED_CHARACTERS = {
+    "control": tuple(chr(code) for code in (*range(0x01, 0x09), *range(0x0E, 0x1C))),
+    "letter": ("\u00f0", "\u00de", "\u00bd", "\u00e6", "\u00c6"),
+}
+#: What a line holds that G14 would find, by kind: its sentence and the words it may say,
+#: a short form used undefined, a number run into its unit, a number and a word run
+#: together, each with the code of the finding.
+GARBLED_FINDS = {
+    "short form": ("The {} was read.", ("UEX", "QPT", "WBZ", "KVJ"),
+                   "abbreviation-undefined"),
+    "unit": ("The value {} held.", ("3kg", "12mg", "7ml", "45g"), "notation-unit"),
+    "word": ("The result {} held.", ("2isv", "4itv", "9ozr", "6uqp"), "notation-space-missing"),
+}  # fmt: skip
+
+
+@st.composite
+def garbled_lines(draw: st.DrawFn, least: int) -> dict[str, Any]:
+    """A PDF's text as the audit stages it, a line to each of its lines, with two lines of
+    each kind of `GARBLED_FINDS`, each holding characters a maths font read wrongly gives
+    (`GARBLED_CHARACTERS`), each its own word, set among the sentence's words where drawn:
+    one line `least` of them, which the readings pass over (`gates.language._garbled`), and
+    one a character fewer and a tab, which they read. The characters of each are drawn of
+    one kind or of both, and each of the three ways stands on one line passed over and on
+    one read in every example. Read from a PDF, what the lines read hold is found; read as
+    Markdown, what all of them hold. Each finding is `(code, what it says)`."""
+    ways = ("control", "letter", "both")
+    passed, kept = draw(st.permutations(ways)), draw(st.permutations(ways))
+    lines, read, every = [], [], []
+    for (sentence, words, code), over, under in zip(
+            GARBLED_FINDS.values(), passed, kept, strict=True):  # fmt: skip
+        found, unread = draw(st.permutations(words))[:2]
+        for said, way, count, tab in ((found, under, least - 1, True),
+                                      (unread, over, least, False)):  # fmt: skip
+            characters = _garbled_characters(draw, way, count)
+            line = sentence.format(said).split(" ")
+            for character in [*characters, *(["\t"] if tab else [])]:
+                line.insert(draw(st.integers(0, len(line))), character)
+            lines.append(" ".join(line))
+            every.append((code, said))
+            if tab:
+                read.append((code, said))
+    order = draw(st.permutations(range(len(lines))))
+    text = ("# Introduction\n\nWe read the records.\n" + "\n".join(lines[at] for at in order)
+            + "\n\n# Methods\n\nIt held.\n")  # fmt: skip
+    return {"text": text, "read": sorted(read), "every": sorted(every)}
+
+
+def _garbled_characters(draw: st.DrawFn, way: str, count: int) -> list[str]:
+    """`count` characters a maths font read wrongly gives, of the kind `way` names, or, for
+    "both", one of each kind and the rest of either (of either alone, where `count` is 1)."""
+    either = GARBLED_CHARACTERS["control"] + GARBLED_CHARACTERS["letter"]
+    if way != "both" or count < 2:
+        kind = either if way == "both" else GARBLED_CHARACTERS[way]
+        return draw(st.lists(st.sampled_from(kind), min_size=count, max_size=count))
+    return [draw(st.sampled_from(GARBLED_CHARACTERS["control"])),
+            draw(st.sampled_from(GARBLED_CHARACTERS["letter"])),
+            *draw(st.lists(st.sampled_from(either), min_size=count - 2, max_size=count - 2))]
+
+
 
 # ------------------------------------------- a PDF's lines rebuilt into paragraphs
 
@@ -28904,6 +28968,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         line_broken().map(lambda drawn: drawn[0]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
+    # The lines on each side of a cut-off drawn, so that a rule changed for any is seen.
+    "lines of a PDF's text a maths font read wrongly": st.integers(2, 6).flatmap(
+        lambda least: garbled_lines(least)).map(lambda drawn: drawn["text"]),
     "tex outside maths": lines(),
     "title": lines(),
     "title held": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),

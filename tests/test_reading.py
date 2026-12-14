@@ -776,6 +776,16 @@ def test_the_probe_reads_a_pdf_as_the_audit_does(tmp_path):
     assert [said for part, said in parts if part == "references" and "Walking speed" in said]
 
 
+def test_the_probe_says_a_line_g14_passes_over_as_a_maths_font_read_wrongly():
+    from manuscript_guard.auditing import gates
+
+    text = f"# Introduction\n\nWe read the records.\n{MISREAD}\nIt held.\n"
+    staged = gates._Staged({"main.md": text}, {"main.md": Path("paper.pdf")})
+    parts = _load("reading_probe")._prose(staged)
+    assert ["garbled", MISREAD] in parts
+    assert ["main", "We read the records."] in parts and ["main", "It held."] in parts
+
+
 def test_run_reads_each_paper_once_and_refuses_a_file_that_changed(tmp_path, monkeypatch, capsys):
     root = _folder(tmp_path / "reading")
     shutil.rmtree(root / "runs")

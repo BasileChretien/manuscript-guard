@@ -48,6 +48,7 @@ them reads (`gates/scripts.py`).
 from __future__ import annotations
 
 import re
+import unicodedata
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -1290,6 +1291,34 @@ def _keywords_lines(hidden: str) -> list[tuple[int, int]]:
     return found
 
 
+#: The characters a maths font's glyphs come out as where a PDF gives them other characters'
+#: codes: "\u00f0" and "\u00de" for round brackets, "\u00bd" for a square one, "\u00e6"
+#: and "\u00c6" for angle brackets, so "(4)" reads "\u00f04\u00de". A control character,
+#: which no text prints, counts with them.
+_MATHS_FONT = frozenset("\u00f0\u00de\u00bd\u00e6\u00c6")
+#: How many of them a line of a PDF's text holds, at least, that the readings pass over.
+GARBLED_LEAST = 4
+
+
+def _garbled(text: str) -> list[tuple[int, int]]:
+    """Where each line of a PDF's text runs that holds `GARBLED_LEAST` or more characters a
+    maths font read wrongly gives (`_MATHS_FONT`): what the readings would find in its words
+    and numbers is the font's, "ja\u00e6\u00c6aj is defined", "1g", "2isv" (pdf-multi-1 of
+    the real-paper corpus; Basile, 2026-12-14, "Garbled maths lines")."""
+    spans, at = [], 0
+    for line in text.split("\n"):
+        if sum(map(_maths_character, line)) >= GARBLED_LEAST:
+            spans.append((at, at + len(line)))
+        at += len(line) + 1
+    return spans
+
+
+def _maths_character(char: str) -> bool:
+    """Whether `char` is one a maths font read wrongly gives (`_MATHS_FONT`), or a control
+    character, which no text prints; a tab, a line's end or a page's is none."""
+    return char in _MATHS_FONT or (unicodedata.category(char) == "Cc" and not char.isspace())
+
+
 def _lines_at(text: str, numbers: Iterable[int]) -> list[tuple[int, int]]:
     """Where each of the lines `numbers` of `text` runs, from 1, to its break."""
     wanted = set(numbers)
@@ -2415,6 +2444,9 @@ class _File:
     #: Whether the audit staged the file from a PDF, whose text pdftotext printed with a word
     #: broken at a line's end as two (`_rejoined`).
     from_pdf: bool = False
+    #: For a PDF's text, where each line runs that none of the readings reads, a maths font
+    #: read wrongly (`_garbled`), in order.
+    garbled: tuple[tuple[int, int], ...] = ()
 
     def __post_init__(self) -> None:
         self.starts = [region.start for region in self.regions]
@@ -2457,9 +2489,12 @@ def _file(
     last)` lines from 1, as for a PDF whose lines were rebuilt into paragraphs from where
     each word is set (`auditing.gates._staged_paragraphs`): each is read as a Word paper's
     display is. `running` are the lines, from 1, that a PDF the file was staged from repeats
-    at the top or the foot of its pages (`auditing.pdf.PdfText.repeated`)."""
+    at the top or the foot of its pages (`auditing.pdf.PdfText.repeated`). A line of a PDF's
+    text that a maths font read wrongly is read by none of the readings (`_garbled`)."""
     headings = find_headings(text)
     hidden, code = _views(text)
+    garbled = _garbled(text) if from_pdf else []
+    hidden = _hide(hidden, garbled)
     if opens is None:
         opens = order == 0
     title_page = (title_page_end(hidden, headings, abstract_title) or 0) if opens else 0
@@ -2511,7 +2546,8 @@ def _file(
         initials=_initials(prose, _contributions(hidden, titled, statements)),
         title_page=title_page, front=_front(hidden, headings, abstract_title), undue=undue,
         titles=_titles(hidden, spans, named), headings=tuple(sorted(spans)), from_pdf=from_pdf,
-        links=links, labels=link_labels(text), spanned=_spanned(text, hidden, links),
+        garbled=tuple(garbled), links=links, labels=link_labels(text),
+        spanned=_spanned(text, hidden, links),
     )  # fmt: skip
 
 

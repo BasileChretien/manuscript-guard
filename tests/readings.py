@@ -3193,6 +3193,28 @@ def _abbreviations_of_a_pdf() -> Reading:
     return abbreviations
 
 
+@reading("lines of a PDF's text a maths font read wrongly")
+def _garbled_lines_of_a_pdf() -> Reading:
+    """G14's findings on the short forms and on the notation of a file the audit staged from a
+    PDF, whose lines a maths font read wrongly no reading reads (`_garbled`; Basile,
+    2026-12-14, "Garbled maths lines")."""
+    from manuscript_guard.gates.language import _file as read
+    from manuscript_guard.gates.language import _garbled, _judge, _Known, _shipped
+    from manuscript_guard.gates.notation import judge_notation
+    from manuscript_guard.gates.vocabulary import Passage
+
+    def found(text: str) -> dict[str, Any]:
+        exact, lowered = _shipped()
+        file = read(0, MAIN, text, [], False, from_pdf=True)
+        passage = Passage(file.path, file.text, file.printed, file.line_of)
+        return {"garbled": [list(span) for span in _garbled(text)],
+                "short forms": _told(_judge([file], _Known(exact, lowered), Path("."))),
+                "notation": _told(judge_notation([passage], pdf=frozenset({file.path})))}
+
+    _file("")
+    return found
+
+
 @reading("organisations cited")
 def _organisations_cited() -> Reading:
     """G14's findings on the short forms of authors cited, "(AERA, 2024)", and the definitions

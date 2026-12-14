@@ -761,8 +761,9 @@ after the title, its words as `w`, its numbers as `#` and an issue in brackets l
   each entry cited, found among the bracketed numbers the audit reads.
 - **Words read as the text**: of the words G14 reads as the paper's text (its Abstract, an
   Abstract beside it and its main text; not the title page, the reference list, a table or a
-  figure, a running line, or a keywords line or a statement run in, where no short form is
-  owed its definition), those the XML's text does not hold. A word is held where it stands in
+  figure, a running line, a keywords line or a statement run in, where no short form is
+  owed its definition, or a line it passes over as a maths font read wrongly), those the
+  XML's text does not hold. A word is held where it stands in
   three words in a row that the XML holds in the same order, compared as tokens of letters
   and digits, folded as above, with a word broken at a line's end by a hyphen made one; only
   runs of four words or more not held are counted, so that a word the PDF breaks otherwise

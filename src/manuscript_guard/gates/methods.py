@@ -49,7 +49,7 @@ from pathlib import Path
 import yaml
 
 from manuscript_guard.classify import METHODS_SECTIONS, is_methods, names_methods_place
-from manuscript_guard.contracts._schema import read_text
+from manuscript_guard.contracts._schema import read_structured, read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Step
 from manuscript_guard.contracts.values import Value
@@ -441,10 +441,16 @@ def lock_path(project: Project) -> Path:
 
 
 def read_lock(project: Project) -> dict:
+    """`methods.lock` as it stands, or nothing where there is none.
+
+    Read as the project's other files are (`read_structured`), so one that is not UTF-8,
+    or does not parse, is refused in a sentence that names it, where G9 "could not run"
+    under the name of the error, as a fault of the tool.
+    """
     path = lock_path(project)
     if not path.exists():
         return {}
-    return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return read_structured(path) or {}
 
 
 def compare(current: dict[str, str], recorded: dict[str, str]) -> Drift:

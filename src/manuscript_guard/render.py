@@ -71,12 +71,25 @@ def record(script: str | Path, *outputs: str | Path) -> Path:
 
 
 def read(figure: Path) -> dict | None:
+    """The figure's render manifest, or None where it has none that can be read.
+
+    One that is not UTF-8 is refused in the sentence the project's files are refused in,
+    which names it (`contracts.read_text`): it raised `UnicodeDecodeError`, and G3 said
+    "could not run" under the class's name, as a fault of the tool. One the system will not
+    open, or that is not JSON, is no manifest, as before.
+    """
+    from manuscript_guard.contracts import Unreadable, read_text
+
     path = manifest_path(figure)
     if not path.exists():
         return None
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        document = json.loads(read_text(path))
+    except Unreadable as exc:
+        if isinstance(exc.__cause__, UnicodeDecodeError):
+            raise
+        return None
+    except json.JSONDecodeError:
         return None
     return document if isinstance(document, dict) else None
 

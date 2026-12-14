@@ -389,12 +389,15 @@ def _relocated(root: Path) -> dict[str, str]:
 
     A project that cannot be read moves nothing, and the guard stands on the default names:
     a `paper.yaml` saved in another encoding is the half-configured project a hook has to
-    survive, and must not be what switches the guard off.
+    survive, and must not be what switches the guard off. One entry under `paths` in the
+    wrong shape moves nothing itself, and the others still move their folders (`load_paths`):
+    with `figures:` left empty beside `results: output`, an edit under `output/` went
+    through.
     """
-    from manuscript_guard.contracts import ContractError, load_project
+    from manuscript_guard.contracts import ContractError, load_paths
 
     try:
-        project, _report = load_project(root)
+        project, _said = load_paths(root)
     except (ContractError, ValueError, OSError):
         # `ContractError` is what such a file raises now, in a sentence for `check` to print.
         # It was `UnicodeDecodeError`, a `ValueError`, and a paper.yaml that does not parse

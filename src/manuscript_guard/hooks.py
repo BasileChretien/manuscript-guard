@@ -397,12 +397,12 @@ def _places_again(command: str, payload: dict) -> str | None:
     no_claim: list[str] = []
     root = hooks_base._project_root(payload)
     try:
-        from manuscript_guard.contracts import load_project
+        from manuscript_guard.contracts import load_paths
         from manuscript_guard.currency.records import read_entries
 
         if root is None:
             raise ValueError("no project")
-        project = load_project(root)[0]
+        project = load_paths(root)[0]
         entries, report = read_entries(project)
         if report.failures:
             raise ValueError("unreadable")
@@ -770,10 +770,10 @@ def _what_is_sent(payload: dict, *, design: bool = False) -> str:
     models: list[str] = []
     root = hooks_base._project_root(payload)
     if root is not None:
-        from manuscript_guard.contracts import ContractError, load_project
+        from manuscript_guard.contracts import ContractError, load_paths
 
         try:
-            project, _report = load_project(root)
+            project, _said = load_paths(root)
             listed = (project.paper.get("review") or {}).get("models") or []
             models = [str(model) for model in listed if isinstance(model, str)]
         except (ContractError, ValueError, OSError):
@@ -1300,10 +1300,10 @@ def _watched_folders(root: Path, before: dict) -> list[Path]:
             return [Path(folder) for folder in noted]
     except OSError:
         pass
-    from manuscript_guard.contracts import ContractError, load_project
+    from manuscript_guard.contracts import ContractError, load_paths
 
     try:
-        project, _report = load_project(root)
+        project, _said = load_paths(root)
         return [project.path(name) for name in WATCHED_FOLDERS]
     except (ContractError, ValueError, OSError, TypeError):
         return [root / name for name in WATCHED_FOLDERS]

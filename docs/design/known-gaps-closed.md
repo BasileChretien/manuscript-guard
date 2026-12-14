@@ -8,14 +8,17 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   2026-11-09 triage left them to fix, and Basile chose how (2026-12-14). Under "The year of
   a citation typed as text is read in the author-year forms only": G2's hint named the key
   of the work a typed citation may be in the plain author-year forms alone, and gave the
-  generic hint to a year with a page after it, "(Name, 2018, p. 4)", a part opening with
-  lower-case words and a comma, "(e.g., Name, 2018)", a name opening with no capital, Chinese
-  and Japanese ones among them, LaTeX's tie, `Name~(2018)`, and a possessive, "Name's
-  (2018)", read with its "'s". Each is read now (`gates.typed_citations`), by the reading G14
-  also asks whether a short form is a citation's author, so "(NIH, 2016, p. 4)" and "(e.g.,
-  NIH, 2016)" owe no definition there either; a name in lower case is read only where
+  generic hint to a year with a page after it, "(Name, 2018, p. 4)", a part opening with a
+  lead-in and its comma, "(e.g., Name, 2018)", a name opening with no capital, Chinese and
+  Japanese ones among them, LaTeX's tie, `Name~(2018)`, and a possessive, "Name's (2018)",
+  read with its "'s". Each is read now (`gates.typed_citations`), by the reading G14 also
+  asks whether a short form is a citation's author, so "(NIH, 2016, p. 4)" and "(e.g., NIH,
+  2016)" owe no definition there either; a name in lower case is read only where
   `references.bib` holds a work by it from that year, since a lower-case word before a year
-  is mostly no name, "(reports, 2018)". `bind` and the annotated copy gave the generic hint
+  is mostly no name, "(reports, 2018)". The lead-ins are a fixed list, so a lower-case first
+  author is never passed over for the second, "(bell hooks, Smith, 2000)"; and after one, a
+  name in capitals is read only with a comma before its year, so G14 still asks what SARS
+  stands for in "(e.g., SARS 2003)" (Basile, 2026-12-14, round 1 of #1081). `bind` and the annotated copy gave the generic hint
   where `check` named the key; they give G2's, word for word. Held over generated inputs of
   every form (`TYPED_CITATIONS` and `LOWER_CITATIONS` in `tests/generated.py`). Under
   "Whether a cited work is still the one to cite rests on readings": where `references.bib`

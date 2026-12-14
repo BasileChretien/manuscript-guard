@@ -965,6 +965,17 @@ def test_explain_names_a_cited_work_without_an_identifier_by_its_key_not_a_reade
     shown = command.explain(loaded, "c1", readings=True)
     assert f"(the works store holds no record of {chosen}, {other}: the rules decide" in shown
     assert any(chosen in finding.message for finding in check_currency(loaded).findings)
+    # Round 1 of #1081, finding 5: where references.bib holds no entry by the key at all,
+    # the note says so, not that the entry has no DOI.
+    kept = bib.read_text(encoding="utf-8")
+    bib.write_text(kept.replace("@article{fictionalClassSignal2019,",
+                                "@article{fictionalOther2019,"), encoding="utf-8")  # fmt: skip
+    lines = command.explain(load_project(project)[0], "c1").splitlines()
+    assert ("  (references.bib holds no @fictionalClassSignal2019, so the cited work is known "
+            "by the identifier a reading gave it; with the entry there and its DOI or PMID in "
+            "it, the file's is used)") in lines, lines
+    assert not any("references.bib gives" in line for line in lines), lines
+    bib.write_text(kept, encoding="utf-8")
     # The other side: with the DOI in references.bib, the bib's is the cited work, named.
     case.given_a_doi(project)
     loaded = load_project(project)[0]

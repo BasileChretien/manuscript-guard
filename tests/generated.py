@@ -23118,22 +23118,34 @@ def addressed(draw: st.DrawFn) -> tuple[str, list[str]]:
 # ------------------------------------------------------- a citation typed as text, G2
 
 #: A citation typed as text, each form G2's hint reads, `{n}` the first author's name, `{o}`
-#: a second's, `{y}` the year and `{z}` a second year: with a page after the year, lower-case
-#: words and a comma before the name, LaTeX's tie and a possessive (Basile, 2026-12-14).
+#: a second's, `{y}` the year and `{z}` a second year: with a page after the year, on its line
+#: or the next, a lead-in and its comma before the name, LaTeX's tie and a possessive (Basile,
+#: 2026-12-14). `{N}` is a name in capitals, read after a lead-in where a comma stands before
+#: its year, and where no lead-in stands with none (round 1 of #1081).
 TYPED_CITATIONS = (
     "({n}, {y})", "({n} {y})", "({n} et al., {y})", "({n} & {o}, {y})", "({n} and {o}, {y})",
     "({n}, {o}, & {o}, {y})", "({o}, {z}; {n}, {y})", "{n} ({y})", "{n} et al. ({y})",
     "{n} and {o} ({y})", "{n}, {o} and {o} ({y})", "({n}, {y}, p. 4)", "({n} et al., {y}, pp. 5-9)",
-    "{n} ({y}, p.~12)", "(e.g., {n}, {y})", "(see, e.g., {n} & {o}, {y}; {o}, {z})",
+    "{n} ({y}, p.~12)", "({n}, {y},\np. 4)", "(e.g., {n}, {y})",
+    "(see, e.g., {n} & {o}, {y}; {o}, {z})", "(See, e.g., {n}, {y})",
+    "(for a review, see {n}, {y})", "(e.g., {N}, {y})", "({N} {y})",
     "{n}~({y})", "{n} et~al.~({y})", "{n}'s ({y})", "{n} et al.'s ({y})",
 )  # fmt: skip
 #: A year that is no citation's: after a month, a sign or a lower-case word, alone, or in
 #: text; after a name, followed by more than a page; after lower-case words alone; after a
-#: subscript Markdown writes with tildes.
+#: subscript Markdown writes with tildes; after a name in capitals that a lead-in opens with
+#: no comma before the year, a short form's; and after words that are no lead-in before a
+#: first author's name in lower case, `{l}`, which is no name here (round 1 of #1081).
 NOT_TYPED_CITATIONS = (
     "(March, {y})", "(Sept {y})", "(n = {y})", "in {y}", "Table 2 ({y})", "({y})",
     "(reports, {y})", "{y} ({n})", "({n}, {y}, Table 2)", "(e.g., {y})", "H~2~O ({y})",
+    "(e.g., {N} {y})", "(see, e.g., {N} {y}; {o}, {z})", "({l}, {o}, {y})",
+    "(as reported, {o}, {y})",
 )  # fmt: skip
+#: Names in capitals, an organisation's or a short form's, and first authors' names in
+#: lower case.
+CAPITAL_NAMES = ("WHO", "NIH", "EOSC-HLEG")
+LOWER_FIRST = ("bell hooks", "d'Alembert", "danah boyd")
 #: First authors' names, and the word of each a family name is compared by: two in scripts
 #: that have no capitals.
 TYPED_NAMES = (
@@ -23160,12 +23172,15 @@ def typed_citations(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, str | No
     text, found = "", []
     for at, (shape, cited) in enumerate(draw(st.permutations(shapes))):
         written, compared = names[at % len(names)]
-        other = draw(others)
-        filled = {"{n}": written, "{o}": other}
+        capital, other = draw(st.sampled_from(CAPITAL_NAMES)), draw(others)
+        if "{N}" in shape:
+            compared = capital
+        filled = {"{n}": written, "{o}": other, "{N}": capital,
+                  "{l}": draw(st.sampled_from(LOWER_FIRST))}  # fmt: skip
         named = {"{y}": compared if cited else None, "{z}": other}
         words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
         text += f"{words} "
-        for part in re.split(r"(\{[noyz]\})", shape):
+        for part in re.split(r"(\{[noyzNl]\})", shape):
             if part in named:
                 year = draw(years)
                 found.append((len(text), len(text) + len(year), named[part], year[:4]))
@@ -23181,11 +23196,13 @@ LOWER_NAMES = (("hooks", "bell"), ("boyd", "danah"), ("fictional", "anne"))
 CAPITAL_NAME = ("Imaginary", "Ann")
 #: A citation typed as text in a name of `LOWER_NAMES`, `{g}` its given name or none, `{l}`
 #: the family name, `{y}` its entry's year and `{w}` another, and whether the hint names the
-#: entry: by its name and year, in brackets, in the sentence and after "e.g.,", and not by
-#: its name and another year. `{c}` the capitalised name, whose entry is named as before.
+#: entry: by its name and year, in brackets, in the sentence, after "e.g.," and before a
+#: second author, `{s}` the capitalised name (round 1 of #1081), and not by its name and
+#: another year. `{c}` the capitalised name, whose entry is named as before.
 LOWER_CITATIONS = (
     ("({g}{l}, {y})", True), ("As {g}{l} ({y})", True), ("(e.g., {l}, {y}, p. 3)", True),
-    ("({g}{l}, {w})", False), ("(reports, {y})", False), ("({c}, {y})", True),
+    ("({g}{l}, {s}, {y})", True), ("({g}{l}, {w})", False), ("(reports, {y})", False),
+    ("({c}, {y})", True),
 )
 
 
@@ -23214,7 +23231,8 @@ def lower_case_citations(draw: st.DrawFn) -> tuple[str, str, list[tuple[int, int
         if "reports" in shape:
             key = None
         filled = (shape.replace("{g}", draw(st.sampled_from(("", f"{given} "))))
-                  .replace("{l}", family).replace("{c}", CAPITAL_NAME[0]))  # fmt: skip
+                  .replace("{l}", family).replace("{c}", CAPITAL_NAME[0])
+                  .replace("{s}", CAPITAL_NAME[0]))  # fmt: skip
         stated = str(year if "{y}" in shape else other)
         filled = filled.replace("{y}", stated).replace("{w}", stated)
         words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))

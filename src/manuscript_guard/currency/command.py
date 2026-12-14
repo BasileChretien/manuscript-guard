@@ -188,7 +188,8 @@ def explain(project: Project, entry_id: str, readings: bool = False) -> str:
                      + (f" {given.candidate}" if given.candidate else "")
                      + f" ({', '.join(given.rules)}): {why}")  # fmt: skip
     if absent:
-        read_as_cited = _read_as_cited(entry, usable, _bib(project))
+        bib = _bib(project)
+        read_as_cited = _read_as_cited(entry, usable, bib)
         shown, hidden = _absent(entry, absent, held, readings, read_as_cited)
         # Round 1 of #549, finding 2: a work that is only counted is named somewhere.
         seen = (f", named by `references --explain {entry.id} --readings` and by `check`"
@@ -196,9 +197,7 @@ def explain(project: Project, entry_id: str, readings: bool = False) -> str:
         lines.append(f"  (the works store holds no record of {shown}{seen}: the rules decide "
                      "nothing until it does)")  # fmt: skip
         if read_as_cited in absent:
-            lines.append(f"  (references.bib gives @{entry.citekey} no DOI or PMID, so the "
-                         "cited work is known by the identifier a reading gave it; with one "
-                         "there, the file's is used)")  # fmt: skip
+            lines.append(_known_by_a_reading(entry.citekey, bib))
     if entry.decision:
         accepted = entry.id in survey(project)[0].accepted
         lines.append(f"  decision: {state_of(entry, held, accepted)}"
@@ -221,6 +220,17 @@ def _read_as_cited(entry: records.Entry, usable: list[dict], bib: dict) -> str |
     if records.work_id(bib.get(entry.citekey)) is not None:
         return None
     return cited_id(entry, usable, bib)
+
+
+def _known_by_a_reading(citekey: str, bib: dict) -> str:
+    """Why the cited work is known by a reading's identifier: references.bib gives its entry
+    no DOI or PMID, or holds no entry by its key (round 1 of #1081, finding 5)."""
+    if citekey in bib:
+        return (f"  (references.bib gives @{citekey} no DOI or PMID, so the cited work is "
+                "known by the identifier a reading gave it; with one there, the file's is used)")
+    return (f"  (references.bib holds no @{citekey}, so the cited work is known by the "
+            "identifier a reading gave it; with the entry there and its DOI or PMID in it, "
+            "the file's is used)")
 
 
 def _absent(entry: records.Entry, absent: list[str], held, readings: bool,

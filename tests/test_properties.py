@@ -20161,9 +20161,13 @@ def test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author(
     read with its first author's name, the word of it a family name is compared by: the one
     before "et al.", "&" or "and", the first of a list, its own in a group; and a year after
     a month, a sign or a lower-case word, alone or in text, is no citation's. Known gaps,
-    closed (Basile, 2026-12-14): a page after the year, lower-case words and a comma before
-    the name, a name in a script with no capitals, LaTeX's tie and a possessive are read;
-    more than a page after the year, and a tilde beside a digit, are not."""
+    closed (Basile, 2026-12-14): a page after the year, on its line or the next, a lead-in
+    and its comma before the name, in any case, a name in a script with no capitals, LaTeX's
+    tie and a possessive are read; more than a page after the year, and a tilde beside a
+    digit, are not. Round 1 of #1081 (Basile, 2026-12-14): words not in the list of lead-ins
+    are none, so a lower-case first author is not passed over for the second; and after a
+    lead-in, a name in capitals is read only with a comma before its year, "(e.g., WHO,
+    2020)", for "(e.g., SARS 2003)" is a short form's, while "(WHO 2020)" is read as before."""
     text, years = drawn
     for start, end, name, year in years:
         read = typed_module.typed_citation(text, start, end)
@@ -20368,10 +20372,11 @@ def test_a_lower_case_name_is_read_where_an_entry_is_by_it_from_that_year(
 ) -> None:
     """Known gaps, closed (Basile, 2026-12-14): "(bell hooks, 2000)" got the generic hint,
     its name opening with no capital. A name in lower case is read for G2's hint where
-    `references.bib` holds a work by it from that year, in brackets, in the sentence and
-    after "e.g.,", and the hint names that work's key; by that name from another year, or a
-    lower-case word that no entry is by, it is read as no citation, and the hint stays the
-    one G2 gave before. A capitalised name is read as it was."""
+    `references.bib` holds a work by it from that year, in brackets, in the sentence, after
+    "e.g.," and before a second author (round 1 of #1081), and the hint names that work's
+    key; by that name from another year, or a lower-case word that no entry is by, it is
+    read as no citation, and the hint stays the one G2 gave before. A capitalised name is
+    read as it was."""
     bib, text, years = drawn
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "references.bib"
@@ -20409,6 +20414,35 @@ def _lower_case_words_before_a_typed_year_are_passed_over(patch: pytest.MonkeyPa
         return first[-1] if first and typed_module._is_name(first[-1], lower) else None
 
     patch.setattr(typed_module, "_bracketed", bracketed)
+
+
+def _any_lower_case_words_before_a_comma_are_a_lead_in(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_lead_in",
+                  lambda piece: all(word[0].islower() for word in piece.split()))  # fmt: skip
+
+
+def _a_lead_in_is_one_only_in_lower_case(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_lead_in",
+                  lambda piece: typed_module._flat(piece) in typed_module._LEADS)  # fmt: skip
+
+
+def _a_name_in_capitals_after_a_lead_in_needs_no_comma(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_short_form", lambda name, led, rest: False)
+
+
+def _a_name_in_capitals_after_a_lead_in_is_never_an_author(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_short_form", lambda name, led, rest: led and name.isupper())
+
+
+def _a_name_in_capitals_always_needs_a_comma(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_short_form", lambda name, led, rest: (
+        name.isupper() and not rest.rstrip().endswith(",")))  # fmt: skip
+
+
+def _a_page_is_read_on_its_year_s_line_only(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_PAGE", re.compile(
+        r",[ \t\N{NO-BREAK SPACE}]?pp?\.[ \t\N{NO-BREAK SPACE}~]?[A-Za-z]?\d+"
+        r"(?:[-\N{EN DASH}][A-Za-z]?\d+)?"))  # fmt: skip
 
 
 # ------------------------------------------- a bibliography that prints every entry, G7
@@ -37806,7 +37840,7 @@ BROKEN = {
         _anything_after_a_typed_year_is_a_page,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
     ),
-    "a lower-case word and a comma before a typed citation's name end its reading": (
+    "a lead-in and its comma before a typed citation's name end its reading": (
         _a_lower_case_word_before_the_name_ends_its_reading,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
     ),
@@ -37841,6 +37875,34 @@ BROKEN = {
     "lower-case words before a typed year are passed over": (
         _lower_case_words_before_a_typed_year_are_passed_over,
         test_a_lower_case_name_is_read_where_an_entry_is_by_it_from_that_year,
+    ),
+    "any lower-case words before a comma are a typed citation's lead-in": (
+        _any_lower_case_words_before_a_comma_are_a_lead_in,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a lower-case first author before a second is passed over for G2's hint": (
+        _any_lower_case_words_before_a_comma_are_a_lead_in,
+        test_a_lower_case_name_is_read_where_an_entry_is_by_it_from_that_year,
+    ),
+    "a typed citation's lead-in is one only in lower case": (
+        _a_lead_in_is_one_only_in_lower_case,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a name in capitals after a lead-in is an author with no comma before its year": (
+        _a_name_in_capitals_after_a_lead_in_needs_no_comma,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a name in capitals after a lead-in is never an author": (
+        _a_name_in_capitals_after_a_lead_in_is_never_an_author,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a name in capitals needs a comma before its year with no lead-in": (
+        _a_name_in_capitals_always_needs_a_comma,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a page after a typed citation's year is read on its line only": (
+        _a_page_is_read_on_its_year_s_line_only,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
     ),
     "a typed citation naming two entries is made the first's key": (
         _two_entries_are_the_first,

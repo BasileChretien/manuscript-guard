@@ -19,11 +19,14 @@ missed: it says to cite the work by its key, adding it to `references.bib` if it
 The forms read are the author-year ones: "(Name, 2018)", "(Name 2018)", "(Name et al.,
 2018)", "(Name & Other, 2018)", "(Name and Other, 2018)", each part of a group "(Name, 2018;
 Other, 2019)", and the narrative "Name (2018)", "Name et al. (2018)", "Name and Other (2018)".
-Each may hold a page after the year, as G7 reads one (`gates.cited_as_typed`): "(Name, 2018,
-p. 4)", "Name (2018, pp. 5-9)". A part may open with lower-case words and a comma, "(e.g.,
-Name, 2018)", "(see, e.g., Name, 2018)"; a narrative name may be possessive, "Name's (2018)",
-read without its "'s"; and LaTeX's tie, `Name~(2018)` or `Name et~al. (2018)`, is read as a
-space where it stands between letters or before the bracket (Basile, 2026-12-14).
+Each may hold a page after the year, as G7 reads one (`gates.cited_as_typed`), its spaces
+made one: "(Name, 2018, p. 4)", "Name (2018, pp. 5-9)". A part may open with a lead-in and
+its comma, "(e.g., Name, 2018)", "(see, e.g., Name, 2018)", from a fixed list (`_LEADS`); a
+narrative name may be possessive, "Name's (2018)", read without its "'s"; and LaTeX's tie,
+`Name~(2018)` or `Name et~al. (2018)`, is read as a space where it stands between letters or
+before the bracket (Basile, 2026-12-14). After a lead-in and its comma, a name in capitals
+is read only with a comma before its year, "(e.g., WHO, 2020)": "(e.g., SARS 2003)" is a
+short form's, as G14 reads it (Basile, 2026-12-14, round 1 of #1081).
 
 A name is a word that opens with a capital, or with a letter of a script that has none,
 Chinese, Japanese or Korean among them; a month is not one, so "(March, 2018)" is a date. A
@@ -53,13 +56,18 @@ _MONTHS = frozenset((
 #: How far back a citation's names are looked for.
 _BACK = 200
 _AND = frozenset({"and", "&"})
-#: A page or a range of them after a citation's year, as G7 reads one
-#: (`gates.cited_as_typed`): ", p. 5", ", pp. 5-7", a space after the stop, a no-break space,
-#: LaTeX's tie (`p.~5`) or none.
-_PAGE = re.compile(
-    r",[ \t\N{NO-BREAK SPACE}]?pp?\.[ \t\N{NO-BREAK SPACE}~]?[A-Za-z]?\d+"
-    r"(?:[-\N{EN DASH}][A-Za-z]?\d+)?"
-)
+#: A page or a range of them after a citation's year, as G7 reads one with its spaces made one
+#: (`gates.cited_as_typed`): ", p. 5", ", pp. 5-7", any spaces after the comma and the stop, a
+#: line break or a no-break space among them, LaTeX's tie (`p.~5`) or none.
+_PAGE = re.compile(r",\s*pp?\.[\s~]*[A-Za-z]?\d+(?:[-\N{EN DASH}][A-Za-z]?\d+)?")
+#: The words a citation's part may open with before a comma, passed over so the name after
+#: them is read, in any case: "(e.g., Name, 2018)", "(See, e.g., Name, 2018)", "(for a review,
+#: see Name, 2018)". No other words are: a lower-case first author is a name, "(bell hooks,
+#: Smith, 2000)" (Basile, 2026-12-14, round 1 of #1081).
+_LEADS = frozenset((
+    "e.g.", "e. g.", "eg", "i.e.", "i. e.", "ie", "see", "see also", "but see", "cf.", "cf",
+    "compare", "for example", "for instance", "for a review", "for review", "reviewed in",
+))  # fmt: skip
 #: LaTeX's tie, read as the space it prints where it stands between two letters, after an
 #: abbreviation's stop, or before a bracket: `Name~(2018)`, `Name et~al.~(2018)`. A tilde
 #: before or after a digit is not one: `H~2~O` is a subscript in Markdown.
@@ -114,18 +122,32 @@ def _narrated(words: list[str], lower: bool = False) -> str | None:
     return name if _is_name(name, lower) else None
 
 
+def _lead_in(piece: str) -> bool:
+    """Whether the words before a comma are a lead-in of `_LEADS`, in any case."""
+    return _flat(piece).lower() in _LEADS
+
+
+def _short_form(name: str, led: bool, rest: str) -> bool:
+    """Whether a part's name is a short form's and no author's: in capitals after a lead-in,
+    its year after it with no comma between, "e.g., SARS 2003", which G14 asks about (Basile,
+    2026-12-14, round 1 of #1081). "e.g., WHO, 2020" and "SARS 2003" are citations."""
+    return led and name.isupper() and not rest.rstrip().endswith(",")
+
+
 def _bracketed(part: str, lower: bool = False) -> str | None:
     """The first author's name in a citation's part of a bracket: the last word before its
     first comma, "&", "and" or "et al.", so "see Fictional" is Fictional and "Van der Berg"
-    is Berg, as a family name is compared. Lower-case words before a comma are passed over
-    where more follows that comma, "e.g., Fictional" and "see, e.g., Fictional"; not where
-    the year does, "bell hooks, 2000"."""
-    pieces = part.split(",")
-    while len(pieces) > 1 and pieces[1].strip() and all(
-            word[0].islower() for word in pieces[0].split()):  # fmt: skip
-        pieces = pieces[1:]
-    first = re.split(r",|\s&\s|\sand\s|\set\s+al\b", f" {','.join(pieces)} ")[0].split()
-    return first[-1] if first and _is_name(first[-1], lower) else None
+    is Berg, as a family name is compared. A lead-in and its comma are passed over where more
+    follows that comma (`_lead_in`), "e.g., Fictional" and "see, e.g., Fictional"; after
+    one, a name in capitals needs a comma before its year (`_short_form`)."""
+    pieces, led = part.split(","), False
+    while len(pieces) > 1 and pieces[1].strip() and _lead_in(pieces[0]):
+        pieces, led = pieces[1:], True
+    rest = ",".join(pieces)
+    first = re.split(r",|\s&\s|\sand\s|\set\s+al\b", f" {rest} ")[0].split()
+    if not first or not _is_name(first[-1], lower) or _short_form(first[-1], led, rest):
+        return None
+    return first[-1]
 
 
 def typed_citation(text: str, start: int, end: int, *, lower: bool = False) -> Typed | None:

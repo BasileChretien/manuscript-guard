@@ -2425,6 +2425,7 @@ _TYPED_YEAR_BIB = r"""
 @article{smith2012, author = {Smith, Ann}, year = {2012}}
 @article{japan2011, author = {Japan, Ken}, year = {2011}}
 @article{hooks2000, author = {hooks, bell}, year = {2000}}
+@article{who2020, author = {WHO}, year = {2020}}
 """
 #: What G2 says where it reads no citation: the hint it gave before, and nothing more.
 _NOT_READ = "generic"
@@ -2441,14 +2442,26 @@ _NO_ENTRY = "adding the work there first if it is not yet in it"
         ("(Fictional, 2018, pp. 5\N{EN DASH}9)", "[@fictional2018]"),
         ("(Fictional, 2018, p.\N{NO-BREAK SPACE}4)", "[@fictional2018]"),
         ("Fictional (2018, p. 4)", "[@fictional2018]"),
+        ("(Fictional, 2018,\np. 4)", "[@fictional2018]"),
         ("(Fictional, 2018, Table 2)", _NOT_READ),
         ("(Fictional, 2018, chap. 3)", _NOT_READ),
-        # Lower-case words before the name, with their commas.
+        # A lead-in before the name, with its comma, and no other words: a lower-case first
+        # author is read as one, never the second author (round 1 of #1081).
         ("(see Fictional, 2018)", "[@fictional2018]"),
         ("(e.g., Fictional, 2018)", "[@fictional2018]"),
         ("(see, e.g., Fictional, 2018)", "[@fictional2018]"),
+        ("(See, e.g., Fictional, 2018)", "[@fictional2018]"),
+        ("(for a review, see Fictional, 2018)", "[@fictional2018]"),
+        ("(as reported, Fictional, 2018)", _NOT_READ),
+        ("(bell hooks, Fictional, 2018)", _NOT_READ),
+        ("(bell hooks, Smith, 2000)", "[@hooks2000]"),
         ("(e.g., 2018)", _NOT_READ),
         ("(reports, 2018)", _NOT_READ),
+        # After a lead-in, a name in capitals needs a comma before its year: "e.g., SARS
+        # 2003" is a short form's (round 1 of #1081).
+        ("(e.g., WHO, 2020)", "[@who2020]"),
+        ("(e.g., WHO 2020)", _NOT_READ),
+        ("(WHO 2020)", "[@who2020]"),
         # A name in lower case, only where an entry is by it from that year.
         ("(fictional, 2018)", "[@fictional2018]"),
         ("(bell hooks, 2000)", "[@hooks2000]"),
@@ -2458,6 +2471,9 @@ _NO_ENTRY = "adding the work there first if it is not yet in it"
         # A name in a script with no capitals.
         ("(Yamada, 2015)", "[@yamada2015]"),
         ("(\N{CJK UNIFIED IDEOGRAPH-5C71}\N{CJK UNIFIED IDEOGRAPH-7530}, 2015)", "[@kanji2015]"),
+        # Read to the bracket: "Yamada et al." in Japanese is the name, which no entry has.
+        ("\N{CJK UNIFIED IDEOGRAPH-5C71}\N{CJK UNIFIED IDEOGRAPH-7530}\N{HIRAGANA LETTER RA}"
+         " (2015)", _NO_ENTRY),
         ("(Zhang, 2019)", "[@zhang2019]"),
         ("(\N{CJK UNIFIED IDEOGRAPH-5F20}, 2019)", "[@hanzi2019]"),
         # The narrative form: a tie read as a space (in LaTeX, where a tie is one:
@@ -2489,11 +2505,12 @@ def test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more(
     tmp_path: Path, typed: str, said: str
 ) -> None:
     """Known gaps, closed: "The year of a citation typed as text is read in the author-year
-    forms only" (Basile, 2026-12-14). A page after the year, a part opening with lower-case
-    words and a comma, a name in Chinese or Japanese, LaTeX's tie and a possessive are read,
-    and a name in lower case where an entry is by it from that year, each beside the case
-    just past it: what follows the year is a page or nothing, and a lower-case word with no
-    entry is no name. Still: a capitalised word is a name, "Japan";
+    forms only" (Basile, 2026-12-14). A page after the year, a part opening with a lead-in
+    and its comma, a name in Chinese or Japanese, LaTeX's tie and a possessive are read, and
+    a name in lower case where an entry is by it from that year, each beside the case just
+    past it: what follows the year is a page or nothing, a lower-case word with no entry is
+    no name, words not in the list are no lead-in, and after one a name in capitals needs a
+    comma before its year (round 1 of #1081). Still: a capitalised word is a name, "Japan";
     a family name is compared by its last word, "Müller" as "Muller" and "Mueller" are,
     and not as another letter; a name in TeX the hint does not read is named for every
     citation of its year that matches no other entry; and an author written as a `@string`

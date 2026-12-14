@@ -2771,6 +2771,13 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
     bracket or the comma, so "山田ら (2015)", "Yamada et al.", is read as the name "山田ら"
     and matches no entry. Pinned by
     `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more`.
+  - Only the words of a fixed list are a lead-in, so "(as reported, Fictional, 2018)" gets
+    the generic hint. A lead-in with no comma after it is read as a part of the name's
+    words, as before: in "(see SARS 2003)" and "(e.g. SARS 2003)" a word in capitals is read
+    as a citation's author, so G14 does not ask what SARS stands for, though it does in
+    "(e.g., SARS 2003)". Pinned by
+    `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more`
+    and `tests/test_g14_places.py::test_a_word_in_capitals_after_a_lead_in_with_no_comma_is_an_author_as_the_known_gaps_say`.
   - TeX in a name that `gates.lookups` does not read (`{\IJ}ssel`) leaves that entry out of
     the comparison, and the hint names it for each typed citation of that year that matches
     no other entry; an entry whose `author` is a `@string` macro is not found. Pinned by

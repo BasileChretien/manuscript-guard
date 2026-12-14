@@ -23123,7 +23123,8 @@ def addressed(draw: st.DrawFn) -> tuple[str, list[str]]:
 #: 2026-12-14). `{N}` is a name in capitals and `{M}` one with two capitals and a lower-case
 #: letter, read after a lead-in where a comma stands before its year, and where no lead-in
 #: stands with none (rounds 1 and 2 of #1081); `{S}` a name spelled as a lead-in, which a
-#: capital makes a name before a name (round 2).
+#: capital makes a name before a name (round 2), where a lead-in with a stop is one in any
+#: case and one with a capital is one before words that open with another (round 3).
 TYPED_CITATIONS = (
     "({n}, {y})", "({n} {y})", "({n} et al., {y})", "({n} & {o}, {y})", "({n} and {o}, {y})",
     "({n}, {o}, & {o}, {y})", "({o}, {z}; {n}, {y})", "{n} ({y})", "{n} et al. ({y})",
@@ -23131,7 +23132,7 @@ TYPED_CITATIONS = (
     "{n} ({y}, p.~12)", "({n}, {y},\np. 4)", "(e.g., {n}, {y})",
     "(see, e.g., {n} & {o}, {y}; {o}, {z})", "(See, e.g., {n}, {y})",
     "(for a review, see {n}, {y})", "(e.g., {N}, {y})", "({N} {y})", "(e.g., {M}, {y})",
-    "({M} {y})", "({S}, {o}, & {o}, {y})",
+    "({M} {y})", "({S}, {o}, & {o}, {y})", "(E.g., {n}, {y})", "(For a review, see {n}, {y})",
     "{n}~({y})", "{n} et~al.~({y})", "{n}'s ({y})", "{n} et al.'s ({y})",
 )  # fmt: skip
 #: A year that is no citation's: after a month, a sign or a lower-case word, alone, or in
@@ -23139,12 +23140,13 @@ TYPED_CITATIONS = (
 #: subscript Markdown writes with tildes; after a name in capitals that a lead-in opens with
 #: no comma before the year, a short form's; after words that are no lead-in before a first
 #: author's name in lower case, `{l}`, which is no name here (round 1 of #1081); and after a
-#: lead-in with a capital before a name, read as words (round 2).
+#: lead-in with a capital before a name, read as words (round 2), and after one with a stop
+#: (round 3).
 NOT_TYPED_CITATIONS = (
     "(March, {y})", "(Sept {y})", "(n = {y})", "in {y}", "Table 2 ({y})", "({y})",
     "(reports, {y})", "{y} ({n})", "({n}, {y}, Table 2)", "(e.g., {y})", "H~2~O ({y})",
     "(e.g., {N} {y})", "(see, e.g., {N} {y}; {o}, {z})", "({l}, {o}, {y})",
-    "(as reported, {o}, {y})", "(e.g., {M} {y})", "(For example, {o}, {y})",
+    "(as reported, {o}, {y})", "(e.g., {M} {y})", "(For example, {o}, {y})", "(E.g., {N} {y})",
 )  # fmt: skip
 #: Names in capitals, an organisation's or a short form's, short forms with two capitals and
 #: a lower-case letter, first authors' names spelled as a lead-in, and first authors' names

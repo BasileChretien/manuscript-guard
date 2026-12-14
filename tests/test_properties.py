@@ -20170,7 +20170,9 @@ def test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author(
     2020)", for "(e.g., SARS 2003)" is a short form's, while "(WHO 2020)" is read as before.
     Round 2: two capitals make a short form there, "SARS-CoV" and "IgG" as G14 reads one; and
     a lead-in with a capital is one only before another, so "(See, Other, & Other, 2010)" is
-    See's."""
+    See's. Round 3: one with a stop is one in any case, "(E.g., Name, 2018)", and one with a
+    capital is one where the words after its comma open with another, "(For a review, see
+    Name, 2018)"."""
     text, years = drawn
     for start, end, name, year in years:
         read = typed_module.typed_citation(text, start, end)
@@ -20439,6 +20441,30 @@ def _a_lead_in_is_one_only_before_another(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(typed_module, "_lead_in", lambda piece, after: (
         typed_module._flat(piece).lower() in leads
         and typed_module._flat(after).lower() in leads))  # fmt: skip
+
+
+def _a_lead_in_with_a_stop_and_a_capital_is_one_only_before_another(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    leads, flat = typed_module._LEADS, typed_module._flat
+
+    def lead_in(piece: str, after: str) -> bool:
+        words, following = flat(piece), flat(after).lower()
+        return words.lower() in leads and (not words[0].isupper() or any(
+            following == lead or following.startswith(f"{lead} ") for lead in leads))
+
+    patch.setattr(typed_module, "_lead_in", lead_in)
+
+
+def _a_capitalised_lead_in_is_one_only_before_a_whole_lead_in(patch: pytest.MonkeyPatch) -> None:
+    leads, flat = typed_module._LEADS, typed_module._flat
+
+    def lead_in(piece: str, after: str) -> bool:
+        words = flat(piece)
+        return words.lower() in leads and (
+            not words[0].isupper() or "." in words or flat(after).lower() in leads)
+
+    patch.setattr(typed_module, "_lead_in", lead_in)
 
 
 def _a_short_form_is_in_capitals_throughout(patch: pytest.MonkeyPatch) -> None:
@@ -37927,6 +37953,14 @@ BROKEN = {
     ),
     "a typed citation's lead-in is one only before another": (
         _a_lead_in_is_one_only_before_another,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a typed citation's lead-in with a stop and a capital is one only before another": (
+        _a_lead_in_with_a_stop_and_a_capital_is_one_only_before_another,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a typed citation's capitalised lead-in is one only before a whole lead-in": (
+        _a_capitalised_lead_in_is_one_only_before_a_whole_lead_in,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
     ),
     "a short form after a lead-in is in capitals throughout": (

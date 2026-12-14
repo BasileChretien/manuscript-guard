@@ -15,12 +15,14 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   asks whether a short form is a citation's author, so "(NIH, 2016, p. 4)" and "(e.g., NIH,
   2016)" owe no definition there either; a name in lower case is read only where
   `references.bib` holds a work by it from that year, since a lower-case word before a year
-  is mostly no name, "(reports, 2018)". The lead-ins are a fixed list, one with a capital
-  passed over only before another, so a first author is never passed over for the second,
-  "(bell hooks, Smith, 2000)", "(See, Smith, & Lee, 2010)"; and after one, a name with two
+  is mostly no name, "(reports, 2018)". The lead-ins are a fixed list, one with a stop
+  passed over in any case, "(E.g., Name, 2018)", and one with a capital and no stop only
+  before another lead-in, so a first author is passed over for the second only where that
+  one's name is spelled as a lead-in, "(See, Compare, & Lee, 2010)", and read in "(bell
+  hooks, Smith, 2000)" and "(See, Smith, & Lee, 2010)"; and after one, a name with two
   capitals is read only with a comma before its year, so G14 still asks what SARS stands for
   in "(e.g., SARS 2003)" and says "SARS-CoV" is used before its definition (Basile,
-  2026-12-14, rounds 1 and 2 of #1081). `bind` and the annotated copy gave the generic hint
+  2026-12-14, rounds 1 to 3 of #1081). `bind` and the annotated copy gave the generic hint
   where `check` named the key; they give G2's, word for word. Held over generated inputs of
   every form (`TYPED_CITATIONS` and `LOWER_CITATIONS` in `tests/generated.py`). Under
   "Whether a cited work is still the one to cite rests on readings": where `references.bib`

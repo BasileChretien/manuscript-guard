@@ -544,7 +544,8 @@ def test_a_citation_s_author_before_a_page_or_after_e_g_owes_no_definition(
         "abbreviation-used-before-defined"]
 
 
-@pytest.mark.parametrize("bracket", ["(e.g., SARS 2003; MERS 2012)", "(see, e.g., SARS 2003)"])
+@pytest.mark.parametrize(
+    "bracket", ["(e.g., SARS 2003; MERS 2012)", "(see, e.g., SARS 2003)", "(E.g., SARS 2003)"])
 def test_a_short_form_in_capitals_after_a_lead_in_with_no_comma_before_its_year_is_asked(
     tmp_path: Path, bracket: str
 ) -> None:

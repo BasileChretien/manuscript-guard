@@ -2457,10 +2457,15 @@ _NO_ENTRY = "adding the work there first if it is not yet in it"
         ("(e.g, Fictional, 2018)", "[@fictional2018]"),
         ("(eg., Fictional, 2018)", "[@fictional2018]"),
         ("(see, for example, Fictional, 2018)", "[@fictional2018]"),
-        # A lead-in with a capital is one only before another: "See" is an author's name
-        # (round 2 of #1081).
+        # A lead-in with a capital and no stop is one only where the words after its comma
+        # open with another: "See" is an author's name; one with a stop is one in any case
+        # (rounds 2 and 3 of #1081).
         ("(See, Fictional, & Smith, 2018)", _NO_ENTRY),
         ("(For example, Fictional, 2018)", _NOT_READ),
+        ("(For a review, see Fictional, 2018)", "[@fictional2018]"),
+        ("(For review, see Fictional, 2018)", "[@fictional2018]"),
+        ("(E.g., Fictional, 2018)", "[@fictional2018]"),
+        ("(I.e., Fictional, 2018)", "[@fictional2018]"),
         ("(as reported, Fictional, 2018)", _NOT_READ),
         ("(bell hooks, Fictional, 2018)", _NOT_READ),
         ("(bell hooks, Smith, 2000)", "[@hooks2000]"),
@@ -2474,6 +2479,10 @@ _NO_ENTRY = "adding the work there first if it is not yet in it"
         ("(e.g., McDonald, 2010)", "[@mcdonald2010]"),
         ("(e.g., McDonald 2010)", _NOT_READ),
         ("(McDonald 2010)", "[@mcdonald2010]"),
+        ("(e.g., Smith-Jones 2010)", _NOT_READ),
+        ("(see, e.g., O'Neil 2010)", _NOT_READ),
+        ("(E.g., WHO, 2020)", "[@who2020]"),
+        ("(E.g., WHO 2020)", _NOT_READ),
         # A name in lower case, only where an entry is by it from that year.
         ("(fictional, 2018)", "[@fictional2018]"),
         ("(bell hooks, 2000)", "[@hooks2000]"),
@@ -2521,9 +2530,9 @@ def test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more(
     and its comma, a name in Chinese or Japanese, LaTeX's tie and a possessive are read, and
     a name in lower case where an entry is by it from that year, each beside the case just
     past it: what follows the year is a page or nothing, a lower-case word with no entry is
-    no name, words not in the list are no lead-in, one with a capital is one only before
-    another, and after one a name with two capitals needs a comma before its year (rounds 1
-    and 2 of #1081). Still: a capitalised word is a name, "Japan";
+    no name, words not in the list are no lead-in, one with a capital and no stop is one
+    only before another, and after one a name with two capitals needs a comma before its
+    year (rounds 1 to 3 of #1081). Still: a capitalised word is a name, "Japan";
     a family name is compared by its last word, "Müller" as "Muller" and "Mueller" are,
     and not as another letter; a name in TeX the hint does not read is named for every
     citation of its year that matches no other entry; and an author written as a `@string`

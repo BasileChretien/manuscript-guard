@@ -22,13 +22,14 @@ Other, 2019)", and the narrative "Name (2018)", "Name et al. (2018)", "Name and 
 Each may hold a page after the year, as G7 reads one (`gates.cited_as_typed`), its spaces
 made one: "(Name, 2018, p. 4)", "Name (2018, pp. 5-9)". A part may open with a lead-in and
 its comma, "(e.g., Name, 2018)", "(see, e.g., Name, 2018)", from a fixed list (`_LEADS`),
-one with a capital only before another, "(See, e.g., Name, 2018)"; a narrative name may be
-possessive, "Name's (2018)", read without its "'s"; and LaTeX's tie, `Name~(2018)` or `Name
-et~al. (2018)`, is read as a space where it stands between letters or before the bracket
-(Basile, 2026-12-14). After a lead-in and its comma, a name with two capitals or more is read
-only with a comma before its year, "(e.g., WHO, 2020)": "(e.g., SARS 2003)" and "(e.g.,
-SARS-CoV 2003)" are short forms', as G14 reads them (Basile, 2026-12-14, rounds 1 and 2 of
-#1081).
+one with a capital and no stop only before another, "(See, e.g., Name, 2018)", "(For a
+review, see Name, 2018)", and one with a stop in any case, "(E.g., Name, 2018)"; a narrative
+name may be possessive, "Name's (2018)", read without its "'s"; and LaTeX's tie,
+`Name~(2018)` or `Name et~al. (2018)`, is read as a space where it stands between letters or
+before the bracket (Basile, 2026-12-14). After a lead-in and its comma, a name with two
+capitals or more is read only with a comma before its year, "(e.g., WHO, 2020)": "(e.g.,
+SARS 2003)" and "(e.g., SARS-CoV 2003)" are short forms', as G14 reads them (Basile,
+2026-12-14, rounds 1 to 3 of #1081).
 
 A name is a word that opens with a capital, or with a letter of a script that has none,
 Chinese, Japanese or Korean among them; a month is not one, so "(March, 2018)" is a date. A
@@ -64,9 +65,9 @@ _AND = frozenset({"and", "&"})
 _PAGE = re.compile(r",\s*pp?\.[\s~]*[A-Za-z]?\d+(?:[-\N{EN DASH}][A-Za-z]?\d+)?")
 #: The words a citation's part may open with before a comma, passed over so the name after
 #: them is read: "(e.g., Name, 2018)", "(see, e.g., Name, 2018)", "(for a review, see Name,
-#: 2018)", and with a capital before another, "(See, e.g., Name, 2018)". No other words are:
-#: a lower-case first author is a name, "(bell hooks, Smith, 2000)" (Basile, 2026-12-14,
-#: rounds 1 and 2 of #1081).
+#: 2018)", with a stop in any case, "(E.g., Name, 2018)", and with a capital and no stop
+#: before another, "(See, e.g., Name, 2018)". No other words are: a lower-case first author
+#: is a name, "(bell hooks, Smith, 2000)" (Basile, 2026-12-14, rounds 1 to 3 of #1081).
 _LEADS = frozenset((
     "e.g.", "e.g", "e. g.", "eg", "eg.", "i.e.", "i.e", "i. e.", "ie", "ie.", "see", "see also",
     "also see", "but see", "see e.g.", "see e.g", "cf.", "cf", "compare", "for example",
@@ -129,12 +130,16 @@ def _narrated(words: list[str], lower: bool = False) -> str | None:
 
 def _lead_in(piece: str, after: str) -> bool:
     """Whether the words before a comma are a lead-in of `_LEADS`: in lower case, or with a
-    capital where another lead-in follows, "See, e.g.,", so that "(See, Smith, & Lee, 2010)"
-    is See's (Basile, 2026-12-14, round 2 of #1081)."""
+    stop, which no surname holds, "E.g.,"; or with a capital where the words after the comma
+    open with another lead-in, "See, e.g.,", "For a review, see Name", so that "(See, Smith,
+    & Lee, 2010)" is See's (Basile, 2026-12-14, rounds 2 and 3 of #1081)."""
     words = _flat(piece)
     if words.lower() not in _LEADS:
         return False
-    return not words[0].isupper() or _flat(after).lower() in _LEADS
+    if not words[0].isupper() or "." in words:
+        return True
+    following = _flat(after).lower()
+    return any(following == lead or following.startswith(f"{lead} ") for lead in _LEADS)
 
 
 def _capitals(name: str) -> bool:

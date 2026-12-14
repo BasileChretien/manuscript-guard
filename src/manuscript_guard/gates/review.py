@@ -251,6 +251,25 @@ def reading_slug(reader: str) -> str:
     return re.sub("-+", "-", kept).strip("-")
 
 
+def reading_word(reader: str) -> str:
+    """A reader's name as it is typed after `--reading` in a command a message prints.
+
+    As written, bare or between double quotes, where bash, PowerShell and cmd all read it so
+    (`shell_words.word`). Otherwise the name its reading is filed under, `dr-bob-smith` for
+    `Dr "Bob" Smith`, which every shell reads bare: `--seal` finds the reading by that name,
+    and `--record` writes the panel's spelling of the reader it names. So is a name that opens
+    with a hyphen, `bob` for `-bob`, which argparse may take for an option after `--reading`:
+    it took `-bob` for one, though not `-1` or `-Dr Tanaka` (round 1 of #1082). A name with
+    no letter or digit names no reading, and is given as bash would quote it.
+    """
+    import shlex
+
+    from manuscript_guard import shell_words
+
+    written = None if reader.startswith("-") else shell_words.word(reader)
+    return written or reading_slug(reader) or shlex.quote(reader)
+
+
 def reading_path(
     project: Project, round_number: int, reviewer: str, reader: str | None = None
 ) -> Path:

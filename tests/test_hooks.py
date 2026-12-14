@@ -3149,23 +3149,28 @@ def _gate_errors(project: Path) -> dict[str, str]:
     return {f.gate: f.message for f in report.findings if f.code == "gate-errored"}
 
 
-def test_a_gate_s_own_file_keeps_the_older_wording(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The submission guard said nothing about a project
-    it could not read."): a figure's `.guard.yaml` and `methods.lock` not in UTF-8 are a
-    `gate-errored` finding worded as a fault of the tool, with the class name in front, where
-    a review record in UTF-16 is said in the project's sentence that names it. The 2026-11-09
-    triage planned a fix (F16), which will change this test."""
-    figure = project / "figures" / "forest.guard.yaml"
-    lock = project / "methods.lock"
-    review = project / "review" / "panel-1.yaml"
-    for path in (figure, lock, review):
-        path.write_bytes(path.read_text(encoding="utf-8").encode("utf-16"))
-    said = _gate_errors(project)
-    older = "could not run: UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff"
-    assert said["G3"].startswith(f"G3 {older}"), said["G3"]
-    assert said["G9"].startswith(f"G9 {older}"), said["G9"]
-    # The other side: a review record, which the reader of the project's files reads.
-    assert "UnicodeDecodeError" not in said["G11"] and "panel-1.yaml" in said["G11"], said
+@pytest.mark.parametrize(("gate", "where"), [
+    ("G3", ("figures", "forest.guard.yaml")), ("G3", ("figures", "forest.render.json")),
+    ("G9", ("methods.lock",)), ("G1", ("results", "01_disproportionality.json.sha256")),
+    ("G11", ("review", "panel-1.yaml")),
+])  # fmt: skip
+def test_a_gate_s_own_file_not_in_utf8_is_said_in_the_project_s_sentence(
+    project: Path, gate: str, where: tuple[str, ...]
+) -> None:
+    """A figure's `.guard.yaml` and `.render.json`, `methods.lock` and a results fragment's
+    `.sha256` saved in UTF-16 were a `gate-errored` finding worded as a fault of the tool,
+    "could not run: UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff" and no file
+    named, where a review record was said in the project's sentence that names it. Each is
+    read as the project's files are now (DESIGN.md, Known gaps, closed: "The submission
+    guard said nothing about a project it could not read."). They are every file of the
+    example that gave the older wording saved so; `tests/test_corruption.py` has a revision
+    round's copy of the manuscript, which the example has not."""
+    path = project.joinpath(*where)
+    path.write_bytes(path.read_text(encoding="utf-8").encode("utf-16"))
+    said = _gate_errors(project)[gate]
+    assert said.startswith(f"{gate} could not run: "), said
+    assert f"{path.name}: cannot read as UTF-8: the file is UTF-16" in said, said
+    assert "UnicodeDecodeError" not in said, said
 
 
 def test_a_folder_named_like_a_source_stops_neither_g11_nor_review(
@@ -3288,31 +3293,36 @@ def test_a_results_file_is_still_guarded_in_a_project_that_cannot_be_read(
     assert "results/x.json is generated, not written" in reason(result)
 
 
-def test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks(
-    project: Path, capsys
+def test_a_paths_entry_in_the_wrong_shape_leaves_the_hooks_the_others(
+    in_claude_code: Path, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The submission guard said nothing about a project
-    it could not read."): with `results: output` beside a `figures:` left empty, `check`
-    exits 2, the write guard keeps to the usual names and lets an edit under `output/`
-    through, and the note after an edit says nothing of an unbound number. The 2026-11-09
-    triage planned a fix (F16), which will change this test."""
+    """With `results: output` and `literature: lit` beside a `figures:` left empty, `check`
+    exits 2, and the hooks read no entry at all: the write guard let an edit under `output/`
+    through, did not put to the author an attester named under `lit/`, and the note after an
+    edit said nothing of an unbound number. They read each entry that names a folder in text
+    now, keep the usual name for the rest, and the note names the number and says why
+    `check` stops (DESIGN.md, Known gaps, closed: "The submission guard said nothing about a
+    project it could not read.")."""
     from manuscript_guard.cli import main as cli
 
+    project = in_claude_code
     main_md = project / "manuscript" / "main.md"
     main_md.write_text(main_md.read_text(encoding="utf-8") + "\nWe saw 4321 reports.\n",
                        encoding="utf-8")  # fmt: skip
     edited = {"tool_name": "Edit", "cwd": str(project),
               "tool_input": {"file_path": str(main_md), "old_string": "x",
                              "new_string": "We saw 4321 reports."}}  # fmt: skip
-    # The other side: in the project as it was, the note names the number.
-    assert "'4321'" in context(run("after-edit", edited, capsys))
+    # The other side: in the project as it was, the note names the number and nothing else.
+    note = context(run("after-edit", edited, capsys))
+    assert "'4321'" in note and "paths" not in note
 
     paper = project / "paper.yaml"
     paper.write_text(paper.read_text(encoding="utf-8").replace(
         "schema: manuscript-guard/paper/1\n",
-        "schema: manuscript-guard/paper/1\npaths:\n  results: output\n  figures:\n", 1),
-        encoding="utf-8")  # fmt: skip
+        "schema: manuscript-guard/paper/1\npaths:\n  results: output\n  literature: lit\n"
+        "  figures:\n", 1), encoding="utf-8")  # fmt: skip
     (project / "results").rename(project / "output")
+    (project / "literature").rename(project / "lit")
     assert cli(["check", str(project)]) == 2
     assert "`paths.figures` holds nothing" in capsys.readouterr().err
 
@@ -3322,23 +3332,34 @@ def test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks(
                  "tool_input": {"file_path": str(target), "content": "{}"}}  # fmt: skip
         return run("guard-write", event, capsys)
 
-    assert written("output") is None
+    assert "results/x.json is generated, not written" in reason(written("output"))
     assert "results/x.json is generated, not written" in reason(written("results"))
-    assert run("after-edit", edited, capsys) is None
+    attested = project / "lit" / "attested.yaml"
+    content = attested.read_text(encoding="utf-8").replace('"Ada Example"', '"Bo Example"')
+    asked = run("guard-write", _writes(project, file_path=str(attested), content=content), capsys)
+    assert decision(asked) == "ask" and "Bo Example" in reason(asked)
 
-    # The edit let through, a value of a fragment under `output/` typed over, is reported by
-    # G1 once the entry is put right.
-    from manuscript_guard.running import run_all
+    note = context(run("after-edit", edited, capsys))
+    assert "'4321'" in note, note
+    stopped = ("paper.yaml: `paths.figures` holds nothing where the name of a folder is "
+               "expected, as in `figures: figures`. `manuscript-guard check` stops there until "
+               "it is put right.")  # fmt: skip
+    assert note.endswith(stopped), note
+    # A manuscript edit with no number left unbound still says why `check` stops; a file
+    # outside the manuscript is not told.
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace("We saw 4321 reports.\n", ""),
+                       encoding="utf-8")  # fmt: skip
+    assert context(run("after-edit", edited, capsys)) == stopped
+    notes = project / "notes.md"
+    notes.write_text("A draft with 4321 in it.\n", encoding="utf-8")
+    outside = {**edited, "tool_input": {**edited["tool_input"], "file_path": str(notes)}}
+    assert run("after-edit", outside, capsys) is None
 
-    fragment = next((project / "output").glob("*.json"))
-    document = json.loads(fragment.read_text(encoding="utf-8"))
-    document["values"][next(iter(document["values"]))]["display"] = "9.99"
-    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    # Once the entry is put right, `check` reads the project again.
     paper.write_text(paper.read_text(encoding="utf-8").replace("  figures:\n", "", 1),
                      encoding="utf-8")  # fmt: skip
-    found = run_all(project)[0].findings
-    assert [(f.gate, Path(f.path).name) for f in found if f.code == "results-edited"] == [
-        ("G1", fragment.name)]
+    capsys.readouterr()
+    assert cli(["check", str(project)]) != 2
 
 
 def test_a_failure_that_is_not_the_projects_own_still_ends_in_silence(
@@ -5671,17 +5692,18 @@ def test_the_project_is_read_once_for_a_patch_of_many_files(
     project: Path, monkeypatch, capsys
 ) -> None:
     """Where `results/` and `build/` are is a question about the project, not about each
-    file. Asked per file it took eight seconds for five hundred, of a fifteen-second limit."""
+    file. Asked per file it took eight seconds for five hundred, of a fifteen-second limit.
+    The hooks ask it of `load_paths`, which reads each entry of `paths` it can."""
     import manuscript_guard.contracts as contracts
 
     loaded = []
-    real = contracts.load_project
+    real = contracts.load_paths
 
     def counted(*arguments, **named):
         loaded.append(arguments)
         return real(*arguments, **named)
 
-    monkeypatch.setattr(contracts, "load_project", counted)
+    monkeypatch.setattr(contracts, "load_paths", counted)
     hunks = [line for n in range(40) for line in (f"*** Add File: results/{n}.json", "+{}")]
     result = run("guard-write", codex_edit(project, patch_of(*hunks)), capsys)
     assert decision(result) == "deny" and reason(result).count("\n") == 39

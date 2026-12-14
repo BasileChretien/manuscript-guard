@@ -184,14 +184,19 @@ def _joining(
     return path, document, reviewers, remit
 
 
-def _name_reader(panel: Path, reviewer: str, reader: str) -> None:
-    """List `reader` among the readers the panel asks of `reviewer`, if it is not there.
+def _name_reader(panel: Path, reviewer: str, reader: str) -> str:
+    """List `reader` among the readers the panel asks of `reviewer`, if it is not there, and
+    give the reader's name as the panel now spells it.
 
     The panel says who reads each remit, and G11 reads a named file only when the panel
     names its reader. So filing a named reading names the reader, the way filing a record
     puts the reviewer on the panel: a reading the gate would then not count is not filed.
     A reader already listed under another spelling of the same name is left as the panel
-    has it.
+    has it, and the reading takes that spelling: a printed command names a reader whose
+    name no shell reads alike by the name its file is filed under (`reading_word`), and
+    `--reading dr-bob-smith` would otherwise have filed `Dr "Bob" Smith` as `dr-bob-smith`.
+    Where two names the panel lists make that one file name, which G11 reports, the name
+    typed is kept.
     """
     from manuscript_guard.contracts._schema import read_structured
     from manuscript_guard.gates.review import reading_slug
@@ -201,11 +206,13 @@ def _name_reader(panel: Path, reviewer: str, reader: str) -> None:
         if entry.get("id") != reviewer:
             continue
         listed = [str(name) for name in entry.get("readers") or []]
-        if reading_slug(reader) in {reading_slug(name) for name in listed}:
-            return
+        spelled = [name for name in listed if reading_slug(name) == reading_slug(reader)]
+        if spelled:
+            return spelled[0] if len(spelled) == 1 else reader
         entry["readers"] = [*listed, reader]
         panel.write_text(_yaml_dump(document), encoding="utf-8", newline="\n")
-        return
+        return reader
+    return reader
 
 
 def _remit_from_earlier_panels(project, reviewer: str, before: int) -> str:
@@ -285,7 +292,7 @@ def write_review(
     with panel_lock(held):
         panel = _ensure_panel(project, round_number, reviewer, remit, today)
         if reading:
-            _name_reader(panel, reviewer, reading)
+            reading = _name_reader(panel, reviewer, reading)
 
     document = {
         "schema": "manuscript-guard/review/1",
@@ -430,7 +437,7 @@ def write_design_review(
             panel["reviewers"] = reviewers
             held.write_text(_yaml_dump(panel), encoding="utf-8", newline="\n")
         if reading:
-            _name_reader(held, reviewer, reading)
+            reading = _name_reader(held, reviewer, reading)
 
     document = {
         "schema": SCHEMA,

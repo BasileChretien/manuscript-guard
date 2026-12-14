@@ -18,7 +18,7 @@ from manuscript_guard.contracts.literature import (
     Literature,
     load_literature,
 )
-from manuscript_guard.contracts.project import Project, find_root, load_project
+from manuscript_guard.contracts.project import Project, find_root, load_paths, load_project
 from manuscript_guard.contracts.results import Fragment, Results, load_results
 from manuscript_guard.contracts.values import ATTESTED, LITERATURE, RESULTS, Value
 
@@ -38,6 +38,7 @@ __all__ = [
     "Value",
     "find_root",
     "load_literature",
+    "load_paths",
     "load_project",
     "load_results",
     "read_structured",

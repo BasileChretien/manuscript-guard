@@ -15932,6 +15932,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     body and does not end in it: its paragraphs are read as text. Pinned by
     `tests/test_word_list_by_field.py::test_a_list_inside_a_table_or_a_text_box_is_not_marked`
     and `tests/test_word_list_by_field.py::test_a_field_that_never_ends_marks_no_list`.
+  - A list only some of whose paragraphs are in the style, with no field round it and no
+    heading over it, is read as one list for each run of them, and a paragraph of words
+    between in another style as text, where the style alone is all that marks it; two of
+    the corpus's Word papers set their lists so, under a heading, which holds the whole list.
+    Pinned by
+    `tests/test_word_list_by_field.py::test_a_style_s_list_goes_on_over_an_empty_paragraph_and_ends_at_the_text`.
   - A list in a single paragraph, each entry after a line break, as a Word field updated
     with no paragraph marks writes it, is read as one line and counted as one entry. Pinned
     by `tests/test_word_list_by_field.py::test_a_simple_field_marks_its_paragraph_and_its_lines_are_one_entry`.

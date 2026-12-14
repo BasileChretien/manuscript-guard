@@ -29,7 +29,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard import software
@@ -107,6 +107,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         _alone,
         _cut,
         _Names,
+        _no_reference_list,
     )
 
     cited = citations(project, csl)
@@ -117,10 +118,15 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
                     for suffix in ("tex", "pdf", "bbl", "aux", "log")]
                    + ["references.bib"])  # fmt: skip
     written, keys, report, unprinted = [], set(), Report(), {}
+    apart: list = []
     for supplementary in (False, True):
         ordered = _ordered(project, assembled, supplementary=supplementary)
         if ordered is None:
             continue
+        if not supplementary:
+            ordered, apart = _set_apart(project, ordered)
+            names.reserve([f"{box.id}.{suffix}" for box in apart
+                           for suffix in ("tex", "pdf", "bbl", "aux", "log")])  # fmt: skip
         body_markdown = document_text(ordered)
         name = SUPPLEMENT if supplementary else MAIN
         # The header too, which prints nothing without the template: citeproc writes the
@@ -157,13 +163,51 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
                 if _cut(entries, None if "*" in keys | {key} else keys | {key}) != cut}  # fmt: skip
         report = report.with_findings(
             *_nocite_not_in_template(project, f"{name}.tex", missing, left))
+    boxes = _write_boxes(project, apart, folder, cited)
     alone = _alone(project, folder, written, engine, headings=False)
-    # Every file but the documents' PDFs: a figure may be a PDF (round 2 of step 11).
-    made = {f"{name}.pdf" for name in written}
+    compiled_boxes = _alone(project, folder, boxes, engine, headings=False) if boxes else []
+    _no_reference_list(folder, boxes)
+    if compiled_boxes:
+        alone[0] = replace(alone[0], boxes=tuple(
+            (name, compiled.pdf) for name, compiled in zip(boxes, compiled_boxes, strict=True)))
+    # Every file but the documents' and the boxes' PDFs: a figure may be a PDF (round 2 of
+    # step 11).
+    made = {f"{name}.pdf" for name in [*written, *boxes]}
     files = tuple(sorted(path for path in folder.iterdir() if path.name not in made))
-    undefined = tuple(dict.fromkeys(left for compiled in alone for left in compiled.undefined))
+    undefined = tuple(dict.fromkeys(left for compiled in [*alone, *compiled_boxes]
+                                    for left in compiled.undefined))  # fmt: skip
     return LatexPack(folder, files, tuple(compiled.pdf for compiled in alone), undefined,
-                     tuple(alone), report)  # fmt: skip
+                     tuple(alone), report,
+                     boxes=tuple(compiled.pdf for compiled in compiled_boxes))  # fmt: skip
+
+
+def _set_apart(project, ordered: list) -> tuple[list, list]:
+    """The main text's files with each box the journal takes as a file of its own cut out,
+    as the Word build cuts it (`apart.set_apart`), and the boxes cut; `BuildError` where a box
+    holds what a file of its own cannot."""
+    from manuscript_guard.build.apart import SetApartError, set_apart
+
+    try:
+        return set_apart(project, ordered)
+    except SetApartError as exc:
+        raise BuildError(str(exc)) from exc
+
+
+def _write_boxes(project, apart: list, folder: Path, cited: Citations) -> list[str]:
+    """Each box cut written as a LaTeX document of its own in `folder`, `<id>.tex`, as pandoc
+    writes it with the journal's class and template, several sections of one box in one
+    document: under no title, as the Word build writes a box's file. The name of each."""
+    from manuscript_guard.build.document import document_language
+
+    by_id: dict[str, list[str]] = {}
+    for box in apart:
+        by_id.setdefault(box.id, []).append(box.text)
+    header = f"---\nlang: {document_language(project)}\n---\n\n"
+    for box_id, texts in by_id.items():
+        whole = _pandoc(project, header + "\n".join(texts),
+                        ["--standalone", *_template(project), *_citing(project, cited)])
+        (folder / f"{box_id}.tex").write_text(whole, encoding="utf-8", newline="")
+    return list(by_id)
 
 
 def _nocite_ids(project, markdown: str, cited: Citations) -> set[str]:

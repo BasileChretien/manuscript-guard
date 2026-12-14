@@ -32,7 +32,7 @@ import shutil
 import signal
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.build.document import BuildError, MisreadError
@@ -64,6 +64,9 @@ class Compiled:
     read: tuple[Path, ...] = ()
     #: Each key LaTeX wrote to the `.aux` as cited, through any command (round 1 of step 10).
     cited: tuple[str, ...] = ()
+    #: Each box the journal takes as a file of its own, cut from the document and compiled
+    #: as one of its own, by its id with its PDF (`apart_latex.py`).
+    boxes: tuple[tuple[str, Path], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -98,9 +101,57 @@ def build_latex(project, namespace, results, *, engine: str = "pdflatex") -> lis
 
     programs = _programs(engine)
     copy = _copy(project, namespace, results)
-    return [_compile(project, copy, folder / ENTRY, programs, engine,
-                     supplementary=folder != copy.manuscript)
-            for folder in copy.folders]  # fmt: skip
+    boxes = _set_apart(project, copy)
+    compiled = [_compile(project, copy, folder / ENTRY, programs, engine,
+                         supplementary=folder != copy.manuscript)
+                for folder in copy.folders]  # fmt: skip
+    made = tuple((box_id, _compile(project, copy, entry, programs, engine, supplementary=False,
+                                   headings=False).pdf)
+                 for box_id, entry in boxes)  # fmt: skip
+    if made:
+        compiled[0] = replace(compiled[0], boxes=made)
+    return compiled
+
+
+def _set_apart(project, copy: _Copy) -> list[tuple[str, Path]]:
+    """Each box the journal takes as a file of its own cut out of the copy's files, its line
+    breaks kept, and written as a document of its own beside the main text's entry file: by
+    its id, with that file. `BuildError` where a box holds what its own document cannot
+    print, or where an author's file has the name the copy would give it."""
+    from manuscript_guard.build.apart import SetApartError
+    from manuscript_guard.build.apart_latex import (
+        COPY_NAME,
+        body,
+        box_document,
+        by_box,
+        cuts,
+        preamble,
+        without,
+        wrapped,
+    )
+    from manuscript_guard.text.latex.structure import read_document
+
+    document = read_document(project.path("manuscript"), supplementary=False)
+    try:
+        found = cuts(project, document)
+        head = preamble(document.sources[0]) if found else ""
+    except SetApartError as exc:
+        raise BuildError(str(exc)) from exc
+    sources = {source.path: source for source in document.sources}
+    for path in dict.fromkeys(one.path for one in found):
+        mine = [one for one in found if one.path == path]
+        (copy.manuscript / path).write_text(without(sources[path].text, mine, keep_lines=True),
+                                            encoding="utf-8", newline="")  # fmt: skip
+    written = []
+    for box_id, parts in by_box(found).items():
+        entry = copy.manuscript / COPY_NAME.format(id=box_id)
+        if entry.exists():
+            raise BuildError(f"{copy.original(entry)} is a file of the manuscript's, and the "
+                             f"build compiles the box {box_id!r} under that name: rename it")
+        bodies = [wrapped(one, body(one, sources[one.path].text)) for one in parts]
+        entry.write_text(box_document(head, bodies), encoding="utf-8", newline="")
+        written.append((box_id, entry))
+    return written
 
 
 def _programs(engine: str) -> tuple[str, str]:

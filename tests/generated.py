@@ -28442,6 +28442,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts().map(lambda text: {"text": text}),
     ),
     "boxes": box_papers().map(lambda drawn: drawn[0]),
+    "boxes set apart": box_papers().map(lambda drawn: drawn[0]),
     "main text count": st.tuples(
         main_text_papers(), st.sets(st.sampled_from(("statements", "boxes"))), st.booleans(),
     ).map(lambda drawn: {"text": drawn[0][0], "boxes": list(BOX_RULES),
@@ -29033,6 +29034,97 @@ def boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         text += chunks[place]()
     text += f"# {title}\n\n{word(cut)}.\n"
     return text, kept, cut
+
+
+#: The ways a box set apart may stand in a LaTeX file, one of each in every example
+#: (`build/apart_latex.py`): in its environment; its environment commented out, which is no
+#: box; under a heading, with a part of its own under it; ended by a heading above its own;
+#: holding a heading and a reference list TeX prints nothing of; holding its environment,
+#: which goes with it; under a title that only holds the box's name, which is no box; and
+#: at the end of the document.
+LATEX_BOX_PLACES = ("in its environment", "commented out", "with a part under it",
+                    "ended by a heading above", "what TeX does not print", "its environment inside",
+                    "a longer title", "at the end")  # fmt: skip
+
+
+#: What holds an `\\endinput` TeX does not stop at, each before the box of an input file in
+#: an order drawn: a comment, a block TeX skips, a guard against a second input, a `\\verb`, a
+#: listing, and a file `filecontents` writes (round 2 of #1083).
+LATEX_ENDINPUT_DECOYS = ("% \\endinput", "\\iffalse \\endinput \\fi",
+                         "\\ifdefined\\hlloaded\\endinput\\fi", "\\verb|\\endinput|",
+                         "\\begin{verbatim}\n\\endinput\n\\end{verbatim}",
+                         "\\begin{filecontents*}{notes.sty}\n\\ProvidesPackage{notes}\n\\endinput\n"
+                         "\\end{filecontents*}")  # fmt: skip
+#: A package the preamble writes, ended as a package is, by an `\\endinput` of the file it
+#: writes and not of the manuscript's (round 2 of #1083).
+LATEX_PREAMBLE_PACKAGES = ("\\begin{filecontents*}{defs.sty}\n\\ProvidesPackage{defs}\n"
+                           "\\endinput\n\\end{filecontents*}\n\\usepackage{defs}\n",
+                           "\\begin{filecontents}[overwrite]{defs.sty}\n\\ProvidesPackage{defs}\n"
+                           "\\endinput\n\\end{filecontents}\n\\usepackage{defs}\n")  # fmt: skip
+
+
+@st.composite
+def latex_boxes_set_apart(
+    draw: st.DrawFn,
+) -> tuple[str, list[str], list[str], int, tuple[str, list[str], list[str]]]:
+    """A LaTeX document, its preamble writing a package that ends in `\\endinput`, with a box
+    "Highlights" in each of `LATEX_BOX_PLACES`, the words that stay in the manuscript, the
+    words that go with the boxes, and how many boxes it holds; and a file it inputs, with a box
+    ended on the line of the `\\endinput` TeX stops reading the file at, which TeX reads to its
+    end, each `\\endinput` it does not stop at before it and a box after it, which TeX never
+    reads: the file, the words that stay in it, and the words that go with its box (rounds 1
+    and 2 of #1083)."""
+    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=21,
+                               max_size=21, unique=True)))  # fmt: skip
+    title = draw(st.sampled_from(("Highlights", "HIGHLIGHTS", "highlights")))
+    star = draw(st.sampled_from(("*", "")))
+    other = draw(st.sampled_from(("Methods", "Results", "Introduction")))
+    unprinted = draw(st.sampled_from((
+        f"% \\section{{{other}}}", f"\\iffalse \\section{{{other}}} \\fi",
+        f"\\begin{{verbatim}}\n\\section{{{other}}}\n\\end{{verbatim}}")))  # fmt: skip
+    kept: list[str] = []
+    cut: list[str] = []
+
+    def word(into: list[str]) -> str:
+        into.append(next(words))
+        return into[-1]
+
+    chunks = {
+        "in its environment": lambda: (
+            f"\\begin{{highlights}}\n\\item {word(cut)}.\n\\end{{highlights}}\n{word(kept)}.\n"
+        ),
+        "commented out": lambda: (
+            f"% \\begin{{highlights}}\n% \\item {word(kept)}.\n% \\end{{highlights}}\n"
+        ),
+        "with a part under it": lambda: (
+            f"\\section{star}{{{title}}}\n{word(cut)}.\n\\subsection{{Detail}}\n{word(cut)}.\n"
+            f"\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "ended by a heading above": lambda: (
+            f"\\subsection{star}{{{title}}}\n{word(cut)}.\n\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "what TeX does not print": lambda: (
+            f"\\section{star}{{{title}}}\n{unprinted}\n{word(cut)}.\n% \\bibliography{{refs}}\n"
+            f"\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "its environment inside": lambda: (
+            f"\\section{star}{{{title}}}\n\\begin{{highlights}}\n\\item {word(cut)}.\n"
+            f"\\end{{highlights}}\n{word(cut)}.\n\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "a longer title": lambda: f"\\section{{{title} of the study}}\n{word(kept)}.\n",
+    }
+    package = draw(st.sampled_from(LATEX_PREAMBLE_PACKAGES))
+    text = f"\\documentclass{{article}}\n{package}\\begin{{document}}\n{word(kept)}.\n"
+    for place in draw(st.permutations(LATEX_BOX_PLACES[:-1])):
+        text += chunks[place]()
+    text += f"\\section{star}{{{title}}}\n{word(cut)}.\n\\end{{document}}\n"
+    stays: list[str] = []
+    goes: list[str] = []
+    decoys = "\n".join(draw(st.permutations(LATEX_ENDINPUT_DECOYS)))
+    inputs = (f"{word(stays)}.\n{decoys}\n\\section{star}{{{title}}}\n{word(goes)}. \\endinput "
+              f"{word(goes)}.\n{word(stays)}.\n\\section*{{{title}}}\n"
+              f"{word(stays)}.\n")  # fmt: skip
+    return text, kept, cut, 6, (inputs, stays, goes)
 
 
 #: The ways two nums may stand side by side, one of each in every example (F08 of the

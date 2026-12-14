@@ -11865,6 +11865,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `build/` and that record. `submit` packs only a box's PDF its own compile wrote beside
     the manuscript's, so the old one is never sent.
     Accepted.
+  - Elsevier's CAS classes (`cas-sc`, `cas-dc`) keep a `highlights` environment for
+    `\maketitle` to print, so a box's own document, which has no `\maketitle`, prints no
+    page, and the build stops with LaTeX's own words for it. Calling `\maketitle` there would
+    print the manuscript's title pages too; a CAS manuscript writes its highlights as a
+    heading's box, or leaves them in.
+    Accepted.
   - A box set apart holds text only: one that places a table, a figure or a picture, or
     cites a work, stops the build, since the display would be numbered apart from the
     manuscript's and the box's file prints no reference list.

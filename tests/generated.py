@@ -28946,12 +28946,21 @@ LATEX_BOX_PLACES = ("in its environment", "commented out", "with a part under it
                     "a longer title", "at the end")  # fmt: skip
 
 
+#: What holds an `\\endinput` TeX does not stop at, one drawn before the box of an input file.
+LATEX_ENDINPUT_DECOYS = ("% \\endinput", "\\iffalse \\endinput \\fi", "\\verb|\\endinput|",
+                         "\\begin{verbatim}\n\\endinput\n\\end{verbatim}")  # fmt: skip
+
+
 @st.composite
-def latex_boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str], int]:
+def latex_boxes_set_apart(draw: st.DrawFn
+                          ) -> tuple[str, list[str], list[str], int, tuple[str, list[str], str]]:
     """A LaTeX document with a box "Highlights" in each of `LATEX_BOX_PLACES`, the words that
-    stay in the manuscript, the words that go with the boxes, and how many boxes it holds."""
-    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=16,
-                               max_size=16, unique=True)))  # fmt: skip
+    stay in the manuscript, the words that go with the boxes, and how many boxes it holds; and
+    a file it inputs, with a box ended by the `\\endinput` TeX stops reading the file at, an
+    `\\endinput` it does not stop at before it and a box after it, which TeX never reads: the
+    file, the words that stay in it, and the word that goes with its box (round 1 of #1083)."""
+    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=20,
+                               max_size=20, unique=True)))  # fmt: skip
     title = draw(st.sampled_from(("Highlights", "HIGHLIGHTS", "highlights")))
     star = draw(st.sampled_from(("*", "")))
     other = draw(st.sampled_from(("Methods", "Results", "Introduction")))
@@ -28993,7 +29002,12 @@ def latex_boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str], i
     for place in draw(st.permutations(LATEX_BOX_PLACES[:-1])):
         text += chunks[place]()
     text += f"\\section{star}{{{title}}}\n{word(cut)}.\n\\end{{document}}\n"
-    return text, kept, cut, 6
+    stays: list[str] = []
+    goes: list[str] = []
+    decoy = draw(st.sampled_from(LATEX_ENDINPUT_DECOYS))
+    inputs = (f"{word(stays)}.\n{decoy}\n\\section{star}{{{title}}}\n{word(goes)}.\n\\endinput\n"
+              f"{word(stays)}.\n\\section*{{{title}}}\n{word(stays)}.\n")  # fmt: skip
+    return text, kept, cut, 6, (inputs, stays, goes[0])
 
 
 #: The ways two nums may stand side by side, one of each in every example (F08 of the

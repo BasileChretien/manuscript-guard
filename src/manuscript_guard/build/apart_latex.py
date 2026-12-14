@@ -18,7 +18,10 @@ beside the manuscript's.
 
 A box set apart holds what its own document can print: no float, picture, table or figure
 binding, citation or cross-reference, whose number or reference list is the manuscript's,
-no reference list, and no environment it opens without closing or closes without opening.
+no reference list, no command that acts on the whole manuscript (`\\maketitle`,
+`\\linenumbers`), which the manuscript would lose, and no environment it opens without
+closing or closes without opening. Nor does it hold another box set apart: each goes to a
+file of its own.
 """
 
 from __future__ import annotations
@@ -28,13 +31,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from manuscript_guard.build.apart import SetApartError, separate_rules
-from manuscript_guard.text.boxes import BoxRule, latex_extents
+from manuscript_guard.text.boxes import BoxRule, latex_extents, latex_spans
 
 #: The name the build's copy compiles a box under, beside the manuscript's entry file, which
 #: no file of the author's may hold already; its PDF is given as `<id>.pdf`.
 COPY_NAME = "{id}-set-apart.tex"
 #: A list of references BibTeX, biber or the author prints, which a box may not hold.
 _REFERENCE_LIST = re.compile(r"\\(?:bibliography|printbibliography)(?![A-Za-z@])")
+#: A command that acts on the whole manuscript: its title, its contents, its lists of tables
+#: and figures, its line numbers, where its appendices begin.
+_WHOLE = re.compile(r"\\(?P<name>maketitle|tableofcontents|listoffigures|listoftables|"
+                    r"linenumbers|appendix)(?![A-Za-z@])")
 #: Where an environment opens or closes.
 _ENVIRONMENT = re.compile(r"\\(?P<which>begin|end)\s*\{(?P<name>[^{}]+)\}")
 
@@ -64,6 +71,13 @@ def cuts(project, document, *, refuse: bool = True) -> list[Cut]:
         if source.loose or source.path.lower().endswith(".sty"):
             continue
         for start, end, rule in latex_extents(source, rules):
+            inner = held(source, start, end, rule, rules)
+            if inner is not None and refuse:
+                raise SetApartError(
+                    f"{source.path}: the box {rule.id!r} holds the box {inner.id!r}, and the "
+                    "journal takes each as a file of its own (`file: separate` in its "
+                    "profile); end the first before the second begins"
+                )
             what = refused(source, start, end)
             if what is not None and refuse:
                 raise SetApartError(
@@ -126,6 +140,15 @@ def _arguments(text: str, at: int) -> str:
     return text[at:end]
 
 
+def held(source: Any, start: int, end: int, rule: BoxRule, rules: list[BoxRule]
+         ) -> BoxRule | None:  # fmt: skip
+    """Another box set apart that the box `rule` standing from `start` to `end` holds, or
+    None: written in it, it would be printed in the first box's file and never in its own
+    (round 1 of #1083)."""
+    return next((other for at, _end, other, _title in latex_spans(source, rules, whole=True)
+                 if start < at < end and other.id != rule.id), None)  # fmt: skip
+
+
 def refused(source: Any, start: int, end: int) -> str | None:
     """What the stretch `start` to `end` of a LaTeX file holds that a box's own document
     cannot print, or None."""
@@ -148,6 +171,10 @@ def refused(source: Any, start: int, end: int) -> str | None:
     if any(within(at) for at, _end in reading.pointers):
         return "a cross-reference, whose number is the manuscript's"
     printed = _printed(reading)
+    whole = next((found for found in _WHOLE.finditer(source.text, start, end)
+                  if printed(found.start())), None)  # fmt: skip
+    if whole is not None:
+        return f"\\{whole['name']}, which acts on the whole manuscript"
     if any(within(at) for at, _end in reading.references) or any(
         printed(found.start()) for found in _REFERENCE_LIST.finditer(source.text, start, end)
     ):

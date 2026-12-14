@@ -107,6 +107,7 @@ def pack_latex(project, namespace, results, *, engine: str = "pdflatex") -> Late
     alone = _alone(project, folder, [name for name, _ in written], engine)
     # A box's document has no heading of the manuscript's for LaTeX's to be held to.
     boxes = _alone(project, folder, writer.boxes, engine, headings=False) if writer.boxes else []
+    _no_reference_list(folder, writer.boxes)
     # Every file but the documents' and the boxes' PDFs: a picture may be a PDF (round 1 of
     # step 10).
     made = {f"{name}.pdf" for name in [*(name for name, _ in written), *writer.boxes]}
@@ -115,6 +116,13 @@ def pack_latex(project, namespace, results, *, engine: str = "pdflatex") -> Late
                                     for left in compiled.undefined))  # fmt: skip
     return LatexPack(folder, files, tuple(compiled.pdf for compiled in alone), undefined,
                      tuple(alone), boxes=tuple(compiled.pdf for compiled in boxes))  # fmt: skip
+
+
+def _no_reference_list(folder: Path, boxes: list[str]) -> None:
+    """Each box's `.bbl` taken out of `folder`: a box cites nothing, and the empty list biber
+    writes for one is no file of the submission's (round 1 of #1083)."""
+    for name in boxes:
+        (folder / f"{name}.bbl").unlink(missing_ok=True)
 
 
 def _documents(project) -> list:

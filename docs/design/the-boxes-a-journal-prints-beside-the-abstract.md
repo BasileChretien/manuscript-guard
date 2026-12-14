@@ -76,8 +76,11 @@ the environments it is written in, since a class may print it only there (Elsevi
 `elsarticle` keeps its `highlights` for the end of the `frontmatter`, and a document of the
 environment alone has no page). It is compiled beside the manuscript, given as
 `build/<id>.pdf` and packed with its source, `<id>.tex`. Such a box also may not hold a
-cross-reference or a reference list, whose numbers and entries are the manuscript's, nor an
-environment it opens or closes alone. arXiv compiles one document a submission, so the
+cross-reference or a reference list, whose numbers and entries are the manuscript's, a
+command that acts on the whole manuscript (`\maketitle`, `\linenumbers`), which the
+manuscript would lose, an environment it opens or closes alone, or another box set apart,
+which would print in its file and in none of its own. A box in a file input ends where TeX
+stops reading the file, at an `\endinput`. arXiv compiles one document a submission, so the
 archive `deposit` makes for it leaves the box out and says so.
 
 The profile also records two blocks no gate reads yet, so that the profile is filled once from

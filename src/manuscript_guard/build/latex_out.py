@@ -107,6 +107,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
         _alone,
         _cut,
         _Names,
+        _no_reference_list,
     )
 
     cited = citations(project, csl)
@@ -165,6 +166,7 @@ def build_from_markdown(project, assembled, *, engine: str = "pdflatex",
     boxes = _write_boxes(project, apart, folder, cited)
     alone = _alone(project, folder, written, engine, headings=False)
     compiled_boxes = _alone(project, folder, boxes, engine, headings=False) if boxes else []
+    _no_reference_list(folder, boxes)
     if compiled_boxes:
         alone[0] = replace(alone[0], boxes=tuple(
             (name, compiled.pdf) for name, compiled in zip(boxes, compiled_boxes, strict=True)))

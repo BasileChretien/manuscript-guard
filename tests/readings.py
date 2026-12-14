@@ -768,8 +768,8 @@ def _boxes() -> Reading:
 def _boxes_set_apart() -> Reading:
     """What the build cuts of a manuscript where the journal takes each box as a file of its
     own: of a Markdown text each box's section (`build/apart.py`), and of a LaTeX one each box
-    whole, with the environments it stands in and what keeps it from a document of its own,
-    if anything (`build/apart_latex.py`)."""
+    whole, with what keeps it from a document of its own, if anything, the box of another rule
+    it holds, if any, and the environments it stands in (`build/apart_latex.py`)."""
     from manuscript_guard.build import apart, apart_latex
     from manuscript_guard.text.boxes import box_rules
     from manuscript_guard.text.latex.structure import read_tree
@@ -780,6 +780,7 @@ def _boxes_set_apart() -> Reading:
         text = given["text"]
         document = read_tree({"main.tex": given["latex"]})
         latex = [[rule.id, source.text[start:end], apart_latex.refused(source, start, end),
+                  getattr(apart_latex.held(source, start, end, rule, rules), "id", None),
                   [name for name, _begin in apart_latex._around(document, source, start)]]
                  for source in document.sources if not source.loose
                  for start, end, rule in apart_latex.latex_extents(source, rules)]  # fmt: skip

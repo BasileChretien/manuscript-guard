@@ -264,22 +264,49 @@ def latex_boxes(source: Any, rules: list[BoxRule], namespace: dict[str, Any]) ->
 def latex_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
                 ) -> list[tuple[int, int, BoxRule, str]]:  # fmt: skip
     """Where each box of a LaTeX file runs: from its `\\begin` to its `\\end`, or from its
-    heading to the next heading of its level or above, with the box and its title. `whole`
+    heading to the next heading of its level or above or to where TeX stops reading the file
+    (`read_to`), with the box and its title. `whole`
     takes the `\\begin` and the `\\end` in, and the heading's command, as a box cut from the
     file goes (`build/apart_latex.py`)."""
-    reading, text = source.reading, source.text
+    reading = source.reading
     passed = _passed_over(reading)
     spans = environment_spans(source, rules, whole=whole)
     headings = sorted(reading.headings, key=lambda h: h.start)
-    last = reading.body_end if reading.body_end >= 0 else len(text)
+    last = read_to(source)
     for index, heading in enumerate(headings):
         rule = box_of(heading.title, rules) if _titled(heading) else None
-        if rule is None or passed(heading.start):
+        if rule is None or passed(heading.start) or heading.start >= last:
             continue
         closes = next((later.start for later in headings[index + 1 :]
                        if _closes(later, heading)), last)  # fmt: skip
-        spans.append((heading.start if whole else heading.end, closes, rule, heading.title))
+        spans.append((heading.start if whole else heading.end, min(closes, last), rule,
+                      heading.title))  # fmt: skip
     return spans
+
+
+#: Where TeX stops reading a file: the line `\endinput` stands on.
+_ENDINPUT = re.compile(r"\\endinput(?![A-Za-z@])")
+#: An environment whose content TeX reads as characters, where `\endinput` is text.
+_RAW_ENVIRONMENT = re.compile(r"\\begin\s*\{(?P<name>verbatim\*?|Verbatim|lstlisting|comment)\}"
+                              r".*?\\end\s*\{(?P=name)\}", re.DOTALL)  # fmt: skip
+
+
+def read_to(source: Any) -> int:
+    """Where TeX stops reading a file of a LaTeX document: its `\\end{document}`, or an
+    `\\endinput` it reads, whichever comes first. Not one in a comment, what TeX never prints,
+    a definition's body, a `\\verb` or a verbatim block (round 1 of #1083: a box in a file
+    input ran on past its `\\endinput`)."""
+    reading, text = source.reading, source.text
+    last = reading.body_end if reading.body_end >= 0 else len(text)
+    passed = _passed_over(reading)
+    raw = [*(found.span() for found in _RAW_ENVIRONMENT.finditer(text)),
+           *((start, end) for start, end in reading.code
+             if re.search(r"\\verb\*?$", text[max(0, start - 6) : start]))]  # fmt: skip
+    for found in _ENDINPUT.finditer(text, 0, last):
+        if not passed(found.start()) and not any(low <= found.start() < high
+                                                 for low, high in raw):  # fmt: skip
+            return found.start()
+    return last
 
 
 def latex_extents(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule]]:
@@ -313,12 +340,13 @@ def environment_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
     two taken in where `whole`."""
     reading, text = source.reading, source.text
     passed = _passed_over(reading)
+    stop = read_to(source)
     spans: list[tuple[int, int, BoxRule, str]] = []
     for rule in rules:
         name = re.escape(rule.environment)
         ending = re.compile(r"\\end\s*\{" + name + r"\}")
         for opened in re.finditer(r"\\begin\s*\{" + name + r"\}", text):
-            if passed(opened.start()):
+            if passed(opened.start()) or opened.start() >= stop:
                 continue
             closed = next((m.end() if whole else m.start()
                            for m in ending.finditer(text, opened.end())

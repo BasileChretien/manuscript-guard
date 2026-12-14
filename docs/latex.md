@@ -224,7 +224,10 @@ SVG picture's text; a reference list typed in `thebibliography` is passed over.
 A box the journal takes as a file of its own (`file: separate`,
 [journal-profiles.md](journal-profiles.md)) is cut from what is compiled and sent, and is a
 document of its own: the manuscript's preamble and the box, inside the environments it is
-written in (`frontmatter` for `elsarticle`'s highlights). `build` gives its PDF as
+written in (`frontmatter` for `elsarticle`'s highlights). A box that holds what its own
+document cannot print as the manuscript does (a float, a picture, a citation, a
+cross-reference, a reference list, `\maketitle`, another box set apart) stops the build with
+a sentence naming it. `build` gives its PDF as
 `build/<id>.pdf` beside the manuscript's, and the folder holds its source as `<id>.tex`. The
 manuscript's files keep the box, and `check` reads it there.
 

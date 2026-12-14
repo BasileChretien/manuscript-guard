@@ -2694,6 +2694,85 @@ def _word_reference_lists() -> Reading:
     return read
 
 
+def marked_document(body: str, path: Path) -> Path:
+    """A .docx at `path` whose body is `body`, in the styles `generated.MARKED_STYLES` and
+    the numbering `generated.MARKED_NUMBERING`, that pandoc reads too: its content types,
+    relationships, styles and numbering."""
+    from generated import MARKED_NUMBERING, MARKED_STYLES, word_package
+
+    parts = word_package(body)
+    relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    parts["word/_rels/document.xml.rels"] = parts["word/_rels/document.xml.rels"].replace(
+        "></Relationships>", f'><Relationship Id="rId9" Type="{relations}/styles" '
+        f'Target="styles.xml"/><Relationship Id="rId10" Type="{relations}/numbering" '
+        'Target="numbering.xml"/></Relationships>')
+    parts["word/styles.xml"] = MARKED_STYLES
+    parts["word/numbering.xml"] = MARKED_NUMBERING
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, part in parts.items():
+            archive.writestr(name, part)
+    return path
+
+
+@reading("word lists marked")
+def _word_lists_marked() -> Reading:
+    """What `audit` reads as a Word paper's reference lists where its reference manager's
+    field or style marks them (`generated.marked_word_lists`): each list's paragraphs that
+    hold words, G7's census of each, each entry's label and number and each problem's code
+    and subject, and what the audit says it read as each list."""
+    from manuscript_guard.audit import audit, docx_bibliography_spans
+    from manuscript_guard.text.docx import read_docx_text
+
+    def read(given: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as folder:
+            path = marked_document(given, Path(folder) / "paper.docx")
+            document = read_docx_text(path)
+            lines = document.body.split("\n")
+            report = audit([path], None)
+        return {
+            "lists": [[line for line in lines[start:end] if line.strip()]
+                      for start, end in docx_bibliography_spans(document)],
+            "census": [[[entry.label, entry.number] for entry in found.entries]
+                       + [[problem.code, problem.subject] for problem in found.problems]
+                       for found in report.references],
+            "said": [str(notice) for notice in report.not_audited
+                     if "reference list" in str(notice)],
+        }  # fmt: skip
+
+    return read
+
+
+@reading("word lists marked converted")
+def _word_lists_marked_converted() -> Reading:
+    """The headings of the Markdown `init --from` and the audit's G6 and G14 make of a Word
+    paper whose reference lists its reference manager's field or style marks
+    (`from_word.convert`): each heading's line as written, and how many lines keep two lists
+    apart; what marks each list a heading "References" was made over, each one none was made
+    over as it could not be placed, with why, and each one none was made over as text
+    follows it, with what follows; and the lines the audit leaves unread. Needs pandoc."""
+    from manuscript_guard.from_word import convert
+
+    if shutil.which("pandoc") is None:
+        raise Unavailable("pandoc is not installed")
+
+    def read(given: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as folder:
+            converted = convert(marked_document(given, Path(folder) / "paper.docx"))
+        lines = converted.text.split("\n")
+        return {"headings": [line for line in lines if line.startswith("#")],
+                "apart": lines.count("<!-- -->"),
+                # Newer than the reading: a base without them made none.
+                "made": list(getattr(converted, "references_headings", ())),
+                "not made": [list(one) if isinstance(one, tuple) else one
+                             for one in getattr(converted, "references_unplaced", ())],
+                "followed": [list(one)
+                             for one in getattr(converted, "references_followed", ())],
+                "unread": [list(one)
+                           for one in getattr(converted, "unheaded_lines", ())]}  # fmt: skip
+
+    return read
+
+
 @reading("pdf headings")
 def _pdf_headings() -> Reading:
     """The headings a PDF's lines are read as, each `(line, title)`, those that are the

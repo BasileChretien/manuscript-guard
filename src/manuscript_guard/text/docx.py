@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -85,9 +85,25 @@ _CAPTION_MARK = "\x15"
 # citation is, though its digits run on into the word before it once the marks are gone
 # (`DocxText.raised`).
 _RAISED_DIGIT = "\x14"
+# At the end of the line of a body paragraph outside a table and a text box that holds words
+# and that a reference manager or Word marks as its reference list (`_listed_paragraphs`):
+# what marks it is the next of those `_part_text` lists, in the order of the marks. Not on
+# an empty line, which `_tidy` folds into the empty lines around it, as it did before.
+_LISTED_MARK = "\x13"
 _MARKS = (_HEADING_MARK, _CELL_MARK, _TABLE_MARK, _ROW_MARK, _COLUMN_MARK, _RAISED,
           _NOTE_REFERENCE, _NUMBERED_MARK, _BOLD_MARK, _TYPED_MARK, _CAPTION_MARK,
-          _RAISED_DIGIT)  # fmt: skip
+          _RAISED_DIGIT, _LISTED_MARK)  # fmt: skip
+#: The names of the paragraph styles a reference list is set in, in small letters, with how
+#: the audit names each: Word's built-in "Bibliography", named so in every language, which
+#: Zotero and Word's References tab write a list in, and EndNote's. A list in one is a list
+#: with no field round it too, as Zotero's "Unlink citations" leaves one (Basile,
+#: 2026-12-14). By id where the document defines no style with that id or that name, as
+#: `_heading_styles` reads "Heading1".
+BIBLIOGRAPHY_STYLES = {
+    "bibliography": 'the style "Bibliography"',
+    "endnote bibliography": 'the style "EndNote Bibliography"',
+}
+_BIBLIOGRAPHY_IDS = {"Bibliography": "bibliography", "EndNoteBibliography": "endnote bibliography"}
 #: The names of the paragraph styles pandoc reads as a caption, in small letters: Word's own,
 #: named "caption" in every language as "heading 1" is the heading's, and the two pandoc
 #: writes (3.9.0.2: a paragraph in one beside a table is the table's caption to it, and one
@@ -169,6 +185,13 @@ class DocxText:
     #: Whether the document holds a citation field of Word's or of a reference manager's, in
     #: its body or its notes, a deleted one too (`citationfields.is_citation_field`).
     cited_by_field: bool = False
+    #: Each run of lines of `body` a reference manager or Word marks as its reference list,
+    #: 0-based `[start, end)`, from its first line with words to its last, with what marks
+    #: it: "Zotero's bibliography field", 'the style "Bibliography"' (`_listed_paragraphs`).
+    #: A run goes on over an empty line between two it marks, and starts and ends at no line
+    #: in a heading style. What the audit reads as a list where no heading names it
+    #: (`audit.docx_bibliography_spans`).
+    listed: tuple[tuple[int, int, str], ...] = ()
 
     @property
     def text(self) -> str:
@@ -311,6 +334,107 @@ def _caption_styles(archive: zipfile.ZipFile, names: set[str], what: str) -> fro
                 name.get(W + "val", "").strip().casefold() in _CAPTION_NAMES:  # fmt: skip
             found.add(style.get(W + "styleId", ""))
     return frozenset(found)
+
+
+def named_styles(styles: ET.Element, wanted: Collection[str]) -> dict[str, str]:
+    """The ids of the styles of `styles`, a document's `word/styles.xml`, named one of
+    `wanted`, small letters, each with its name in small letters. Word keeps a built-in
+    style's name in English, and a localised Word may give it another id: a French Word's
+    "Bibliography" is `Bibliographie` (round 1 of #273). What the blind check passes over
+    a reference list by (`build.blinding`) and the audit finds one by."""
+    found = {}
+    for style in styles.iter(W + "style"):
+        name = style.find(W + "name")
+        named = name.get(W + "val", "").strip().casefold() if name is not None else ""
+        if named in wanted:
+            found[style.get(W + "styleId", "")] = named
+    return found
+
+
+def _bibliography_styles(archive: zipfile.ZipFile, names: set[str], what: str) -> dict[str, str]:
+    """The ids of the paragraph styles a reference list is set in (`BIBLIOGRAPHY_STYLES`),
+    each with how the audit names it: by name, and by Word's id for it where the document
+    defines no style with that id and none with that name, so that a style of another name
+    whose id is "Bibliography" is no list's (review of #1086). A styles part that cannot be
+    read safely defines none."""
+    fallback = {style: BIBLIOGRAPHY_STYLES[name] for style, name in _BIBLIOGRAPHY_IDS.items()}
+    if "word/styles.xml" not in names:
+        return fallback
+    try:
+        styles = read_part(archive, "word/styles.xml", what=f"{what}:word/styles.xml")
+    except UnsafeDocument:
+        return fallback
+    named = named_styles(styles, BIBLIOGRAPHY_STYLES)
+    defined = {style.get(W + "styleId", "") for style in styles.iter(W + "style")}
+    found = {style: BIBLIOGRAPHY_STYLES[name] for style, name in named.items()}
+    for style, name in _BIBLIOGRAPHY_IDS.items():
+        if style not in defined and name not in named.values():
+            found[style] = BIBLIOGRAPHY_STYLES[name]
+    return found
+
+
+def _listed_paragraphs(
+    root: ET.Element, parents: dict, hidden: frozenset, styles: dict[str, str]
+) -> dict[ET.Element, str]:
+    """The paragraphs of `root`, the body, outside a table and a text box, that a reference
+    manager or Word marks as its reference list, each with what marks it
+    (`DocxText.listed`): every one from the paragraph a bibliography field begins in to the
+    one it ends in (`citationfields.bibliography_field`), or of its simple field; every one in
+    a content control tagged as a bibliography (`citationfields.bibliography_control`); and
+    every one in a style of `styles`, by id (`_bibliography_styles`). What Word does not
+    show marks nothing. A field that does not end marks no paragraph, where nothing says
+    where its list ends; a field nested in it, a link's, does not end it."""
+    from manuscript_guard.citationfields import bibliography_control, bibliography_field
+
+    paragraphs = [p for p in root.iter(W + "p") if not _inside(p, parents, W + "tc")
+                  and not _inside(p, parents, W + "txbxContent") and _seen(p, parents, hidden)]
+    order = {p: at for at, p in enumerate(paragraphs)}
+    found: dict[ET.Element, str] = {}
+
+    def mark(first: int, last: int, what: str) -> None:
+        for paragraph in paragraphs[first : last + 1]:
+            found.setdefault(paragraph, what)
+
+    def place(node: ET.Element) -> int | None:
+        owner, seen = _placed(node, parents, hidden)
+        return order.get(owner) if seen else None
+
+    # Each field open, innermost last: its code so far (None once read), the paragraph it
+    # began in, and what it is once its code is read.
+    fields: list[list] = []
+    for node in root.iter():
+        if node.tag == W + "fldChar" and _seen(node, parents, hidden):
+            kind, at = node.get(W + "fldCharType", ""), place(node)
+            if kind == "begin":
+                fields.append([[], at, None])
+            elif fields and kind in ("separate", "end"):
+                field = fields[-1]
+                if field[0] is not None:
+                    field[2], field[0] = bibliography_field("".join(field[0])), None
+                if kind == "end":
+                    fields.pop()
+                    if field[2] and field[1] is not None and at is not None:
+                        mark(field[1], at, field[2])
+        elif node.tag == W + "instrText" and fields and fields[-1][0] is not None and \
+                _seen(node, parents, hidden):  # fmt: skip
+            fields[-1][0].append(node.text or "")
+        elif node.tag == W + "fldSimple" and _seen(node, parents, hidden):
+            what, at = bibliography_field(node.get(W + "instr", "")), place(node)
+            if what and at is not None:
+                mark(at, at, what)
+        elif node.tag == W + "sdt" and _seen(node, parents, hidden):
+            tag = node.find(f"{W}sdtPr/{W}tag")
+            what = bibliography_control(tag.get(W + "val", "")) if tag is not None else None
+            inside = [order[p] for p in node.iter(W + "p") if p in order]
+            if what and not inside and place(node) is not None:
+                inside = [place(node)]
+            if what and inside:
+                mark(min(inside), max(inside), what)
+    for paragraph in paragraphs:
+        style = _paragraph_style(paragraph)
+        if style in styles:
+            found.setdefault(paragraph, styles[style])
+    return found
 
 
 def _paragraph_style(paragraph: ET.Element) -> str | None:
@@ -585,6 +709,7 @@ def _part_text(
     numbering: Numbering | None = None, counts: list | None = None,
     levels: list | None = None, bold: dict[str, bool] | None = None,
     captions: frozenset[str] = frozenset(), superscripts: frozenset[str] = frozenset(),
+    bibliography: dict[str, str] | None = None, reasons: list | None = None,
 ) -> str:  # fmt: skip
     """The part's text, a line to a paragraph, with the marks of what its lines are; with
     `numbering`, each line Word numbers outside a table is marked and its count put in
@@ -594,7 +719,10 @@ def _part_text(
     is in bold (`_BOLD_MARK`). The text of a run raised as superscript that holds a digit is
     followed by its mark (`_RAISED_DIGIT`), the run raised by its own properties or, where
     they set no alignment, by one of the character styles `superscripts`; and so is a line of
-    words holding a note's reference mark."""
+    words holding a note's reference mark. With `bibliography`, the ids of the styles a reference
+    list is set in, each line of words a reference manager or Word marks as its list is
+    marked (`_LISTED_MARK`) and what marks it put in `reasons`, in order
+    (`_listed_paragraphs`)."""
     headings = headings or {}
     fonts = fonts or Fonts()
     parents = {child: parent for parent in root.iter() for child in parent}
@@ -701,7 +829,27 @@ def _part_text(
     for line in {id(line): line for line in lines.values() if id(line) in noted}.values():
         if "".join(line[1:]).strip():
             line.append(_RAISED_DIGIT)
+    if bibliography is not None and reasons is not None:
+        found = _listed_paragraphs(root, parents, hidden, bibliography)
+        _mark_listed(found, lines, joins, pieces, reasons)
     return "".join(piece if isinstance(piece, str) else "".join(piece) for piece in pieces)
+
+
+def _mark_listed(found: dict[ET.Element, str], lines: dict, joins: dict, pieces: list,
+                 reasons: list) -> None:  # fmt: skip
+    """Each line of a paragraph of `found` that holds words marked (`_LISTED_MARK`), in the
+    order of the text, and what marks it put in `reasons`. Paragraphs joined by a mark
+    deleted share a line, which is marked as its last paragraph is, whose mark is the one
+    left, or else as the first of them that is marked."""
+    marked: dict[int, str] = {}
+    for owner, line in lines.items():
+        what = found.get(owner)
+        if what is not None and (id(line) not in marked or owner not in joins):
+            marked[id(line)] = what
+    for piece in pieces:
+        if isinstance(piece, list) and id(piece) in marked and "".join(piece[1:]).strip():
+            piece.append(_LISTED_MARK)
+            reasons.append(marked.pop(id(piece)))
 
 
 def _in_lists(pieces: list, listed: dict[int, tuple[str, int, str] | None],
@@ -795,11 +943,13 @@ def read_docx_text(path: Path) -> DocxText:
 
     counts: list = []
     heads: list[int] = []
+    reasons: list[str] = []
     body_root = root_of(BODY)
     raw = _part_text(body_root, _heading_styles(archive, names, path.name),
                      fonts, Numbering.of(archive, names, path.name), counts, heads,
                      _bold_styles(archive, names, path.name),
-                     _caption_styles(archive, names, path.name), superscripts)  # fmt: skip
+                     _caption_styles(archive, names, path.name), superscripts,
+                     _bibliography_styles(archive, names, path.name), reasons)  # fmt: skip
     raw, counts = _numbered_lines(raw, counts)
     marked = _tidy(raw)
     lines = marked.split("\n")
@@ -845,7 +995,39 @@ def read_docx_text(path: Path) -> DocxText:
         heading_levels=heading_levels,
         levels=tuple((line, count[3]) for line, count in numbering if count[3] is not None),
         boxed=_boxes(body_root, fonts), bold=bold, typed=typed, captions=captioned,
-        raised=raised, notes_raised=notes_raised, cited_by_field=cited))
+        raised=raised, notes_raised=notes_raised, cited_by_field=cited,
+        listed=_listed_runs(lines, reasons, headings)))
+
+
+def _listed_runs(lines: list[str], reasons: list[str],
+                 headings: frozenset[int]) -> tuple[tuple[int, int, str], ...]:  # fmt: skip
+    """The runs of `lines`, the body's marked lines, that a reference manager or Word marks
+    as its reference list (`DocxText.listed`), each named by the first field or control that
+    marks a line of it, or else by its style; `reasons` says what marks each marked line, in
+    order. A run goes on over an empty line in no heading style, and drops a line in a
+    heading style it starts or ends with. Where the marks and the reasons ever differ in
+    number, no run is given, rather than a reason given to the wrong line."""
+    marked = [at for at, line in enumerate(lines) if _LISTED_MARK in line]
+    if len(marked) != len(reasons):
+        return ()
+    runs: list[list[tuple[int, str]]] = []
+    for at, what in zip(marked, reasons, strict=True):
+        if runs and all(not _unmarked(lines[between], _MARKS).strip() and between not in headings
+                        for between in range(runs[-1][-1][0] + 1, at)):  # fmt: skip
+            runs[-1].append((at, what))
+        else:
+            runs.append([(at, what)])
+    found = []
+    for run in runs:
+        while run and run[0][0] in headings:
+            run = run[1:]
+        while run and run[-1][0] in headings:
+            run = run[:-1]
+        if run:
+            named = [what for _at, what in run]
+            what = next((one for one in named if not one.startswith("the style")), named[0])
+            found.append((run[0][0], run[-1][0] + 1, what))
+    return tuple(found)
 
 
 def _cites_by_field(root: ET.Element) -> bool:

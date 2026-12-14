@@ -2772,10 +2772,15 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
     and matches no entry. Pinned by
     `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more`.
   - Only the words of a fixed list are a lead-in, so "(as reported, Fictional, 2018)" gets
-    the generic hint. A lead-in with no comma after it is read as a part of the name's
-    words, as before: in "(see SARS 2003)" and "(e.g. SARS 2003)" a word in capitals is read
-    as a citation's author, so G14 does not ask what SARS stands for, though it does in
-    "(e.g., SARS 2003)". Pinned by
+    the generic hint, and one with a capital is one only before another, so "(See,
+    Fictional, & Smith, 2018)" is read as See's and "(For example, Fictional, 2018)" gets the
+    generic hint.
+    After a lead-in, a name with two capitals and no comma before its year is read as a
+    short form, so "(e.g., McDonald 2010)" gets the generic hint, where "(e.g., McDonald,
+    2010)" is read. A lead-in with no comma after it is read as a part of the name's words,
+    as before: in "(see SARS 2003)" and "(e.g. SARS 2003)" a word in capitals is read as a
+    citation's author, so G14 does not ask what SARS stands for, though it does in "(e.g.,
+    SARS 2003)". Pinned by
     `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more`
     and `tests/test_g14_places.py::test_a_word_in_capitals_after_a_lead_in_with_no_comma_is_an_author_as_the_known_gaps_say`.
   - TeX in a name that `gates.lookups` does not read (`{\IJ}ssel`) leaves that entry out of

@@ -15,10 +15,12 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   asks whether a short form is a citation's author, so "(NIH, 2016, p. 4)" and "(e.g., NIH,
   2016)" owe no definition there either; a name in lower case is read only where
   `references.bib` holds a work by it from that year, since a lower-case word before a year
-  is mostly no name, "(reports, 2018)". The lead-ins are a fixed list, so a lower-case first
-  author is never passed over for the second, "(bell hooks, Smith, 2000)"; and after one, a
-  name in capitals is read only with a comma before its year, so G14 still asks what SARS
-  stands for in "(e.g., SARS 2003)" (Basile, 2026-12-14, round 1 of #1081). `bind` and the annotated copy gave the generic hint
+  is mostly no name, "(reports, 2018)". The lead-ins are a fixed list, one with a capital
+  passed over only before another, so a first author is never passed over for the second,
+  "(bell hooks, Smith, 2000)", "(See, Smith, & Lee, 2010)"; and after one, a name with two
+  capitals is read only with a comma before its year, so G14 still asks what SARS stands for
+  in "(e.g., SARS 2003)" and says "SARS-CoV" is used before its definition (Basile,
+  2026-12-14, rounds 1 and 2 of #1081). `bind` and the annotated copy gave the generic hint
   where `check` named the key; they give G2's, word for word. Held over generated inputs of
   every form (`TYPED_CITATIONS` and `LOWER_CITATIONS` in `tests/generated.py`). Under
   "Whether a cited work is still the one to cite rests on readings": where `references.bib`

@@ -560,6 +560,21 @@ def test_a_short_form_in_capitals_after_a_lead_in_with_no_comma_before_its_year_
         "abbreviation-undefined"], found
 
 
+def test_a_short_form_with_two_capitals_after_a_lead_in_is_a_use_before_its_definition(
+    tmp_path: Path,
+) -> None:
+    """Round 2 of #1081 (Basile, 2026-12-14): a short form after "e.g." that is not all
+    capitals, "SARS-CoV", was still read as a citation's author, and G14 no longer said it
+    was used before its definition. After a lead-in, two capitals make a short form, as G14
+    reads one (`_may_be_defined`)."""
+    text = ("# Introduction\n\nSeveral outbreaks (e.g., SARS-CoV 2003; MERS-CoV 2012) spread "
+            "across borders.\n\n# Methods\n\nThe severe acute respiratory syndrome "
+            "coronavirus (SARS-CoV) was studied. The SARS-CoV rose.\n")
+    found = checked(tmp_path, {"main.md": text})
+    assert [code for code, message in found if "SARS-CoV" in message] == [
+        "abbreviation-used-before-defined"], found
+
+
 @pytest.mark.parametrize("bracket", ["(see SARS 2003)", "(e.g. SARS 2003; MERS 2012)"])
 def test_a_word_in_capitals_after_a_lead_in_with_no_comma_is_an_author_as_the_known_gaps_say(
     tmp_path: Path, bracket: str

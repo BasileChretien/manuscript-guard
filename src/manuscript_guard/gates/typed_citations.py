@@ -21,12 +21,14 @@ The forms read are the author-year ones: "(Name, 2018)", "(Name 2018)", "(Name e
 Other, 2019)", and the narrative "Name (2018)", "Name et al. (2018)", "Name and Other (2018)".
 Each may hold a page after the year, as G7 reads one (`gates.cited_as_typed`), its spaces
 made one: "(Name, 2018, p. 4)", "Name (2018, pp. 5-9)". A part may open with a lead-in and
-its comma, "(e.g., Name, 2018)", "(see, e.g., Name, 2018)", from a fixed list (`_LEADS`); a
-narrative name may be possessive, "Name's (2018)", read without its "'s"; and LaTeX's tie,
-`Name~(2018)` or `Name et~al. (2018)`, is read as a space where it stands between letters or
-before the bracket (Basile, 2026-12-14). After a lead-in and its comma, a name in capitals
-is read only with a comma before its year, "(e.g., WHO, 2020)": "(e.g., SARS 2003)" is a
-short form's, as G14 reads it (Basile, 2026-12-14, round 1 of #1081).
+its comma, "(e.g., Name, 2018)", "(see, e.g., Name, 2018)", from a fixed list (`_LEADS`),
+one with a capital only before another, "(See, e.g., Name, 2018)"; a narrative name may be
+possessive, "Name's (2018)", read without its "'s"; and LaTeX's tie, `Name~(2018)` or `Name
+et~al. (2018)`, is read as a space where it stands between letters or before the bracket
+(Basile, 2026-12-14). After a lead-in and its comma, a name with two capitals or more is read
+only with a comma before its year, "(e.g., WHO, 2020)": "(e.g., SARS 2003)" and "(e.g.,
+SARS-CoV 2003)" are short forms', as G14 reads them (Basile, 2026-12-14, rounds 1 and 2 of
+#1081).
 
 A name is a word that opens with a capital, or with a letter of a script that has none,
 Chinese, Japanese or Korean among them; a month is not one, so "(March, 2018)" is a date. A
@@ -61,12 +63,15 @@ _AND = frozenset({"and", "&"})
 #: line break or a no-break space among them, LaTeX's tie (`p.~5`) or none.
 _PAGE = re.compile(r",\s*pp?\.[\s~]*[A-Za-z]?\d+(?:[-\N{EN DASH}][A-Za-z]?\d+)?")
 #: The words a citation's part may open with before a comma, passed over so the name after
-#: them is read, in any case: "(e.g., Name, 2018)", "(See, e.g., Name, 2018)", "(for a review,
-#: see Name, 2018)". No other words are: a lower-case first author is a name, "(bell hooks,
-#: Smith, 2000)" (Basile, 2026-12-14, round 1 of #1081).
+#: them is read: "(e.g., Name, 2018)", "(see, e.g., Name, 2018)", "(for a review, see Name,
+#: 2018)", and with a capital before another, "(See, e.g., Name, 2018)". No other words are:
+#: a lower-case first author is a name, "(bell hooks, Smith, 2000)" (Basile, 2026-12-14,
+#: rounds 1 and 2 of #1081).
 _LEADS = frozenset((
-    "e.g.", "e. g.", "eg", "i.e.", "i. e.", "ie", "see", "see also", "but see", "cf.", "cf",
-    "compare", "for example", "for instance", "for a review", "for review", "reviewed in",
+    "e.g.", "e.g", "e. g.", "eg", "eg.", "i.e.", "i.e", "i. e.", "ie", "ie.", "see", "see also",
+    "also see", "but see", "see e.g.", "see e.g", "cf.", "cf", "compare", "for example",
+    "see for example", "for instance", "for a review", "for review", "reviewed in",
+    "reviewed by",
 ))  # fmt: skip
 #: LaTeX's tie, read as the space it prints where it stands between two letters, after an
 #: abbreviation's stop, or before a bracket: `Name~(2018)`, `Name et~al.~(2018)`. A tilde
@@ -122,16 +127,28 @@ def _narrated(words: list[str], lower: bool = False) -> str | None:
     return name if _is_name(name, lower) else None
 
 
-def _lead_in(piece: str) -> bool:
-    """Whether the words before a comma are a lead-in of `_LEADS`, in any case."""
-    return _flat(piece).lower() in _LEADS
+def _lead_in(piece: str, after: str) -> bool:
+    """Whether the words before a comma are a lead-in of `_LEADS`: in lower case, or with a
+    capital where another lead-in follows, "See, e.g.,", so that "(See, Smith, & Lee, 2010)"
+    is See's (Basile, 2026-12-14, round 2 of #1081)."""
+    words = _flat(piece)
+    if words.lower() not in _LEADS:
+        return False
+    return not words[0].isupper() or _flat(after).lower() in _LEADS
+
+
+def _capitals(name: str) -> bool:
+    """Whether a name has two capitals or more, as G14 reads a short form
+    (`gates.language._may_be_defined`): "SARS", "SARS-CoV", "IgG", and "McDonald" too."""
+    return sum(letter.isupper() for letter in name) >= 2
 
 
 def _short_form(name: str, led: bool, rest: str) -> bool:
-    """Whether a part's name is a short form's and no author's: in capitals after a lead-in,
-    its year after it with no comma between, "e.g., SARS 2003", which G14 asks about (Basile,
-    2026-12-14, round 1 of #1081). "e.g., WHO, 2020" and "SARS 2003" are citations."""
-    return led and name.isupper() and not rest.rstrip().endswith(",")
+    """Whether a part's name is a short form's and no author's: two capitals or more after a
+    lead-in, its year after it with no comma between, "e.g., SARS-CoV 2003", which G14 asks
+    about (Basile, 2026-12-14, rounds 1 and 2 of #1081). "e.g., WHO, 2020" and "SARS 2003"
+    are citations."""
+    return led and _capitals(name) and not rest.rstrip().endswith(",")
 
 
 def _bracketed(part: str, lower: bool = False) -> str | None:
@@ -139,9 +156,9 @@ def _bracketed(part: str, lower: bool = False) -> str | None:
     first comma, "&", "and" or "et al.", so "see Fictional" is Fictional and "Van der Berg"
     is Berg, as a family name is compared. A lead-in and its comma are passed over where more
     follows that comma (`_lead_in`), "e.g., Fictional" and "see, e.g., Fictional"; after
-    one, a name in capitals needs a comma before its year (`_short_form`)."""
+    one, a name with two capitals needs a comma before its year (`_short_form`)."""
     pieces, led = part.split(","), False
-    while len(pieces) > 1 and pieces[1].strip() and _lead_in(pieces[0]):
+    while len(pieces) > 1 and pieces[1].strip() and _lead_in(pieces[0], pieces[1]):
         pieces, led = pieces[1:], True
     rest = ",".join(pieces)
     first = re.split(r",|\s&\s|\sand\s|\set\s+al\b", f" {rest} ")[0].split()

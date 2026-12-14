@@ -48,7 +48,8 @@ and its comma before the name, "(e.g., Fictional, 2018)", a name in a script wit
 capitals, "(山田, 2015)", LaTeX's tie, `Fictional~(2018)`, and a possessive, "Fictional's
 (2018)"; a name in lower case, "(bell hooks, 2000)", only where `references.bib` holds a work
 by it from that year, since a lower-case word before a year is mostly no name (Basile,
-2026-12-14). The lead-ins are a fixed list, "e.g.", "see", "cf." and the like, in any case;
-after one, a name in capitals is read only with a comma before its year, "(e.g., WHO,
-2020)", since "(e.g., SARS 2003)" is a short form G14 asks about (round 1 of #1081). `bind` and the
+2026-12-14). The lead-ins are a fixed list, "e.g.", "see", "cf." and the like, one with a
+capital only before another, "(See, e.g., Fictional, 2018)"; after one, a name with two
+capitals is read only with a comma before its year, "(e.g., WHO, 2020)", since "(e.g., SARS
+2003)" is a short form G14 asks about (rounds 1 and 2 of #1081). `bind` and the
 annotated copy give the year the same hint.

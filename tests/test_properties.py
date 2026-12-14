@@ -20167,7 +20167,10 @@ def test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author(
     digit, are not. Round 1 of #1081 (Basile, 2026-12-14): words not in the list of lead-ins
     are none, so a lower-case first author is not passed over for the second; and after a
     lead-in, a name in capitals is read only with a comma before its year, "(e.g., WHO,
-    2020)", for "(e.g., SARS 2003)" is a short form's, while "(WHO 2020)" is read as before."""
+    2020)", for "(e.g., SARS 2003)" is a short form's, while "(WHO 2020)" is read as before.
+    Round 2: two capitals make a short form there, "SARS-CoV" and "IgG" as G14 reads one; and
+    a lead-in with a capital is one only before another, so "(See, Other, & Other, 2010)" is
+    See's."""
     text, years = drawn
     for start, end, name, year in years:
         read = typed_module.typed_citation(text, start, end)
@@ -20417,13 +20420,29 @@ def _lower_case_words_before_a_typed_year_are_passed_over(patch: pytest.MonkeyPa
 
 
 def _any_lower_case_words_before_a_comma_are_a_lead_in(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(typed_module, "_lead_in",
-                  lambda piece: all(word[0].islower() for word in piece.split()))  # fmt: skip
+    patch.setattr(typed_module, "_lead_in", lambda piece, after: (
+        all(word[0].islower() for word in piece.split())))  # fmt: skip
 
 
 def _a_lead_in_is_one_only_in_lower_case(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(typed_module, "_lead_in",
-                  lambda piece: typed_module._flat(piece) in typed_module._LEADS)  # fmt: skip
+    patch.setattr(typed_module, "_lead_in", lambda piece, after: (
+        typed_module._flat(piece) in typed_module._LEADS))  # fmt: skip
+
+
+def _a_lead_in_with_a_capital_is_one_before_a_name(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_lead_in", lambda piece, after: (
+        typed_module._flat(piece).lower() in typed_module._LEADS))  # fmt: skip
+
+
+def _a_lead_in_is_one_only_before_another(patch: pytest.MonkeyPatch) -> None:
+    leads = typed_module._LEADS
+    patch.setattr(typed_module, "_lead_in", lambda piece, after: (
+        typed_module._flat(piece).lower() in leads
+        and typed_module._flat(after).lower() in leads))  # fmt: skip
+
+
+def _a_short_form_is_in_capitals_throughout(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_capitals", lambda name: name.isupper())
 
 
 def _a_name_in_capitals_after_a_lead_in_needs_no_comma(patch: pytest.MonkeyPatch) -> None:
@@ -20431,12 +20450,14 @@ def _a_name_in_capitals_after_a_lead_in_needs_no_comma(patch: pytest.MonkeyPatch
 
 
 def _a_name_in_capitals_after_a_lead_in_is_never_an_author(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(typed_module, "_short_form", lambda name, led, rest: led and name.isupper())
+    capitals = typed_module._capitals
+    patch.setattr(typed_module, "_short_form", lambda name, led, rest: led and capitals(name))
 
 
 def _a_name_in_capitals_always_needs_a_comma(patch: pytest.MonkeyPatch) -> None:
+    capitals = typed_module._capitals
     patch.setattr(typed_module, "_short_form", lambda name, led, rest: (
-        name.isupper() and not rest.rstrip().endswith(",")))  # fmt: skip
+        capitals(name) and not rest.rstrip().endswith(",")))  # fmt: skip
 
 
 def _a_page_is_read_on_its_year_s_line_only(patch: pytest.MonkeyPatch) -> None:
@@ -37898,6 +37919,18 @@ BROKEN = {
     ),
     "a name in capitals needs a comma before its year with no lead-in": (
         _a_name_in_capitals_always_needs_a_comma,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a lead-in with a capital is one before a name": (
+        _a_lead_in_with_a_capital_is_one_before_a_name,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a typed citation's lead-in is one only before another": (
+        _a_lead_in_is_one_only_before_another,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a short form after a lead-in is in capitals throughout": (
+        _a_short_form_is_in_capitals_throughout,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
     ),
     "a page after a typed citation's year is read on its line only": (

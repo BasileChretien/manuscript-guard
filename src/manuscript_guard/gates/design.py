@@ -18,9 +18,10 @@ common case and the one worth naming.
 And it notices a plan changed after the results were known. The emitter keeps the plan as it
 stood the first time results were written (`design/plan.frozen.yaml`, never overwritten),
 counts of what the data hold, on which the plan is settled, aside (`emit.counts_only`). A plan
-that differs from that copy while its Deviations section reads as it
-did is a plan rewritten after the results with nothing said, which is the pattern of a
-hypothesis fitted to its results; a warning, as everything here.
+that differs from that copy with no new entry under its Deviations is a plan rewritten after
+the results with nothing said, which is the pattern of a hypothesis fitted to its results; a
+warning, as everything here. A copy kept when results were already written says so, and is
+a warning too: whether the plan came first cannot then be told.
 """
 
 from __future__ import annotations
@@ -96,6 +97,12 @@ def _table() -> dict:
 def study_types() -> dict:
     """Each study design, the plan sections it needs beyond the seven, and its guidelines."""
     return _table()["types"]
+
+
+def extensions(guideline: str) -> tuple[str, ...]:
+    """The names a guideline counts by beyond its own: its published extensions, as the
+    table's `extensions` names them (none for a guideline it does not list)."""
+    return tuple((_table().get("extensions") or {}).get(guideline, {}).get("names", ()))
 
 
 def every_plan() -> tuple[tuple[str, str, str], ...]:
@@ -189,25 +196,73 @@ def _read_plan(path: Path) -> tuple[str, Finding | None]:
     of the first `#` it stops the title being a heading, and line endings are made `\\n`,
     since decoding bytes does not translate them and a setext underline followed by `\\r`
     is not an underline.
+
+    A plan saved in UTF-16 is read as UTF-16, by its byte-order mark or, with none, by the
+    order of its bytes that reads as text (`_utf16`), and is said not to be UTF-8: with no
+    mark, its NULs decoded as UTF-8 and nothing was said, and none of its headings was read
+    (Basile, 2026-12-14). A NUL in a plan otherwise UTF-8 is said, and read as nothing.
     """
     raw = path.read_bytes()
 
     def lines(text: str) -> str:
         return text.replace("\r\n", "\n").replace("\r", "\n")
 
-    try:
-        return lines(raw.decode("utf-8-sig")), None
-    except UnicodeDecodeError as exc:
-        return lines(raw.decode("utf-8", errors="replace")), Finding(
+    def warned(said: str) -> Finding:
+        return Finding(
             gate=GATE,
             code="plan-not-utf8",
             severity=WARN,
-            message=f"{PLAN.as_posix()} is not UTF-8 (byte {exc.start}), so it was read with "
-            f"the undecodable characters replaced",
+            message=f"{PLAN.as_posix()} {said}",
             path=path,
             hint="re-save it as UTF-8; pandoc, git diffs and every other reader of the plan "
             "expect it",
         )
+
+    order = _utf16(raw)
+    if order:
+        text = raw.decode(order, errors="replace").removeprefix("\ufeff")
+        return lines(text), warned("is UTF-16, not UTF-8, so it was read as UTF-16")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        return lines(raw.decode("utf-8", errors="replace")), warned(
+            f"is not UTF-8 (byte {exc.start}), so it was read with the undecodable characters "
+            "replaced")  # fmt: skip
+    if "\x00" in text:
+        return lines(text.replace("\x00", "")), warned(
+            f"holds a NUL (byte {raw.index(0)}), which UTF-8 text does not, so it was read "
+            "without it")  # fmt: skip
+    return lines(text), None
+
+
+def _utf16(raw: bytes) -> str | None:
+    """The codec a plan saved in UTF-16 is read with, or None where it is not: by its
+    byte-order mark, or, with none, by the order that reads it as text, with no NUL and with
+    a line break among it. A plan's line ends and the marks of its headings are ASCII, whose
+    UTF-16 high byte is a NUL, so the order also has two NULs at least where its high bytes
+    are, which one NUL in a UTF-8 text has not; where both orders read, the one whose high
+    bytes hold more of the NULs. Not by how many of its characters have a NUL high byte,
+    which a plan mostly of characters above U+00FF, in Japanese, has few of (round 1 of
+    #1078)."""
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "utf-16"
+    if len(raw) < 4 or len(raw) % 2:
+        return None
+    high = {"utf-16-le": raw[1::2].count(0), "utf-16-be": raw[0::2].count(0)}
+    fits = [order for order in high if high[order] >= 2 and _reads_as(raw, order)]
+    if len(fits) == 2 and high["utf-16-le"] != high["utf-16-be"]:
+        fits = [max(fits, key=high.__getitem__)]
+    return fits[0] if len(fits) == 1 else None
+
+
+def _reads_as(raw: bytes, order: str) -> bool:
+    """Whether the bytes decode in this order of UTF-16 as text with lines: no NUL, and a
+    line break."""
+    try:
+        text = raw.decode(order)
+    except UnicodeDecodeError:
+        return False
+    return "\x00" not in text and ("\n" in text or "\r" in text)
 
 
 #: The Unicode hyphens a heading may hold where its words have one: Word writes the
@@ -467,8 +522,9 @@ def _results_freeze(folder: Path) -> bool:
 
 
 _NOT_KEPT = ("the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as "
-             "one saved in UTF-16 is: save it as UTF-8, and the next write of a result keeps "
-             "it")  # fmt: skip
+             "one saved in UTF-16 is: save it as UTF-8, and run the analysis again with the "
+             "results folder emptied; a write with results already there keeps it as having "
+             "come late")  # fmt: skip
 
 
 def _unkeepable(plan: Path) -> bool:
@@ -497,8 +553,9 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                         f"plan as it stood when they were first written",
                         path=path,
                         hint=_NOT_KEPT if _unkeepable(path) else
-                        "the emitter keeps it on the next write of a result; a plan "
-                        "changed before then cannot be told from one written first",
+                        "the emitter keeps it on the next write of a result, as having come "
+                        "late while results are already there; a plan changed before then "
+                        "cannot be told from one written first",
                     ),
                 )
             )
@@ -522,28 +579,171 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
                 ),
             )
         )
+    late = _kept_late(record, frozen)
     # Unchanged by its bytes, or by its words: a plan re-wrapped says what it said. A copy
     # kept with a byte-order mark, before the emitters took it off, is read without it.
-    kept = record["plan"].removeprefix("﻿")
+    kept = record["plan"].removeprefix("\ufeff")
     if source_digest_matches(path, record["sha256"]) or text.split() == kept.split():
-        return Report()
-    if deviations_said(text) != deviations_said(kept):
+        return late
+    if new_deviation(text, kept):
+        return late
+    return late.with_findings(
+        Finding(
+            gate=GATE,
+            code="plan-changed-after-results",
+            severity=WARN,
+            message=f"the plan has changed since the first results were written "
+            f"({record.get('frozen_at', 'date not recorded')}), and its Deviations "
+            f"section has no entry it did not have then",
+            path=path,
+            hint="add an entry under Deviations, as a paragraph or a bulleted or numbered "
+            "item of its own, that says what changed, when, who decided, and whether the "
+            "results it affects were known by then; a word or a date changed in an entry "
+            "already there does not say it, nor does a row added to a table or an item to a "
+            "list marked by letters, which are one entry each",
+        )
+    )
+
+
+def _kept_late(record: dict, frozen: Path) -> Report:
+    """A warning where the copy says it was kept when results were already written
+    (`emit.freeze_plan`'s `late`): a plan written after a first run, or kept again after its
+    copy was deleted, which nothing can now tell from one written first (Basile,
+    2026-12-14)."""
+    if record.get("late") is not True:
         return Report()
     return Report(
         (
             Finding(
                 gate=GATE,
-                code="plan-changed-after-results",
+                code="plan-frozen-late",
                 severity=WARN,
-                message=f"the plan has changed since the first results were written "
-                f"({record.get('frozen_at', 'date not recorded')}), and its Deviations "
-                f"section says what it said then",
-                path=path,
-                hint="say under Deviations what changed, when, who decided, and whether the "
-                "results it affects were known by then",
+                message=f"{FROZEN_PLAN.as_posix()} kept the plan "
+                f"({record.get('frozen_at', 'date not recorded')}) when results were already "
+                "written, so whether it was written before them cannot be told",
+                path=frozen,
+                hint="only a copy kept before the results clears it: where one is in version "
+                "control, restore it; otherwise the warning stays, and the Methods say when "
+                "the plan was written and which results were known by then",
             ),
         )
     )
+
+
+#: A line that may open an item of a list: a bullet, or a number and its stop, "1." or
+#: "1)". Not a letter or a roman numeral: a list marked so is one entry, as a table is, and a
+#: line wrapped at an initial or an abbreviation, "A. Jones", "p. 12", stays in its entry
+#: (Basile, 2026-12-14; the fix-only round of #1078).
+_ITEM = re.compile(r"^[ \t]*(?:[-*+]|(\d{1,9})[.)])(?:[ \t]+|$)")
+
+
+def deviation_entries(text: str) -> list[str]:
+    """The entries of a plan's Deviations section, each as its words: each paragraph, and
+    each item of a list, without its bullet or number, so that an entry re-wrapped or
+    renumbered is the entry it was. A block that declares controls or held-out data is left
+    out, as `deviations_said` leaves it."""
+    from manuscript_guard.gates.declarations import without_declarations
+
+    pattern = dict((name, rule) for name, rule, _purpose in _required())["deviations"]
+    sections = _plan_sections(without_declarations(text))
+    read: set[int] = set()
+    entries: list[str] = []
+    for index, section in enumerate(sections):
+        if not re.search(pattern, section.title):
+            continue
+        for part in subsections(sections, index):
+            if part.line not in read:
+                read.add(part.line)
+                entries += _entries(part.body)
+    return entries
+
+
+def _entries(body: str) -> list[str]:
+    """The entries of a body: each paragraph, and each item of a list marked by a bullet or a
+    number. A table, or a list marked by letters or roman numerals, is one entry, so a row or
+    an item added to it is an edit of that entry (Basile, 2026-12-14; the fix-only round of
+    #1078)."""
+    found: list[str] = []
+    for block in re.split(r"\n[ \t]*\n", body):
+        current: list[str] = []
+        number: int | None = None
+        fresh = True
+        for line in block.split("\n"):
+            item = _ITEM.match(line)
+            if item and _opens(item, fresh, number):
+                found.append(" ".join(current))
+                current = []
+                number = int(item[1]) if item[1] else None
+            else:
+                item = None
+            current += (line[item.end():] if item else line).split()
+            fresh = fresh and not line.strip()
+        found.append(" ".join(current))
+    return [entry for entry in found if entry]
+
+
+def _opens(item: re.Match[str], fresh: bool, number: int | None) -> bool:
+    """Whether a line that looks like an item opens one: a bullet always; a number at the
+    start of a paragraph, at 1 (where CommonMark lets a list break into a paragraph), or one
+    after the number of the item being read. Elsewhere it is a line wrapped at a year or a
+    count, "in November\n2026. The", and the entry goes on."""
+    if item[1] is None:
+        return True
+    said = int(item[1])
+    return fresh or said == 1 or (number is not None and said == number + 1)
+
+
+def _words(entry: str) -> tuple[str, ...]:
+    """An entry's words in lower case, each without the punctuation at its ends, so that
+    "far." and "far," are one word and a table's pipes and rules are none (round 1 of
+    #1078)."""
+    stripped = (re.sub(r"^\W+|\W+$", "", word).casefold() for word in entry.split())
+    return tuple(word for word in stripped if word)
+
+
+def new_deviation(text: str, kept: str) -> bool:
+    """Whether the plan's Deviations hold an entry the kept copy's do not (Basile,
+    2026-12-14): one that is no entry of the kept copy, wherever it stands, and not one of
+    the kept entries that is gone, edited. Entries are compared by their words (`_words`),
+    and an entry is an edit of another where at least half of the words of the two are the
+    same, in order (`difflib`'s ratio): a word or a date changed, added or taken out. Each
+    entry gone is the edit of one entry at most, so that an entry edited beside a new one of
+    the same form leaves the new one new (round 1 of #1078). Before, any change to the
+    section said it."""
+    from collections import Counter
+
+    left = Counter(words for words in map(_words, deviation_entries(kept)) if words)
+    added = []
+    for words in filter(None, map(_words, deviation_entries(text))):
+        if left[words]:
+            left[words] -= 1
+        else:
+            added.append(words)
+    gone = list(left.elements())
+    return _edits(gone, added) < len(added)
+
+
+def _edits(gone: list[tuple[str, ...]], added: list[tuple[str, ...]]) -> int:
+    """How many of the entries added are edits of the entries gone, each gone entry the edit
+    of one at most: the largest matching of the two, of the pairs at a ratio of a half or
+    more (Kuhn's augmenting paths; a section holds few entries)."""
+    import difflib
+
+    near = [[j for j, new in enumerate(added)
+             if difflib.SequenceMatcher(None, old, new, autojunk=False).ratio() >= 0.5]
+            for old in gone]  # fmt: skip
+    edited: dict[int, int] = {}
+
+    def matched(i: int, seen: set[int]) -> bool:
+        for j in near[i]:
+            if j not in seen:
+                seen.add(j)
+                if j not in edited or matched(edited[j], seen):
+                    edited[j] = i
+                    return True
+        return False
+
+    return sum(matched(i, set()) for i in range(len(gone)))
 
 
 def check_design(

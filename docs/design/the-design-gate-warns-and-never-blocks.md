@@ -142,7 +142,23 @@ did. In a file of its own, beside the plan,
 because the results folder is cleared and written again on every run, and a copy kept there
 would be frozen again on the changed plan. Written as JSON, which is YAML too, so that R needs
 no package to write it. G12 warns (`plan-changed-after-results`) when the plan's words differ
-from the copy's and its Deviations section says what it said then: changed with nothing said.
+from the copy's and its Deviations section has no entry the copy's did not have: changed with
+nothing said. An entry is a paragraph of that section or an item of a list marked by a
+bullet or a number, compared by its words without their punctuation. A table, or a list
+marked by letters or roman numerals, is one entry, so a row or an item added to it is an
+edit of it, and the hint says to add the deviation as a paragraph or an item of its own:
+no change goes undeclared by its layout. A number opens an item at the start of a paragraph,
+at 1, or one after the item being read, so a line wrapped at a year, "2026. The", stays in its
+entry, as one wrapped at an initial, "A. Jones", does. An entry whose words are at least half
+the same, in order, as those of one the copy had and the plan has no longer is an edit of it,
+each gone entry the edit of one at most: a word or a date changed in an entry already written
+declares nothing, and a short entry whose words all change, "None." to "Nothing.", reads as
+new (Basile, 2026-12-14; round 1 of #1078 and its fix-only round). A copy kept when the
+results folder
+already held results, of a run before the copy or after it was deleted, says so (`"late":
+true`), and G12 warns (`plan-frozen-late`): such a plan may have been written after the
+results, and only version control can tell. The vault's release marks its copy the same way
+where the project held results, since the run it releases empties the results folder first.
 A plan re-wrapped without a word changed is unchanged, and so is one saved with or without a
 byte order mark: both emitters keep the plan without the mark, and G12 compares it without
 one. Results with no copy, written before

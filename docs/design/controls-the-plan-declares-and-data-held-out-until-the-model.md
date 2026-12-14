@@ -131,8 +131,8 @@ The blocks this reads declare; they say nothing of a deviation. So the Deviation
 without them, by `_named` and by `deviations_said`: each `yaml` block that holds `controls`
 or `held_out`, and each that is not YAML and has a line opening, after any indentation, with
 either key, bare or quoted, and a colon, spaces allowed before it, is left out. A block put
-under the Deviations heading names none of its own keys there, and does not count as a change
-to the Deviations for `plan-changed-after-results`. Without this, a block under the
+under the Deviations heading names none of its own keys there, and is no new entry of the
+Deviations for `plan-changed-after-results`. Without this, a block under the
 Deviations would stand down every finding below that the Deviations can stand down, for every
 key it declares.
 

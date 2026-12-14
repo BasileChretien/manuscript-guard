@@ -56,6 +56,46 @@ def test_a_plan_frozen_on_synthetic_inputs_only_says_so(scratch: Path, real: boo
     assert kept.get("synthetic") is (None if real else True)
 
 
+#: What the results folder holds before the first write of a result, as text, and whether a
+#: plan kept by that write came late: each kind of file `emit.results_written` reads, held the
+#: same by the R emitter (`test_r_emitter.py`).
+ON_DISK = {
+    "nothing": (None, False),
+    "counts": ('{"values": {"feasibility.n_reports": {"value": 4000}}}', False),
+    "no value": ('{"values": []}', False),
+    "a result": ('{"values": {"ror.point": {"value": 3.2}}}', True),
+    "a table": ('{"values": {}, "tables": {"t": {"columns": ["a"], "rows": [["b"]]}}}', True),
+    "unreadable": ("{", True),
+    "values not a mapping": ('{"values": ["a"]}', True),
+    "its own earlier results": ('{"values": {"n": {"value": 1}}}', True),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", list(ON_DISK))
+def test_a_plan_kept_when_results_were_already_written_says_it_came_late(
+    scratch: Path, kind: str
+) -> None:
+    """A plan written after a first run, or a copy deleted and kept again, could not be told
+    from one written first (DESIGN.md, Known gaps closed, "A frozen plan holds the plan of
+    the first run, whenever that was"). Asked before the write, which replaces the script's
+    own results of a run before: results already on disk, or a file there that does not
+    read, make the copy say it came late (Basile, 2026-12-14)."""
+    from manuscript_guard.emit import results_written
+
+    (scratch / "design").mkdir()
+    (scratch / "design" / "plan.md").write_text("# Analysis plan\n", encoding="utf-8")
+    text, late = ON_DISK[kind]
+    if text is not None:
+        name = "run.json" if kind == "its own earlier results" else "00_before.json"
+        (scratch / "results" / name).write_text(text, encoding="utf-8")
+    assert results_written(scratch / "results") is late
+    em = emitter(scratch)
+    em.value("n", 1)
+    em.write()
+    kept = json.loads((scratch / "design" / "plan.frozen.yaml").read_text(encoding="utf-8"))
+    assert kept.get("late") is (True if late else None)
+
+
 @pytest.mark.parametrize("spelt", ["absolute", "other capitals"])
 def test_a_synthetic_input_spelt_otherwise_than_it_is_recorded_is_synthetic(
     scratch: Path, spelt: str

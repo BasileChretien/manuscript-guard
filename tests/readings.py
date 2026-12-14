@@ -1700,6 +1700,70 @@ def _case_series_comparison() -> Reading:
     return _plan_sections_asked()
 
 
+@reading("design section headings")
+def _design_section_headings() -> Reading:
+    """What G12 says of each of a list of plans, each of one heading of a design's own
+    section, one of every kind of `DESIGN_HEADINGS` (the headings F14 of the Known-gaps
+    triage found read wrongly), as "plan sections asked" says it of one. A reading of its
+    own, so that a change to those sections' words is seen on every input. The whole list in
+    every input, since one plan drawn from it left some kinds undrawn in a hundred inputs,
+    and a change to them unseen."""
+    asked = _plan_sections_asked()
+
+    def each(given: list[dict[str, str]]) -> list[dict[str, Any]]:
+        return [asked(plan) for plan in given]
+
+    return each
+
+
+@reading("deviation entries")
+def _deviation_entries() -> Reading:
+    """For each pair of plans, the plan and the copy kept when the first results were
+    written, whether its Deviations add an entry the copy's do not (`new_deviation`;
+    Basile, 2026-12-14). A reading the base before round 1 of #1078 does not have."""
+    from manuscript_guard.gates.design import new_deviation
+
+    def read(given: list[list[str]]) -> list[bool]:
+        return [new_deviation(now, kept) for now, kept in given]
+
+    return read
+
+
+@reading("guideline counted")
+def _guideline_counted() -> Reading:
+    """For each guideline declared and the design's guideline asked for, whether the one
+    counts as the other (`reporting._counts_as`, with the table's extensions)."""
+    from manuscript_guard.gates.design import extensions
+    from manuscript_guard.gates.reporting import _counts_as
+
+    def read(given: list[list[str]]) -> list[bool]:
+        return [_counts_as(declared, name, extensions(name)) for declared, name in given]
+
+    return read
+
+
+@reading("plan encodings")
+def _plan_encodings() -> Reading:
+    """For each plan's bytes, written as hexadecimal digits, the text G12 reads of it and
+    the code of what it says of its encoding (`design._read_plan`)."""
+    from manuscript_guard.gates.design import _read_plan
+
+    def read(given: list[str]) -> list[list[Any]]:
+        folder = Path(tempfile.mkdtemp(prefix="mg-reading-"))
+        try:
+            said = []
+            for n, raw in enumerate(given):
+                path = folder / f"plan{n}.md"
+                path.write_bytes(bytes.fromhex(raw))
+                text, warning = _read_plan(path)
+                said.append([text, None if warning is None else warning.code])
+            return said
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    return read
+
+
 @reading("registration named")
 def _registration_named() -> Reading:
     from manuscript_guard.gates.registration import named_in

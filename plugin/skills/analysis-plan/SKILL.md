@@ -313,7 +313,7 @@ not at the end. For each one:
 
 The first time a script writes a result outside `feasibility.` and `quality.`, the emitter
 keeps the plan as it stood in `design/plan.frozen.yaml`, and never writes it again. Change
-the plan in `design/plan.md`, never the frozen copy; a plan changed after that with its Deviations section as it was is
+the plan in `design/plan.md`, never the frozen copy; a plan changed after that with no new entry under its deviations heading is
 `plan-changed-after-results`, a warning that says the change was not declared.
 
 `None so far.` is a legitimate entry as long as it is true. Every deviation also belongs

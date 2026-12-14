@@ -81,6 +81,9 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "written shares": 40,
                                             "plan sections asked": 100,
                                             "case series comparison": 100,
+                                            "design section headings": 100,
+                                            # Twenty plans' bytes written and read in each.
+                                            "plan encodings": 100,
                                             # A hundred papers in each input, every kind.
                                             "abstracts read apart": 40,
                                             # Every shape of a name and of a value.
@@ -91,6 +94,8 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
                                           "plan sections asked": 20,
                                           "case series comparison": 20, "pdf paragraphs": 4,
+                                          "design section headings": 20,
+                                          "plan encodings": 20,
                                           "abstracts read apart": 6,
                                           "numbers against outputs": 6}
 
@@ -313,6 +318,59 @@ CHANGED = {
         "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)(?:\\s*\\([^()]*\\))?\\W*$'\n",
         "|(?:current\\s+)?standard\\s+(?:of\\s+)?care)'\n",
         "case series comparison",
+    ),
+    # F14's headings of a design's own sections (Basile, 2026-12-14): each input of their
+    # reading is a plan of one heading of `DESIGN_HEADINGS`, which each rule put back as it
+    # was reads otherwise for every heading of a kind.
+    "a trial's monitoring is its interim analyses": (
+        "data/study_types.yaml",
+        "        heading: '(?i)\\binterim|\\bstopping|\\bdata (?:and )?(?:safety )?monitoring|",
+        "        heading: '(?i)\\binterim|\\bstopping|\\bmonitoring\\b|\\bdata monitoring|",
+        "design section headings",
+    ),
+    "a bare Measures is the measure": (
+        "data/study_types.yaml",
+        "heading: '(?i)^(?![\\W\\d]*",
+        "heading: '(?i)^(?!(?!)[\\W\\d]*",
+        "design section headings",
+    ),
+    "a slash between case and control names the design, not the cases": (
+        "data/study_types.yaml",
+        "        heading: '(?i)\\bcases?\\b(?![^\\w/]{0,3}",
+        "        heading: '(?i)\\bcases?\\b(?!\\W{0,3}",
+        "design section headings",
+    ),
+    "a slash names the cases whatever follows": (
+        "data/study_types.yaml",
+        "(?!\\s*/\\s*controls?\\b(?!\\s+(?:selection|",
+        "(?!(?!)\\s*/\\s*controls?\\b(?!\\s+(?:selection|",
+        "design section headings",
+    ),
+    # Round 1 of #1078: the entries of a Deviations section, a guideline's version, and a
+    # plan saved in UTF-16 with no mark, each input holding every kind.
+    "any number opens an item": (
+        "gates/design.py",
+        "return fresh or said == 1 or (number is not None and said == number + 1)",
+        "return True",
+        "deviation entries",
+    ),
+    "any suffix is a version": (
+        "gates/reporting.py",
+        r'_VERSION = re.compile(r"(?:-?(?:V(?:ERSION)?-?)?\d+(?:\.\d+)*)?")',
+        '_VERSION = re.compile(r".*")',
+        "guideline counted",
+    ),
+    "UTF-16 with no mark is not found": (
+        "gates/design.py",
+        "fits = [order for order in high if high[order] >= 2 and _reads_as(raw, order)]",
+        "fits = []",
+        "plan encodings",
+    ),
+    "an interval is no risk window": (
+        "data/study_types.yaml",
+        " (window|period|interval)s?\\b'",
+        " (window|period)s?\\b'",
+        "design section headings",
     ),
     # A heading that names its section exactly, `{#sample-size}`, is its section's whatever
     # its words; the drawn plans hold one in every example.

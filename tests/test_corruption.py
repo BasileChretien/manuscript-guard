@@ -15526,13 +15526,16 @@ def test_the_kept_plan_is_never_written_again(project: Path) -> None:
     assert _plan_said(project) == [("plan-changed-after-results", "warn")]
 
 
-def test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was(
+def test_a_plan_kept_after_results_were_written_is_said_to_have_come_late(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
-    whenever that was"): a person can delete the copy, and the next run then freezes the plan
-    as it is, a plan written after the results among them, which cannot then be told from one
-    written first; and any change to the Deviations section satisfies the check."""
+    """Closed from Known gaps (DESIGN.md, Known gaps closed, "A frozen plan holds the plan of
+    the first run, whenever that was"): a person could delete the copy, and the next run kept
+    the plan as it stood, a plan written after the results among them, which could not then
+    be told from one written first. The emitter now sees, before it writes, that results are
+    already on disk; the copy it keeps says it came late, and G12 warns that whether the plan
+    came first cannot be told (Basile, 2026-12-14). A copy deleted with the results is kept
+    again as though first: a known gap still."""
     from conftest import run_analysis
 
     frozen = project / "design" / "plan.frozen.yaml"
@@ -15542,11 +15545,178 @@ def test_a_frozen_plan_holds_the_plan_of_the_first_run_whenever_that_was(
     run_analysis(project)
     record = yaml.safe_load(frozen.read_text(encoding="utf-8"))
     assert "A second outcome, chosen later." in record["plan"]
-    assert _plan_said(project) == []
+    assert record["late"] is True
+    assert _plan_said(project) == [("plan-frozen-late", "warn")]
     _plan_edited(project, "## Outcome", "## Outcome\n\nA third outcome, chosen later still.\n")
-    assert _plan_said(project) == [("plan-changed-after-results", "warn")]
-    _plan_edited(project, "No analysis was added", "No analysis was added, as of today")
+    assert _plan_said(project) == [("plan-frozen-late", "warn"),
+                                   ("plan-changed-after-results", "warn")]  # fmt: skip
+    # The other side: the first write of a result, with none on disk, keeps it in time.
+    frozen.unlink()
+    for path in (project / "results").iterdir():
+        path.unlink()
+    run_analysis(project)
+    assert "late" not in yaml.safe_load(frozen.read_text(encoding="utf-8"))
     assert _plan_said(project) == []
+
+
+def test_a_word_changed_in_a_deviation_already_written_declares_no_change(
+    project: Path,
+) -> None:
+    """Closed from Known gaps (DESIGN.md, Known gaps closed, "A frozen plan holds the plan of
+    the first run, whenever that was"): any change to the Deviations section, a word or a
+    date, satisfied the check, whatever it said. A plan changed after the results is declared
+    by a new entry under Deviations: a paragraph or list item that is no entry of the kept
+    copy, nor one of them with a word or a date changed (Basile, 2026-12-14)."""
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    changed = [("plan-changed-after-results", "warn")]
+    assert _plan_said(project) == changed
+    _plan_edited(project, "No analysis was added", "No analysis was added, as of today")
+    assert _plan_said(project) == changed
+    _plan_edited(project, "Eight. The first two", "Ten. The first two")
+    assert _plan_said(project) == changed
+    _plan_edited(project, "on 2026-11-09, after the first", "on 2026-11-10, after the first")
+    assert _plan_said(project) == changed
+    # An entry moved, or wrapped otherwise, is the entry it was.
+    _plan_edited(project, "this plan rather than statements in the paper.",
+                 "this plan\n   rather than statements in the paper.")
+    assert _plan_said(project) == changed
+    # A new entry between two declares it, as one at the end does.
+    _plan_edited(project, "4. The next day",
+                 "4. On 2026-12-14 a second outcome was added, decided by the authors after the "
+                 "first results were known.\n5. The next day")  # fmt: skip
+    assert _plan_said(project) == []
+
+
+@pytest.mark.parametrize(
+    ("kept", "added"),
+    [
+        ("| Date | Change |\n|---|---|\n| 2026-11-01 | The window was widened |\n"
+         "| 2026-11-09 | The dose was capped |\n",
+         "| 2026-12-14 | A second outcome was added |\n"),
+        ("a) The window was widened.\nb) The dose was capped.\n",
+         "c) A second outcome was added after the results.\n"),
+    ],
+    ids=["table-row", "lettered-item"],
+)  # fmt: skip
+def test_a_row_added_to_a_table_or_an_item_to_a_lettered_list_is_warned_of(
+    project: Path, kept: str, added: str
+) -> None:
+    """Known gaps: a table, or a list marked by letters or roman numerals, is one entry, so a
+    row or an item added to it reads as an edit of that entry, and the plan changed with it
+    is warned of; the hint says to add the deviation as a paragraph or an item of its own
+    (Basile, 2026-12-14; the fix-only round of #1078)."""
+    from manuscript_guard.gates import check_design
+
+    heading = "## Deviations from the plan\n"
+    plan = project / "design" / "plan.md"
+    text = plan.read_text(encoding="utf-8").replace(heading, f"{heading}\n{kept}", 1)
+    plan.write_text(text, encoding="utf-8")
+    frozen = project / "design" / "plan.frozen.yaml"
+    record = json.loads(frozen.read_text(encoding="utf-8"))
+    record["plan"] = text
+    frozen.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    _plan_edited(project, kept, kept + added)
+    assert _plan_said(project) == [("plan-changed-after-results", "warn")]
+    project_, _ = load_project(project)
+    (finding,) = (f for f in check_design(project_).findings
+                  if f.code == "plan-changed-after-results")  # fmt: skip
+    assert "a paragraph or a bulleted or numbered item of its own" in finding.hint
+
+
+#: A Deviations table of three rows, as round 1 of #1078 kept one.
+_DEVIATIONS_TABLE = ("| Date | Change | Reason |\n|---|---|---|\n"
+                     "| 2026-11-01 | The window was widened | Too few reports |\n"
+                     "| 2026-11-09 | The dose was capped | The label changed |\n")
+
+
+@pytest.mark.parametrize(
+    ("kept", "now", "declared"),
+    [
+        # A table, or a list marked by letters or roman numerals, is one entry: a row or an
+        # item added to it is an edit of it (DESIGN.md, Known gaps).
+        (_DEVIATIONS_TABLE, _DEVIATIONS_TABLE
+         + "| 2026-12-14 | A second outcome | Asked by the reviewers |\n", False),
+        ("a) The window was widened.\nb) The dose was capped.",
+         "a) The window was widened.\nb) The dose was capped.\n"
+         "c) A second outcome was added after the results.", False),
+        ("(a) The window was widened.\n(b) The dose was capped.",
+         "(a) The window was widened.\n(b) The dose was capped.\n"
+         "(c) A second outcome was added after the results.", False),
+        ("i. The window was widened.\nii. The dose was capped.",
+         "i. The window was widened.\nii. The dose was capped.\n"
+         "iii. A second outcome was added after the results.", False),
+        ("Date        Change\n----------  ------\n2026-11-01  Window\n",
+         "Date        Change\n----------  ------\n2026-11-01  Window\n2026-12-14  Outcome\n",
+         False),
+        ("Date | Change\n--- | ---\n2026-11-01 | The window was widened\n"
+         "2026-11-09 | The dose was capped",
+         "Date | Change\n--- | ---\n2026-11-01 | The window was widened\n"
+         "2026-11-09 | The dose was capped\n2026-12-14 | A second outcome was added", False),
+        # A row edited is no new entry, nor a grid table's cell wrapped onto a line of its own.
+        (_DEVIATIONS_TABLE, _DEVIATIONS_TABLE.replace("The label changed", "The label"), False),
+        ("+----+--------------+\n| 1  | from 30 days |\n+----+--------------+",
+         "+----+--------------------+\n| 1  | from 30 to 60 days |\n|    | widened            |"
+         "\n+----+--------------------+", False),
+        # A line wrapped at an initial or a year stays in its entry, so the edit of a wrapped
+        # entry is no new one: a letter opens no item, and a number opens one only at the
+        # start of a paragraph, at 1, or one after the item being read.
+        ("- On 2026-11-01 the window was widened by the steering group chaired by A. Jones.",
+         "- On 2026-11-01 the window was widened by the steering group chaired by\n"
+         "A. Jones, its chair.", False),
+        ("The window was widened in November 2026. The steering group decided it.",
+         "The window was widened in November\n2026. The steering group decided it alone.",
+         False),
+        ("1. The window was widened in November 2026. The steering group decided it.\n"
+         "2. The dose was capped.",
+         "1. The window was widened in November\n2026. The steering group decided it alone.\n"
+         "2. The dose was capped.", False),
+        # A list numbered 1, 1, 1, or from 5 after a blank line, is a list.
+        ("1. The window was widened.\n1. The dose was capped.",
+         "1. The window was widened.\n1. The dose was capped.\n"
+         "1. A second outcome was added after the results.", True),
+        ("Since the plan:\n\n5. The window was widened.\n6. The dose was capped.",
+         "Since the plan:\n\n5. The window was widened.\n6. The dose was capped.\n"
+         "7. A second outcome was added after the results.", True),
+        # Words are compared without their punctuation: a date added to a short entry is an
+        # edit of it.
+        ("None so far.", "None so far, as of 2026-12-14.", False),
+        ("- The window was widened, after review.", "- The window was widened after review",
+         False),
+        # An entry edited beside a new one of its form leaves the new one new: each entry gone
+        # is the edit of one at most.
+        ("- On 2026-11-01 the window was widened by the authors.",
+         "- On 2026-11-02 the window was widened by the authors.\n"
+         "- On 2026-12-14 the outcome was widened by the authors.", True),
+        # A short entry whose words all change reads as new (DESIGN.md, Known gaps).
+        ("None.", "Nothing.", True),
+        # A bullet "+" continued on the next line is one entry, as a "-" is.
+        ("+ The window was widened\n  after review.", "+ The window was\n  widened after review.",
+         False),
+    ],
+    ids=["table-row", "letter", "letter-in-parentheses", "roman", "simple-table",
+         "table-without-leading-pipes", "row-edited", "grid-cell-wrapped", "initial-wrapped",
+         "year-wrapped-in-a-paragraph", "year-wrapped-in-an-item", "numbered-one-one-one",
+         "numbered-from-five", "date-added-to-a-short-entry", "punctuation", "edit-beside-new",
+         "all-words-changed", "plus-bullet"],
+)  # fmt: skip
+def test_a_deviation_is_an_entry_of_its_own_and_an_edit_keeps_half_its_words(
+    kept: str, now: str, declared: bool
+) -> None:
+    """Round 1 of #1078: "None so far." dated "None so far, as of 2026-12-14." was new, its
+    words compared with their punctuation, and an undeclared change passed; and an entry
+    edited beside a new one of the same form made both edits. Its fix-only round: a line
+    wrapped at "A. Jones" or at a grid table's cell cut an entry in two, and an undeclared
+    change passed. An entry is a paragraph or an item marked by a bullet or a number; a
+    table, or a list marked by letters or roman numerals, is one (Basile, 2026-12-14)."""
+    from manuscript_guard.gates.design import new_deviation
+
+    def plan(deviations: str, outcome: str) -> str:
+        return (f"# Analysis plan\n\n## Outcome\n\n{outcome}\n\n## Deviations\n\n"
+                f"{deviations}\n")  # fmt: skip
+
+    assert new_deviation(plan(now, "Two outcomes."), plan(kept, "One outcome.")) is declared
 
 
 def _feasibility_run(root: Path, **more: int) -> None:
@@ -15634,10 +15804,11 @@ def test_an_estimate_emitted_as_a_feasibility_count_freezes_nothing(project: Pat
 def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> None:
     """A known gap (DESIGN.md, Known gaps, "A frozen plan holds the plan of the first run,
     whenever that was"): a plan that is not UTF-8 text, or that holds a NUL, is not frozen
-    until it is put right; one saved in UTF-16 with no byte-order mark decodes as UTF-8
-    where its text is ASCII, so G12 does not say it is not UTF-8. F14 of the Known-gaps
-    triage: the `plan-not-frozen` hint said the emitter keeps it on the next write of a
-    result, which is not true of such a plan; it says to save it as UTF-8."""
+    until it is put right. F14 of the Known-gaps triage: the `plan-not-frozen` hint said the emitter
+    keeps it on the next write of a result, which is not true of such a plan; it says to
+    save it as UTF-8. Closed since (Basile, 2026-12-14): one saved in UTF-16 with no
+    byte-order mark decoded as UTF-8 where its text is ASCII, NULs and all, so G12 did not
+    say it is not UTF-8, and read none of its headings."""
     from manuscript_guard.emit import freeze_plan
     from manuscript_guard.gates import check_design
 
@@ -15663,15 +15834,58 @@ def test_a_plan_not_in_utf8_or_holding_a_nul_is_not_frozen(project: Path) -> Non
     plan.write_bytes(ascii_text.encode("utf-16-le"))
     assert freeze_plan(project, script) is None and not frozen.exists()
     said = _plan_said(project)
-    assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") not in said, said
+    assert ("plan-not-frozen", "info") in said and ("plan-not-utf8", "warn") in said, said
     assert hint() == (
         "the emitter does not keep a plan that holds a NUL or is not UTF-8 text, as one saved "
-        "in UTF-16 is: save it as UTF-8, and the next write of a result keeps it")
+        "in UTF-16 is: save it as UTF-8, and run the analysis again with the results folder "
+        "emptied; a write with results already there keeps it as having come late")
     assert freeze_plan(project, script) is None and not frozen.exists()
     # Put right, it is frozen on the next write of a result.
     plan.write_bytes(text.encode("utf-8"))
     assert freeze_plan(project, script) == frozen
 
+
+
+@pytest.mark.parametrize("japanese", [False, True], ids=["latin", "japanese"])
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be", "utf-16"])
+def test_a_plan_saved_in_utf16_is_read_and_said_not_to_be_utf8(
+    project: Path, encoding: str, japanese: bool
+) -> None:
+    """Closed from Known gaps (DESIGN.md, Known gaps closed, "A frozen plan holds the plan of
+    the first run, whenever that was"): a plan saved in UTF-16 with no byte-order mark
+    decoded as UTF-8, NULs and all, so G12 did not say it is not UTF-8, and found none of
+    its headings; with the mark, its headings were not found either. Its sections are read
+    as they are written, and it is said not to be UTF-8 (Basile, 2026-12-14). Saved as
+    UTF-8 with a NUL in it, it is said not to be UTF-8 text, and read without the NUL.
+    Round 1 of #1078: a plan written in Japanese, its headings in English, saved with no
+    mark, was said not to be UTF-8 and none of its headings read, since few of its
+    characters have a NUL high byte."""
+    plan = project / "design" / "plan.md"
+    text = plan.read_text(encoding="utf-8")
+    if japanese:
+        text = "\n".join(line if not line.strip() or line.startswith("#") else
+                         "\u85ac\u5264\u3068\u6709\u5bb3\u4e8b\u8c61\u306e\u95a2\u9023\u3002"
+                         for line in text.split("\n"))  # fmt: skip
+        plan.write_text(text, encoding="utf-8")
+    asked = _plan_asked(project)
+    plan.write_bytes(text.encode(encoding))
+    assert _plan_asked(project) == asked
+    assert ("plan-not-utf8", "warn") in _plan_said(project)
+    # A heading of a character whose high byte is NUL, U+0100, reads as the rest do.
+    plan.write_bytes((text + "\n## Data \u0100 notes\n\nSaid.\n").encode(encoding))
+    assert _plan_asked(project) == asked
+    plan.write_bytes(text.replace("## Outcome", "## Out\x00come").encode("utf-8"))
+    assert _plan_asked(project) == asked
+    said = [f.message for f in _plan_findings(project) if f.code == "plan-not-utf8"]
+    assert said == ["design/plan.md holds a NUL (byte "
+                    f"{text.encode('utf-8').index(b'## Outcome') + 6}), which UTF-8 text does "
+                    "not, so it was read without it"], said  # fmt: skip
+
+
+def _plan_findings(root: Path) -> list:
+    from manuscript_guard.gates import check_design
+
+    return list(check_design(load_project(root)[0]).findings)
 
 # -------------------------------------- the controls and held-out data the plan declares
 
@@ -45867,31 +46081,60 @@ def test_the_table_s_designs_are_named_and_another_is_other(project: Path) -> No
 @pytest.mark.parametrize(
     ("design", "heading", "section", "found"),
     [
-        ("trial", "## Trial monitoring", "interim analyses", True),
-        ("disproportionality", "## Measures", "measure", True),
-        ("self-controlled", "## Risk interval", "risk windows", False),
-        ("disproportionality", "## Events of interest", "case definition", False),
-        ("disproportionality", "## Definition of cases", "case definition", False),
-        ("disproportionality", "## Case-finding", "case definition", False),
-        ("disproportionality", "## Comparison", "comparator", False),
-        ("disproportionality", "## Reference database", "comparator", False),
-        ("disproportionality", "## Control group", "comparator", False),
-        ("disproportionality", "## Background population", "comparator", False),
-        ("disproportionality", "## Signal definition", "measure", False),
+        # A trial's monitoring of its conduct is no interim analysis; its data monitoring is.
+        ("trial", "## Trial monitoring", "interim analyses", False),
+        ("trial", "## Monitoring", "interim analyses", True),
+        ("trial", "## Data and safety monitoring", "interim analyses", True),
+        ("trial", "## Monitoring committee", "interim analyses", True),
+        # Round 1 of #1078: safety monitoring is the data's, a monitoring plan the conduct's.
+        ("trial", "## Safety monitoring", "interim analyses", True),
+        ("trial", "## Monitoring plan", "interim analyses", False),
+        # "Measures" alone lists what is measured; the measure is one, or named as the paper's,
+        # and "Measures" before other words is as main read it (round 1 of #1078).
+        ("disproportionality", "## Measures", "measure", False),
+        ("disproportionality", "## 2. Measures", "measure", False),
+        ("disproportionality", "## Measures of association", "measure", True),
+        ("disproportionality", "## Measures and thresholds", "measure", True),
+        ("disproportionality", "## Measure", "measure", True),
+        ("disproportionality", "## Disproportionality measures", "measure", True),
+        ("disproportionality", "## Signal definition", "measure", True),
+        ("self-controlled", "## Risk interval", "risk windows", True),
+        ("self-controlled", "## Control intervals", "risk windows", True),
+        ("disproportionality", "## Events of interest", "case definition", True),
+        ("disproportionality", "## Drugs of interest", "case definition", True),
+        ("disproportionality", "## Definition of cases", "case definition", True),
+        ("disproportionality", "## Case-finding", "case definition", True),
+        ("disproportionality", "## Comparison", "comparator", True),
+        ("disproportionality", "## Comparisons", "comparator", False),
+        ("disproportionality", "## Reference database", "comparator", True),
+        ("disproportionality", "## Control group", "comparator", True),
+        ("disproportionality", "## Background population", "comparator", True),
+        # A slash between them names both; a hyphen, a dash or a space names the design.
         ("case-control", "## Cases/controls", "controls", True),
-        ("case-control", "## Cases/controls", "cases", False),
-        ("case-control", "## Case/control selection", "cases", False),
-        ("case-control", "## Case/control selection", "controls", False),
+        ("case-control", "## Cases/controls", "cases", True),
+        ("case-control", "## Case/control selection", "cases", True),
+        ("case-control", "## Case/control selection", "controls", True),
+        ("case-control", "## Case / control selection", "cases", True),
+        # Before any other word, the design (round 2 of #292, round 1 of #1078).
+        ("case-control", "## Case/control design", "cases", False),
+        ("case-control", "## Case / control study", "controls", False),
+        ("case-control", "## Case/control ratio", "cases", False),
+        ("case-control", "## Case/control matching", "controls", False),
+        ("case-control", "## Case/control analysis", "cases", False),
+        ("case-control", "## Case-control design", "cases", False),
+        ("case-control", "## Case\u2013control design", "controls", False),
     ],
 )  # fmt: skip
-def test_a_design_s_section_is_found_by_some_headings_and_not_others(
+def test_a_design_s_section_is_found_by_its_guideline_s_headings_and_not_a_near_miss(
     project: Path, design: str, heading: str, section: str, found: bool
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Study designs and their plan sections"): a
-    section is found by words of its heading, so "Trial monitoring" answers interim analyses
-    and a bare "Measures" the measure, and the other headings named are not found;
-    "Cases/controls" finds controls and not cases. The 2026-11-09 triage planned a fix (F14),
-    which will change this test."""
+    """F14 of the Known-gaps triage, closed (DESIGN.md, Known gaps closed, "Study designs and
+    their plan sections"): a section was found by words of its heading, so "Trial monitoring"
+    answered interim analyses and a bare "Measures" the measure, and "Risk interval",
+    "Events of interest", "Definition of cases", "Case-finding", "Comparison", "Reference
+    database", "Control group", "Background population", "Signal definition" and
+    "Case/control selection" were not found; "Cases/controls" found controls and not cases.
+    A plan headed "Trial monitoring" alone is now told it says nothing of interim analyses."""
     _paper_has(project, study_type=design)
     assert section in _plan_asked(project)
     plan = project / "design" / "plan.md"
@@ -45953,11 +46196,25 @@ def test_the_guidelines_a_paper_declares_are_named_as_it_writes_them(project: Pa
 @pytest.mark.parametrize(
     ("design", "guidelines", "said"),
     [
-        ("cohort", ["STROBE-anything"], False),
+        # An extension counts where the table names it, with a version or not; another
+        # name that opens as the guideline's does not.
+        ("cohort", ["STROBE-anything"], True),
+        ("cohort", ["STROBEX"], True),
+        ("cohort", ["STROBE-MR"], False),
+        ("cohort", ["strobe-mr 2021"], False),
+        ("cohort", ["STROBE v4"], False),
+        ("cohort", ["STROBE_2007"], False),
+        ("cohort", ["STREGA"], False),
+        ("trial", ["CONSORT-Outcomes 2022"], False),
+        ("trial", ["CONSORT-anything"], True),
+        ("prediction-model", ["TRIPOD-development"], False),
+        ("prediction-model", ["TRIPOD + AI"], False),
         ("trial", ["CONSORT"], False),
         # The protocol's guideline, alone or with its version: the paper is the protocol.
         ("trial", ["SPIRIT 2025"], False),
         ("trial", ["SPIRIT"], False),
+        ("trial", ["SPIRIT-PRO"], False),
+        ("trial", ["SPIRIT-anything"], True),
         ("systematic-review", ["PRISMA-P"], False),
         ("systematic-review", ["PRISMA-P 2015"], False),
         ("systematic-review", ["PRISMA 2020"], False),
@@ -45977,9 +46234,10 @@ def test_a_protocol_s_guideline_counts_for_its_design_and_an_abstracts_checklist
     """F14 of the Known-gaps triage: a guideline counted by the start of its name alone, so
     a trial protocol that declares SPIRIT 2025 was told to declare CONSORT, and PRISMA-P or
     an abstracts checklist counted as PRISMA. The guideline of the design's protocol counts
-    as itself, and a checklist for abstracts does not count. A known gap still (DESIGN.md,
-    Known gaps, "Study designs and their plan sections"): an extension counts by its
-    name's start, "STROBE-anything" for a cohort."""
+    as itself, and a checklist for abstracts does not count. Closed since (DESIGN.md, Known
+    gaps closed, "Study designs and their plan sections"): "STROBE-anything" counted for a
+    cohort. A guideline counts as its name, its name with a version, or an extension
+    `data/study_types.yaml` names (Basile, 2026-12-14)."""
     _paper_has(project, study_type=design)
     _paper_has(project, reporting_guideline=guidelines)
     told = _guideline_said(project)

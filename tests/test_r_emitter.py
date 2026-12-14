@@ -1405,6 +1405,45 @@ def test_r_marks_a_plan_frozen_on_synthetic_inputs_as_python_does(
     assert kept.get("synthetic") is (None if real else True)
 
 
+FROZEN_LATE_R = """
+if (!requireNamespace("jsonlite", quietly = TRUE) || !requireNamespace("digest", quietly = TRUE)) {
+  cat("MISSING_DEPS\\n"); quit(status = 3)
+}
+source("%(emit)s")
+em <- mg_emitter("%(script)s")
+em$value("n", 1L)
+em$write()
+"""
+
+
+@pytest.mark.parametrize("kind", ["nothing", "counts", "no value", "a result", "a table",
+                                  "unreadable", "values not a mapping",
+                                  "its own earlier results"])  # fmt: skip
+def test_r_says_a_plan_kept_when_results_were_already_written_came_late(
+    tmp_path: Path, kind: str
+) -> None:
+    """Both emitters say a plan was kept late where the results folder held results before
+    the write (Basile, 2026-12-14): R on what Python's
+    `test_a_plan_kept_when_results_were_already_written_says_it_came_late` holds."""
+    from test_emit import ON_DISK
+
+    root = _parameter_project(tmp_path)
+    (root / "design").mkdir()
+    (root / "design" / "plan.md").write_text("# Analysis plan\n", encoding="utf-8")
+    script = root / "analysis" / "late.R"
+    text, late = ON_DISK[kind]
+    if text is not None:
+        (root / "results").mkdir(exist_ok=True)
+        name = "late.json" if kind == "its own earlier results" else "00_before.json"
+        (root / "results" / name).write_text(text, encoding="utf-8")
+    script.write_text(FROZEN_LATE_R % {"emit": EMIT_R.as_posix(), "script": script.as_posix()},
+                      encoding="utf-8")  # fmt: skip
+    out = _run_r(script, root)
+    assert out.returncode == 0, out.stderr
+    kept = json.loads((root / "design" / "plan.frozen.yaml").read_text(encoding="utf-8"))
+    assert kept.get("late") is (True if late else None)
+
+
 @pytest.mark.parametrize(
     "written",
     [

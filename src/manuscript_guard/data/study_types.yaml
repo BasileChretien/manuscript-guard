@@ -88,6 +88,61 @@ every_plan:
       reader can judge; one left out cannot be told apart from trying several analyses and
       keeping the best.
 
+# The names a guideline counts by beyond its own (a design's `guidelines` and `protocol`): its
+# published extensions, as their authors name them. A guideline paper.yaml declares counts as
+# the name, the name with a version after it (STROBE 2007, SPIRIT-2025, STARD v2015), or one
+# of these, with a version or not; another name that opens as one of them does,
+# "STROBE-anything", does not, and one missing here is told until it is added (Basile,
+# 2026-12-14). Compared in capitals, a space, a hyphen and an underscore alike. A checklist
+# for abstracts never counts (gates/reporting.py). The names are each guideline's page, read
+# on the date in read_on, and the acronym each extension's own paper gives where the page
+# names the topic alone.
+extensions:
+  STROBE:
+    names: [STROBE-SIIS, CONCISE, STROBE-NI, STROBE-nut, STROBE-AMS, STROBE-RDS, STROBE-ID,
+            STROME-ID, STROBE-ME, STREGA, STROBE-MR, STROBE-Vet]
+    source: the STROBE initiative's list of extensions; STROME-ID and STROBE-Vet as their papers name them
+    url: https://static.strobe-statement.org/links/
+    read_on: 2026-12-14
+  RECORD:
+    names: [RECORD-PE]
+    source: RECORD for pharmacoepidemiology (Langan et al., BMJ 2018;363:k3532), whose checklist this package transcribes
+    url: https://doi.org/10.1136/bmj.k3532
+    read_on: 2026-12-14
+  CONSORT:
+    names: [CONSORT-C, CONSORT-Outcomes, CONSORT-PRO, CONSORT-AI, CONSORT-ROUTINE, CONSORT-SPI,
+            CONSORT-Equity, CONSORT-Harms, CONSORT-NPT, CONSORT-DEFINE, CENT]
+    source: the CONSORT and SPIRIT group's list of extensions, by topic; the acronyms their papers give
+    url: https://www.consort-spirit.org/extensions
+    read_on: 2026-12-14
+  SPIRIT:
+    names: [SPIRIT-C, SPIRIT-Outcomes, SPIRIT-PRO, SPIRIT-AI, SPIRIT-DEFINE, SPENT]
+    source: the CONSORT and SPIRIT group's list of extensions, by topic; the acronyms their papers give
+    url: https://www.consort-spirit.org/extensions
+    read_on: 2026-12-14
+  PRISMA:
+    names: [PRISMA-Acupuncture, PRISMA-Children and Adolescents, PRISMA-Chinese Herbal Medicines,
+            PRISMA-CHM, PRISMA-Complex Interventions, PRISMA-CI, PRISMA-COSMIN,
+            PRISMA-Diagnostic Test Accuracy, PRISMA-DTA, PRISMA-EcoEvo, PRISMA-Equity, PRISMA-E,
+            PRISMA-Harms, PRISMA-Individual Participant Data, PRISMA-IPD,
+            PRISMA-Living Systematic Reviews, PRISMA-LSR, PRISMA-Moxibustion,
+            PRISMA-Network Meta-Analyses, PRISMA-NMA, PRISMA-Scoping Reviews, PRISMA-ScR,
+            PRISMA-Search, PRISMA-S]
+    source: the PRISMA group's list of published extensions, and the acronym each paper gives
+    url: https://www.prisma-statement.org/extensions
+    read_on: 2026-12-14
+  PRISMA-P:
+    names: [PRISMA-Protocols]
+    source: the PRISMA group's list of published extensions
+    url: https://www.prisma-statement.org/extensions
+    read_on: 2026-12-14
+  TRIPOD:
+    names: [TRIPOD+AI, TRIPOD-LLM, TRIPOD-Cluster, TRIPOD-SRMA, TRIPOD-development,
+            TRIPOD-validation, TRIPOD-development-validation]
+    source: the TRIPOD group's page (TRIPOD+AI, TRIPOD-LLM, clustered data, systematic reviews), the acronyms their papers give, and the three forms of the 2015 checklist this package transcribes
+    url: https://www.tripod-statement.org/
+    read_on: 2026-12-14
+
 types:
   trial:
     label: randomised trial
@@ -160,7 +215,10 @@ types:
         url: https://www.consort-spirit.org/
         read_on: 2026-10-15
       - id: interim analyses
-        heading: '(?i)\binterim|\bstopping|\bmonitoring\b|\bdata monitoring'
+        # Data or safety monitoring, by a committee or a board, or "Monitoring" as the whole
+        # heading: not "Trial monitoring" nor a "Monitoring plan", which may be the audit of
+        # the trial's conduct.
+        heading: '(?i)\binterim|\bstopping|\bdata (?:and )?(?:safety )?monitoring|\bsafety monitoring\b|\bmonitoring (?:committee|board)s?\b|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)[.)]\s*|\d+(?:\.\d+)*\s+)?monitoring(?:\s*\([^()]*\))?\W*$'
         says: any interim analysis and stopping rule, who sees the results and who decides
         ask: >-
           Will anyone look at the results before the trial ends, and what would make it stop
@@ -239,8 +297,11 @@ types:
     sections:
       - id: cases
         # Not "case" in "Case-control", "Case–control" or "Case crossover", which name a
-        # design: whatever joins the two words.
-        heading: '(?i)\bcases?\b(?!\W{0,3}(?:controls?|crossover|cohort|series)\b)|\bascertain'
+        # design: whatever joins the two words. A slash names both where the heading ends
+        # there, "Cases/controls", or goes on to their selection, "Case/control selection";
+        # before any other word it names the design as the rest do, "Case/control design"
+        # (round 2 of #292), "Case/control ratio" (round 1 of #1078).
+        heading: '(?i)\bcases?\b(?![^\w/]{0,3}(?:controls?|crossover|cohort|series)\b)(?!\s*/\s*controls?\b(?!\s+(?:selection|definitions?|identification|ascertainment|sampling|recruitment|sources?)\b)(?!\s*(?:\([^()]*\))?\W*$))|\bascertain'
         says: the case definition, and the sources and methods of case ascertainment
         ask: >-
           Who counts as a case, and how will the cases be found?
@@ -251,7 +312,9 @@ types:
         url: https://www.strobe-statement.org/download/strobe-checklist-case-control-studies-pdf
         read_on: 2026-10-15
       - id: controls
-        heading: '(?i)(?<!case\W)(?<!case\W\W)(?<!case\W\W\W)\bcontrols?\b'
+        # Not "control" in "Case-control", which names the design; after a slash, as the
+        # cases are: where the heading ends there or goes on to their selection.
+        heading: '(?i)(?<!case[^\w/])(?<!case[^\w/]{2})(?<!case[^\w/]{3})(?:(?<!/)(?<!/\s)(?<!/\s\s)|(?=controls?\b(?:\s+(?:selection|definitions?|identification|ascertainment|sampling|recruitment|sources?)\b|\s*(?:\([^()]*\))?\W*$)))\bcontrols?\b'
         says: the sources and methods of control selection, and why these cases and controls
         ask: >-
           Who will the controls be, where will they come from, and why are they the right
@@ -798,7 +861,7 @@ types:
         url: https://doi.org/10.1136/bmj.i4515
         read_on: 2026-10-15
       - id: risk windows
-        heading: '(?i)\b(risk|exposure|focal|referent|control) (window|period)s?\b'
+        heading: '(?i)\b(risk|exposure|focal|referent|control) (window|period|interval)s?\b'
         says: >-
           the risk windows and their lengths, and the control time; for a case-crossover,
           the focal and referent windows
@@ -869,7 +932,7 @@ types:
         url: https://doi.org/10.1007/s40264-024-01421-9
         read_on: 2026-10-15
       - id: case definition
-        heading: '(?i)\bcase definition|\bcase selection|\bevent selection|\bdrugs? and events?'
+        heading: '(?i)\bcase definition|\bcase selection|\bevent selection|\bdrugs? and events?|\b(?:drugs?|events?) of interest\b|\bdefinitions? of (?:the\s+)?cases?\b|\bcase[- ]?finding\b'
         says: >-
           the events and the drugs as they are coded, how they are grouped, and which roles
           of a drug (suspect, concomitant) count
@@ -883,7 +946,8 @@ types:
         url: https://doi.org/10.1007/s40264-024-01421-9
         read_on: 2026-10-15
       - id: comparator
-        heading: '(?i)\bcomparator|\breference group|\bcomparison group'
+        # "Comparison" as the whole heading, and not the plural, an analysis's comparisons.
+        heading: '(?i)\bcomparator|\breference (?:group|database)s?\b|\bcomparison group|\bcontrol groups?\b|\bbackground population|^\W*(?:(?:\d+(?:\.\d+)*|[A-Za-z]|[IVXivx]+)[.)]\s*|\d+(?:\.\d+)*\s+)?(?:the\s+)?comparison(?:\s*\([^()]*\))?\W*$'
         says: the reference group the reports are compared with, and why it is that one
         ask: >-
           Which reports will the drug's reports be compared with, and why those?
@@ -894,9 +958,11 @@ types:
         url: https://doi.org/10.1007/s40264-024-01421-9
         read_on: 2026-10-15
       - id: measure
-        # The measure the paper estimates, numbered or not, and not the "Outcome measures",
-        # "Data quality measures" or "Disproportionality analysis" such a plan has.
-        heading: '(?i)^[\W\d]*(?:(?:primary|main|choice of|the|disproportionality|statistical)\s+)*measures?\b(?!\s+of\s+(?:\w+\s+)?(?:outcomes?|exposures?)\b)|\bmeasures? of disproportionality|\bdisproportionality measures?\b|\bsignal (?:threshold|detection|criteri)'
+        # The measure the paper estimates, numbered or not (by a letter too), and not the
+        # "Outcome measures", "Data quality measures" or "Disproportionality analysis" such a
+        # plan has, nor "Measures" as the whole heading, under which it lists what it
+        # measures.
+        heading: '(?i)^(?![\W\d]*(?:(?:[A-Za-z]|[IVXivx]+)[.)]\s*)?measures\W*(?:\([^()]*\)\W*)?$)[\W\d]*(?:(?:[A-Za-z]|[IVXivx]+)[.)]\s*)?(?:(?:primary|main|choice of|the|disproportionality|statistical)\s+)*measures?\b(?!\s+of\s+(?:\w+\s+)?(?:outcomes?|exposures?)\b)|\bmeasures? of disproportionality|\bdisproportionality measures?\b|\bsignal (?:threshold|detection|criteri|definition)'
         says: the measure of disproportionality and any threshold, with the reasons
         ask: >-
           Which measure of disproportionality will you use, and what threshold, if any, counts

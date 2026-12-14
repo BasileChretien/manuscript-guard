@@ -278,25 +278,22 @@ def _for_design(project: Project, declared: set[str], wanted: list | None = None
     The same table gives the plan's sections and the guidelines (`data/study_types.yaml`):
     a cohort study is reported with STROBE, or an extension of it such as RECORD, and a
     paper that declares a design and no guideline for it is checked against none of them.
-    A guideline counts by its name, or the name an extension or a version adds to
-    (STROBE-ME, TRIPOD+AI). The guideline of the design's protocol counts too, by its name
-    or its name with a version after it (SPIRIT 2025, PRISMA-P): the paper is the protocol.
-    A checklist for abstracts (PRISMA-Abstracts, CONSORT for Abstracts) is not the paper's
-    guideline, and does not count (F14 of the Known-gaps triage).
+    The guideline of the design's protocol counts too (SPIRIT 2025, PRISMA-P): the paper is
+    the protocol. A guideline counts as its name, its name with a version after it, or an
+    extension the table names (STROBE-MR, TRIPOD+AI), with a version or not; "STROBE-anything"
+    does not (Basile, 2026-12-14). A checklist for abstracts (PRISMA-Abstracts, CONSORT for
+    Abstracts) is not the paper's guideline, and does not count (F14 of the Known-gaps
+    triage).
     """
-    from manuscript_guard.gates.design import study_types
+    from manuscript_guard.gates.design import extensions, study_types
 
     design = project.study_type
     types = study_types()
     if design is None or design not in types:
         return Report()
-    names = [str(name).upper() for name in types[design]["guidelines"]]
-    protocols = [str(name).upper() for name in types[design].get("protocol") or ()]
-    if any(_is_protocol_s(given, name) for given in declared for name in protocols):
-        return Report()
-    if any(given.startswith(name) and not _for_abstracts(given) and not
-           any(_extends(given, other) for other in protocols if len(other) > len(name))
-           for given in declared for name in names):  # fmt: skip
+    counted = [str(name) for name in types[design]["guidelines"]]
+    counted += [str(name) for name in types[design].get("protocol") or ()]
+    if any(_counts_as(given, name, extensions(name)) for given in declared for name in counted):
         return Report()
     named = [str(name) for name in wanted] if wanted else sorted(declared)
     said = ", ".join(sorted(named, key=str.upper)) if named else "none"
@@ -309,27 +306,39 @@ def _for_design(project: Project, declared: set[str], wanted: list | None = None
                 message=f"a {types[design]['label']} is reported with "
                 f"{' or '.join(types[design]['guidelines'])}, and paper.yaml declares {said}",
                 hint="add the guideline to reporting_guideline in paper.yaml, or say why "
-                "another one fits this design better",
+                "another one fits this design better; an extension of the guideline that "
+                "is not counted is one data/study_types.yaml does not name yet",
             ),
         )
     )
 
 
 _ABSTRACTS = re.compile(r"\bABSTRACTS?\b")
+#: What may follow a guideline's name and leave it the guideline, in the capitals and the
+#: hyphens `_spelt` writes: nothing, or a version, `-2025`, `2025`, `-V4`, `-VERSION-2.0`.
+_VERSION = re.compile(r"(?:-?(?:V(?:ERSION)?-?)?\d+(?:\.\d+)*)?")
 
 
 def _for_abstracts(given: str) -> bool:
     """Whether a guideline, in capitals, is a checklist for abstracts."""
-    return _ABSTRACTS.search(given) is not None
+    return _ABSTRACTS.search(given.upper()) is not None
 
 
-def _extends(given: str, name: str) -> bool:
-    """Whether `given` is `name` or `name` with something that is no letter after it."""
-    return given.startswith(name) and not given[len(name) : len(name) + 1].isalpha()
+def _spelt(name: str) -> str:
+    """A guideline's name as it is compared: in capitals, each run of spaces, hyphens and
+    underscores one hyphen, and no space around a plus (`TRIPOD + AI` is `TRIPOD+AI`)."""
+    joined = re.sub(r"\s*\+\s*", "+", name.strip().upper())
+    return re.sub(r"[\s_-]+", "-", joined)
 
 
-def _is_protocol_s(given: str, name: str) -> bool:
-    return _extends(given, name) and not _for_abstracts(given)
+def _counts_as(given: str, name: str, extensions: tuple[str, ...]) -> bool:
+    """Whether a declared guideline is `name`, `name` with a version after it, or one of its
+    `extensions`, with a version or not; never a checklist for abstracts."""
+    if _for_abstracts(given):
+        return False
+    spelt = _spelt(given)
+    return any(spelt.startswith(stem) and _VERSION.fullmatch(spelt[len(stem):]) is not None
+               for stem in map(_spelt, (name, *extensions)))  # fmt: skip
 
 
 def _one_space(said: str) -> str:

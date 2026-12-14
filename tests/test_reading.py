@@ -650,6 +650,33 @@ def test_the_totals_give_the_words_passed_over_as_a_maths_font_read_wrongly():
             in nothing)
 
 
+def test_words_taken_out_as_the_publisher_s_matter_are_counted_with_those_the_text_holds():
+    licence = PROSE[7][1]
+    found = prose_scored([["publisher", licence], ["publisher", PROSE[5][1]],
+                          ["main", PROSE[6][1]]])
+    # The licence is the front matter's, the sentence of the Introduction the text's.
+    assert (found.counts["publisher_held"], found.counts["publisher_words"]) == (15, 29)
+    # Taken out, they are not read as the text.
+    assert found.counts["prose_words"] == 12
+    assert not found.causes["read as the text: the XML's front matter"]
+
+
+def test_the_abstract_s_words_taken_out_as_the_publisher_s_matter_are_said():
+    found = prose_scored([["publisher", PROSE[2][1]], *PROSE[4:]])
+    assert (found.counts["abstract_words"], found.counts["abstract_read"]) == (18, 0)
+    assert found.causes["the Abstract's words read as the publisher's matter"] == 1
+
+
+def test_the_totals_give_the_words_taken_out_as_the_publisher_s_matter():
+    one = score_.Score("pmc-1", counts=collections.Counter(publisher_words=80, publisher_held=8))
+    said = report_.render([one], {"sha": "a" * 40}, "r1")
+    assert ("| Words taken out as the publisher's matter that the XML's text holds | "
+            "8 / 80 (10%) |" in said)
+    nothing = report_.render([score_.Score("pmc-1")], {"sha": "a" * 40}, "r1")
+    assert ("| Words taken out as the publisher's matter that the XML's text holds | - |"
+            in nothing)
+
+
 def test_the_causes_of_what_is_read_as_the_text_stand_apart_from_the_others():
     old = [score_.Score(f"pmc-{at}", number_form="1.", order="A T J Y V P",
                         causes=collections.Counter({f"cause {at:02d}": 1})) for at in range(20)]

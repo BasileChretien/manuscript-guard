@@ -222,13 +222,20 @@ def annotate(
     masked = mask(text)
     placeholders, _malformed = parse(text)
     unmarkable = _Unmarkable(text, masked, front_matter_end(text))
+    # The year of a citation typed as text gets G2's hint, naming the keys of the works it
+    # may be, where the project is known (Basile, 2026-12-14).
+    works = None
+    if project is not None:
+        from manuscript_guard.gates.typed_citations import works_by
+
+        works = works_by(project.path("literature") / "references.bib")
     pieces = [
         *_value_pieces(placeholders, namespace, counter, unmarkable),
         *_ref_pieces(placeholders, numbers, counter, unmarkable),
         *_block_pieces(placeholders, results, project, counter, numbers),
         # An anchor prints nothing, here as in the build.
         *(_Piece(p.start, p.end, "") for p in placeholders if p.is_anchor),
-        *_number_pieces(text, masked, classifier, counter, unmarkable),
+        *_number_pieces(text, masked, classifier, counter, unmarkable, works),
     ]
     pieces.sort(key=lambda piece: piece.start)
     kept: list[_Piece] = []
@@ -352,8 +359,9 @@ def _block_pieces(placeholders, results, project, counter, numbers=None) -> list
     return pieces
 
 
-def _number_pieces(text, masked, classifier, counter, unmarkable) -> list[_Piece]:
-    """Each number the gates read, classified, marked on the part a mark can go around."""
+def _number_pieces(text, masked, classifier, counter, unmarkable, works=None) -> list[_Piece]:
+    """Each number the gates read, classified, marked on the part a mark can go around, a red
+    one with the hint G2 gives it, `works` the keys of `references.bib` it may name."""
     headings = heading_index(text)
     notes = footnote_index(text)
     scan = classifier.scan(text)
@@ -374,7 +382,8 @@ def _number_pieces(text, masked, classifier, counter, unmarkable) -> list[_Piece
             # the gate prints.
             from manuscript_guard.gates.numbers_said import _hint_for
 
-            mark = Mark(anchor, DEFECT, shown, "not bound to any source", _hint_for(atom))
+            mark = Mark(anchor, DEFECT, shown, "not bound to any source",
+                        _hint_for(atom, works))
         else:
             mark = Mark(
                 anchor, EXEMPT, shown, f"{verdict.kind}: {verdict.rule}", verdict.detail or ""

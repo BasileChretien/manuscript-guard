@@ -42,4 +42,15 @@ folded as G7 folds the names it compares (`gates.authors.name_words`): `{\AA}ngs
 found for "(Ångström, 2018)" and "(Angstrom, 2018)", `L{\o}kke` for "Løkke" and "Lokke"
 (round 1 of #510: TeX was read as letters, `{\aa}` as "aa", and the hint said the work was
 missing). A name holding TeX that reading does not know is never said to be missing: the
-hint names its entry, to look at before adding the work.
+hint names its entry, to look at before adding the work. The year is read in the author-year
+forms, with a page after it, "(Fictional, 2018, p. 4)", on its line or the next, a lead-in
+and its comma before the name, "(e.g., Fictional, 2018)", a name in a script with no
+capitals, "(山田, 2015)", LaTeX's tie, `Fictional~(2018)`, and a possessive, "Fictional's
+(2018)"; a name in lower case, "(bell hooks, 2000)", only where `references.bib` holds a work
+by it from that year, since a lower-case word before a year is mostly no name (Basile,
+2026-12-14). The lead-ins are a fixed list, "e.g.", "see", "cf." and the like, one with a
+stop in any case, "(E.g., Fictional, 2018)", and one with a capital and no stop only before
+another, "(See, e.g., Fictional, 2018)", "(For a review, see Fictional, 2018)"; after one, a
+name with two capitals is read only with a comma before its year, "(e.g., WHO, 2020)", since
+"(e.g., SARS 2003)" is a short form G14 asks about (rounds 1 to 3 of #1081). `bind` and the
+annotated copy give the year the same hint.

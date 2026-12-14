@@ -33,6 +33,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import STATEMENT, Value
 from manuscript_guard.gates.numbers import _is_latex, source_files
 from manuscript_guard.gates.numbers_said import _hint_for
+from manuscript_guard.gates.typed_citations import Works, works_by
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import chains_at, footnote_index, heading_index
 from manuscript_guard.text.tokens import find_atoms
@@ -87,8 +88,11 @@ def unbound(project: Project, namespace: dict[str, Value], *,
                 by_display.setdefault(form, []).append(key)
 
     found: list[Unbound] = []
+    # The year of a citation typed as text gets G2's hint, naming the keys of the works it
+    # may be (Basile, 2026-12-14).
+    works = works_by(project.path("literature") / "references.bib")
     if _is_latex(project):
-        return _latex_unbound(project, classifier, by_display, offers=offers)
+        return _latex_unbound(project, classifier, by_display, works, offers=offers)
     for path in source_files(project.path("manuscript")):
         text = read_text(path)
         headings = heading_index(text)
@@ -98,12 +102,12 @@ def unbound(project: Project, namespace: dict[str, Value], *,
             chains = chains_at(headings, notes, atom.start)
             if classifier.classify_under(atom, chains, scan).kind != UNCLASSIFIED:
                 continue
-            found.append(_found(path, atom, by_display, _hint_for(atom)))
+            found.append(_found(path, atom, by_display, _hint_for(atom, works)))
     return found
 
 
 def _latex_unbound(project: Project, classifier: Classifier, by_display: dict[str, list[str]],
-                   *, offers: bool = True) -> list[Unbound]:  # fmt: skip
+                   works: Works, *, offers: bool = True) -> list[Unbound]:  # fmt: skip
     """Each file of a LaTeX manuscript as G2 reads it, through the include tree, with its
     rules' scan. A number with one key that reads the same is offered only where the reader
     reads the binding written there (round 1 of step 12)."""
@@ -123,7 +127,8 @@ def _latex_unbound(project: Project, classifier: Classifier, by_display: dict[st
         for atom in find_atoms(read.text, masked):
             if classifier.classify_under(atom, read.chains(atom.start), scan).kind != UNCLASSIFIED:
                 continue
-            item = _found(read.path, atom, by_display, read.spell(_hint_for(atom)), latex=True,
+            item = _found(read.path, atom, by_display,
+                          read.spell(_hint_for(atom, works, latex=True)), latex=True,
                           manuscript=manuscript)  # fmt: skip
             if item.certain is None:
                 found.append(item)

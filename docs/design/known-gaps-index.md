@@ -5,15 +5,6 @@ the group it stands in and in the page's order. To read one, search that page fo
 first words of its title. Written by `python tools/known_gaps_index.py`, never by
 hand: run it after adding an entry, closing one or changing a title.
 
-## Waiting for a fix
-
-Defects, each pinned as it behaves today and marked `To fix.` in the page: the
-fix changes the test that pins it and moves the item to the closed page.
-
-- The year of a citation typed as text is read in the author-year forms only.
-- Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
-  - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain` names is the first …
-
 ## From the start
 
 - `pip install manuscript-guard` takes the newest release, not the named one
@@ -189,7 +180,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - The literature and its lookups.
 - What `impact` reads.
 - Typed releases of a dictionary.
-- The year of a citation typed as text is read in the author-year forms only.
+- The year of a citation typed as text is read for G2's hint by its first author's family name and its year.
 - An R Markdown or Quarto figure script is read by the chunks it runs, as their fences say (2026-12-14).
 - Figure files.
 - Figures drawn as SVG or PDF.

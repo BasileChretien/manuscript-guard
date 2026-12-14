@@ -526,6 +526,70 @@ def test_a_citation_s_author_owes_no_definition_and_is_a_use(tmp_path: Path) -> 
         assert checked(tmp_path, {"main.md": text}) == [], bracket
 
 
+@pytest.mark.parametrize("bracket", ["(NIH, 2016, p. 4)", "(e.g., NIH, 2016)",
+                                     "(see, e.g., NIH, 2016, pp. 3-5)"])  # fmt: skip
+def test_a_citation_s_author_before_a_page_or_after_e_g_owes_no_definition(
+    tmp_path: Path, bracket: str
+) -> None:
+    """Known gaps, closed (Basile, 2026-12-14): the reading of a citation typed as text that
+    G2's hint asks reads a page after the year and lower-case words and a comma before the
+    name, and G14 asks the same reading whether a short form is a citation's author, so
+    "(NIH, 2016, p. 4)" and "(e.g., NIH, 2016)" owe no definition, as "(NIH, 2016)" does not.
+    More than a page after the year is still text."""
+    text = (f"# Introduction\n\nRules were set {bracket}.\n\n# Methods\n\nThe National "
+            "Institutes of Health (NIH) paid. The NIH rose.\n")
+    assert checked(tmp_path, {"main.md": text}) == [], bracket
+    text = text.replace(bracket, "(NIH, 2016, Table 2)")
+    assert [code for code, _message in checked(tmp_path, {"main.md": text})] == [
+        "abbreviation-used-before-defined"]
+
+
+@pytest.mark.parametrize(
+    "bracket", ["(e.g., SARS 2003; MERS 2012)", "(see, e.g., SARS 2003)", "(E.g., SARS 2003)"])
+def test_a_short_form_in_capitals_after_a_lead_in_with_no_comma_before_its_year_is_asked(
+    tmp_path: Path, bracket: str
+) -> None:
+    """Round 1 of #1081 (Basile, 2026-12-14): once the reading of a citation typed as text
+    passed over "e.g.,", it took "SARS 2003" for a citation, and G14 no longer asked what
+    SARS stands for. After a lead-in, a name in capitals is an author only with a comma
+    before its year, so "(e.g., NIH, 2016)" owes no definition and "(e.g., SARS 2003)" is
+    asked about, as it was before."""
+    text = (f"# Introduction\n\nSeveral coronavirus outbreaks {bracket} spread across "
+            "borders.\n\n# Methods\n\nWe read the reports.\n")
+    found = checked(tmp_path, {"main.md": text})
+    assert [code for code, message in found if "SARS" in message] == [
+        "abbreviation-undefined"], found
+
+
+def test_a_short_form_with_two_capitals_after_a_lead_in_is_a_use_before_its_definition(
+    tmp_path: Path,
+) -> None:
+    """Round 2 of #1081 (Basile, 2026-12-14): a short form after "e.g." that is not all
+    capitals, "SARS-CoV", was still read as a citation's author, and G14 no longer said it
+    was used before its definition. After a lead-in, two capitals make a short form, as G14
+    reads one (`_may_be_defined`)."""
+    text = ("# Introduction\n\nSeveral outbreaks (e.g., SARS-CoV 2003; MERS-CoV 2012) spread "
+            "across borders.\n\n# Methods\n\nThe severe acute respiratory syndrome "
+            "coronavirus (SARS-CoV) was studied. The SARS-CoV rose.\n")
+    found = checked(tmp_path, {"main.md": text})
+    assert [code for code, message in found if "SARS-CoV" in message] == [
+        "abbreviation-used-before-defined"], found
+
+
+@pytest.mark.parametrize("bracket", ["(see SARS 2003)", "(e.g. SARS 2003; MERS 2012)"])
+def test_a_word_in_capitals_after_a_lead_in_with_no_comma_is_an_author_as_the_known_gaps_say(
+    tmp_path: Path, bracket: str
+) -> None:
+    """Known gaps, "The year of a citation typed as text is read for G2's hint by its first
+    author's family name and its year": a lead-in with no comma after it is read as a part of
+    the name's words, as before round 1 of #1081, so a word in capitals before a year is a
+    citation's author and G14 does not ask what it stands for."""
+    text = (f"# Introduction\n\nSeveral coronavirus outbreaks {bracket} spread across "
+            "borders.\n\n# Methods\n\nWe read the reports.\n")
+    found = checked(tmp_path, {"main.md": text})
+    assert [code for code, message in found if "SARS" in message] == [], found
+
+
 # ---------------------------------------- where a Word paper's Abstract ends (2026-11-27)
 
 APA_TITLE = "Exam success and the podcasts of a large course"

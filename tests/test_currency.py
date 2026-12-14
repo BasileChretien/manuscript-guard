@@ -911,16 +911,17 @@ def test_the_hint_names_what_settles_an_uncertain_entry_and_a_third_reading_does
     assert "currency-uncertain" not in codes and "currency-decision-mismatch" not in codes
 
 
-def test_explain_says_where_a_counted_work_is_named_and_names_an_earlier_readers_cited_work(
+def test_explain_names_a_cited_work_without_an_identifier_by_its_key_not_a_readers_choice(
     project: Path,
 ) -> None:
     """F15 of the Known-gaps triage: without `--readings`, the count of a missing work
     that only a reading names did not say how to see the work; the line names `--explain ID
-    --readings` and `check`. A known gap still (DESIGN.md, Known gaps, "Where
-    `references.bib` gives the cited work no DOI or PMID"): the cited work `--explain` names
-    is then the first usable reading's own (`cited_id`), so a next reader is shown an
-    earlier reader's choice."""
-    from manuscript_guard.gates.currency import _bib, cited_id
+    --readings` and `check`. Known gaps, closed (round 1 of #549, finding 3): where
+    `references.bib` gives the cited work no DOI or PMID, its id is the first usable
+    reading's own identification (`cited_id`), and `--explain` named it, so a next reader
+    was shown an earlier reader's choice. It names the cited work by its key now, with the
+    other works only a reading names (Basile, 2026-12-14)."""
+    from manuscript_guard.gates.currency import _bib, check_currency, cited_id
 
     case.case(project, readings=False)
     other = "doi:10.5555/only.read.2024"
@@ -932,10 +933,12 @@ def test_explain_says_where_a_counted_work_is_named_and_names_an_earlier_readers
     assert line == ("  (the works store holds no record of 1 work a reading names, named by "
                     "`references --explain c1 --readings` and by `check`: the rules decide "
                     "nothing until it does)")  # fmt: skip
+    assert "references.bib gives" not in said, said
     # The other side: with `--readings` the work is named, and nothing more is said.
     shown = command.explain(load_project(project)[0], "c1", readings=True)
     assert f"(the works store holds no record of {other}: the rules decide nothing" in shown
-    # The cited work with no DOI in references.bib: the first reading's choice is named.
+    # The cited work with no DOI in references.bib: its id is the first reading's choice,
+    # which is named only with `--readings` and by `check`.
     bib = project / "literature" / "references.bib"
     bib.write_text(bib.read_text(encoding="utf-8").replace(
         "  doi     = {10.5555/class.signal.2019},\n", ""), encoding="utf-8")  # fmt: skip
@@ -944,17 +947,41 @@ def test_explain_says_where_a_counted_work_is_named_and_names_an_earlier_readers
     chosen = "doi:10.5555/bo.choice"
     first = case.reading("Bo Example")
     first["cited"] = {**first["cited"], "work": chosen}
+    first["candidates"].append({**first["candidates"][0], "work": other})
     case.file(project, first, "first")
     loaded = load_project(project)[0]
     entry = records.read_entries(loaded)[0][0]
     usable = [read.record for read in records.read_readings(loaded)]
     assert cited_id(entry, usable, _bib(loaded)) == chosen
     said = command.explain(loaded, "c1")
-    assert f"(the works store holds no record of {chosen}: the rules decide nothing" in said
-    # The other side: with the DOI in references.bib, the bib's is the cited work.
+    assert chosen not in said and other not in said, said
+    lines = said.splitlines()
+    assert ("  (the works store holds no record of the cited work @fictionalClassSignal2019 as "
+            "a reading identifies it, 1 work a reading names, named by `references --explain "
+            "c1 --readings` and by `check`: the rules decide nothing until it does)") in lines
+    assert ("  (references.bib gives @fictionalClassSignal2019 no DOI or PMID, so the cited "
+            "work is known by the identifier a reading gave it; with one there, the file's is "
+            "used)") in lines, said
+    shown = command.explain(loaded, "c1", readings=True)
+    assert f"(the works store holds no record of {chosen}, {other}: the rules decide" in shown
+    assert any(chosen in finding.message for finding in check_currency(loaded).findings)
+    # Round 1 of #1081, finding 5: where references.bib holds no entry by the key at all,
+    # the note says so, not that the entry has no DOI.
+    kept = bib.read_text(encoding="utf-8")
+    bib.write_text(kept.replace("@article{fictionalClassSignal2019,",
+                                "@article{fictionalOther2019,"), encoding="utf-8")  # fmt: skip
+    lines = command.explain(load_project(project)[0], "c1").splitlines()
+    assert ("  (references.bib holds no @fictionalClassSignal2019, so the cited work is known "
+            "by the identifier a reading gave it; with the entry there and its DOI or PMID in "
+            "it, the file's is used)") in lines, lines
+    assert not any("references.bib gives" in line for line in lines), lines
+    bib.write_text(kept, encoding="utf-8")
+    # The other side: with the DOI in references.bib, the bib's is the cited work, named.
     case.given_a_doi(project)
     loaded = load_project(project)[0]
     assert cited_id(entry, usable, _bib(loaded)) == case.CITED
+    said = command.explain(loaded, "c1")
+    assert "references.bib gives" not in said and "the cited work @" not in said, said
 
 
 def test_explain_says_no_decision_without_the_works_and_an_accepted_proposal_as_one(

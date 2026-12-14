@@ -2757,33 +2757,37 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   Pinned by `tests/test_corruption.py::test_a_typed_release_is_read_by_its_text_within_60_characters_of_the_name`,
   `tests/test_emit.py::test_a_dictionary_is_its_release_as_the_analysis_has_it`
   and `tests/test_r_emitter.py::test_both_emitters_read_a_relative_input_from_the_root_and_refuse_another_where_it_runs`.
-- **The year of a citation typed as text is read in the author-year forms only.** G2's hint
-  names the key for "(Name, 2018)", "(Name 2018)", "(Name et al., 2018)", "(Name & Other,
-  2018)", "(Name, Other, & Third, 2018)", each part of a group, and "Name (2018)" with "et
-  al." or one or two more names. A year with a page after it, "(Name, 2018, p. 4)", a part
-  that opens with a lower-case word and a comma, "(e.g., Name, 2018)", and a name that does
-  not open with a capital, a Chinese or a Japanese one among them, get the generic hint. So
-  does a LaTeX citation that ties the name to the year, `Name~(2018)` or `Name et~al.
-  (2018)`: the tie is not read as a space. A
-  possessive, "Name's (2018)", is read with its "'s" and matches no entry. A capitalised word
-  before a year in brackets reads as a name, "Japan (2018)", and its hint says what to do if
-  it is a citation and what otherwise. A family name is compared by its last word, folded
-  as G7 folds names, so "van Berg" and "Berg" are one, and so are "Müller" and "Muller"; a
-  work by another person of that family name from that year is named as one the author may
-  mean. TeX in a name that `gates.lookups` does not read (`{\IJ}ssel`) leaves that entry
-  out of the comparison, and the hint names it for each typed citation of that year that
-  matches no other entry; an entry whose `author` is a `@string` macro is not found. Where
-  no entry matches, the hint says to "cite it with its key from references.bib, ..., adding
-  the work there first if it is not yet in it", whose "it" is the citation, then the work,
-  then the file. The hint is G2's alone: `bind` and the annotated copy still give the
-  generic one. To fix. Pinned by
-  `tests/test_corruption.py::test_the_year_of_a_citation_typed_as_text_fails_and_its_hint_names_the_key`,
-  `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_the_author_year_forms_and_no_more`,
-  `tests/test_corruption.py::test_a_latex_tie_before_a_typed_year_is_not_read_as_a_space`,
-  `tests/test_properties.py::test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author`,
-  `tests/test_properties.py::test_a_name_references_bib_writes_in_tex_is_found_as_a_manuscript_types_it`,
-  `tests/test_binding.py::test_bind_gives_a_typed_citation_s_year_the_generic_hint` and
-  `tests/test_annotate.py::test_the_annotated_copy_gives_a_typed_citation_s_year_the_generic_hint`.
+- **The year of a citation typed as text is read for G2's hint by its first author's family
+  name and its year.** A capitalised word before a year in brackets reads as a name, "Japan
+  (2018)", and a word in lower case does where `references.bib` holds a work by that name
+  from that year, so "in japan (2011)" is told of a work by Japan from 2011; the hint says
+  what to do if it is a citation and what otherwise. A family name is compared by its last
+  word, folded as G7 folds names, so "van Berg" and "Berg" are one, and so are "Müller" and
+  "Muller"; a work by another person of that family name from that year is named as one the
+  author may mean. Where no entry matches, the hint says to "cite it with its key from
+  references.bib, ..., adding the work there first if it is not yet in it", whose "it" is
+  the citation, then the work, then the file. Accepted.
+  - After the year a page is read and nothing else, so "(Name, 2018, Table 2)" and "(Name,
+    2018, chap. 3)" get the generic hint; and a Chinese or Japanese name is read to the
+    bracket or the comma, so "山田ら (2015)", "Yamada et al.", is read as the name "山田ら"
+    and matches no entry. Pinned by
+    `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more`.
+  - Only the words of a fixed list are a lead-in, so "(as reported, Fictional, 2018)" gets
+    the generic hint, and one with a capital and no stop is one only where the words after
+    its comma open with another, so "(See, Fictional, & Smith, 2018)" is read as See's and
+    "(For example, Fictional, 2018)" gets the generic hint. After a lead-in, a name with two
+    capitals and no comma before its year is read as a short form, so "(e.g., McDonald
+    2010)" gets the generic hint, where "(e.g., McDonald, 2010)" is read, and so do, for
+    instance, "(e.g., Smith-Jones 2010)" and "(see, e.g., O'Neil 2010)". A lead-in with no comma after it is read as a part of the name's words,
+    as before: in "(see SARS 2003)" and "(e.g. SARS 2003)" a word in capitals is read as a
+    citation's author, so G14 does not ask what SARS stands for, though it does in "(e.g.,
+    SARS 2003)". Pinned by
+    `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more`
+    and `tests/test_g14_places.py::test_a_word_in_capitals_after_a_lead_in_with_no_comma_is_an_author_as_the_known_gaps_say`.
+  - TeX in a name that `gates.lookups` does not read (`{\IJ}ssel`) leaves that entry out of
+    the comparison, and the hint names it for each typed citation of that year that matches
+    no other entry; an entry whose `author` is a `@string` macro is not found. Pinned by
+    `tests/test_corruption.py::test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more`.
 - **An R Markdown or Quarto figure script is read by the chunks it runs, as their fences
   say (2026-12-14).** G3 reads a chunk whose fence opens `{r` or `{python`, in its
   language, and nothing else of the file: code written inline (`` `r sample(3)` ``) is not
@@ -10618,11 +10622,6 @@ Open, recorded as each change landed:
     `w:id`, which Word renumbers, does not stand in (round 2 of #531). Word gives every
     comment's paragraph one when it saves.
     Pinned by `tests/test_currency_comments.py::test_a_reply_with_no_paragraph_id_is_not_read`.
-  - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain`
-    names is the first usable reading's own identification (`cited_id`), so there the next
-    reader is shown an earlier reader's choice, though `_absent`'s docstring calls the cited
-    work no reader's (round 1 of #549, finding 3).
-    To fix. Pinned by `tests/test_currency.py::test_explain_says_where_a_counted_work_is_named_and_names_an_earlier_readers_cited_work`.
   - `--replaces N`, where N cannot be used: the next reading's number is the first free
     one, so with readings 1 and 3 and reading 2 deleted by hand, a new reading is filed as 2
     and `--replaces 3` is refused as replacing no earlier reading (round 1 of #547, finding

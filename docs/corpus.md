@@ -696,6 +696,16 @@ the Abstract's and the body's and back matter's sections, the numbered tables an
 with them, with how the citations are set: in brackets, raised, in parentheses or by name.
 A sub-article's entries and sections are not the article's.
 
+The key also holds the article's words by where the XML keeps them. The Abstract is the first
+one no `abstract-type` names (a graphical abstract, highlights and a plain-language summary
+are not the paper's own), its title and its sections' titles with it. The text is the
+paper's own Abstracts, its body, its back matter and its tables and figures, less its
+reference list and its boxes ("Key points", "Strengths and limitations of this study", which
+JAMA and BMJ Open keep in the body). The rest are kept apart: the front matter (the title, the
+authors as a page prints their names, their affiliations, the licence, the dates, the
+keywords), the statements the front matter holds (the authors' notes, the funding, the notes,
+PLOS's custom fields), the boxes, the reference list, and a decision letter or a response.
+
 Then everything the PDF does not print is dropped (`tools/reading_printed.py`), since PMC
 adds a DOI and a PMID to most entries and many journals print neither. What is printed is
 read from pdftotext's own texts, every reader and order, never from what the audit made of
@@ -708,7 +718,8 @@ was found (its title, say) to where the one after was, so a value an entry leave
 found in its neighbour's; the author is looked for as letters, so a short name such as Li is
 found inside a longer word. A section's title is printed where it stands alone on a line or two, its
 number off, or opens a line that goes on (run in); a table's or a figure's where its label
-opens a line.
+opens a line. The Abstract is printed where half of its words stand in one of the texts in
+the same order, three words in a row at a time (below).
 
 The same texts give the paper's style, read from where an entry's parts stand: the number in
 front of it ("1.", "[1]", "1", "apart" on the line above, or "none"), the order of its parts
@@ -746,6 +757,19 @@ after the title, its words as `w`, its numbers as `#` and an issue in brackets l
 - **Tables and figures**: each numbered one the PDF prints, found among the legends G2 reads.
 - **Citations**: where the text cites by bracketed number and the list numbers its entries,
   each entry cited, found among the bracketed numbers the audit reads.
+- **Words read as the text**: of the words G14 reads as the paper's text (its Abstract, an
+  Abstract beside it and its main text; not the title page, the reference list, a table or a
+  figure, a running line, or a keywords line or a statement run in, where no short form is
+  owed its definition), those the XML's text does not hold. A word is held where it stands in
+  three words in a row that the XML holds in the same order, compared as tokens of letters
+  and digits, folded as above, with a word broken at a line's end by a hyphen made one; only
+  runs of four words or more not held are counted, so that a word the PDF breaks otherwise
+  than the XML spells it, a symbol or a formula's letters are not. This is where a
+  publisher's sidebar, a box, a licence or a reference list read as the text shows.
+- **The Abstract**: its words read under the audit's Abstract, where the PDF prints it, and
+  the words read under the audit's Abstract that are not the Abstract's, each counted as
+  above. An Abstract the audit missed, or one that runs on into the Introduction or takes in
+  the page's sidebar, shows here.
 
 Where something was read wrong or not at all, the paper's causes say why, each a phrase of
 its own that counts across papers: no list and the audit's note; the entries not told apart
@@ -759,7 +783,14 @@ in the list read"); a title not read because the entry was not sorted as a work 
 or was sorted as a web page, not whole in the entry's text, or read as part of the title, the
 title less a word or two before it (which the XML may tag as the title's), the title and
 more, or other words; a section named and not found, with how the page prints it: alone on
-its line, letter-spaced, after a number and a bar, its words run together, or run in.
+its line, letter-spaced, after a number and a bar, its words run together, or run in; each run
+of words read as the text that the XML's text does not hold, with where the XML holds most of
+it: a box, a statement the XML keeps in its front matter, the XML's front matter, the XML's
+reference list, a text apart in the XML, or nowhere in the XML (a page's banner, a "how to
+cite" line, the words inside a figure); each stretch of the Abstract's words not read under
+the Abstract, with where it was read (on the title page, as the main text, as a table or a
+figure, as the reference list, or not at all); and each run read under the Abstract that is
+not the Abstract's, with where the XML holds it, its text among the places.
 
 `score` gives the totals, the share of the XML's DOIs, PMIDs and titles the PDFs do not
 print (of the titles, those of twelve letters or more with no formula), then the same counts by style, by publisher and by journal, every cause by the number
@@ -785,6 +816,9 @@ changes how a PDF is read gives the two in its description, the open set's alone
 - The sections are those of the article's own level; a structured Abstract's and the
   subsections' are not scored. A title that opens a longer line counts as printed (run in),
   so "Results showed ..." keeps a Results section in the key that the page may not print.
+- The words read as the text are those G14 reads for its short forms; what G6 reads is not
+  scored. Words the XML's text holds and the audit reads in the wrong part, a table's cells as
+  sentences, are not counted, and a box the XML keeps as a paragraph of its body is its text.
 - A PDF's texts are written once for each reader's name and order and kept: a run after
   pdftotext is upgraded reads the old texts while its `run.json` names the new version.
   Delete `texts/` to read them again.

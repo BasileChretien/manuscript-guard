@@ -221,6 +221,13 @@ is blind, a name, an address, an ORCID iD or an institution of `authors.yaml` fa
 where it stands in the folder's `.tex` or `.sty` files, as LaTeX types it too, or in a PDF or
 SVG picture's text; a reference list typed in `thebibliography` is passed over.
 
+A box the journal takes as a file of its own (`file: separate`,
+[journal-profiles.md](journal-profiles.md)) is cut from what is compiled and sent, and is a
+document of its own: the manuscript's preamble and the box, inside the environments it is
+written in (`frontmatter` for `elsarticle`'s highlights). `build` gives its PDF as
+`build/<id>.pdf` beside the manuscript's, and the folder holds its source as `<id>.tex`. The
+manuscript's files keep the box, and `check` reads it there.
+
 ## From Markdown to LaTeX
 
 A Markdown manuscript can be sent as LaTeX too:

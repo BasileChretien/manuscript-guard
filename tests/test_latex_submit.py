@@ -45,7 +45,7 @@ def _packed(root: Path, monkeypatch: pytest.MonkeyPatch, read: tuple[Path, ...] 
     monkeypatch.setattr(latex_pack, "build_latex",
                         lambda *_a, **_k: [Compiled(Path("x.pdf"), (), read, cited)])  # fmt: skip
 
-    def alone(_project, folder, names, _engine):
+    def alone(_project, folder, names, _engine, **_options):
         for name in names:
             (folder / f"{name}.pdf").write_bytes(b"%PDF")
         return [Compiled(folder / f"{name}.pdf") for name in names]
@@ -582,3 +582,213 @@ def test_the_pack_keeps_every_entry_where_tex_runs_a_nocite_of_every_entry(
     assert main(["submit", str(project), "--skip-checks"]) == 0, capsys.readouterr()
     packed = project / "build" / "submission" / "latex" / "references.bib"
     assert ("uncitedOne2020" in packed.read_text(encoding="utf-8")) == kept
+
+
+# ------------------------------------------------------------------- a box set apart (F12)
+
+
+def _set_apart(root: Path) -> None:
+    """The example's journal profile with its highlights taken as a file of their own."""
+    path = root / "profiles" / "journals" / "demo-journal.yaml"
+    profile = yaml.safe_load(path.read_text(encoding="utf-8"))
+    profile["boxes"] = [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]
+    path.write_text(yaml.safe_dump(profile, sort_keys=False), encoding="utf-8")
+
+
+def test_a_box_set_apart_is_a_document_of_its_own_beside_the_manuscript(
+    project: Path, twin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`file: separate` in a LaTeX manuscript (Basile, 2026-12-14): the folder's manuscript
+    holds neither the box's heading nor what is under it, and the box is `<id>.tex`, the
+    manuscript's preamble written as the folder holds it and each part of the box in order,
+    its values in, its comments out, a part in an input file too; its PDF is the pack's, not
+    one of the folder's files."""
+    _set_apart(project)
+    (twin.parent / "boxes.tex").write_text(
+        "\\begin{highlights}\n\\item From an input file.\n\\end{highlights}\nAfter the box.\n",
+        encoding="utf-8")  # fmt: skip
+    _typed_before(twin, "\\section{Introduction}",
+                  "\\section*{Highlights}\n\\begin{itemize}\n\\item Its point was "
+                  "\\mg{results.ror.point}.% a draft said DRAFTH\n\\end{itemize}\n")  # fmt: skip
+    _typed_before(twin, "\\section{Discussion}", "\\input{boxes}")
+    pack = _packed(project, monkeypatch)
+    written = (pack.folder / "manuscript.tex").read_text(encoding="utf-8")
+    assert "Highlights" not in written and "Its point was" not in written, written
+    assert "From an input file" not in written and "After the box.\n" in written
+    assert "\\section{Introduction}" in written and "\\section{Discussion}" in written
+    box = (pack.folder / "highlights.tex").read_text(encoding="utf-8")
+    assert box.startswith("\\documentclass{article}\n\\usepackage{graphicx}\n"), box
+    namespace = load_namespace(load_project(project)[0])[0]
+    point = namespace["results.ror.point"].display
+    assert box.endswith(
+        "\\begin{document}\n\\section*{Highlights}\n\\begin{itemize}\n\\item Its point "
+        f"was {point}.%\n\\end{{itemize}}\n\n\\begin{{highlights}}\n\\item From an input file."
+        "\n\\end{highlights}\n\\end{document}\n"), box  # fmt: skip
+    assert pack.boxes == (pack.folder / "highlights.pdf",)
+    assert "highlights.pdf" not in {path.name for path in pack.files}
+    assert "highlights.tex" in {path.name for path in pack.files}
+
+
+@pytest.mark.parametrize(
+    ("typed", "said"),
+    [
+        ("\\section*{Highlights}\n\\begin{table}\\caption{A.}\\end{table}\n",
+         "holds a table or a figure"),
+        ("\\section*{Highlights}\nAs \\mg{table.baseline} shows.\n", "holds a table or a figure"),
+        ("\\section*{Highlights}\n\\includegraphics{forest}\n", "holds a picture"),
+        ("\\begin{highlights}\n\\item As shown \\cite{fictionalClassSignal2019}.\n"
+         "\\end{highlights}\n", "holds a citation"),
+        ("\\section*{Highlights}\nSee Table~\\ref{tab:counts}.\n", "holds a cross-reference"),
+        ("\\section*{Highlights}\n\\bibliography{references}\n", "holds a reference list"),
+        ("\\begin{center}\n\\section*{Highlights}\nOne.\n\\end{center}\n",
+         "the end of an environment it does not open (center)"),
+    ],
+)  # fmt: skip
+def test_a_latex_box_set_apart_that_holds_what_its_document_cannot_print_is_refused(
+    project: Path, twin: Path, monkeypatch: pytest.MonkeyPatch, typed: str, said: str
+) -> None:
+    """A box that goes to a document of its own holds what that document prints as the
+    manuscript does: a float, a table or figure binding, a picture, a citation, a
+    cross-reference, a reference list, or an environment it does not open or close stops the
+    build with a sentence that names the box; the text sent to a review panel cuts it all the
+    same, and not set apart the box is the manuscript's."""
+    from manuscript_guard.build.latex_pack import written_documents
+
+    _set_apart(project)
+    _typed_before(twin, "\\section{Introduction}", typed)
+    with pytest.raises(BuildError) as refused:
+        _packed(project, monkeypatch)
+    message = str(refused.value)
+    assert "'highlights'" in message and said in message and "file: separate" in message
+    loaded = load_project(project)[0]
+    namespace, results = load_namespace(loaded)[:2]
+    [(_name, sent), *_] = written_documents(loaded, namespace, results).documents
+    assert "Highlights" not in sent and "highlights}" not in sent
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(profile.read_text(encoding="utf-8"))
+    document["boxes"][0].pop("file")
+    profile.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    shutil.rmtree(project / "build" / "latex" / "submission")
+    assert "highlights" in (_written(project, monkeypatch) / "manuscript.tex").read_text(
+        encoding="utf-8").lower()  # fmt: skip
+
+
+def test_the_build_s_copy_leaves_a_box_set_apart_out_line_for_line(
+    project: Path, twin: Path
+) -> None:
+    """The build compiles its copy with the box cut and each of its lines left blank, so an
+    error LaTeX names is at the manuscript's line, and the box as a document of its own
+    beside it, the manuscript's preamble and the box as written; a file of the author's by
+    that document's name is refused."""
+    from manuscript_guard.build import latex
+
+    _set_apart(project)
+    typed = "\\section*{Highlights}\nThe odds ratio was \\mg{results.ror.point}.\n"
+    _typed_before(twin, "\\section{Introduction}", typed)
+    loaded = load_project(project)[0]
+    namespace, results = load_namespace(loaded)[:2]
+    copy = latex._copy(loaded, namespace, results)
+    [(box_id, entry)] = latex._set_apart(loaded, copy)
+    source = twin.read_text(encoding="utf-8").split("\n")
+    compiled = (copy.manuscript / "main.tex").read_text(encoding="utf-8").split("\n")
+    assert len(compiled) == len(source)
+    changed = [n for n, (was, now) in enumerate(zip(source, compiled, strict=True)) if was != now]
+    assert [source[n] for n in changed] == typed.rstrip("\n").split("\n")
+    assert all(compiled[n] == "" for n in changed)
+    assert (box_id, entry.name) == ("highlights", "highlights-set-apart.tex")
+    box = entry.read_text(encoding="utf-8")
+    assert box.startswith("\\documentclass{article}\n\\usepackage{mgvalues}\n"), box
+    assert box.endswith(f"\\begin{{document}}\n{typed}\\end{{document}}\n"), box
+    (twin.parent / "highlights-set-apart.tex").write_text("Mine.\n", encoding="utf-8")
+    copy = latex._copy(loaded, namespace, results)
+    with pytest.raises(BuildError, match="highlights-set-apart.tex is a file of the manu"):
+        latex._set_apart(loaded, copy)
+
+
+@needs_latex
+def test_build_and_submit_give_a_latex_box_set_apart_as_a_pdf_of_its_own(
+    project: Path, twin: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`build` writes the box's PDF beside the manuscript's and says so; `submit` packs it
+    beside the manuscript's PDF, its source in `latex/` and in the manifest."""
+    _set_apart(project)
+    _typed_before(twin, "\\section{Introduction}",
+                  "\\section*{Highlights}\n\\begin{itemize}\n\\item The odds ratio was "
+                  "\\mg{results.ror.point}.\n\\end{itemize}\n")  # fmt: skip
+    assert main(["build", str(project), "--skip-checks"]) == 0, capsys.readouterr()
+    said = capsys.readouterr().out
+    assert "(the box highlights, a file of its own, as the journal takes it)" in said, said
+    built = [path for path in (project / "build").glob("*.pdf") if "highlights" in path.name]
+    assert [path.name for path in built] == ["highlights.pdf"], built
+    assert built[0].read_bytes()[:4] == b"%PDF"
+    assert main(["submit", str(project), "--skip-checks"]) == 0, capsys.readouterr()
+    pack = project / "build" / "submission"
+    assert (pack / "highlights.pdf").read_bytes()[:4] == b"%PDF"
+    assert (pack / "latex" / "highlights.tex").is_file()
+    assert not (pack / "latex" / "highlights.pdf").exists()
+    listed = {entry["file"] for entry in yaml.safe_load(
+        (pack / "MANIFEST.yaml").read_text(encoding="utf-8"))["files"]}  # fmt: skip
+    assert {"highlights.pdf", "latex/highlights.tex", "manuscript.pdf"} <= listed, listed
+
+
+def test_a_box_s_document_holds_it_inside_the_environments_it_is_written_in(
+    project: Path, twin: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A class may print a box only where it is written: Elsevier's `elsarticle` keeps its
+    `highlights` for the end of the `frontmatter`. The box's document holds each part inside
+    the environments open where it stands, those its `\\input` stands in too, each `\\begin`
+    with the arguments written straight after it."""
+    from manuscript_guard.build import apart_latex
+    from manuscript_guard.text.latex.structure import read_document
+
+    _set_apart(project)
+    (twin.parent / "front.tex").write_text(
+        "\\begin{minipage}[t]{0.5\\linewidth}\n\\begin{highlights}\n\\item Framed.\n"
+        "\\end{highlights}\n\\end{minipage}\n", encoding="utf-8")  # fmt: skip
+    _typed_before(twin, "\\section{Introduction}",
+                  "\\begin{center}\n\\input{front}\n\\end{center}\n")  # fmt: skip
+    loaded = load_project(project)[0]
+    [cut] = apart_latex.cuts(loaded, read_document(loaded.path("manuscript"),
+                                                   supplementary=False))  # fmt: skip
+    assert cut.path == "front.tex" and cut.around == (
+        ("center", "\\begin{center}"), ("minipage", "\\begin{minipage}[t]{0.5\\linewidth}"))
+    box = (_written(project, monkeypatch) / "highlights.tex").read_text(encoding="utf-8")
+    assert box.endswith(
+        "\\begin{document}\n\\begin{center}\n\\begin{minipage}[t]{0.5\\linewidth}\n"
+        "\\begin{highlights}\n\\item Framed.\n\\end{highlights}\n\\end{minipage}\n"
+        "\\end{center}\n\\end{document}\n"), box  # fmt: skip
+
+
+_ELSARTICLE = (
+    "\\documentclass[preprint,12pt]{elsarticle}\n\\usepackage{mgvalues}\n"
+    "\\journal{A Journal}\n\\begin{document}\n\\begin{frontmatter}\n\\title{A title}\n"
+    "\\author{An Author}\n\\begin{highlights}\n\\item The odds ratio held at "
+    "\\mg{results.ror.point}.\n\\end{highlights}\n\\begin{abstract}\nAn abstract.\n"
+    "\\end{abstract}\n\\end{frontmatter}\n\\section{Introduction}\nText.\n\\end{document}\n"
+)
+
+
+@needs_latex
+@pytest.mark.skipif(not shutil.which("kpsewhich"), reason="kpsewhich finds the class")
+def test_an_elsarticle_manuscript_s_highlights_set_apart_print_in_their_own_pdf(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Elsevier's class, where it is installed: its `highlights` environment alone prints no
+    page, and in the front matter it is written in its own PDF prints the box."""
+    import subprocess
+
+    found = subprocess.run(["kpsewhich", "elsarticle.cls"], capture_output=True, text=True,
+                           timeout=60, check=False)  # fmt: skip
+    if not found.stdout.strip():
+        pytest.skip("elsarticle is not installed")
+    _set_apart(project)
+    for path in (project / "manuscript").rglob("*.md"):
+        path.unlink()
+    (project / "manuscript" / "main.tex").write_text(_ELSARTICLE, encoding="utf-8")
+    assert main(["build", str(project), "--skip-checks"]) == 0, capsys.readouterr()
+    box = project / "build" / "highlights.pdf"
+    assert box.read_bytes()[:4] == b"%PDF"
+    if shutil.which("pdftotext"):
+        printed = subprocess.run(["pdftotext", str(box), "-"], capture_output=True, timeout=60,
+                                 check=True).stdout.decode("utf-8", "replace")  # fmt: skip
+        assert "Highlights" in printed and "The odds ratio held at" in printed, printed

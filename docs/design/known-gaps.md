@@ -11859,18 +11859,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     environment: an `\item` of another list environment (`compactitem`, `inparaenum`) nested
     in an item is counted as an item of the box.
     Pinned by `tests/test_journal_boxes.py::test_an_item_of_a_list_the_box_does_not_read_nested_in_an_item_is_the_box_s`.
-  - `file: separate` is acted on where the manuscript is Markdown and built as a Word
-    document: the box is left out of `manuscript.docx` and written as `build/<id>.docx`,
-    which the submission pack takes. A LaTeX manuscript keeps its box, and `check` notes it
-    (`box-not-set-apart`); the LaTeX routes are a later pull request.
-    To fix. Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_in_a_latex_manuscript_stays_in_it_and_check_notes_it`.
+  - A box's PDF that an earlier LaTeX build wrote in `build/` stays there once the box is
+    no longer set apart or no longer written: the build takes away only the Word box files
+    it recorded writing, and the Word and LaTeX builds of one Markdown manuscript share
+    `build/` and that record. `submit` packs only a box's PDF its own compile wrote beside
+    the manuscript's, so the old one is never sent.
+    Accepted.
   - A box set apart holds text only: one that places a table, a figure or a picture, or
     cites a work, stops the build, since the display would be numbered apart from the
     manuscript's and the box's file prints no reference list.
     Pinned by `tests/test_journal_boxes.py::test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused`.
   - A box set apart is in no document a co-author is sent: it is edited in the source, a
     comment of a review anchored in it has no paragraph to stand on, and a round of
-    `respond` keeps no copy of its file.
+    `respond` keeps no copy of its file. The text of a LaTeX manuscript a review panel is
+    sent leaves it out too, as the journal receives it.
     Accepted.
   - The graphical abstract's rules are read by `communicate check` (below).
     Pinned by `tests/test_communicate.py::test_the_graphical_abstract_is_drawn_and_its_report_is_what_check_says`.

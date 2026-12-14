@@ -16,8 +16,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - The submission guard said nothing about a project it could not read.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain` names is the first …
-- The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
-  - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
 
 ## From the start
 

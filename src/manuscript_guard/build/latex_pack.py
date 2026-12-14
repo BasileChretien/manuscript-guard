@@ -87,6 +87,10 @@ class LatexPack:
     #: What writing the LaTeX out of Markdown found, which builds it all the same
     #: (`latex_out.build_from_markdown`).
     report: Report = field(default_factory=Report)
+    #: The PDF of each box the journal takes as a file of its own, compiled alone beside the
+    #: documents' and taken by the pack beside the manuscript's (`apart_latex.py`); its
+    #: source is among `files`.
+    boxes: tuple[Path, ...] = ()
 
 
 def pack_latex(project, namespace, results, *, engine: str = "pdflatex") -> LatexPack:
@@ -101,12 +105,16 @@ def pack_latex(project, namespace, results, *, engine: str = "pdflatex") -> Late
     writer.cited |= {key for compiled in built for key in compiled.cited}
     written = writer.write()
     alone = _alone(project, folder, [name for name, _ in written], engine)
-    # Every file but the documents' PDFs: a picture may be a PDF (round 1 of step 10).
-    documents_made = {f"{name}.pdf" for name, _ in written}
-    files = tuple(sorted(path for path in folder.iterdir() if path.name not in documents_made))
-    undefined = tuple(dict.fromkeys(left for compiled in alone for left in compiled.undefined))
+    # A box's document has no heading of the manuscript's for LaTeX's to be held to.
+    boxes = _alone(project, folder, writer.boxes, engine, headings=False) if writer.boxes else []
+    # Every file but the documents' and the boxes' PDFs: a picture may be a PDF (round 1 of
+    # step 10).
+    made = {f"{name}.pdf" for name in [*(name for name, _ in written), *writer.boxes]}
+    files = tuple(sorted(path for path in folder.iterdir() if path.name not in made))
+    undefined = tuple(dict.fromkeys(left for compiled in [*alone, *boxes]
+                                    for left in compiled.undefined))  # fmt: skip
     return LatexPack(folder, files, tuple(compiled.pdf for compiled in alone), undefined,
-                     tuple(alone))  # fmt: skip
+                     tuple(alone), boxes=tuple(compiled.pdf for compiled in boxes))  # fmt: skip
 
 
 def _documents(project) -> list:
@@ -201,6 +209,11 @@ class _Names:
         self._taken: dict[str, object] = {name.lower(): None for name in reserved}
         self._given: dict[object, str] = {}
 
+    def reserve(self, names: list[str]) -> None:
+        """Keep `names` for files written later, which no other file may take."""
+        for name in names:
+            self._taken.setdefault(name.lower(), None)
+
     def claim(self, source: object, relative: str) -> str:
         if source in self._given:
             return self._given[source]
@@ -228,7 +241,18 @@ class _Writer:
         self.folder = folder
         self.documents = documents
         self.manuscript = project.path("manuscript").resolve()
-        self.names = _Names([f"{name}.{suffix}" for name in (MAIN, SUPPLEMENT)
+        #: Each box the journal takes as a file of its own, cut from the main text's files,
+        #: as the journal receives the text, and written as a document of its own where the
+        #: folder is the one sent (`apart_latex.py`).
+        self.cuts = self._cuts()
+        #: The name of each box's document written, as `write` writes them.
+        self.boxes: list[str] = []
+        #: The cuts of the document being written: the main text's, none of the supplement's.
+        self.cutting: list = []
+        from manuscript_guard.build.apart_latex import by_box
+
+        self.names = _Names([f"{name}.{suffix}"
+                             for name in (MAIN, SUPPLEMENT, *by_box(self.cuts))
                              for suffix in ("tex", "pdf", "bbl", "aux", "log")])  # fmt: skip
         #: Each file of the manuscript LaTeX read, by its path from the manuscript's folder.
         resolved = [path.resolve() for path in read]
@@ -282,13 +306,63 @@ class _Writer:
                 for kind, style in source.reading.declared:
                     if kind == "bst":
                         self._bst(style)
+            self.cutting = [] if supplementary else self.cuts
             self._save(f"{name}.tex", self._text(document.sources[0], depth=0))
             written.append((name, supplementary))
+            if not supplementary and self.strict:
+                self._boxes(document)
+            self.cutting = []
         self._files()
         for name, path in self.bibliographies.items():
             self._save(name, _cut(path.read_text(encoding="utf-8", errors="replace"),
                                   None if "*" in self.cited else self.cited))  # fmt: skip
         return written
+
+    def _cuts(self) -> list:
+        from manuscript_guard.build.apart import SetApartError
+        from manuscript_guard.build.apart_latex import cuts
+
+        main = [document for document, supplementary in self.documents if not supplementary]
+        try:
+            return cuts(self.project, main[0], refuse=self.strict) if main else []
+        except SetApartError as exc:
+            raise BuildError(str(exc)) from exc
+
+    def _boxes(self, document) -> None:
+        """Each box cut from the main text written as a document of its own, `<id>.tex`: the
+        entry file's preamble and the box, each as the folder holds it."""
+        from manuscript_guard.build.apart import SetApartError
+        from manuscript_guard.build.apart_latex import box_document, by_box, preamble, wrapped
+
+        if not self.cuts:
+            return
+        entry = document.sources[0]
+        try:
+            end = len(preamble(entry))
+        except SetApartError as exc:
+            raise BuildError(str(exc)) from exc
+        head = self._range(entry, 0, end, depth=0)
+        for box_id, parts in by_box(self.cuts).items():
+            bodies = [wrapped(one, self._range(self.sources[one.path], one.start, one.end,
+                                               depth=0 if one.path == entry.path else 1))
+                      for one in parts]  # fmt: skip
+            self._save(f"{box_id}.tex", box_document(head, bodies))
+            self.boxes.append(box_id)
+
+    def _range(self, source, start: int, stop: int, *, depth: int) -> str:
+        """The stretch `start` to `stop` of `source` as the folder holds it: each edit inside
+        it made, its inputs written in and its values in."""
+        edits = sorted((edit for edit in self._edits(source, depth)
+                        if start <= edit[0] and edit[1] <= stop),
+                       key=lambda edit: (edit[0], edit[1]))  # fmt: skip
+        out, at = [], start
+        for begin, end, text in edits:
+            if begin < at:
+                raise BuildError(f"{source.path}: two edits of the submission folder meet at "
+                                 f"offset {begin}; please report this")  # fmt: skip
+            out += [source.text[at:begin], text]
+            at = end
+        return "".join(out) + source.text[at:stop]
 
     def _bound(self, namespace: str) -> set[str]:
         from manuscript_guard.text.latex.views import bindings
@@ -332,7 +406,14 @@ class _Writer:
         """`source` as the folder holds it."""
         if depth > 64:
             raise BuildError(f"{source.path} inputs files more than 64 deep")
-        edits = sorted(self._edits(source, depth), key=lambda edit: (edit[0], edit[1]))
+        edits = self._edits(source, depth)
+        cut = [one for one in self.cutting if one.path == source.path]
+        if cut:
+            # A box set apart goes whole, with whatever was to be written inside it.
+            edits = [edit for edit in edits
+                     if not any(one.start <= edit[0] < one.end for one in cut)]  # fmt: skip
+            edits += [(one.start, one.end, "") for one in cut]
+        edits = sorted(edits, key=lambda edit: (edit[0], edit[1]))
         stop = len(source.text)
         if depth:
             # A file input stops at the line its `\\endinput` is on, and TeX ends its last

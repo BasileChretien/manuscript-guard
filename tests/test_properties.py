@@ -34917,6 +34917,93 @@ def _a_title_that_holds_a_box_s_name_is_the_box_set_apart(patch: pytest.MonkeyPa
     patch.setattr(apart_module, "box_of", box_of)
 
 
+
+from generated import latex_boxes_set_apart  # noqa: E402
+
+from manuscript_guard.build import apart_latex  # noqa: E402
+
+
+@holds(100, latex_boxes_set_apart())
+def test_a_latex_box_set_apart_is_cut_whole_and_nothing_else_is(
+    drawn: tuple[str, list[str], list[str], int],
+) -> None:
+    """A box the journal takes as a file of its own leaves a LaTeX manuscript whole: its
+    environment from its `\\begin` to past its `\\end`, or its heading's command and all under
+    it, a part of its own too, up to the next heading of its level or above or the document's
+    end. A heading TeX prints nothing of ends none, an environment commented out is no box, a
+    box inside another goes with it, a title that only holds the box's name is no box, and a
+    reference list commented out is no reason to refuse it. In the build's copy the cut keeps
+    its line breaks (Basile, 2026-12-14)."""
+    text, kept, cut, count = drawn
+    rules, _ = boxes_module.box_rules(
+        {"boxes": [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]}
+    )
+    source = SimpleNamespace(text=text, reading=latex_mask.read(text), path="main.tex",
+                             loose=False)  # fmt: skip
+    found = [apart_latex.Cut(source.path, start, end, rule)
+             for start, end, rule in apart_latex.latex_extents(source, rules)]  # fmt: skip
+    assert len(found) == count, text
+    assert [apart_latex.refused(source, one.start, one.end) for one in found] == [None] * count
+    manuscript = apart_latex.without(text, found, keep_lines=False)
+    lined = apart_latex.without(text, found, keep_lines=True)
+    boxes = [text[one.start : one.end] for one in found]
+    assert len(manuscript) + sum(len(box) for box in boxes) == len(text), text
+    assert lined.count("\n") == text.count("\n") and lined.replace("\n", "") == (
+        manuscript.replace("\n", "")), text  # fmt: skip
+    assert [box for box in boxes
+            if not box.startswith(("\\begin{highlights}", "\\section", "\\subsection"))
+            or box.startswith("\\begin") and not box.endswith("\\end{highlights}")] == [], text
+    assert manuscript.startswith("\\documentclass{article}\n\\begin{document}\n"), text
+    assert manuscript.endswith("\\end{document}\n"), text
+    assert [word for word in kept if word not in manuscript] == [], text
+    assert [word for word in cut if word in manuscript] == [], text
+    assert [word for word in cut if not any(word in box for box in boxes)] == [], text
+
+
+def _a_latex_box_leaves_its_begin_end_and_heading(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(apart_latex, "latex_extents", lambda source, rules: [
+        (start, end, rule) for start, end, rule, _title in boxes_module.latex_spans(
+            source, rules)])  # fmt: skip
+
+
+def _a_latex_box_ends_at_the_next_heading_of_any_level(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(boxes_module, "_closes", lambda later, heading: True)
+
+
+def _a_box_inside_a_latex_box_is_cut_again(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(apart_latex, "latex_extents", lambda source, rules: sorted(
+        (start, end, rule) for start, end, rule, _title in boxes_module.latex_spans(
+            source, rules, whole=True)))  # fmt: skip
+
+
+def _a_latex_box_set_apart_runs_to_the_end_of_its_file(patch: pytest.MonkeyPatch) -> None:
+    real = boxes_module.latex_extents
+
+    def extents(source, rules):
+        return [(start, end if source.text.startswith("\\begin", start) else len(source.text),
+                 rule) for start, end, rule in real(source, rules)]  # fmt: skip
+
+    patch.setattr(apart_latex, "latex_extents", extents)
+
+
+def _a_title_that_holds_a_box_s_name_is_a_latex_box(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(boxes_module, "box_of", lambda title, rules: next(
+        (rule for rule in rules if "highlights" in title.lower()), None))  # fmt: skip
+
+
+def _a_commented_environment_is_a_latex_box(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(boxes_module, "_passed_over", lambda reading: lambda at: False)
+
+
+def _a_cut_from_the_build_s_copy_keeps_no_line_breaks(patch: pytest.MonkeyPatch) -> None:
+    real = apart_latex.without
+    patch.setattr(apart_latex, "without",
+                  lambda text, cut, *, keep_lines: real(text, cut, keep_lines=False))  # fmt: skip
+
+
+def _a_reference_list_typed_in_a_comment_refuses_a_box(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(apart_latex, "_printed", lambda reading: lambda at: True)
+
 _COVERED = re.compile(r"\((?P<key>[a-z]+)\)")
 
 
@@ -35057,6 +35144,23 @@ BROKEN = {
         _a_title_that_holds_a_box_s_name_is_the_box_set_apart,
         test_a_box_set_apart_is_cut_whole_and_nothing_else_is,
     ),
+    **{case: (broken, test_a_latex_box_set_apart_is_cut_whole_and_nothing_else_is)
+       for case, broken in (
+           ("a LaTeX box leaves its begin, end and heading",
+            _a_latex_box_leaves_its_begin_end_and_heading),
+           ("a LaTeX box ends at the next heading of any level",
+            _a_latex_box_ends_at_the_next_heading_of_any_level),
+           ("a box inside a LaTeX box is cut again", _a_box_inside_a_latex_box_is_cut_again),
+           ("a LaTeX box set apart runs to the end of its file",
+            _a_latex_box_set_apart_runs_to_the_end_of_its_file),
+           ("a title that holds a box's name is a LaTeX box",
+            _a_title_that_holds_a_box_s_name_is_a_latex_box),
+           ("a commented environment is a LaTeX box", _a_commented_environment_is_a_latex_box),
+           ("a cut from the build's copy keeps no line breaks",
+            _a_cut_from_the_build_s_copy_keeps_no_line_breaks),
+           ("a reference list typed in a comment refuses a box",
+            _a_reference_list_typed_in_a_comment_refuses_a_box),
+       )},
     "any words stand between a level and its interval": (
         _any_words_stand_between_a_level_and_its_interval,
         test_a_level_is_let_through_beside_an_interval_s_name_and_no_share_is,

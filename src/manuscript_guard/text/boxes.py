@@ -261,12 +261,15 @@ def latex_boxes(source: Any, rules: list[BoxRule], namespace: dict[str, Any]) ->
     return [one for _start, one in sorted(found, key=lambda pair: pair[0])]
 
 
-def latex_spans(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule, str]]:
+def latex_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
+                ) -> list[tuple[int, int, BoxRule, str]]:  # fmt: skip
     """Where each box of a LaTeX file runs: from its `\\begin` to its `\\end`, or from its
-    heading to the next heading of its level or above, with the box and its title."""
+    heading to the next heading of its level or above, with the box and its title. `whole`
+    takes the `\\begin` and the `\\end` in, and the heading's command, as a box cut from the
+    file goes (`build/apart_latex.py`)."""
     reading, text = source.reading, source.text
     passed = _passed_over(reading)
-    spans = environment_spans(source, rules)
+    spans = environment_spans(source, rules, whole=whole)
     headings = sorted(reading.headings, key=lambda h: h.start)
     last = reading.body_end if reading.body_end >= 0 else len(text)
     for index, heading in enumerate(headings):
@@ -275,8 +278,20 @@ def latex_spans(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRu
             continue
         closes = next((later.start for later in headings[index + 1 :]
                        if _closes(later, heading)), last)  # fmt: skip
-        spans.append((heading.end, closes, rule, heading.title))
+        spans.append((heading.start if whole else heading.end, closes, rule, heading.title))
     return spans
+
+
+def latex_extents(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule]]:
+    """Where each box of a LaTeX file stands whole (`latex_spans`), in the order of the file;
+    a box inside another is the outer one's, as a section of a Markdown file is."""
+    kept: list[tuple[int, int, BoxRule]] = []
+    found = latex_spans(source, rules, whole=True)
+    for start, end, rule, _title in sorted(found, key=lambda one: (one[0], -one[1])):
+        if kept and start < kept[-1][1]:
+            continue
+        kept.append((start, end, rule))
+    return kept
 
 
 def _titled(heading: Any) -> bool:
@@ -292,8 +307,10 @@ def _closes(later: Any, heading: Any) -> bool:
     return later.end < 0 or later.level <= heading.level
 
 
-def environment_spans(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule, str]]:
-    """Where each box a LaTeX file writes in its environment runs, `\\begin` to `\\end`."""
+def environment_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
+                      ) -> list[tuple[int, int, BoxRule, str]]:  # fmt: skip
+    """Where each box a LaTeX file writes in its environment runs, `\\begin` to `\\end`; the
+    two taken in where `whole`."""
     reading, text = source.reading, source.text
     passed = _passed_over(reading)
     spans: list[tuple[int, int, BoxRule, str]] = []
@@ -303,9 +320,11 @@ def environment_spans(source: Any, rules: list[BoxRule]) -> list[tuple[int, int,
         for opened in re.finditer(r"\\begin\s*\{" + name + r"\}", text):
             if passed(opened.start()):
                 continue
-            closed = next((m.start() for m in ending.finditer(text, opened.end())
+            closed = next((m.end() if whole else m.start()
+                           for m in ending.finditer(text, opened.end())
                            if not passed(m.start())), len(text))  # fmt: skip
-            spans.append((opened.end(), closed, rule, rule.environment))
+            spans.append((opened.start() if whole else opened.end(), closed, rule,
+                          rule.environment))  # fmt: skip
     return spans
 
 

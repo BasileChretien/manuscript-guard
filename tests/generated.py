@@ -28342,6 +28342,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts().map(lambda text: {"text": text}),
     ),
     "boxes": box_papers().map(lambda drawn: drawn[0]),
+    "boxes set apart": box_papers().map(lambda drawn: drawn[0]),
     "main text count": st.tuples(
         main_text_papers(), st.sets(st.sampled_from(("statements", "boxes"))), st.booleans(),
     ).map(lambda drawn: {"text": drawn[0][0], "boxes": list(BOX_RULES),
@@ -28932,6 +28933,67 @@ def boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         text += chunks[place]()
     text += f"# {title}\n\n{word(cut)}.\n"
     return text, kept, cut
+
+
+#: The ways a box set apart may stand in a LaTeX file, one of each in every example
+#: (`build/apart_latex.py`): in its environment; its environment commented out, which is no
+#: box; under a heading, with a part of its own under it; ended by a heading above its own;
+#: holding a heading and a reference list TeX prints nothing of; holding its environment,
+#: which goes with it; under a title that only holds the box's name, which is no box; and
+#: at the end of the document.
+LATEX_BOX_PLACES = ("in its environment", "commented out", "with a part under it",
+                    "ended by a heading above", "what TeX does not print", "its environment inside",
+                    "a longer title", "at the end")  # fmt: skip
+
+
+@st.composite
+def latex_boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str], int]:
+    """A LaTeX document with a box "Highlights" in each of `LATEX_BOX_PLACES`, the words that
+    stay in the manuscript, the words that go with the boxes, and how many boxes it holds."""
+    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=16,
+                               max_size=16, unique=True)))  # fmt: skip
+    title = draw(st.sampled_from(("Highlights", "HIGHLIGHTS", "highlights")))
+    star = draw(st.sampled_from(("*", "")))
+    other = draw(st.sampled_from(("Methods", "Results", "Introduction")))
+    unprinted = draw(st.sampled_from((
+        f"% \\section{{{other}}}", f"\\iffalse \\section{{{other}}} \\fi",
+        f"\\begin{{verbatim}}\n\\section{{{other}}}\n\\end{{verbatim}}")))  # fmt: skip
+    kept: list[str] = []
+    cut: list[str] = []
+
+    def word(into: list[str]) -> str:
+        into.append(next(words))
+        return into[-1]
+
+    chunks = {
+        "in its environment": lambda: (
+            f"\\begin{{highlights}}\n\\item {word(cut)}.\n\\end{{highlights}}\n{word(kept)}.\n"
+        ),
+        "commented out": lambda: (
+            f"% \\begin{{highlights}}\n% \\item {word(kept)}.\n% \\end{{highlights}}\n"
+        ),
+        "with a part under it": lambda: (
+            f"\\section{star}{{{title}}}\n{word(cut)}.\n\\subsection{{Detail}}\n{word(cut)}.\n"
+            f"\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "ended by a heading above": lambda: (
+            f"\\subsection{star}{{{title}}}\n{word(cut)}.\n\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "what TeX does not print": lambda: (
+            f"\\section{star}{{{title}}}\n{unprinted}\n{word(cut)}.\n% \\bibliography{{refs}}\n"
+            f"\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "its environment inside": lambda: (
+            f"\\section{star}{{{title}}}\n\\begin{{highlights}}\n\\item {word(cut)}.\n"
+            f"\\end{{highlights}}\n{word(cut)}.\n\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "a longer title": lambda: f"\\section{{{title} of the study}}\n{word(kept)}.\n",
+    }
+    text = f"\\documentclass{{article}}\n\\begin{{document}}\n{word(kept)}.\n"
+    for place in draw(st.permutations(LATEX_BOX_PLACES[:-1])):
+        text += chunks[place]()
+    text += f"\\section{star}{{{title}}}\n{word(cut)}.\n\\end{{document}}\n"
+    return text, kept, cut, 6
 
 
 #: The ways two nums may stand side by side, one of each in every example (F08 of the

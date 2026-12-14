@@ -967,6 +967,28 @@ def _typed_citations() -> Reading:
     return typed
 
 
+@reading("typed year hints")
+def _typed_year_hints() -> Reading:
+    from manuscript_guard.gates.numbers_said import _hint_for
+    from manuscript_guard.gates.typed_citations import works_by
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    def hints(given: dict[str, str]) -> list[list[Any]]:
+        """Each year of the text, where it stands, and the hint G2, `bind` and the annotated
+        copy give it, the `references.bib` given: the keys of the works a citation typed as
+        text may be, or the hint G2 gave before."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "references.bib"
+            path.write_bytes(given["bib"].encode("utf-8"))
+            works = works_by(path)
+        text = given["text"]
+        return [[atom.start, _hint_for(atom, works)] for atom in find_atoms(text, mask(text))
+                if re.fullmatch(r"(?:18|19|20)\d\d[a-z]?", atom.text)]  # fmt: skip
+
+    return hints
+
+
 @reading("cited as typed")
 def _cited_as_typed() -> Reading:
     from manuscript_guard.gates.cited_as_typed import cited_as_typed

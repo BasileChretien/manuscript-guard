@@ -42,4 +42,10 @@ folded as G7 folds the names it compares (`gates.authors.name_words`): `{\AA}ngs
 found for "(Ångström, 2018)" and "(Angstrom, 2018)", `L{\o}kke` for "Løkke" and "Lokke"
 (round 1 of #510: TeX was read as letters, `{\aa}` as "aa", and the hint said the work was
 missing). A name holding TeX that reading does not know is never said to be missing: the
-hint names its entry, to look at before adding the work.
+hint names its entry, to look at before adding the work. The year is read in the author-year
+forms, with a page after it, "(Fictional, 2018, p. 4)", lower-case words and a comma before
+the name, "(e.g., Fictional, 2018)", a name in a script with no capitals, "(山田, 2015)",
+LaTeX's tie, `Fictional~(2018)`, and a possessive, "Fictional's (2018)"; a name in lower
+case, "(bell hooks, 2000)", only where `references.bib` holds a work by it from that year,
+since a lower-case word before a year is mostly no name (Basile, 2026-12-14). `bind` and the
+annotated copy give the year the same hint.

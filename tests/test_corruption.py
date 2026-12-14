@@ -2350,6 +2350,10 @@ _NAMES_IN_TEX = r"""
         ("(Fictional & Other, 2019)", "2019", "[@fictionalClassSignal2019]"),
         ("Fictional (2019)", "2019", "[@fictionalClassSignal2019]"),
         ("Fictional and Other (2021)", "2021", "[@fictionalHepaticCohort2021]"),
+        # Known gaps, closed (Basile, 2026-12-14): a page, a word before the name, a
+        # possessive.
+        ("(e.g., Fictional et al., 2021, p. 4)", "2021", "[@fictionalHepaticCohort2021]"),
+        ("Fictional's (2021)", "2021", "[@fictionalHepaticCohort2021]"),
         ("(Other, 2018; Fictional, 2021)", "2021", "[@fictionalHepaticCohort2021]"),
         ("(Other, 2018; Fictional, 2021)", "2018", "adding the work there first if"),
         ("(Fictional, 2018)", "2018", "adding the work there first if it is not yet in it"),
@@ -2405,7 +2409,7 @@ def test_the_year_of_a_citation_typed_as_text_fails_and_its_hint_names_the_key(
 
 #: Works of `references.bib` for the limits of G2's hint: one a citation names, beside one a
 #: citation just past the limit does not; a name in Chinese or Japanese, folded, in TeX the
-#: hint does not read, and an author written as a `@string` macro.
+#: hint does not read, an author written as a `@string` macro, and one in lower case.
 _TYPED_YEAR_BIB = r"""
 @string{smithname = "Smith, Ann"}
 @article{fictional2018, author = {Fictional, Anne}, year = {2018}}
@@ -2420,6 +2424,7 @@ _TYPED_YEAR_BIB = r"""
 @article{macro2013, author = smithname, year = {2013}}
 @article{smith2012, author = {Smith, Ann}, year = {2012}}
 @article{japan2011, author = {Japan, Ken}, year = {2011}}
+@article{hooks2000, author = {hooks, bell}, year = {2000}}
 """
 #: What G2 says where it reads no citation: the hint it gave before, and nothing more.
 _NOT_READ = "generic"
@@ -2431,23 +2436,45 @@ _NO_ENTRY = "adding the work there first if it is not yet in it"
     ("typed", "said"),
     [
         ("(Fictional, 2018)", "[@fictional2018]"),
-        ("(Fictional, 2018, p. 4)", _NOT_READ),
+        # A page after the year, as G7 reads one, and nothing else.
+        ("(Fictional, 2018, p. 4)", "[@fictional2018]"),
+        ("(Fictional, 2018, pp. 5\N{EN DASH}9)", "[@fictional2018]"),
+        ("(Fictional, 2018, p.\N{NO-BREAK SPACE}4)", "[@fictional2018]"),
+        ("Fictional (2018, p. 4)", "[@fictional2018]"),
+        ("(Fictional, 2018, Table 2)", _NOT_READ),
+        ("(Fictional, 2018, chap. 3)", _NOT_READ),
+        # Lower-case words before the name, with their commas.
         ("(see Fictional, 2018)", "[@fictional2018]"),
-        ("(e.g., Fictional, 2018)", _NOT_READ),
-        ("(fictional, 2018)", _NOT_READ),
+        ("(e.g., Fictional, 2018)", "[@fictional2018]"),
+        ("(see, e.g., Fictional, 2018)", "[@fictional2018]"),
+        ("(e.g., 2018)", _NOT_READ),
+        ("(reports, 2018)", _NOT_READ),
+        # A name in lower case, only where an entry is by it from that year.
+        ("(fictional, 2018)", "[@fictional2018]"),
+        ("(bell hooks, 2000)", "[@hooks2000]"),
+        ("bell hooks (2000)", "[@hooks2000]"),
+        ("(fictional, 2013)", _NOT_READ),
+        ("(other, 2014)", _NOT_READ),
+        # A name in a script with no capitals.
         ("(Yamada, 2015)", "[@yamada2015]"),
-        ("(山田, 2015)", _NOT_READ),
+        ("(\N{CJK UNIFIED IDEOGRAPH-5C71}\N{CJK UNIFIED IDEOGRAPH-7530}, 2015)", "[@kanji2015]"),
         ("(Zhang, 2019)", "[@zhang2019]"),
-        ("(张, 2019)", _NOT_READ),
+        ("(\N{CJK UNIFIED IDEOGRAPH-5F20}, 2019)", "[@hanzi2019]"),
+        # The narrative form: a tie read as a space (in LaTeX, where a tie is one:
+        # `test_a_latex_citation_typed_with_a_tie_before_its_year_is_given_the_key`), a
+        # possessive without its "'s".
         ("Fictional (2018)", "[@fictional2018]"),
-        ("Fictional's (2018)", _NO_ENTRY),
+        ("Fictional et~al. (2018)", "[@fictional2018]"),
+        ("Fictional's (2018)", "[@fictional2018]"),
+        ("Fictional et al.'s (2018)", "[@fictional2018]"),
         ("Japan (2011)", "[@japan2011]"),
         ("Japan (2018)", _NO_ENTRY),
-        ("in japan (2011)", _NOT_READ),
+        ("in japan (2011)", "[@japan2011]"),
+        ("in japan (2018)", _NOT_READ),
         ("(van Berg, 2017)", "[@vanberg2017]"),
         ("(Berg, 2017)", "[@vanberg2017]"),
         ("(Bergen, 2017)", _NO_ENTRY),
-        ("(Müller, 2016)", "[@muller2016]"),
+        ("(M\N{LATIN SMALL LETTER U WITH DIAERESIS}ller, 2016)", "[@muller2016]"),
         ("(Muller, 2016)", "[@muller2016]"),
         ("(Mueller, 2016)", "[@muller2016]"),
         ("(Moller, 2016)", _NO_ENTRY),
@@ -2458,18 +2485,19 @@ _NO_ENTRY = "adding the work there first if it is not yet in it"
         ("(Smith, 2013)", _NO_ENTRY),
     ],
 )
-def test_the_hint_for_a_typed_year_reads_the_author_year_forms_and_no_more(
+def test_the_hint_for_a_typed_year_reads_each_form_a_citation_takes_and_no_more(
     tmp_path: Path, typed: str, said: str
 ) -> None:
-    """Known gaps, "The year of a citation typed as text is read in the author-year forms
-    only", each limit beside the case just inside it: a page after the year, a part opening
-    with a lower-case word and a comma, a name that opens with no capital or is written in
-    Chinese or Japanese are read as no citation, though the work is there; a possessive is
-    read with its "'s" and matches nothing; a capitalised word is a name, "Japan"; a family
-    name is compared by its last word, "Müller" as "Muller" and "Mueller" are, and not as
-    another letter; a name in TeX the hint
-    does not read is named for every citation of its year that matches no other entry; and
-    an author written as a `@string` macro is not found."""
+    """Known gaps, closed: "The year of a citation typed as text is read in the author-year
+    forms only" (Basile, 2026-12-14). A page after the year, a part opening with lower-case
+    words and a comma, a name in Chinese or Japanese, LaTeX's tie and a possessive are read,
+    and a name in lower case where an entry is by it from that year, each beside the case
+    just past it: what follows the year is a page or nothing, and a lower-case word with no
+    entry is no name. Still: a capitalised word is a name, "Japan";
+    a family name is compared by its last word, "Müller" as "Muller" and "Mueller" are,
+    and not as another letter; a name in TeX the hint does not read is named for every
+    citation of its year that matches no other entry; and an author written as a `@string`
+    macro is not found."""
     from manuscript_guard.gates.numbers_said import _GENERIC_HINT, _hint_for
     from manuscript_guard.gates.typed_citations import works_by
     from manuscript_guard.text.masking import mask
@@ -2494,19 +2522,22 @@ def test_the_hint_for_a_typed_year_reads_the_author_year_forms_and_no_more(
 
 @pytest.mark.parametrize(
     ("typed", "read"),
-    [("Fictional (2018)", True), ("Fictional~(2018)", False),
-     ("Fictional et al. (2018)", True), ("Fictional et~al. (2018)", False)],
+    [("Fictional (2018)", True), ("Fictional~(2018)", True),
+     ("Fictional et al. (2018)", True), ("Fictional et~al. (2018)", True),
+     ("Fictional et~al.~(2018)", True), ("Fictional and~Other~(2018)", True),
+     ("H~2~O (2018)", False), ("CO~2~ (2018)", False)],
 )  # fmt: skip
-def test_a_latex_tie_before_a_typed_year_is_not_read_as_a_space(typed: str, read: bool) -> None:
-    """Known gaps, "The year of a citation typed as text is read in the author-year forms
-    only": a LaTeX citation that ties the name to its year, `Name~(2018)`, is read as no
-    citation, and gets the generic hint."""
+def test_a_latex_tie_before_a_typed_year_is_read_as_a_space(typed: str, read: bool) -> None:
+    """Known gaps, closed: "The year of a citation typed as text is read in the author-year
+    forms only". LaTeX's tie between two letters, after "al." or before the bracket is read
+    as the space it prints, `Fictional~(2018)`; a tilde beside a digit is not one, since
+    Markdown writes a subscript so, `H~2~O`."""
     from manuscript_guard.gates.typed_citations import typed_citation
 
     found = typed_citation(typed, len(typed) - 5, len(typed) - 1)
     assert (found is not None) is read, found
     if read:
-        assert (found.name, found.year) == ("Fictional", "2018")
+        assert (found.name, found.year, found.shown) == ("Fictional", "2018", typed)
 
 
 @pytest.mark.parametrize(
@@ -2592,22 +2623,22 @@ def test_a_paragraph_after_a_typed_list_with_nothing_to_end_it_is_read_as_an_ent
 
 
 @pytest.mark.parametrize(
-    ("typed", "named"),
-    [
-        ("Fictional (2021)", True),
-        ("Fictional et al. (2021)", True),
-        ("Fictional~(2021)", False),
-        ("Fictional et~al. (2021)", False),
-    ],
-    ids=["space", "et al", "tie", "et~al"],
-)
-def test_a_latex_citation_typed_with_a_tie_before_its_year_is_given_the_generic_hint(
-    project: Path, typed: str, named: bool
+    "typed",
+    ["Fictional (2021)", "Fictional et al. (2021)", "Fictional~(2021)", "Fictional et~al. (2021)",
+     "Fictional's~(2021)", "(e.g., Fictional, 2021, p.~4)"],
+    ids=["space", "et al", "tie", "et~al", "possessive", "page"],
+)  # fmt: skip
+def test_a_latex_citation_typed_with_a_tie_before_its_year_is_given_the_key(
+    project: Path, typed: str
 ) -> None:
-    """Known gaps (round 1 of #510): LaTeX's tie, `Fictional~(2021)` or `Fictional et~al.
-    (2021)`, is not read as a space between the name and the year, so G2's hint for the year
-    is the generic one and names no key; written with a space, the same citation is told
-    `\\cite{fictionalHepaticCohort2021}`."""
+    """Known gaps, closed: "The year of a citation typed as text is read in the author-year
+    forms only". LaTeX's tie, `Fictional~(2021)` or `Fictional et~al. (2021)`, is read as a
+    space between the name and the year, so G2's hint for the year names
+    `\\cite{fictionalHepaticCohort2021}`, as it does where a space is written; and `bind`
+    says the same of it, its binding written as a LaTeX one."""
+    from manuscript_guard.binding import unbound
+    from manuscript_guard.contracts import load_namespace, load_project
+
     shutil.rmtree(project / "manuscript")
     shutil.copytree(TWIN, project / "manuscript")
     path = project / "manuscript" / "main.tex"
@@ -2620,8 +2651,11 @@ def test_a_latex_citation_typed_with_a_tie_before_its_year_is_given_the_generic_
              and f.message == "'2021' is not bound to any source"]  # fmt: skip
     assert len(found) == 1, [f.message for f in gate_report(project).failures]
     hint = " ".join(found[0].hint.split())
-    assert ("\\cite{fictionalHepaticCohort2021}" in hint) is named, hint
-    assert ("typed as text" in hint) is named, hint
+    assert "\\cite{fictionalHepaticCohort2021}" in hint and "typed as text" in hint, hint
+    assert "Otherwise, bind it with \\mg{" in hint, hint
+    loaded = load_project(project)[0]
+    items = [item for item in unbound(loaded, load_namespace(loaded)[0]) if item.text == "2021"]
+    assert [" ".join(item.hint.split()) for item in items] == [hint], items
 
 
 def _in_methods(project: Path, sentence: str) -> None:

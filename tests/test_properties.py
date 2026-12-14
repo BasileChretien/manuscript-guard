@@ -20160,7 +20160,10 @@ def test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author(
     """Each year of a citation typed as text, in brackets, in a group or in the sentence, is
     read with its first author's name, the word of it a family name is compared by: the one
     before "et al.", "&" or "and", the first of a list, its own in a group; and a year after
-    a month, a sign or a lower-case word, alone or in text, is no citation's."""
+    a month, a sign or a lower-case word, alone or in text, is no citation's. Known gaps,
+    closed (Basile, 2026-12-14): a page after the year, lower-case words and a comma before
+    the name, a name in a script with no capitals, LaTeX's tie and a possessive are read;
+    more than a page after the year, and a tilde beside a digit, are not."""
     text, years = drawn
     for start, end, name, year in years:
         read = typed_module.typed_citation(text, start, end)
@@ -20295,23 +20298,117 @@ def _a_work_of_another_name_is_named(patch: pytest.MonkeyPatch) -> None:
 
 
 def _et_al_is_a_name(patch: pytest.MonkeyPatch) -> None:
-    def bracketed(part: str) -> str | None:
+    def bracketed(part: str, lower: bool = False) -> str | None:
         first = re.split(r",|\s&\s|\sand\s", f" {part} ")[0].split()
-        return first[-1] if first and typed_module._is_name(first[-1]) else None
+        return first[-1] if first and typed_module._is_name(first[-1], lower) else None
 
     patch.setattr(typed_module, "_bracketed", bracketed)
 
 
 def _the_last_author_named_is_the_first(patch: pytest.MonkeyPatch) -> None:
-    def narrated(words: list[str]) -> str | None:
-        name = words[-1].rstrip(",")
-        return name if typed_module._is_name(name) else None
+    def narrated(words: list[str], lower: bool = False) -> str | None:
+        name = typed_module._POSSESSIVE.sub("", words[-1]).rstrip(",")
+        return name if typed_module._is_name(name, lower) else None
 
     patch.setattr(typed_module, "_narrated", narrated)
 
 
 def _a_month_is_a_name(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(typed_module, "_MONTHS", frozenset())
+
+
+_NEVER = re.compile(r"(?!)")
+
+
+def _a_page_ends_a_typed_citation(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_PAGE", _NEVER)
+
+
+def _anything_after_a_typed_year_is_a_page(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_PAGE", re.compile(r",[^);]*"))
+
+
+def _a_lower_case_word_before_the_name_ends_its_reading(patch: pytest.MonkeyPatch) -> None:
+    def bracketed(part: str, lower: bool = False) -> str | None:
+        first = re.split(r",|\s&\s|\sand\s|\set\s+al\b", f" {part} ")[0].split()
+        return first[-1] if first and typed_module._is_name(first[-1], lower) else None
+
+    patch.setattr(typed_module, "_bracketed", bracketed)
+
+
+def _a_typed_citation_s_name_opens_with_a_capital(patch: pytest.MonkeyPatch) -> None:
+    is_name = typed_module._is_name
+    patch.setattr(typed_module, "_is_name", lambda word, lower=False: (
+        is_name(word, lower) and (lower or word[0].isupper())))  # fmt: skip
+
+
+def _a_lower_case_word_is_a_typed_citation_s_name(patch: pytest.MonkeyPatch) -> None:
+    is_name = typed_module._is_name
+    patch.setattr(typed_module, "_is_name", lambda word, lower=False: is_name(word, True))
+
+
+def _a_tie_is_no_space(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_TIE", _NEVER)
+
+
+def _every_tilde_is_a_space(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_TIE", re.compile("~"))
+
+
+def _a_possessive_keeps_its_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(typed_module, "_POSSESSIVE", _NEVER)
+
+
+from generated import lower_case_citations  # noqa: E402
+
+
+@holds(40, lower_case_citations())
+def test_a_lower_case_name_is_read_where_an_entry_is_by_it_from_that_year(
+    drawn: tuple[str, str, list[tuple[int, int, str | None]]],
+) -> None:
+    """Known gaps, closed (Basile, 2026-12-14): "(bell hooks, 2000)" got the generic hint,
+    its name opening with no capital. A name in lower case is read for G2's hint where
+    `references.bib` holds a work by it from that year, in brackets, in the sentence and
+    after "e.g.,", and the hint names that work's key; by that name from another year, or a
+    lower-case word that no entry is by, it is read as no citation, and the hint stays the
+    one G2 gave before. A capitalised name is read as it was."""
+    bib, text, years = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "references.bib"
+        path.write_text(bib, encoding="utf-8")
+        works = typed_module.works_by(path)
+    for start, end, key in years:
+        read = typed_module.typed_in(text, start, end, works)
+        shown = text[max(0, start - 40) : end + 8]
+        if key is None:
+            assert read is None, (shown, read)
+            continue
+        assert read is not None, shown
+        said = typed_module.hint(read, works, latex=False, otherwise="")
+        assert f"[@{key}]" in said and "adding the work there" not in said, (shown, said)
+
+
+def _a_lower_case_name_is_never_read(patch: pytest.MonkeyPatch) -> None:
+    read = typed_module.typed_citation
+    patch.setattr(typed_module, "typed_citation",
+                  lambda text, start, end, *, lower=False: read(text, start, end))  # fmt: skip
+
+
+def _a_lower_case_name_is_read_without_an_entry(patch: pytest.MonkeyPatch) -> None:
+    read = typed_module.typed_citation
+    patch.setattr(typed_module, "typed_in", lambda text, start, end, works: (
+        read(text, start, end, lower=True)))  # fmt: skip
+
+
+def _lower_case_words_before_a_typed_year_are_passed_over(patch: pytest.MonkeyPatch) -> None:
+    def bracketed(part: str, lower: bool = False) -> str | None:
+        pieces = part.split(",")
+        while len(pieces) > 1 and all(word[0].islower() for word in pieces[0].split()):
+            pieces = pieces[1:]
+        first = re.split(r",|\s&\s|\sand\s|\set\s+al\b", f" {','.join(pieces)} ")[0].split()
+        return first[-1] if first and typed_module._is_name(first[-1], lower) else None
+
+    patch.setattr(typed_module, "_bracketed", bracketed)
 
 
 # ------------------------------------------- a bibliography that prints every entry, G7
@@ -37700,6 +37797,50 @@ BROKEN = {
     "a month is a typed citation's name": (
         _a_month_is_a_name,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a page after a typed citation's year ends it": (
+        _a_page_ends_a_typed_citation,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "anything after a typed citation's year is a page": (
+        _anything_after_a_typed_year_is_a_page,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a lower-case word and a comma before a typed citation's name end its reading": (
+        _a_lower_case_word_before_the_name_ends_its_reading,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a typed citation's name opens with a capital": (
+        _a_typed_citation_s_name_opens_with_a_capital,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a lower-case word is a typed citation's name": (
+        _a_lower_case_word_is_a_typed_citation_s_name,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a tie before a typed citation's year is no space": (
+        _a_tie_is_no_space,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "every tilde before a typed year is a space": (
+        _every_tilde_is_a_space,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a possessive typed citation keeps its s": (
+        _a_possessive_keeps_its_s,
+        test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
+    ),
+    "a typed citation's name in lower case is never read": (
+        _a_lower_case_name_is_never_read,
+        test_a_lower_case_name_is_read_where_an_entry_is_by_it_from_that_year,
+    ),
+    "a typed citation's name in lower case is read with no entry by it": (
+        _a_lower_case_name_is_read_without_an_entry,
+        test_a_lower_case_name_is_read_where_an_entry_is_by_it_from_that_year,
+    ),
+    "lower-case words before a typed year are passed over": (
+        _lower_case_words_before_a_typed_year_are_passed_over,
+        test_a_lower_case_name_is_read_where_an_entry_is_by_it_from_that_year,
     ),
     "a typed citation naming two entries is made the first's key": (
         _two_entries_are_the_first,

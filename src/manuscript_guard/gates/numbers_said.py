@@ -17,7 +17,7 @@ from manuscript_guard import statement
 from manuscript_guard.classify import declarable
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import Value
-from manuscript_guard.gates.typed_citations import Works, typed_citation
+from manuscript_guard.gates.typed_citations import Works, typed_in
 from manuscript_guard.gates.typed_citations import hint as typed_hint
 from manuscript_guard.keys import in_supplement, placed, statistic
 
@@ -126,10 +126,10 @@ def _hint_for(atom, works: Works | None = None, *, latex: bool = False) -> str:
     With `works`, `references.bib`'s keys by first author and year, so has the year of a
     citation typed as text, "(Fictional, 2018)", as a co-author types one in Word: the key
     of each work it may be (`gates.typed_citations`), and the hint it had before. The year
-    still fails.
+    still fails. `bind` and the annotated copy give the same hint (Basile, 2026-12-14).
     """
     if works is not None:
-        typed = typed_citation(atom.source, atom.start, atom.end)
+        typed = typed_in(atom.source, atom.start, atom.end, works)
         if typed is not None:
             return typed_hint(typed, works, latex=latex, otherwise=_hint_for(atom))
     declare = _how_to_declare(atom)

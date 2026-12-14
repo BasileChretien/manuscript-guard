@@ -3,6 +3,27 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **The year of a citation typed as text in five more forms, its hint in `bind` and the
+  annotated copy, and a cited work with no identifier named by its key (2026-12-14).** The
+  2026-11-09 triage left them to fix, and Basile chose how (2026-12-14). Under "The year of
+  a citation typed as text is read in the author-year forms only": G2's hint named the key
+  of the work a typed citation may be in the plain author-year forms alone, and gave the
+  generic hint to a year with a page after it, "(Name, 2018, p. 4)", a part opening with
+  lower-case words and a comma, "(e.g., Name, 2018)", a name opening with no capital, Chinese
+  and Japanese ones among them, LaTeX's tie, `Name~(2018)`, and a possessive, "Name's
+  (2018)", read with its "'s". Each is read now (`gates.typed_citations`), by the reading G14
+  also asks whether a short form is a citation's author, so "(NIH, 2016, p. 4)" and "(e.g.,
+  NIH, 2016)" owe no definition there either; a name in lower case is read only where
+  `references.bib` holds a work by it from that year, since a lower-case word before a year
+  is mostly no name, "(reports, 2018)". `bind` and the annotated copy gave the generic hint
+  where `check` named the key; they give G2's, word for word. Held over generated inputs of
+  every form (`TYPED_CITATIONS` and `LOWER_CITATIONS` in `tests/generated.py`). Under
+  "Whether a cited work is still the one to cite rests on readings": where `references.bib`
+  gives the cited work no DOI or PMID, its id is the first usable reading's own, and
+  `references --explain` named it without `--readings`, so the next reader saw an earlier
+  reader's choice; it names the cited work by its key there, and says why. What is left of
+  the first is open under "The year of a citation typed as text is read for G2's hint by its
+  first author's family name and its year".
 - **A design's sections under their guideline's headings, a guideline's extensions by
   name, and a plan kept late (2026-12-14).** The 2026-11-09 triage left them to fix, and
   Basile chose how (2026-12-14). Under "Study designs and their plan sections": "Trial

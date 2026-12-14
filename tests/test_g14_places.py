@@ -526,6 +526,24 @@ def test_a_citation_s_author_owes_no_definition_and_is_a_use(tmp_path: Path) -> 
         assert checked(tmp_path, {"main.md": text}) == [], bracket
 
 
+@pytest.mark.parametrize("bracket", ["(NIH, 2016, p. 4)", "(e.g., NIH, 2016)",
+                                     "(see, e.g., NIH, 2016, pp. 3-5)"])  # fmt: skip
+def test_a_citation_s_author_before_a_page_or_after_e_g_owes_no_definition(
+    tmp_path: Path, bracket: str
+) -> None:
+    """Known gaps, closed (Basile, 2026-12-14): the reading of a citation typed as text that
+    G2's hint asks reads a page after the year and lower-case words and a comma before the
+    name, and G14 asks the same reading whether a short form is a citation's author, so
+    "(NIH, 2016, p. 4)" and "(e.g., NIH, 2016)" owe no definition, as "(NIH, 2016)" does not.
+    More than a page after the year is still text."""
+    text = (f"# Introduction\n\nRules were set {bracket}.\n\n# Methods\n\nThe National "
+            "Institutes of Health (NIH) paid. The NIH rose.\n")
+    assert checked(tmp_path, {"main.md": text}) == [], bracket
+    text = text.replace(bracket, "(NIH, 2016, Table 2)")
+    assert [code for code, _message in checked(tmp_path, {"main.md": text})] == [
+        "abbreviation-used-before-defined"]
+
+
 # ---------------------------------------- where a Word paper's Abstract ends (2026-11-27)
 
 APA_TITLE = "Exam success and the podcasts of a large course"

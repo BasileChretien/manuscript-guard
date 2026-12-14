@@ -768,6 +768,8 @@ after the title, its words as `w`, its numbers as `#` and an issue in brackets l
   runs of four words or more not held are counted, so that a word the PDF breaks otherwise
   than the XML spells it, a symbol or a formula's letters are not. This is where a
   publisher's sidebar, a box, a licence or a reference list read as the text shows.
+- **Words passed over**: the words of the lines G14 passes over as a maths font read wrongly
+  (`gates.language`), and of them those the XML's text holds, which is what passing over costs.
 - **The Abstract**: its words read under the audit's Abstract, where the PDF prints it, and
   the words read under the audit's Abstract that are not the Abstract's, each counted as
   above. An Abstract the audit missed, or one that runs on into the Introduction or takes in
@@ -786,13 +788,15 @@ or was sorted as a web page, not whole in the entry's text, or read as part of t
 title less a word or two before it (which the XML may tag as the title's), the title and
 more, or other words; a section named and not found, with how the page prints it: alone on
 its line, letter-spaced, after a number and a bar, its words run together, or run in; each run
-of words read as the text that the XML's text does not hold, with where the XML holds most of
-it: a box, a statement the XML keeps in its front matter, the XML's front matter, the XML's
+of words read as the text that the XML's text does not hold, as a maths font read wrongly
+where most of its words stand on lines that hold two or more of the characters such a font
+gives (a control character, or one of ð, Þ, ½, æ and Æ, which stand for brackets), and
+otherwise with where the XML holds most of it: a box, a statement the XML keeps in its front matter, the XML's front matter, the XML's
 reference list, a text apart in the XML, or nowhere in the XML (a page's banner, a "how to
 cite" line, the words inside a figure); each stretch of the Abstract's words not read under
 the Abstract, with where it was read (on the title page, as the main text, as another
 Abstract, as a table or a figure, as the reference list, as a running line, as a keywords line
-or a statement, or not at all); and each run read under the Abstract that is not the
+or a statement, on a line passed over as a maths font read wrongly, or not at all); and each run read under the Abstract that is not the
 Abstract's, with where the XML holds it, its text among the places.
 
 `score` gives the totals, the share of the XML's DOIs, PMIDs and titles the PDFs do not

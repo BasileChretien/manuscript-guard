@@ -70,7 +70,11 @@ rows, draws at random with no seed, or drops the rows with a missing value. Each
 in `data/figure_estimates.yaml`, with what it does as its library's own reference page says,
 is a warning (`figure-estimates`) unless an argument turns it off (`errorbar=None`), its
 seed or divisor is given (`seed=`, `ddof=`), a seed set in the script settles a random one,
-or the figure's `<name>.guard.yaml` gives a reason under `allow_estimates`.
+or the figure's `<name>.guard.yaml` gives a reason under `allow_estimates`. A jitter given
+to a geom by name, `position = "jitter"`, is one as `position_jitter()` is. An R Markdown
+or Quarto script is read by the chunks it runs, each in its own language, for its numbers
+as for its estimates and its bars; its prose and the blocks it only shows are not code
+(Basile, 2026-12-14).
 
 **Bars of means with no points.** A bar graph of continuous data hides how the data are
 spread: an outlier, two clusters and three observations can each give the same bar

@@ -44,6 +44,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.text.blocks import list_items
+from manuscript_guard.text.code import chunks
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import subsections
@@ -364,35 +365,9 @@ def python_loads(text: str) -> list[Load]:
 # ------------------------------------------------------------------------ the scripts
 
 
-_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
-_CHUNK = re.compile(r"[ \t]*\{[ \t]*([A-Za-z]+)\b[^}]*\}[ \t]*")
 _LANGUAGES = {"r": R, "python": PYTHON}
 #: A line of a notebook's cell that is IPython's and not Python's.
 _MAGIC = re.compile(r"^[ \t]*[%!]")
-
-
-def chunks(text: str) -> dict[str, str]:
-    """The code of an R Markdown or Quarto file, R's and Python's, each as the file with
-    every line that is not that language's code blank, so that a line is the file's. A
-    chunk is a fenced block whose fence opens `{r` or `{python`; a block fenced otherwise
-    is shown, not run, and is not read."""
-    lines = text.split("\n")
-    kept = {R: [""] * len(lines), PYTHON: [""] * len(lines)}
-    fence: str | None = None
-    language: str | None = None
-    for number, line in enumerate(lines):
-        if fence is None:
-            if opened := _FENCE.match(line):
-                fence = opened.group(1)
-                chunk = _CHUNK.fullmatch(opened.group(2))
-                language = _LANGUAGES.get(chunk.group(1).lower()) if chunk else None
-            continue
-        if re.fullmatch(rf"[ \t]*{re.escape(fence)}{re.escape(fence[0])}*[ \t]*", line):
-            fence = None
-            continue
-        if language:
-            kept[language][number] = line
-    return {name: "\n".join(lines) for name, lines in kept.items()}
 
 
 def _notebook(text: str) -> dict[str, str]:

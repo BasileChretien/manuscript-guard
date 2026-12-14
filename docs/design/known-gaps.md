@@ -15148,11 +15148,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over`.
   - A line of prose that holds four of them, a degree sign read as a control character in
     "28 \x05 C" four times, or Icelandic names, "Þórðarson" and "Sigurðardóttir", is asked
-    nothing of: a short form used there and not defined, or defined there again or not used
-    again, and a number run into its unit there are not said. Accepted.
+    nothing of: a short form used there before its definition or not defined at all, or
+    defined there again or not used again, and a number run into its unit there are not
+    said. Accepted.
   - A definition on such a line is compared with the other definitions of its short form as
-    on any line, so another meaning given elsewhere is still said, where the other stands.
-    Accepted.
+    on any line: another meaning given on a line that is read, before it or after it, is
+    said there, and nothing is said of the line itself (round 2 of #1087). Pinned by
+    `tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over`.
+  - A definition there counts whatever its long form holds: "h ðtÞ r ðsÞ (HR)" defines HR,
+    as it did before the rule. Accepted.
   - A line with three or fewer, "Std(z)" read as "StdðzÞ", is read as before, and what the
     readings find in its words is reported. Two, which reaches such a line too, was
     considered and not taken (Basile, 2026-12-14, "Four or more"): on the reading measure's

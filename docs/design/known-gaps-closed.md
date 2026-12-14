@@ -3,6 +3,40 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A reader's name in a printed command, as every shell reads it (2026-12-14).** The
+  2026-11-09 triage left it to fix after F15, as the entry "The command printed for sealing
+  quotes a reader's name for bash". The seal command `review --record` prints, the note on
+  a reading whose edits are not written, and the hint for a missing design reading quoted
+  the reader's name as plainly as a shell allows (`shell_words.word`): between single
+  quotes where it held `"`, `$`, a backtick, a backslash or a `!` that is not its one last
+  character, which cmd does not take, and as bash quotes it where it held an apostrophe
+  too, which PowerShell does not read. A name that bash, PowerShell and cmd read alike,
+  bare or between double quotes, is printed so as before; any other is printed as its
+  reading is filed, `dr-bob-smith` for `Dr "Bob" Smith`, a bare word in each shell, by
+  which `--seal` already found the reading; and `review --record` given that name writes
+  the panel's spelling of the reader in the record (Basile, 2026-12-14). Two `%`, between
+  which cmd fills in a variable it knows, a curved double quotation mark, which ends a
+  string in PowerShell, and a character that does not print take the filed name as well.
+- **Three files a gate reads by another route, and the hooks beside a `paths` entry in the
+  wrong shape (2026-12-14).** The 2026-11-09 triage left them to fix, under "The submission
+  guard said nothing about a project it could not read". A figure's `.guard.yaml` and
+  `.render.json`, `methods.lock`, a results fragment's `.sha256` and the copy of the
+  manuscript a revision round keeps, saved in UTF-16, were a `gate-errored` finding worded
+  as a fault of the tool, "could not run: UnicodeDecodeError" with no file named, where a
+  review record was said in the project's sentence. Each is read as the project's files
+  are, and the finding carries the sentence that names it; so does a `methods.lock` that
+  does not parse, while a sidecar or a render manifest that does not parse still declares
+  nothing, and a manifest the system will not open is still none. The first four are every
+  file of the example that gave the older wording when each was saved in UTF-16 in turn.
+  In a project whose `paper.yaml` has an entry under `paths` in the wrong shape, the hooks
+  read no entry at all: with `results: output` beside an empty `figures:`, the write guard
+  let an edit under `output/` through, an attester named under a `literature/` that another
+  entry moves was not put to the author, and the note after an edit said nothing. The hooks
+  read each entry that names a folder in text now and keep the usual name for the rest
+  (`contracts.load_paths`); the note after an edit of the manuscript names its unbound
+  numbers and says the sentence `check` stops on, with no number to name as well (Basile,
+  2026-12-14). They read only `paper.yaml` for it, so an `authors.yaml` that cannot be read
+  no longer leaves them on the usual names either.
 - **A design's sections under their guideline's headings, a guideline's extensions by
   name, and a plan kept late (2026-12-14).** The 2026-11-09 triage left them to fix, and
   Basile chose how (2026-12-14). Under "Study designs and their plan sections": "Trial
@@ -60,8 +94,8 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   passed over `--verdict`, `--summary`, `--by`, `--remit`, `--files`, `--submission`,
   `--one-each` and `--yes`, sealing as though they had not been given: `--verdict pass`
   looked as though it set the verdict it sealed. It refuses each in words now, with
-  `--design` too. What is left is the entry "The command printed for sealing quotes a
-  reader's name for bash".
+  `--design` too. What was left, the entry "The command printed for sealing quotes a
+  reader's name for bash", is closed above.
 - **Where the emitters read an input, and five shapes of a count in a deposited table
   (2026-12-14).** The 2026-11-09 triage planned them under F07. Under "The emitters": R read
   a relative input from its working directory where a file of that name was there, and

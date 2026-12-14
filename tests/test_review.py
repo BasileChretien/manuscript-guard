@@ -810,36 +810,42 @@ def test_sealing_a_design_reading_refuses_the_flags_it_does_not_take(
 
 
 @pytest.mark.parametrize(("reader", "typed"), [
-    ('Dr "Bob" Smith', "'Dr \"Bob\" Smith'"), ("Dr $HOME", "'Dr $HOME'"),
-    ("Dr `whoami`", "'Dr `whoami`'"), ("Dr Smith\\", "'Dr Smith\\'"),
+    ('Dr "Bob" Smith', "dr-bob-smith"), ("Dr $HOME", "dr-home"),
+    ("Dr `whoami`", "dr-whoami"), ("Dr Smith\\", "dr-smith"), ("O'Brien $x", "o-brien-x"),
     # The other side: a name nothing acts in keeps the double quotes every shell takes,
     # and one of plain letters is bare.
     ("Dr Tanaka", '"Dr Tanaka"'), ("O'Brien", '"O\'Brien"'), ("Tanaka", "Tanaka"),
     # Round 1 of #1040: PowerShell splats a bare `@bob` and passes no value.
     ("@bob", '"@bob"'),
 ])  # fmt: skip
-def test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell(
+def test_the_seal_command_printed_names_the_reader_as_every_shell_reads_it(
     project: Path, reader: str, typed: str, capsys
 ) -> None:
     """F15 of the Known-gaps triage: the name went between double quotes as typed, so a
-    `"`, a `$`, a backtick or a closing backslash was left for the shell to act on. Such a
-    name goes between single quotes, which bash and PowerShell take as written, and bash
-    reads the command back as the name. A known gap still (DESIGN.md, Known gaps, "`review
-    --seal` goes on its own, and is not told so of every flag"): cmd takes no single
-    quotes."""
+    `"`, a `$`, a backtick or a closing backslash was left for the shell to act on. It went
+    between single quotes then, or as bash quotes it, and cmd takes no single quotes, nor
+    PowerShell bash's quoting of an apostrophe (DESIGN.md, Known gaps, closed: "The command
+    printed for sealing quotes a reader's name for bash"). A name that no quoting brings to
+    all three shells alike is printed as its reading is filed, a bare word in each, and
+    the command as printed seals the reading."""
     import shlex
 
-    file_by_hand(project, "fresh-reader", "--reading", reader)
+    path = file_by_hand(project, "fresh-reader", "--reading", reader)
     out = capsys.readouterr().out
     command = f"manuscript-guard review --seal fresh-reader --round 3 --reading {typed}"
     assert f"`{command}`" in out
-    assert shlex.split(command)[-1] == reader
+    assert shlex.split(command)[-1] in (reader, path.stem.split(".", 1)[1])
+    assert seal(project, "fresh-reader", "--reading", shlex.split(command)[-1]) == 0
+    assert re.search(r"(?m)^reading_sha256: [0-9a-f]{64}$", path.read_text(encoding="utf-8"))
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["reader"] == reader
 
 
-def test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows() -> None:
-    """`shell_words.word`: bare, then double quotes, then single quotes, then bash's own
-    quoting for a name with an apostrophe and something that acts between double quotes,
-    which PowerShell does not read (DESIGN.md, Known gaps, the same entry)."""
+def test_a_word_of_a_printed_command_is_one_every_shell_reads_alike_or_none() -> None:
+    """`shell_words.word`: bare, then double quotes, and otherwise None, for the caller to
+    print a word that needs no quoting (DESIGN.md, Known gaps, closed: "The command printed
+    for sealing quotes a reader's name for bash"). Single quotes, which cmd passes on as
+    part of the word, and bash's quoting of an apostrophe, which PowerShell does not read,
+    are never printed."""
     import shlex
 
     from manuscript_guard.shell_words import word
@@ -850,12 +856,30 @@ def test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows() ->
     assert word("50%") == '"50%"'
     assert word("Hey!") == '"Hey!"'
     assert word("@bob") == '"@bob"' and word("a@b") == "a@b"
-    # The other side: a `!` anywhere else, or two of them, is bash's to expand.
-    assert word("a!b") == "'a!b'" and word("Hey!!") == "'Hey!!'"
-    assert word("O'Brien $x") == shlex.quote("O'Brien $x")
-    for name in ("Tanaka", "Dr Tanaka", "O'Brien", 'Dr "Bob"', "a$b", "a`b", "a\\",
-                 "O'Brien $x", "a!b", "50%", "@bob", "Hey!!"):  # fmt: skip
+    # The other side: a `!` anywhere else, or two of them, is bash's to expand; two `%`
+    # are cmd's to fill in; a curved double quote ends PowerShell's string; a line break
+    # ends cmd's command; and `"`, `$`, a backtick and a backslash act for bash.
+    for name in ("a!b", "Hey!!", "a%PATH%b", "Dr \N{LEFT DOUBLE QUOTATION MARK}Bob",
+                 "Dr Bob\N{DOUBLE LOW-9 QUOTATION MARK}", "a\nb", 'Dr "Bob"', "a$b", "a`b",
+                 "a\\", "O'Brien $x"):  # fmt: skip
+        assert word(name) is None, name
+    curved = "Dr \N{LEFT SINGLE QUOTATION MARK}Bob\N{RIGHT SINGLE QUOTATION MARK}"
+    for name in ("Tanaka", "Dr Tanaka", "O'Brien", "50%", "@bob", "Hey!", curved):
         assert shlex.split(word(name)) == [name], name
+
+
+def test_a_printed_reader_that_no_shell_reads_alike_is_named_as_filed() -> None:
+    """`gates.review.reading_word`: the name as `shell_words.word` prints it where it can,
+    else the name its reading is filed under, which is a bare word to every shell; and a name
+    that names no reading, which no command prints, as bash quotes it."""
+    from manuscript_guard.gates.review import reading_slug, reading_word
+    from manuscript_guard.shell_words import _BARE
+
+    assert reading_word("Dr Tanaka") == '"Dr Tanaka"'
+    for name in ('Dr "Bob" Smith', "a%PATH%b", "O'Brien $x", "Hey!!"):
+        assert reading_word(name) == reading_slug(name), name
+        assert _BARE.fullmatch(reading_word(name)), name
+    assert reading_word("$$$") == "'$$$'"
 
 
 # ---------------------------------------------------------------- several readings of a remit

@@ -217,11 +217,11 @@ def _attests(path: Path, payload: dict) -> str | None:
     if found is None:
         return None
     root, relative = found
-    from manuscript_guard.contracts import ContractError, load_project
+    from manuscript_guard.contracts import ContractError, load_paths
     from manuscript_guard.contracts.literature import ATTESTED_FILE
 
     try:
-        project, _report = load_project(root)
+        project, _said = load_paths(root)
         attested = project.path("literature") / ATTESTED_FILE
     except (ContractError, ValueError, OSError):
         attested = root / "literature" / ATTESTED_FILE
@@ -256,11 +256,11 @@ def _excepts(path: Path, payload: dict) -> str | None:
     if found is None:
         return None
     root, relative = found
-    from manuscript_guard.contracts import ContractError, load_project
+    from manuscript_guard.contracts import ContractError, load_paths
     from manuscript_guard.literature.exceptions import FILE
 
     try:
-        project, _report = load_project(root)
+        project, _said = load_paths(root)
         exceptions = project.path("literature") / FILE
     except (ContractError, ValueError, OSError):
         exceptions = root / "literature" / FILE
@@ -299,11 +299,11 @@ def _judges(path: Path, payload: dict) -> str | None:
     if found is None:
         return None
     root, relative = found
-    from manuscript_guard.contracts import ContractError, load_project
+    from manuscript_guard.contracts import ContractError, load_paths
     from manuscript_guard.literature.passages import PASSAGES_FILE
 
     try:
-        project, _report = load_project(root)
+        project, _said = load_paths(root)
         passages = project.path("literature") / PASSAGES_FILE
     except (ContractError, ValueError, OSError):
         passages = root / "literature" / PASSAGES_FILE
@@ -489,10 +489,10 @@ def _answers(path: Path, payload: dict) -> str | None:
     if found is None:
         return None
     root, relative = found
-    from manuscript_guard.contracts import ContractError, load_project
+    from manuscript_guard.contracts import ContractError, load_paths
 
     try:
-        project, _report = load_project(root)
+        project, _said = load_paths(root)
         wanted = project.path("literature") / "currency.yaml"
     except (ContractError, ValueError, OSError):
         wanted = root / "literature" / "currency.yaml"
@@ -687,15 +687,12 @@ def _note_on(path: Path) -> str | None:
     root, relative = found
 
     from manuscript_guard.classify import UNCLASSIFIED, Classifier
-    from manuscript_guard.contracts import load_project
+    from manuscript_guard.contracts import load_paths
     from manuscript_guard.text.masking import mask
     from manuscript_guard.text.tokens import find_atoms
 
-    project, _ = load_project(root)
-    manuscript = project.path("manuscript")
-    try:
-        path.resolve().relative_to(manuscript.resolve())
-    except (ValueError, OSError):
+    project, said = load_paths(root)
+    if not _in_manuscript(path, project):
         return None
 
     classifier = Classifier.load(project.extra_conventions, project.extra_terms)
@@ -706,7 +703,7 @@ def _note_on(path: Path) -> str | None:
         if classifier.classify(atom).kind == UNCLASSIFIED
     ]
     if not loose:
-        return None
+        return _stopped(said) or None
 
     listed = "; ".join(f"line {line}: {text!r}" for line, text in loose[:6])
     more = f" (+{len(loose) - 6} more)" if len(loose) > 6 else ""
@@ -717,8 +714,27 @@ def _note_on(path: Path) -> str | None:
     return (
         f"{relative} has {len(loose)} number(s) bound to nothing — {listed}{more}. "
         f"Bind each with {{{{results.<key>}}}} or {{{{lit.<key>}}}}, or add it to "
-        f"`conventions:` in paper.yaml with a reason.{name}"
+        f"`conventions:` in paper.yaml with a reason.{name}" + _stopped(said, " ")
     )
+
+
+def _in_manuscript(path: Path, project) -> bool:
+    """Whether `path` is under the project's manuscript folder, wherever `paths:` puts it."""
+    try:
+        path.resolve().relative_to(project.path("manuscript").resolve())
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+def _stopped(said: str | None, before: str = "") -> str:
+    """The sentence `check` stops on for an entry under `paths`, to say after an edit of the
+    manuscript, or nothing where every entry names a folder in text (`load_paths`). The note
+    said nothing in such a project: the numbers it names are found with that entry's usual
+    folder, and the sentence says why `check` will not report them until it is put right."""
+    if not said:
+        return ""
+    return f"{before}{said}. `manuscript-guard check` stops there until it is put right."
 
 
 def _latex_note(path: Path) -> str | None:
@@ -730,10 +746,10 @@ def _latex_note(path: Path) -> str | None:
     root, relative = found
 
     from manuscript_guard.binding import unbound
-    from manuscript_guard.contracts import load_namespace, load_project
+    from manuscript_guard.contracts import load_namespace, load_paths
     from manuscript_guard.gates.numbers import _is_latex
 
-    project, _ = load_project(root)
+    project, said = load_paths(root)
     if not _is_latex(project):
         return None
     wanted = path.resolve()
@@ -741,13 +757,13 @@ def _latex_note(path: Path) -> str | None:
     loose = [(item.line, item.text) for item in unbound(project, namespace, offers=False)
              if item.path.resolve() == wanted]  # fmt: skip
     if not loose:
-        return None
+        return (_in_manuscript(path, project) and _stopped(said)) or None
     listed = "; ".join(f"line {line}: {text!r}" for line, text in loose[:6])
     more = f" (+{len(loose) - 6} more)" if len(loose) > 6 else ""
     return (
         f"{relative} has {len(loose)} number(s) bound to nothing — {listed}{more}. "
         f"Bind each with \\mg{{results.<key>}} or \\mg{{lit.<key>}}, or add it to "
-        f"`conventions:` in paper.yaml with a reason."
+        f"`conventions:` in paper.yaml with a reason." + _stopped(said, " ")
     )
 
 

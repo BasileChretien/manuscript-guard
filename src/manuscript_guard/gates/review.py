@@ -251,6 +251,22 @@ def reading_slug(reader: str) -> str:
     return re.sub("-+", "-", kept).strip("-")
 
 
+def reading_word(reader: str) -> str:
+    """A reader's name as it is typed after `--reading` in a command a message prints.
+
+    As written, bare or between double quotes, where bash, PowerShell and cmd all read it so
+    (`shell_words.word`). Otherwise the name its reading is filed under, `dr-bob-smith` for
+    `Dr "Bob" Smith`, which every shell reads bare: `--seal` finds the reading by that name,
+    and `--record` writes the panel's spelling of the reader it names. A name with no letter
+    or digit names no reading, and is given as bash would quote it.
+    """
+    import shlex
+
+    from manuscript_guard import shell_words
+
+    return shell_words.word(reader) or reading_slug(reader) or shlex.quote(reader)
+
+
 def reading_path(
     project: Project, round_number: int, reviewer: str, reader: str | None = None
 ) -> Path:

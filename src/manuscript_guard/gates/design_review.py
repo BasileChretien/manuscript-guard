@@ -42,6 +42,7 @@ from manuscript_guard.gates.review import (
     _check_seal,
     files_beside,
     reading_slug,
+    reading_word,
     review_root,
 )
 from manuscript_guard.sign_offs import Signable, digest_of, settle
@@ -458,7 +459,7 @@ def _reading(
     of its major findings are open, and who it says read it (`reviewed_by`), from the files
     it is filed in."""
     label = name if reader is None else f"{name} ({reader})"
-    named = "" if reader is None else f" --reading {_quoted(reader)}"
+    named = "" if reader is None else f" --reading {reading_word(reader)}"
     report = Report()
     if not paths:
         return report.with_findings(_finding(
@@ -550,13 +551,6 @@ def _misfiled(document: dict, number: int, name: str, reader: str | None) -> str
     if document["round"] != number:
         return f"says it is of design round {document['round']}"
     return None
-
-
-def _quoted(reader: str) -> str:
-    """A reader's name as it is typed after `--reading` (`shell_words.word`)."""
-    from manuscript_guard import shell_words
-
-    return shell_words.word(reader)
 
 
 def _finding(

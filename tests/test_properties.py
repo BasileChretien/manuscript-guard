@@ -25941,10 +25941,10 @@ def _a_call_left_open_is_no_call(patch: pytest.MonkeyPatch) -> None:
                     return True
         return False
 
-    def closed(tokens):
+    def closed(tokens, language):
         code = [token for token in tokens if token.kind not in ("comment", "docstring")]
         at = {token.start: index for index, token in enumerate(code)}
-        return [call for call in found(tokens) if closes(code, at[call.start] + 1)]
+        return [call for call in found(tokens, language) if closes(code, at[call.start] + 1)]
 
     patch.setattr(figure_estimates, "calls_in", closed)
 

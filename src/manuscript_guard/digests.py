@@ -370,7 +370,15 @@ def write_digest(fragment: Path) -> Path:
 
 
 def read_digest(fragment: Path) -> str | None:
+    """The digest a fragment's `.sha256` records, or None where it has none.
+
+    Read as the project's files are (`contracts.read_text`), so one that is not UTF-8 is
+    refused in a sentence that names it, where G1 "could not run" under the name of the
+    error, as a fault of the tool.
+    """
+    from manuscript_guard.contracts import read_text
+
     path = fragment.with_name(fragment.name + DIGEST_SUFFIX)
     if not path.exists():
         return None
-    return path.read_text(encoding="utf-8").split()[0].strip()
+    return read_text(path).split()[0].strip()

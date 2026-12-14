@@ -9,7 +9,8 @@ what the audit made of them.
 An entry is found by its title, by the XML's own wording of it, by its DOI, or by its author
 with its volume and first page close by; its other values are looked for between the entry
 before it and the one after. How the entries are set, their number and the order and the
-stops of their parts, is read from the same place, and is the paper's style.
+stops of their parts, is read from the same place, and is the paper's style. The Abstract is
+printed where half of its words stand in a text in the same order.
 """
 
 from __future__ import annotations
@@ -20,7 +21,17 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from reading_key import SECTION_NUMBER, Key, Reference, folded, squeezed
+from reading_key import (
+    SECTION_NUMBER,
+    Key,
+    Reference,
+    folded,
+    held,
+    shingles,
+    squeezed,
+    tokens,
+    unbroken,
+)
 
 #: The letters and digits of a title it is found by, at least; a half of a title, at least.
 LEAST_TITLE = 12
@@ -32,6 +43,8 @@ WORDING = 48
 BEFORE, AFTER = 1500, 700
 #: The tokens an untitled entry's author, volume and first page stand within.
 CLOSE = 60
+#: The Abstract is printed where this share of its words stand in a text, in the same order.
+PRINTED = 0.5
 #: A line at a page's edge is a running one on this many pages or more.
 RUNNING_PAGES, EDGE = 3, 3
 _TOKEN = re.compile(r"[^\W_]+")
@@ -85,6 +98,8 @@ class Printed:
     style: str = ""
     number_form: str = ""
     order: str = ""
+    #: Whether the PDF prints the XML's Abstract (`PRINTED`).
+    abstract: bool = False
 
 
 def text_of(name: str, said: str) -> Text:
@@ -141,7 +156,17 @@ def printed(key: Key, texts: Iterable[Text]) -> Printed:
         for at, one in enumerate(best)
     )  # fmt: skip
     number_form, order, style = _style(best)
-    return Printed(merged, _headings(key, texts), _displays(key, texts), style, number_form, order)
+    return Printed(merged, _headings(key, texts), _displays(key, texts), style, number_form, order,
+                   _abstract(key, texts))  # fmt: skip
+
+
+def _abstract(key: Key, texts: list[Text]) -> bool:
+    """Whether a text prints `PRINTED` of the Abstract's words or more, in the same order."""
+    wanted = tokens(key.abstract)
+    if not wanted:
+        return False
+    return any(sum(held(wanted, shingles(tokens(unbroken(text.said))))) >= PRINTED * len(wanted)
+               for text in texts)  # fmt: skip
 
 
 # --- the entries ------------------------------------------------------------------------

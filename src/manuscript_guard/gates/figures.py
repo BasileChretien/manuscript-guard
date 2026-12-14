@@ -379,13 +379,19 @@ def _declared(sidecar: Path, section: str) -> list[tuple[str, str]]:
     argument recorded anywhere — which is the shape of allowlist the whole design is
     written against. An entry without one is ignored rather than honoured: an exemption
     nobody justified is an exemption nobody can review.
+
+    A sidecar that is not UTF-8 is refused in the sentence the project's files are refused
+    in, which names it (`contracts.read_text`), where G3 "could not run" under the name of
+    the error, as a fault of the tool. One that does not parse declares nothing, as before.
     """
     import yaml
+
+    from manuscript_guard.contracts import read_text
 
     if not sidecar.exists():
         return []
     try:
-        document = yaml.safe_load(sidecar.read_text(encoding="utf-8")) or {}
+        document = yaml.safe_load(read_text(sidecar)) or {}
     except yaml.YAMLError:
         return []
     out = []

@@ -11,9 +11,6 @@ Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
 - The year of a citation typed as text is read in the author-year forms only.
-- Figure estimates.
-- The command printed for sealing quotes a reader's name for bash.
-- The submission guard said nothing about a project it could not read.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain` names is the first …
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
@@ -195,7 +192,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - What `impact` reads.
 - Typed releases of a dictionary.
 - The year of a citation typed as text is read in the author-year forms only.
-- Figure estimates.
+- An R Markdown or Quarto figure script is read by the chunks it runs, as their fences say (2026-12-14).
 - Figure files.
 - Figures drawn as SVG or PDF.
 - Study designs and their plan sections.
@@ -294,7 +291,6 @@ fix changes the test that pins it and moves the item to the closed page.
 - A seal is kept beside what it seals, so it catches an edit, not a forger.
 - A quote found shows that the words are in the manuscript, not that the finding is about them, nor that it is right.
 - Readers at one sentence are readers who quoted it, not readers who raised one problem.
-- The command printed for sealing quotes a reader's name for bash.
 - A plain record is not checked against where it is filed.
 - A reading the panel does not name is not counted.
 - Two readers of one remit whose names share their letters and digits cannot both be asked.

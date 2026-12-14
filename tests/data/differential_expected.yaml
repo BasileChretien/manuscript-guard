@@ -42,6 +42,14 @@ expected:
       none, says what follows, and gives the list's lines for the audit's G6 and G14 to leave
       unread ("No heading there", review of #1086); the base makes none, and both leave the
       list under a heading as it was
+  - reading: figure script numbers
+    why: >-
+      an R Markdown or Quarto figure script is read by the chunks it runs, each in its own
+      language, and not as R throughout (Basile, 2026-12-14): its prose's numbers and calls
+      ("sample (", "rnorm(5)") are no longer findings, a Python chunk's estimates and numbers
+      are, and a chunk quoted with `> ` is read as knitr reads it, its `> ` off; and a jitter
+      given to a geom by name (`position = "jitter"`, `"jitterdodge"`) or by
+      `position_jitterdodge()` is a `figure-estimates` warning unless a seed settles it
   - reading: design section headings
     why: >-
       a design's sections are found under the headings F14 of the Known-gaps triage found
@@ -656,20 +664,6 @@ expected:
       paper.yaml's, which the reading now hands `read` (READUS-PV 1a and 1b on the
       bisphosphonates paper), where the base names no part for it; a quote of the title's
       words under a heading stands in "the title in paper.yaml"
-  - reading: figure script numbers
-    why: >-
-      Drug_Japan D9, D12 and D42 (Basile, 2026-12-10), on generated scripts that now hold a
-      line of each: after a name R's backticks quote inside a data frame (`` `[` ``), a geom's
-      size is layout, where the base reads it as data typed into data.frame(); the digits of
-      a regular expression's pattern (`grep("^[0-9]+$", x)`, `re.sub(r"_[1-5]", "", s)`), of
-      an R line type's dash pattern under `linetype =` or a `scale_linetype_*()`'s values,
-      and a data frame's column of layout (`hjust = -0.05`) pass, where the base reports
-      each; a replacement or a string matched that holds a number, in a call piped into and in
-      stringr's named vector too (round 1 of #1021), a dash pattern's digits as a title or
-      with an odd count, and a data frame's column of data are reported on both;
-      and a constructor called by its module (`pd.DataFrame`, `polars.Series`) is one, so its
-      layout column passes and a number typed into it inside a plotting call is reported as
-      data, where the base reads the first as bound to nothing and passes the second
   - reading: figure svg text
     why: >-
       a new reading: the text of an SVG's `<style>` and `<script>` is not read as text the

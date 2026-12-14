@@ -2283,7 +2283,8 @@ Added by the adversarial review, verified and **not** fixed:
   (`kdeplot`) are not. A method of the same name on another object is taken for one: any
   `.sample(` or `.std(`. Any seed call in the script (`np.random.seed`, `default_rng(7)`,
   `random.seed`, `set.seed`) is taken to settle every random call in it, though
-  `np.random.seed` does not seed Python's `random` module. A draw from a generator the script
+  `np.random.seed` does not seed Python's `random` module; a strip plot is settled only by
+  `np.random.seed`, since it jitters from numpy's global state. A draw from a generator the script
   made, `rng = np.random.default_rng()` and then `rng.normal()`, is a method of that object
   and not under `np.random.`, so it is not read even unseeded; a test pins it. The figure's
   sheet lists what is allowed under `allow_estimates`, and a section there that is no list
@@ -2783,12 +2784,13 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   `tests/test_properties.py::test_a_name_references_bib_writes_in_tex_is_found_as_a_manuscript_types_it`,
   `tests/test_binding.py::test_bind_gives_a_typed_citation_s_year_the_generic_hint` and
   `tests/test_annotate.py::test_the_annotated_copy_gives_a_typed_citation_s_year_the_generic_hint`.
-- **Figure estimates.** `def std(values):` is read as a call; an `.Rmd` or `.qmd` is lexed
-  as R throughout, its Python chunks missed and "sample (" in its prose read; a form feed
-  counts as a line break for one count and not the other. `stripplot` is not marked seeded,
-  and `geom_jitter(position = "jitter")` passes quietly.
-  To fix. Pinned by `tests/test_corruption.py::test_figure_estimates_reads_as_the_known_gaps_say`
-  and `tests/test_corruption.py::test_an_rmd_figure_script_is_read_as_r_throughout`.
+- **An R Markdown or Quarto figure script is read by the chunks it runs, as their fences
+  say (2026-12-14).** G3 reads a chunk whose fence opens `{r` or `{python`, in its
+  language, and nothing else of the file: code written inline (`` `r sample(3)` ``) is not
+  read, though knitr runs it. A chunk's options are not read, so one knitr does not run
+  (`eval=FALSE`) is read like any other: its draws are said, and a `set.seed` in it is
+  taken to settle the draws of every other chunk in its language. Pinned by
+  `tests/test_corruption.py::test_an_rmd_figure_script_is_read_by_the_chunks_it_runs`.
 - **Figure files.** With no `widths_mm` in the profile and no `print_width_mm` beside the
   figure, resolution, height and shrinking are not checked;
   72 dpi written as a placeholder gives an absurd shrink, and EXIF's resolution is not
@@ -3762,15 +3764,6 @@ Open, recorded as each change landed:
     abstract read less of the paper is not measured: no such reading has been seen (Basile,
     2026-11-08: shown, with no note).
     Pinned by `tests/test_review_places.py::test_a_reading_s_sections_are_counted_a_finding_once_each`.
-- **The command printed for sealing quotes a reader's name for bash.** The command
-  `review --record` prints for sealing quotes the reader's name as plainly as a shell allows
-  (`shell_words.word`): between single quotes where it holds `"`, `$`, a backtick, a
-  backslash or a `!` that is not its one last character, which cmd does not take, and as
-  bash quotes it where it holds an apostrophe too, which PowerShell does not read. A name
-  with a `%`, an `@` in front or one closing `!` goes between double quotes, which every
-  shell takes; cmd still fills in a `%name%` it knows.
-  To fix. Pinned by `tests/test_review.py::test_the_seal_command_printed_quotes_the_reader_s_name_for_a_shell`
-  and `tests/test_review.py::test_a_word_of_a_printed_command_is_quoted_as_plainly_as_a_shell_allows`.
 - **A plain record is not checked against where it is filed.** A named reading must say
   the reader, the reviewer and the round its place says. `<reviewer>.yaml` is read as it
   always was: its `reviewer` and `round` fields are not compared with its place, so a
@@ -4602,21 +4595,10 @@ Open, recorded as each change landed:
   before that stage or under `--skip-checks`.
   Whether a keyword should be printed as typed, with its asterisks and backslashes, rather
   than read as Markdown, is not decided; it would differ only in the document's properties.
-  Still open, and each fails at every stage, so none is a pass. A file a gate reads by
-  another route keeps the older wording: a figure's `.guard.yaml`, `methods.lock`. (A
-  folder under `manuscript/` named like a source no longer stops G11 or `review`, and a
-  results
-  fragment with the mark of UTF-8 in front is read now: see "Closed since".) Two more are of
-  the hooks, in a project whose `paper.yaml` parses and is refused for the shape of one
-  entry under `paths`, and were found in the review of #134. The write guard does not know
-  a folder that another entry moves: with `results: output` beside a `figures:` left empty,
-  an edit under `output/` goes through. It was refused before an entry in the wrong shape
-  stopped the whole file being read: the guard now keeps to the usual names there. `check`
-  exits 2 until the entry is put right, and G1 reports the edit after that. And the note
-  after an edit says nothing in such a project, where it named the unbound number. Both
-  were known when #134 merged, and neither is closed.
-  To fix. Pinned by `tests/test_hooks.py::test_a_gate_s_own_file_keeps_the_older_wording`
-  and `tests/test_hooks.py::test_a_paths_entry_in_the_wrong_shape_blinds_the_hooks`.
+  A file a gate reads by another route, a figure's `.guard.yaml` for one, and the hooks in a
+  project with one entry under `paths` in the wrong shape, are read as the project's files
+  are since (see "Closed since"). The limits this entry still states are kept as written.
+  Accepted.
 - **Where the hooks run, an agent cannot run `check --submission` in a project that fails
   it.** The submission guard matches `--submission` anywhere in a shell command, so it holds
   `manuscript-guard check --submission`, `review --submission` and `respond --submission` to

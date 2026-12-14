@@ -3,6 +3,58 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Figure estimates (2026-12-14).** The 2026-11-09 triage left five misreadings of G3's
+  `figure-estimates` to fix, and Basile chose how (2026-12-14). `def std(values):` was read
+  as a call of `std`; a name Python's `def` or `class` defines is no call now. An `.Rmd` or
+  a `.qmd` was lexed as R throughout, so "sample (" in its prose was a call and its Python
+  chunks' bootstraps were missed; each chunk it runs is read in its own language, one quoted
+  with `> ` as knitr reads it, for the numbers, the estimates and the bars alike, and its
+  prose, its inline code and a block it only shows are not. A form feed parted a line for
+  the finding's context and not for its line; it parts neither, in `figure-bars-*` too.
+  `stripplot` was said where the script sets a seed, though seaborn jitters it from numpy's
+  global random state; numpy's global seed settles it now (`np.random.seed`), and a
+  generator's or the standard library's does not (round 1 of #1084). And `geom_jitter(position = "jitter")` passed,
+  since any `position` counted as settling it; `position = "jitter"` or `"jitterdodge"`
+  given to any geom is a jitter now, and so is `position_jitterdodge()`, each settled by a
+  seed as `position_jitter` is. Held over generated R Markdown and Quarto scripts
+  (`estimating_scripts` in `tests/generated.py`). What is left is open under "An R Markdown
+  or Quarto figure script is read by the chunks it runs, as their fences say".
+- **A reader's name in a printed command, as every shell reads it (2026-12-14).** The
+  2026-11-09 triage left it to fix after F15, as the entry "The command printed for sealing
+  quotes a reader's name for bash". The seal command `review --record` prints, the note on
+  a reading whose edits are not written, and the hint for a missing design reading quoted
+  the reader's name as plainly as a shell allows (`shell_words.word`): between single
+  quotes where it held `"`, `$`, a backtick, a backslash or a `!` that is not its one last
+  character, which cmd does not take, and as bash quotes it where it held an apostrophe
+  too, which PowerShell does not read. A name that bash, PowerShell and cmd read alike,
+  bare or between double quotes, is printed so as before; any other is printed as its
+  reading is filed, `dr-bob-smith` for `Dr "Bob" Smith`, a bare word in each shell, by
+  which `--seal` already found the reading; and `review --record` given that name writes
+  the panel's spelling of the reader in the record (Basile, 2026-12-14). Two `%`, between
+  which cmd fills in a variable it knows, a curved double quotation mark, which ends a
+  string in PowerShell, and a character that does not print take the filed name as well,
+  and so does a name that opens with a hyphen, which argparse may take for an option
+  after `--reading`: `-bob` stopped the command with "expected one argument".
+- **Three files a gate reads by another route, and the hooks beside a `paths` entry in the
+  wrong shape (2026-12-14).** The 2026-11-09 triage left them to fix, under "The submission
+  guard said nothing about a project it could not read". A figure's `.guard.yaml` and
+  `.render.json`, `methods.lock`, a results fragment's `.sha256` and the copy of the
+  manuscript a revision round keeps, saved in UTF-16, were a `gate-errored` finding worded
+  as a fault of the tool, "could not run: UnicodeDecodeError" with no file named, where a
+  review record was said in the project's sentence. Each is read as the project's files
+  are, and the finding carries the sentence that names it; so does a `methods.lock` that
+  does not parse, while a sidecar or a render manifest that does not parse still declares
+  nothing, and a manifest the system will not open is still none. The first four are every
+  file of the example that gave the older wording when each was saved in UTF-16 in turn.
+  In a project whose `paper.yaml` has an entry under `paths` in the wrong shape, the hooks
+  read no entry at all: with `results: output` beside an empty `figures:`, the write guard
+  let an edit under `output/` through, an attester named under a `literature/` that another
+  entry moves was not put to the author, and the note after an edit said nothing. The hooks
+  read each entry that names a folder in text now and keep the usual name for the rest
+  (`contracts.load_paths`); the note after an edit of the manuscript names its unbound
+  numbers and says the sentence `check` stops on, with no number to name as well (Basile,
+  2026-12-14). They read only `paper.yaml` for it, so an `authors.yaml` that cannot be read
+  no longer leaves them on the usual names either.
 - **A design's sections under their guideline's headings, a guideline's extensions by
   name, and a plan kept late (2026-12-14).** The 2026-11-09 triage left them to fix, and
   Basile chose how (2026-12-14). Under "Study designs and their plan sections": "Trial
@@ -60,8 +112,8 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   passed over `--verdict`, `--summary`, `--by`, `--remit`, `--files`, `--submission`,
   `--one-each` and `--yes`, sealing as though they had not been given: `--verdict pass`
   looked as though it set the verdict it sealed. It refuses each in words now, with
-  `--design` too. What is left is the entry "The command printed for sealing quotes a
-  reader's name for bash".
+  `--design` too. What was left, the entry "The command printed for sealing quotes a
+  reader's name for bash", is closed above.
 - **Where the emitters read an input, and five shapes of a count in a deposited table
   (2026-12-14).** The 2026-11-09 triage planned them under F07. Under "The emitters": R read
   a relative input from its working directory where a file of that name was there, and

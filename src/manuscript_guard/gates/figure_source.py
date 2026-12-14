@@ -35,6 +35,7 @@ from manuscript_guard.text.code import (
     Argument,
     CodeNumber,
     R,
+    code_by_language,
     language_of,
     language_of_tag,
     numbers_in,
@@ -296,11 +297,35 @@ def check_figure_source(script: Path, classifier: Classifier) -> Report:
         )
 
     text = script.read_text(encoding="utf-8", errors="replace")
+    report = Report()
+    counts = {"checked": 0, "presentation": 0, "declared": 0, "string_ok": 0}
+    # An R Markdown or Quarto file is read by its chunks, each in its own language, with its
+    # prose, its inline code and the blocks it only shows left out (Basile, 2026-12-14).
+    for language, code in code_by_language(script.suffix, text).items():
+        report = report.merge(_judge_source(script, code, language, classifier, counts))
+
+    from manuscript_guard.gates.figure_bars import check_figure_bars
+    from manuscript_guard.gates.figure_estimates import check_figure_estimates
+    from manuscript_guard.gates.figures import _declared
+
+    allowed = dict(_declared(script.with_name(f"{script.stem}.guard.yaml"), "allow_estimates"))
+    for language, code in code_by_language(script.suffix, text).items():
+        report = report.merge(check_figure_estimates(script, code, language, allowed))
+        report = report.merge(check_figure_bars(script, code, language))
+    return report.with_counts(
+        figure_source_numbers=counts["checked"],
+        figure_source_presentation=counts["presentation"],
+        figure_source_declared=counts["declared"],
+    )
+
+
+def _judge_source(script: Path, text: str, language: str, classifier: Classifier,
+                  counts: dict[str, int]) -> Report:  # fmt: skip
+    """The findings of the numbers of one language's code of a figure's script, each
+    counted in `counts` as it is judged."""
     vocabulary = load_vocabulary()
     declared = source_allowlist(script)
     report = Report()
-    counts = {"checked": 0, "presentation": 0, "declared": 0, "string_ok": 0}
-
     for number in numbers_in(text, language):
         counts["checked"] += 1
 
@@ -377,19 +402,7 @@ def check_figure_source(script: Path, classifier: Classifier) -> Report:
                 f"{script.stem}.guard.yaml under allow_source with a reason",
             )
         )
-
-    from manuscript_guard.gates.figure_bars import check_figure_bars
-    from manuscript_guard.gates.figure_estimates import check_figure_estimates
-    from manuscript_guard.gates.figures import _declared
-
-    allowed = dict(_declared(script.with_name(f"{script.stem}.guard.yaml"), "allow_estimates"))
-    report = report.merge(check_figure_estimates(script, text, language, allowed))
-    report = report.merge(check_figure_bars(script, text, language))
-    return report.with_counts(
-        figure_source_numbers=counts["checked"],
-        figure_source_presentation=counts["presentation"],
-        figure_source_declared=counts["declared"],
-    )
+    return report
 
 
 def _judge_string_number(number: CodeNumber, classifier: Classifier, section=None) -> str | None:

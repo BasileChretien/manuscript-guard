@@ -1,8 +1,9 @@
 """The answer key of one paper, from its publisher's XML (JATS), for `tools/reading.py`.
 
 PubMed Central keeps an article's XML beside its PDF. Its reference list, its section titles,
-the labels of its tables and figures and its citations are tagged there, so what a reader of
-the PDF should find is known with no judge and no model (docs/corpus.md, "What is read of a
+the labels of its tables and figures, its citations and which words are its Abstract, its text
+and its front matter are tagged there, so what a reader of the PDF should find is known with
+no judge and no model (docs/corpus.md, "What is read of a
 PDF"). The XML is somebody else's file: it is parsed with no entity declared, expanded or
 fetched, and a file that declares one, or holds an internal subset, is refused.
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from xml.etree import ElementTree as ET
 from xml.parsers import expat
@@ -40,6 +41,26 @@ _NUMBERS = re.compile(rf"[\s\[\](),;\d{_DASHES}-]+")
 _NAME = re.compile(r"[^\W\d_]{2}")
 #: A year alone, the linked part of "Smith et al., 2005".
 _YEAR = re.compile(r"\(?(?:19|20)\d\d[a-z]?\)?")
+#: The elements whose words run on in the words around them, inside one sentence; any other
+#: element's words stand apart from what is before and after it.
+_INLINE = frozenset({
+    "italic", "bold", "sup", "sub", "sc", "underline", "overline", "strike", "monospace",
+    "roman", "sans-serif", "xref", "ext-link", "uri", "email", "named-content",
+    "styled-content", "abbrev", "inline-graphic",
+})  # fmt: skip
+#: The Abstracts that are the paper's own: an `abstract` that no `abstract-type` names as a
+#: graphical abstract, highlights or a plain-language summary, and its translation.
+_ABSTRACTS = ("abstract", "trans-abstract")
+#: What the front matter holds that the paper says itself, which a PDF prints as a statement:
+#: a note (`fn`) the publisher does not write (`_PUBLISHERS`), such as a conflict of interest
+#: or a contribution, the funding, the notes, and the custom fields where PLOS keeps its data
+#: availability. The address for correspondence, as an element or as a note, stays in the
+#: front matter.
+_STATEMENTS = frozenset({"fn", "funding-group", "notes", "custom-meta-group"})
+#: The notes of the authors' that the publisher writes, by their `fn-type`, and the address
+#: for correspondence set as a note.
+_PUBLISHERS = frozenset({"edited-by", "reviewed-by", "associateEditor", "present-address",
+                         "equal", "corresp"})
 
 
 class UnreadableKey(ValueError):
@@ -96,6 +117,23 @@ class Key:
     #: "raised", "in parentheses", "by name" or "".
     cited: frozenset[int] = frozenset()
     cites: str = ""
+    #: The words of the paper's own Abstract, its title and its sections' titles with them.
+    abstract: str = ""
+    #: The words of the paper's text: its own Abstracts, its body and its back matter, the
+    #: tables and figures and their legends with them, less the reference list and the boxes.
+    text: str = ""
+    #: The words of the front matter that the paper does not say itself: its title, its
+    #: authors and their affiliations, its licence, its dates, its keywords, the Abstracts no
+    #: reader takes for its own (highlights, a graphical abstract).
+    front: str = ""
+    #: The words of the front matter that the paper says itself (`_STATEMENTS`).
+    statements: str = ""
+    #: The words of its boxes ("Key points", "Strengths and limitations of this study").
+    boxes: str = ""
+    #: The words of its reference list.
+    listed: str = ""
+    #: The words of the texts it holds that are another's: a decision letter, a response.
+    apart: str = ""
 
 
 def parse(data: bytes) -> ET.Element:
@@ -150,6 +188,33 @@ def _words(element: ET.Element) -> Iterator[str]:
         yield child.tail or ""
 
 
+def words_of(element: ET.Element | None, skip: frozenset[str] = frozenset(),
+             dropped: frozenset[int] = frozenset(), *, given_first: bool = False) -> str:
+    """The words of an element as `text_of` gives them, with a space where one element's
+    words end and another's begin, unless the element is inside a sentence (`_INLINE`); the
+    elements `skip` names, and those whose `id()` `dropped` holds, left out. With
+    `given_first`, a name is said as an author's is printed above the paper: "Ann Smith",
+    where the XML tags "Smith" first."""
+    if element is None:
+        return ""
+    return " ".join("".join(_apart(element, skip, dropped, given_first)).split())
+
+
+def _apart(element: ET.Element, skip: frozenset[str], dropped: frozenset[int],
+           given_first: bool) -> Iterator[str]:  # fmt: skip
+    if element.tag in _FORMULA or element.tag in skip or id(element) in dropped:
+        return
+    alone = element.tag not in _INLINE
+    yield " " if alone else ""
+    yield element.text or ""
+    children = (sorted(element, key=lambda one: one.tag != "given-names")
+                if given_first and element.tag == "name" else list(element))  # fmt: skip
+    for child in children:
+        yield from _apart(child, skip, dropped, given_first)
+        yield child.tail or ""
+    yield " " if alone else ""
+
+
 def _own(element: ET.Element) -> Iterator[ET.Element]:
     """An article's elements in their order, a sub-article's and a response's left out."""
     for child in element:
@@ -184,8 +249,44 @@ def key_of(data: bytes) -> Key:
         kind=article.get("article-type", ""), language=article.get("xml:lang", ""),
         year=min((year for year in years if year), default=""), references=references,
         headings=tuple(_headings(article)), displays=_displays(own),
-        cited=frozenset(cited), cites=cites,
+        cited=frozenset(cited), cites=cites, **_texts(article),
     )  # fmt: skip
+
+
+def _texts(article: ET.Element) -> dict[str, str]:
+    """The words of the article by where the XML holds them, as `Key` names its parts."""
+    abstracts = [one for one in _own(article)
+                 if one.tag in _ABSTRACTS and not one.get("abstract-type")]  # fmt: skip
+    front = article.find("front")
+    statements = list(_statements(front, frozenset(id(one) for one in abstracts)))
+    left = frozenset({"ref-list", "boxed-text", *_APART})
+    text = [words_of(one, left) for one in abstracts]
+    text += [words_of(article.find(part), left) for part in ("body", "back", "floats-group")]
+    return {
+        "abstract": words_of(abstracts[0]) if abstracts else "",
+        "text": " ".join(one for one in text if one),
+        "front": words_of(front, frozenset(_APART),
+                          frozenset(id(one) for one in (*abstracts, *statements)),
+                          given_first=True),
+        "statements": " ".join(words_of(one) for one in statements),
+        "boxes": " ".join(words_of(one, frozenset(_APART)) for one in _own(article)
+                          if one.tag == "boxed-text"),
+        "listed": " ".join(words_of(one, frozenset(_APART)) for one in _own(article)
+                           if one.tag == "ref-list"),
+        "apart": " ".join(words_of(one) for one in article if one.tag in _APART),
+    }  # fmt: skip
+
+
+def _statements(element: ET.Element | None, abstracts: frozenset[int]) -> Iterator[ET.Element]:
+    """The statements of the front matter (`_STATEMENTS`), outside its Abstracts, none inside
+    another; a note the publisher writes ("Edited by", "Present address") is none."""
+    for child in element if element is not None else ():
+        if id(child) in abstracts or child.tag in _APART:
+            continue
+        if child.tag in _STATEMENTS and child.get("fn-type") not in _PUBLISHERS:
+            yield child
+        else:
+            yield from _statements(child, abstracts)
 
 
 def _named(own: list[ET.Element], tag: str) -> ET.Element | None:
@@ -372,3 +473,52 @@ def squeezed(said: str) -> str:
 def tokens(said: str) -> list[str]:
     """The runs of letters and digits of `said`, folded."""
     return re.findall(r"[^\W_]+", folded(said))
+
+
+#: A word a line's end breaks at a hyphen, "co-" then "horts": the hyphen, the line's end, and
+#: the small letter that goes on.
+_BROKEN = re.compile(r"(?<=[^\W\d_])-\n(?=[a-z])")
+
+
+def unbroken(said: str) -> str:
+    """`said` with each word a line's end breaks at a hyphen made one again, as a reader takes
+    it: "cohorts". A compound so broken, "well-known", is made one word too."""
+    return _BROKEN.sub("", said)
+
+
+#: How many words in a row are compared: a word the audit read is the XML's where it stands
+#: in a run of this many that the XML holds in the same order.
+SHINGLE = 3
+
+
+def shingles(words: Sequence[str]) -> frozenset[tuple[str, ...]]:
+    """Every run of `SHINGLE` words of `words`, and every shorter run, by which `held` finds
+    a stretch of fewer words."""
+    return frozenset(tuple(words[at:at + size]) for size in range(1, SHINGLE + 1)
+                     for at in range(len(words) - size + 1))  # fmt: skip
+
+
+def held(words: Sequence[str], grams: Collection[tuple[str, ...]]) -> list[bool]:
+    """Whether each of `words` stands in a run of `SHINGLE` of them that `grams` holds; where
+    `words` are fewer than that, whether all of them stand so."""
+    if len(words) < SHINGLE:
+        return [tuple(words) in grams] * len(words)
+    found = [False] * len(words)
+    for at in range(len(words) - SHINGLE + 1):
+        if tuple(words[at:at + SHINGLE]) in grams:
+            found[at:at + SHINGLE] = [True] * SHINGLE
+    return found
+
+
+def runs(found: Sequence[bool], least: int) -> list[tuple[int, int]]:
+    """Where `found` is false for `least` words in a row or more, each `(start, end)`."""
+    stretches: list[tuple[int, int]] = []
+    start = None
+    for at, one in enumerate([*found, True]):
+        if not one and start is None:
+            start = at
+        elif one and start is not None:
+            if at - start >= least:
+                stretches.append((start, at))
+            start = None
+    return stretches

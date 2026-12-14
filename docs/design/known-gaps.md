@@ -15141,13 +15141,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
 - **G14 tells a line a maths font read wrongly by how many of its characters the line holds
   (Basile, 2026-12-14, "Garbled maths lines").** A line of a PDF's text that holds four or
   more control characters, or of ð, Þ, ½, æ and Æ, which a maths font's brackets come out as
-  where the PDF gives its glyphs other characters' codes, is read by none of G14's readings:
-  not its short forms, its notation, its spelling, its terms or its code names. The count is
-  all it looks at. Pinned by
+  where the PDF gives its glyphs other characters' codes, is asked nothing by G14's
+  readings: not of its short forms, its notation, its spelling, its terms or its code names.
+  A short form it defines is defined there and one it uses is used there, as on any line
+  (round 1 of #1087). The count is all it looks at. Pinned by
   `tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over`.
   - A line of prose that holds four of them, a degree sign read as a control character in
-    "28 \x05 C" four times, is passed over whole: a short form it defines is then asked as
-    used and not defined, and one it alone uses as defined and not used again. Accepted.
+    "28 \x05 C" four times, or Icelandic names, "Þórðarson" and "Sigurðardóttir", is asked
+    nothing of: a short form used there and not defined, or defined there again or not used
+    again, and a number run into its unit there are not said. Accepted.
+  - A definition on such a line is compared with the other definitions of its short form as
+    on any line, so another meaning given elsewhere is still said, where the other stands.
+    Accepted.
   - A line with three or fewer, "Std(z)" read as "StdðzÞ", is read as before, and what the
     readings find in its words is reported. Two, which reaches such a line too, was
     considered and not taken (Basile, 2026-12-14, "Four or more"): on the reading measure's
@@ -15161,6 +15166,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_g14_places.py::test_a_formula_s_piece_on_a_line_of_its_own_is_read`.
   - A font whose glyphs come out as other characters, "þ" for a plus sign, "¼" for an
     equals sign, is not counted, and neither is a private-use character. Accepted.
+  - A PDF whose fonts give its ligatures and accents no characters' codes, an old TeX PDF
+    set in Type 3 fonts, may have them printed as control characters, "ffi" as \x0e: a line
+    of prose with four of them is asked nothing of. What pdftotext prints for such a PDF was
+    not looked at. Accepted.
   - G6 reads the line as before, and so does the rest of the audit. Accepted.
 - **Where a Word paper's parts begin and end is read from how they are typed (Basile,
   2026-11-27).** A list's title, a bold Abstract heading, the title again, Highlights and an

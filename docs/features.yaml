@@ -1123,7 +1123,8 @@ features:
       Reads a PDF paper's words where each is set on its page, so that the writing and
       language checks read its paragraphs across columns and pages, its tables and legends
       as tables and legends, and not its running heads or line numbers; the language
-      checks pass over a line that a maths font read wrongly.
+      checks ask nothing of a line that a maths font read wrongly, where a short form's
+      definition and use still count.
     status: partial
     commands: [audit]
     tests:

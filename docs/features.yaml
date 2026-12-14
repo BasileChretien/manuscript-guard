@@ -1098,7 +1098,7 @@ features:
       its journal is abbreviated with stops or its DOI is typed after its pages. A Word
       paper's list under no heading is found where its reference manager's field or the
       style "Bibliography" marks it, and `init --from` puts a heading "References" over it
-      where only a heading follows it.
+      where nothing follows it before the next heading at the paper's top level.
     status: works
     commands: [audit]
     skills: [paper-audit]

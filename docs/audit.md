@@ -599,9 +599,10 @@ paper. A .docx's list that no title names is found where its reference manager l
 field around it (Zotero's, EndNote's, Mendeley's, Citavi's or Word's own) or its paragraphs
 are in the style "Bibliography" or "EndNote Bibliography", and it runs to where the field or
 the style ends; the notice says which marked it. `init --from` puts a heading "References"
-over it where nothing but a heading follows it; where a paragraph of text comes between the
-list and the next heading, it puts none and says so, as a heading over the list would hide
-that paragraph from `check`. A .docx and a figure print `<!--` as typed, so nothing between it and
+over it where nothing follows it before the next heading at the level of the paper's top
+headings, or before the end; where text comes between, a deeper heading's section among it,
+it puts none and says so, as a heading over the list would hide that text from `check`. A
+.docx and a figure print `<!--` as typed, so nothing between it and
 `-->` is hidden there. Numbers in names are classified as
 `check` classifies them: an e-mail address is no number, nor a name the shipped terms hold,
 such as "IL-4" or "interleukin-4". A Word 97-2003 document (.doc) is not read; save it as

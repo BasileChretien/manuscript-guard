@@ -15926,19 +15926,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - `init --from` makes the heading "References" over such a list only where the list's
     first paragraph is where exactly one block of pandoc's reading starts and its last
     paragraph's words are in exactly one block from there; where either is not so, it makes
-    none and says so, and `check` then reads the list as text. Pinned by
-    `tests/test_word_list_by_field.py::test_the_conversion_makes_no_heading_where_the_first_entry_is_not_one_block`.
-  - Nor does it make one where a paragraph of words stands between the list's end and the
-    next heading, which a heading over the list would put under it, and `check` would pass
-    over with the list (Basile, 2026-12-14, "No heading there"): it says which paragraphs
-    follow, and `check` reads the list as text until the author puts a heading over the list
-    and one over what follows it. The audit reads such a paper exactly, leaving the list's
-    lines unread and the paragraphs after it read. Pinned by
-    `tests/test_word_list_by_field.py::test_the_conversion_makes_no_heading_where_text_follows_the_list`
-    and `tests/test_word_list_by_field.py::test_the_audit_reads_the_text_after_a_list_no_heading_was_made_over`.
+    none and says why, and the Markdown it writes holds the list as text under the heading
+    before it, as `main` writes it. Pinned by
+    `tests/test_word_list_by_field.py::test_the_conversion_makes_no_heading_where_the_first_entry_is_not_one_block`
+    and `tests/test_word_list_by_field.py::test_the_conversion_makes_no_heading_where_the_last_entry_is_not_one_block`.
+  - Nor does it make one where text stands between the list's end and the next heading at
+    the level of the text's top headings, a deeper heading's section among it, which a
+    heading over the list would put under it, and `check` would pass over with the list
+    (Basile, 2026-12-14, "No heading there"; round 2 of #1086): it says what follows, and
+    the Markdown holds the list as text until the author puts a heading over the list and
+    one over what follows it. The audit reads such a paper exactly, leaving the list's lines
+    unread and the text after it read. Pinned by
+    `tests/test_word_list_by_field.py::test_the_conversion_makes_no_heading_where_text_follows_the_list`,
+    `tests/test_word_list_by_field.py::test_the_audit_reads_the_text_after_a_list_no_heading_was_made_over`
+    and `tests/test_word_list_by_field.py::test_a_deeper_section_after_the_list_is_text_that_follows_it`.
   - pandoc writes nothing of the text of a simple field (`w:fldSimple`) Word's bibliography
     is in, so that the audit reads such a list in the .docx but the Markdown `init --from`
-    writes does not hold it. Accepted.
+    writes does not hold it, which init says. Pinned by
+    `tests/test_word_list_by_field.py::test_the_conversion_says_a_simple_field_s_list_pandoc_writes_none_of`.
   - pandoc does not end a link's field nested in a field it does not know, Citavi's among
     them: where a Citavi list's entry holds a link, every paragraph after it is written as
     that link in the Markdown `init --from` writes, headings too, `# [References](...)`.

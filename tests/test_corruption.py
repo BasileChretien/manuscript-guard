@@ -52711,3 +52711,26 @@ def test_a_word_list_zotero_marks_with_text_after_it_hides_none_of_the_text(
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked and "WHO" in asked, asked
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_it(
+    tmp_path: Path,
+) -> None:
+    """The bibr probe's list under no heading, in a paper of level-1 sections, with a level-2
+    section straight after it: the heading "References" made over the list at level 1 held
+    the section, and G14 passed over its KRBV with the list (round 2 of #1086). No heading
+    is made there, and the section is read."""
+    from manuscript_guard.auditing.gates import run_gates
+
+    styles = {"word/styles.xml": f'<w:styles {W}><w:style w:type="paragraph" '
+              'w:styleId="Heading1"><w:name w:val="heading 1"/></w:style><w:style '
+              'w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style>'
+              "</w:styles>"}
+    after = _p("Sensitivity analysis", "Heading2") + _p("The KRBV recoded 87 reports.")
+    path = _docx(tmp_path / "paper.docx", _zotero_list(False) + after,
+                 {**_PANDOC_PARTS, **styles})
+    asked = " ".join(finding.message for finding in run_gates(path).language
+                     if finding.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked, asked
+    assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))

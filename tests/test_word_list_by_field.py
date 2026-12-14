@@ -32,6 +32,7 @@ NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 STYLES = (
     f"<w:styles {NS}>"
     '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style>'
     '<w:style w:type="paragraph" w:styleId="Bibliography"><w:name w:val="Bibliography"/>'
     "</w:style>"
     '<w:style w:type="paragraph" w:styleId="EndNoteBibliography">'
@@ -388,16 +389,62 @@ def test_the_conversion_makes_no_heading_where_the_first_entry_is_not_one_block(
 ) -> None:
     """The list's first paragraph stands twice in the paper, quoted in its text too: where
     pandoc's reading holds it as no one block, no heading is guessed, and that is said."""
-    from manuscript_guard.from_word import convert, what_was_done
+    from manuscript_guard.from_word import FIRST_IN_SEVERAL, convert, what_was_done
 
     body = (para("Introduction", "Heading1") + para(ENTRIES[0]) + para("Methods", "Heading1")
             + para(METHODS) + field_list(ZOTERO, style="Bibliography"))
     path = docx(tmp_path / "paper.docx", body)
     converted = convert(path)
     assert "# References" not in converted.text
-    assert converted.references_unplaced == ("Zotero's bibliography field",)
+    assert converted.references_unplaced == (("Zotero's bibliography field", FIRST_IN_SEVERAL),)
+    assert _written(converted.text) == [ENTRIES[0], *ENTRIES]
     said = what_was_done(path, converted)
-    assert "no heading was made over the reference list Zotero's bibliography field marks" in said
+    assert ("no heading was made over the reference list Zotero's bibliography field marks, "
+            f"which no heading names: {FIRST_IN_SEVERAL}; put a heading") in said, said
+
+
+@needs_pandoc
+def test_the_conversion_makes_no_heading_where_the_last_entry_is_not_one_block(
+    tmp_path: Path
+) -> None:
+    """The list's last paragraph is quoted in the text after it: from the first entry's block
+    on, its words are in two blocks, so no last block is guessed and no heading made; the
+    list is written as text under the heading before it, as `main` writes it, and why none
+    was made is said (round 2 of #1086)."""
+    from manuscript_guard.from_word import LAST_NOT_ONE, convert, what_was_done
+
+    path = docx(tmp_path / "paper.docx", paper(field_list(ZOTERO, style="Bibliography"),
+                                               after=para(ENTRIES[-1])))
+    converted = convert(path)
+    assert "# References" not in converted.text
+    assert converted.references_unplaced == (("Zotero's bibliography field", LAST_NOT_ONE),)
+    assert converted.unheaded_lines == ()
+    assert _written(converted.text)[:3] == list(ENTRIES)
+    said = what_was_done(path, converted)
+    assert f"which no heading names: {LAST_NOT_ONE}; put a heading" in said, said
+
+
+@needs_pandoc
+def test_the_conversion_says_a_simple_field_s_list_pandoc_writes_none_of(
+    tmp_path: Path
+) -> None:
+    """pandoc writes nothing of a simple field's text: no heading is made, and init says the
+    Markdown lacks the list rather than asking for a heading over it (round 2 of #1086)."""
+    from manuscript_guard.from_word import DROPPED, convert, what_was_done
+
+    path = docx(tmp_path / "paper.docx", paper(simple_field_list(" BIBLIOGRAPHY ")))
+    converted = convert(path)
+    assert "Ward NC" not in converted.text
+    assert converted.references_unplaced == (("Word's bibliography field", DROPPED),)
+    said = what_was_done(path, converted)
+    assert f"which no heading names: {DROPPED}\n" in said + "\n", said
+    assert "Word's bibliography field marks, which no heading names: " + DROPPED + ";" not in said
+
+
+def _written(text: str) -> list[str]:
+    """The lines of Markdown that hold one of `ENTRIES`, as written, its stop unescaped."""
+    lines = [line.replace("\\.", ".") for line in text.split("\n")]
+    return [line for line in lines if any(line.endswith(entry[-12:]) for entry in ENTRIES)]
 
 
 #: The reviewer's probe (round 1 of #1086): a sentence between the field's end and the next
@@ -421,7 +468,7 @@ def test_the_conversion_makes_no_heading_where_text_follows_the_list(tmp_path: P
     assert LIST_OPENS not in converted.text and LIST_ENDS not in converted.text
     assert converted.references_headings == ()
     assert converted.references_followed == (
-        ("Zotero's bibliography field", 1, "Of these, the KRBV coded 87 reports."),)
+        ("Zotero's bibliography field", 1, "Of these, the KRBV coded 87 reports.", True),)
     lines = converted.text.split("\n")
     ((start, end),) = converted.unheaded_lines
     listed = [line for line in lines[start:end] if line.strip()]
@@ -429,8 +476,8 @@ def test_the_conversion_makes_no_heading_where_text_follows_the_list(tmp_path: P
     assert "KRBV" not in "".join(lines[start:end]) and "KRBV" in lines[end], lines[end:]
     said = what_was_done(path, converted)
     assert ("no heading was made over the reference list Zotero's bibliography field marks, "
-            "which no heading names: 1 paragraph follows it with no heading between, from "
-            '"Of these, the KRBV coded 87 reports."') in said, said
+            'which no heading names: text follows it, from "Of these, the KRBV coded 87 '
+            "reports.\", up to the next heading at the level of the text's top headings") in said
 
 
 @needs_pandoc
@@ -453,6 +500,92 @@ def test_the_audit_reads_the_text_after_a_list_no_heading_was_made_over(
     lines = convert(path).text.split("\n")
     placed = [f.line for f in undefined if "KRBV" in f.message]
     assert placed and all("KRBV" in lines[line - 1] for line in placed), placed
+
+
+#: The reviewer's probe of round 2 of #1086: a section one level deeper than the text's top
+#: headings straight after the list, which falls under a heading over the list.
+DEEPER = para("Sensitivity analysis", "Heading2") + para("The KRBV recoded 87 reports.")
+
+
+@needs_pandoc
+def test_a_deeper_section_after_the_list_is_text_that_follows_it(tmp_path: Path) -> None:
+    """A level-2 section after the list in a paper of level-1 sections: a "# References" over
+    the list would hold it, and G14 would pass over it with the list. No heading is made, the
+    section is said to follow, and the audit asks about its KRBV and not the initials (round 2
+    of #1086)."""
+    from manuscript_guard.auditing.gates import run_gates
+    from manuscript_guard.from_word import convert, what_was_done
+
+    path = docx(tmp_path / "paper.docx", paper(field_list(ZOTERO, style="Bibliography"),
+                                               after=DEEPER))
+    converted = convert(path)
+    assert "# References" not in converted.text
+    assert "## Sensitivity analysis" in converted.text
+    assert converted.references_followed == (
+        ("Zotero's bibliography field", 2, "Sensitivity analysis", False),)
+    assert 'from "Sensitivity analysis", up to the end of the text' in what_was_done(
+        path, converted)
+    asked = " ".join(f.message for f in run_gates(path).language
+                     if f.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked, asked
+    assert not set(INITIALS) & set(re.findall(r"[A-Z]{2,}", asked)), asked
+
+
+_NUMBERING = (
+    f"<w:numbering {NS}>"
+    + "".join(f'<w:abstractNum w:abstractNumId="{n}"><w:lvl w:ilvl="0"><w:start w:val="1"/>'
+              '<w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>'
+              for n in (0, 1))
+    + "".join(f'<w:num w:numId="{n + 1}"><w:abstractNumId w:val="{n}"/></w:num>' for n in (0, 1))
+    + "</w:numbering>"
+)
+
+
+def _numbered(text: str, numbering: int, style: str | None = None) -> str:
+    """A paragraph Word numbers in the count `numbering` of `_NUMBERING`."""
+    shown = f'<w:pStyle w:val="{style}"/>' if style else ""
+    return (f'<w:p><w:pPr>{shown}<w:numPr><w:ilvl w:val="0"/><w:numId w:val="{numbering}"/>'
+            f"</w:numPr></w:pPr>{_run(text)}</w:p>")  # fmt: skip
+
+
+def _with_numbering(path: Path) -> Path:
+    """The .docx at `path` with `_NUMBERING` as its numbering part."""
+    with zipfile.ZipFile(path) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    parts["word/numbering.xml"] = _NUMBERING.encode()
+    parts["word/_rels/document.xml.rels"] = parts["word/_rels/document.xml.rels"].replace(
+        b"</Relationships>", f'<Relationship Id="rId2" Type="{_TYPE}/numbering" '
+        'Target="numbering.xml"/></Relationships>'.encode())
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, part in parts.items():
+            archive.writestr(name, part)
+    return path
+
+
+@needs_pandoc
+def test_a_numbered_list_is_kept_apart_from_a_numbered_list_beside_it(tmp_path: Path) -> None:
+    """A list in the style Word numbers, straight after a numbered list of the Methods and
+    with text after it: pandoc writes `<!-- -->` between two lists that touch, so that Markdown
+    reads two, and taking out the marks of where the reference list opens leaves it there,
+    and the reference list's lines are its own (round 2 of #1086)."""
+    from manuscript_guard.from_word import APART, convert
+
+    methods = _numbered("We searched MEDLINE.", 1) + _numbered("We screened 412 reports.", 1)
+    listed = "".join(_numbered(entry.split(". ", 1)[1], 2, "Bibliography") for entry in ENTRIES)
+    body = (para("Introduction", "Heading1") + para(INTRODUCTION) + para("Methods", "Heading1")
+            + methods + listed + _numbered("Of these, 87 were withdrawn.", 1)
+            + para("Appendix", "Heading1") + para("The WHO coded 45 reactions."))
+    converted = convert(_with_numbering(docx(tmp_path / "paper.docx", body)))
+    lines = converted.text.split("\n")
+    ((start, end),) = converted.unheaded_lines
+    said = [line for line in lines if line.strip()]
+    screened = said.index("2.  We screened 412 reports.")
+    assert said[screened + 1] == APART, said
+    assert said[screened + 2].startswith("1.  Ward NC"), said
+    # Word numbers it on from the Methods' list, whose count it is in.
+    assert said[screened + 5] == APART and said[screened + 6].startswith("3.  Of these"), said
+    within = [line for line in lines[start:end] if line.strip()]
+    assert len(within) == 3 and within[0].startswith("1.  Ward NC"), within
 
 
 @needs_pandoc

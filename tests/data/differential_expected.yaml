@@ -38,10 +38,12 @@ expected:
     why: >-
       the Markdown `init --from` writes has a heading "References" over each list a field, a
       content control or the style marks with no heading over it and no text after it before
-      the next heading (Basile, 2026-12-14: make the heading); where text follows, it makes
-      none, says what follows, and gives the list's lines for the audit's G6 and G14 to leave
-      unread ("No heading there", review of #1086); the base makes none, and both leave the
-      list under a heading as it was
+      the next heading at the level of the text's top headings (Basile, 2026-12-14: make the
+      heading); where text follows, a deeper section among it, it makes none, says what
+      follows, gives the list's lines for the audit's G6 and G14 to leave unread, and keeps
+      the list apart from a list beside it ("No heading there", reviews of #1086); where none
+      can be placed, it says why; the base makes none, and both leave the list under a
+      heading as it was
   - reading: figure script numbers
     why: >-
       an R Markdown or Quarto figure script is read by the chunks it runs, each in its own

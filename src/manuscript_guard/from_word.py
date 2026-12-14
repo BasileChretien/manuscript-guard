@@ -140,13 +140,14 @@ class Converted:
     #: None (`from_word_abstract.keywords_heading`).
     keywords_heading: str | None = None
     #: What marks each reference list with no heading over it that a heading "References"
-    #: was made over, and each one none was made over as its first paragraph starts no one
-    #: block (`references_headings`).
+    #: was made over (`references_headings`), and each one none was made over as it could
+    #: not be placed, with why (`Headed.unplaced`).
     references_headings: tuple[str, ...] = ()
-    references_unplaced: tuple[str, ...] = ()
-    #: Each such list none was made over as text follows it before the next heading: what
-    #: marks it, how many blocks of text follow, and the first one's opening words.
-    references_followed: tuple[tuple[str, int, str], ...] = ()
+    references_unplaced: tuple[tuple[str, str], ...] = ()
+    #: Each such list none was made over as text follows it: what marks it, how many blocks
+    #: of text follow it, the first one's opening words, and whether a heading ends them
+    #: (`Headed.followed`).
+    references_followed: tuple[tuple[str, int, str, bool], ...] = ()
     #: The lines of `text`, 0-based `[start, end)`, of each list of `references_followed`,
     #: which the audit's G6 and G14 do not read (`auditing.gates`): it ends where the field
     #: or the style ends, and the text after it is read (Basile, 2026-12-14, "exact end").
@@ -250,17 +251,38 @@ class Headed(NamedTuple):
     blocks: list
     #: What marks each list a heading "References" was made over.
     made: tuple[str, ...]
-    #: What marks each list none was made over, as its first paragraph starts no one block.
-    unplaced: tuple[str, ...]
-    #: Each list none was made over as text follows it before the next heading: what marks
-    #: it, how many blocks of text follow, and the first one's opening words.
-    followed: tuple[tuple[str, int, str], ...]
+    #: What marks each list none was made over as it could not be placed, and why
+    #: (`DROPPED`, `FIRST_IN_NONE`, `FIRST_IN_SEVERAL`, `LAST_NOT_ONE`, `SHARED`).
+    unplaced: tuple[tuple[str, str], ...]
+    #: Each list none was made over as text follows it: what marks it, how many blocks of
+    #: text follow it, the first one's opening words, and whether a heading ends them (else
+    #: the end of the text does).
+    followed: tuple[tuple[str, int, str, bool], ...]
 
+
+#: Why no heading was made over a list (`Headed.unplaced`): pandoc wrote nothing of it, as it
+#: writes nothing of a simple field's text; its first paragraph starts no block of what pandoc
+#: wrote, or more than one; its last paragraph's words are not in exactly one block from
+#: there; or its blocks are another list's too.
+DROPPED = "pandoc writes none of it into the text, so the Markdown does not hold it"
+FIRST_IN_NONE = "no block of the text starts with its first paragraph's words"
+FIRST_IN_SEVERAL = "more than one block of the text starts with its first paragraph's words"
+LAST_NOT_ONE = "its last paragraph's words are not in exactly one block from its first on"
+SHARED = "its paragraphs are in a block another reference list's are in"
 
 #: Where a list over which no heading was made opens and ends in the Markdown written, taken
-#: out of the text once its lines are known (`_listed_lines`).
+#: out of the text once its lines are known (`_listed_lines`); each `APART` where it stands
+#: between two lists, as pandoc writes `<!-- -->` between two lists that touch, so that
+#: Markdown reads them as two (round 2 of #1086).
 LIST_OPENS = "<!-- manuscript-guard: a reference list opens here -->"
 LIST_ENDS = "<!-- manuscript-guard: a reference list ends here -->"
+LIST_OPENS_APART = "<!-- manuscript-guard: a reference list opens here, after a list -->"
+LIST_ENDS_APART = "<!-- manuscript-guard: a reference list ends here, before a list -->"
+APART = "<!-- -->"
+#: Each mark: whether it opens a list, and whether `APART` stands in its place.
+_MARKS = {LIST_OPENS: (True, False), LIST_OPENS_APART: (True, True),
+          LIST_ENDS: (False, False), LIST_ENDS_APART: (False, True)}  # fmt: skip
+_LISTS = ("BulletList", "OrderedList")
 
 
 def references_headings(path: Path, blocks: list) -> Headed:
@@ -273,11 +295,13 @@ def references_headings(path: Path, blocks: list) -> Headed:
 
     The list's first paragraph is the one block it starts, its letters and digits compared,
     and its last the one block from there that holds its last paragraph's; where either is
-    not one block, none is guessed and no heading is made. Nor is one made where a block of
-    text follows the list before the next heading, which a heading over the list would put
-    under it, and `check` would pass over with the list (Basile, 2026-12-14, "No heading
-    there"): the list is marked instead, for the audit to leave unread (`LIST_OPENS`,
-    `unheaded_lines`), and `check` reads it as text until the author gives it a heading."""
+    not one block, none is guessed and no heading is made (`_unplaced`). Nor is one made
+    where text follows the list before the next heading at the level a heading over it would
+    take, a deeper heading's section among it: a heading over the list would put that text
+    under it, and `check` would pass over it with the list (Basile, 2026-12-14, "No heading
+    there"; round 2 of #1086). The list is marked instead, for the audit to leave unread
+    (`LIST_OPENS`, `unheaded_lines`), and `check` reads it as text until the author gives it
+    a heading."""
     from manuscript_guard.audit import docx_bibliography_spans
     from manuscript_guard.text.docx import NotADocx, read_docx_text
     from manuscript_guard.text.reference_lists import Listed
@@ -292,34 +316,37 @@ def references_headings(path: Path, blocks: list) -> Headed:
         return Headed(blocks, (), (), ())
     lines = document.body.split("\n")
     keys = [_letters(text_of(block)) for block in blocks]
+    level = _made_level(blocks)
     placed: list[tuple[int, str]] = []
-    followed: list[tuple[int, int, str, list]] = []
-    unplaced: list[str] = []
+    followed: list[tuple[int, int, str, list, bool]] = []
+    unplaced: list[tuple[str, str]] = []
     taken: set[int] = set()
     for span in unheaded:
-        first = _one_block(keys, _letters(lines[span[0]]))
-        last = None if first is None else _last_block(keys, _letters(lines[span[1] - 1]), first)
+        first_words, last_words = _letters(lines[span[0]]), _letters(lines[span[1] - 1])
+        first = _one_block(keys, first_words)
+        last = None if first is None else _last_block(keys, last_words, first)
         if first is None or last is None or taken & set(range(first, last + 1)):
-            unplaced.append(span.by)
+            unplaced.append((span.by, _unplaced(keys, first_words, first, last)))
             continue
         taken |= set(range(first, last + 1))
-        after = _followed_by(blocks, last)
+        after, ended = _followed_by(blocks, last, level)
         if after:
-            followed.append((first, last, span.by, after))
+            followed.append((first, last, span.by, after, ended))
         else:
             placed.append((first, span.by))
-    level = _made_level(blocks)
     # Each made block by its place, an end before what opens at the same place.
     inserts = [(at, 1, _heading("References", level)) for at, _by in placed]
-    for first, last, _by, _after in followed:
-        inserts += [(first, 1, _raw(LIST_OPENS)), (last + 1, 0, _raw(LIST_ENDS))]
+    for first, last, _by, _after, _ended in followed:
+        opens = LIST_OPENS_APART if _between_lists(blocks, first) else LIST_OPENS
+        ends = LIST_ENDS_APART if _between_lists(blocks, last + 1) else LIST_ENDS
+        inserts += [(first, 1, _raw(opens)), (last + 1, 0, _raw(ends))]
     made = list(blocks)
     for at, _rank, block in sorted(inserts, key=lambda one: one[:2], reverse=True):
         made.insert(at, block)
     followed.sort(key=lambda one: one[0])
     return Headed(made, tuple(by for _at, by in sorted(placed)), tuple(unplaced),
-                  tuple((by, len(after), _opening(after[0]))
-                        for _first, _last, by, after in followed))  # fmt: skip
+                  tuple((by, len(after), _opening(after[0]), ended)
+                        for _first, _last, by, after, ended in followed))  # fmt: skip
 
 
 def _one_block(keys: list[str], first: str) -> int | None:
@@ -337,15 +364,35 @@ def _last_block(keys: list[str], last: str, first: int) -> int | None:
     return holding[0] if len(holding) == 1 else None
 
 
-def _followed_by(blocks: list, last: int) -> list:
-    """The blocks after `blocks[last]` up to the next heading that hold words."""
+def _unplaced(keys: list[str], first_words: str, first: int | None, last: int | None) -> str:
+    """Why a list whose first paragraph's letters and digits are `first_words`, found as the
+    block `first` and the block `last` (`_one_block`, `_last_block`), was not placed."""
+    if first is None:
+        if not any(first_words and first_words in key for key in keys):
+            return DROPPED
+        starts = sum(1 for key in keys if first_words and key.startswith(first_words))
+        return FIRST_IN_SEVERAL if starts > 1 else FIRST_IN_NONE
+    return LAST_NOT_ONE if last is None else SHARED
+
+
+def _followed_by(blocks: list, last: int, level: int) -> tuple[list, bool]:
+    """The blocks after `blocks[last]` that hold words, up to the next heading of `level` or
+    above, a deeper one among them, as a deeper heading's section falls under a heading of
+    `level` made over the list (`gates.language._region`); and whether such a heading ends
+    them, where the end of the text does not."""
     after = []
     for block in blocks[last + 1 :]:
-        if block["t"] == "Header":
-            break
+        if block["t"] == "Header" and block["c"][0] <= level:
+            return after, True
         if _letters(text_of(block)):
             after.append(block)
-    return after
+    return after, False
+
+
+def _between_lists(blocks: list, at: int) -> bool:
+    """Whether `blocks[at]` and the block before it are both lists, which pandoc writes
+    `<!-- -->` between."""
+    return 0 < at < len(blocks) and all(blocks[one]["t"] in _LISTS for one in (at - 1, at))
 
 
 def _made_level(blocks: list) -> int:
@@ -367,8 +414,9 @@ def _raw(text: str) -> dict:
 
 def _listed_lines(text: str) -> tuple[str, tuple[tuple[int, int], ...]]:
     """`text` without the marks of where each list no heading was made over opens and ends
-    (`LIST_OPENS`, `LIST_ENDS`), each with the blank line pandoc writes after a block; and
-    each such list's lines in the text so left, 0-based `[start, end)`."""
+    (`_MARKS`), each with the blank line pandoc writes after a block, but for `APART` in the
+    place of one that stood between two lists, once; and each such list's lines in the text
+    so left, 0-based `[start, end)`."""
     kept: list[str] = []
     found: list[tuple[int, int]] = []
     opened: int | None = None
@@ -376,16 +424,19 @@ def _listed_lines(text: str) -> tuple[str, tuple[tuple[int, int], ...]]:
     at = 0
     while at < len(lines):
         line = lines[at]
-        if line in (LIST_OPENS, LIST_ENDS):
-            if line == LIST_OPENS:
-                opened = len(kept)
-            elif opened is not None:
-                found.append((opened, len(kept)))
-                opened = None
-            at += 2 if at + 1 < len(lines) and not lines[at + 1] else 1
+        if line not in _MARKS:
+            kept.append(line)
+            at += 1
             continue
-        kept.append(line)
-        at += 1
+        opens, apart = _MARKS[line]
+        if not opens and opened is not None:
+            found.append((opened, len(kept)))
+            opened = None
+        at += 2 if at + 1 < len(lines) and not lines[at + 1] else 1
+        if apart and APART not in kept[-2:]:
+            kept += [APART, ""]
+        if opens:
+            opened = len(kept)
     return "\n".join(kept), tuple(found)
 
 
@@ -1265,15 +1316,17 @@ def what_was_done(docx: Path, converted: Converted) -> str:
               "which no heading named, as the audit reads it"
               for by in converted.references_headings]  # fmt: skip
     lines += [f"    no heading was made over the reference list {by} marks, which no heading "
-              "names: its first paragraph is not where one block of the text starts; put a "
-              "heading \"References\" over it, or check reads it as text"
-              for by in converted.references_unplaced]  # fmt: skip
+              f"names: {why}" + ("" if why == DROPPED else "; put a heading \"References\" "
+                                "over it, or check reads it as text")
+              for by, why in converted.references_unplaced]  # fmt: skip
     lines += [f"    no heading was made over the reference list {by} marks, which no heading "
-              f"names: {count} {'paragraph follows' if count == 1 else 'paragraphs follow'} it "
-              f"with no heading between, from \"{opening}\", which a heading over the list "
-              "would put under it; put a heading \"References\" over the list and one over "
-              "what follows it, or check reads the list as text"
-              for by, count, opening in converted.references_followed]  # fmt: skip
+              f"names: text follows it, from \"{opening}\", up to "
+              + ("the next heading at the level of the text's top headings" if ended
+                 else "the end of the text")
+              + ", which a heading over the list would put under it; put a heading "
+              "\"References\" over the list and one over what follows it, or check reads "
+              "the list as text"
+              for by, _count, opening, ended in converted.references_followed]  # fmt: skip
     lines.append(f"  tables: {converted.tables} written as pipe tables")
     if converted.tables_left:
         lines.append("  tables left as pandoc writes them: check reads a grid table's rows, "

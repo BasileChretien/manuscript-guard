@@ -15149,7 +15149,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     "28 \x05 C" four times, is passed over whole: a short form it defines is then asked as
     used and not defined, and one it alone uses as defined and not used again. Accepted.
   - A line with three or fewer, "Std(z)" read as "StdðzÞ", is read as before, and what the
-    readings find in its words is reported. Pinned by
+    readings find in its words is reported. Two, which reaches such a line too, was
+    considered and not taken (Basile, 2026-12-14, "Four or more"): on the reading measure's
+    200 open papers it passes over 1789 words in 20 papers, 843 of them words of the
+    published text, where four passes over 529 in 8, 111 of them the published text. Pinned by
     `tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over`.
   - A piece of a formula that the PDF's reader sets on a line of its own, with none of the
     font's characters on it, is read: pdf-multi-1's "{2isv" and "{iw{2itv" stand alone

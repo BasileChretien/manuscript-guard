@@ -648,9 +648,10 @@ CHUNKED = (".rmd", ".qmd")
 #: A fence's opening line: what stands before it, a block quote's `>` among it as knitr takes
 #: it (`> ```{r}`), the fence, and what follows the fence.
 _FENCE = re.compile(r"^(?P<before>[ \t>]*)(?P<fence>`{3,}|~{3,})(?P<rest>.*)$")
-#: What follows the fence of a chunk that runs: `{r}`, `{r, echo=FALSE}`, `{python}`. A block
-#: fenced `r` or `{.r}` is shown and not run.
-_CHUNK = re.compile(r"[ \t]*\{[ \t]*([A-Za-z]+)\b[^}]*\}[ \t]*")
+#: What follows the fence of a chunk that runs: `{r}`, `{r, echo=FALSE}`, `{python}`, read to
+#: its last brace as knitr reads it, so that an option holding one (`fig.cap="$\hat{\beta}$"`)
+#: ends nothing. A block fenced `r` or `{.r}` is shown and not run.
+_CHUNK = re.compile(r"[ \t]*\{[ \t]*([A-Za-z]+)\b.*\}[ \t]*")
 _CHUNK_LANGUAGES = {"r": R, "python": PYTHON}
 
 

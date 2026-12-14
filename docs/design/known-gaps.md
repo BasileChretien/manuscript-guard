@@ -2283,7 +2283,8 @@ Added by the adversarial review, verified and **not** fixed:
   (`kdeplot`) are not. A method of the same name on another object is taken for one: any
   `.sample(` or `.std(`. Any seed call in the script (`np.random.seed`, `default_rng(7)`,
   `random.seed`, `set.seed`) is taken to settle every random call in it, though
-  `np.random.seed` does not seed Python's `random` module. A draw from a generator the script
+  `np.random.seed` does not seed Python's `random` module; a strip plot is settled only by
+  `np.random.seed`, since it jitters from numpy's global state. A draw from a generator the script
   made, `rng = np.random.default_rng()` and then `rng.normal()`, is a method of that object
   and not under `np.random.`, so it is not read even unseeded; a test pins it. The figure's
   sheet lists what is allowed under `allow_estimates`, and a section there that is no list
@@ -2787,7 +2788,8 @@ Recorded by review, judged contrived or rare by the reviewer that found each, an
   say (2026-12-14).** G3 reads a chunk whose fence opens `{r` or `{python`, in its
   language, and nothing else of the file: code written inline (`` `r sample(3)` ``) is not
   read, though knitr runs it. A chunk's options are not read, so one knitr does not run
-  (`eval=FALSE`) is read like any other. Pinned by
+  (`eval=FALSE`) is read like any other: its draws are said, and a `set.seed` in it is
+  taken to settle the draws of every other chunk in its language. Pinned by
   `tests/test_corruption.py::test_an_rmd_figure_script_is_read_by_the_chunks_it_runs`.
 - **Figure files.** With no `widths_mm` in the profile and no `print_width_mm` beside the
   figure, resolution, height and shrinking are not checked;

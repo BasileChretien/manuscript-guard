@@ -27679,8 +27679,10 @@ def figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[str]]]:
 ESTIMATING_PIECES = ("python chunk", "r chunk", "quoted chunk", "form feed", "definition",
                      "strip plot", "jitter by name", "dodge by name", "prose", "inline code",
                      "shown block")  # fmt: skip
-#: A call of each language G3 says, as written, the name it says it by, and whether a seed
-#: set in the script settles it.
+#: A call of each language G3 says, as written, the name it says it by, and the seeds set in
+#: the script that settle it: any of its language (True), numpy's global seed alone
+#: (`NUMPY_SEED`, a strip plot's), or none (False).
+NUMPY_SEED = "np.random.seed"
 _PYTHON_ESTIMATES = (("sns.barplot(data=frame)", "sns.barplot", False),
                      ("spread = frame.std()", "frame.std", False),
                      ("subset = frame.sample(5)", "frame.sample", True))  # fmt: skip
@@ -27688,8 +27690,11 @@ _R_ESTIMATES = (("p <- p + stat_summary()", "stat_summary", False),
                 ("x <- rnorm(5)", "rnorm", True),
                 ("i <- sample.int(10)", "sample.int", True))  # fmt: skip
 #: Where a piece's call is said: its line in the piece, the name, the line as the finding
-#: shows it, and whether a seed settles it.
-_Said = tuple[int, str, str, bool]
+#: shows it, and the seeds that settle it, as in `_PYTHON_ESTIMATES`.
+_Said = tuple[int, str, str, bool | str]
+#: The seed each language's chunk sets first in a seeded script, as drawn: Python's three
+#: ways, of which only numpy's global seed settles a strip plot.
+_PYTHON_SEEDS = (f"{NUMPY_SEED}(7)", "rng = np.random.default_rng(7)", "random.seed(7)")
 
 
 def _estimating_piece(draw: st.DrawFn, kind: str) -> tuple[list[str], list[_Said]]:
@@ -27699,7 +27704,8 @@ def _estimating_piece(draw: st.DrawFn, kind: str) -> tuple[list[str], list[_Said
         line, name, random = draw(st.sampled_from(_PYTHON_ESTIMATES if python
                                                   else _R_ESTIMATES))  # fmt: skip
         header = draw(st.sampled_from(("{python}", "{python echo=False}") if python
-                                      else ("{r}", "{r, echo=FALSE}", "{R fig.width=7}")))
+                                      else ("{r}", "{r, echo=FALSE}", "{R fig.width=7}",
+                                            '{r, fig.cap="Effect $\\hat{\\beta}$"}')))
         before = "> " if kind == "quoted chunk" else ""
         return ([f"{before}```{header}", f"{before}{line}", f"{before}```"],
                 [(1, name, line, random)])  # fmt: skip
@@ -27712,7 +27718,7 @@ def _estimating_piece(draw: st.DrawFn, kind: str) -> tuple[list[str], list[_Said
         return ["```{python}", defined, "    return None", "```"], []
     if kind == "strip plot":
         return ["```{python}", "sns.stripplot(data=frame)", "```"], [
-            (1, "sns.stripplot", "sns.stripplot(data=frame)", True)]
+            (1, "sns.stripplot", "sns.stripplot(data=frame)", NUMPY_SEED)]
     if kind in ("jitter by name", "dodge by name"):
         geom = draw(st.sampled_from(("geom_point", "geom_jitter", "geom_text")))
         value = draw(st.sampled_from(("jitter", "jitterdodge") if kind == "jitter by name"
@@ -27738,25 +27744,27 @@ def _estimating_piece(draw: st.DrawFn, kind: str) -> tuple[list[str], list[_Said
 def estimating_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[list[Any]]]]:
     """An R Markdown or Quarto figure script with a piece of every kind of `ESTIMATING_PIECES`,
     more where drawn, in an order drawn, twice: as drawn, and with a chunk of each language
-    that sets a seed first. Each is given as its suffix, its text and what G3 says it
-    estimates, in the order of its lines: the call's name, its line and the line as the
-    finding shows it."""
+    that sets a seed first, Python's in one of three ways. Each is given as its suffix, its
+    text and what G3 says it estimates, in the order of its lines: the call's name, its line
+    and the line as the finding shows it."""
     kinds = list(ESTIMATING_PIECES) + draw(st.lists(st.sampled_from(ESTIMATING_PIECES),
                                                     max_size=3))  # fmt: skip
     pieces = [_estimating_piece(draw, kind) for kind in draw(st.permutations(kinds))]
     suffix = draw(st.sampled_from((".Rmd", ".qmd", ".rmd")))
     head = draw(st.sampled_from(([], ["---", "title: Figure 1", "---", ""])))
+    python_seed = draw(st.sampled_from(_PYTHON_SEEDS))
     scripts = []
     for seeded in (False, True):
         lines = list(head)
         if seeded:
-            lines += ["```{r}", "set.seed(7)", "```", "", "```{python}", "np.random.seed(7)",
+            lines += ["```{r}", "set.seed(7)", "```", "", "```{python}", python_seed,
                       "```", ""]  # fmt: skip
         said: list[list[Any]] = []
         for piece, found in pieces:
             first = len(lines) + 1
             said += [[name, first + at, shown] for at, name, shown, random in found
-                     if not (random and seeded)]  # fmt: skip
+                     if not (seeded and (random is True or random
+                                         and python_seed.startswith(f"{random}(")))]  # fmt: skip
             lines += [*piece, ""]
         scripts.append((suffix, "\n".join(lines), sorted(said, key=lambda one: one[1])))
     return scripts

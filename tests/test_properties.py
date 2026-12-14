@@ -25776,8 +25776,17 @@ _FIGURE_FILLER = {
     "python": ("x = 1", "fig, ax = plt.subplots()", "values = frame['y']", "ax.set_xlabel('Dose')"),
     "r": ("x <- 1", "p <- ggplot(d, aes(x, y))", "theme_set(theme_bw())", "d$z <- d$x + 1"),
 }
-_SEED_CALLS = {"python": ("np.random.seed(7)", "rng = np.random.default_rng(7)"),
+_SEED_CALLS = {"python": ("np.random.seed(7)", "rng = np.random.default_rng(7)", "random.seed(7)"),
                "r": ("set.seed(7)",)}  # fmt: skip
+
+
+def _settled_by(rule, seed: str | None) -> bool:
+    """Whether the seed a script sets first (None: none) settles the rule's random call: any
+    seed, or one of those the rule names under `seeds` (round 1 of #1084: a strip plot draws
+    from numpy's global state, which only `np.random.seed` seeds)."""
+    if not rule.seeded or seed is None:
+        return False
+    return not rule.seeds or seed.split("= ")[-1].split("(")[0] in rule.seeds
 
 
 def _called(draw: st.DrawFn, rule, language: str) -> str:
@@ -25791,7 +25800,8 @@ def _called(draw: st.DrawFn, rule, language: str) -> str:
     return draw(st.sampled_from(("sns.", "frame.", "frame.y."))) + name
 
 
-def _given_plans(draw: st.DrawFn, rule, equals: str, seeded: bool) -> list[tuple[str, bool]]:
+def _given_plans(draw: st.DrawFn, rule, equals: str, seed: str | None
+                 ) -> list[tuple[str, bool]]:  # fmt: skip
     """A geom made the rule's call by the string one of its arguments is given, in either
     quote (`geom_point(d, position = "jitter")`), and in a comment, each with whether it is
     found."""
@@ -25800,7 +25810,7 @@ def _given_plans(draw: st.DrawFn, rule, equals: str, seeded: bool) -> list[tuple
         geom = draw(st.sampled_from(("geom_point", "geom_text", "geom_label")))
         quote = draw(st.sampled_from(("'", '"')))
         call = f"{geom}(d, {name}{equals}{quote}{draw(st.sampled_from(values))}{quote})"
-        plans += [(call, not (rule.seeded and seeded)), (f"# {call}", False)]
+        plans += [(call, not _settled_by(rule, seed)), (f"# {call}", False)]
     return plans
 
 
@@ -25817,19 +25827,20 @@ def _figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[tuple[int, str
         equals = "=" if language == "python" else " = "
         nothing = draw(st.sampled_from(("None",) if language == "python" else ("NA", "NULL")))
         for seeded in (False, True):
+            seed = draw(st.sampled_from(_SEED_CALLS[language])) if seeded else None
             plans: list[tuple[str, bool]] = []
             for rule in rules()[language]:
                 if rule.given:
-                    plans += _given_plans(draw, rule, equals, seeded)
+                    plans += _given_plans(draw, rule, equals, seed)
                     continue
                 call = _called(draw, rule, language)
-                plans.append((f"{call}(d)", not (rule.seeded and seeded)))
+                plans.append((f"{call}(d)", not _settled_by(rule, seed)))
                 for name, values in rule.unless.items():
                     plans.append((f"{call}(d, {name}{equals}{values[0]})", False))
                 if rule.stated:
                     plans.append((f"{call}(d, {rule.stated}{equals}7)", False))
                     plans.append(
-                        (f"{call}(d, {rule.stated}{equals}{nothing})", not (rule.seeded and seeded))
+                        (f"{call}(d, {rule.stated}{equals}{nothing})", not _settled_by(rule, seed))
                     )
                 plans.append((f"# {call}(d)", False))
                 plans.append((f'label = "{call}(d)"', False))
@@ -25838,14 +25849,14 @@ def _figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[tuple[int, str
                 # comparison, `==`, names no argument.
                 for name, values in rule.unless.items():
                     inner = f"g({name}{equals}{values[0]})"
-                    plans.append((f"{call}(d, x{equals}{inner})", not (rule.seeded and seeded)))
+                    plans.append((f"{call}(d, x{equals}{inner})", not _settled_by(rule, seed)))
                     plans.append((f"{call}(g(d, y), {name}{equals}{values[0]})", False))
                 if rule.stated:
                     compared = f"{call}(d, {rule.stated} == 7)"
-                    plans.append((compared, not (rule.seeded and seeded)))
+                    plans.append((compared, not _settled_by(rule, seed)))
             lines = [draw(st.sampled_from(_FIGURE_FILLER[language]))]
-            if seeded:
-                lines.append(draw(st.sampled_from(_SEED_CALLS[language])))
+            if seed:
+                lines.append(seed)
             text, expected = "", []
             for line, found in draw(st.permutations(plans)):
                 lines.append(draw(st.sampled_from(_FIGURE_FILLER[language])))
@@ -25861,7 +25872,7 @@ def _figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[tuple[int, str
             call = _called(draw, rule, language)
             text = "\n".join(lines) + "\n"
             lines.append(f"{call}(d, {rule.stated}{equals}" if rule.stated else f"{call}(d,")
-            if not (rule.seeded and seeded):
+            if not _settled_by(rule, seed):
                 expected.append((len(text), call))
             scripts.append((language, "\n".join(lines) + "\n", expected))
     return scripts
@@ -25873,8 +25884,9 @@ def test_a_call_that_estimates_is_found_unless_it_is_told_not_to(
 ) -> None:
     """Each call that estimates, samples, draws at random or drops rows is found where it
     stands, in Python and R. Not where an argument turns it off or a seed or divisor is
-    given, not where a seed set in the script settles a random one, and not in a comment or
-    a string. A seed given as nothing ("None", "NA") settles nothing."""
+    given, not where a seed set in the script settles a random one (a strip plot's only
+    numpy's global seed), and not in a comment or a string. A seed given as nothing ("None",
+    "NA") settles nothing."""
     from manuscript_guard.gates.figure_estimates import estimates_in
 
     for language, text, expected in scripts:
@@ -33850,10 +33862,12 @@ def test_g3_reads_what_an_rmd_figure_script_estimates_in_the_chunks_it_runs(
     definition of a name a call is known by (`def std(values):`, `class sample(Base):`), a
     strip plot, a jitter given by name to a geom (`geom_point(position = "jitter")`) and a
     dodge given by name; prose and inline code that name a call, and a block only shown
-    (```` ```r ````). G3 says each call that estimates in a chunk that runs, on its line of
-    the file, with that line as it reads it (the quote's `> ` off, a form feed above parting
-    nothing), the random ones only where no seed is set in their language, and nothing else
-    (Basile, 2026-12-14)."""
+    (```` ```r ````). A chunk's header may hold a brace (`fig.cap="$\\hat{\\beta}$"`), and
+    Python's seed is numpy's global one, a generator's or the standard library's. G3 says
+    each call that estimates in a chunk that runs, on its line of the file, with that line as
+    it reads it (the quote's `> ` off, a form feed above parting nothing), the random ones
+    only where no seed that settles them is set in their language, and nothing else (Basile,
+    2026-12-14; round 1 of #1084)."""
     read = READINGS["figure script numbers"]()
     for suffix, text, said in drawn:
         found = read({"suffix": suffix, "text": text})["findings"]
@@ -33919,7 +33933,21 @@ def _a_quoted_chunk_is_not_read(patch: pytest.MonkeyPatch) -> None:
 def _a_block_only_shown_is_run(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.text import code
 
-    patch.setattr(code, "_CHUNK", re.compile(r"[ \t]*\{?[ \t]*([A-Za-z]+)\b[^}]*\}?[ \t]*"))
+    patch.setattr(code, "_CHUNK", re.compile(r"[ \t]*\{?[ \t]*([A-Za-z]+)\b.*\}?[ \t]*"))
+
+
+def _a_chunk_header_ends_at_its_first_brace(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_CHUNK", re.compile(r"[ \t]*\{[ \t]*([A-Za-z]+)\b[^}]*\}[ \t]*"))
+
+
+def _any_seed_settles_a_strip_plot(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_estimates
+
+    patch.setattr(figure_estimates, "_seeded", lambda rule, calls, language: any(
+        figure_estimates.named(call.name, figure_estimates.SEEDS[language]) and call.given
+        for call in calls))  # fmt: skip
 
 
 @holds(40, svg_figures())
@@ -46132,7 +46160,13 @@ BROKEN = {
            ("any string position is a jitter", _any_string_position_is_a_jitter),
            ("a quoted chunk is not read", _a_quoted_chunk_is_not_read),
            ("a block only shown is run", _a_block_only_shown_is_run),
+           ("a chunk header ends at its first brace", _a_chunk_header_ends_at_its_first_brace),
+           ("any seed settles a strip plot", _any_seed_settles_a_strip_plot),
        )},
+    "any seed settles a strip plot, in a script": (
+        _any_seed_settles_a_strip_plot,
+        test_a_call_that_estimates_is_found_unless_it_is_told_not_to,
+    ),
     "an SVG's stylesheet is drawn text": (
         _a_stylesheet_is_drawn,
         test_g3_reads_the_text_an_svg_draws_and_nothing_else,

@@ -11,8 +11,9 @@ divides by n and pandas' by n - 1, and `dropna` can leave other rows than the an
 
 So each call in `data/figure_estimates.yaml` found in a figure's script is a warning
 (`figure-estimates`), unless an argument there tells it not to estimate, an argument settles
-it (a seed, a divisor), a seed set in the script settles a random one, or the figure's
-`<name>.guard.yaml` gives a reason under `allow_estimates`.
+it (a seed, a divisor), a seed set in the script settles a random one (for a strip plot,
+numpy's global seed alone), or the figure's `<name>.guard.yaml` gives a reason under
+`allow_estimates`.
 
 The calls are read from the script's tokens (`text/code.py`): a name followed by an opening
 bracket, and the names given values at the top level of its arguments; a name Python's `def`
@@ -57,6 +58,10 @@ class Estimating:
     stated: str | None
     seeded: bool
     settle: str | None = None
+    #: The calls, by their whole name, whose seed settles it, where not every seed of its
+    #: language does: a strip plot draws from numpy's global state, which `np.random.seed`
+    #: seeds and `np.random.default_rng(1)` or `random.seed(1)` does not.
+    seeds: tuple[str, ...] = ()
     #: Arguments, and the strings given to each, that make any call this one: `position =
     #: "jitter"`.
     given: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -113,6 +118,7 @@ def rules() -> dict[str, tuple[Estimating, ...]]:
                 stated=entry.get("stated"),
                 seeded=bool(entry.get("seeded")),
                 settle=entry.get("settle"),
+                seeds=tuple(entry.get("seeds", ())),
                 given={key: tuple(map(str, values))
                        for key, values in (entry.get("given") or {}).items()},
             )
@@ -177,7 +183,6 @@ def estimates_in(text: str, language: str) -> list[Estimate]:
     has not been told not to."""
     tokens = lex(text, language)
     calls = calls_in(tokens, language)
-    seeded = any(named(call.name, SEEDS[language]) and call.given for call in calls)
     found = []
     for call in calls:
         if named(call.name, SEEDS[language]):
@@ -189,10 +194,19 @@ def estimates_in(text: str, language: str) -> list[Estimate]:
             continue
         if rule.stated and call.arguments.get(rule.stated) not in NOT_GIVEN:
             continue
-        if rule.seeded and seeded:
+        if rule.seeded and _seeded(rule, calls, language):
             continue
         found.append(Estimate(call, rule))
     return found
+
+
+def _seeded(rule: Estimating, calls: list[Call], language: str) -> bool:
+    """Whether a seed set in the script settles the rule's random call: one of the calls the
+    rule names under `seeds`, by its whole name, where it names any; otherwise any seed of its
+    language. A seed given nothing (`np.random.seed()`) settles nothing."""
+    if rule.seeds:
+        return any(call.name in rule.seeds and call.given for call in calls)
+    return any(named(call.name, SEEDS[language]) and call.given for call in calls)
 
 
 def check_figure_estimates(script: Path, text: str, language: str, allowed: dict[str, str]
@@ -233,5 +247,6 @@ def _how_to_settle(rule: Estimating) -> str:
     if rule.stated or rule.settle:
         ways.append(rule.settle or f"give {rule.stated}")
     if rule.seeded:
-        ways.append("set a seed in the script")
+        ways.append(f"set a seed with {rule.seeds[0]} in the script" if rule.seeds
+                    else "set a seed in the script")
     return f"; or {' or '.join(ways)}" if ways else ""

@@ -1384,9 +1384,15 @@ def test_an_r_summary_or_smoother_has_no_argument_that_quiets_it(
         # A name Python's `def` or `class` defines is no call; a call of it is one.
         ("def std(values):\n    return 0\n", "python", []),
         ("class sample(Base):\n    pass\nspread = frame.std()\n", "python", ["frame.std"]),
-        # seaborn's strip plot jitters from numpy's global random state, which a seed settles.
+        # seaborn's strip plot jitters from numpy's global random state, which numpy's
+        # global seed settles; a generator's seed and the standard library's do not.
         ("np.random.seed(1)\nsns.stripplot(data=frame)\n", "python", []),
+        ("numpy.random.seed(seed=1)\nsns.stripplot(data=frame)\n", "python", []),
         ("sns.stripplot(data=frame)\n", "python", ["sns.stripplot"]),
+        ("rng = np.random.default_rng(1)\nsns.stripplot(data=frame)\n", "python",
+         ["sns.stripplot"]),
+        ("random.seed(1)\nsns.stripplot(data=frame)\n", "python", ["sns.stripplot"]),
+        ("np.random.seed()\nsns.stripplot(data=frame)\n", "python", ["sns.stripplot"]),
         # A jitter given by name, to any geom, draws its seed at random as position_jitter does.
         ('ggplot(d, aes(x, y)) + geom_jitter(position = "jitter")', "r", ["geom_jitter"]),
         ("ggplot(d, aes(x, y)) + geom_point(position = 'jitter')", "r", ["geom_point"]),
@@ -1403,20 +1409,40 @@ def test_an_r_summary_or_smoother_has_no_argument_that_quiets_it(
         ("set.seed(3)\nx <- rt(5, 2)\ni <- sample.int(10)\n", "r", []),
         ("x <- rnorm(5)\n", "r", ["rnorm"]),
     ],
-    ids=["a definition", "a class and a call", "stripplot seeded", "stripplot unseeded",
-         "geom_jitter's jitter by name", "geom_point's jitter by name", "jitterdodge by name",
-         "position_jitterdodge", "position_jitterdodge seeded", "jitter by name seeded",
-         "a dodge by name", "more draws", "more draws seeded", "a draw listed"],  # fmt: skip
+    ids=["a definition", "a class and a call", "stripplot seeded",
+         "stripplot seeded by numpy's whole name", "stripplot unseeded",
+         "stripplot after a generator's seed", "stripplot after the standard library's seed",
+         "stripplot after a seed given nothing", "geom_jitter's jitter by name",
+         "geom_point's jitter by name", "jitterdodge by name", "position_jitterdodge",
+         "position_jitterdodge seeded", "jitter by name seeded", "a dodge by name", "more draws",
+         "more draws seeded", "a draw listed"],  # fmt: skip
 )
 def test_figure_estimates_reads_definitions_seeded_strips_and_jitters_by_name(
     script: str, language: str, said: list[str]
 ) -> None:
     """Closed from Known gaps ("Figure estimates", Basile, 2026-12-14): a definition of
     `std` was read as a call; `stripplot` was said where the script sets a seed, though it
-    jitters from numpy's global random state; and a jitter given by name passed. F19 of the
+    jitters from numpy's global random state (round 1 of #1084: and only numpy's global seed
+    settles it); and a jitter given by name passed. F19 of the
     2026-11-09 triage added R's draws from the t, chi-squared, log-normal, negative binomial
     and Weibull distributions, and `sample.int`, which a seed quiets as it does the others."""
     assert _estimated(script, language) == said
+
+
+def test_a_strip_plot_s_hint_names_the_one_seed_that_settles_it(tmp_path: Path) -> None:
+    """Round 1 of #1084: a strip plot is settled by numpy's global seed alone, and its hint
+    says which, where another random call's says any seed."""
+    from manuscript_guard.classify import Classifier
+    from manuscript_guard.gates.figure_source import check_figure_source
+
+    script = tmp_path / "strips.py"
+    script.write_text("rng = np.random.default_rng(1)\nsns.stripplot(data=frame)\n"
+                      "subset = frame.sample(5)\n", encoding="utf-8")  # fmt: skip
+    hints = {f.message.split("(")[0]: f.hint for f in check_figure_source(
+        script, Classifier.load()).findings if f.code == "figure-estimates"}  # fmt: skip
+    assert list(hints) == ["sns.stripplot"]
+    assert "or jitter=False or set a seed with np.random.seed in the script;" in hints[
+        "sns.stripplot"]  # fmt: skip
 
 
 @pytest.mark.parametrize("suffix", [".Rmd", ".qmd"])
@@ -1435,13 +1461,22 @@ def test_an_rmd_figure_script_is_read_by_the_chunks_it_runs(tmp_path: Path, suff
     script.write_text("We draw a sample (of the reports) here, `r sample(3)`.\n\n```{python}\n"
                       "sns.barplot(data=frame)\n```\n\n```r\nx <- rnorm(5)\n```\n\n"
                       "> ```{r, echo=FALSE}\n> y <- runif(3)\n> ```\n\n"
-                      "```{r eval=FALSE}\nz <- rexp(3)\n```\n", encoding="utf-8")  # fmt: skip
+                      "```{r eval=FALSE}\nz <- rexp(3)\n```\n\n"
+                      '```{r, fig.cap="Effect $\\hat{\\beta}$"}\nw <- rnorm(5)\n```\n',
+                      encoding="utf-8")  # fmt: skip
     found = [(f.message.split("(")[0], f.line, f.context)
              for f in check_figure_source(script, Classifier.load()).findings
              if f.code == "figure-estimates"]  # fmt: skip
-    # A chunk's options are not read: one knitr does not run is read like any other.
+    # A chunk's options are not read: one knitr does not run is read like any other, and a
+    # header is read to its last brace (round 1 of #1084).
     assert found == [("runif", 12, "y <- runif(3)"), ("rexp", 16, "z <- rexp(3)"),
-                     ("sns.barplot", 4, "sns.barplot(data=frame)")]
+                     ("rnorm", 20, "w <- rnorm(5)"), ("sns.barplot", 4, "sns.barplot(data=frame)")]
+    # So a seed set in a chunk knitr does not run settles the draws of the others, as written.
+    unrun = tmp_path / f"unrun{suffix}"
+    unrun.write_text("```{r eval=FALSE}\nset.seed(1)\n```\n\n```{r}\nx <- rnorm(5)\n```\n",
+                     encoding="utf-8")
+    assert [f for f in check_figure_source(unrun, Classifier.load()).findings
+            if f.code == "figure-estimates"] == []
     fed = tmp_path / "fed.py"
     fed.write_text("a = 1\fb = 2\nsns.barplot(data=frame)\n", encoding="utf-8")
     [said] = [f for f in check_figure_source(fed, Classifier.load()).findings
@@ -16972,6 +17007,22 @@ def test_a_heading_with_no_blank_line_is_in_the_item() -> None:
     assert _software_of(apart.replace("\n\n###", "\n###", 1), dplyr) == [
         ("planned-package-unloaded", "the plan's Software section names tidyr", 12)
     ]
+
+
+def test_an_rmd_s_quoted_and_indented_chunks_load_what_knitr_runs_them_to_load() -> None:
+    """Round 1 of #1084: reading an R Markdown file's chunks as G3 now does changed what G12
+    reads of one. A chunk quoted with `> ` runs under knitr, so what it loads is loaded; an
+    indented chunk's indent comes off its lines, so a Python chunk parses; a block only shown
+    loads nothing. Before, a quoted chunk was not read, and an indented Python chunk was read
+    with its indent."""
+    from manuscript_guard.gates.software import script_loads
+
+    text = ("> ```{r}\n> library(lme4)\n> ```\n\n"
+            "  ```{python}\n  import statsmodels.api as sm\n  if True:\n      import scipy\n"
+            "  ```\n\n```r\nlibrary(shown)\n```\n")  # fmt: skip
+    assert [(load.name, load.language, load.line)
+            for load in script_loads("analysis/report.Rmd", text)] == [
+        ("lme4", "r", 2), ("statsmodels", "python", 6), ("scipy", "python", 8)]  # fmt: skip
 
 
 def test_a_script_no_parser_can_read_does_not_stop_the_check(project: Path) -> None:

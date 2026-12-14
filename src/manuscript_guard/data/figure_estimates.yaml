@@ -19,7 +19,9 @@ schema: manuscript-guard/figure-estimates/1
 #             divisor of a standard deviation, or a position judged as a call of its own;
 #   settle    how the hint says to give it, where "give <stated>" would not say enough;
 #   seeded    true when a seed set anywhere in the script (`np.random.seed(1)`,
-#             `random.seed(1)`, `np.random.default_rng(1)`, `set.seed(1)`) settles it.
+#             `random.seed(1)`, `np.random.default_rng(1)`, `set.seed(1)`) settles it;
+#   seeds     the calls, by their whole name, whose seed alone settles it, where `seeded`
+#             is true and not every seed of the language does.
 
 python:
   - names: [barplot, pointplot, lineplot]
@@ -39,6 +41,7 @@ python:
     read: seaborn reference page for stripplot, 2026-10-15; seaborn 0.13.2's source, 2026-12-14
     unless: {jitter: ["False", "0"]}
     seeded: true
+    seeds: [np.random.seed, numpy.random.seed]
   - names: [std, nanstd, var, nanvar]
     what: >-
       computes a spread in the figure script, where numpy divides by n (ddof=0) and pandas

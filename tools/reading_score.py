@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import collections
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 from reading_key import Key, Reference, held, runs, shingles, squeezed, tokens, unbroken
@@ -32,7 +33,7 @@ COUNTS = (
     "headings_extra", "displays", "displays_found", "displays_extra", "cited", "cited_read",
     "cited_extra", "dropped_dois", "dropped_titles", "dropped_pmids",
     "prose_words", "prose_apart", "abstract_words", "abstract_read", "abstract_said",
-    "abstract_more",
+    "abstract_more", "garbled_words", "garbled_held",
 )  # fmt: skip
 #: Words in a row that the XML does not hold, at least, that count as read apart from it:
 #: fewer are a word the PDF breaks otherwise than the XML spells it, a symbol, a formula.
@@ -48,7 +49,17 @@ OF_THE_TEXT = ("read as the text: ", "read under the Abstract: ", "the Abstract'
 READ_AS = {"title page": "on the title page", "main": "as the main text",
            "beside": "as another Abstract", "display": "as a table or a figure",
            "references": "as the reference list", "running": "as a running line",
-           "undue": "as a keywords line or a statement"}  # fmt: skip
+           "undue": "as a keywords line or a statement",
+           "garbled": "on a line passed over as a maths font read wrongly"}  # fmt: skip
+#: The characters a maths font's glyphs come out as where the PDF gives them other
+#: characters' codes: "\u00f0" and "\u00de" for round brackets, "\u00bd" for a square one,
+#: "\u00e6" and "\u00c6" for angle brackets, so "(4)" reads "\u00f04\u00de".
+MATHS = frozenset("\u00f0\u00de\u00bd\u00e6\u00c6")
+#: How many of them a line holds, a control character counted with them (no text prints
+#: one), at least, where its words read apart are counted as a maths font read wrongly.
+MATHS_LEAST = 2
+#: The cause of words read apart where most of them stand on such lines.
+MISREAD = "a maths font read wrongly"
 
 
 @dataclass
@@ -440,18 +451,44 @@ def _prose(found: Score, key: Key, printed: Printed, read: list | None) -> None:
     read under the Abstract (`_abstract`)."""
     if not isinstance(read, list):
         return
-    stretches = [(part, tokens(unbroken(said))) for part, said in read
-                 if isinstance(part, str) and isinstance(said, str)]  # fmt: skip
+    lined = [(part, *_lined(said)) for part, said in read
+             if isinstance(part, str) and isinstance(said, str)]  # fmt: skip
+    stretches = [(part, words) for part, words, _misread in lined]
     text = shingles(tokens(key.text))
     places = _places(key)
-    for part, words in stretches:
+    for part, words, misread in lined:
+        if part == "garbled":
+            found.counts["garbled_words"] += len(words)
+            found.counts["garbled_held"] += sum(held(words, text))
         if part not in TEXT_PARTS:
             continue
         found.counts["prose_words"] += len(words)
         for start, end in runs(held(words, text), RUN):
             found.counts["prose_apart"] += end - start
-            found.causes[f"read as the text: {_where(words[start:end], places)}"] += 1
+            where = (MISREAD if 2 * sum(misread[start:end]) > end - start
+                     else _where(words[start:end], places))  # fmt: skip
+            found.causes[f"read as the text: {where}"] += 1
     _abstract(found, key, printed, stretches, [("the XML's text", text), *places])
+
+
+def misread(line: str) -> int:
+    """How many characters of `line` a maths font read wrongly gives: its glyphs as letters
+    of another script (`MATHS`), and the control characters, which no text prints."""
+    return sum(char in MATHS or (unicodedata.category(char) == "Cc" and not char.isspace())
+               for char in line)  # fmt: skip
+
+
+def _lined(said: str) -> tuple[list[str], list[bool]]:
+    """The words of `said` (`tokens`, a word a line's end breaks made one), each with whether
+    the line it stands on holds `MATHS_LEAST` or more characters a maths font read wrongly
+    gives (`misread`)."""
+    words: list[str] = []
+    misreads: list[bool] = []
+    for line in unbroken(said).split("\n"):
+        found = tokens(line)
+        words += found
+        misreads += [misread(line) >= MATHS_LEAST] * len(found)
+    return words, misreads
 
 
 def of_the_text(cause: str) -> bool:

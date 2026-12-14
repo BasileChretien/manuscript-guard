@@ -1128,11 +1128,14 @@ features:
     says: >-
       Reads a PDF paper's words where each is set on its page, so that the writing and
       language checks read its paragraphs across columns and pages, its tables and legends
-      as tables and legends, and not its running heads or line numbers.
+      as tables and legends, and not its running heads or line numbers; the language
+      checks ask nothing of a line that a maths font read wrongly, where a short form's
+      definition and use still count.
     status: partial
     commands: [audit]
     tests:
       - tests/test_properties.py::test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset
+      - tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over
       - tests/test_corruption.py::test_a_definition_a_pdf_s_column_and_a_legend_break_is_one
       - tests/test_audit_pdf.py::test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines
       - tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before

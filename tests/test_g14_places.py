@@ -334,6 +334,63 @@ def test_a_line_repeated_on_fewer_than_half_the_pages_is_read(
     assert {"SOCIAL", "FORUMS"} <= said, said
 
 
+#: Lines of pdf-multi-1's page 5 as poppler reads them: a display formula whose maths font
+#: the PDF maps to other characters, and a piece of it set on a line of its own.
+_FORMULA = ("e{2isv cos A\u00bd2\x03ze{i\u00f0wzsv\u00de sin A\u00bd1\x03", "h", "{2itv",
+            "c:\x08 cos A\u00bd2\x03ze{i\u00f0wzsv\u00de sin A\u00bd1\x03\x08")
+
+
+def test_a_formula_s_piece_on_a_line_of_its_own_is_read() -> None:
+    """DESIGN.md, Known gaps: a line a maths font read wrongly is passed over (Basile,
+    2026-12-14, "Garbled maths lines"), but a piece of its formula that the PDF's reader sets
+    on a line of its own, with none of the font's characters, is read: pdf-multi-1's "{2itv"
+    is still a number run into a word, where the line's own "2isv" is not."""
+    from manuscript_guard.gates import language
+    from manuscript_guard.gates.notation import judge_notation
+
+    text = "# Methods\n\nWe measured it.\n" + "\n".join(_FORMULA) + "\nIt held.\n"
+    file = language._file(0, Path("main.md"), text, [], False, from_pdf=True)
+    passage = language.Passage(file.path, file.text, file.printed, file.line_of)
+    said = [f.message for f in judge_notation([passage], frozenset({file.path})).findings]
+    assert said == ["a number and a word run together once: '2itv'"], said
+
+
+@pytest.mark.parametrize("line", [
+    "We report the hazard ratio (HR) \u00f0t\u00de over \u00f0s\u00de here.",
+    "(\u00de\u00f3r\u00f0arson & Gu\u00f0mundsd\u00f3ttir, 2015; Sigur\u00f0ard\u00f3ttir, 2018) "
+    "the Reykjavik Heart Study (HR)",
+])
+def test_a_definition_on_a_line_g14_asks_nothing_of_still_defines(line: str) -> None:
+    """Round 1 of #1087, blocking: a prose line that holds four characters a maths font's
+    brackets come out as, two symbols' or Icelandic names', is asked nothing of, and the short
+    form it defines is defined all the same, so its use on the next line is no use undefined,
+    as main reads it."""
+    from manuscript_guard.gates import language
+
+    text = f"# Methods\n\n{line}\nThe HR rose with age.\n"
+    file = language._file(0, Path("main.md"), text, [], False, from_pdf=True)
+    assert file.garbled, text
+    nothing = language._Known(frozenset(), frozenset())
+    assert language._judge([file], nothing, Path(".")).findings == (), text
+
+
+def test_another_meaning_a_line_g14_asks_nothing_of_gives_is_said_where_read_next() -> None:
+    """Round 2 of #1087, blocking: a line G14 asks nothing of that gives a short form another
+    meaning does not count that meaning as said, so the next line to give it is warned of, as
+    main warns."""
+    from manuscript_guard.gates import language
+
+    text = ("# Methods\n\nThe hazard ratio (HR) was kept.\n"
+            "We report the heart rate (HR) \u00f0t\u00de over \u00f0s\u00de here.\n"
+            "The heart rate (HR) rose.\nThe HR fell.\n")
+    file = language._file(0, Path("main.md"), text, [], False, from_pdf=True)
+    nothing = language._Known(frozenset(), frozenset())
+    report = language._judge([file], nothing, Path("."))
+    said = [(f.code, f.line, f.message) for f in report.findings]
+    assert said == [("abbreviation-redefined", 5, "HR is defined as 'heart rate' here and as "
+                     "'hazard ratio' at main.md:3")], said
+
+
 #: Letters to tell lines apart by, since a repeated line's digits are read alike.
 _LETTERS = "abcdefghij"
 

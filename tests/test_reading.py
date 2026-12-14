@@ -599,6 +599,57 @@ def test_the_totals_give_what_is_read_as_the_text_and_under_the_abstract():
     assert "| Read apart | Abstract |" in said
 
 
+#: A line of a maths font read wrongly, as pdftotext gives one: "|a><b|" as "jaæÆbj", "(4)"
+#: as "ð4Þ".
+MISREAD = ("where Ua\u00abb ; ja\u00e6\u00c6bj1jb\u00e6\u00c6aj1I \u2013 ja\u00e6\u00c6aj \u2013 "
+           "jb\u00e6\u00c6bj is the unitary error \u00f04\u00de")
+
+
+def test_a_character_a_maths_font_read_wrongly_gives_is_counted():
+    assert score_.misread(MISREAD) == 10
+    # A control character no text prints counts, a space's does not.
+    assert score_.misread("28 \x05 C and 37 \x05 C\f\t") == 2
+    assert score_.misread("Gu\u00f0mundsd\u00f3ttir") == 1
+
+
+def test_words_read_apart_on_lines_of_a_maths_font_read_wrongly_are_said():
+    found = prose_scored([["main", "We followed two thousand adults for ten years in three "
+                                   "towns.\n" + MISREAD]])
+    assert found.causes["read as the text: a maths font read wrongly"] == 1
+    assert not found.causes["read as the text: nowhere in the XML"]
+    # One such character on a line is not enough.
+    one = prose_scored([["main", "where the unitary error \u00f0 exchanges two states of it"]])
+    assert one.causes["read as the text: nowhere in the XML"] == 1
+    assert not one.causes["read as the text: a maths font read wrongly"]
+
+
+def test_words_passed_over_are_counted_with_those_the_xml_s_text_holds():
+    said = ("Walking speed is a simple measure of frailty \u00f01\u00de that clinics can take in "
+            "a minute.")
+    found = prose_scored([["garbled", said], ["main", PROSE[7][1]]])
+    assert (found.counts["garbled_held"], found.counts["garbled_words"]) == (15, 16)
+    # Passed over, they are not read as the text.
+    assert found.counts["prose_words"] == 14
+
+
+def test_the_abstract_s_words_on_a_line_passed_over_are_said():
+    prose = [["garbled", PROSE[2][1]], *PROSE[4:]]
+    found = prose_scored(prose)
+    assert (found.counts["abstract_words"], found.counts["abstract_read"]) == (18, 0)
+    assert found.causes["the Abstract's words read on a line passed over as a maths font read "
+                        "wrongly"] == 1
+
+
+def test_the_totals_give_the_words_passed_over_as_a_maths_font_read_wrongly():
+    one = score_.Score("pmc-1", counts=collections.Counter(garbled_words=40, garbled_held=10))
+    said = report_.render([one], {"sha": "a" * 40}, "r1")
+    assert ("| Words passed over as a maths font read wrongly that the XML's text holds | "
+            "10 / 40 (25%) |" in said)
+    nothing = report_.render([score_.Score("pmc-1")], {"sha": "a" * 40}, "r1")
+    assert ("| Words passed over as a maths font read wrongly that the XML's text holds | - |"
+            in nothing)
+
+
 def test_the_causes_of_what_is_read_as_the_text_stand_apart_from_the_others():
     old = [score_.Score(f"pmc-{at}", number_form="1.", order="A T J Y V P",
                         causes=collections.Counter({f"cause {at:02d}": 1})) for at in range(20)]
@@ -723,6 +774,16 @@ def test_the_probe_reads_a_pdf_as_the_audit_does(tmp_path):
     assert ["main", "Frailty matters [1, 2]."] in parts
     assert not [said for part, said in parts if part == "main" and "Walking speed" in said]
     assert [said for part, said in parts if part == "references" and "Walking speed" in said]
+
+
+def test_the_probe_says_a_line_g14_passes_over_as_a_maths_font_read_wrongly():
+    from manuscript_guard.auditing import gates
+
+    text = f"# Introduction\n\nWe read the records.\n{MISREAD}\nIt held.\n"
+    staged = gates._Staged({"main.md": text}, {"main.md": Path("paper.pdf")})
+    parts = _load("reading_probe")._prose(staged)
+    assert ["garbled", MISREAD] in parts
+    assert ["main", "We read the records."] in parts and ["main", "It held."] in parts
 
 
 def test_run_reads_each_paper_once_and_refuses_a_file_that_changed(tmp_path, monkeypatch, capsys):

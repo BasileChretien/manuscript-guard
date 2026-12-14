@@ -3359,6 +3359,162 @@ def pdf_displays(draw: st.DrawFn) -> dict[str, Any]:
     return {"text": text, "found": sorted(found)}
 
 
+# ------------------------------------------- a PDF's line of a maths font read wrongly
+
+#: The characters a maths font read wrongly gives in a PDF's text, by kind: control
+#: characters, which no text prints, and the letters and the fraction its brackets come out
+#: as, "\u00f04\u00de" for "(4)" (`gates.language._MATHS_FONT`).
+GARBLED_CHARACTERS = {
+    "control": tuple(chr(code) for code in (*range(0x01, 0x09), *range(0x0E, 0x1C))),
+    # NUL, DEL and C1, which a rule of C0 alone would miss; not NEL, which is a space.
+    "beyond": tuple(chr(code) for code in (0x00, 0x7F, *range(0x80, 0x85), *range(0x86, 0xA0))),
+    "letter": ("\u00f0", "\u00de", "\u00bd", "\u00e6", "\u00c6"),
+}
+#: Words of prose that hold the letters a maths font's brackets come out as, each with how
+#: many it holds: Icelandic names, "Caesar" as Latin writes it, a fraction.
+GARBLED_WORDS = (("\u00de\u00f3r\u00f0arson", 2), ("Gu\u00f0mundsd\u00f3ttir", 1),
+                 ("Sigur\u00f0ard\u00f3ttir", 1), ("C\u00e6sar", 1), ("1\u00bd", 1))
+#: The ways a line's characters are drawn: of one kind, of two, or words of prose holding
+#: them (`_garbled_characters`).
+GARBLED_WAYS = ("control", "beyond", "letter", "both", "words")
+#: What a line holds that G14 would find, by kind: its sentence and the words it may say,
+#: a short form used undefined, a number run into its unit, a number and a word run
+#: together, a word in the other English, a term the paper avoids, and a name from the code
+#: in the prose and in a code span, each with the code of the finding.
+GARBLED_FINDS = {
+    "short form": ("The {} was read.", ("UEX", "QPT", "WBZ", "KVJ"),
+                   "abbreviation-undefined"),
+    "unit": ("The value {} held.", ("3kg", "12mg", "7ml", "45g"), "notation-unit"),
+    "word": ("The result {} held.", ("2isv", "4itv", "9ozr", "6uqp"), "notation-space-missing"),
+    "spelling": ("The {} was kept.", ("color", "tumor", "behavior", "center"),
+                 "spelling-variant"),
+    "term": ("The {} took part.", ("subject", "cohort", "patient", "case"), "term-avoided"),
+    "code name": ("The {} was read.", ("hr_age", "bmi_cat", "age_band", "dose_grp"),
+                  "code-name-in-prose"),
+    "code span": ("The `{}` was read.", ("sex_cd", "site_id", "arm_cd", "visit_no"),
+                  "code-name-in-prose"),
+}  # fmt: skip
+#: The paper's English, the terms it avoids and the names from its code, which find
+#: `GARBLED_FINDS`'s words.
+GARBLED_ENGLISH = "en-GB"
+GARBLED_TERMS = ({"use": "participant", "avoid": ["subject", "cohort", "patient", "case"]},)
+GARBLED_CODE_NAMES = frozenset(word for kind in ("code name", "code span")
+                               for word in GARBLED_FINDS[kind][1])  # fmt: skip
+#: The short forms a line defines or uses, each `(short, long, other)`: `other` another
+#: meaning of the same letters.
+GARBLED_FORMS = (
+    ("QTV", "quiet tide value", "quick turn volume"), ("WBS", "wide band score", "warm bath step"),
+    ("LRI", "low rate index", "long run interval"), ("MFG", "mean flow gap", "mild fever grade"),
+    ("DPS", "deep pool size", "dry patch spread"), ("FWL", "far wave length", "fine wire load"),
+    ("NBR", "new base rate", "near border range"), ("SRV", "slow rise volume", "short rest value"),
+    ("BKT", "bold kite tail", "brisk knee turn"), ("CJM", "cold jet mass", "calm jaw motion"),
+    ("GHP", "green hill path", "good hand pace"), ("PZR", "pale zone ratio", "prime zinc rest"),
+    ("TXD", "thin xenon dose", "tall xylem drift"), ("VLW", "vast lake width", "vivid lamp wick"),
+    ("YMC", "young moss count", "yellow mud crust"), ("HNE", "high noon echo", "hard nut edge"),
+)  # fmt: skip
+#: How a line holds a short form, by kind: the lines before it, what it says, the lines
+#: after it, and the finding it gives and where: on the line, which G14 says of the line
+#: read and not of the line passed over, or on a line of its own after it, which it says of
+#: both. A line that defines opens, so that the characters stand after the bracket, as a
+#: symbol's do. Rounds 1 and 2 of #1087: a definition on a line G14 asks nothing of still
+#: defines, gives no finding of its own and hides none of the others', and a use there is
+#: still one, owed no definition.
+GARBLED_DEFINES = {
+    "used after": ((), "We report the {long} ({short})", ("The {short} rose.",), None, None),
+    "not used": ((), "We report the {long} ({short})", (), "abbreviation-unused", "line"),
+    "used only there": (("The {long} ({short}) was kept.",), "The {short} rose.", (), None,
+                        None),
+    "defined again": (("The {long} ({short}) was kept.",), "We report the {long} ({short})",
+                      ("The {short} rose.",), "abbreviation-redefined", "line"),
+    "another meaning": (("The {long} ({short}) was kept.",), "We report the {other} ({short})",
+                        ("The {other} ({short}) rose.", "The {short} fell."),
+                        "abbreviation-redefined", "both"),
+    "defined there first": ((), "We report the {long} ({short})",
+                            ("The {long} ({short}) was kept.", "The {short} fell."),
+                            "abbreviation-redefined", "both"),
+    "another meaning there first": ((), "We report the {other} ({short})",
+                                    ("The {long} ({short}) was kept.", "The {short} fell."),
+                                    "abbreviation-redefined", "both"),
+    "used before": ((), "The {short} rose.", ("The {long} ({short}) was kept.",),
+                    "abbreviation-used-before-defined", "line"),
+}  # fmt: skip
+
+
+@st.composite
+def garbled_lines(draw: st.DrawFn, least: int) -> dict[str, Any]:
+    """A PDF's text as the audit stages it, a line to each of its lines, with two lines of
+    each kind of `GARBLED_FINDS` and of `GARBLED_DEFINES`, each holding characters a maths
+    font read wrongly gives (`GARBLED_CHARACTERS`), each its own word or in a word of prose
+    (`GARBLED_WORDS`), set among the sentence's words where drawn: one line `least` of them,
+    which G14 asks nothing of (`gates.language._garbled`), and one a character fewer and a
+    tab, which it reads. Each way of `GARBLED_WAYS` stands on a line passed over and on one
+    read in every example. Read from a PDF, what the lines read hold is found; read as
+    Markdown, what all of them hold. Each finding is `(code, what it says)`."""
+    kinds = [*GARBLED_FINDS, *GARBLED_DEFINES]
+    over = draw(st.permutations([GARBLED_WAYS[at % len(GARBLED_WAYS)]
+                                 for at in range(len(kinds))]))  # fmt: skip
+    under = draw(st.permutations(list(over)))
+    forms = iter(draw(st.permutations(GARBLED_FORMS)))
+    before, lines, after, read, every = [], [], [], [], []
+
+    def placed(sentence: str, way: str, count: int, tab: bool, opens: bool) -> str:
+        words = sentence.split(" ")
+        first = len(words) if opens else 0
+        for each in [*_garbled_characters(draw, way, count), *(["\t"] if tab else [])]:
+            words.insert(draw(st.integers(first, len(words))), each)
+        return " ".join(words) + (" here." if opens else "")
+
+    for kind, passed, kept in zip(kinds, over, under, strict=True):
+        if kind in GARBLED_FINDS:
+            sentence, words, code = GARBLED_FINDS[kind]
+            found, unread = draw(st.permutations(words))[:2]
+            for said, way, count, tab in ((found, kept, least - 1, True),
+                                          (unread, passed, least, False)):  # fmt: skip
+                lines.append(placed(sentence.format(said), way, count, tab, False))
+                every.append((code, said))
+                if tab:
+                    read.append((code, said))
+            continue
+        first, line, last, code, where = GARBLED_DEFINES[kind]
+        for way, count, tab in ((kept, least - 1, True), (passed, least, False)):
+            short, long, other = next(forms)
+            given = {"short": short, "long": long, "other": other}
+            before += [each.format(**given) for each in first]
+            after += [each.format(**given) for each in last]
+            lines.append(placed(line.format(**given), way, count, tab, "(" in line))
+            if code:
+                every.append((code, short))
+                if tab or where == "both":
+                    read.append((code, short))
+    order = draw(st.permutations(range(len(lines))))
+    text = ("# Introduction\n\nWe read the records.\n"
+            + "\n".join([*before, *(lines[at] for at in order), *after])
+            + "\n\n# Methods\n\nIt held.\n")  # fmt: skip
+    return {"text": text, "read": sorted(read), "every": sorted(every)}
+
+
+def _garbled_characters(draw: st.DrawFn, way: str, count: int) -> list[str]:
+    """Words that hold `count` characters a maths font read wrongly gives, of the kind `way`
+    names: each character a word of its own, of one kind of `GARBLED_CHARACTERS`; for
+    "both", one control character and one letter and the rest of any kind (of any alone,
+    where `count` is 1); for "words", words of prose that hold them (`GARBLED_WORDS`)."""
+    every = tuple(char for kind in ("control", "beyond", "letter")
+                  for char in GARBLED_CHARACTERS[kind])  # fmt: skip
+    if way == "words":
+        words, left = [], count
+        while left:
+            word, holds = draw(st.sampled_from([each for each in GARBLED_WORDS
+                                                if each[1] <= left]))  # fmt: skip
+            words.append(word)
+            left -= holds
+        return words
+    if way != "both" or count < 2:
+        kind = every if way == "both" else GARBLED_CHARACTERS[way]
+        return draw(st.lists(st.sampled_from(kind), min_size=count, max_size=count))
+    control = GARBLED_CHARACTERS["control"] + GARBLED_CHARACTERS["beyond"]
+    return [draw(st.sampled_from(control)), draw(st.sampled_from(GARBLED_CHARACTERS["letter"])),
+            *draw(st.lists(st.sampled_from(every), min_size=count - 2, max_size=count - 2))]
+
 
 # ------------------------------------------- a PDF's lines rebuilt into paragraphs
 
@@ -29152,6 +29308,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         line_broken().map(lambda drawn: drawn[0]),
         texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS, *UNDUE_BLOCKS)),
     ),
+    # The lines on each side of a cut-off drawn, so that a rule changed for any is seen.
+    "lines of a PDF's text a maths font read wrongly": st.integers(2, 6).flatmap(
+        lambda least: garbled_lines(least)).map(lambda drawn: drawn["text"]),
     "tex outside maths": lines(),
     "title": lines(),
     "title held": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),

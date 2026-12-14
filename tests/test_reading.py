@@ -194,6 +194,14 @@ def test_the_key_holds_the_abstract_the_text_and_what_is_not_the_text():
     assert key.listed.startswith("References 1 Smith A Walking speed and frailty")
 
 
+def test_an_address_for_correspondence_set_as_a_note_is_front_matter():
+    meta = ('<author-notes><fn fn-type="corresp"><p>Write to A. Smith.</p></fn>'
+            '<fn fn-type="con"><p>Both wrote it.</p></fn></author-notes>')
+    key = key_.key_of(article(meta=meta))
+    assert "Write to A. Smith." in key.front and "Smith" not in key.statements
+    assert key.statements == "Both wrote it."
+
+
 def test_three_words_in_a_row_are_held_and_a_run_of_words_not_held_is_found():
     grams = key_.shingles(key_.tokens("frailty is common in old age"))
     said = key_.tokens("so frailty is common in old age said the paper")

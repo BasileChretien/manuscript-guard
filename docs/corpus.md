@@ -702,11 +702,11 @@ are not the paper's own), its title and its sections' titles with it. The text i
 paper's own Abstracts, its body, its back matter and its tables and figures, less its
 reference list and its boxes ("Key points", "Strengths and limitations of this study", which
 JAMA and BMJ Open keep in the body). The rest are kept apart: the front matter (the title, the
-authors as a page prints their names, their affiliations, the address for correspondence, the
-notes the publisher writes such as "Edited by" or "Present address", the licence, the dates,
-the keywords), the statements the front matter holds (the other notes, such as a conflict of
-interest or a contribution, the funding, the notes, PLOS's custom fields), the boxes, the
-reference list, and a decision letter or a response.
+authors as a page prints their names, their affiliations, the address for correspondence, an
+element or a note, the notes the publisher writes such as "Edited by" or "Present address",
+the licence, the dates, the keywords), the statements the front matter holds (the other notes,
+such as a conflict of interest or a contribution, the funding, the notes, PLOS's custom
+fields), the boxes, the reference list, and a decision letter or a response.
 
 Then everything the PDF does not print is dropped (`tools/reading_printed.py`), since PMC
 adds a DOI and a PMID to most entries and many journals print neither. What is printed is

@@ -54,11 +54,13 @@ _ABSTRACTS = ("abstract", "trans-abstract")
 #: What the front matter holds that the paper says itself, which a PDF prints as a statement:
 #: a note (`fn`) the publisher does not write (`_PUBLISHERS`), such as a conflict of interest
 #: or a contribution, the funding, the notes, and the custom fields where PLOS keeps its data
-#: availability. The address for correspondence is no note, and stays in the front matter.
+#: availability. The address for correspondence, as an element or as a note, stays in the
+#: front matter.
 _STATEMENTS = frozenset({"fn", "funding-group", "notes", "custom-meta-group"})
-#: The notes of the authors' that the publisher writes, by their `fn-type`.
+#: The notes of the authors' that the publisher writes, by their `fn-type`, and the address
+#: for correspondence set as a note.
 _PUBLISHERS = frozenset({"edited-by", "reviewed-by", "associateEditor", "present-address",
-                         "equal"})
+                         "equal", "corresp"})
 
 
 class UnreadableKey(ValueError):

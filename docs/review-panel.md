@@ -90,8 +90,10 @@ manuscript-guard review --design --run             # the same statement, then as
 manuscript-guard review --design                   # where the design rounds stand
 ```
 
-Two warnings follow from that. G11 says when every reading of a round came from one provider
-(`round-one-provider`), since one provider's models share their blind spots, and when a model
+Two warnings follow from that. G11 says when every reading of a round came from one family of
+models (`round-one-provider`), since one family's models share their blind spots: a
+provider's, or behind a router the vendor a model's id names before its `/`
+(`openrouter/openai/...` is OpenAI's). And it says when a model
 passed a remit that covers the figures it was never sent (`figures-not-seen`). A finding may
 say what it asks of the authors (`ask`: `disclosure`, `computation` or `new-data`); an open
 major finding that asks for a computation says so, since it is a new result to emit.

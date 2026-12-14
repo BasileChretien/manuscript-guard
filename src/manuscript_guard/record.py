@@ -398,21 +398,23 @@ def write_design_review(
         )
 
     held = design_panel_path(project, round_number)
-    if not remit:
-        # A reviewer who was on an earlier design panel keeps their remit.
-        for _number, earlier in reversed(design_panels(project)):
-            for entry in _panel_read(earlier, read_structured).get("reviewers") or []:
-                if isinstance(entry, dict) and entry.get("id") == reviewer and not remit:
-                    remit = str(entry.get("remit") or "")
     refused = RecordError(
         f"{reviewer!r} is on no design panel yet. Pass --remit to say what this reviewer is "
         "to judge of the design: whether it supports the inference the plan intends, and "
         "which of its risks"
     )
-    if not remit and not held.exists():
+    if not remit and not design_panels(project):
         raise refused  # before a folder is made for the lock
     held.parent.mkdir(parents=True, exist_ok=True)
     with panel_lock(held):
+        if not remit:
+            # A reviewer who was on an earlier design panel keeps their remit. Looked up
+            # under the round's lock, as `review --record` looks up a manuscript round's
+            # (F15 of the Known-gaps triage): before it, a panel being written was read.
+            for _number, earlier in reversed(design_panels(project)):
+                for entry in _panel_read(earlier, read_structured).get("reviewers") or []:
+                    if isinstance(entry, dict) and entry.get("id") == reviewer and not remit:
+                        remit = str(entry.get("remit") or "")
         panel = _panel_read(held, read_structured) if held.exists() else {}
         reviewers = list(panel.get("reviewers") or [])
         if not any(isinstance(entry, dict) and entry.get("id") == reviewer

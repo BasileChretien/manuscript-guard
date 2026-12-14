@@ -220,9 +220,9 @@ model passes a remit that covers figures. The authors, the results files, the st
 sources under `literature/` and the earlier rounds are not sent either, so citation support
 is not a remit for a model read this way (step 1).
 
-The models of one provider share their blind spots. G11 warns (`round-one-provider`) when
-every reading of a round came from one provider; a model of another provider, or a person,
-is the answer.
+The models of one family share their blind spots. G11 warns (`round-one-provider`) when
+every reading of a round came from one family: a provider's, or behind a router the vendor
+a model id names before its `/`. A model of another family, or a person, is the answer.
 
 A model's record is filed with its findings numbered and none answered, and sealed. Do not
 answer them for the author, and do not edit what the model said: the record is what that

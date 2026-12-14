@@ -243,39 +243,67 @@ def test_a_design_run_files_a_design_reading_for_each_reviewer_and_model(
     assert providers.requests == []
 
 
-def test_the_plan_sent_and_its_digest_come_from_two_reads(
-    planned: Path, providers: Providers, monkeypatch, capsys
-) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): the plan is
-    read once for the request and again for its `plan_sha256`, so a plan edited between the
-    two reads is sent as it was and filed with the digest of the plan as edited. The
-    2026-11-09 triage planned a fix (F15), which will change this test."""
+def _edited_once_after_the_first_digest(monkeypatch, edit) -> list[bool]:
+    """`plan_digest` as it is, which makes `edit` once just after `gather_design` first
+    asks it: between the plan read for the request and anything read after it."""
     import sys
 
     from manuscript_guard.gates import design_review
 
     real = design_review.plan_digest
-    sent_as_it_was = real(load_project(planned)[0])
     edits: list[bool] = []
 
-    def edited_between(project, *, checks: bool = True) -> str:
+    def edited_after(project, **given) -> str:
+        made = real(project, **given)
         if sys._getframe(1).f_code.co_name == "gather_design" and not edits:
-            _plan_edited(planned, "## Outcome", "## Outcome\n\nEdited between the reads.\n")
             edits.append(True)
-        return real(project, checks=checks)
+            edit()
+        return made
 
-    monkeypatch.setattr(design_review, "plan_digest", edited_between)
+    monkeypatch.setattr(design_review, "plan_digest", edited_after)
+    return edits
+
+
+def test_the_plan_sent_and_its_digest_come_from_one_read(
+    planned: Path, providers: Providers, monkeypatch, capsys
+) -> None:
+    """F15 of the Known-gaps triage: the plan was read once for the request and again for
+    its `plan_sha256`, so a plan edited between the two reads was sent as it was and filed
+    with the digest of the plan as edited, current though nobody read it. The digest is
+    taken of the bytes sent now, so such a reading is of the plan as it was, and stale."""
+    sent_as_it_was = plan_digest(load_project(planned)[0])
+    edits = _edited_once_after_the_first_digest(monkeypatch, lambda: _plan_edited(
+        planned, "## Outcome", "## Outcome\n\nEdited between the reads.\n"))  # fmt: skip
     assert design_run(planned, "--yes") == 0
-    monkeypatch.setattr(design_review, "plan_digest", real)
     capsys.readouterr()
-    assert providers.requests and not any(b"Edited between the reads" in request.body
-                                          for request in providers.requests)  # fmt: skip
-    edited = real(load_project(planned)[0])
-    assert edited != sent_as_it_was
+    assert edits and providers.requests
+    assert not any(b"Edited between the reads" in request.body
+                   for request in providers.requests)  # fmt: skip
     assert {read_structured(path)["plan_sha256"] for path in design_readings(planned)} == {
-        edited
+        sent_as_it_was
     }
-    assert _stale(planned) == []
+    assert set(_stale(planned)) == {"design-review-stale"}
+
+
+def test_results_counted_again_while_the_request_is_made_stop_the_round(
+    planned: Path, providers: Providers, monkeypatch, capsys
+) -> None:
+    """The feasibility results, the data checks and the methods review are read for the
+    request apart from the digest the readings carry. One changed between the two is
+    refused, and nothing is sent: the digest would not be of what was read."""
+    edits = _edited_once_after_the_first_digest(monkeypatch, lambda: _feasibility_said(
+        planned, "design", feasibility__n_reports=4001))  # fmt: skip
+    assert design_run(planned, "--yes") == 2
+    assert edits and providers.requests == [] and design_readings(planned) == []
+    assert "changed while the request was being made" in capsys.readouterr().err
+    # The other side: run again, with nothing changing, it is sent.
+    monkeypatch.undo()
+    monkeypatch.setattr(client, "default_transport", providers)
+    monkeypatch.setenv("OPENAI_API_KEY", KEY_A)
+    monkeypatch.setenv("MISTRAL_API_KEY", KEY_B)
+    assert design_run(planned, "--yes") == 0
+    assert providers.requests and all(b"4001" in request.body
+                                      for request in providers.requests)  # fmt: skip
 
 
 def test_a_design_major_from_a_model_is_said_until_it_is_answered(

@@ -539,11 +539,13 @@ def test_a_superseded_rounds_unanswered_major_finding_still_blocks(project: Path
     assert "review-stale" not in failures(report)
 
 
-def test_a_superseded_round_s_own_other_warnings_are_not_lowered(project: Path) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Review panels and their records"): superseding
-    lowers only `review-stale` and `review-uncovered`, so a warning of the earlier round's
-    own, a file beside a record that the panel does not name, is still a warning. The
-    2026-11-09 triage planned a fix (F15), which will change this test."""
+def test_a_superseded_round_s_own_warnings_are_lowered_as_its_staleness_is(
+    project: Path,
+) -> None:
+    """F15 of the Known-gaps triage: superseding lowered only `review-stale` and
+    `review-uncovered`, so a warning of the earlier round's own, a file beside a record that
+    the panel does not name, stayed a warning. It is information now, marked superseded,
+    and so are `round-one-provider` and `figures-not-seen` (Basile, 2026-12-14)."""
     from manuscript_guard.gates.review import file_digests
 
     # Round 1's records read main.md alone, so a file added later is on nobody's list there.
@@ -560,12 +562,12 @@ def test_a_superseded_round_s_own_other_warnings_are_not_lowered(project: Path) 
     record_round(project, 3, "fresh-reader")
     round_one = [f for f in report_for(project).findings if f.message.startswith("round 1:")]
     said = {(f.code, f.severity) for f in round_one}
-    # The other side of the same rule: the round's staleness, and the file no reviewer of
-    # it read, are lowered to history.
-    assert said == {("review-superseded", INFO), ("reading-unnamed", "warn")}
+    assert said == {("review-superseded", INFO), ("reading-unnamed", INFO)}
     lowered = [f.message for f in round_one if f.code == "review-superseded"]
     assert any("no reviewer read" in m and "zz-discussion.md" in m for m in lowered)
     assert any("no reviewer read" not in m for m in lowered)
+    [unnamed] = [f for f in round_one if f.code == "reading-unnamed"]
+    assert unnamed.message.endswith("[superseded by round 3]")
 
 
 def test_a_record_nobody_filed_in_round_one_still_fails_after_a_complete_later_round(
@@ -745,79 +747,66 @@ def test_a_reading_that_cannot_take_a_line_at_its_end_is_not_sealed(project: Pat
     assert path.read_bytes() == before
 
 
-@pytest.mark.parametrize(
-    "flag", [["--record", "x", "--verdict", "pass"], ["--run"], ["--providers"]]
-)
-def test_sealing_goes_on_its_own(project: Path, flag: list[str]) -> None:
-    from manuscript_guard.cli import main
+#: Every flag `review --seal` does not take, with what it is given: it takes `--round`,
+#: `--reading` and `--design`, and nothing else.
+NOT_SEALING = [
+    ["--record", "x", "--verdict", "pass"],
+    ["--record-figure", "figures/forest.png", "--verdict", "pass"],
+    ["--providers"],
+    ["--run"],
+    ["--dry-run"],
+    ["--digest"],
+    ["--verdict", "pass"],
+    ["--summary", "All fine."],
+    ["--by", "Somebody Else"],
+    ["--remit", "another remit"],
+    ["--files"],
+    ["--submission"],
+    ["--one-each"],
+    ["--yes"],
+    ["--ai-use"],
+    ["--suggestions"],
+]
 
-    file_by_hand(project)
-    assert main(["review", str(project), "--seal", "fresh-reader", *flag]) == 2
 
-
-@pytest.mark.parametrize(
-    "flag",
-    [
-        ["--record", "x", "--verdict", "pass"],
-        ["--record-figure", "figures/forest.png", "--verdict", "pass"],
-        ["--providers"],
-        ["--run"],
-        ["--dry-run"],
-    ],
-)
-def test_sealing_refuses_a_record_and_the_models_and_seals_nothing(
+@pytest.mark.parametrize("flag", NOT_SEALING)
+def test_sealing_refuses_every_flag_it_does_not_take_and_seals_nothing(
     project: Path, flag: list[str], capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`review --seal` goes on its own, and is not told
-    so of every flag"): these five are refused in words, and the reading is left unsealed.
-    The 2026-11-09 triage planned a fix (F15), which will change this test."""
+    """F15 of the Known-gaps triage: `--seal` refused five flags, answered `--digest` first
+    and sealed nothing, and passed over eight others in silence, sealing as though they had
+    not been given (`--verdict pass` looked as though it set the verdict it sealed). Each is
+    refused in words now, and the reading is left as it was."""
     path = file_by_hand(project)
     capsys.readouterr()
     before = path.read_bytes()
     assert seal(project, "fresh-reader", *flag) == 2
-    assert "--seal seals a reading already filed, on its own" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "--seal seals a reading already filed, on its own" in captured.err
+    assert captured.out == ""
     assert path.read_bytes() == before
+    # The other side: the flags it takes seal the reading.
+    assert seal(project, "fresh-reader") == 0
+    assert re.fullmatch(rb"reading_sha256: [0-9a-f]{64}\n", path.read_bytes()[len(before):])
 
 
-def test_sealing_with_the_digest_prints_the_digest_and_seals_nothing(
-    project: Path, capsys
+@pytest.mark.parametrize("flag", [["--verdict", "pass"], ["--digest"], ["--yes"]])
+def test_sealing_a_design_reading_refuses_the_flags_it_does_not_take(
+    project: Path, flag: list[str], capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`review --seal` goes on its own, and is not told
-    so of every flag"): `--digest` is answered first, and the reading is left unsealed. The
-    2026-11-09 triage planned a fix (F15), which will change this test."""
-    path = file_by_hand(project)
+    """The same refusal for a design round's reading, whose seal goes through `--design`."""
+    from manuscript_guard.cli import main
+
+    assert main(["review", str(project), "--design", "--record", "methodologist", "--verdict",
+                 "pass", "--remit", "Whether the comparators are valid"]) == 0  # fmt: skip
+    record = project / "review" / "design" / "round-1" / "methodologist.yaml"
+    before = record.read_bytes()
     capsys.readouterr()
-    before = path.read_bytes()
-    assert seal(project, "fresh-reader", "--digest") == 0
-    out = capsys.readouterr().out
-    assert out == manuscript_digest(load_project(project)[0]) + "\n"
-    assert path.read_bytes() == before
-
-
-@pytest.mark.parametrize(
-    "flag",
-    [
-        ["--verdict", "pass"],
-        ["--summary", "All fine."],
-        ["--by", "Somebody Else"],
-        ["--remit", "another remit"],
-        ["--files"],
-        ["--submission"],
-        ["--one-each"],
-        ["--yes"],
-    ],
-)
-def test_sealing_passes_over_the_flags_it_does_not_take(project: Path, flag: list[str]) -> None:
-    """A known gap (DESIGN.md, Known gaps, "`review --seal` goes on its own, and is not told
-    so of every flag"): each of these is passed over in silence, and the reading is sealed as
-    without it, gaining its one line and nothing of the flag. The 2026-11-09 triage planned a
-    fix (F15), which will change this test."""
-    path = file_by_hand(project)
-    before = path.read_bytes()
-    assert seal(project, "fresh-reader", *flag) == 0
-    after = path.read_bytes()
-    assert after.startswith(before)
-    assert re.fullmatch(rb"reading_sha256: [0-9a-f]{64}\n", after[len(before) :])
+    assert main(["review", str(project), "--design", "--seal", "methodologist", *flag]) == 2
+    assert "--seal seals a reading already filed, on its own" in capsys.readouterr().err
+    assert record.read_bytes() == before
+    assert main(["review", str(project), "--design", "--seal", "methodologist"]) == 0
+    assert record.read_bytes() != before
 
 
 @pytest.mark.parametrize(("reader", "typed"), [

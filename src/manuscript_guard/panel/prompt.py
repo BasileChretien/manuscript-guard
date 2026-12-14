@@ -626,6 +626,12 @@ def gather_design(project: Project) -> Material:
     label = _label(project, plan)
     if any(_inside(plan, private) for private in _kept_out(project)):
         raise PromptError(f"{label} resolves to a file of the review's, which is not sent")
+    # The digest the readings carry is of the plan's bytes as they are sent (F15 of the
+    # Known-gaps triage: read again for it, a plan edited between the two reads was filed
+    # as read by readers who were sent it as it was). The rest of it, the results and the
+    # methods review, is read apart from what is sent, so it is taken before and after.
+    data, text = _read(plan, label)
+    settled = plan_digest(project, plan=data)
     namespace, results, _literature, _report = load_namespace(project)
     counted = {key: value for key, value in results.values.items() if key.startswith(FEASIBILITY)}
     checked = {key: value for key, value in results.values.items() if key.startswith(QUALITY)}
@@ -633,7 +639,6 @@ def gather_design(project: Project) -> Material:
     # A table is a result too, and none is a feasibility one (a table's key has no dot): one
     # the plan binds is sent as written (round 1 of #316: it was printed into the request).
     tables = SimpleNamespace(tables={})
-    data, text = _read(plan, label)
     shown, unrendered = _as_read(text, printable, tables)
     # The title's bindings print from the same values as the plan's, and any other goes as
     # written: a design round sends no result but these (round 2 of #1025).
@@ -659,13 +664,19 @@ def gather_design(project: Project) -> Material:
     if methods:
         parts += ["# The methods of similar studies", methods[0]]
         sent.append(methods[1])
+    if plan_digest(project, plan=data) != settled:
+        raise PromptError(
+            "the feasibility results, the data checks or the methods review changed while the "
+            "request was being made, so the readings could not say what was read. Nothing was "
+            "sent; run it again"
+        )
     return Material(
         user="\n\n".join(parts) + "\n",
         sent=tuple(sent),
         file_sha256={label: hashlib.sha256(data).hexdigest()},
         manuscript_sha256="",
         unrendered=unrendered,
-        plan_sha256=plan_digest(project),
+        plan_sha256=settled,
     )
 
 

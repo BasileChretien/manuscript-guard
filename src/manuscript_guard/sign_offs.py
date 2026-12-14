@@ -61,12 +61,17 @@ class Holder:
 @dataclass(frozen=True)
 class Signable:
     """Findings one person may sign off together: the role, the id the hint names, the
-    digest of what is signed, and the findings themselves."""
+    digest of what is signed, and the findings themselves.
+
+    `earlier` holds the digest an earlier version signed for the same findings, where it
+    took less, each with what it did not take: such a signature no longer stands, and the
+    hint says why rather than that something changed (round 1 of #1076)."""
 
     role: str
     id: str
     digest: str
     findings: tuple[Finding, ...]
+    earlier: tuple[tuple[str, str], ...] = ()
 
 
 def digest_of(*parts: object) -> str:
@@ -193,6 +198,13 @@ def settle(project: Project, signable: Signable) -> tuple[Finding, ...]:
         return _waiting(
             signable, f"{path.name} was signed by {record['person']}, who is not {role}; "
             f"{person.name} signs it off with {command}"
+        )  # fmt: skip
+    untaken = dict(signable.earlier).get(record["signed_sha256"])
+    if record["signed_sha256"] != signable.digest and untaken:
+        return _waiting(
+            signable, f"{person.name} signed it off on {record['signed_on']}, and the "
+            f"signature did not take its {untaken}; if it still stands, they sign it again "
+            f"with {command}"
         )  # fmt: skip
     if record["signed_sha256"] != signable.digest:
         return _waiting(

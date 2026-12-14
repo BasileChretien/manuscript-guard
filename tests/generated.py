@@ -27913,7 +27913,55 @@ def jats_articles(draw: st.DrawFn) -> tuple[str, list[str]]:
     return body, [" ".join(words) + ".", *rows]
 
 
+# ------------------------------------------------------------------------ review remits
+
+#: Where a remit's chart is a patient's record, and asks for no figure (F15 of the
+#: Known-gaps triage): a chart review, abstraction, audit or its notes, and a medical,
+#: patient's, clinical, hospital, nursing, paper or electronic chart, in each spelling of
+#: the apostrophe.
+RECORD_CHARTS = (
+    "the chart review", "a chart-review", "a chart abstraction", "the chart reviewers",
+    "chart abstractors", "chart audits", "the chart notes", "the medical charts",
+    "patients' charts", "patient\N{RIGHT SINGLE QUOTATION MARK}s charts", "the patient chart",
+    "hospital charts", "the clinical charts", "paper charts", "electronic charts",
+    "nursing charts",
+)  # fmt: skip
+#: A remit's chart that is a figure, and a remit's other words for one.
+FIGURE_CHARTS = ("the charts", "the bar chart", "a pie chart", "the flow chart", "each chart")
+FIGURE_WORDS = ("the figures", "Figure 2", "the forest plot", "the graphs", "each graphic",
+                "the plots", "the funnel plot")  # fmt: skip
+#: How a remit's two clauses are said: the first phrase, the second, and the words of each.
+_REMIT_FRAMES = (
+    "Whether {} was blinded to exposure, and whether {} agree with the text.",
+    "Whether {} and {} were kept apart from the outcome.",
+    "That {} is complete; that {} match Table 1.",
+    "Whether {} can be trusted. Whether {} say what the abstract says.",
+)
+
+
+@st.composite
+def remits(draw: st.DrawFn) -> tuple[str, str, str]:
+    """Three remits, each of two clauses in a frame drawn and a case drawn: one about two
+    patients' charts, which asks for no figure; one about a patient's chart and a chart that
+    is a figure; and one about a patient's chart and a figure named another way. A record's
+    chart stands in each, so that a rule taking it for a figure, or letting it hide the
+    figure beside it, is seen in every example."""
+    record, other = draw(st.lists(st.sampled_from(RECORD_CHARTS), min_size=2, max_size=2))
+    chart = draw(st.sampled_from(FIGURE_CHARTS))
+    word = draw(st.sampled_from(FIGURE_WORDS))
+    cased = draw(st.sampled_from((str, str.upper, str.lower)))
+
+    def remit(first: str, second: str) -> str:
+        frame = draw(st.sampled_from(_REMIT_FRAMES))
+        pair = (first, second) if draw(st.booleans()) else (second, first)
+        said = frame.format(*pair)
+        return cased(said[:1].upper() + said[1:])
+
+    return remit(record, other), remit(record, chart), remit(other, word)
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "remit figures": remits().flatmap(st.sampled_from),
     "trace places": trace_places(),
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],

@@ -2,7 +2,7 @@
 
 manuscript-guard was run over real papers that nobody wrote for it, and the warnings it gave were judged true or false against each paper's text. This page gives, for each kind of warning, its code, the share judged false: how far an editor, a referee or an author can take a warning of that kind on trust. It counts warnings and failures only. A note or a question accuses nothing, and the notices that say how a paper was read say nothing about the paper.
 
-Measured with manuscript-guard 0.2.549 (commit `028846c01`), in the corpus's run `main-028846c01`, on 146 papers, and counted on 2026-12-13. The verdicts read are 2,547 from the first judging and 1,899 from the later batches; left out: 19 verdicts on papers found after judging not to be manuscripts; 12 problems a judge noticed that no warning raised; 7 warnings a judge could not settle from the text. The page is drawn by `tools/false_alarms.py` from [its counts](false-alarms.yaml), which hold no paper's text, and is drawn again whenever a new run of main becomes the base of the corpus gate ([Measuring the gates on real papers](corpus.md)).
+Measured with manuscript-guard 0.2.552 (commit `8b88e96ea`), in the corpus's run `main-8b88e96ea`, on 146 papers, and counted on 2026-12-15. The verdicts read are 2,547 from the first judging and 1,899 from the later batches; left out: 19 verdicts on papers found after judging not to be manuscripts; 12 problems a judge noticed that no warning raised; 7 warnings a judge could not settle from the text. The page is drawn by `tools/false_alarms.py` from [its counts](false-alarms.yaml), which hold no paper's text, and is drawn again whenever a new run of main becomes the base of the corpus gate ([Measuring the gates on real papers](corpus.md)).
 
 ## In all
 
@@ -10,9 +10,9 @@ By command, `audit` first: it is the one an editor or a referee runs on a paper 
 
 | command | papers | warnings | in papers with a verdict | judged | false | share false | 95% interval |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `audit` | all, 133 | 1,264 | 1,176 | 1,135 | 175 | 15% | 12% to 19% |
+| `audit` | all, 133 | 1,262 | 1,174 | 1,133 | 173 | 15% | 12% to 19% |
 |  | Word, 51 |  | 522 | 507 | 44 | 8.6% | 5.9% to 12% |
-|  | PDF, 45 |  | 327 | 323 | 84 | 26% | 19% to 34% |
+|  | PDF, 45 |  | 325 | 321 | 82 | 26% | 19% to 34% |
 |  | LaTeX, 28 |  | 297 | 275 | 43 | 15% | 9.9% to 21% |
 |  | Markdown, 9 |  | 30 | 30 | 4 | 13% | 0% to 30% |
 | `check` | all, 71 | 960 | 637 | 625 | 79 | 12% | 8.8% to 17% |
@@ -36,12 +36,12 @@ A code's share is given where 10 or more of its warnings were judged, from 3 pap
 | `G7/entry-never-cited` | audit | 24 | 24 | 5 | 21% | 3.3% to 42% | 5 (Word 2, PDF 1, LaTeX 2) |
 | `G7/novelty-unsearched` | check | 35 | 34 | 5 | 14% | 2.6% to 31% | 19 (Word 15, LaTeX 4) |
 | `G14/abbreviation-redefined` | audit, check, compare | 547 | 535 | 58 | 11% | 6.0% to 17% | 72 (Word 30, PDF 22, LaTeX 18, Markdown 2) |
-| `G14/abbreviation-unused` | audit, check, compare | 621 | 349 | 50 | 14% | 8.6% to 20% | 96 (Word 36, PDF 35, LaTeX 18, Markdown 7) |
+| `G14/abbreviation-unused` | audit, check, compare | 620 | 348 | 49 | 13% | 8.3% to 20% | 95 (Word 36, PDF 34, LaTeX 18, Markdown 7) |
 | `G14/abbreviation-used-before-defined` | audit, check, compare | 172 | 155 | 28 | 18% | 9.7% to 28% | 36 (Word 22, LaTeX 13, Markdown 1) |
 | `G14/code-name-in-prose` | check | 44 | 44 | 5 | 11% | 2.2% to 39% | 10 (Word 7, LaTeX 3) |
 | `G14/notation-p-symbol` | audit, check | 23 | 23 | 2 | 8.7% | 0% to 27% | 12 (Word 11, PDF 1) |
 | `G14/notation-sign-spacing` | audit, check | 50 | 44 | 2 | 4.4% | 0% to 15% | 23 (Word 16, PDF 7) |
-| `G14/notation-unit` | audit, check, compare | 33 | 24 | 8 | 33% | 13% to 54% | 23 (Word 6, PDF 12, LaTeX 4, Markdown 1) |
+| `G14/notation-unit` | audit, check, compare | 32 | 23 | 7 | 30% | 13% to 51% | 22 (Word 6, PDF 11, LaTeX 4, Markdown 1) |
 | `G14/spelling-mixed` | audit, check | 24 | 14 | 3 | 21% | 0% to 48% | 14 (Word 10, PDF 4) |
 | `G14/spelling-variant` | audit, check, compare | 181 | 174 | 20 | 11% | 5.4% to 19% | 54 (Word 22, PDF 18, LaTeX 12, Markdown 2) |
 | `audit/does-not-fit` | audit | 16 | 16 | 0 | 0% | 0% to 19% | 8 (Word 4, PDF 4) |

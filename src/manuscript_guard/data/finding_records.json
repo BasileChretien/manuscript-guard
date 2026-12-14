@@ -1,8 +1,8 @@
 {
  "measured": {
-  "run": "main-028846c01",
-  "commit": "028846c0176eea27dfb4534a72d88c73ee1b6339",
-  "version": "0.2.549"
+  "run": "main-8b88e96ea",
+  "commit": "8b88e96ea0a617b70e81f78ed1382b9fc1584127",
+  "version": "0.2.552"
  },
  "kinds": {
   "numbers-disagree": {
@@ -56,10 +56,10 @@
   },
   "abbreviation-unused": {
    "basis": "warnings",
-   "papers": 96,
-   "judged": 349,
+   "papers": 95,
+   "judged": 348,
    "true": 299,
-   "right": 0.8631
+   "right": 0.8653
   },
   "abbreviation-name": {
    "basis": "notes",
@@ -126,10 +126,10 @@
   },
   "unit-spacing": {
    "basis": "warnings",
-   "papers": 23,
-   "judged": 24,
+   "papers": 22,
+   "judged": 23,
    "true": 16,
-   "right": 0.6667
+   "right": 0.6957
   },
   "space-missing": {
    "basis": "warnings",

@@ -36,10 +36,12 @@ expected:
       by both as it was
   - reading: word lists marked converted
     why: >-
-      the Markdown `init --from` writes, and the audit's G6 and G14 read, has a heading
-      "References" over each list a field, a content control or the style marks with no
-      heading over it (Basile, 2026-12-14: make the heading); the base makes none, and both
-      leave the list under a heading as it was
+      the Markdown `init --from` writes has a heading "References" over each list a field, a
+      content control or the style marks with no heading over it and no text after it before
+      the next heading (Basile, 2026-12-14: make the heading); where text follows, it makes
+      none, says what follows, and gives the list's lines for the audit's G6 and G14 to leave
+      unread ("No heading there", review of #1086); the base makes none, and both leave the
+      list under a heading as it was
   - reading: design section headings
     why: >-
       a design's sections are found under the headings F14 of the Known-gaps triage found

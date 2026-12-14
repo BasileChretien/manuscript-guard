@@ -52541,3 +52541,46 @@ def test_a_word_list_zotero_marks_with_no_heading_is_read_as_the_list(tmp_path: 
         assert not census.note, census.note
         text = read_paper(path)[0]
         assert "1,204 reports" in text and "Ward NC" not in text and "Saseen JJ" not in text
+
+
+#: What pandoc needs of a .docx besides its text: its content types and its relationships.
+_PANDOC_PARTS = {
+    "[Content_Types].xml": (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+        'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-'
+        'officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/'
+        'styles.xml" ContentType="application/vnd.openxmlformats-officedocument.'
+        'wordprocessingml.styles+xml"/></Types>'),
+    "_rels/.rels": (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+    "word/_rels/document.xml.rels": (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/styles" Target="styles.xml"/></Relationships>'),
+}
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_word_list_zotero_marks_with_text_after_it_hides_none_of_the_text(
+    tmp_path: Path,
+) -> None:
+    """The bibr probe's list under no heading with a sentence after it and an Appendix after
+    that: the Markdown the audit's G14 reads had a heading "References" made over the list,
+    which hid the sentence with the list, and its KRBV was never asked about (review of
+    #1086). No heading is made there, the list is left unread, and the sentence is read."""
+    from manuscript_guard.auditing.gates import run_gates
+
+    styles = {"word/styles.xml": f'<w:styles {W}><w:style w:type="paragraph" '
+              'w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>'}
+    after = (_p("Of these, the KRBV coded 87 reports.") + _p("Appendix", "Heading1")
+             + _p("The WHO coded 45 reactions."))  # fmt: skip
+    path = _docx(tmp_path / "paper.docx", _zotero_list(False) + after,
+                 {**_PANDOC_PARTS, **styles})
+    asked = " ".join(finding.message for finding in run_gates(path).language
+                     if finding.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked and "WHO" in asked, asked
+    assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))

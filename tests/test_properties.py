@@ -19776,7 +19776,7 @@ def _any_heading_shaped_as_an_entry_goes_on(patch: pytest.MonkeyPatch) -> None:
                   lambda lines, start, at: audit_module.looks_like_reference(lines[at]))
 
 
-from generated import MARKED_LISTS, marked_word_lists  # noqa: E402
+from generated import marked_word_lists  # noqa: E402
 from readings import marked_document  # noqa: E402
 
 from manuscript_guard.text import docx as docx_module  # noqa: E402
@@ -19873,41 +19873,165 @@ def _letters_of(text: str) -> str:
 
 
 def _is_references_heading(line: str) -> bool:
-    """A Markdown heading "References", as pandoc writes one: its words may be a link's, as
-    pandoc carries a link on past the end of a field it does not know (Known gaps)."""
-    return line.startswith("# ") and _letters_of(line) == "references"
+    """A Markdown heading "References" of any level, as pandoc writes one: its words may be a
+    link's, as pandoc carries a link on past the end of a field it does not know (Known
+    gaps)."""
+    return re.match(r"#{1,6} ", line) is not None and _letters_of(line) == "references"
 
 
-@holds(6, marked_word_lists())
+def _under_references(lines: list[str]) -> set[int]:
+    """The lines of Markdown under a heading "References", up to the next heading of its level
+    or above, which G14 passes over as the list's (`gates.language._region`)."""
+    hidden: set[int] = set()
+    under: int | None = None
+    for at, line in enumerate(lines):
+        heading = re.match(r"(#{1,6})\s", line)
+        if heading:
+            depth = len(heading.group(1))
+            if under is not None and depth <= under:
+                under = None
+            if under is None and _is_references_heading(line):
+                under = depth
+        if under is not None:
+            hidden.add(at)
+    return hidden
+
+
+@holds(20, marked_word_lists())
 def test_a_references_heading_is_made_over_each_marked_list_with_none(
     drawn: tuple[str, dict[str, list]],
 ) -> None:
     """The Markdown `init --from` writes, and the audit's G6 and G14 read, has a heading
-    "References" over each list a field or a style marks with no heading over it, and only
-    one over the list that has one (Basile, 2026-12-14: make the heading)."""
+    "References", at the level of the text's top headings, over each list a field or a style
+    marks with no heading over it where nothing that holds words follows it before the next
+    heading, and only one over the list that has one (Basile, 2026-12-14: make the heading).
+    Where text follows, none is made, and the audit leaves the list unread and reads the
+    text after it ("No heading there", review of #1086); where the list's first paragraph
+    starts no one block, none is made and the list is read as text, as before."""
     import tempfile
 
+    from manuscript_guard.auditing import gates as gates_module
     from manuscript_guard.from_word import convert
 
     if shutil.which("pandoc") is None:
         pytest.skip("pandoc is not installed, and the conversion is pandoc's")
     body, expected = drawn
     with tempfile.TemporaryDirectory() as folder:
-        converted = convert(marked_document(body, Path(folder) / "paper.docx"))
-    lines = [line for line in converted.text.split("\n") if line.strip()]
-    for listed in expected["lists"]:
-        first = _letters_of(listed[1] if listed[0] == "References" else listed[0])
-        at = next(at for at, line in enumerate(lines) if _letters_of(line) == first)
-        assert _is_references_heading(lines[at - 1]), (lines[at - 2 : at + 1], drawn)
-        assert not _is_references_heading(lines[at - 2]), (lines[at - 2 : at + 1], drawn)
-    assert len(converted.references_headings) == len(MARKED_LISTS) - 1, drawn
-    assert not converted.references_unplaced, drawn
+        path = marked_document(body, Path(folder) / "paper.docx")
+        converted = convert(path)
+        # What the audit's G6 and G14 read of it.
+        read = gates_module._stage(path).files["main.md"].split("\n")
+    lines = converted.text.split("\n")
+    assert len(read) == len(lines), drawn
+    hidden = _under_references(read)
+    keys = [_letters_of(line) for line in lines]
+    above = {at: next((line for line in reversed(lines[:at]) if line.strip()), "")
+             for at in range(len(lines))}  # fmt: skip
+    dropped = 0
+    for listed in expected["listed"]:
+        ats = [at for at, key in enumerate(keys) if key == _letters_of(listed["entries"][0])]
+        if listed["kind"] == "Word simple" and not ats:
+            # pandoc writes nothing of a simple field's list: there is none to head.
+            dropped += 1
+            continue
+        if listed["unplaced"]:
+            assert not any(_is_references_heading(above[at]) for at in ats), (ats, drawn)
+            continue
+        (at,) = ats
+        if listed["headed"] or listed["made"]:
+            assert _is_references_heading(above[at]), (lines[at - 2 : at + 1], drawn)
+            marks = "#" * listed["level"]
+            assert above[at].startswith(marks + " "), (above[at], drawn)
+        else:
+            assert not _is_references_heading(above[at]), (lines[at - 2 : at + 1], drawn)
+        # Neither the list nor the text after it is read as the other.
+        for entry in listed["entries"]:
+            for line in (at for at, key in enumerate(keys) if key == _letters_of(entry)):
+                assert not read[line].strip() or line in hidden, (entry, drawn)
+        if listed["after"]:
+            (line,) = [at for at, key in enumerate(keys) if key == _letters_of(listed["after"])]
+            assert read[line].strip() and line not in hidden, (listed["after"], drawn)
+    shown = [one for one in expected["listed"] if not (dropped and one["kind"] == "Word simple")]
+    made = [one for one in shown if one["made"]]
+    followed = [one for one in shown if not (one["made"] or one["headed"] or one["unplaced"])]
+    assert len(converted.references_headings) == len(made), drawn
+    assert len(converted.references_followed) == len(followed), drawn
+    assert len(converted.unheaded_lines) == len(followed), drawn
+    assert len(converted.references_unplaced) == 1 + dropped, drawn
 
 
 def _no_heading_is_made_over_a_marked_list(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import from_word
 
-    patch.setattr(from_word, "references_headings", lambda path, blocks: (blocks, (), ()))
+    patch.setattr(from_word, "references_headings",
+                  lambda path, blocks: from_word.Headed(blocks, (), (), ()))
+
+
+def _a_heading_is_made_over_a_list_text_follows(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import from_word
+
+    patch.setattr(from_word, "_followed_by", lambda blocks, last: [])
+
+
+def _the_audit_reads_a_list_no_heading_was_made_over(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "blanked", lambda text, spans: text)
+
+
+def _a_list_s_first_paragraph_is_the_first_block_it_starts(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import from_word
+
+    def first(keys: list[str], start: str) -> int | None:
+        return next((at for at, key in enumerate(keys) if start and key.startswith(start)), None)
+
+    patch.setattr(from_word, "_one_block", first)
+
+
+def _the_heading_made_is_at_the_first_level(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import from_word
+
+    patch.setattr(from_word, "_made_level", lambda blocks: 1)
+
+
+def _the_heading_made_in_a_text_with_none_is_at_the_second_level(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard import from_word
+
+    patch.setattr(from_word, "_made_level", lambda blocks: min(
+        (block["c"][0] for block in blocks if block["t"] == "Header"), default=2))
+
+
+def _but_those_holding(paragraphs: dict, tag: str) -> dict:
+    """`paragraphs` but those that hold an element `tag`."""
+    return {p: what for p, what in paragraphs.items() if p.find(f".//{docx_module.W}{tag}") is None}
+
+
+def _a_simple_field_marks_no_list(patch: pytest.MonkeyPatch) -> None:
+    real = docx_module._listed_paragraphs
+    patch.setattr(docx_module, "_listed_paragraphs",
+                  lambda *given: _but_those_holding(real(*given), "fldSimple"))
+
+
+def _a_control_inside_a_paragraph_marks_no_list(patch: pytest.MonkeyPatch) -> None:
+    real = docx_module._listed_paragraphs
+    patch.setattr(docx_module, "_listed_paragraphs",
+                  lambda *given: _but_those_holding(real(*given), "sdt"))
+
+
+def _a_citation_s_field_marks_a_list(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import citationfields
+
+    real = citationfields.bibliography_field
+    patch.setattr(citationfields, "bibliography_field",
+                  lambda code: real(code) or ("a field's" if "ADDIN" in code else None))
+
+
+def _endnote_s_style_is_not_read_by_its_name(patch: pytest.MonkeyPatch) -> None:
+    real = docx_module.named_styles
+    patch.setattr(docx_module, "named_styles",
+                  lambda styles, wanted: real(styles, set(wanted) - {"endnote bibliography"}))
 
 
 from generated import UncitedPaper, uncited_lists  # noqa: E402
@@ -44103,10 +44227,27 @@ BROKEN = {
             _a_marked_list_counts_from_its_second_line),
            ("the field wins over the heading", _the_field_wins_over_the_heading),
        )},
-    "no heading is made over a marked list": (
-        _no_heading_is_made_over_a_marked_list,
-        test_a_references_heading_is_made_over_each_marked_list_with_none,
-    ),
+    **{case: (broken, test_a_references_heading_is_made_over_each_marked_list_with_none)
+       for case, broken in (
+           ("no heading is made over a marked list", _no_heading_is_made_over_a_marked_list),
+           ("a heading is made over a list text follows",
+            _a_heading_is_made_over_a_list_text_follows),
+           ("the audit reads a list no heading was made over",
+            _the_audit_reads_a_list_no_heading_was_made_over),
+           ("a list's first paragraph is the first block it starts",
+            _a_list_s_first_paragraph_is_the_first_block_it_starts),
+           ("the heading made is at the first level", _the_heading_made_is_at_the_first_level),
+           ("the heading made in a text with none is at the second level",
+            _the_heading_made_in_a_text_with_none_is_at_the_second_level),
+       )},
+    **{case: (broken, test_a_word_list_its_field_or_style_marks_is_read_to_its_end_with_no_heading)
+       for case, broken in (
+           ("a simple field marks no list", _a_simple_field_marks_no_list),
+           ("a control inside a paragraph marks no list",
+            _a_control_inside_a_paragraph_marks_no_list),
+           ("a citation's field marks a list", _a_citation_s_field_marks_a_list),
+           ("EndNote's style is not read by its name", _endnote_s_style_is_not_read_by_its_name),
+       )},
     **{
         f"the text's {name} cites nothing by number": (
             _forget_shape(name),

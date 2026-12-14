@@ -51,6 +51,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import NamedTuple
 
 from manuscript_guard import typed_references
 from manuscript_guard.contracts._schema import ContractError
@@ -139,9 +140,17 @@ class Converted:
     #: None (`from_word_abstract.keywords_heading`).
     keywords_heading: str | None = None
     #: What marks each reference list with no heading over it that a heading "References"
-    #: was made over, and each one none was made over (`references_headings`).
+    #: was made over, and each one none was made over as its first paragraph starts no one
+    #: block (`references_headings`).
     references_headings: tuple[str, ...] = ()
     references_unplaced: tuple[str, ...] = ()
+    #: Each such list none was made over as text follows it before the next heading: what
+    #: marks it, how many blocks of text follow, and the first one's opening words.
+    references_followed: tuple[tuple[str, int, str], ...] = ()
+    #: The lines of `text`, 0-based `[start, end)`, of each list of `references_followed`,
+    #: which the audit's G6 and G14 do not read (`auditing.gates`): it ends where the field
+    #: or the style ends, and the text after it is read (Basile, 2026-12-14, "exact end").
+    unheaded_lines: tuple[tuple[int, int], ...] = ()
 
 
 def refused(path: Path) -> str | None:
@@ -216,33 +225,59 @@ def convert(path: Path, *, titled: bool = False) -> Converted:
 
     body, keywords = keywords_heading(body)
     headings += keywords is not None
-    body, listed, unplaced = references_headings(path, body)
-    headings += len(listed)
+    headed = references_headings(path, body)
+    body = headed.blocks
+    headings += len(headed.made)
     converted, unconverted = _tables(body)
     forms = _forms(tree, [table for _said, table in unconverted], path)
     left = tuple(f"{said}; {form}" for (said, _table), form in zip(unconverted, forms,
                                                                     strict=True))  # fmt: skip
     aside = [*_leftovers(meta, others), *aside]
-    text = _comment(_write(tree, aside, path)) + _write(tree, body, path)
+    written = _comment(_write(tree, aside, path)) + _write(tree, body, path)
+    text, unheaded = _listed_lines(written)
     return Converted(title=title, authors=names, abstract=bool(abstract), text=text,
                      media=media, tables=converted, tables_left=left, title_page=title_page,
                      headings=headings, title_noted=noted,
                      title_marks=marks, typed_headings=typed,
                      abstract_headings=shaped, keywords_heading=keywords,
-                     references_headings=listed, references_unplaced=unplaced)  # fmt: skip
+                     references_headings=headed.made, references_unplaced=headed.unplaced,
+                     references_followed=headed.followed, unheaded_lines=unheaded)  # fmt: skip
 
 
-def references_headings(path: Path, blocks: list) -> tuple[list, tuple[str, ...], tuple[str, ...]]:
+class Headed(NamedTuple):
+    """What `references_headings` made of the blocks of a paper's text."""
+
+    blocks: list
+    #: What marks each list a heading "References" was made over.
+    made: tuple[str, ...]
+    #: What marks each list none was made over, as its first paragraph starts no one block.
+    unplaced: tuple[str, ...]
+    #: Each list none was made over as text follows it before the next heading: what marks
+    #: it, how many blocks of text follow, and the first one's opening words.
+    followed: tuple[tuple[str, int, str], ...]
+
+
+#: Where a list over which no heading was made opens and ends in the Markdown written, taken
+#: out of the text once its lines are known (`_listed_lines`).
+LIST_OPENS = "<!-- manuscript-guard: a reference list opens here -->"
+LIST_ENDS = "<!-- manuscript-guard: a reference list ends here -->"
+
+
+def references_headings(path: Path, blocks: list) -> Headed:
     """`blocks`, the text pandoc read from the paper at `path`, with a heading "References"
     made over each reference list a reference manager's field or style marks and no heading
     names, as the audit reads one (`audit.docx_bibliography_spans`, `reference_lists.Listed`),
-    at the level of the text's top headings; and what marks each list one was made over, and
-    each one none was made over. Markdown marks a list by its heading alone, so G14 read such
-    a list as the text before it, and asked about its authors' initials as short forms (the
-    bibr comparison, Basile, 2026-12-14). It is made before the one block the list's first
-    paragraph starts, its letters and digits compared; where it starts none, or more than
-    one, none is guessed. Where the list ends is then where `check` ends any list under a
-    heading."""
+    at the level of the text's top headings. Markdown marks a list by its heading alone, so
+    G14 read such a list as the text before it, and asked about its authors' initials as
+    short forms (the bibr comparison, Basile, 2026-12-14).
+
+    The list's first paragraph is the one block it starts, its letters and digits compared,
+    and its last the one block from there that holds its last paragraph's; where either is
+    not one block, none is guessed and no heading is made. Nor is one made where a block of
+    text follows the list before the next heading, which a heading over the list would put
+    under it, and `check` would pass over with the list (Basile, 2026-12-14, "No heading
+    there"): the list is marked instead, for the audit to leave unread (`LIST_OPENS`,
+    `unheaded_lines`), and `check` reads it as text until the author gives it a heading."""
     from manuscript_guard.audit import docx_bibliography_spans
     from manuscript_guard.text.docx import NotADocx, read_docx_text
     from manuscript_guard.text.reference_lists import Listed
@@ -250,27 +285,108 @@ def references_headings(path: Path, blocks: list) -> tuple[list, tuple[str, ...]
     try:
         document = read_docx_text(path)
     except (NotADocx, OSError):
-        return blocks, (), ()
+        return Headed(blocks, (), (), ())
     unheaded = [span for span in docx_bibliography_spans(document)
                 if isinstance(span, Listed) and not span.headed]  # fmt: skip
     if not unheaded:
-        return blocks, (), ()
+        return Headed(blocks, (), (), ())
     lines = document.body.split("\n")
     keys = [_letters(text_of(block)) for block in blocks]
     placed: list[tuple[int, str]] = []
+    followed: list[tuple[int, int, str, list]] = []
     unplaced: list[str] = []
+    taken: set[int] = set()
     for span in unheaded:
-        first = _letters(lines[span[0]])
-        starts = [at for at, key in enumerate(keys) if first and key.startswith(first)]
-        if len(starts) == 1 and starts[0] not in {at for at, _by in placed}:
-            placed.append((starts[0], span.by))
-        else:
+        first = _one_block(keys, _letters(lines[span[0]]))
+        last = None if first is None else _last_block(keys, _letters(lines[span[1] - 1]), first)
+        if first is None or last is None or taken & set(range(first, last + 1)):
             unplaced.append(span.by)
-    level = min((block["c"][0] for block in blocks if block["t"] == "Header"), default=1)
+            continue
+        taken |= set(range(first, last + 1))
+        after = _followed_by(blocks, last)
+        if after:
+            followed.append((first, last, span.by, after))
+        else:
+            placed.append((first, span.by))
+    level = _made_level(blocks)
+    # Each made block by its place, an end before what opens at the same place.
+    inserts = [(at, 1, _heading("References", level)) for at, _by in placed]
+    for first, last, _by, _after in followed:
+        inserts += [(first, 1, _raw(LIST_OPENS)), (last + 1, 0, _raw(LIST_ENDS))]
     made = list(blocks)
-    for at, _by in sorted(placed, reverse=True):
-        made.insert(at, _heading("References", level))
-    return made, tuple(by for _at, by in sorted(placed)), tuple(unplaced)
+    for at, _rank, block in sorted(inserts, key=lambda one: one[:2], reverse=True):
+        made.insert(at, block)
+    followed.sort(key=lambda one: one[0])
+    return Headed(made, tuple(by for _at, by in sorted(placed)), tuple(unplaced),
+                  tuple((by, len(after), _opening(after[0]))
+                        for _first, _last, by, after in followed))  # fmt: skip
+
+
+def _one_block(keys: list[str], first: str) -> int | None:
+    """The one block whose letters and digits start with `first`, a list's first
+    paragraph's; None where none does, or more than one."""
+    starts = [at for at, key in enumerate(keys) if first and key.startswith(first)]
+    return starts[0] if len(starts) == 1 else None
+
+
+def _last_block(keys: list[str], last: str, first: int) -> int | None:
+    """The one block from `first` on whose letters and digits hold `last`, a list's last
+    paragraph's: the list's own, or one that holds the whole list, as a list Word numbers is
+    one block; None where none does, or more than one."""
+    holding = [at for at in range(first, len(keys)) if last and last in keys[at]]
+    return holding[0] if len(holding) == 1 else None
+
+
+def _followed_by(blocks: list, last: int) -> list:
+    """The blocks after `blocks[last]` up to the next heading that hold words."""
+    after = []
+    for block in blocks[last + 1 :]:
+        if block["t"] == "Header":
+            break
+        if _letters(text_of(block)):
+            after.append(block)
+    return after
+
+
+def _made_level(blocks: list) -> int:
+    """The level of a heading made over a list: the text's top headings', or 1 where it has
+    none."""
+    return min((block["c"][0] for block in blocks if block["t"] == "Header"), default=1)
+
+
+def _opening(block: object, words: int = 8) -> str:
+    """The first `words` words of what a block says, as plain text."""
+    said = text_of(block).split()
+    return " ".join(said[:words]) + (" ..." if len(said) > words else "")
+
+
+def _raw(text: str) -> dict:
+    """A block pandoc writes in Markdown as `text`, on its own line."""
+    return {"t": "RawBlock", "c": ["markdown", text]}
+
+
+def _listed_lines(text: str) -> tuple[str, tuple[tuple[int, int], ...]]:
+    """`text` without the marks of where each list no heading was made over opens and ends
+    (`LIST_OPENS`, `LIST_ENDS`), each with the blank line pandoc writes after a block; and
+    each such list's lines in the text so left, 0-based `[start, end)`."""
+    kept: list[str] = []
+    found: list[tuple[int, int]] = []
+    opened: int | None = None
+    lines = text.split("\n")
+    at = 0
+    while at < len(lines):
+        line = lines[at]
+        if line in (LIST_OPENS, LIST_ENDS):
+            if line == LIST_OPENS:
+                opened = len(kept)
+            elif opened is not None:
+                found.append((opened, len(kept)))
+                opened = None
+            at += 2 if at + 1 < len(lines) and not lines[at + 1] else 1
+            continue
+        kept.append(line)
+        at += 1
+    return "\n".join(kept), tuple(found)
 
 
 def _letters(text: str) -> str:
@@ -1152,6 +1268,12 @@ def what_was_done(docx: Path, converted: Converted) -> str:
               "names: its first paragraph is not where one block of the text starts; put a "
               "heading \"References\" over it, or check reads it as text"
               for by in converted.references_unplaced]  # fmt: skip
+    lines += [f"    no heading was made over the reference list {by} marks, which no heading "
+              f"names: {count} {'paragraph follows' if count == 1 else 'paragraphs follow'} it "
+              f"with no heading between, from \"{opening}\", which a heading over the list "
+              "would put under it; put a heading \"References\" over the list and one over "
+              "what follows it, or check reads the list as text"
+              for by, count, opening in converted.references_followed]  # fmt: skip
     lines.append(f"  tables: {converted.tables} written as pipe tables")
     if converted.tables_left:
         lines.append("  tables left as pandoc writes them: check reads a grid table's rows, "

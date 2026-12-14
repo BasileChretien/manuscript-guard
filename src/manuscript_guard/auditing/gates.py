@@ -5,7 +5,9 @@ temporary folder (`audit_project`) and the gates run on that as `check` runs the
 paper as `manuscript/main.md`; a LaTeX entry as `manuscript/main.tex`, beside the files of
 its tree at their own paths, and the packages and classes its folder holds; a .docx through
 the conversion `init --from` makes (`from_word.convert`), so that its words are read as they
-would be once the paper is brought into a project. Without pandoc a .docx is not converted,
+would be once the paper is brought into a project, but for a reference list its reference
+manager's field or style marks with text after it before the next heading, which is left
+unread (`blanked`). Without pandoc a .docx is not converted,
 and the two gates are passed over for it with a note. A PDF's text (`auditing.pdf`) is
 staged as Markdown, each line that holds a section's name alone made a heading
 (`_staged_pdf`). Each finding's path is put back to the paper's; in a converted .docx its line
@@ -338,9 +340,11 @@ def _stage(paper: Path, tree=None, paragraphs: bool = False) -> _Staged:
             raise ValueError(str(exc)) from None
         from manuscript_guard.auditing.paragraphs import of_markdown
 
+        # Placed in the text as converted, whose lines the text read keeps one for one.
         places = of_markdown(converted.text)
-        return _Staged({"main.md": converted.text}, {"main.md": paper}, converted=True,
-                       said=places.said, places=places)  # fmt: skip
+        return _Staged({"main.md": blanked(converted.text, converted.unheaded_lines)},
+                       {"main.md": paper}, converted=True, said=places.said,
+                       places=places)  # fmt: skip
     if suffix != ".tex":
         return _Staged({"main.md": read_text(paper)}, {"main.md": paper})
     if tree is None:
@@ -365,6 +369,19 @@ def _stage(paper: Path, tree=None, paragraphs: bool = False) -> _Staged:
             continue
         back[name] = path
     return _Staged(files, back)
+
+
+def blanked(text: str, spans: tuple[tuple[int, int], ...]) -> str:
+    """`text` with its lines in `spans`, 0-based `[start, end)`, left empty: a reference list
+    a field or a style marks and that no heading was made over in the converted text, as
+    text follows it before the next heading (`from_word.Converted.unheaded_lines`). G6 and
+    G14 then read neither the list nor, as under a heading, the text after it as the list:
+    the list ends where the field or the style ends (Basile, 2026-12-14, "exact end"). Every
+    line keeps its number, so that a finding's place is the converted text's."""
+    lines = text.split("\n")
+    for start, end in spans:
+        lines[start:end] = [""] * (end - start)
+    return "\n".join(lines)
 
 
 def audit_project(

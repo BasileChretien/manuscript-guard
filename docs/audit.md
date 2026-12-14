@@ -598,8 +598,10 @@ contents list on the cover is read as a list only up to the Abstract's title, no
 paper. A .docx's list that no title names is found where its reference manager left its
 field around it (Zotero's, EndNote's, Mendeley's, Citavi's or Word's own) or its paragraphs
 are in the style "Bibliography" or "EndNote Bibliography", and it runs to where the field or
-the style ends; the notice says which marked it, and `init --from` puts a heading
-"References" over it. A .docx and a figure print `<!--` as typed, so nothing between it and
+the style ends; the notice says which marked it. `init --from` puts a heading "References"
+over it where nothing but a heading follows it; where a paragraph of text comes between the
+list and the next heading, it puts none and says so, as a heading over the list would hide
+that paragraph from `check`. A .docx and a figure print `<!--` as typed, so nothing between it and
 `-->` is hidden there. Numbers in names are classified as
 `check` classifies them: an e-mail address is no number, nor a name the shipped terms hold,
 such as "IL-4" or "interleukin-4". A Word 97-2003 document (.doc) is not read; save it as

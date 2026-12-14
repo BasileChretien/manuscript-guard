@@ -2693,8 +2693,10 @@ def _word_lists_marked() -> Reading:
 def _word_lists_marked_converted() -> Reading:
     """The headings of the Markdown `init --from` and the audit's G6 and G14 make of a Word
     paper whose reference lists its reference manager's field or style marks
-    (`from_word.convert`): each heading's line as written, and what marks each list a
-    heading "References" was made over and each one none was made over. Needs pandoc."""
+    (`from_word.convert`): each heading's line as written; what marks each list a heading
+    "References" was made over, each one none was made over as its first paragraph starts
+    no one block, and each one none was made over as text follows it, with what follows; and
+    the lines the audit leaves unread. Needs pandoc."""
     from manuscript_guard.from_word import convert
 
     if shutil.which("pandoc") is None:
@@ -2707,7 +2709,11 @@ def _word_lists_marked_converted() -> Reading:
                              if line.startswith("#")],
                 # Newer than the reading: a base without them made none.
                 "made": list(getattr(converted, "references_headings", ())),
-                "not made": list(getattr(converted, "references_unplaced", ()))}  # fmt: skip
+                "not made": list(getattr(converted, "references_unplaced", ())),
+                "followed": [list(one)
+                             for one in getattr(converted, "references_followed", ())],
+                "unread": [list(one)
+                           for one in getattr(converted, "unheaded_lines", ())]}  # fmt: skip
 
     return read
 

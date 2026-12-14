@@ -15,6 +15,7 @@ such a list in the Markdown they read (Basile, 2026-12-14, all four as recommend
 
 from __future__ import annotations
 
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -248,8 +249,24 @@ def test_marking_a_list_moves_no_line(tmp_path: Path) -> None:
 def test_a_list_inside_a_table_or_a_text_box_is_not_marked(tmp_path: Path) -> None:
     cell = "".join(para(entry, "Bibliography") for entry in ENTRIES)
     table = f"<w:tbl><w:tr><w:tc>{cell}</w:tc></w:tr></w:tbl>"
-    path = docx(tmp_path / "paper.docx", paper(table))
-    assert lists_of(path) == []
+    field = field_list(ZOTERO, style="Bibliography")
+    box = ('<w:p><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox>'
+           f"<w:txbxContent>{field}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>")
+    for name, inside in (("table", table), ("text box", box)):
+        path = docx(tmp_path / f"{name}.docx", paper(inside))
+        assert lists_of(path) == [], name
+
+
+def test_a_style_is_read_by_word_s_id_only_where_the_document_defines_none_so(
+    tmp_path: Path
+) -> None:
+    """A style whose id is "Bibliography" and whose name is another sets no list; with no
+    styles part, Word's id is read (review of #1086)."""
+    other = STYLES.replace('w:styleId="Bibliography"><w:name w:val="Bibliography"/>',
+                           'w:styleId="Bibliography"><w:name w:val="Body Text"/>')
+    listed = "".join(para(entry, "Bibliography") for entry in ENTRIES)
+    assert lists_of(docx(tmp_path / "other.docx", paper(listed), styles=other)) == []
+    assert lists_of(docx(tmp_path / "none.docx", paper(listed), styles="")) == [list(ENTRIES)]
 
 
 # ---------------------------------------------------------------- a heading and a field
@@ -340,7 +357,8 @@ def test_the_conversion_makes_a_references_heading_over_the_list(tmp_path: Path)
     from manuscript_guard.from_word import convert, what_was_done
 
     path = docx(tmp_path / "paper.docx", paper(field_list(ZOTERO, style="Bibliography"),
-                                               after=para("Figure 1. Reports by year.")))
+                                               after=para("Appendix", "Heading1")
+                                               + para("The WHO coded 45 reactions.")))
     converted = convert(path)
     lines = converted.text.split("\n")
     first = next(at for at, line in enumerate(lines) if line.startswith("1\\. Ward NC")
@@ -380,6 +398,61 @@ def test_the_conversion_makes_no_heading_where_the_first_entry_is_not_one_block(
     assert converted.references_unplaced == ("Zotero's bibliography field",)
     said = what_was_done(path, converted)
     assert "no heading was made over the reference list Zotero's bibliography field marks" in said
+
+
+#: The reviewer's probe (round 1 of #1086): a sentence between the field's end and the next
+#: heading, and one under that heading.
+AFTER = (para("Of these, the KRBV coded 87 reports.") + para("Appendix", "Heading1")
+         + para("The WHO coded 45 reactions."))  # fmt: skip
+INITIALS = ("NC", "GF", "RH", "PD", "BS", "JJ", "RL")
+
+
+@needs_pandoc
+def test_the_conversion_makes_no_heading_where_text_follows_the_list(tmp_path: Path) -> None:
+    """A heading over the list would put the sentence after it under "References", which
+    `check` passes over: none is made, what follows is said, and the list's lines are given
+    for the audit to leave unread (Basile, 2026-12-14, "No heading there")."""
+    from manuscript_guard.from_word import LIST_ENDS, LIST_OPENS, convert, what_was_done
+
+    path = docx(tmp_path / "paper.docx", paper(field_list(ZOTERO, style="Bibliography"),
+                                               after=AFTER))
+    converted = convert(path)
+    assert "# References" not in converted.text
+    assert LIST_OPENS not in converted.text and LIST_ENDS not in converted.text
+    assert converted.references_headings == ()
+    assert converted.references_followed == (
+        ("Zotero's bibliography field", 1, "Of these, the KRBV coded 87 reports."),)
+    lines = converted.text.split("\n")
+    ((start, end),) = converted.unheaded_lines
+    listed = [line for line in lines[start:end] if line.strip()]
+    assert [line.replace("\\.", ".") for line in listed] == list(ENTRIES), listed
+    assert "KRBV" not in "".join(lines[start:end]) and "KRBV" in lines[end], lines[end:]
+    said = what_was_done(path, converted)
+    assert ("no heading was made over the reference list Zotero's bibliography field marks, "
+            "which no heading names: 1 paragraph follows it with no heading between, from "
+            '"Of these, the KRBV coded 87 reports."') in said, said
+
+
+@needs_pandoc
+def test_the_audit_reads_the_text_after_a_list_no_heading_was_made_over(
+    tmp_path: Path
+) -> None:
+    """G14 reads the sentence between the field's end and the next heading, and the one
+    under it, and not the list: KRBV and WHO are asked about, the initials are not, and
+    KRBV is placed where the paper has it (round 1 of #1086)."""
+    from manuscript_guard.auditing.gates import run_gates
+    from manuscript_guard.from_word import convert
+
+    path = docx(tmp_path / "paper.docx", paper(field_list(ZOTERO, style="Bibliography"),
+                                               after=AFTER))
+    run = run_gates(path)
+    undefined = [f for f in run.language if f.code == "abbreviation-undefined"]
+    asked = " ".join(f.message for f in undefined)
+    assert "KRBV" in asked and "WHO" in asked, asked
+    assert not set(INITIALS) & set(re.findall(r"[A-Z]{2,}", asked)), asked
+    lines = convert(path).text.split("\n")
+    placed = [f.line for f in undefined if "KRBV" in f.message]
+    assert placed and all("KRBV" in lines[line - 1] for line in placed), placed
 
 
 @needs_pandoc

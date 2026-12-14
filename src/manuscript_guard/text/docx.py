@@ -97,8 +97,8 @@ _MARKS = (_HEADING_MARK, _CELL_MARK, _TABLE_MARK, _ROW_MARK, _COLUMN_MARK, _RAIS
 #: the audit names each: Word's built-in "Bibliography", named so in every language, which
 #: Zotero and Word's References tab write a list in, and EndNote's. A list in one is a list
 #: with no field round it too, as Zotero's "Unlink citations" leaves one (Basile,
-#: 2026-12-14). By id where the document names no style so, as `_heading_styles` reads
-#: "Heading1".
+#: 2026-12-14). By id where the document defines no style with that id or that name, as
+#: `_heading_styles` reads "Heading1".
 BIBLIOGRAPHY_STYLES = {
     "bibliography": 'the style "Bibliography"',
     "endnote bibliography": 'the style "EndNote Bibliography"',
@@ -353,17 +353,24 @@ def named_styles(styles: ET.Element, wanted: Collection[str]) -> dict[str, str]:
 
 def _bibliography_styles(archive: zipfile.ZipFile, names: set[str], what: str) -> dict[str, str]:
     """The ids of the paragraph styles a reference list is set in (`BIBLIOGRAPHY_STYLES`),
-    each with how the audit names it: by name, and by id where the document names no style
-    so. A styles part that cannot be read safely names none."""
-    found = {style: BIBLIOGRAPHY_STYLES[name] for style, name in _BIBLIOGRAPHY_IDS.items()}
+    each with how the audit names it: by name, and by Word's id for it where the document
+    defines no style with that id and none with that name, so that a style of another name
+    whose id is "Bibliography" is no list's (review of #1086). A styles part that cannot be
+    read safely defines none."""
+    fallback = {style: BIBLIOGRAPHY_STYLES[name] for style, name in _BIBLIOGRAPHY_IDS.items()}
     if "word/styles.xml" not in names:
-        return found
+        return fallback
     try:
         styles = read_part(archive, "word/styles.xml", what=f"{what}:word/styles.xml")
     except UnsafeDocument:
-        return found
-    return found | {style: BIBLIOGRAPHY_STYLES[name]
-                    for style, name in named_styles(styles, BIBLIOGRAPHY_STYLES).items()}
+        return fallback
+    named = named_styles(styles, BIBLIOGRAPHY_STYLES)
+    defined = {style.get(W + "styleId", "") for style in styles.iter(W + "style")}
+    found = {style: BIBLIOGRAPHY_STYLES[name] for style, name in named.items()}
+    for style, name in _BIBLIOGRAPHY_IDS.items():
+        if style not in defined and name not in named.values():
+            found[style] = BIBLIOGRAPHY_STYLES[name]
+    return found
 
 
 def _listed_paragraphs(

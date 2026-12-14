@@ -290,7 +290,7 @@ KINDS: tuple[Kind, ...] = (
          "A box the journal prints beside the abstract, or a graphical abstract, missing, "
          "headed otherwise, or past the journal's limits on its items and words.",
          _codes("G4", "box-missing", "box-heading-invalid", "box-headings-missing", "box-items",
-                "box-item-long", "box-over-limit", "box-not-set-apart",
+                "box-item-long", "box-over-limit",
                 "graphical-abstract-missing")),
     Kind("tracked", ASK, "Tracked changes or comments left in the Word file.",
          _codes("audit", "document-holds"), holds=_tracks),

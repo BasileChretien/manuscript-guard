@@ -77,10 +77,15 @@ def arxiv(project: Project) -> Bundle:
     _undefined(packed)
     notes = []
     sources: list[Entry] = []
+    boxes = {pdf.stem for pdf in packed.boxes}
     for path in sorted(packed.files):
         if not path.is_file():
             notes.append(f"{path.name}/ is a folder of the source, and is not in the archive")
         elif path.stem == SUPPLEMENT:
+            continue
+        elif path.suffix == ".tex" and path.stem in boxes:
+            notes.append(f"the box {path.stem} is not in the archive: the journal takes it as "
+                         "a file of its own, and arXiv compiles one document a submission")
             continue
         else:
             sources.append(copied(path, path.name, "the LaTeX source arXiv compiles"))

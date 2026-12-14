@@ -248,16 +248,26 @@ def test_the_command_refuses_an_unknown_selector(project: Path, capsys) -> None:
     assert "nothing to bind" in capsys.readouterr().err
 
 
-def test_bind_gives_a_typed_citation_s_year_the_generic_hint(project: Path) -> None:
-    """Known gaps, "The year of a citation typed as text is read in the author-year forms
-    only": the hint that names the key is G2's alone. `bind` lists the year of "(Fictional,
-    2021)" with the hint it gave before, though `references.bib` holds the work, where
-    `check` names its key (`tests/test_corruption.py`)."""
+@pytest.mark.parametrize("typed", ["(Fictional, 2021)", "(e.g., Fictional, 2021, p. 4)",
+                                   "(Unknown, 2021)"])  # fmt: skip
+def test_bind_gives_a_typed_citation_s_year_g2_s_hint(project: Path, typed: str) -> None:
+    """Known gaps, closed: "The year of a citation typed as text is read in the author-year
+    forms only". `bind` listed the year of "(Fictional, 2021)" with the generic hint, though
+    `references.bib` holds the work, where `check` named its key; it gives G2's hint now,
+    word for word, the key named where an entry is by that name from that year (Basile,
+    2026-12-14)."""
+    from manuscript_guard.gates.numbers import check_numbers
+
     path = project / "manuscript" / "main.md"
     text = path.read_text(encoding="utf-8")
-    path.write_text(text + "\n\nThe counts were as reported (Fictional, 2021).\n",
-                    encoding="utf-8")  # fmt: skip
+    path.write_text(text + f"\n\nThe counts were as reported {typed}.\n", encoding="utf-8")
     items = [item for item in unbound(*loaded(project)) if item.text == "2021"]
     assert len(items) == 1, items
-    assert items[0].hint.startswith("bind it with {{results.<key>}}"), items[0].hint
-    assert "typed as text" not in items[0].hint and "[@" not in items[0].hint
+    hint = items[0].hint
+    assert "typed as text" in hint and "Otherwise, bind it with {{results.<key>}}" in hint, hint
+    assert ("[@fictionalHepaticCohort2021]" in hint) is ("Fictional" in typed), hint
+    loaded_project = load_project(project)[0]
+    namespace, results, literature, _report = load_namespace(loaded_project)
+    report = check_numbers(loaded_project, namespace, results, literature)
+    (said,) = [f.hint for f in report.failures if f.message == "'2021' is not bound to any source"]
+    assert said == hint

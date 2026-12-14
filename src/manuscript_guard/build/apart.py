@@ -10,6 +10,9 @@ The cut is made in every build, so that the document a co-author reads is the on
 sent; `import` builds its reference the same way, and leaves the box alone in the source.
 `check` reads the box where it is written, in the manuscript's source, as before.
 
+A LaTeX manuscript's box, and a Markdown manuscript's built as LaTeX, are set apart as
+`build/apart_latex.py` says, as a document of their own (Basile, 2026-12-14).
+
 A box set apart holds text only. One that places a table or a figure, or cites a work, is
 refused: the display would be numbered in the box's file and the manuscript's numbers
 counted against the source without it, and a citation needs the reference list the box's
@@ -207,11 +210,15 @@ def sweep(output: Path, written: list[Path], stamp_suffix: str) -> None:
 
 def boxes_for(project, document: Path) -> list[Path]:
     """The files of the boxes set apart that belong with `document`: each one beside it, or
-    else in `build/`, for a box the profile takes as a file of its own."""
+    else in `build/`, for a box the profile takes as a file of its own. Beside a PDF, the
+    LaTeX routes', each box's PDF, which only its own compile writes there
+    (`apart_latex.py`)."""
+    pdf = document.suffix.lower() == ".pdf"
+    folders = (document.parent,) if pdf else (document.parent, project.path("build"))
     found = []
     for rule in separate_rules(project):
-        for folder in (document.parent, project.path("build")):
-            candidate = folder / f"{rule.id}.docx"
+        for folder in folders:
+            candidate = folder / f"{rule.id}{'.pdf' if pdf else '.docx'}"
             if candidate.is_file():
                 found.append(candidate)
                 break

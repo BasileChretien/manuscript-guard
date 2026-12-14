@@ -188,12 +188,16 @@ def explain(project: Project, entry_id: str, readings: bool = False) -> str:
                      + (f" {given.candidate}" if given.candidate else "")
                      + f" ({', '.join(given.rules)}): {why}")  # fmt: skip
     if absent:
-        shown = _absent(entry, absent, held, readings)
+        bib = _bib(project)
+        read_as_cited = _read_as_cited(entry, usable, bib)
+        shown, hidden = _absent(entry, absent, held, readings, read_as_cited)
         # Round 1 of #549, finding 2: a work that is only counted is named somewhere.
         seen = (f", named by `references --explain {entry.id} --readings` and by `check`"
-                if shown.endswith("a reading names") else "")  # fmt: skip
+                if hidden else "")  # fmt: skip
         lines.append(f"  (the works store holds no record of {shown}{seen}: the rules decide "
                      "nothing until it does)")  # fmt: skip
+        if read_as_cited in absent:
+            lines.append(_known_by_a_reading(entry.citekey, bib))
     if entry.decision:
         accepted = entry.id in survey(project)[0].accepted
         lines.append(f"  decision: {state_of(entry, held, accepted)}"
@@ -207,18 +211,52 @@ def explain(project: Project, entry_id: str, readings: bool = False) -> str:
     return "\n".join(lines)
 
 
-def _absent(entry: records.Entry, absent: list[str], held, readings: bool) -> str:
-    """The works the store lacks, as `explain` names them. Without `readings`, a work only a
-    reading names is counted, not named (round 1 of #543): the cited work and the works a
-    search found are no reader's."""
+def _read_as_cited(entry: records.Entry, usable: list[dict], bib: dict) -> str | None:
+    """The cited work's id where it is a reader's: where `references.bib` gives the cited
+    work no DOI or PMID, the first usable reading's own identification stands for it
+    (`gates.currency.cited_id`). None where the file gives one."""
+    from manuscript_guard.gates.currency import cited_id
+
+    if records.work_id(bib.get(entry.citekey)) is not None:
+        return None
+    return cited_id(entry, usable, bib)
+
+
+def _known_by_a_reading(citekey: str, bib: dict) -> str:
+    """Why the cited work is known by a reading's identifier: references.bib gives its entry
+    no DOI or PMID, or holds no entry by its key (round 1 of #1081, finding 5)."""
+    if citekey in bib:
+        return (f"  (references.bib gives @{citekey} no DOI or PMID, so the cited work is "
+                "known by the identifier a reading gave it; with one there, the file's is used)")
+    return (f"  (references.bib holds no @{citekey}, so the cited work is known by the "
+            "identifier a reading gave it; with the entry there and its DOI or PMID in it, "
+            "the file's is used)")
+
+
+def _absent(entry: records.Entry, absent: list[str], held, readings: bool,
+            read_as_cited: str | None = None) -> tuple[str, bool]:  # fmt: skip
+    """The works the store lacks, as `explain` names them, and whether one of them is left
+    unnamed. Without `readings`, a work only a reading names is counted, not named (round 1
+    of #543): the works a search found are no reader's, and the cited work is the file's,
+    named by its id where `references.bib` gives it one. Where it gives none, the id is an
+    earlier reader's choice (`read_as_cited`), and the cited work is named by its key
+    (Basile, 2026-12-14; round 1 of #549, finding 3)."""
     if readings:
-        return ", ".join(absent)
+        return ", ".join(absent), False
     found = {str(work) for read in held.searches.get(entry.id, []) if read.problem is None
              for work in read.record.get("candidates") or []}  # fmt: skip
-    named = [work for work in absent if work in found or not _read_only(entry, work, held)]
-    left = len(absent) - len(named)
-    return ", ".join([*named, *([f"{left} work{'s' if left > 1 else ''} a reading names"]
-                                if left else [])])  # fmt: skip
+    named, cited, left = [], [], 0
+    for work in absent:
+        if work in found:
+            named.append(work)
+        elif work == read_as_cited:
+            cited.append(f"the cited work @{entry.citekey} as a reading identifies it")
+        elif not _read_only(entry, work, held):
+            named.append(work)
+        else:
+            left += 1
+    counted = [f"{left} work{'s' if left > 1 else ''} a reading names"] if left else []
+    return ", ".join([*named, *cited, *counted]), bool(cited or counted)
 
 
 def _read_only(entry: records.Entry, work: str, held) -> bool:

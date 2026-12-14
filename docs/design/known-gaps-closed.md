@@ -3,6 +3,46 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **The year of a citation typed as text in five more forms, its hint in `bind` and the
+  annotated copy, and a cited work with no identifier named by its key (2026-12-14).** The
+  2026-11-09 triage left them to fix, and Basile chose how (2026-12-14). Under "The year of
+  a citation typed as text is read in the author-year forms only": G2's hint named the key
+  of the work a typed citation may be in the plain author-year forms alone, and gave the
+  generic hint to a year with a page after it, "(Name, 2018, p. 4)", a part opening with a
+  lead-in and its comma, "(e.g., Name, 2018)", a name opening with no capital, Chinese and
+  Japanese ones among them, LaTeX's tie, `Name~(2018)`, and a possessive, "Name's (2018)",
+  read with its "'s". Each is read now (`gates.typed_citations`), by the reading G14 also
+  asks whether a short form is a citation's author, so "(NIH, 2016, p. 4)" and "(e.g., NIH,
+  2016)" owe no definition there either; a name in lower case is read only where
+  `references.bib` holds a work by it from that year, since a lower-case word before a year
+  is mostly no name, "(reports, 2018)". The lead-ins are a fixed list, one with a stop
+  passed over in any case, "(E.g., Name, 2018)", and one with a capital and no stop only
+  before another lead-in, so a first author is passed over for the second only where that
+  one's name is spelled as a lead-in, "(See, Compare, & Lee, 2010)", and read in "(bell
+  hooks, Smith, 2000)" and "(See, Smith, & Lee, 2010)"; and after one, a name with two
+  capitals is read only with a comma before its year, so G14 still asks what SARS stands for
+  in "(e.g., SARS 2003)" and says "SARS-CoV" is used before its definition (Basile,
+  2026-12-14, rounds 1 to 3 of #1081). `bind` and the annotated copy gave the generic hint
+  where `check` named the key; they give G2's, word for word. Held over generated inputs of
+  every form (`TYPED_CITATIONS` and `LOWER_CITATIONS` in `tests/generated.py`). Under
+  "Whether a cited work is still the one to cite rests on readings": where `references.bib`
+  gives the cited work no DOI or PMID, its id is the first usable reading's own, and
+  `references --explain` named it without `--readings`, so the next reader saw an earlier
+  reader's choice; it names the cited work by its key there, and says why. What is left of
+  the first is open under "The year of a citation typed as text is read for G2's hint by its
+  first author's family name and its year".
+- **A box set apart stayed in a LaTeX manuscript (2026-12-14).** Under "The boxes a journal
+  prints beside the abstract (2026-10-28), what G4 does not read": `file: separate` was acted
+  on for a Markdown manuscript built as a Word document only, and a LaTeX manuscript kept its
+  box, which `check` noted (`box-not-set-apart`). The journal received the box twice, or not
+  as the file it asks for. Basile chose how (2026-12-14): the box is cut from what every
+  LaTeX route compiles and sends, the build's copy (its lines left blank), the submission
+  folder's `manuscript.tex` and the LaTeX pandoc writes of a Markdown manuscript, and is a
+  document of its own, `<id>.tex` and its PDF, made of the manuscript's preamble and the box.
+  One that holds a cross-reference, a reference list or an environment it opens or closes
+  alone is refused, beside a display and a citation; the note is gone. What is left is open
+  under the same title.
+
 - **Figure estimates (2026-12-14).** The 2026-11-09 triage left five misreadings of G3's
   `figure-estimates` to fix, and Basile chose how (2026-12-14). `def std(values):` was read
   as a call of `std`; a name Python's `def` or `class` defines is no call now. An `.Rmd` or

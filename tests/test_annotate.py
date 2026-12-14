@@ -340,19 +340,29 @@ def test_a_claim_published_as_a_value_is_not_painted_green(project: Path) -> Non
     assert by_label["results.study.drug"].tier == TRACED
 
 
-def test_the_annotated_copy_gives_a_typed_citation_s_year_the_generic_hint(
-    project: Path,
-) -> None:
-    """Known gaps, "The year of a citation typed as text is read in the author-year forms
-    only": the hint that names the key is G2's alone. The annotated copy marks the year of
-    "(Fictional, 2021)" red with the hint it gave before, though `references.bib` holds the
-    work, where `check` names its key (`tests/test_corruption.py`)."""
+def test_the_annotated_copy_gives_a_typed_citation_s_year_g2_s_hint(project: Path) -> None:
+    """Known gaps, closed: "The year of a citation typed as text is read in the author-year
+    forms only". The annotated copy marked the year of "(Fictional, 2021)" red with the
+    generic hint, though `references.bib` holds the work, where `check` named its key; it
+    gives G2's hint now, word for word (Basile, 2026-12-14). Without the project it has no
+    `references.bib` to read, and the hint is the one it gave before."""
+    from manuscript_guard.gates.numbers import check_numbers
+
     path = project / "manuscript" / "main.md"
     path.write_text(path.read_text(encoding="utf-8")
                     + "\n\nThe counts were as reported (Fictional, 2021).\n",
                     encoding="utf-8")  # fmt: skip
-    _text, marks = marked(project)
+    projekt, _ = load_project(project)
+    namespace, results, literature, _r = load_namespace(projekt)
+    classifier = Classifier.load(projekt.extra_conventions, projekt.extra_terms)
+    text = path.read_text(encoding="utf-8")
+    _text, marks = annotate(text, namespace, classifier, counter=[0], project=projekt)
     years = [mark for mark in marks if mark.shown == "2021" and mark.tier == DEFECT]
     assert len(years) == 1, years
+    assert "[@fictionalHepaticCohort2021]" in years[0].detail, years[0].detail
+    report = check_numbers(projekt, namespace, results, literature)
+    (said,) = [f.hint for f in report.failures if f.message == "'2021' is not bound to any source"]
+    assert years[0].detail == said
+    _text, marks = marked(project)
+    years = [mark for mark in marks if mark.shown == "2021" and mark.tier == DEFECT]
     assert years[0].detail.startswith("bind it with {{results.<key>}}"), years[0].detail
-    assert "typed as text" not in years[0].detail and "[@" not in years[0].detail

@@ -764,6 +764,33 @@ def _boxes() -> Reading:
     return boxes
 
 
+@reading("boxes set apart")
+def _boxes_set_apart() -> Reading:
+    """What the build cuts of a manuscript where the journal takes each box as a file of its
+    own: of a Markdown text each box's section (`build/apart.py`), and of a LaTeX one each box
+    whole, with what keeps it from a document of its own, if anything, the box of another rule
+    it holds, if any, and the environments it stands in (`build/apart_latex.py`)."""
+    from manuscript_guard.build import apart, apart_latex
+    from manuscript_guard.text.boxes import box_rules
+    from manuscript_guard.text.latex.structure import read_tree
+
+    def cut(given: dict[str, Any]) -> dict[str, Any]:
+        rules, _invalid = box_rules(
+            {"boxes": [{**rule, "file": "separate"} for rule in given["boxes"]]})
+        text = given["text"]
+        document = read_tree({"main.tex": given["latex"]})
+        latex = [[rule.id, source.text[start:end], apart_latex.refused(source, start, end),
+                  getattr(apart_latex.held(source, start, end, rule, rules), "id", None),
+                  [name for name, _begin in apart_latex._around(document, source, start)]]
+                 for source in document.sources if not source.loose
+                 for start, end, rule in apart_latex.latex_extents(source, rules)]  # fmt: skip
+        return {"markdown": [[rule.id, text[start:end]]
+                             for start, end, rule in apart.spans(text, rules)],
+                "latex": latex}  # fmt: skip
+
+    return cut
+
+
 # ----------------------------------------------------------------- what is said outside it
 
 
@@ -965,6 +992,28 @@ def _typed_citations() -> Reading:
         return found
 
     return typed
+
+
+@reading("typed year hints")
+def _typed_year_hints() -> Reading:
+    from manuscript_guard.gates.numbers_said import _hint_for
+    from manuscript_guard.gates.typed_citations import works_by
+    from manuscript_guard.text.masking import mask
+    from manuscript_guard.text.tokens import find_atoms
+
+    def hints(given: dict[str, str]) -> list[list[Any]]:
+        """Each year of the text, where it stands, and the hint G2, `bind` and the annotated
+        copy give it, the `references.bib` given: the keys of the works a citation typed as
+        text may be, or the hint G2 gave before."""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "references.bib"
+            path.write_bytes(given["bib"].encode("utf-8"))
+            works = works_by(path)
+        text = given["text"]
+        return [[atom.start, _hint_for(atom, works)] for atom in find_atoms(text, mask(text))
+                if re.fullmatch(r"(?:18|19|20)\d\d[a-z]?", atom.text)]  # fmt: skip
+
+    return hints
 
 
 @reading("cited as typed")

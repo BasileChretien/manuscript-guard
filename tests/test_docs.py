@@ -924,11 +924,13 @@ def test_the_items_waiting_for_a_fix_are_listed_first() -> None:
 def test_an_item_waiting_for_a_fix_is_pinned() -> None:
     """`To fix.` stands before a `Pinned by` tag and before no `Accepted.`: an item to fix
     that no test pins would be fixed, or not, with nothing to show which. The tool finds
-    each one the page marks."""
+    each one the page marks, and none where every item to fix is fixed: that it finds them
+    is held on a page of its own by
+    `test_the_items_waiting_for_a_fix_are_listed_first`."""
     text = text_of(KNOWN_GAPS).split(CLOSED_SINCE)[0]
     flat = " ".join(text.split())
     marked = len(re.findall(r"\bTo fix\. Pinned by `", flat))
-    assert marked == len(gaps_index().to_fix(text_of(KNOWN_GAPS))) > 0
+    assert marked == len(gaps_index().to_fix(text_of(KNOWN_GAPS)))
     assert re.findall(r"\bTo fix\. Accepted\.", flat) == []
 
 

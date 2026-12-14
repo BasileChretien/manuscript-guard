@@ -234,6 +234,39 @@ def test_submit_latex_packs_a_markdown_manuscript_as_latex(
     assert not list(pack.glob("*.docx"))
 
 
+@needs_latex
+def test_a_box_set_apart_is_built_and_packed_as_a_latex_document_of_its_own(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`file: separate` in a Markdown manuscript built as LaTeX (Basile, 2026-12-14): the box is
+    cut from `manuscript.tex` as the Word build cuts it, written by pandoc with the journal's
+    template as `<id>.tex`, its values in, compiled beside the manuscript, given as
+    `build/<id>.pdf`, and packed beside the manuscript's PDF with its source in `latex/`."""
+    path = project / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["boxes"] = [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    main_text = project / "manuscript" / "main.md"
+    text = main_text.read_text(encoding="utf-8")
+    main_text.write_text(text.replace("# Abstract\n", "# Highlights\n\n- The signal held at "
+                                      "{{results.ror.point}}.\n\n# Abstract\n", 1),
+                         encoding="utf-8")  # fmt: skip
+    assert main(["build", str(project), "--latex", "--skip-checks"]) == 0, capsys.readouterr()
+    assert "(the box highlights, a file of its own" in capsys.readouterr().out
+    folder = project / "build" / "latex" / "submission"
+    written = (folder / "manuscript.tex").read_text(encoding="utf-8")
+    assert "Highlights" not in written and "The signal held at" not in written
+    box = (folder / "highlights.tex").read_text(encoding="utf-8")
+    assert "\\documentclass" in box and box.endswith("\\end{document}\n")
+    assert "Highlights" in box and "The signal held at" in box and "{{" not in box, box
+    built = {path.name.replace(".UNCHECKED", "") for path in (project / "build").glob("*.pdf")}
+    assert built == {"manuscript.pdf", "supplementary.pdf", "highlights.pdf"}, built
+    assert main(["submit", str(project), "--latex", "--skip-checks"]) == 0, capsys.readouterr()
+    pack = project / "build" / "submission"
+    assert (pack / "highlights.pdf").read_bytes()[:4] == b"%PDF"
+    assert (pack / "latex" / "highlights.tex").is_file()
+
+
 #: Two entries nothing in the example cites, for a `nocite` to print.
 _UNCITED = (
     "\n@article{zeta2001,\n  author = {Zeta, Zoe}, title = {T}, year = {2001},\n}\n"

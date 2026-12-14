@@ -537,6 +537,29 @@ def test_the_arxiv_bundle_is_the_source_as_a_tar_and_its_sheet(project: Path, mo
     assert archive.read_bytes() == first
 
 
+def test_a_box_set_apart_is_not_in_the_arxiv_archive_and_the_deposit_says_so(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """A box the journal takes as a file of its own (`file: separate`; Basile, 2026-12-14) is a
+    document of its own in the submission folder, and arXiv compiles one document a
+    submission: the archive leaves it out, as it leaves out the supplement, and says so."""
+    import dataclasses
+
+    from manuscript_guard.deposit import preprint
+
+    staged = _fake_latex(project, monkeypatch)
+    (staged / "highlights.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+    (staged / "highlights.pdf").write_text("%PDF\n", encoding="utf-8")
+    packed = preprint._latex(project)
+    packed = dataclasses.replace(packed, files=(*packed.files, staged / "highlights.tex"),
+                                 boxes=(staged / "highlights.pdf",))  # fmt: skip
+    monkeypatch.setattr(preprint, "_latex", lambda _project: packed)
+    assert deposit(project, "arxiv", "preprint") == 0
+    root = folder(project, "arxiv-preprint")
+    assert not {"highlights.tex", "highlights.pdf"} & contents(root)
+    assert "note the box highlights is not in the archive" in capsys.readouterr().out
+
+
 def test_an_abstract_longer_than_arxiv_takes_is_said(project: Path, monkeypatch) -> None:
     from manuscript_guard.build import submission
 

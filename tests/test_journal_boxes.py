@@ -307,6 +307,26 @@ def test_a_latex_box_is_read_in_its_environment_or_under_its_heading(
     assert _codes(project, SUBMISSION) == codes
 
 
+@pytest.mark.parametrize(
+    "body",
+    ["\\begin{highlights}\n\\item One.\n\\item Two.\n\\item Three.\n\\end{highlights}\n",
+     "\\section*{Highlights}\n\\begin{itemize}\n\\item One.\n\\item Two.\n\\item Three.\n"
+     "\\end{itemize}\n"],
+)  # fmt: skip
+def test_a_package_the_preamble_writes_hides_no_latex_box(project: Path, body: str) -> None:
+    """Round 2 of #1083: a package written in the preamble by `filecontents` ends in
+    `\\endinput`, and the box reader took it for where TeX stops reading the manuscript, so
+    a box there was missing. That `\\endinput` ends the file written."""
+    _asks(project, boxes=[HIGHLIGHTS])
+    _latex(project, body)
+    main = project / "manuscript" / "main.tex"
+    text = main.read_text(encoding="utf-8")
+    main.write_text(text.replace("\\begin{document}", "\\begin{filecontents*}{defs.sty}\n"
+                                 "\\ProvidesPackage{defs}\n\\endinput\n\\end{filecontents*}\n"
+                                 "\\usepackage{defs}\n\\begin{document}"), encoding="utf-8")
+    assert _codes(project, SUBMISSION) == {}
+
+
 def test_a_latex_box_s_heading_over_an_input_that_holds_its_list_has_no_items(
     project: Path,
 ) -> None:
@@ -434,36 +454,38 @@ def test_a_box_set_apart_that_holds_a_display_or_a_citation_is_refused(
     assert not (project / "build" / "highlights.docx").exists()
 
 
-def test_a_box_set_apart_in_a_latex_manuscript_stays_in_it_and_check_notes_it(
+def test_a_box_set_apart_in_a_latex_manuscript_is_left_out_of_the_text_sent(
     project: Path,
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The boxes a journal prints beside the abstract
-    (2026-10-28), what G4 does not read"): `file: separate` is acted on where the manuscript
-    is Markdown and built as a Word document. A LaTeX manuscript's box stays where it is
-    written, `check` notes it (`box-not-set-apart`), and says nothing of it of a Markdown
-    manuscript or of a box that is not set apart."""
-    from manuscript_guard.build.apart import separate_rules, spans
+    """`file: separate` in a LaTeX manuscript (Basile, 2026-12-14): `check` reads the box where
+    it is written and notes nothing of its being set apart; the text the journal receives,
+    and a review panel is sent, holds neither its heading nor what is under it, whether the
+    box is a section or its environment; and a box not set apart stays in it."""
+    from manuscript_guard.build.latex_pack import written_documents
 
-    _asks(project, boxes=[{**HIGHLIGHTS, "file": "separate"}])
-    [rule] = separate_rules(load_project(project)[0])
+    def sent() -> str:
+        loaded = load_project(project)[0]
+        namespace, results = load_namespace(loaded)[:2]
+        [(name, text)] = written_documents(loaded, namespace, results).documents
+        assert name == "manuscript"
+        return text
+
     items = "".join(f"\\item Point {n} of the paper.\n" for n in "123")
-    tex = (f"\\section{{Highlights}}\n\\begin{{itemize}}\n{items}"
-           f"\\end{{itemize}}\n")  # fmt: skip
-    assert spans(tex, [rule]) == [], "a LaTeX heading is none of Markdown's"
-    found = spans("# Highlights\n\n- One.\n\n# Methods\n", [rule])
-    assert [(start, end) for start, end, _rule in found] == [(0, 22)]
-    _write(project, WRITTEN)
-    assert "box-not-set-apart" not in _codes(project), "a Markdown manuscript's is built apart"
-    for written in (project / "manuscript").rglob("*.md"):
-        written.unlink()
-    (project / "manuscript" / "main.tex").write_text(
-        f"\\documentclass{{article}}\n\\begin{{document}}\n{tex}"
-        f"\\section{{Methods}}\nText.\n\\end{{document}}\n",
-        encoding="utf-8",
-    )
-    assert _codes(project) == {"box-not-set-apart": INFO}
-    _asks(project, boxes=[HIGHLIGHTS])
+    section = f"\\section*{{Highlights}}\n\\begin{{itemize}}\n{items}\\end{{itemize}}\n"
+    _asks(project, boxes=[{**HIGHLIGHTS, "file": "separate"}])
+    _latex(project, section)
+    assert _codes(project) == {}, "check reads the box in the source, as before"
+    text = sent()
+    assert "Highlights" not in text and "Point 1" not in text, text
+    assert "\\section{Introduction}\nx\n" in text and "\\begin{document}\n" in text
+    _latex(project, f"\\begin{{highlights}}\n{items}\\end{{highlights}}\n")
     assert _codes(project) == {}
+    text = sent()
+    assert "highlights" not in text and "Point 1" not in text, text
+    # The other side: not set apart, the box is sent with the paper.
+    _asks(project, boxes=[HIGHLIGHTS])
+    _latex(project, section)
+    assert "\\section*{Highlights}" in sent() and _codes(project) == {}
 
 
 def test_a_document_built_without_its_box_comes_back_and_the_box_is_left_alone(

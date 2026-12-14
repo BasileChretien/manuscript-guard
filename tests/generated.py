@@ -23363,21 +23363,51 @@ def addressed(draw: st.DrawFn) -> tuple[str, list[str]]:
 # ------------------------------------------------------- a citation typed as text, G2
 
 #: A citation typed as text, each form G2's hint reads, `{n}` the first author's name, `{o}`
-#: a second's, `{y}` the year and `{z}` a second year.
+#: a second's, `{y}` the year and `{z}` a second year: with a page after the year, on its line
+#: or the next, a lead-in and its comma before the name, LaTeX's tie and a possessive (Basile,
+#: 2026-12-14). `{N}` is a name in capitals and `{M}` one with two capitals and a lower-case
+#: letter, read after a lead-in where a comma stands before its year, and where no lead-in
+#: stands with none (rounds 1 and 2 of #1081); `{S}` a name spelled as a lead-in, which a
+#: capital makes a name before a name (round 2), where a lead-in with a stop is one in any
+#: case and one with a capital is one before words that open with another (round 3).
 TYPED_CITATIONS = (
     "({n}, {y})", "({n} {y})", "({n} et al., {y})", "({n} & {o}, {y})", "({n} and {o}, {y})",
     "({n}, {o}, & {o}, {y})", "({o}, {z}; {n}, {y})", "{n} ({y})", "{n} et al. ({y})",
-    "{n} and {o} ({y})", "{n}, {o} and {o} ({y})",
+    "{n} and {o} ({y})", "{n}, {o} and {o} ({y})", "({n}, {y}, p. 4)", "({n} et al., {y}, pp. 5-9)",
+    "{n} ({y}, p.~12)", "({n}, {y},\np. 4)", "(e.g., {n}, {y})",
+    "(see, e.g., {n} & {o}, {y}; {o}, {z})", "(See, e.g., {n}, {y})",
+    "(for a review, see {n}, {y})", "(e.g., {N}, {y})", "({N} {y})", "(e.g., {M}, {y})",
+    "({M} {y})", "({S}, {o}, & {o}, {y})", "(E.g., {n}, {y})", "(For a review, see {n}, {y})",
+    "{n}~({y})", "{n} et~al.~({y})", "{n}'s ({y})", "{n} et al.'s ({y})",
 )  # fmt: skip
-#: A year that is no citation's: after a month, a sign or a lower-case word, alone, or in text.
+#: A year that is no citation's: after a month, a sign or a lower-case word, alone, or in
+#: text; after a name, followed by more than a page; after lower-case words alone; after a
+#: subscript Markdown writes with tildes; after a name in capitals that a lead-in opens with
+#: no comma before the year, a short form's; after words that are no lead-in before a first
+#: author's name in lower case, `{l}`, which is no name here (round 1 of #1081); and after a
+#: lead-in with a capital before a name, read as words (round 2), and after one with a stop
+#: (round 3).
 NOT_TYPED_CITATIONS = (
     "(March, {y})", "(Sept {y})", "(n = {y})", "in {y}", "Table 2 ({y})", "({y})",
-    "(reports, {y})", "{y} ({n})",
+    "(reports, {y})", "{y} ({n})", "({n}, {y}, Table 2)", "(e.g., {y})", "H~2~O ({y})",
+    "(e.g., {N} {y})", "(see, e.g., {N} {y}; {o}, {z})", "({l}, {o}, {y})",
+    "(as reported, {o}, {y})", "(e.g., {M} {y})", "(For example, {o}, {y})", "(E.g., {N} {y})",
 )  # fmt: skip
-#: First authors' names, and the word of each a family name is compared by.
+#: Names in capitals, an organisation's or a short form's, short forms with two capitals and
+#: a lower-case letter, first authors' names spelled as a lead-in, and first authors' names
+#: in lower case.
+CAPITAL_NAMES = ("WHO", "NIH", "EOSC-HLEG")
+MIXED_NAMES = ("SARS-CoV", "MERS-CoV", "IgG")
+LEAD_NAMES = ("See", "Compare")
+LOWER_FIRST = ("bell hooks", "d'Alembert", "danah boyd")
+#: First authors' names, and the word of each a family name is compared by: two in scripts
+#: that have no capitals.
 TYPED_NAMES = (
     ("Fictional", "Fictional"), ("Ødegård", "Ødegård"), ("Smith-Jones", "Smith-Jones"),
     ("Van der Berg", "Berg"), ("O'Neil", "O'Neil"), ("see Imaginary", "Imaginary"),
+    ("\N{CJK UNIFIED IDEOGRAPH-5C71}\N{CJK UNIFIED IDEOGRAPH-7530}",
+     "\N{CJK UNIFIED IDEOGRAPH-5C71}\N{CJK UNIFIED IDEOGRAPH-7530}"),
+    ("\N{CJK UNIFIED IDEOGRAPH-5F20}", "\N{CJK UNIFIED IDEOGRAPH-5F20}"),
 )  # fmt: skip
 
 
@@ -23387,20 +23417,25 @@ def typed_citations(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, str | No
     each of `NOT_TYPED_CITATIONS`, in an order drawn, parted by drawn words and a stop, and
     for each year where it stands, the name the hint reads for it (None for no citation's)
     and the year. Every form in every example, so that a rule broken for one fails under any
-    seed."""
+    seed; and every name of `TYPED_NAMES`, each given to a form in turn, in an order drawn."""
     years = st.builds(lambda y, s: f"{y}{s}", st.integers(1800, 2099), st.sampled_from(("", "a")))
     others = st.sampled_from(("Other", "Second", "Dupont"))
     shapes = [(shape, True) for shape in TYPED_CITATIONS]
     shapes += [(shape, False) for shape in NOT_TYPED_CITATIONS]
+    names = draw(st.permutations(TYPED_NAMES))
     text, found = "", []
-    for shape, cited in draw(st.permutations(shapes)):
-        written, compared = draw(st.sampled_from(TYPED_NAMES))
-        other = draw(others)
-        filled = {"{n}": written, "{o}": other}
+    for at, (shape, cited) in enumerate(draw(st.permutations(shapes))):
+        written, compared = names[at % len(names)]
+        capital, other = draw(st.sampled_from(CAPITAL_NAMES)), draw(others)
+        mixed, lead = draw(st.sampled_from(MIXED_NAMES)), draw(st.sampled_from(LEAD_NAMES))
+        compared = capital if "{N}" in shape else mixed if "{M}" in shape else (
+            lead if "{S}" in shape else compared)  # fmt: skip
+        filled = {"{n}": written, "{o}": other, "{N}": capital, "{M}": mixed, "{S}": lead,
+                  "{l}": draw(st.sampled_from(LOWER_FIRST))}  # fmt: skip
         named = {"{y}": compared if cited else None, "{z}": other}
         words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
         text += f"{words} "
-        for part in re.split(r"(\{[noyz]\})", shape):
+        for part in re.split(r"(\{[noyzNMSl]\})", shape):
             if part in named:
                 year = draw(years)
                 found.append((len(text), len(text) + len(year), named[part], year[:4]))
@@ -23408,6 +23443,59 @@ def typed_citations(draw: st.DrawFn) -> tuple[str, list[tuple[int, int, str | No
             text += filled.get(part, part)
         text += draw(st.sampled_from((". ", ".\n", "; ")))
     return text, found
+
+
+#: Family names in lower case as `references.bib` writes them, each with a given name that
+#: may stand before it in a citation, and a family name with a capital.
+LOWER_NAMES = (("hooks", "bell"), ("boyd", "danah"), ("fictional", "anne"))
+CAPITAL_NAME = ("Imaginary", "Ann")
+#: A citation typed as text in a name of `LOWER_NAMES`, `{g}` its given name or none, `{l}`
+#: the family name, `{y}` its entry's year and `{w}` another, and whether the hint names the
+#: entry: by its name and year, in brackets, in the sentence, after "e.g.," and before a
+#: second author, `{s}` the capitalised name (round 1 of #1081), and not by its name and
+#: another year. `{c}` the capitalised name, whose entry is named as before.
+LOWER_CITATIONS = (
+    ("({g}{l}, {y})", True), ("As {g}{l} ({y})", True), ("(e.g., {l}, {y}, p. 3)", True),
+    ("({g}{l}, {s}, {y})", True), ("({g}{l}, {w})", False), ("(reports, {y})", False),
+    ("({c}, {y})", True),
+)
+
+
+@st.composite
+def lower_case_citations(draw: st.DrawFn) -> tuple[str, str, list[tuple[int, int, str | None]]]:
+    """A `references.bib` with a work by each name of `LOWER_NAMES` and `CAPITAL_NAME`, each
+    from a year drawn, and text with a citation in each form of `LOWER_CITATIONS`, in an
+    order drawn, of a name drawn; for each citation's year where it stands, the key G2's hint
+    names for it, None where it gives the hint it gave before. Every form in every example,
+    so that a rule broken for one fails under any seed (Basile, 2026-12-14: a lower-case name
+    is read only where an entry is by it from that year)."""
+    years = draw(st.lists(st.integers(1900, 2030), min_size=len(LOWER_NAMES) + 1,
+                          max_size=len(LOWER_NAMES) + 1, unique=True))  # fmt: skip
+    people = [*LOWER_NAMES, CAPITAL_NAME]
+    pairs = enumerate(zip(people, years, strict=True))
+    bib = "".join(f"@article{{work{at}, author = {{{family}, {given}}}, year = {{{year}}}}}\n"
+                  for at, ((family, given), year) in pairs)  # fmt: skip
+    text, found = "", []
+    for shape, named in draw(st.permutations(LOWER_CITATIONS)):
+        at = draw(st.integers(0, len(LOWER_NAMES) - 1))
+        (family, given), year = LOWER_NAMES[at], years[at]
+        other = draw(st.integers(1900, 2030).filter(lambda y, mine=year: y != mine))
+        key = f"work{len(LOWER_NAMES)}" if "{c}" in shape else f"work{at}"
+        if "{c}" in shape:
+            year = years[-1]
+        if "reports" in shape:
+            key = None
+        filled = (shape.replace("{g}", draw(st.sampled_from(("", f"{given} "))))
+                  .replace("{l}", family).replace("{c}", CAPITAL_NAME[0])
+                  .replace("{s}", CAPITAL_NAME[0]))  # fmt: skip
+        stated = str(year if "{y}" in shape else other)
+        filled = filled.replace("{y}", stated).replace("{w}", stated)
+        words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
+        text += f"{words}. "
+        place = len(text) + filled.index(stated)
+        found.append((place, place + 4, key if named else None))
+        text += filled + draw(st.sampled_from((". ", ".\n", "; ")))
+    return bib, text, found
 
 
 # ------------------------------------------- a bibliography that prints every entry, G7
@@ -28687,6 +28775,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         texts().map(lambda text: {"text": text}),
     ),
     "boxes": box_papers().map(lambda drawn: drawn[0]),
+    "boxes set apart": box_papers().map(lambda drawn: drawn[0]),
     "main text count": st.tuples(
         main_text_papers(), st.sets(st.sampled_from(("statements", "boxes"))), st.booleans(),
     ).map(lambda drawn: {"text": drawn[0][0], "boxes": list(BOX_RULES),
@@ -28721,6 +28810,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "interval order": intervals(),
     "pointers": numbered_displays().map(lambda drawn: {"files": drawn[0]}),
     "typed citations": st.one_of(typed_citations().map(lambda drawn: drawn[0]), texts()),
+    "typed year hints": st.one_of(
+        lower_case_citations().map(lambda drawn: {"bib": drawn[0], "text": drawn[1]}),
+        names_in_tex().map(lambda drawn: {"bib": drawn[0],
+                                          "text": " ".join(cited for cited, _key in drawn[1])}),
+        texts().map(lambda text: {"bib": "", "text": text}),
+    ),
     "typed references": st.one_of(typed_reference_papers().map(lambda drawn: drawn[0]), texts()),
     "every entry printed": nocite_files().flatmap(
         lambda drawn: st.sampled_from(
@@ -29281,6 +29376,97 @@ def boxes_set_apart(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         text += chunks[place]()
     text += f"# {title}\n\n{word(cut)}.\n"
     return text, kept, cut
+
+
+#: The ways a box set apart may stand in a LaTeX file, one of each in every example
+#: (`build/apart_latex.py`): in its environment; its environment commented out, which is no
+#: box; under a heading, with a part of its own under it; ended by a heading above its own;
+#: holding a heading and a reference list TeX prints nothing of; holding its environment,
+#: which goes with it; under a title that only holds the box's name, which is no box; and
+#: at the end of the document.
+LATEX_BOX_PLACES = ("in its environment", "commented out", "with a part under it",
+                    "ended by a heading above", "what TeX does not print", "its environment inside",
+                    "a longer title", "at the end")  # fmt: skip
+
+
+#: What holds an `\\endinput` TeX does not stop at, each before the box of an input file in
+#: an order drawn: a comment, a block TeX skips, a guard against a second input, a `\\verb`, a
+#: listing, and a file `filecontents` writes (round 2 of #1083).
+LATEX_ENDINPUT_DECOYS = ("% \\endinput", "\\iffalse \\endinput \\fi",
+                         "\\ifdefined\\hlloaded\\endinput\\fi", "\\verb|\\endinput|",
+                         "\\begin{verbatim}\n\\endinput\n\\end{verbatim}",
+                         "\\begin{filecontents*}{notes.sty}\n\\ProvidesPackage{notes}\n\\endinput\n"
+                         "\\end{filecontents*}")  # fmt: skip
+#: A package the preamble writes, ended as a package is, by an `\\endinput` of the file it
+#: writes and not of the manuscript's (round 2 of #1083).
+LATEX_PREAMBLE_PACKAGES = ("\\begin{filecontents*}{defs.sty}\n\\ProvidesPackage{defs}\n"
+                           "\\endinput\n\\end{filecontents*}\n\\usepackage{defs}\n",
+                           "\\begin{filecontents}[overwrite]{defs.sty}\n\\ProvidesPackage{defs}\n"
+                           "\\endinput\n\\end{filecontents}\n\\usepackage{defs}\n")  # fmt: skip
+
+
+@st.composite
+def latex_boxes_set_apart(
+    draw: st.DrawFn,
+) -> tuple[str, list[str], list[str], int, tuple[str, list[str], list[str]]]:
+    """A LaTeX document, its preamble writing a package that ends in `\\endinput`, with a box
+    "Highlights" in each of `LATEX_BOX_PLACES`, the words that stay in the manuscript, the
+    words that go with the boxes, and how many boxes it holds; and a file it inputs, with a box
+    ended on the line of the `\\endinput` TeX stops reading the file at, which TeX reads to its
+    end, each `\\endinput` it does not stop at before it and a box after it, which TeX never
+    reads: the file, the words that stay in it, and the words that go with its box (rounds 1
+    and 2 of #1083)."""
+    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=21,
+                               max_size=21, unique=True)))  # fmt: skip
+    title = draw(st.sampled_from(("Highlights", "HIGHLIGHTS", "highlights")))
+    star = draw(st.sampled_from(("*", "")))
+    other = draw(st.sampled_from(("Methods", "Results", "Introduction")))
+    unprinted = draw(st.sampled_from((
+        f"% \\section{{{other}}}", f"\\iffalse \\section{{{other}}} \\fi",
+        f"\\begin{{verbatim}}\n\\section{{{other}}}\n\\end{{verbatim}}")))  # fmt: skip
+    kept: list[str] = []
+    cut: list[str] = []
+
+    def word(into: list[str]) -> str:
+        into.append(next(words))
+        return into[-1]
+
+    chunks = {
+        "in its environment": lambda: (
+            f"\\begin{{highlights}}\n\\item {word(cut)}.\n\\end{{highlights}}\n{word(kept)}.\n"
+        ),
+        "commented out": lambda: (
+            f"% \\begin{{highlights}}\n% \\item {word(kept)}.\n% \\end{{highlights}}\n"
+        ),
+        "with a part under it": lambda: (
+            f"\\section{star}{{{title}}}\n{word(cut)}.\n\\subsection{{Detail}}\n{word(cut)}.\n"
+            f"\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "ended by a heading above": lambda: (
+            f"\\subsection{star}{{{title}}}\n{word(cut)}.\n\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "what TeX does not print": lambda: (
+            f"\\section{star}{{{title}}}\n{unprinted}\n{word(cut)}.\n% \\bibliography{{refs}}\n"
+            f"\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "its environment inside": lambda: (
+            f"\\section{star}{{{title}}}\n\\begin{{highlights}}\n\\item {word(cut)}.\n"
+            f"\\end{{highlights}}\n{word(cut)}.\n\\section{{{other}}}\n{word(kept)}.\n"
+        ),
+        "a longer title": lambda: f"\\section{{{title} of the study}}\n{word(kept)}.\n",
+    }
+    package = draw(st.sampled_from(LATEX_PREAMBLE_PACKAGES))
+    text = f"\\documentclass{{article}}\n{package}\\begin{{document}}\n{word(kept)}.\n"
+    for place in draw(st.permutations(LATEX_BOX_PLACES[:-1])):
+        text += chunks[place]()
+    text += f"\\section{star}{{{title}}}\n{word(cut)}.\n\\end{{document}}\n"
+    stays: list[str] = []
+    goes: list[str] = []
+    decoys = "\n".join(draw(st.permutations(LATEX_ENDINPUT_DECOYS)))
+    inputs = (f"{word(stays)}.\n{decoys}\n\\section{star}{{{title}}}\n{word(goes)}. \\endinput "
+              f"{word(goes)}.\n{word(stays)}.\n\\section*{{{title}}}\n"
+              f"{word(stays)}.\n")  # fmt: skip
+    return text, kept, cut, 6, (inputs, stays, goes)
 
 
 #: The ways two nums may stand side by side, one of each in every example (F08 of the

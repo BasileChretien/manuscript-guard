@@ -44,6 +44,20 @@ expected:
       the list apart from a list beside it ("No heading there", reviews of #1086); where none
       can be placed, it says why; the base makes none, and both leave the list under a
       heading as it was
+  - reading: typed citations
+    why: >-
+      the year of a citation typed as text is read in five more forms (Known gaps, closed;
+      Basile, 2026-12-14): a page after the year, "(Name, 2018, p. 4)", lower-case words and a
+      comma before the name, "(e.g., Name, 2018)", a name in a script with no capitals,
+      "(山田, 2015)", LaTeX's tie, "Name~(2018)", and a possessive, "Name's (2018)", read
+      without its "'s", where the base reads none of them, or the possessive with its "'s".
+      The generated inputs now plant each form, with a name in each script
+  - reading: typed year hints
+    why: >-
+      a reading new in this pull request, of a function the base has: G2's hint for a typed
+      citation's year names the key of the work it may be in the five forms above, and of a
+      name in lower case, "(bell hooks, 2000)", where references.bib holds a work by it from
+      that year, where the base gives the hint it gave before
   - reading: figure script numbers
     why: >-
       an R Markdown or Quarto figure script is read by the chunks it runs, each in its own

@@ -64,8 +64,28 @@ text as built and from the text as written alike, so the build's reading of pand
 the same sections. The box's file is made with the manuscript's reference document, carries
 the build's stamp, and is held to the blind and hidden-text checks; the submission pack takes
 it from beside the document. A box that places a display or cites a work is refused, since
-its numbers and its reference list would be the manuscript's. A LaTeX manuscript's box is
-left in place and noted (`box-not-set-apart`); that route is a later pull request.
+its numbers and its reference list would be the manuscript's.
+
+A LaTeX manuscript's box, and a Markdown manuscript's built with `--latex`, are set apart
+too (`build/apart_latex.py`; Basile, 2026-12-14). The box goes whole, its environment from
+`\begin` to past `\end` or its heading's command and all under it, as `check` reads it. It
+is cut from the build's copy in `build/latex/`, its lines left blank so that LaTeX names an
+error at the manuscript's line, and from the submission folder's `manuscript.tex`; the
+author's files keep it. Its own document is the manuscript's preamble and the box, inside
+the environments it is written in, since a class may print it only there (Elsevier's
+`elsarticle` keeps its `highlights` for the end of the `frontmatter`, and a document of the
+environment alone has no page). It is compiled beside the manuscript, given as
+`build/<id>.pdf` and packed with its source, `<id>.tex`. Such a box also may not hold a
+cross-reference or a reference list, whose numbers and entries are the manuscript's, a
+command that acts on the whole manuscript (`\maketitle`, `\twocolumn`, `\linenumbers`,
+`\mainmatter`, `\printindex`), which the manuscript would lose, an environment it opens or
+closes alone, or another box set apart, which would print in its file and in none of its
+own. A box in a file input ends where TeX stops reading the file, at the end of the line of
+an `\endinput`, which the file keeps and the box's document leaves out. An `\endinput` that
+ends a package `filecontents` writes, or that stands under a condition, stops nothing: the
+reader works out no condition, and a file guarded against a second input is read whole, as
+TeX reads it the first time. arXiv compiles one document a submission, so the
+archive `deposit` makes for it leaves the box out and says so.
 
 The profile also records two blocks no gate reads yet, so that the profile is filled once from
 the page: `graphical_abstract` (required or asked for, its size, aspect, formats and limits,

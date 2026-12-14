@@ -813,6 +813,19 @@ def test_the_probe_says_a_line_g14_passes_over_as_a_maths_font_read_wrongly():
     assert ["main", "We read the records."] in parts and ["main", "It held."] in parts
 
 
+def test_the_probe_says_what_the_audit_took_out_as_the_publisher_s_matter():
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing.pdf import PdfText
+
+    text = "# Introduction\n\nWe read the records.\n"
+    placer = PdfText(Path("paper.pdf"), "pdftotext", 1, "We read the records.", (),
+                     taken=("OPEN ACCESS", "Received: 3 May\n2024"))
+    staged = gates._Staged({"main.md": text}, {"main.md": Path("paper.pdf")}, placer=placer)
+    parts = _load("reading_probe")._prose(staged)
+    assert parts[-2:] == [["publisher", "OPEN ACCESS"], ["publisher", "Received: 3 May\n2024"]]
+    assert ["main", "We read the records."] in parts
+
+
 def test_run_reads_each_paper_once_and_refuses_a_file_that_changed(tmp_path, monkeypatch, capsys):
     root = _folder(tmp_path / "reading")
     shutil.rmtree(root / "runs")

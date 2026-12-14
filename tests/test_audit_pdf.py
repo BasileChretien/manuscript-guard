@@ -1864,6 +1864,68 @@ def test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines(
                for note in notes), notes  # fmt: skip
 
 
+def _sidebar_pdf(tmp_path: Path) -> Path:
+    """A first page as Frontiers sets one: the authors across it, then the publisher's
+    sidebar set small at the left margin, a reviewer's institution with its short form and a
+    note that the manuscript was revised, beside the title and the Abstract."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    small = 7.0
+
+    def lines(*said: str, gap: float = 0.0) -> list[dict]:
+        return [{"words": tuple(line.split()), "size": small, **({"gap": gap} if at == 0 else {})}
+                for at, line in enumerate(said)]  # fmt: skip
+
+    side = [*lines("OPEN ACCESS"),
+            *lines("In the revised version of the manuscript,", "a table was added.", gap=36.0),
+            *lines("Reviewed by Bo Coan,", "Bhabha Centre for Testing", "(BCT), India", gap=10.0),
+            *lines("Received: 3 May 2024", "Accepted: 9 May 2024", gap=10.0)]
+    def text(said: str, size: float = 9.0) -> dict:
+        return {"words": tuple(said.split()), "size": size}
+
+    beside = [text("Walking speed and falls in three towns", 14.0), text("Abstract"),
+              *(text(line) for line in (
+                  "We followed the cohort of the three towns for a year and read the records",
+                  "of each visit in each town. Walking speed fell in the year, and the falls",
+                  "rose with it in each town."))]
+    body = "We read the records of the cohort and kept them all for the study."
+    left = [text("Methods"), *(text(body) for _ in range(8))]
+    right = [text(body) for _ in range(6)]
+    data, _places = laid_out([([text("Ann Adam and Bo Coan")], left, right, side, beside)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    return paper
+
+
+def test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Basile's go-ahead of 2026-12-14: the publisher's sidebar beside a first page's text,
+    where Frontiers names a reviewer's institution and MDPI its academic editors, is left out
+    of what G6 and G14 read, as a running head is: the short form of an institution there is
+    not called undefined (BARC, in the corpus's biol-2), nor its "revised version" a
+    revision's residue, and the report says the sidebar was left out. Read, it raised
+    both."""
+    from manuscript_guard.auditing import pdf_layout
+
+    paper = _sidebar_pdf(tmp_path)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f for f in report["findings"] if "BCT" in f["message"]]
+    assert not said and not found(report, "revision-residue"), report["findings"]
+    notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
+    assert any("leave out the publisher's sidebar beside the first page's text, 4 blocks"
+               in note for note in notes), notes  # fmt: skip
+    monkeypatch.setattr(pdf_layout, "_sidebar", lambda blocks, height, width, page: [])
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    assert [f for f in report["findings"] if "BCT" in f["message"]], report["findings"]
+    assert found(report, "revision-residue"), report["findings"]
+    reading._REBUILT.clear()
+
+
 def test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before(
     tmp_path: Path, monkeypatch
 ) -> None:

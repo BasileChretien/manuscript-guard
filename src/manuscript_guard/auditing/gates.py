@@ -168,6 +168,9 @@ REBUILT = ("{name}: G6 and G14 read its lines rebuilt into paragraphs from where
            "is set ({reader}), its tables and legends as displays, as a Word paper's; their "
            "findings' places count the lines down each page in reading order, left column "
            "first")
+#: Said after `REBUILT` where the publisher's sidebar was taken out (`PdfText.taken`).
+SIDEBAR_TAKEN = ("; they leave out the publisher's sidebar beside the first page's text, "
+                 "{count} set small (the editors, the dates, the licence, how to cite it)")
 NOT_REBUILT = ("{name}: G6 and G14 read its lines as pdftotext gives them, not rebuilt into "
                "paragraphs, its tables and legends as its text: {why}")
 
@@ -275,8 +278,13 @@ def _staged_paragraphs(paper: Path, pdf) -> _Staged:
                    running={"main.md": frozenset(running)},
                    displays={"main.md": tuple((min(at), max(at)) for at in displays.values())},
                    cited={"main.md": "\n".join(marked) + "\n"},
-                   read=REBUILT.format(name=paper.name, reader=pdf.reader.split(",")[0]),
+                   read=REBUILT.format(name=paper.name, reader=pdf.reader.split(",")[0])
+                   + (SIDEBAR_TAKEN.format(count=_blocks(len(pdf.taken))) if pdf.taken else ""),
                    placer=pdf)  # fmt: skip
+
+
+def _blocks(count: int) -> str:
+    return f"{count} block{'s' if count != 1 else ''}"
 
 
 #: A short form broken at a line's end: its first part, ending on a capital or a digit,

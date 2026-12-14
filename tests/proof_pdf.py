@@ -225,6 +225,9 @@ def _furniture(index: int, head: str | None, foot: str | None, first: int | None
 COLUMN, BODY, BODY_LEADING, AROUND = 230.0, 9.0, 11.0, 14.0
 #: A display set across both columns is this wide.
 ACROSS = RIGHT - LEFT + COLUMN
+#: The space between a first page's sidebar, at the left margin, and the text set beside it
+#: (`laid_out`), which is as wide as what is left of the width across: the gutter's.
+SIDE_GAP = RIGHT - LEFT - COLUMN
 
 
 #: Inside a word `laid_out` sets, a thin space (`THIN` points wide, read as a space), a
@@ -312,7 +315,7 @@ def _set(line: Set, x: float, y: float) -> list[Piece]:
 
 
 def laid_out(
-    pages: list[tuple[list, list, list]],
+    pages: list[tuple[list, ...]],
     *,
     head: str | None = None,
     foot: str | None = None,
@@ -323,13 +326,17 @@ def laid_out(
     `Set` or a dict of its fields; with a running head, a foot with the page's number, and
     the line numbers a proof prints beside each body line in the outer margin, counted on
     over the paper. A display, its lines set smaller than the body's, stands `AROUND` points
-    from the text. Gives the PDF and each line set, `(page, line, text, number)`: its line
-    counted down its page in reading order, what is set across first, then the left column
-    and the right, and the number printed beside it, where one is."""
+    from the text. A page of five parts has a sidebar under what is set across: the lines
+    of its fourth set at the left margin, and those of its fifth beside them, `SIDE_GAP`
+    points to the right of the widest, the columns `AROUND` points under the lower of the
+    two. Gives the PDF and each line set, `(page, line, text, number)`: its line counted
+    down its page in reading order, what is set across first, then what is set beside the
+    sidebar, the left column and the right, and the number printed beside it, where one is;
+    the sidebar's lines are not among them, as the audit takes them out."""
     out: list[list[Piece]] = []
     places: list[tuple[int, int, str, int | None]] = []
     number = 0
-    for index, (across, left, right) in enumerate(pages):
+    for index, (across, left, right, *sided) in enumerate(pages):
         page = _furniture(index, head, foot, 1)
         counted = 0
         y = TOP
@@ -340,6 +347,22 @@ def laid_out(
             places.append((index + 1, counted, line.text, None))
             y -= line.size * 1.22
         below = y - (AROUND if across else 0)
+        if sided:
+            side, beside = (list(map(_as_set, part)) for part in sided)
+            text_at = LEFT + SIDE_GAP + max(_wide(" ".join(line.words), line.size)
+                                            for line in side)  # fmt: skip
+            feet = []
+            for x, lines in ((LEFT, side), (text_at, beside)):
+                y = below
+                for line in lines:
+                    y -= line.gap
+                    page += _set(line, x, y)
+                    if lines is beside:
+                        counted += 1
+                        places.append((index + 1, counted, line.text, None))
+                    y -= BODY_LEADING if line.size == BODY else line.size * 1.22
+                feet.append(y)
+            below = min(feet) - AROUND
         for x, column in ((LEFT, left), (RIGHT, right)):
             y, body = below, None
             for line in map(_as_set, column):

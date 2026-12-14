@@ -354,7 +354,8 @@ pytestmark = pytest.mark.usefixtures("stopped_if_stuck")
 #: here it is only asked twice for the same one. An input of "abstracts read apart" holds
 #: about a hundred papers, one list of each kind, so that fifteen pairs read some 4,500.
 PAIRS = dict.fromkeys(READINGS, 75) | {"check": 6, "import": 1, "finding keys": 6,
-                                      "pdf paragraphs": 6, "abstracts read apart": 15}
+                                      "pdf paragraphs": 6, "pdf sidebars": 6,
+                                      "abstracts read apart": 15}
 
 #: The quotation marks the LaTeX reader writes for ``` `` ``` and `''`.
 LEFT_QUOTE, RIGHT_QUOTE = "\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}"
@@ -5304,7 +5305,7 @@ def test_a_line_of_a_maths_font_read_wrongly_is_passed_over(drawn: dict[str, Any
     assert _garbled_said(drawn["text"], False) == drawn["every"], drawn["text"]
 
 
-from generated import pdf_layouts  # noqa: E402
+from generated import pdf_layouts, pdf_sidebars  # noqa: E402
 from proof_pdf import knows_word_places  # noqa: E402
 
 
@@ -5399,6 +5400,81 @@ def test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset(drawn: dict[str, 
     expected, spans = _as_markdown(drawn["blocks"])
     assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
     assert not [f for f in writing if f.code == "vague-attribution"], writing
+
+
+@holds(12, pdf_sidebars())
+def test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands(
+    drawn: dict[str, Any],
+) -> None:
+    """Basile's go-ahead of 2026-12-14: the publisher's sidebar of a first page, its blocks
+    set small and narrow beside the title and the Abstract and those under them beside
+    nothing, is taken out of what G6 and G14 read, each line of it said, as the running
+    heads are; every other block set small is read where it stands: a box across a column
+    under the sidebar, a note at a column's foot under the column's own text or under it in
+    the sidebar's strip, and a note at the top of a later page's column. G14 finds what it
+    finds on the same paragraphs written as Markdown without the sidebar, and G6 reads no
+    revision in the sidebar's "In the revised version"."""
+    from proof_pdf import laid_out
+
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing import pdf as pdf_module
+
+    if not knows_word_places():
+        # In the body, so that the broken rules' cases skip with it (`BROKEN`).
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    data, _places = laid_out(drawn["pages"], head=drawn["head"])
+    pdf_module._REBUILT.clear()
+    with tempfile.TemporaryDirectory(prefix="mg-sidebar-") as folder:
+        paper = Path(folder) / "paper.pdf"
+        paper.write_bytes(data)
+        staged = gates._staged_pdf(paper, True)
+        assert staged.placer is not None, staged.read
+        text = staged.files["main.md"]
+        writing = gates.run_gates(paper, paragraphs=True).writing
+    taken = [line for block in staged.placer.taken for line in block.split("\n")]
+    assert taken == drawn["taken"], text
+    assert _blocks_staged(text, ()) == [block[:2] for block in drawn["blocks"]], text
+    expected, _spans = _as_markdown(drawn["blocks"])
+    assert _g14_said(text, ()) == _g14_said(expected, ()), (text, expected)
+    assert not [f for f in writing if f.code == "revision-residue"], writing
+
+
+def _the_sidebar_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_sidebar", lambda blocks, height, width, page: [])
+
+
+def _a_sidebar_may_be_as_wide_as_a_column(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "SIDEBAR", 10.0)
+
+
+def _a_sidebar_may_stand_under_the_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_clear", lambda block, texts, side, edge: True)
+
+
+def _a_sidebar_is_only_what_stands_beside_the_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "SIDEBAR_REACH", -1e9)
+
+
+def _a_sidebar_reaches_down_its_strip(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "SIDEBAR_REACH", 1e9)
+
+
+def _every_page_has_a_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    found = pdf_layout._sidebar
+    patch.setattr(pdf_layout, "_sidebar",
+                  lambda blocks, height, width, page: found(blocks, height, width, 1))
 
 
 def _a_legend_without(patch: pytest.MonkeyPatch, old: str, new: str) -> None:
@@ -36632,6 +36708,30 @@ BROKEN = {
     "a registration number's line is counted in the masked text": (
         _a_registration_number_s_line_counted_in_the_masked_text,
         test_the_audit_takes_the_registration_numbers_the_text_names_and_no_other,
+    ),
+    "a PDF's first-page sidebar is read as the text": (
+        _the_sidebar_is_read,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar may be as wide as a column": (
+        _a_sidebar_may_be_as_wide_as_a_column,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar may stand under the text of its column": (
+        _a_sidebar_may_stand_under_the_text,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar is only what stands beside the text": (
+        _a_sidebar_is_only_what_stands_beside_the_text,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar reaches down its strip however far": (
+        _a_sidebar_reaches_down_its_strip,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "every page of a PDF has a sidebar": (
+        _every_page_has_a_sidebar,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
     "a PDF's blocks are read in poppler's flow order": (
         _poppler_s_flow_order,

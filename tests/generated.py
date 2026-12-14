@@ -3821,6 +3821,146 @@ def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure
                                       "figure" if figure else "table")}  # fmt: skip
 
 
+#: A first page's sidebar (`pdf_sidebars`): the size it is set at, smaller than the text's,
+#: and the space above its blocks after the first: the second far enough below the first
+#: that the first joins the sidebar by what stands beside it alone, the rest near enough to
+#: join it by standing under it (`pdf_layout.SIDEBAR_REACH`).
+SIDEBAR_SIZE = 7.0
+SIDEBAR_FAR, SIDEBAR_NEAR = 36.0, 10.0
+#: The labels a sidebar's editors' block opens with, and its dates' labels.
+SIDEBAR_EDITORS = ("Reviewed by", "Edited by", "Academic Editor:")
+SIDEBAR_DATES = ("Received:", "Accepted:", "Published:")
+SIDEBAR_AUTHORS = ("Ann Adam", "Bo Coan", "Cy Dozier", "Di Ellis", "Ed Frank", "Flo Gale",
+                   "Gus Hale", "Hal Ives", "Ida Jones", "Jo Kim", "Kay Lund", "Lu Moss",
+                   "Max Nash", "Ned Orr")
+SIDEBAR_TITLES = ("Walking speed and falls in three towns.", "Frailty in older adults at home.",
+                  "Grip strength and falls in a cohort.")
+#: The notes set small at a column's foot and at a column's top: wider than a figure's label
+#: (`pdf_layout.NARROW`), and narrower than a sidebar may be; and the short ones set at the
+#: foot of the first page's left column, narrower than the sidebar's strip.
+SIDEBAR_NOTES = ("Data were drawn from the survey of the three towns.",
+                 "The towns were chosen before the cohort was drawn.",
+                 "Each site kept its own records of the visits.")
+SIDEBAR_SHORT_NOTES = ("Records were kept at each site.", "Visits were made each week.",
+                       "Each town was surveyed once.")
+
+
+def _set_lines(words: list[str], size: float, measure: float, gap: float = 0.0,
+               ragged: bool = False) -> list[dict]:
+    """`words` set in lines `measure` wide at `size` (`_wrapped`), each justified but the
+    last and one too short to be spread over the measure, as `_paragraph_lines` has it,
+    unless the lines are `ragged`; `gap` points above the first."""
+    from proof_pdf import width
+
+    lines = _wrapped(words, size, measure)
+    out = [{"words": tuple(line), "size": size, "width": measure,
+            "justified": not ragged and at < len(lines) - 1
+            and width(" ".join(line), size) >= 0.8 * measure}
+           for at, line in enumerate(lines)]  # fmt: skip
+    if gap:
+        out[0] = {**out[0], "gap": gap}
+    return out
+
+
+@st.composite
+def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper of two pages (`proof_pdf.laid_out`) whose first page sets the publisher's
+    sidebar, as MDPI, Frontiers and Wiley set one, under the authors set across the page:
+    narrow, set small at the left margin, beside the title and the Abstract, the columns
+    under both. Every example holds each kind of the sidebar's blocks the audit takes out
+    (`pdf_layout._sidebar`): one beside the title alone, set larger than the text, far above
+    the next; one beside the Abstract, a note G6 reads as revision residue, "In the revised
+    version of the manuscript", on one line; and two under it, the editors' and a reviewer's
+    institution with its short form, "Bhabha Centre for Testing (BCT)", which G14 calls
+    undefined where its lines are read apart in the Abstract, and the dates, which stand
+    beside nothing. Each line is set ragged, the sidebar as wide as its longest. And each
+    kind of block set small that is read: a box set small across the first page's left
+    column under the sidebar, too wide to be one; a note at the foot of the right column,
+    under the column's own text; a short note at the foot of the left column, under the
+    column's text and beside nothing, in the sidebar's strip and far below it; and a note at
+    the top of the second page's right column, where no sidebar stands.
+
+    Gives the pages, the head, `blocks` as `pdf_layouts` gives them, and `taken`: each line
+    of the sidebar, as pdftotext reads it."""
+    from proof_pdf import ACROSS, BODY, COLUMN, SIDE_GAP, said, width
+
+    words = _in_a_row(_spaced(FILLER), few=2, many=7)
+    blocks: list[tuple] = []
+
+    def text(line: list[str]) -> str:
+        return " ".join(said(word) for word in line)
+
+    def paragraph(words_: list[str], size: float = BODY, measure: float = COLUMN,
+                  ragged: bool = False) -> list[dict]:
+        blocks.append(("paragraph", text(words_)))
+        return _set_lines(words_, size, measure, ragged=ragged)
+
+    def note(words_: list[str]) -> list[dict]:
+        blocks.append(("paragraph", text(words_)))
+        return [{"words": tuple(words_), "size": SIDEBAR_SIZE}]
+
+    def heading(title: str) -> list[dict]:
+        blocks.append(("heading", title))
+        return [{"words": (title,)}]
+
+    def sentences(count: int) -> list[str]:
+        return [word for _ in range(count) for word in _sentence(draw, words)]
+
+    editor = draw(st.sampled_from(SIDEBAR_EDITORS)).split()
+    dates = [{"words": (label, f"{draw(st.integers(1, 28))}", "May", "2024"),
+              "size": SIDEBAR_SIZE} for label in SIDEBAR_DATES]  # fmt: skip
+    side = [{"words": ("OPEN", "ACCESS"), "size": SIDEBAR_SIZE},
+            {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,"),
+             "size": SIDEBAR_SIZE, "gap": SIDEBAR_FAR},
+            {"words": ("a", "table", "was", "added."), "size": SIDEBAR_SIZE},
+            {"words": (*editor, "Bo", "Coan,"), "size": SIDEBAR_SIZE, "gap": SIDEBAR_NEAR},
+            {"words": ("Bhabha", "Centre", "for", "Testing"), "size": SIDEBAR_SIZE},
+            {"words": ("(BCT),", "India"), "size": SIDEBAR_SIZE},
+            {**dates[0], "gap": SIDEBAR_NEAR}, *dates[1:]]
+    widest = max(width(" ".join(line["words"]), SIDEBAR_SIZE) for line in side)
+    beside_measure = ACROSS - SIDE_GAP - widest
+    names = list(draw(st.permutations(SIDEBAR_AUTHORS)))
+    authors = [*(word for name in names[:-1] for word in f"{name},".split()), "and",
+               *f"{names[-1]}.".split()]  # fmt: skip
+    across = paragraph(authors, BODY, ACROSS)
+    title = draw(st.sampled_from(SIDEBAR_TITLES)).split()
+    # The Abstract two lines at least, so that the note under the first block stands beside
+    # it, and three at most, so that the dates stand beside nothing.
+    abstract = _sentence(draw, words)
+    while len(_wrapped(abstract, BODY, beside_measure)) < 2:
+        abstract += _sentence(draw, words)
+    while True:
+        more = [*abstract, *_sentence(draw, words)]
+        if len(_wrapped(more, BODY, beside_measure)) > 3:
+            break
+        abstract = more
+    beside = [*paragraph(title, 14.0, beside_measure, ragged=True), *heading("Abstract"),
+              *paragraph(abstract, BODY, beside_measure, ragged=True)]
+    box = ["Key", "points:", *sentences(6)]
+    left = [*paragraph(box, SIDEBAR_SIZE), *heading("Introduction"), *paragraph(sentences(3))]
+    left_more = sentences(3)
+    right = sentences(3)
+    right_more = sentences(2)
+    foot = draw(st.sampled_from(SIDEBAR_NOTES)).split()
+    # The left column runs lower than the right, so that the note at the right's foot has
+    # the left's text beside it.
+    while (len(_wrapped(left_more, BODY)) + len(left) - 1
+           < len(_wrapped(right, BODY)) + len(_wrapped(right_more, BODY)) + 3):
+        left_more += _sentence(draw, words)
+    left += [*paragraph(left_more),
+             *note(draw(st.sampled_from(SIDEBAR_SHORT_NOTES)).split())]
+    right_lines = [*paragraph(right), *paragraph(right_more), *note(foot)]
+    top = draw(st.sampled_from([one for one in SIDEBAR_NOTES if one.split() != foot])).split()
+    second_left = [*paragraph(sentences(3)), *paragraph(sentences(3))]
+    second_right = [*note(top), *paragraph(sentences(3)), *paragraph(sentences(2))]
+    pages = [(across, left, right_lines, side, beside), ([], second_left, second_right)]
+    # The blocks as they are read: the first page's across and beside the sidebar, then its
+    # columns, the left's and the right's; the second page's columns.
+    head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
+    return {"pages": pages, "head": head, "blocks": blocks,
+            "taken": [text(list(line["words"])) for line in side]}
+
+
 def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, Any]:
     """A third page, as Frontiers sets one: the reference list opens at the left column's
     foot, under its heading, after the Conclusion, and the right column's head sets the back
@@ -28834,6 +28974,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
+    "pdf sidebars": pdf_sidebars().map(lambda drawn: {"pages": drawn["pages"],
+                                                      "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
     "hard-broken glossaries": hard_broken_glossaries(),
     "pdf headings": st.one_of(

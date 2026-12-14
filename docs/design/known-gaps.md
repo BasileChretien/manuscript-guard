@@ -13009,8 +13009,28 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_corruption.py::test_a_legend_set_apart_under_an_open_sentence_is_a_legend`.
   - A sentence of the text set as a block of its own that opens on a label and a verb with a
     capital, "Figure 2 Shows", "Table 1 Summarises", is read as a legend. Accepted.
-  - Front matter, a side box, a publisher's licence or how-to-cite line, a CME quiz and the
-    reference list are read as prose, as before (answer 9). Accepted.
+  - The publisher's sidebar of a first page is taken out of what G6 and G14 read, and the
+    report says how many of its blocks (Basile's go-ahead of 2026-12-14): the blocks set
+    smaller than the text and no wider than 0.8 of a column of it (`SIDEBAR`) that stand
+    wholly to one side of the title, the Abstract or the text beside them, with no paragraph
+    of the text above them on their side of its edge, and the narrow blocks under or over
+    them, beside nothing, within three of the text's line heights (`SIDEBAR_REACH`). A box set
+    small as wide as a column, a note at a column's foot under the column's own text, a note
+    in the sidebar's strip further below it, and a note at the top of a later page's column
+    are read where they stand.
+    Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`
+    and `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`.
+  - The sidebar is found by where its blocks stand and how they are set, not by what they
+    say. On the 200 papers of the reading measure it takes 7,626 words in 109 papers, 4,718 of
+    them words the XML's front matter holds and 957 words its text holds: how-to-cite lines
+    that repeat the title, and the statements a sidebar sets, a funding or a conflicts
+    statement among them. A block set small and narrow on the first page with the other
+    column's text beside it and nothing of the text above it in its own column is taken as
+    the sidebar's, for instance the statements at the foot of PNAS's right column under its
+    Significance box, or a box of key points set narrow at the top of a column. Accepted.
+  - Front matter outside the first page's sidebar, a side box on a later page, a publisher's
+    licence or how-to-cite line at a page's foot, a CME quiz and the reference list are read
+    as prose, as before (answer 9). Accepted.
   - A statement of the back matter that the reference list's entries stand on both sides of
     in reading order, as Frontiers sets them, is read before the list's heading: its heading
     and every line under it up to the next heading or the list's next entry, an entry being a

@@ -15,6 +15,9 @@ put back together by position (the design of 2026-11-26 and the author's answers
   same words standing first or last on another page; a number
   alone there, the page's; and a column of numbers alone beside the text, the margin's line
   numbers, each kept as the printed number of the line on its baseline;
+- the publisher's sidebar beside a first page's text, its blocks set small and narrow, the
+  editors, the dates, the licence and how to cite the paper, is taken out, each block said
+  (`_sidebar`; Basile's go-ahead of 2026-12-14);
 - the blocks of a page are read in bands cut by the blocks that cross its middle, and in
   each band the left column top to bottom, then the right: poppler's own flow order put a
   right column before the left on a real paper;
@@ -126,6 +129,12 @@ MARGIN_RUN = 3
 #: The fewest words a line of the text has, numbers at its ends aside, for its words to
 #: set the text's edges.
 WORDY = 3
+#: A block of the first page set small is the publisher's sidebar no wider than this share
+#: of the text's usual block width (`_sidebar`): an Abstract set small in a column is wider.
+SIDEBAR = 0.8
+#: A block beside nothing joins the sidebar where it stands within this many of the text's
+#: line heights above or below a block of it (`_sidebar`).
+SIDEBAR_REACH = 3.0
 
 #: A display's label at the start of a legend's first line: with a stop, a colon or a bar
 #: after it, a dash before a capital, "Figure 1—Title", "Figure 1 – Title", or alone
@@ -275,13 +284,15 @@ class Row:
 class Layout:
     """A PDF's lines as rebuilt: `rows` in reading order; `displays` the kind of each,
     "figure" or "table"; `furniture` what was taken out, once each; `running` each running
-    head and foot taken out, `(page, "head" or "foot", text)`; the number of pages."""
+    head and foot taken out, `(page, "head" or "foot", text)`; the number of pages; and
+    `taken`, each block taken out as the publisher's matter (`_sidebar`), its lines."""
 
     rows: tuple[Row, ...]
     displays: tuple[str, ...]
     furniture: tuple[str, ...]
     running: tuple[tuple[int, str, str], ...]
     pages: int
+    taken: tuple[str, ...] = ()
 
 
 # ------------------------------------------------------------------ the program
@@ -495,6 +506,64 @@ def _overlaid(page: Page) -> set[int]:
             else:
                 same.append(line)
     return gone
+
+
+def _on_its_side(block: Block, side: str, edge: float) -> bool:
+    return block.x1 <= edge if side == "left" else block.x0 >= edge
+
+
+def _clear(block: Block, texts: list[Block], side: str, edge: float) -> bool:
+    """Whether no paragraph of the text (`texts`) stands above `block` over any of its width
+    and wholly on its side of the text's edge."""
+    return not any(one.y1 <= block.y0 and one.x0 < block.x1 and one.x1 > block.x0
+                   and _on_its_side(one, side, edge) for one in texts)  # fmt: skip
+
+
+def _sidebar(blocks: list[Block], height: float, width: float, page: int) -> list[Block]:
+    """The blocks of a first page that are the publisher's sidebar, as MDPI, Frontiers,
+    Cureus and Wiley set one beside the title and the Abstract, with the dates, the editors,
+    the licence and how to cite the paper; none on a later page. Each is set small (`SMALL`,
+    `_size`) and no wider than `SIDEBAR` of the text's usual block width (`width`), and no
+    paragraph of the text (two lines or more, set within `SAME_SIZE` of the text's size,
+    `height`) stands above it over its width on its side of the text's edge (`_clear`): a
+    note at a column's foot under the column's own text is not one, and a title or an
+    Abstract set across the page does not count. A block is one where every block that
+    shares any of its height and is not set small stands wholly on one side of it, one at
+    least, the near edge of those the text's; and one that stands wholly on that side of
+    that edge, within `SIDEBAR_REACH` of the text's line heights above or below a block of
+    the sidebar, a line of it beside nothing, joins it."""
+    if page != 1:
+        return []
+    smallest = SMALL * height
+    texts = [one for one in blocks
+             if len(one.lines) >= 2 and abs(_size(one) - height) <= SAME_SIZE * height]
+    narrow = [one for one in blocks
+              if _size(one) < smallest and one.x1 - one.x0 <= SIDEBAR * width]
+    found: dict[int, tuple[Block, str, float]] = {}
+    for block in narrow:
+        beside = [one for one in blocks if one is not block and _size(one) >= smallest
+                  and one.y0 < block.y1 and block.y0 < one.y1]  # fmt: skip
+        if beside and all(one.x0 >= block.x1 for one in beside):
+            side, edge = "left", min(one.x0 for one in beside)
+        elif beside and all(one.x1 <= block.x0 for one in beside):
+            side, edge = "right", max(one.x1 for one in beside)
+        else:
+            continue
+        if _clear(block, texts, side, edge):
+            found[id(block)] = (block, side, edge)
+    grown = bool(found)
+    while grown:
+        grown = False
+        for block in narrow:
+            if id(block) in found:
+                continue
+            for one, side, edge in list(found.values()):
+                near = max(block.y0 - one.y1, one.y0 - block.y1) <= SIDEBAR_REACH * height
+                if near and _on_its_side(block, side, edge) and _clear(block, texts, side, edge):
+                    found[id(block)] = (block, side, edge)
+                    grown = True
+                    break
+    return [block for block in blocks if id(block) in found]
 
 
 def _raised(line: Line) -> None:
@@ -895,12 +964,19 @@ def rebuilt(text: str) -> Layout:
     if numbered:
         furniture.append("the margin's line numbers")
     flow = _Flow(_body_height(pages), _usual_width(pages))
+    taken: list[str] = []
     for page in pages:
         blocks = []
         for block in page.blocks:
             block.lines = [line for line in block.lines if id(line) not in gone]
             if block.lines:
                 blocks.append(block)
+        side = _sidebar(blocks, flow.height, flow.width, page.number)
+        if side:
+            furniture.append("the publisher's sidebar beside the first page's text")
+            taken += ["\n".join(" ".join(line.text.split()) for line in block.lines)
+                      for block in side]  # fmt: skip
+            blocks = [block for block in blocks if all(block is not one for one in side)]
         counted = 0
         read = ordered(_one_baseline(blocks))
         kinds = [_kind(block, flow.height, flow.width) for block in read]
@@ -919,7 +995,7 @@ def rebuilt(text: str) -> Layout:
                      " ".join(line.cited.split()), paragraph, display)
                  for line, page, paragraph, display in flow.rows)  # fmt: skip
     return Layout(rows, tuple(flow.displays), tuple(dict.fromkeys(furniture)),
-                  tuple(running), len(pages))
+                  tuple(running), len(pages), tuple(taken))
 
 
 def read_layout(path: Path) -> tuple[Layout, str]:

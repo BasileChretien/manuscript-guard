@@ -161,6 +161,9 @@ class PdfText:
     of_display: tuple[int | None, ...] = ()
     displays: tuple[str, ...] = ()
     cited: tuple[str, ...] = ()
+    #: Each block taken out as the publisher's matter, its lines (`pdf_layout._sidebar`):
+    #: neither G6 nor G14 reads it.
+    taken: tuple[str, ...] = ()
 
     def place(self, line: int | None) -> Place | None:
         """Where line `line` of the text stands, None for no line or one not in it."""
@@ -672,7 +675,7 @@ def _of_layout(path: Path, layout, name: str) -> PdfText:
                    layout.furniture, any(row.printed is not None for row in rows),
                    layout.running, run_in, paragraphs=tuple(row.paragraph for row in rows),
                    of_display=tuple(row.display for row in rows), displays=layout.displays,
-                   cited=tuple(row.cited for row in rows))  # fmt: skip
+                   cited=tuple(row.cited for row in rows), taken=layout.taken)  # fmt: skip
 
 
 #: The title of the supplementary material's statement, which a journal sets among the

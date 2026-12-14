@@ -1381,9 +1381,21 @@ def test_an_r_summary_or_smoother_has_no_argument_that_quiets_it(
 @pytest.mark.parametrize(
     ("script", "language", "said"),
     [
-        ("def std(values):\n    return 0\n", "python", ["std"]),
-        ("np.random.seed(1)\nsns.stripplot(data=frame)\n", "python", ["sns.stripplot"]),
-        ('ggplot(d, aes(x, y)) + geom_jitter(position = "jitter")', "r", []),
+        # A name Python's `def` or `class` defines is no call; a call of it is one.
+        ("def std(values):\n    return 0\n", "python", []),
+        ("class sample(Base):\n    pass\nspread = frame.std()\n", "python", ["frame.std"]),
+        # seaborn's strip plot jitters from numpy's global random state, which a seed settles.
+        ("np.random.seed(1)\nsns.stripplot(data=frame)\n", "python", []),
+        ("sns.stripplot(data=frame)\n", "python", ["sns.stripplot"]),
+        # A jitter given by name, to any geom, draws its seed at random as position_jitter does.
+        ('ggplot(d, aes(x, y)) + geom_jitter(position = "jitter")', "r", ["geom_jitter"]),
+        ("ggplot(d, aes(x, y)) + geom_point(position = 'jitter')", "r", ["geom_point"]),
+        ('ggplot(d, aes(x, y)) + geom_point(position = "jitterdodge")', "r", ["geom_point"]),
+        ("ggplot(d, aes(x, y)) + geom_point(position = position_jitterdodge())", "r",
+         ["position_jitterdodge"]),
+        ("ggplot(d, aes(x, y)) + geom_point(position = position_jitterdodge(seed = 1))", "r", []),
+        ('set.seed(4)\nggplot(d, aes(x, y)) + geom_point(position = "jitter")', "r", []),
+        ('ggplot(d, aes(x, y)) + geom_jitter(position = "dodge")', "r", []),
         # F19 of the Known-gaps triage: these draws were not among the calls.
         ("x <- rt(5, 2) + rchisq(5, 2) + rlnorm(5) + rnbinom(5, 2, 0.5) + rweibull(5, 2)\n"
          "i <- sample.int(10)\n", "r",
@@ -1391,41 +1403,55 @@ def test_an_r_summary_or_smoother_has_no_argument_that_quiets_it(
         ("set.seed(3)\nx <- rt(5, 2)\ni <- sample.int(10)\n", "r", []),
         ("x <- rnorm(5)\n", "r", ["rnorm"]),
     ],
-    ids=["a definition", "stripplot seeded", "jitter by name", "more draws", "more draws seeded",
-         "a draw listed"],  # fmt: skip
+    ids=["a definition", "a class and a call", "stripplot seeded", "stripplot unseeded",
+         "geom_jitter's jitter by name", "geom_point's jitter by name", "jitterdodge by name",
+         "position_jitterdodge", "position_jitterdodge seeded", "jitter by name seeded",
+         "a dodge by name", "more draws", "more draws seeded", "a draw listed"],  # fmt: skip
 )
-def test_figure_estimates_reads_as_the_known_gaps_say(
+def test_figure_estimates_reads_definitions_seeded_strips_and_jitters_by_name(
     script: str, language: str, said: list[str]
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Figure estimates"): a definition of `std` is
-    read as a call; `stripplot`, which takes no seed, is still said where the script sets
-    one; and a jitter given by name passes. F19 of the 2026-11-09 triage added R's draws
-    from the t, chi-squared, log-normal, negative binomial and Weibull distributions, and
-    `sample.int`, which a seed quiets as it does the others."""
+    """Closed from Known gaps ("Figure estimates", Basile, 2026-12-14): a definition of
+    `std` was read as a call; `stripplot` was said where the script sets a seed, though it
+    jitters from numpy's global random state; and a jitter given by name passed. F19 of the
+    2026-11-09 triage added R's draws from the t, chi-squared, log-normal, negative binomial
+    and Weibull distributions, and `sample.int`, which a seed quiets as it does the others."""
     assert _estimated(script, language) == said
 
 
 @pytest.mark.parametrize("suffix", [".Rmd", ".qmd"])
-def test_an_rmd_figure_script_is_read_as_r_throughout(tmp_path: Path, suffix: str) -> None:
-    """A known gap (DESIGN.md, Known gaps, "Figure estimates"): an `.Rmd` or a `.qmd` is
-    lexed as R, so "sample (" in its prose is read as a call and its Python chunk's
-    bootstrap is missed; and a form feed is a line break to the finding's context and not
-    to its line. The 2026-11-09 triage planned a fix (F19), which will change this test."""
+def test_an_rmd_figure_script_is_read_by_the_chunks_it_runs(tmp_path: Path, suffix: str) -> None:
+    """Closed from Known gaps ("Figure estimates", Basile, 2026-12-14): an `.Rmd` or a `.qmd`
+    was lexed as R throughout, so "sample (" in its prose was read as a call and its Python
+    chunk's bootstrap was missed. Each chunk it runs is read in its own language, a quoted
+    one as knitr reads it, on its line of the file; its prose, its inline code and a block it
+    only shows are not, and a chunk's options are not read (Known gaps, "An R Markdown or
+    Quarto figure script is read by the chunks it runs, as their fences say"). A form feed
+    was a line break to the finding's context and not to its line; it is neither."""
     from manuscript_guard.classify import Classifier
     from manuscript_guard.gates.figure_source import check_figure_source
 
     script = tmp_path / f"forest{suffix}"
-    script.write_text("We draw a sample (of the reports) here.\n\n```{python}\n"
-                      "sns.barplot(data=frame)\n```\n", encoding="utf-8")  # fmt: skip
-    found = [(f.message.split("(")[0], f.line)
+    script.write_text("We draw a sample (of the reports) here, `r sample(3)`.\n\n```{python}\n"
+                      "sns.barplot(data=frame)\n```\n\n```r\nx <- rnorm(5)\n```\n\n"
+                      "> ```{r, echo=FALSE}\n> y <- runif(3)\n> ```\n\n"
+                      "```{r eval=FALSE}\nz <- rexp(3)\n```\n", encoding="utf-8")  # fmt: skip
+    found = [(f.message.split("(")[0], f.line, f.context)
              for f in check_figure_source(script, Classifier.load()).findings
              if f.code == "figure-estimates"]  # fmt: skip
-    assert found == [("sample", 1)]
+    # A chunk's options are not read: one knitr does not run is read like any other.
+    assert found == [("runif", 12, "y <- runif(3)"), ("rexp", 16, "z <- rexp(3)"),
+                     ("sns.barplot", 4, "sns.barplot(data=frame)")]
     fed = tmp_path / "fed.py"
     fed.write_text("a = 1\fb = 2\nsns.barplot(data=frame)\n", encoding="utf-8")
     [said] = [f for f in check_figure_source(fed, Classifier.load()).findings
               if f.code == "figure-estimates"]  # fmt: skip
-    assert (said.line, said.context) == (2, "b = 2")
+    assert (said.line, said.context) == (2, "sns.barplot(data=frame)")
+    bars = tmp_path / "bars.py"
+    bars.write_text("a = 1\fb = 2\nsns.barplot(data=frame, errorbar=None)\n", encoding="utf-8")
+    [bar] = [f for f in check_figure_source(bars, Classifier.load()).findings
+             if f.code.startswith("figure-bars")]  # fmt: skip
+    assert (bar.line, bar.context) == (2, "sns.barplot(data=frame, errorbar=None)")
 
 
 @pytest.mark.parametrize(

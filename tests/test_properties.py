@@ -25791,12 +25791,25 @@ def _called(draw: st.DrawFn, rule, language: str) -> str:
     return draw(st.sampled_from(("sns.", "frame.", "frame.y."))) + name
 
 
+def _given_plans(draw: st.DrawFn, rule, equals: str, seeded: bool) -> list[tuple[str, bool]]:
+    """A geom made the rule's call by the string one of its arguments is given, in either
+    quote (`geom_point(d, position = "jitter")`), and in a comment, each with whether it is
+    found."""
+    plans = []
+    for name, values in rule.given.items():
+        geom = draw(st.sampled_from(("geom_point", "geom_text", "geom_label")))
+        quote = draw(st.sampled_from(("'", '"')))
+        call = f"{geom}(d, {name}{equals}{quote}{draw(st.sampled_from(values))}{quote})"
+        plans += [(call, not (rule.seeded and seeded)), (f"# {call}", False)]
+    return plans
+
+
 @st.composite
 def _figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[tuple[int, str]]]]:
     """A script in each language, seeded and not, with every call that estimates written
     bare, told not to by each argument that does, with its seed or divisor given and given
-    as nothing, and in a comment and a string; in an order drawn each time, with where each
-    is found."""
+    as nothing, and in a comment and a string, and each call a string given to an argument
+    makes one; in an order drawn each time, with where each is found."""
     from manuscript_guard.gates.figure_estimates import rules
 
     scripts = []
@@ -25806,6 +25819,9 @@ def _figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[tuple[int, str
         for seeded in (False, True):
             plans: list[tuple[str, bool]] = []
             for rule in rules()[language]:
+                if rule.given:
+                    plans += _given_plans(draw, rule, equals, seeded)
+                    continue
                 call = _called(draw, rule, language)
                 plans.append((f"{call}(d)", not (rule.seeded and seeded)))
                 for name, values in rule.unless.items():
@@ -25839,8 +25855,9 @@ def _figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[tuple[int, str
                 lines.append(line)
             # And a script that ends inside a call, its bracket open and an argument's value
             # not yet typed: still a call, and its argument not given.
-            stated = [rule for rule in rules()[language] if rule.stated and not rule.seeded]
-            rule = draw(st.sampled_from(stated or list(rules()[language])))
+            named = [rule for rule in rules()[language] if not rule.given]
+            stated = [rule for rule in named if rule.stated and not rule.seeded]
+            rule = draw(st.sampled_from(stated or named))
             call = _called(draw, rule, language)
             text = "\n".join(lines) + "\n"
             lines.append(f"{call}(d, {rule.stated}{equals}" if rule.stated else f"{call}(d,")
@@ -33773,7 +33790,7 @@ def _a_translation_s_marker_is_not_read(patch: pytest.MonkeyPatch) -> None:
 
 # ------------------------------------------------------- what a figure script names by number
 
-from generated import _SCRIPT_NAMES, figure_scripts, svg_figures  # noqa: E402
+from generated import _SCRIPT_NAMES, estimating_scripts, figure_scripts, svg_figures  # noqa: E402
 
 
 def test_a_generated_script_s_names_are_nobody_s_in_the_plotting_vocabulary() -> None:
@@ -33821,6 +33838,88 @@ def test_g3_reads_a_figure_script_s_colours_indices_and_statuses_and_nothing_els
         reported = [f["message"].split("'")[1] for f in found
                     if f["code"].startswith("figure-source-")]  # fmt: skip
         assert reported == said, (suffix, text, found)
+
+
+@holds(40, estimating_scripts())
+def test_g3_reads_what_an_rmd_figure_script_estimates_in_the_chunks_it_runs(
+    drawn: list[tuple[str, str, list[list[Any]]]],
+) -> None:
+    """An R Markdown or Quarto figure script with a piece of each kind, as drawn and with a
+    seed set in each language first: a chunk of each language that runs, one quoted with `> `
+    as knitr reads it, a Python chunk with a form feed in a line above its call, a Python
+    definition of a name a call is known by (`def std(values):`, `class sample(Base):`), a
+    strip plot, a jitter given by name to a geom (`geom_point(position = "jitter")`) and a
+    dodge given by name; prose and inline code that name a call, and a block only shown
+    (```` ```r ````). G3 says each call that estimates in a chunk that runs, on its line of
+    the file, with that line as it reads it (the quote's `> ` off, a form feed above parting
+    nothing), the random ones only where no seed is set in their language, and nothing else
+    (Basile, 2026-12-14)."""
+    read = READINGS["figure script numbers"]()
+    for suffix, text, said in drawn:
+        found = read({"suffix": suffix, "text": text})["findings"]
+        estimated = sorted(([f["message"].split("(")[0], f["line"], f["context"]]
+                            for f in found if f["code"] == "figure-estimates"),
+                           key=lambda one: one[1])  # fmt: skip
+        assert estimated == said, (suffix, text, found)
+
+
+def _a_definition_is_a_call(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_estimates
+
+    patch.setattr(figure_estimates, "_DEFINES", {"python": (), "r": ()})
+
+
+def _a_figure_script_is_lexed_as_r_throughout(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_source
+    from manuscript_guard.text.code import language_of
+
+    patch.setattr(figure_source, "code_by_language",
+                  lambda suffix, text: {language_of(suffix): text})  # fmt: skip
+
+
+def _a_form_feed_parts_the_line_shown(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_estimates
+
+    patch.setattr(figure_estimates, "line_at", lambda text, line: text.splitlines()[line - 1])
+
+
+def _a_strip_plot_takes_no_seed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_estimates
+
+    kept = figure_estimates.rules()
+    patch.setattr(figure_estimates, "rules", lambda: {
+        language: tuple(dataclasses.replace(rule, seeded=False) if "stripplot" in rule.names
+                        else rule for rule in found)
+        for language, found in kept.items()})  # fmt: skip
+
+
+def _a_jitter_by_name_settles_itself(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_estimates
+
+    kept = figure_estimates.rules()
+    patch.setattr(figure_estimates, "rules", lambda: {
+        language: tuple(rule for rule in found if not rule.given)
+        for language, found in kept.items()})  # fmt: skip
+
+
+def _any_string_position_is_a_jitter(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import figure_estimates
+
+    patch.setattr(figure_estimates, "_unquoted",
+                  lambda value: "jitter" if value and value[0] in "\"'" else None)  # fmt: skip
+
+
+def _a_quoted_chunk_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import code
+
+    unquoted = r"^(?P<before>[ \t]*)(?P<fence>`{3,}|~{3,})(?P<rest>.*)$"
+    patch.setattr(code, "_FENCE", re.compile(unquoted))
+
+
+def _a_block_only_shown_is_run(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import code
+
+    patch.setattr(code, "_CHUNK", re.compile(r"[ \t]*\{?[ \t]*([A-Za-z]+)\b[^}]*\}?[ \t]*"))
 
 
 @holds(40, svg_figures())
@@ -46022,6 +46121,17 @@ BROKEN = {
            ("a layout column is data", _a_layout_column_is_data),
            ("every column is layout", _every_column_is_layout),
            ("a qualified constructor is not one", _a_qualified_constructor_is_not_one),
+       )},
+    **{case: (broken, test_g3_reads_what_an_rmd_figure_script_estimates_in_the_chunks_it_runs)
+       for case, broken in (
+           ("a definition is a call", _a_definition_is_a_call),
+           ("a figure script is lexed as R throughout", _a_figure_script_is_lexed_as_r_throughout),
+           ("a form feed parts the line shown", _a_form_feed_parts_the_line_shown),
+           ("a strip plot takes no seed", _a_strip_plot_takes_no_seed),
+           ("a jitter by name settles itself", _a_jitter_by_name_settles_itself),
+           ("any string position is a jitter", _any_string_position_is_a_jitter),
+           ("a quoted chunk is not read", _a_quoted_chunk_is_not_read),
+           ("a block only shown is run", _a_block_only_shown_is_run),
        )},
     "an SVG's stylesheet is drawn text": (
         _a_stylesheet_is_drawn,

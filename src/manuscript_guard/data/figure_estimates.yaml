@@ -9,7 +9,9 @@ schema: manuscript-guard/figure-estimates/1
 # `<name>.guard.yaml` gives a reason under `allow_estimates`.
 #
 # Each entry names a call by the last part of its name ("barplot" is `sns.barplot` and
-# `seaborn.barplot`), or by what its name opens with (`prefix`). Then:
+# `seaborn.barplot`), by what its name opens with (`prefix`), or by a string one of its
+# arguments is given (`given`: `geom_point(position = "jitter")`), which is looked for
+# before its name. Then:
 #   what      what it does unless it is told otherwise, read on the library's own reference
 #             page on the date in `read`;
 #   unless    arguments, and the values of each, that turn the estimate off;
@@ -31,9 +33,12 @@ python:
     unless: {ci: ["None"], fit_reg: ["False"]}
     stated: seed
   - names: [stripplot]
-    what: moves each point by a random jitter by default, and takes no seed
-    read: seaborn reference page for stripplot, 2026-10-15
+    what: >-
+      moves each point by a random jitter by default, drawn from numpy's global random state;
+      it takes no seed of its own
+    read: seaborn reference page for stripplot, 2026-10-15; seaborn 0.13.2's source, 2026-12-14
     unless: {jitter: ["False", "0"]}
+    seeded: true
   - names: [std, nanstd, var, nanvar]
     what: >-
       computes a spread in the figure script, where numpy divides by n (ddof=0) and pandas
@@ -60,6 +65,20 @@ r:
   - names: [geom_smooth, stat_smooth]
     what: fits a smoother in the plot and draws its 95% band by default
     read: ggplot2 reference page for geom_smooth, 2026-10-15
+  - given: {position: [jitter]}
+    what: >-
+      moves each point by a random jitter, through the position_jitter its position names,
+      whose seed is drawn at random
+    read: ggplot2 reference pages for layer and position_jitter, 2026-12-14
+    settle: give position = position_jitter(seed = 1)
+    seeded: true
+  - given: {position: [jitterdodge]}
+    what: >-
+      dodges each point and moves it by a random jitter, through the position_jitterdodge its
+      position names, whose seed is drawn at random
+    read: ggplot2 reference pages for layer and position_jitterdodge, 2026-12-14
+    settle: give position = position_jitterdodge(seed = 1)
+    seeded: true
   - names: [geom_jitter]
     what: >-
       moves each point by a random jitter, through a position_jitter whose seed is drawn at
@@ -71,6 +90,13 @@ r:
   - names: [position_jitter]
     what: moves each point by a random jitter, from a seed drawn at random by default (seed = NA)
     read: ggplot2 reference page for position_jitter, 2026-10-15
+    stated: seed
+    seeded: true
+  - names: [position_jitterdodge]
+    what: >-
+      dodges each point and moves it by a random jitter, from a seed drawn at random by
+      default (seed = NA)
+    read: ggplot2 reference page for position_jitterdodge, 2026-12-14
     stated: seed
     seeded: true
   - names: [slice_sample, sample_n, sample_frac, sample, sample.int]

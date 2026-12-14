@@ -3,6 +3,21 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **Figure estimates (2026-12-14).** The 2026-11-09 triage left five misreadings of G3's
+  `figure-estimates` to fix, and Basile chose how (2026-12-14). `def std(values):` was read
+  as a call of `std`; a name Python's `def` or `class` defines is no call now. An `.Rmd` or
+  a `.qmd` was lexed as R throughout, so "sample (" in its prose was a call and its Python
+  chunks' bootstraps were missed; each chunk it runs is read in its own language, one quoted
+  with `> ` as knitr reads it, for the numbers, the estimates and the bars alike, and its
+  prose, its inline code and a block it only shows are not. A form feed parted a line for
+  the finding's context and not for its line; it parts neither, in `figure-bars-*` too.
+  `stripplot` was said where the script sets a seed, though seaborn jitters it from numpy's
+  global random state; a seed settles it now. And `geom_jitter(position = "jitter")` passed,
+  since any `position` counted as settling it; `position = "jitter"` or `"jitterdodge"`
+  given to any geom is a jitter now, and so is `position_jitterdodge()`, each settled by a
+  seed as `position_jitter` is. Held over generated R Markdown and Quarto scripts
+  (`estimating_scripts` in `tests/generated.py`). What is left is open under "An R Markdown
+  or Quarto figure script is read by the chunks it runs, as their fences say".
 - **A design's sections under their guideline's headings, a guideline's extensions by
   name, and a plan kept late (2026-12-14).** The 2026-11-09 triage left them to fix, and
   Basile chose how (2026-12-14). Under "Study designs and their plan sections": "Trial

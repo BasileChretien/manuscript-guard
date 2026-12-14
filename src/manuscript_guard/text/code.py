@@ -643,6 +643,54 @@ def language_of(suffix: str) -> str | None:
     return LANGUAGE_BY_SUFFIX.get(suffix.lower())
 
 
+#: The suffixes of a document whose code is in its chunks: R Markdown's and Quarto's.
+CHUNKED = (".rmd", ".qmd")
+#: A fence's opening line: what stands before it, a block quote's `>` among it as knitr takes
+#: it (`> ```{r}`), the fence, and what follows the fence.
+_FENCE = re.compile(r"^(?P<before>[ \t>]*)(?P<fence>`{3,}|~{3,})(?P<rest>.*)$")
+#: What follows the fence of a chunk that runs: `{r}`, `{r, echo=FALSE}`, `{python}`. A block
+#: fenced `r` or `{.r}` is shown and not run.
+_CHUNK = re.compile(r"[ \t]*\{[ \t]*([A-Za-z]+)\b[^}]*\}[ \t]*")
+_CHUNK_LANGUAGES = {"r": R, "python": PYTHON}
+
+
+def chunks(text: str) -> dict[str, str]:
+    """The code of an R Markdown or Quarto file, R's and Python's, each as the file with
+    every line that is not that language's code blank, so that a line is the file's. A
+    chunk is a fenced block whose fence opens `{r` or `{python`; a block fenced otherwise
+    is shown, not run, and is not read; nor is the prose, or code written inline. What
+    stands before a chunk's fence, a block quote's `>` or an indent, is taken off each of
+    its lines that opens with it, as knitr takes it off."""
+    lines = text.split("\n")
+    kept = {R: [""] * len(lines), PYTHON: [""] * len(lines)}
+    fence: str | None = None
+    before = ""
+    language: str | None = None
+    for number, line in enumerate(lines):
+        if fence is None:
+            if opened := _FENCE.match(line):
+                fence, before = opened["fence"], opened["before"]
+                chunk = _CHUNK.fullmatch(opened["rest"])
+                language = _CHUNK_LANGUAGES.get(chunk.group(1).lower()) if chunk else None
+            continue
+        if re.fullmatch(rf"[ \t>]*{re.escape(fence)}{re.escape(fence[0])}*[ \t]*", line):
+            fence = None
+            continue
+        if language:
+            kept[language][number] = line[len(before) :] if line.startswith(before) else line
+    return {name: "\n".join(lines) for name, lines in kept.items()}
+
+
+def code_by_language(suffix: str, text: str) -> dict[str, str]:
+    """A script's code by language, as its suffix says it holds it: the whole text in its
+    language, or an R Markdown or Quarto file's chunks, each language's with every other
+    line blank (`chunks`), where it has any; nothing for a suffix the lexer does not read."""
+    if suffix.lower() in CHUNKED:
+        return {language: code for language, code in chunks(text).items() if code.strip()}
+    language = language_of(suffix)
+    return {language: text} if language else {}
+
+
 # What an author writes after the opening fence. Separate from the suffix table because a
 # fence is tagged by language name, not by file extension: ```python, not ```.py.
 LANGUAGE_BY_TAG = {

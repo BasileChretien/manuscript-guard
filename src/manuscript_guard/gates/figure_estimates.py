@@ -15,13 +15,15 @@ it (a seed, a divisor), a seed set in the script settles a random one, or the fi
 `<name>.guard.yaml` gives a reason under `allow_estimates`.
 
 The calls are read from the script's tokens (`text/code.py`): a name followed by an opening
-bracket, and the names given values at the top level of its arguments. A call made through
-another name, a function of the script's own that wraps one, is not seen.
+bracket, and the names given values at the top level of its arguments; a name Python's `def`
+or `class` defines is no call. A call made through another name, a function of the script's
+own that wraps one, is not seen. A call is found by its name, or by what one of its
+arguments is given: `position = "jitter"` jitters whatever geom it is given to.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -40,6 +42,8 @@ SEEDS = {"python": ("seed", "default_rng", "RandomState"), "r": ("set.seed",)}
 NOT_GIVEN = (None, "None", "NA", "NULL")
 #: What closes each bracket.
 _CLOSES = {"(": ")", "[": "]", "{": "}"}
+#: The words before a name that define it rather than call it, in each language.
+_DEFINES = {"python": ("def", "class"), "r": ()}
 
 
 @dataclass(frozen=True)
@@ -53,9 +57,23 @@ class Estimating:
     stated: str | None
     seeded: bool
     settle: str | None = None
+    #: Arguments, and the strings given to each, that make any call this one: `position =
+    #: "jitter"`.
+    given: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
-    def calls(self, name: str) -> bool:
-        return named(name, self.names) or name.startswith(self.prefixes)
+    def calls(self, call: Call) -> bool:
+        if any(_unquoted(call.arguments.get(name)) in values
+               for name, values in self.given.items()):  # fmt: skip
+            return True
+        return named(call.name, self.names) or call.name.startswith(self.prefixes)
+
+
+def _unquoted(value: str | None) -> str | None:
+    """A string's text between its quotes, `"jitter"` and `'jitter'` alike; None for what
+    is not a string."""
+    if value is None or len(value) < 2 or value[0] not in "\"'" or value[-1] != value[0]:
+        return None
+    return value[1:-1]
 
 
 def named(name: str, names: tuple[str, ...]) -> bool:
@@ -95,6 +113,8 @@ def rules() -> dict[str, tuple[Estimating, ...]]:
                 stated=entry.get("stated"),
                 seeded=bool(entry.get("seeded")),
                 settle=entry.get("settle"),
+                given={key: tuple(map(str, values))
+                       for key, values in (entry.get("given") or {}).items()},
             )
             for entry in document[language]
         )  # fmt: skip
@@ -102,12 +122,15 @@ def rules() -> dict[str, tuple[Estimating, ...]]:
     }
 
 
-def calls_in(tokens: list[Token]) -> list[Call]:
-    """Each call: a name followed by an opening bracket, with its named arguments."""
+def calls_in(tokens: list[Token], language: str) -> list[Call]:
+    """Each call: a name followed by an opening bracket, with its named arguments; not a
+    name Python's `def` or `class` defines."""
     code = [token for token in tokens if token.kind not in ("comment", "docstring")]
     found = []
     for index, token in enumerate(code[:-1]):
         if token.kind != "code" or not _is_name(token.text) or code[index + 1].text != "(":
+            continue
+        if index and code[index - 1].kind == "code" and code[index - 1].text in _DEFINES[language]:
             continue
         arguments, given = _arguments(code, index + 1)
         found.append(Call(token.text, token.start, arguments, given))
@@ -153,13 +176,13 @@ def estimates_in(text: str, language: str) -> list[Estimate]:
     """Each call in a script that estimates, samples, draws at random or drops rows, and
     has not been told not to."""
     tokens = lex(text, language)
-    calls = calls_in(tokens)
+    calls = calls_in(tokens, language)
     seeded = any(named(call.name, SEEDS[language]) and call.given for call in calls)
     found = []
     for call in calls:
         if named(call.name, SEEDS[language]):
             continue
-        rule = next((rule for rule in rules()[language] if rule.calls(call.name)), None)
+        rule = next((rule for rule in rules()[language] if rule.calls(call)), None)
         if rule is None:
             continue
         if any(call.arguments.get(name) in values for name, values in rule.unless.items()):
@@ -190,7 +213,7 @@ def check_figure_estimates(script: Path, text: str, language: str, allowed: dict
                 message=f"{name}(...) {estimate.rule.what}",
                 path=script,
                 line=line,
-                context=text.splitlines()[line - 1].strip()[:160] if text else "",
+                context=line_at(text, line).strip()[:160],
                 hint="compute it in the analysis and emit it, so that the text and the figure "
                 f"show one result{how}; or give the reason in {script.stem}.guard.yaml under "
                 "allow_estimates",
@@ -199,9 +222,15 @@ def check_figure_estimates(script: Path, text: str, language: str, allowed: dict
     return Report(tuple(findings))
 
 
+def line_at(text: str, line: int) -> str:
+    """The line `line` of `text`, counted from 1 as a finding's line is, by its line feeds:
+    a form feed, which `str.splitlines` takes for a line's end, parts no line."""
+    return text.split("\n")[line - 1]
+
+
 def _how_to_settle(rule: Estimating) -> str:
     ways = [f"{name}={values[0]}" for name, values in rule.unless.items()]
-    if rule.stated:
+    if rule.stated or rule.settle:
         ways.append(rule.settle or f"give {rule.stated}")
     if rule.seeded:
         ways.append("set a seed in the script")

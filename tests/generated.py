@@ -27670,6 +27670,98 @@ def figure_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[str]]]:
     return scripts
 
 
+#: The pieces of an R Markdown or Quarto figure script G3 reads for what it estimates, one of
+#: each in every example (Basile, 2026-12-14): a chunk of each language that runs, one quoted
+#: as knitr reads it, a Python chunk with a form feed in a line above its call, one that
+#: defines a name the calls are known by, a strip plot, R's jitter and a dodge given by name
+#: to a geom, and what is not run: prose and inline code that name a call, and a block only
+#: shown.
+ESTIMATING_PIECES = ("python chunk", "r chunk", "quoted chunk", "form feed", "definition",
+                     "strip plot", "jitter by name", "dodge by name", "prose", "inline code",
+                     "shown block")  # fmt: skip
+#: A call of each language G3 says, as written, the name it says it by, and whether a seed
+#: set in the script settles it.
+_PYTHON_ESTIMATES = (("sns.barplot(data=frame)", "sns.barplot", False),
+                     ("spread = frame.std()", "frame.std", False),
+                     ("subset = frame.sample(5)", "frame.sample", True))  # fmt: skip
+_R_ESTIMATES = (("p <- p + stat_summary()", "stat_summary", False),
+                ("x <- rnorm(5)", "rnorm", True),
+                ("i <- sample.int(10)", "sample.int", True))  # fmt: skip
+#: Where a piece's call is said: its line in the piece, the name, the line as the finding
+#: shows it, and whether a seed settles it.
+_Said = tuple[int, str, str, bool]
+
+
+def _estimating_piece(draw: st.DrawFn, kind: str) -> tuple[list[str], list[_Said]]:
+    """One piece of `ESTIMATING_PIECES`: its lines, and each call G3 says in it."""
+    if kind in ("python chunk", "r chunk", "quoted chunk"):
+        python = kind == "python chunk" or (kind == "quoted chunk" and draw(st.booleans()))
+        line, name, random = draw(st.sampled_from(_PYTHON_ESTIMATES if python
+                                                  else _R_ESTIMATES))  # fmt: skip
+        header = draw(st.sampled_from(("{python}", "{python echo=False}") if python
+                                      else ("{r}", "{r, echo=FALSE}", "{R fig.width=7}")))
+        before = "> " if kind == "quoted chunk" else ""
+        return ([f"{before}```{header}", f"{before}{line}", f"{before}```"],
+                [(1, name, line, random)])  # fmt: skip
+    if kind == "form feed":
+        line, name, random = draw(st.sampled_from(_PYTHON_ESTIMATES))
+        return ["```{python}", "a = 1\fb = 2", line, "```"], [(2, name, line, random)]
+    if kind == "definition":
+        name = draw(st.sampled_from(("std", "sample", "barplot", "dropna", "nanvar")))
+        defined = draw(st.sampled_from((f"def {name}(values):", f"class {name}(Base):")))
+        return ["```{python}", defined, "    return None", "```"], []
+    if kind == "strip plot":
+        return ["```{python}", "sns.stripplot(data=frame)", "```"], [
+            (1, "sns.stripplot", "sns.stripplot(data=frame)", True)]
+    if kind in ("jitter by name", "dodge by name"):
+        geom = draw(st.sampled_from(("geom_point", "geom_jitter", "geom_text")))
+        value = draw(st.sampled_from(("jitter", "jitterdodge") if kind == "jitter by name"
+                                     else ("dodge", "identity", "dodge2")))  # fmt: skip
+        quote = draw(st.sampled_from(("'", '"')))
+        line = f"p <- p + {geom}(position = {quote}{value}{quote})"
+        said = [(1, geom, line, True)] if kind == "jitter by name" else []
+        return ["```{r}", line, "```"], said
+    if kind == "prose":
+        return [draw(st.sampled_from((
+            "We draw a sample (of the reports) here.",
+            "Each rnorm(5) draw is shown, as sns.barplot(data=frame) would.",
+            "The geom_point(position = 'jitter') layer is described.")))], []  # fmt: skip
+    if kind == "inline code":
+        return [draw(st.sampled_from(("The mean is `r mean(rnorm(5))`.",
+                                      "Spread `{python} frame.std()` here.")))], []  # fmt: skip
+    tag, line = draw(st.sampled_from((("r", "x <- rnorm(5)"), ("R", "p <- p + stat_summary()"),
+                                      ("python", "sns.barplot(data=frame)"))))  # fmt: skip
+    return [f"```{tag}", line, "```"], []
+
+
+@st.composite
+def estimating_scripts(draw: st.DrawFn) -> list[tuple[str, str, list[list[Any]]]]:
+    """An R Markdown or Quarto figure script with a piece of every kind of `ESTIMATING_PIECES`,
+    more where drawn, in an order drawn, twice: as drawn, and with a chunk of each language
+    that sets a seed first. Each is given as its suffix, its text and what G3 says it
+    estimates, in the order of its lines: the call's name, its line and the line as the
+    finding shows it."""
+    kinds = list(ESTIMATING_PIECES) + draw(st.lists(st.sampled_from(ESTIMATING_PIECES),
+                                                    max_size=3))  # fmt: skip
+    pieces = [_estimating_piece(draw, kind) for kind in draw(st.permutations(kinds))]
+    suffix = draw(st.sampled_from((".Rmd", ".qmd", ".rmd")))
+    head = draw(st.sampled_from(([], ["---", "title: Figure 1", "---", ""])))
+    scripts = []
+    for seeded in (False, True):
+        lines = list(head)
+        if seeded:
+            lines += ["```{r}", "set.seed(7)", "```", "", "```{python}", "np.random.seed(7)",
+                      "```", ""]  # fmt: skip
+        said: list[list[Any]] = []
+        for piece, found in pieces:
+            first = len(lines) + 1
+            said += [[name, first + at, shown] for at, name, shown, random in found
+                     if not (random and seeded)]  # fmt: skip
+            lines += [*piece, ""]
+        scripts.append((suffix, "\n".join(lines), sorted(said, key=lambda one: one[1])))
+    return scripts
+
+
 #: An SVG's parts as G3 reads it: what holds text it draws (`<text>`, alone and in a group),
 #: and what holds text it never draws: a stylesheet (svglite writes one first), a script,
 #: metadata (matplotlib's), and the values of attributes.
@@ -28762,8 +28854,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         for kind, design in (("markdown", "trial"), ("latex", "trial"),
                              ("markdown", drawn[0]["other"]))])),  # fmt: skip
     "software in the methods": software_methods().map(lambda drawn: drawn[0]),
-    "figure script numbers": figure_scripts().flatmap(lambda drawn: st.sampled_from(
-        [{"suffix": suffix, "text": text} for suffix, text, _said in drawn])),
+    "figure script numbers": st.one_of(figure_scripts(), estimating_scripts()).flatmap(
+        lambda drawn: st.sampled_from([{"suffix": suffix, "text": text}
+                                       for suffix, text, _said in drawn])),  # fmt: skip
     "figure svg text": svg_figures().map(lambda drawn: drawn[0]),
     "code loads": code_loads_trees().map(lambda drawn: drawn[0]),
     "interval levels": interval_levels(every=False).map(lambda drawn: drawn[0]),

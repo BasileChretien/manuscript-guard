@@ -7,6 +7,7 @@ probe alone is tried on a PDF, which the package's own writer makes, where pdfto
 
 from __future__ import annotations
 
+import collections
 import hashlib
 import importlib.util
 import json
@@ -63,15 +64,19 @@ REFS = [
 ]
 
 
-def article(body: str = "", refs: list | None = None, back: str = "", extra: str = "") -> bytes:
+ABSTRACT = ("<abstract><title>Abstract</title><sec><title>Background</title><p>x</p></sec>"
+            "</abstract>")
+
+
+def article(body: str = "", refs: list | None = None, back: str = "", extra: str = "",
+            abstract: str = ABSTRACT, meta: str = "") -> bytes:  # fmt: skip
     listed = "".join(ref(*one) for one in (REFS if refs is None else refs))
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n{DOCTYPE}\n'
             '<article xmlns:xlink="http://www.w3.org/1999/xlink" article-type="research-article"'
             ' xml:lang="en"><front><journal-meta><journal-title-group><journal-title>Journal of '
             "Examples</journal-title></journal-title-group><publisher><publisher-name>Example "
             "Press</publisher-name></publisher></journal-meta><article-meta><pub-date><year>2021"
-            "</year></pub-date><abstract><title>Abstract</title><sec><title>Background</title><p>"
-            "x</p></sec></abstract></article-meta></front>"
+            f"</year></pub-date>{abstract}{meta}</article-meta></front>"
             f"<body>{body}</body><back>{back}<ref-list><title>References</title>{listed}"
             f"</ref-list></back>{extra}</article>").encode()  # fmt: skip
 
@@ -159,6 +164,55 @@ def test_the_key_fetches_nothing_an_external_dtd_names(monkeypatch):
     assert key_.key_of(article()).references
 
 
+def test_the_key_holds_the_abstract_the_text_and_what_is_not_the_text():
+    abstract = ("<abstract><title>Abstract</title><p>Frailty is <italic>common</italic> in old "
+                'age.</p></abstract><abstract abstract-type="graphical"><p>A drawing of it.</p>'
+                "</abstract>")
+    meta = ("<contrib-group><contrib><name><surname>Smith</surname><given-names>Ann"
+            "</given-names></name></contrib></contrib-group>"
+            '<author-notes><corresp>Write to A. Smith.</corresp><fn fn-type="COI-statement"><p>'
+            'None declared.</p></fn><fn fn-type="edited-by"><p>Edited by B. Jones.</p></fn>'
+            "</author-notes><permissions><license><p>Licensed under CC BY.</p></license>"
+            "</permissions>")
+    body = ("<sec><title>Introduction</title><p>Frailty matters.</p><boxed-text><p>Key points: "
+            "what this adds.</p></boxed-text></sec>")
+    extra = ("<floats-group><table-wrap><label>Table 1</label><caption><p>Cohort</p></caption>"
+             "</table-wrap></floats-group><sub-article><body><p>Decision letter.</p></body>"
+             "</sub-article>")
+    key = key_.key_of(article(body, back="<ack><title>Acknowledgements</title><p>Thanks.</p>"
+                              "</ack>", extra=extra, abstract=abstract, meta=meta))
+    assert key.abstract == "Abstract Frailty is common in old age."
+    # The box, the reference list and the decision letter are not the text.
+    assert key.text == ("Abstract Frailty is common in old age. Introduction Frailty matters. "
+                        "Acknowledgements Thanks. Table 1 Cohort")
+    # An author's name as a page prints it.
+    assert key.front == ("Journal of Examples Example Press 2021 A drawing of it. Ann Smith "
+                         "Write to A. Smith. Edited by B. Jones. Licensed under CC BY.")
+    assert key.statements == "None declared."
+    assert key.boxes == "Key points: what this adds."
+    assert key.apart == "Decision letter."
+    assert key.listed.startswith("References 1 Smith A Walking speed and frailty")
+
+
+def test_an_address_for_correspondence_set_as_a_note_is_front_matter():
+    meta = ('<author-notes><fn fn-type="corresp"><p>Write to A. Smith.</p></fn>'
+            '<fn fn-type="con"><p>Both wrote it.</p></fn></author-notes>')
+    key = key_.key_of(article(meta=meta))
+    assert "Write to A. Smith." in key.front and "Smith" not in key.statements
+    assert key.statements == "Both wrote it."
+
+
+def test_three_words_in_a_row_are_held_and_a_run_of_words_not_held_is_found():
+    grams = key_.shingles(key_.tokens("frailty is common in old age"))
+    said = key_.tokens("so frailty is common in old age said the paper")
+    assert key_.held(said, grams) == [False, True, True, True, True, True, True, False, False,
+                                      False]  # fmt: skip
+    assert key_.runs(key_.held(said, grams), 3) == [(7, 10)]
+    # Fewer words than three are held where all of them stand so.
+    assert key_.held(["old", "age"], grams) == [True, True]
+    assert key_.held(["age", "old"], grams) == [False, False]
+
+
 def test_the_key_refuses_what_is_no_article():
     with pytest.raises(key_.UnreadableKey, match="no article"):
         key_.key_of(b"<book/>")
@@ -181,6 +235,24 @@ PAGES = [
     "2018;7:310-5.\nx\n",
 ]
 TEXT = "\f".join(PAGES)
+#: An Abstract, a body with a box, and a licence, and the page that prints the Abstract.
+PROSE_ABSTRACT = ("<abstract><title>Abstract</title><p>Frailty is common in old age and predicts "
+                  "falls, disability and death in cohorts of older adults.</p></abstract>")
+PROSE_BODY = ("<sec><title>Introduction</title><p>Walking speed is a simple measure of frailty "
+              "that clinics can take in a minute.</p></sec><sec><title>Methods</title><p>We "
+              "followed two thousand adults for ten years in three towns.</p><boxed-text><p>Key "
+              "points: walking speed predicts falls in older adults living at home.</p>"
+              "</boxed-text></sec>")
+PROSE_META = ("<permissions><license><p>This is an open access article under the terms of the "
+              "Creative Commons licence.</p></license></permissions>")
+ABSTRACT_PAGE = ("A made-up paper\nAbstract\nFrailty is common in old age and predicts falls, "
+                 "disability and death in co-\nhorts of older adults.\n")
+
+
+def test_an_abstract_is_printed_where_half_its_words_stand_in_the_pdf_s_texts():
+    key = key_.key_of(article(BODY, abstract=PROSE_ABSTRACT))
+    assert printed_.printed(key, [printed_.text_of("one", ABSTRACT_PAGE + "\f" + TEXT)]).abstract
+    assert not printed_.printed(key, [printed_.text_of("one", TEXT)]).abstract
 
 
 def test_a_value_the_pdf_does_not_print_is_dropped():
@@ -437,6 +509,112 @@ def test_no_list_found_is_a_cause_and_a_paper_with_nothing_read_is_refused():
     assert unread.refused.startswith("the audit could not read it")
 
 
+# --- what is read as the text -------------------------------------------------------------
+
+#: What G14 read of a PDF, by part: the Abstract, a box and a licence read as the main text,
+#: and parts it reads otherwise, which are not counted.
+PROSE = [
+    ["title page", "A made-up paper\nAnn Smith"],
+    ["abstract", "## Abstract"],
+    ["abstract", "Frailty is common in old age and predicts falls, disability and death in co-\n"
+                 "horts of older adults."],
+    ["undue", "Keywords: frailty, falls"],
+    ["main", "# Introduction"],
+    ["main", "Walking speed is a simple measure of frailty that clinics can take in a minute."],
+    ["main", "Key points: walking speed predicts falls in older adults living at home."],
+    ["main", "This is an open access article under the terms of the Creative Commons licence."],
+    ["main", "Downloaded from the publisher's site on a later day."],
+    ["running", "Journal of Examples 2021"],
+    ["display", "Table 1 Cohort"],
+    ["main", "We followed two thousand adults for ten years in three towns."],
+    ["references", "1. Smith A, Jones B. Walking speed and frailty in older adults."],
+    ["main", "2. Lee A. Grip strength predicts falls in a cohort. Age Ageing 2020;49:55-60."],
+]
+
+
+def prose_scored(prose: list) -> object:
+    key = key_.key_of(article(PROSE_BODY, abstract=PROSE_ABSTRACT, meta=PROSE_META))
+    texts = [printed_.text_of("one", ABSTRACT_PAGE + "\f" + TEXT)]
+    return score_.score("paper", key, printed_.printed(key, texts), {**probe(), "prose": prose})
+
+
+def test_words_read_as_the_text_that_the_xml_s_text_does_not_hold_are_counted_by_where():
+    found = prose_scored(PROSE)
+    counts = found.counts
+    # The Abstract (18 words, its title with them), the body (1 + 15 + 11) and the four
+    # stretches the XML's text does not hold (12 + 14 + 10 + 16); the title page, the
+    # keywords, the running line, the table and the reference list are not read as the text,
+    # and an entry read after the list is.
+    assert counts["prose_words"] == 18 + 27 + 52
+    assert counts["prose_apart"] == 52
+    assert found.causes["read as the text: a box"] == 1
+    assert found.causes["read as the text: the XML's front matter"] == 1
+    assert found.causes["read as the text: nowhere in the XML"] == 1
+    assert found.causes["read as the text: the XML's reference list"] == 1
+
+
+def test_a_word_broken_otherwise_than_the_xml_spells_it_is_not_read_apart():
+    found = prose_scored([["main", "Walking speed is a sim ple measure of frailty that clinics "
+                                   "can take in a minute."]])
+    assert found.counts["prose_words"] == 16 and found.counts["prose_apart"] == 0
+
+
+def test_the_abstract_s_words_read_under_the_abstract():
+    found = prose_scored(PROSE)
+    assert (found.counts["abstract_words"], found.counts["abstract_read"]) == (18, 18)
+    assert (found.counts["abstract_said"], found.counts["abstract_more"]) == (18, 0)
+
+
+def test_an_abstract_that_runs_on_into_the_body_is_said():
+    prose = [*PROSE[1:3], ["abstract", PROSE[5][1]], *PROSE[6:]]
+    found = prose_scored(prose)
+    assert (found.counts["abstract_said"], found.counts["abstract_more"]) == (33, 15)
+    assert found.causes["read under the Abstract: the XML's text"] == 1
+
+
+def test_an_abstract_read_as_the_main_text_is_said():
+    prose = [["main", said] for _part, said in PROSE[1:3]] + PROSE[4:]
+    found = prose_scored(prose)
+    assert (found.counts["abstract_words"], found.counts["abstract_read"]) == (18, 0)
+    assert found.causes["the Abstract's words read as the main text"] == 1
+
+
+def test_an_abstract_the_pdf_does_not_print_is_not_scored():
+    key = key_.key_of(article(PROSE_BODY, abstract=PROSE_ABSTRACT, meta=PROSE_META))
+    found = score_.score("paper", key, printed_.printed(key, [printed_.text_of("one", TEXT)]),
+                         {**probe(), "prose": PROSE[4:]})
+    assert found.counts["abstract_words"] == 0
+    assert not [cause for cause in found.causes if "Abstract" in cause]
+
+
+def test_the_totals_give_what_is_read_as_the_text_and_under_the_abstract():
+    one = score_.Score("pmc-1", counts=collections.Counter(
+        prose_words=200, prose_apart=20, abstract_words=50, abstract_read=40, abstract_said=45,
+        abstract_more=5))
+    said = report_.render([one], {"sha": "a" * 40}, "r1")
+    assert "| Words read as the text that the XML's text does not hold | 20 / 200 (10%) |" in said
+    assert "| Words of the Abstract read under the Abstract | 40 / 50 (80%) |" in said
+    assert ("| Words read under the Abstract that are not the Abstract's | 5 / 45 (11%) |"
+            in said)
+    assert "| Read apart | Abstract |" in said
+
+
+def test_the_causes_of_what_is_read_as_the_text_stand_apart_from_the_others():
+    old = [score_.Score(f"pmc-{at}", number_form="1.", order="A T J Y V P",
+                        causes=collections.Counter({f"cause {at:02d}": 1})) for at in range(20)]
+    new = [score_.Score(f"pmc-n{at}", number_form="1.", order="A T J Y V P",
+                        causes=collections.Counter({"read as the text: a box": 2}))
+           for at in range(3)]  # fmt: skip
+    said = report_.render([*old, *new], {"sha": "a" * 40}, "r1")
+    # The twenty causes main lists keep their rows, which a cause in more papers took.
+    reach = said.split("## What was read wrong, by the papers it reaches")[1].split("## ")[0]
+    assert "| cause 19 | 1 | 1 |" in reach and "read as the text" not in reach
+    by_style = said.split("## What was read wrong, by style")[1].split("## ")[0]
+    assert "read as the text" not in by_style
+    apart = said.split("## What is read as the text, by the papers it reaches")[1]
+    assert "| read as the text: a box | 3 | 6 |" in apart
+
+
 # --- the tool ---------------------------------------------------------------------------
 
 
@@ -540,6 +718,11 @@ def test_the_probe_reads_a_pdf_as_the_audit_does(tmp_path):
     assert read["dois"] == ["10.1000/jag.2019.101"]
     assert read["cited"] == [1, 2]
     assert "introduction" in {one.casefold() for one in said["names"]}
+    # What G14 reads, by part: the text as the main text, the entries as the reference list.
+    parts = said["prose"]
+    assert ["main", "Frailty matters [1, 2]."] in parts
+    assert not [said for part, said in parts if part == "main" and "Walking speed" in said]
+    assert [said for part, said in parts if part == "references" and "Walking speed" in said]
 
 
 def test_run_reads_each_paper_once_and_refuses_a_file_that_changed(tmp_path, monkeypatch, capsys):

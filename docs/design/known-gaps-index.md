@@ -11,7 +11,6 @@ Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
 - The year of a citation typed as text is read in the author-year forms only.
-- Figure estimates.
 - Whether a cited work is still the one to cite rests on readings, which the rules do not check (`currency-*`).
   - Where `references.bib` gives the cited work no DOI or PMID, the cited work `--explain` names is the first …
 
@@ -191,7 +190,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - What `impact` reads.
 - Typed releases of a dictionary.
 - The year of a citation typed as text is read in the author-year forms only.
-- Figure estimates.
+- An R Markdown or Quarto figure script is read by the chunks it runs, as their fences say (2026-12-14).
 - Figure files.
 - Figures drawn as SVG or PDF.
 - Study designs and their plan sections.

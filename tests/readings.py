@@ -4673,9 +4673,9 @@ def _figure_script_numbers() -> Reading:
     from manuscript_guard.gates.figure_source import check_figure_source
 
     def read(given: dict[str, str]) -> dict[str, Any]:
-        """What G3 says of a figure script's source, given as its suffix (`.R`, `.py`) and its
-        text: each finding with its line and what it says, the file named by its name alone,
-        and the counts."""
+        """What G3 says of a figure script's source, given as its suffix (`.R`, `.py`, `.Rmd`,
+        `.qmd`) and its text: each finding with its line and what it says, the file named by
+        its name alone, and the counts."""
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / f"figure{given['suffix']}"
             script.write_bytes(given["text"].encode("utf-8"))

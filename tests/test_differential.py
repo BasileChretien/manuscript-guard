@@ -348,10 +348,10 @@ CHANGED = {
     ),
     # Round 1 of #1078: the entries of a Deviations section, a guideline's version, and a
     # plan saved in UTF-16 with no mark, each input holding every kind.
-    "a table is one entry": (
+    "any number opens an item": (
         "gates/design.py",
-        r'_TABLE_ROW = re.compile(r"^[ \t]*(?:\||\+[-=])")',
-        '_TABLE_ROW = re.compile(r"(?!)")',
+        "return fresh or said == 1 or (number is not None and said == number + 1)",
+        "return True",
         "deviation entries",
     ),
     "any suffix is a version": (

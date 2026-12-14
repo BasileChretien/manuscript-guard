@@ -6396,9 +6396,22 @@ Open, recorded as each change landed:
     ("None." to "Nothing.") reads as new, and so does any entry rewritten in more than half
     of its words. Pinned by
     `tests/test_corruption.py::test_a_deviation_is_an_entry_of_its_own_and_an_edit_keeps_half_its_words`.
-  - A plan in UTF-8 with a NUL after each of two line breaks or more, each at an even byte,
-    reads as UTF-16 (`plan-not-utf8` all the same): its bytes decode in that order with no
-    NUL and with lines. Accepted.
+  - A table under Deviations, or a list marked by letters or roman numerals, is one entry
+    (Basile, 2026-12-14), so a row or an item added to it is an edit of that entry where it
+    keeps half of the words, as any entry is, and a plan changed with it is warned of
+    (`plan-changed-after-results`) though the row or the item says what changed; the hint
+    says to add the deviation as a paragraph or a bulleted or numbered item of its own.
+    Pinned by
+    `tests/test_corruption.py::test_a_row_added_to_a_table_or_an_item_to_a_lettered_list_is_warned_of`.
+  - A line wrapped so that it opens with a bullet and a space, or with the number an item
+    would have there and its stop ("1.", or the number after the item being read), opens an
+    entry of its own, so an entry wrapped otherwise than the kept copy's may read as an edit
+    of it beside a new entry. Accepted.
+  - Japanese, and any language written without spaces between its words, is compared by
+    words split at spaces, so an entry written without a space is one word, and any change
+    to it reads as a new entry. Accepted.
+  - A plan in UTF-8 that holds NULs may, in some arrangements of them, be read as UTF-16,
+    and is said not to be UTF-8 (`plan-not-utf8`) all the same. Accepted.
   - A copy an earlier release kept at a feasibility script's write (before #808) stays the
     one the plan is held to. Accepted.
   - A plan that is not UTF-8 text, or that holds a NUL, is not frozen until it is put right:

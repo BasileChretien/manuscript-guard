@@ -21,7 +21,7 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   the results already on disk, the copy says it came late, and G12 warns
   (`plan-frozen-late`), as the vault's release does of a project that held results. Any
   change to the Deviations section, a word or a date, satisfied the check; a new entry is
-  asked now: a paragraph, an item of a list or a row of a table, compared by its words
+  asked now: a paragraph or an item marked by a bullet or a number, compared by its words
   without their punctuation. A plan saved in UTF-16 with no byte-order mark was not said not
   to be UTF-8, and none of its headings was read; it is said, and read as UTF-16, in
   Japanese as in English (round 1 of #1078). What is left of both is open under their

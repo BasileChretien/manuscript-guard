@@ -596,9 +596,11 @@ def _frozen(project: Project, path: Path, text: str) -> Report:
             f"({record.get('frozen_at', 'date not recorded')}), and its Deviations "
             f"section has no entry it did not have then",
             path=path,
-            hint="add an entry under Deviations that says what changed, when, who decided, "
-            "and whether the results it affects were known by then; a word or a date "
-            "changed in an entry already there does not say it",
+            hint="add an entry under Deviations, as a paragraph or a bulleted or numbered "
+            "item of its own, that says what changed, when, who decided, and whether the "
+            "results it affects were known by then; a word or a date changed in an entry "
+            "already there does not say it, nor does a row added to a table or an item to a "
+            "list marked by letters, which are one entry each",
         )
     )
 
@@ -628,20 +630,11 @@ def _kept_late(record: dict, frozen: Path) -> Report:
     )
 
 
-#: A line that opens an item of a list: a bullet, or a number, a letter or a roman numeral
-#: and its stop or its parentheses, "1.", "a)", "(a)", "iv." (round 1 of #1078).
-_ITEM = re.compile(
-    r"^[ \t]*(?:[-*+]|\(?(?:\d{1,9}|[A-Za-z]|[ivxlcdmIVXLCDM]{1,8})[.)])(?:[ \t]+|$)"
-)
-#: A row of a pipe or grid table, each an entry of its own, or a grid table's border; not a
-#: bullet "+" (round 1 of #1078).
-_TABLE_ROW = re.compile(r"^[ \t]*(?:\||\+[-=])")
-#: A table's rule, which is no entry: of dashes or equals signs, with pipes, pluses, colons
-#: and spaces between them.
-_TABLE_RULE = re.compile(r"^[ \t|+:]*[-=]{3,}[-=|+: \t]*$")
-#: The rule under a simple table's header: two or more runs of dashes apart. Each line of a
-#: paragraph that holds one is a row; one run alone underlines a heading.
-_SIMPLE_RULE = re.compile(r"^[ \t]*-{2,}(?:[ \t]+-{2,})+[ \t]*$")
+#: A line that may open an item of a list: a bullet, or a number and its stop, "1." or
+#: "1)". Not a letter or a roman numeral: a list marked so is one entry, as a table is, and a
+#: line wrapped at an initial or an abbreviation, "A. Jones", "p. 12", stays in its entry
+#: (Basile, 2026-12-14; the fix-only round of #1078).
+_ITEM = re.compile(r"^[ \t]*(?:[-*+]|(\d{1,9})[.)])(?:[ \t]+|$)")
 
 
 def deviation_entries(text: str) -> list[str]:
@@ -666,31 +659,44 @@ def deviation_entries(text: str) -> list[str]:
 
 
 def _entries(body: str) -> list[str]:
-    """The entries of a body: each paragraph, each item of a list, each row of a table."""
+    """The entries of a body: each paragraph, and each item of a list marked by a bullet or a
+    number. A table, or a list marked by letters or roman numerals, is one entry, so a row or
+    an item added to it is an edit of that entry (Basile, 2026-12-14; the fix-only round of
+    #1078)."""
     found: list[str] = []
     for block in re.split(r"\n[ \t]*\n", body):
-        lines = block.split("\n")
-        if any(_SIMPLE_RULE.match(line) for line in lines):
-            found += [" ".join(line.split()) for line in lines if not _TABLE_RULE.match(line)]
-            continue
         current: list[str] = []
-        for line in lines:
+        number: int | None = None
+        fresh = True
+        for line in block.split("\n"):
             item = _ITEM.match(line)
-            if item or _TABLE_ROW.match(line):
+            if item and _opens(item, fresh, number):
                 found.append(" ".join(current))
                 current = []
-            if _TABLE_ROW.match(line):
-                if not _TABLE_RULE.match(line):
-                    found.append(" ".join(line.split()))
-                continue
+                number = int(item[1]) if item[1] else None
+            else:
+                item = None
             current += (line[item.end():] if item else line).split()
+            fresh = fresh and not line.strip()
         found.append(" ".join(current))
     return [entry for entry in found if entry]
 
 
+def _opens(item: re.Match[str], fresh: bool, number: int | None) -> bool:
+    """Whether a line that looks like an item opens one: a bullet always; a number at the
+    start of a paragraph, at 1 (where CommonMark lets a list break into a paragraph), or one
+    after the number of the item being read. Elsewhere it is a line wrapped at a year or a
+    count, "in November\n2026. The", and the entry goes on."""
+    if item[1] is None:
+        return True
+    said = int(item[1])
+    return fresh or said == 1 or (number is not None and said == number + 1)
+
+
 def _words(entry: str) -> tuple[str, ...]:
     """An entry's words in lower case, each without the punctuation at its ends, so that
-    "far." and "far," are one word and a table's pipes are none (round 1 of #1078)."""
+    "far." and "far," are one word and a table's pipes and rules are none (round 1 of
+    #1078)."""
     stripped = (re.sub(r"^\W+|\W+$", "", word).casefold() for word in entry.split())
     return tuple(word for word in stripped if word)
 

@@ -15587,6 +15587,44 @@ def test_a_word_changed_in_a_deviation_already_written_declares_no_change(
     assert _plan_said(project) == []
 
 
+@pytest.mark.parametrize(
+    ("kept", "added"),
+    [
+        ("| Date | Change |\n|---|---|\n| 2026-11-01 | The window was widened |\n"
+         "| 2026-11-09 | The dose was capped |\n",
+         "| 2026-12-14 | A second outcome was added |\n"),
+        ("a) The window was widened.\nb) The dose was capped.\n",
+         "c) A second outcome was added after the results.\n"),
+    ],
+    ids=["table-row", "lettered-item"],
+)  # fmt: skip
+def test_a_row_added_to_a_table_or_an_item_to_a_lettered_list_is_warned_of(
+    project: Path, kept: str, added: str
+) -> None:
+    """Known gaps: a table, or a list marked by letters or roman numerals, is one entry, so a
+    row or an item added to it reads as an edit of that entry, and the plan changed with it
+    is warned of; the hint says to add the deviation as a paragraph or an item of its own
+    (Basile, 2026-12-14; the fix-only round of #1078)."""
+    from manuscript_guard.gates import check_design
+
+    heading = "## Deviations from the plan\n"
+    plan = project / "design" / "plan.md"
+    text = plan.read_text(encoding="utf-8").replace(heading, f"{heading}\n{kept}", 1)
+    plan.write_text(text, encoding="utf-8")
+    frozen = project / "design" / "plan.frozen.yaml"
+    record = json.loads(frozen.read_text(encoding="utf-8"))
+    record["plan"] = text
+    frozen.write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert _plan_said(project) == []
+    _plan_edited(project, "## Outcome", "## Outcome\n\nA second outcome, chosen later.\n")
+    _plan_edited(project, kept, kept + added)
+    assert _plan_said(project) == [("plan-changed-after-results", "warn")]
+    project_, _ = load_project(project)
+    (finding,) = (f for f in check_design(project_).findings
+                  if f.code == "plan-changed-after-results")  # fmt: skip
+    assert "a paragraph or a bulleted or numbered item of its own" in finding.hint
+
+
 #: A Deviations table of three rows, as round 1 of #1078 kept one.
 _DEVIATIONS_TABLE = ("| Date | Change | Reason |\n|---|---|---|\n"
                      "| 2026-11-01 | The window was widened | Too few reports |\n"
@@ -15596,23 +15634,51 @@ _DEVIATIONS_TABLE = ("| Date | Change | Reason |\n|---|---|---|\n"
 @pytest.mark.parametrize(
     ("kept", "now", "declared"),
     [
-        # A row or an item of each form is an entry of its own.
+        # A table, or a list marked by letters or roman numerals, is one entry: a row or an
+        # item added to it is an edit of it (DESIGN.md, Known gaps).
         (_DEVIATIONS_TABLE, _DEVIATIONS_TABLE
-         + "| 2026-12-14 | A second outcome | Asked by the reviewers |\n", True),
+         + "| 2026-12-14 | A second outcome | Asked by the reviewers |\n", False),
         ("a) The window was widened.\nb) The dose was capped.",
          "a) The window was widened.\nb) The dose was capped.\n"
-         "c) A second outcome was added after the results.", True),
+         "c) A second outcome was added after the results.", False),
         ("(a) The window was widened.\n(b) The dose was capped.",
          "(a) The window was widened.\n(b) The dose was capped.\n"
-         "(c) A second outcome was added after the results.", True),
+         "(c) A second outcome was added after the results.", False),
         ("i. The window was widened.\nii. The dose was capped.",
          "i. The window was widened.\nii. The dose was capped.\n"
-         "iii. A second outcome was added after the results.", True),
+         "iii. A second outcome was added after the results.", False),
         ("Date        Change\n----------  ------\n2026-11-01  Window\n",
          "Date        Change\n----------  ------\n2026-11-01  Window\n2026-12-14  Outcome\n",
-         True),
-        # A row edited is no new entry.
+         False),
+        ("Date | Change\n--- | ---\n2026-11-01 | The window was widened\n"
+         "2026-11-09 | The dose was capped",
+         "Date | Change\n--- | ---\n2026-11-01 | The window was widened\n"
+         "2026-11-09 | The dose was capped\n2026-12-14 | A second outcome was added", False),
+        # A row edited is no new entry, nor a grid table's cell wrapped onto a line of its own.
         (_DEVIATIONS_TABLE, _DEVIATIONS_TABLE.replace("The label changed", "The label"), False),
+        ("+----+--------------+\n| 1  | from 30 days |\n+----+--------------+",
+         "+----+--------------------+\n| 1  | from 30 to 60 days |\n|    | widened            |"
+         "\n+----+--------------------+", False),
+        # A line wrapped at an initial or a year stays in its entry, so the edit of a wrapped
+        # entry is no new one: a letter opens no item, and a number opens one only at the
+        # start of a paragraph, at 1, or one after the item being read.
+        ("- On 2026-11-01 the window was widened by the steering group chaired by A. Jones.",
+         "- On 2026-11-01 the window was widened by the steering group chaired by\n"
+         "A. Jones, its chair.", False),
+        ("The window was widened in November 2026. The steering group decided it.",
+         "The window was widened in November\n2026. The steering group decided it alone.",
+         False),
+        ("1. The window was widened in November 2026. The steering group decided it.\n"
+         "2. The dose was capped.",
+         "1. The window was widened in November\n2026. The steering group decided it alone.\n"
+         "2. The dose was capped.", False),
+        # A list numbered 1, 1, 1, or from 5 after a blank line, is a list.
+        ("1. The window was widened.\n1. The dose was capped.",
+         "1. The window was widened.\n1. The dose was capped.\n"
+         "1. A second outcome was added after the results.", True),
+        ("Since the plan:\n\n5. The window was widened.\n6. The dose was capped.",
+         "Since the plan:\n\n5. The window was widened.\n6. The dose was capped.\n"
+         "7. A second outcome was added after the results.", True),
         # Words are compared without their punctuation: a date added to a short entry is an
         # edit of it.
         ("None so far.", "None so far, as of 2026-12-14.", False),
@@ -15629,18 +15695,21 @@ _DEVIATIONS_TABLE = ("| Date | Change | Reason |\n|---|---|---|\n"
         ("+ The window was widened\n  after review.", "+ The window was\n  widened after review.",
          False),
     ],
-    ids=["table-row", "letter", "letter-in-parentheses", "roman", "simple-table", "row-edited",
-         "date-added-to-a-short-entry", "punctuation", "edit-beside-new", "all-words-changed",
-         "plus-bullet"],
+    ids=["table-row", "letter", "letter-in-parentheses", "roman", "simple-table",
+         "table-without-leading-pipes", "row-edited", "grid-cell-wrapped", "initial-wrapped",
+         "year-wrapped-in-a-paragraph", "year-wrapped-in-an-item", "numbered-one-one-one",
+         "numbered-from-five", "date-added-to-a-short-entry", "punctuation", "edit-beside-new",
+         "all-words-changed", "plus-bullet"],
 )  # fmt: skip
 def test_a_deviation_is_an_entry_of_its_own_and_an_edit_keeps_half_its_words(
     kept: str, now: str, declared: bool
 ) -> None:
-    """Round 1 of #1078: a Deviations table, or a list lettered "a)", was one entry, so a row
-    or an item added read as an edit and `plan-changed-after-results` was said of a declared
-    deviation; "None so far." dated "None so far, as of 2026-12-14." was new, its words
-    compared with their punctuation, and an undeclared change passed; and an entry edited
-    beside a new one of the same form made both edits."""
+    """Round 1 of #1078: "None so far." dated "None so far, as of 2026-12-14." was new, its
+    words compared with their punctuation, and an undeclared change passed; and an entry
+    edited beside a new one of the same form made both edits. Its fix-only round: a line
+    wrapped at "A. Jones" or at a grid table's cell cut an entry in two, and an undeclared
+    change passed. An entry is a paragraph or an item marked by a bullet or a number; a
+    table, or a list marked by letters or roman numerals, is one (Basile, 2026-12-14)."""
     from manuscript_guard.gates.design import new_deviation
 
     def plan(deviations: str, outcome: str) -> str:

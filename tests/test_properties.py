@@ -8939,35 +8939,45 @@ def _events_of_interest_define_no_case(patch: pytest.MonkeyPatch) -> None:
 def test_a_deviation_added_is_told_from_one_edited_whatever_its_form(
     drawn: list[tuple[str, str, bool, str]],
 ) -> None:
-    """A plan changed after its first results is declared by a new entry under Deviations
-    (Basile, 2026-12-14). Round 1 of #1078: a table, or a list lettered "a)", was one entry,
-    so a row or an item added read as an edit; "None so far." dated was new, its words
-    compared with their punctuation; and an entry edited beside a new one of its form made
-    both edits. Each example holds an entry added in every form, and a word changed, a short
-    entry dated, the entries wrapped otherwise, two swapped and an entry edited beside a new
-    one, each in a form drawn."""
+    """A plan changed after its first results is declared by a new entry under Deviations: a
+    paragraph, or an item marked by a bullet or a number; a table, or a list marked by
+    letters or roman numerals, is one entry (Basile, 2026-12-14). Round 1 of #1078: "None so
+    far." dated was new, its words compared with their punctuation; an entry edited beside a
+    new one of its form made both edits. Its fix-only round: a line wrapped at "A. Jones"
+    cut an entry in two, and so would one at "2026. The". Each example holds an entry added
+    in every form, an entry wrapped before an initial and before a year, and a word changed,
+    a short entry dated, the entries wrapped otherwise, two swapped and an entry edited
+    beside a new one, each in a form drawn."""
     from manuscript_guard.gates import design
 
     for now, kept, declared, kind in drawn:
         assert design.new_deviation(now, kept) is declared, (kind, now, kept)
 
 
-def _a_table_is_one_entry(patch: pytest.MonkeyPatch) -> None:
+def _a_table_s_rows_are_entries(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import design
 
-    patch.setattr(design, "_TABLE_ROW", re.compile(r"(?!)"))
+    entries = design._entries
+
+    def split(body: str) -> list[str]:
+        lines = body.split("\n")
+        rows = [line for line in lines if "|" in line]
+        return rows + entries("\n".join(line for line in lines if "|" not in line))
+
+    patch.setattr(design, "_entries", split)
 
 
-def _a_simple_table_is_one_paragraph(patch: pytest.MonkeyPatch) -> None:
+def _a_letter_opens_an_item(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import design
 
-    patch.setattr(design, "_SIMPLE_RULE", re.compile(r"(?!)"))
+    patch.setattr(design, "_ITEM", re.compile(
+        r"^[ \t]*(?:[-*+]|\(?(?:(\d{1,9})|[A-Za-z]|[ivxlcdmIVXLCDM]{1,8})[.)])(?:[ \t]+|$)"))
 
 
-def _a_letter_or_a_roman_numeral_opens_no_item(patch: pytest.MonkeyPatch) -> None:
+def _any_number_opens_an_item(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import design
 
-    patch.setattr(design, "_ITEM", re.compile(r"^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)"))
+    patch.setattr(design, "_opens", lambda item, fresh, number: True)
 
 
 def _punctuation_is_part_of_a_word(patch: pytest.MonkeyPatch) -> None:
@@ -38423,16 +38433,16 @@ BROKEN = {
         _a_slash_between_case_and_control_names_the_design,
         test_a_design_s_section_is_found_under_its_guideline_s_headings_and_no_near_miss,
     ),
-    "a table is one entry": (
-        _a_table_is_one_entry,
+    "a table's rows are entries": (
+        _a_table_s_rows_are_entries,
         test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
     ),
-    "a simple table is one paragraph": (
-        _a_simple_table_is_one_paragraph,
+    "a letter opens an item": (
+        _a_letter_opens_an_item,
         test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
     ),
-    "a letter or a roman numeral opens no item": (
-        _a_letter_or_a_roman_numeral_opens_no_item,
+    "any number opens an item": (
+        _any_number_opens_an_item,
         test_a_deviation_added_is_told_from_one_edited_whatever_its_form,
     ),
     "punctuation is part of a word": (

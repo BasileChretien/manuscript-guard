@@ -10466,28 +10466,40 @@ _DEVIATION_SAYS = (
 #: An entry added after the results, of words none of those holds.
 _DEVIATION_ADDED = ("On 2026-12-14 a second outcome was added, decided by the authors once "
                     "the first results were known.")
-#: Each way a Deviations entry is written: as an item of a list of each marker, a paragraph,
-#: or a row of a table (round 1 of #1078).
-DEVIATION_FORMS = ("bullet", "star", "plus", "number", "letter", "letter in parentheses",
-                   "roman", "paragraph", "pipe table", "simple table")
+#: An entry with an initial and a year before a full stop, where a line may be wrapped so
+#: that it opens with a letter or a number and its stop, as an item does.
+_DEVIATION_WRAPPED = ("The lag was shortened by the panel chaired by A. Jones in November "
+                      "2026. The models were fitted again with it.")
+#: Each way a Deviations entry is written, as an item of a list of each marker or a
+#: paragraph, each an entry of its own (Basile, 2026-12-14; the fix-only round of #1078).
+DEVIATION_FORMS = ("bullet", "star", "plus", "number", "paragraph")
+#: And each way that is one entry, whatever it holds: a list marked by letters or roman
+#: numerals, a pipe table with its outer pipes or without them, and a simple table.
+DEVIATION_FORMS_ONE = ("letter", "letter in parentheses", "roman", "pipe table",
+                       "bare pipe table", "simple table")
 _ROMAN = ("i", "ii", "iii", "iv", "v", "vi", "vii", "viii")
 
 
-def deviations_written(entries: list[str], form: str, wrapped: bool = False) -> str:
+def deviations_written(entries: list[str], form: str, wrapped: str | None = None) -> str:
     """A Deviations section's body of these entries in this form; `wrapped`, each item or
-    paragraph broken over two lines, where the form has lines to break."""
+    paragraph broken over two lines (unless `wrapped` is None), before the word `wrapped`
+    where the entry holds it ("A.", "2026."), else after half of its words, where the form
+    has lines to break."""
     def broken(entry: str, indent: str) -> str:
         words = entry.split()
-        half = len(words) // 2
-        return " ".join(words[:half]) + "\n" + indent + " ".join(words[half:])
+        at = words.index(wrapped) if wrapped in words else len(words) // 2
+        return " ".join(words[:at]) + "\n" + indent + " ".join(words[at:])
 
     if form == "pipe table":
         return "| Change |\n|---|\n" + "".join(f"| {entry} |\n" for entry in entries)
+    if form == "bare pipe table":
+        return ("No. | Change\n--- | ---\n"
+                + "".join(f"{n} | {entry}\n" for n, entry in enumerate(entries, 1)))
     if form == "simple table":
         return ("No.  Change\n---  ------\n"
                 + "".join(f"{n}    {entry}\n" for n, entry in enumerate(entries, 1)))
     if form == "paragraph":
-        return "\n\n".join(broken(e, "") if wrapped else e for e in entries) + "\n"
+        return "\n\n".join(e if wrapped is None else broken(e, "") for e in entries) + "\n"
     markers = {"bullet": lambda n: "- ", "star": lambda n: "* ", "plus": lambda n: "+ ",
                "number": lambda n: f"{n + 1}. ", "letter": lambda n: f"{'abcdefgh'[n]}) ",
                "letter in parentheses": lambda n: f"({'abcdefgh'[n]}) ",
@@ -10495,7 +10507,7 @@ def deviations_written(entries: list[str], form: str, wrapped: bool = False) -> 
     lines = []
     for n, entry in enumerate(entries):
         marker = markers[form](n)
-        lines.append(marker + (broken(entry, " " * len(marker)) if wrapped else entry))
+        lines.append(marker + (entry if wrapped is None else broken(entry, " " * len(marker))))
     return "\n".join(lines) + "\n"
 
 
@@ -10507,8 +10519,11 @@ def _deviations_plan(body: str, outcome: str) -> str:
 def deviation_edits(draw: st.DrawFn) -> list[tuple[str, str, bool, str]]:
     """Plans whose Deviations changed after the results, each with the kept copy's plan,
     whether the change adds an entry (`new_deviation`), and its kind; each example holds one
-    of every kind (Basile, 2026-12-14; round 1 of #1078). An entry added in each form of
-    `DEVIATION_FORMS`, at the end or between two; and, each in a form drawn: a word changed
+    of every kind (Basile, 2026-12-14; round 1 of #1078 and its fix-only round). An entry
+    added in each form of `DEVIATION_FORMS`, at the end or between two, which adds one; one
+    added in each form of `DEVIATION_FORMS_ONE`, which is an edit of the one entry the list
+    or the table is; an entry wrapped before an initial and one before a year, "A. Jones",
+    "2026. The", each in a form of its own drawn; and, each in a form drawn: a word changed
     in an entry, a date added to a short entry ("None so far."), the entries wrapped
     otherwise or their punctuation taken off, two entries swapped, and an entry edited
     beside a new one that has most of its words, none of which adds nothing."""
@@ -10519,38 +10534,45 @@ def deviation_edits(draw: st.DrawFn) -> list[tuple[str, str, bool, str]]:
                              unique=True))  # fmt: skip
 
     def add(kept: list[str], now: list[str], form: str, declared: bool, kind: str,
-            wrapped: bool = False) -> None:
+            wrapped: str | None = None) -> None:
         drawn.append((_deviations_plan(deviations_written(now, form, wrapped), "Two outcomes."),
                       _deviations_plan(deviations_written(kept, form), "One outcome."),
                       declared, kind))  # fmt: skip
 
-    for form in DEVIATION_FORMS:
+    for form in DEVIATION_FORMS + DEVIATION_FORMS_ONE:
         kept = kept_entries()
         at = draw(st.integers(1, len(kept)))
-        add(kept, [*kept[:at], _DEVIATION_ADDED, *kept[at:]], form, True, f"added, {form}")
-    forms = st.sampled_from(DEVIATION_FORMS)
+        add(kept, [*kept[:at], _DEVIATION_ADDED, *kept[at:]], form, form in DEVIATION_FORMS,
+            f"added, {form}")
+    entry_forms = st.sampled_from(DEVIATION_FORMS)
+    for word in ("A.", "2026."):
+        kept = kept_entries()
+        kept.insert(draw(st.integers(0, len(kept))), _DEVIATION_WRAPPED)
+        add(kept, kept, draw(entry_forms), False, f"wrapped before {word}", wrapped=word)
+    forms = st.sampled_from(DEVIATION_FORMS + DEVIATION_FORMS_ONE)
     kept = kept_entries()
     which = draw(st.integers(0, len(kept) - 1))
     words = kept[which].split()
     word = draw(st.integers(0, len(words) - 1))
     edited = " ".join([*words[:word], "otherwise", *words[word + 1:]])
     add(kept, [*kept[:which], edited, *kept[which + 1:]], draw(forms), False, "a word changed")
-    add(["None so far."], ["None so far, as of 2026-12-14."], draw(forms), False,
+    add(["None so far."], ["None so far, as of 2026-12-14."], draw(entry_forms), False,
         "a short entry dated")
     form = draw(forms)
     kept = kept_entries()
-    if form in ("pipe table", "simple table"):
+    if "table" in form:
         add(kept, [entry.replace(",", "").removesuffix(".") for entry in kept], form, False,
             "punctuation taken off")
     else:
-        add(kept, kept, form, False, "wrapped otherwise", wrapped=True)
+        add(kept, kept, form, False, "wrapped otherwise", wrapped="")
     kept = kept_entries()
-    add(kept, [kept[1], kept[0], *kept[2:]], draw(forms), False, "two entries swapped")
+    add(kept, [kept[1], kept[0], *kept[2:]], draw(entry_forms), False, "two entries swapped")
     kept = kept_entries()
     first = kept[0].split()
     redated = " ".join(["Again", *first[1:]])
     near = " ".join(["Later", *first[1:-2], "instead", "now."])
-    add(kept, [redated, *kept[1:], near], draw(forms), True, "an entry edited beside a new one")
+    add(kept, [redated, *kept[1:], near], draw(entry_forms), True,
+        "an entry edited beside a new one")
     return drawn
 
 

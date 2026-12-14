@@ -174,7 +174,7 @@ def bars_in(text: str, language: str) -> list[Bar]:
     tokens = lex(text, language)
     chain = chains_in(tokens, text)
     drawn: list[tuple[Call, Drawing]] = []
-    for call in calls_in(tokens):
+    for call in calls_in(tokens, language):
         rule = next((rule for rule in drawings[language] if rule.drawn_by(call)), None)
         if rule is not None:
             drawn.append((call, rule))
@@ -223,7 +223,8 @@ def check_figure_bars(script: Path, text: str, language: str) -> Report:
     if reason_in(sidecar):
         return Report()
     findings = []
-    lines = text.splitlines()
+    # Split as the line is counted, by its line feeds: a form feed parts no line.
+    lines = text.split("\n")
     for bar in bars_in(text, language):
         line = text.count("\n", 0, bar.call.start) + 1
         means = bar.code == "figure-bars-of-means"

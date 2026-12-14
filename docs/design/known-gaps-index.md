@@ -10,7 +10,6 @@ hand: run it after adding an entry, closing one or changing a title.
 Defects, each pinned as it behaves today and marked `To fix.` in the page: the
 fix changes the test that pins it and moves the item to the closed page.
 
-- Figure estimates.
 - The boxes a journal prints beside the abstract (2026-10-28), what G4 does not read.
   - `file: separate` is acted on where the manuscript is Markdown and built as a Word document: the box is left …
 
@@ -190,7 +189,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - What `impact` reads.
 - Typed releases of a dictionary.
 - The year of a citation typed as text is read for G2's hint by its first author's family name and its year.
-- Figure estimates.
+- An R Markdown or Quarto figure script is read by the chunks it runs, as their fences say (2026-12-14).
 - Figure files.
 - Figures drawn as SVG or PDF.
 - Study designs and their plan sections.

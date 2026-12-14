@@ -92,7 +92,7 @@
     },
     "provenance": {
       "type": "object",
-      "description": "How a reading made by a model through a provider's API can be traced. Written by the tool, never by the model. It holds no key, no header and no prompt text: the prompt is identified by the digest of the request body, which never carries the key. G11 reads its provider, to say when every reading of a round came from one (round-one-provider), and nothing else of it.",
+      "description": "How a reading made by a model through a provider's API can be traced. Written by the tool, never by the model. It holds no key, no header and no prompt text: the prompt is identified by the digest of the request body, which never carries the key. G11 reads its provider and its model, to say when every reading of a round came from one family of models (round-one-provider): the vendor the model's id names before its '/', as a router names models, or else the provider. It reads nothing else of it.",
       "required": ["provider", "model", "prompt_sha256", "tool_version"],
       "additionalProperties": false,
       "properties": {

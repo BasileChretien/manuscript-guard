@@ -34,8 +34,10 @@ and no manuscript round answers it. `manuscript-guard review --record <reviewer>
 --round <n> --verdict <verdict>` files a reading with the digest of what it read: the
 plan's bytes and each `feasibility.*` result's value and display. G12 then says a reading of
 a plan that has changed since, or of data counted again, is stale (`design-review-stale`),
-until the same reviewer reads the plan as it stands in a later round, which supersedes it
-(`design-review-superseded`, information; its open majors still bind);
+until a later round's reading of the plan as it stands supersedes it: a reading of the
+same remit, its spaces folded, by the same reader, who for a plain record is the one
+`reviewed_by` names, a reviewer's plain records of the remit superseding each other as
+well (`design-review-superseded`, information; its open majors still bind);
 a reviewer on the panel who has not read (`design-review-missing`); and a major finding not
 answered by a resolution or an override with its reason (`design-major-open`). The last is
 a warning, and a failure at submission only, as the author decided: what an unanswered
@@ -78,7 +80,12 @@ same reader, sealed, its majors open or answered, and an override of one signed 
 statistician under a key that names the reader. A reader the panel names who has not read is
 `design-review-missing`; a named reading that says another reader inside is
 `design-reading-misfiled` and not counted; and a file beside the record whose reader the
-panel does not name is said (`design-reading-unnamed`) and not read. Until this, a design
+panel does not name is said (`design-reading-unnamed`) and not read, as is a reading by a
+reviewer the round's panel does not list and every file of a round folder with no panel.
+A named reading is found by its reader's name composed and in lower case, as G11 finds
+one, so one filed under other capitals is read, and two files that are one reader's are
+said (`design-duplicate-reading`) and neither is read; a misfiled reading has no override
+to sign. Until this, a design
 panel's named readers were not read at all, and a remit read by two models counted one
 reading. As in G11, a reviewer the panel lists twice is said (`design-duplicate-reviewer`)
 and read once, with the readers every one of its entries names and its plain record where
@@ -93,8 +100,12 @@ An override of a design-round major, a reason given for leaving the objection st
 the statistician's to accept, not the author's alone (`sign_offs`): G12 warns
 (`design-override-unsigned`) until the statistician `authors.yaml` names signs it, with
 `manuscript-guard sign --as <them> --finding G12/design-override/<round>/<reviewer>/<id>`.
-The sign-off is bound to the objection's words and the reason, so a reason rewritten after
-it wants it again. A finding with a resolution needs none: the plan changed to meet it.
+The sign-off is bound to the objection's words and the reason, and to its `where`, `ask`
+and `overridden_by` where it has them (Basile, 2026-12-14), so a reason rewritten or an ask
+changed after it wants it again. An override signed without those its finding has, before
+they were written or by a version before they were signed, is signed once again, and the
+hint says what the signature did not take rather than that anything changed. A finding with
+a resolution needs none: the plan changed to meet it.
 
 **The results the plan promised are reported.** G2 says when the analysis emits a value
 that nothing quotes (`unquoted-result`); nothing said when the plan promised a result the

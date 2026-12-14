@@ -34958,7 +34958,53 @@ def _a_range_written_with_to_is_no_range(patch: pytest.MonkeyPatch) -> None:
 
 
 
+from generated import remits  # noqa: E402
+
+from manuscript_guard.gates import review as review_gate  # noqa: E402
+
+
+@holds(75, remits())
+def test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart(
+    drawn: tuple[str, str, str],
+) -> None:
+    """F15 of the Known-gaps triage: a remit about a chart review or medical charts was taken
+    to ask for the figures, so a model's pass of it was said as figures not seen. A chart
+    that is a patient's record asks for no figure, in any case and in either clause; a
+    chart that is a figure, or a figure named another way, beside one still does."""
+    records, chart, word = drawn
+    assert not review_gate.covers_figures(records), records
+    assert review_gate.covers_figures(chart), chart
+    assert review_gate.covers_figures(word), word
+
+
+def _every_chart_is_a_figure(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(review_gate, "_RECORD_CHARTS", re.compile("(?!)"))
+
+
+def _no_chart_is_a_figure(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(review_gate, "_FIGURES", re.compile(
+        r"\b(?:figures?|plots?|graphs?|graphics?)\b", re.IGNORECASE))  # fmt: skip
+
+
+def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) -> None:
+    real = review_gate._RECORD_CHARTS
+    patch.setattr(review_gate, "_RECORD_CHARTS", SimpleNamespace(
+        sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
+
+
 BROKEN = {
+    "every chart is a figure": (
+        _every_chart_is_a_figure,
+        test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,
+    ),
+    "no chart is a figure": (
+        _no_chart_is_a_figure,
+        test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,
+    ),
+    "a patient's chart hides the figures beside it": (
+        _a_patient_s_chart_hides_the_figures_beside_it,
+        test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,
+    ),
     "a range of two nums is never noted": (
         _a_range_of_two_nums_is_never_noted,
         test_a_range_of_two_nums_is_noted_with_what_stands_between_its_ends,

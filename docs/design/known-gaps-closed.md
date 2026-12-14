@@ -6,13 +6,14 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
 - **A design's sections under their guideline's headings, a guideline's extensions by
   name, and a plan kept late (2026-12-14).** The 2026-11-09 triage left them to fix, and
   Basile chose how (2026-12-14). Under "Study designs and their plan sections": "Trial
-  monitoring" answered a trial's interim analyses and a bare "Measures" a
+  monitoring" answered a trial's interim analyses and "Measures" as the whole heading a
   disproportionality analysis's measure; "Risk interval", "Events of interest",
   "Definition of cases", "Case-finding", "Comparison", "Reference database", "Control
   group", "Background population" and "Signal definition" were not found, and
   "Cases/controls" found the controls alone and "Case/control selection" neither. Each
-  section's words take those headings now (a slash names both sections unless a design's
-  word follows, "Case/control design", as round 2 of #292 had it), held over generated plans of every kind
+  section's words take those headings now (a slash names both sections where the heading
+  ends there or goes on to their selection, and not before another word, "Case/control
+  design", as round 2 of #292 had it), held over generated plans of every kind
   (`DESIGN_HEADINGS` in `tests/generated.py`). A guideline counted by the start of its
   name, so "STROBE-anything" counted for a cohort; it counts as its name, its name with a
   version, or an extension `data/study_types.yaml` names. Under "A frozen plan holds the
@@ -26,6 +27,41 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   to be UTF-8, and none of its headings was read; it is said, and read as UTF-16, in
   Japanese as in English (round 1 of #1078). What is left of both is open under their
   titles.
+- **A router's models were one provider, and nine more of the review panels' records
+  (2026-12-14).** The 2026-11-09 triage planned them as F15, under "Review panels and their
+  records". A round read through OpenRouter by models of two vendors was warned of as one
+  provider's (`round-one-provider`); a reading's family is now the vendor its model id names
+  before its `/`, OpenRouter's names for a built-in provider's vendor are that provider, its
+  `~` names for a vendor's latest model are that vendor, and Kimi is Moonshot's (Basile,
+  2026-12-14). A remit about a chart review or medical charts
+  had a model's pass of it said as figures not seen, and now asks for no figure. A
+  superseded round kept its `round-one-provider`, `figures-not-seen` and `reading-unnamed`
+  as warnings, which are history now; `reading-unsealed` stays, since its open majors still
+  bind. A plain record that could not be read was listed in the submission manifest as "a
+  record" and took the overrides of the named readings beside it; it is listed by its
+  file's name, and they are listed. In the design rounds: a reading by a reviewer the panel
+  does not list, and a round folder with no panel, were passed over and are said; a stale
+  reading was superseded by a later one of its reviewer whatever the remit, and a plain
+  record only by a plain one, and is now superseded by a later reading of the same remit by
+  the same reader, a plain record's being who `reviewed_by` names; the digest a statistician
+  signs takes the finding's `where`, `ask` and `overridden_by` where it has them, and an
+  override signed without those its finding has is signed once again, its hint naming what
+  the signature did not take; a named
+  reading is found by its name folded as G11 folds it, so one filed under other capitals is
+  read and two under one name are said (`design-duplicate-reading`), and a misfiled
+  reading's override is not listed for signing; the remit is looked up under the round's
+  lock; `review --design --digest` prints the plan's digest, `--files` is refused, and a
+  project with no design round is told how to start one; and the plan sent and its
+  `plan_sha256` come from one read, with the results read for the request refused if they
+  changed meanwhile. What is left is the entry "Review panels and their records", of a
+  local server's models with no vendor in their names.
+- **`review --seal` passed over flags it does not take (2026-12-14).** The 2026-11-09 triage
+  planned it as F15. It refused five flags, answered `--digest` and sealed nothing, and
+  passed over `--verdict`, `--summary`, `--by`, `--remit`, `--files`, `--submission`,
+  `--one-each` and `--yes`, sealing as though they had not been given: `--verdict pass`
+  looked as though it set the verdict it sealed. It refuses each in words now, with
+  `--design` too. What is left is the entry "The command printed for sealing quotes a
+  reader's name for bash".
 - **Where the emitters read an input, and five shapes of a count in a deposited table
   (2026-12-14).** The 2026-11-09 triage planned them under F07. Under "The emitters": R read
   a relative input from its working directory where a file of that name was there, and

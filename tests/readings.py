@@ -5203,6 +5203,15 @@ def _marked_up() -> Reading:
     return marked_up
 
 
+@reading("remit figures")
+def _remit_figures() -> Reading:
+    """Whether G11 takes a review remit to ask for the figures, which no model is sent, so
+    that a model's pass of it is `figures-not-seen` (F15 of the Known-gaps triage)."""
+    from manuscript_guard.gates.review import covers_figures
+
+    return covers_figures
+
+
 @reading("label lists")
 def _label_lists() -> Reading:
     """What `check` and the audit read each number of a text naming labels as, a label alone

@@ -77,10 +77,14 @@ the environments it is written in, since a class may print it only there (Elsevi
 environment alone has no page). It is compiled beside the manuscript, given as
 `build/<id>.pdf` and packed with its source, `<id>.tex`. Such a box also may not hold a
 cross-reference or a reference list, whose numbers and entries are the manuscript's, a
-command that acts on the whole manuscript (`\maketitle`, `\linenumbers`), which the
-manuscript would lose, an environment it opens or closes alone, or another box set apart,
-which would print in its file and in none of its own. A box in a file input ends where TeX
-stops reading the file, at an `\endinput`. arXiv compiles one document a submission, so the
+command that acts on the whole manuscript (`\maketitle`, `\twocolumn`, `\linenumbers`,
+`\mainmatter`, `\printindex`), which the manuscript would lose, an environment it opens or
+closes alone, or another box set apart, which would print in its file and in none of its
+own. A box in a file input ends where TeX stops reading the file, at the end of the line of
+an `\endinput`, which the file keeps and the box's document leaves out. An `\endinput` that
+ends a package `filecontents` writes, or that stands under a condition, stops nothing: the
+reader works out no condition, and a file guarded against a second input is read whole, as
+TeX reads it the first time. arXiv compiles one document a submission, so the
 archive `deposit` makes for it leaves the box out and says so.
 
 The profile also records two blocks no gate reads yet, so that the profile is filled once from

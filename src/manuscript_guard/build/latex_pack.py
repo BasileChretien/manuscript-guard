@@ -40,6 +40,7 @@ from manuscript_guard.build.latex import (
     recorded,
 )
 from manuscript_guard.findings import Report
+from manuscript_guard.text.latex.structure import FILECONTENTS, as_text, endinput
 
 #: Where the folder is written in the build's copy, which each build replaces.
 STAGED = "submission"
@@ -59,14 +60,6 @@ _ENTRY = re.compile(r"@\s*(?P<kind>[A-Za-z]+)\s*(?P<open>[{(])")
 #: `xdata`, `xref`, `related` and a set's `entryset` (round 1 of step 10).
 _NEEDS = re.compile(r"\b(?:crossref|xdata|xref|related|entryset)\s*=\s*[{\"]?\s*"
                     r"(?P<keys>[^}\",]+(?:,[^}\",]+)*)", re.IGNORECASE)  # fmt: skip
-#: An environment that writes what it holds to a file, in which `%` is no comment.
-_FILECONTENTS = re.compile(r"\\begin\s*\{filecontents\*?\}.*?\\end\s*\{filecontents\*?\}",
-                           re.DOTALL)  # fmt: skip
-#: Where TeX stops reading a file, at the end of the line it stands on.
-_ENDINPUT = re.compile(r"\\endinput(?![A-Za-z@])")
-#: An environment whose content TeX reads as characters, where `\\endinput` is text.
-_RAW_ENVIRONMENT = re.compile(r"\\begin\s*\{(?P<name>verbatim\*?|Verbatim|lstlisting|comment)\}"
-                              r".*?\\end\s*\{(?P=name)\}", re.DOTALL)  # fmt: skip
 #: xr's document whose labels the supplement refers to, by its path from the entry's folder.
 _EXTERNAL = re.compile(r"\\externaldocument\s*(?:\[[^\]]*\])?\s*\{(?P<path>[^{}]*)\}")
 #: A file a document tests for, whose path is the folder's name for it.
@@ -351,11 +344,19 @@ class _Writer:
             raise BuildError(str(exc)) from exc
         head = self._range(entry, 0, end, depth=0)
         for box_id, parts in by_box(self.cuts).items():
-            bodies = [wrapped(one, self._range(self.sources[one.path], one.start, one.end,
-                                               depth=0 if one.path == entry.path else 1))
+            bodies = [wrapped(one, self._body(one, depth=0 if one.path == entry.path else 1))
                       for one in parts]  # fmt: skip
             self._save(f"{box_id}.tex", box_document(head, bodies))
             self.boxes.append(box_id)
+
+    def _body(self, cut, *, depth: int) -> str:
+        """What `cut` takes of its file that its box's document prints, as the folder holds it:
+        its stretch, but the `\\endinput` it ends on the line of (round 2 of #1083)."""
+        source = self.sources[cut.path]
+        if cut.endinput is None:
+            return self._range(source, cut.start, cut.end, depth=depth)
+        return (self._range(source, cut.start, cut.endinput[0], depth=depth)
+                + self._range(source, cut.endinput[1], cut.end, depth=depth))  # fmt: skip
 
     def _range(self, source, start: int, stop: int, *, depth: int) -> str:
         """The stretch `start` to `stop` of `source` as the folder holds it: each edit inside
@@ -429,15 +430,14 @@ class _Writer:
             # after it into a comment (round 1 of step 10).
             # Not where TeX reads it as text or keeps it for later: in a `\\verb`, a
             # listing, a file `filecontents` writes or a definition (round 2 of step 10).
-            skipped = [*_as_text(source), *source.reading.bodies]
-            for found in _ENDINPUT.finditer(source.text):
-                if not any(start <= found.start() < end for start, end in skipped):
-                    line_end = source.text.find("\n", found.end())
-                    stop = len(source.text) if line_end < 0 else line_end
-                    edits = [edit for edit in edits if edit[1] <= stop]
-                    edits.append((found.start(), found.end(), ""))
-                    edits.sort(key=lambda edit: (edit[0], edit[1]))
-                    break
+            found = endinput(source)
+            if found is not None:
+                begin, end, stop = found
+                edits = [edit for edit in edits if edit[1] <= stop]
+                # A box set apart that holds it takes it out already (round 2 of #1083).
+                if not any(one.start <= begin < one.end for one in cut):
+                    edits.append((begin, end, ""))
+                edits.sort(key=lambda edit: (edit[0], edit[1]))
         out, at = [], 0
         for start, end, text in edits:
             if start < at:
@@ -453,7 +453,7 @@ class _Writer:
 
         text, reading = source.text, source.reading
         # A `%` in a file `filecontents` writes is the file's (round 1 of step 10).
-        written_out = [found.span() for found in _FILECONTENTS.finditer(text)]
+        written_out = [found.span() for found in FILECONTENTS.finditer(text)]
         bibliography, listed = self._bibliography(source)
         kept = [*written_out, *listed]
         edits = [(start + 1, end, "") for start, end in reading.comments
@@ -527,7 +527,7 @@ class _Writer:
 
         # A file `filecontents` writes is compiled in the folder, so its paths are rewritten
         # as the document's are (round 4 of step 10).
-        text, skipped = source.text, _as_text(source, written_out=False)
+        text, skipped = source.text, as_text(source, written_out=False)
         folder = posixpath.dirname(self.entry)
         documents = {posixpath.splitext(ENTRY)[0]: MAIN,
                      posixpath.splitext(SUPPLEMENT_ENTRY)[0]: SUPPLEMENT}  # fmt: skip
@@ -643,18 +643,6 @@ class _Writer:
             return literature
         path = self.manuscript / relative
         return path if path.is_file() else None
-
-
-def _as_text(source, *, written_out: bool = True) -> list[tuple[int, int]]:
-    """Where TeX reads no command of `source`: a comment, what it never prints, a `\\verb`, a
-    listing, and, with `written_out`, a file `filecontents` writes. Not a `\\texttt`, which
-    the reader's code spans hold too and where TeX runs commands (round 3 of step 10)."""
-    reading, text = source.reading, source.text
-    verbs = [(start, end) for start, end in reading.code
-             if re.search(r"\\verb\*?$", text[max(0, start - 6) : start])]  # fmt: skip
-    files = [found.span() for found in _FILECONTENTS.finditer(text)] if written_out else []
-    return [*reading.comments, *reading.unprinted, *verbs, *files,
-            *(found.span() for found in _RAW_ENVIRONMENT.finditer(text))]
 
 
 def _cut(text: str, keys: set[str] | None) -> str:

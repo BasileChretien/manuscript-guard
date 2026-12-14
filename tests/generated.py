@@ -28946,21 +28946,35 @@ LATEX_BOX_PLACES = ("in its environment", "commented out", "with a part under it
                     "a longer title", "at the end")  # fmt: skip
 
 
-#: What holds an `\\endinput` TeX does not stop at, one drawn before the box of an input file.
-LATEX_ENDINPUT_DECOYS = ("% \\endinput", "\\iffalse \\endinput \\fi", "\\verb|\\endinput|",
-                         "\\begin{verbatim}\n\\endinput\n\\end{verbatim}")  # fmt: skip
+#: What holds an `\\endinput` TeX does not stop at, each before the box of an input file in
+#: an order drawn: a comment, a block TeX skips, a guard against a second input, a `\\verb`, a
+#: listing, and a file `filecontents` writes (round 2 of #1083).
+LATEX_ENDINPUT_DECOYS = ("% \\endinput", "\\iffalse \\endinput \\fi",
+                         "\\ifdefined\\hlloaded\\endinput\\fi", "\\verb|\\endinput|",
+                         "\\begin{verbatim}\n\\endinput\n\\end{verbatim}",
+                         "\\begin{filecontents*}{notes.sty}\n\\ProvidesPackage{notes}\n\\endinput\n"
+                         "\\end{filecontents*}")  # fmt: skip
+#: A package the preamble writes, ended as a package is, by an `\\endinput` of the file it
+#: writes and not of the manuscript's (round 2 of #1083).
+LATEX_PREAMBLE_PACKAGES = ("\\begin{filecontents*}{defs.sty}\n\\ProvidesPackage{defs}\n"
+                           "\\endinput\n\\end{filecontents*}\n\\usepackage{defs}\n",
+                           "\\begin{filecontents}[overwrite]{defs.sty}\n\\ProvidesPackage{defs}\n"
+                           "\\endinput\n\\end{filecontents}\n\\usepackage{defs}\n")  # fmt: skip
 
 
 @st.composite
-def latex_boxes_set_apart(draw: st.DrawFn
-                          ) -> tuple[str, list[str], list[str], int, tuple[str, list[str], str]]:
-    """A LaTeX document with a box "Highlights" in each of `LATEX_BOX_PLACES`, the words that
-    stay in the manuscript, the words that go with the boxes, and how many boxes it holds; and
-    a file it inputs, with a box ended by the `\\endinput` TeX stops reading the file at, an
-    `\\endinput` it does not stop at before it and a box after it, which TeX never reads: the
-    file, the words that stay in it, and the word that goes with its box (round 1 of #1083)."""
-    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=20,
-                               max_size=20, unique=True)))  # fmt: skip
+def latex_boxes_set_apart(
+    draw: st.DrawFn,
+) -> tuple[str, list[str], list[str], int, tuple[str, list[str], list[str]]]:
+    """A LaTeX document, its preamble writing a package that ends in `\\endinput`, with a box
+    "Highlights" in each of `LATEX_BOX_PLACES`, the words that stay in the manuscript, the
+    words that go with the boxes, and how many boxes it holds; and a file it inputs, with a box
+    ended on the line of the `\\endinput` TeX stops reading the file at, which TeX reads to its
+    end, each `\\endinput` it does not stop at before it and a box after it, which TeX never
+    reads: the file, the words that stay in it, and the words that go with its box (rounds 1
+    and 2 of #1083)."""
+    words = iter(draw(st.lists(st.from_regex(r"[a-z]{8}", fullmatch=True), min_size=21,
+                               max_size=21, unique=True)))  # fmt: skip
     title = draw(st.sampled_from(("Highlights", "HIGHLIGHTS", "highlights")))
     star = draw(st.sampled_from(("*", "")))
     other = draw(st.sampled_from(("Methods", "Results", "Introduction")))
@@ -28998,16 +29012,18 @@ def latex_boxes_set_apart(draw: st.DrawFn
         ),
         "a longer title": lambda: f"\\section{{{title} of the study}}\n{word(kept)}.\n",
     }
-    text = f"\\documentclass{{article}}\n\\begin{{document}}\n{word(kept)}.\n"
+    package = draw(st.sampled_from(LATEX_PREAMBLE_PACKAGES))
+    text = f"\\documentclass{{article}}\n{package}\\begin{{document}}\n{word(kept)}.\n"
     for place in draw(st.permutations(LATEX_BOX_PLACES[:-1])):
         text += chunks[place]()
     text += f"\\section{star}{{{title}}}\n{word(cut)}.\n\\end{{document}}\n"
     stays: list[str] = []
     goes: list[str] = []
-    decoy = draw(st.sampled_from(LATEX_ENDINPUT_DECOYS))
-    inputs = (f"{word(stays)}.\n{decoy}\n\\section{star}{{{title}}}\n{word(goes)}.\n\\endinput\n"
-              f"{word(stays)}.\n\\section*{{{title}}}\n{word(stays)}.\n")  # fmt: skip
-    return text, kept, cut, 6, (inputs, stays, goes[0])
+    decoys = "\n".join(draw(st.permutations(LATEX_ENDINPUT_DECOYS)))
+    inputs = (f"{word(stays)}.\n{decoys}\n\\section{star}{{{title}}}\n{word(goes)}. \\endinput "
+              f"{word(goes)}.\n{word(stays)}.\n\\section*{{{title}}}\n"
+              f"{word(stays)}.\n")  # fmt: skip
+    return text, kept, cut, 6, (inputs, stays, goes)
 
 
 #: The ways two nums may stand side by side, one of each in every example (F08 of the

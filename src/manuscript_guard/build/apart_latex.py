@@ -39,9 +39,12 @@ COPY_NAME = "{id}-set-apart.tex"
 #: A list of references BibTeX, biber or the author prints, which a box may not hold.
 _REFERENCE_LIST = re.compile(r"\\(?:bibliography|printbibliography)(?![A-Za-z@])")
 #: A command that acts on the whole manuscript: its title, its contents, its lists of tables
-#: and figures, its line numbers, where its appendices begin.
+#: and figures, its line numbers, its columns, where its front matter, main matter, back
+#: matter or appendices begin, its index and its glossaries (rounds 1 and 2 of #1083).
 _WHOLE = re.compile(r"\\(?P<name>maketitle|tableofcontents|listoffigures|listoftables|"
-                    r"linenumbers|appendix)(?![A-Za-z@])")
+                    r"linenumbers|nolinenumbers|onecolumn|twocolumn|frontmatter|mainmatter|"
+                    r"backmatter|appendix|printindex|printglossary|printglossaries)"
+                    r"(?![A-Za-z@])")  # fmt: skip
 #: Where an environment opens or closes.
 _ENVIRONMENT = re.compile(r"\\(?P<which>begin|end)\s*\{(?P<name>[^{}]+)\}")
 
@@ -57,6 +60,9 @@ class Cut:
     end: int
     rule: BoxRule
     around: tuple[tuple[str, str], ...] = ()
+    #: The `\\endinput` the box ends on the line of, where it does: the file keeps it, so
+    #: that TeX stops there still, and the box's document leaves it out (round 2 of #1083).
+    endinput: tuple[int, int] | None = None
 
 
 def cuts(project, document, *, refuse: bool = True) -> list[Cut]:
@@ -85,9 +91,18 @@ def cuts(project, document, *, refuse: bool = True) -> list[Cut]:
                     f"separate` in the journal's profile) and holds {what}, which its own "
                     "document cannot print as the manuscript does; take it out of the box"
                 )
-            found.append(Cut(source.path, start, end, rule,
-                             _around(document, source, start)))  # fmt: skip
+            found.append(Cut(source.path, start, end, rule, _around(document, source, start),
+                             stopped(source, start, end)))  # fmt: skip
     return found
+
+
+def stopped(source: Any, start: int, end: int) -> tuple[int, int] | None:
+    """The `\\endinput` TeX stops reading the file at, where it stands between `start` and
+    `end`."""
+    from manuscript_guard.text.latex.structure import endinput
+
+    found = endinput(source)
+    return found[:2] if found is not None and start <= found[0] < end else None
 
 
 def _around(document: Any, source: Any, at: int, depth: int = 0) -> tuple[tuple[str, str], ...]:
@@ -209,14 +224,25 @@ def _unbalanced(text: str, start: int, end: int, printed) -> str | None:
 
 
 def without(text: str, cut: list[Cut], *, keep_lines: bool) -> str:
-    """`text` with each of `cut` taken out, its line breaks kept where `keep_lines`."""
+    """`text` with each of `cut` taken out, its line breaks kept where `keep_lines`, and an
+    `\\endinput` a cut ends on the line of kept where it stood, so that TeX stops there."""
     kept, at = [], 0
     for one in sorted(cut, key=lambda one: one.start):
         kept.append(text[at : one.start])
         if keep_lines:
             kept.append("\n" * text.count("\n", one.start, one.end))
+        if one.endinput is not None:
+            kept.append(text[one.endinput[0] : one.endinput[1]])
         at = one.end
     return "".join(kept) + text[at:]
+
+
+def body(cut: Cut, text: str) -> str:
+    """What `cut` takes of `text` that its box's document prints: all of it, but the
+    `\\endinput` it ends on the line of, which would stop TeX before that document's end."""
+    if cut.endinput is None:
+        return text[cut.start : cut.end]
+    return text[cut.start : cut.endinput[0]] + text[cut.endinput[1] : cut.end]
 
 
 def preamble(entry: Any) -> str:

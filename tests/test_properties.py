@@ -34925,7 +34925,7 @@ from manuscript_guard.build import apart_latex  # noqa: E402
 
 @holds(100, latex_boxes_set_apart())
 def test_a_latex_box_set_apart_is_cut_whole_and_nothing_else_is(
-    drawn: tuple[str, list[str], list[str], int, tuple[str, list[str], str]],
+    drawn: tuple[str, list[str], list[str], int, tuple[str, list[str], list[str]]],
 ) -> None:
     """A box the journal takes as a file of its own leaves a LaTeX manuscript whole: its
     environment from its `\\begin` to past its `\\end`, or its heading's command and all under
@@ -34934,7 +34934,10 @@ def test_a_latex_box_set_apart_is_cut_whole_and_nothing_else_is(
     box inside another goes with it, a title that only holds the box's name is no box, and a
     reference list commented out is no reason to refuse it. In the build's copy the cut keeps
     its line breaks (Basile, 2026-12-14). In a file input a box ends where TeX stops reading
-    the file, at an `\\endinput` it reads, and a box after that is none (round 1 of #1083)."""
+    the file, at the end of the line of an `\\endinput` it reads, which the file keeps and the
+    box's document leaves out, and a box after that is none (round 1 of #1083); an
+    `\\endinput` of a file `filecontents` writes, in the preamble or the body, or under a
+    condition, which the reader does not work out, stops nothing (round 2)."""
     text, kept, cut, count, (inputs, stays, goes) = drawn
     rules, _ = boxes_module.box_rules(
         {"boxes": [{"id": "highlights", "heading": "^highlights$", "file": "separate"}]}
@@ -34954,7 +34957,8 @@ def test_a_latex_box_set_apart_is_cut_whole_and_nothing_else_is(
     assert [box for box in boxes
             if not box.startswith(("\\begin{highlights}", "\\section", "\\subsection"))
             or box.startswith("\\begin") and not box.endswith("\\end{highlights}")] == [], text
-    assert manuscript.startswith("\\documentclass{article}\n\\begin{document}\n"), text
+    assert manuscript.startswith("\\documentclass{article}\n"), text
+    assert manuscript.count("\\begin{document}\n") == 1, text
     assert manuscript.endswith("\\end{document}\n"), text
     assert [word for word in kept if word not in manuscript] == [], text
     assert [word for word in cut if word in manuscript] == [], text
@@ -34963,22 +34967,64 @@ def test_a_latex_box_set_apart_is_cut_whole_and_nothing_else_is(
                                  path="hl.tex", loose=False)  # fmt: skip
     extents = apart_latex.latex_extents(file_input, rules)
     assert len(extents) == 1, inputs
-    [(start, end, _rule)] = extents
-    assert inputs[start:end].startswith("\\section") and goes in inputs[start:end], inputs
-    assert inputs[end:].startswith("\\endinput\n"), inputs
+    [(start, end, rule)] = extents
+    one = apart_latex.Cut(file_input.path, start, end, rule, (),
+                          apart_latex.stopped(file_input, start, end))  # fmt: skip
+    assert inputs[start:end].startswith("\\section"), inputs
+    assert inputs[end:].startswith("\n") and "\\endinput " in inputs[start:end], inputs
+    assert [word for word in goes if word not in inputs[start:end]] == [], inputs
     assert [word for word in stays if word in inputs[start:end]] == [], inputs
+    copied = apart_latex.without(inputs, [one], keep_lines=True)
+    assert [word for word in stays if word not in copied] == [], inputs
+    assert [word for word in goes if word in copied] == [], inputs
+    assert copied.count("\n") == inputs.count("\n"), inputs
+    assert f"\n\\endinput\n{stays[1]}." in copied, inputs
+    printed = apart_latex.body(one, inputs)
+    assert "\\endinput" not in printed and [w for w in goes if w not in printed] == [], inputs
 
 
 def _a_latex_box_runs_past_its_file_s_endinput(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(boxes_module, "read_to", lambda source: source.reading.body_end
-                  if source.reading.body_end >= 0 else len(source.text))  # fmt: skip
+    patch.setattr(latex_structure, "endinput", lambda source: None)
+
+
+def _an_endinput_from(text: str, found: re.Match[str] | None) -> tuple[int, int, int] | None:
+    if found is None:
+        return None
+    line_end = text.find("\n", found.end())
+    return found.start(), found.end(), len(text) if line_end < 0 else line_end
 
 
 def _any_endinput_stops_a_file(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(latex_structure, "endinput", lambda source: _an_endinput_from(
+        source.text, latex_structure._ENDINPUT.search(source.text)))  # fmt: skip
+
+
+def _an_endinput_of_a_file_written_stops_the_file(patch: pytest.MonkeyPatch) -> None:
+    def endinput(source):
+        passed = [*latex_structure.as_text(source, written_out=False), *source.reading.bodies]
+        return _an_endinput_from(source.text, next(
+            (found for found in latex_structure._ENDINPUT.finditer(source.text)
+             if not any(low <= found.start() < high for low, high in passed)), None))  # fmt: skip
+
+    patch.setattr(latex_structure, "endinput", endinput)
+
+
+def _an_endinput_under_a_condition_stops_the_file(patch: pytest.MonkeyPatch) -> None:
+    def endinput(source):
+        passed = [*latex_structure.as_text(source), *source.reading.bodies]
+        return _an_endinput_from(source.text, next(
+            (found for found in latex_structure._ENDINPUT.finditer(source.text)
+             if not any(low <= found.start() < high for low, high in passed)), None))  # fmt: skip
+
+    patch.setattr(latex_structure, "endinput", endinput)
+
+
+def _a_latex_box_ends_at_its_endinput(patch: pytest.MonkeyPatch) -> None:
+    original = boxes_module.read_to
+
     def read_to(source):
-        last = source.reading.body_end if source.reading.body_end >= 0 else len(source.text)
-        found = boxes_module._ENDINPUT.search(source.text, 0, last)
-        return found.start() if found else last
+        found = latex_structure.endinput(source)
+        return found[0] if found is not None else original(source)
 
     patch.setattr(boxes_module, "read_to", read_to)
 
@@ -35186,6 +35232,11 @@ BROKEN = {
            ("a LaTeX box runs past its file's endinput",
             _a_latex_box_runs_past_its_file_s_endinput),
            ("any endinput stops a LaTeX file", _any_endinput_stops_a_file),
+           ("an endinput of a file written stops the file",
+            _an_endinput_of_a_file_written_stops_the_file),
+           ("a LaTeX box ends at its endinput", _a_latex_box_ends_at_its_endinput),
+           ("an endinput under a condition stops the file",
+            _an_endinput_under_a_condition_stops_the_file),
        )},
     "any words stand between a level and its interval": (
         _any_words_stand_between_a_level_and_its_interval,

@@ -121,6 +121,7 @@ def _set_apart(project, copy: _Copy) -> list[tuple[str, Path]]:
     from manuscript_guard.build.apart import SetApartError
     from manuscript_guard.build.apart_latex import (
         COPY_NAME,
+        body,
         box_document,
         by_box,
         cuts,
@@ -147,7 +148,7 @@ def _set_apart(project, copy: _Copy) -> list[tuple[str, Path]]:
         if entry.exists():
             raise BuildError(f"{copy.original(entry)} is a file of the manuscript's, and the "
                              f"build compiles the box {box_id!r} under that name: rename it")
-        bodies = [wrapped(one, sources[one.path].text[one.start : one.end]) for one in parts]
+        bodies = [wrapped(one, body(one, sources[one.path].text)) for one in parts]
         entry.write_text(box_document(head, bodies), encoding="utf-8", newline="")
         written.append((box_id, entry))
     return written

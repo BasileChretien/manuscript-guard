@@ -307,6 +307,26 @@ def test_a_latex_box_is_read_in_its_environment_or_under_its_heading(
     assert _codes(project, SUBMISSION) == codes
 
 
+@pytest.mark.parametrize(
+    "body",
+    ["\\begin{highlights}\n\\item One.\n\\item Two.\n\\item Three.\n\\end{highlights}\n",
+     "\\section*{Highlights}\n\\begin{itemize}\n\\item One.\n\\item Two.\n\\item Three.\n"
+     "\\end{itemize}\n"],
+)  # fmt: skip
+def test_a_package_the_preamble_writes_hides_no_latex_box(project: Path, body: str) -> None:
+    """Round 2 of #1083: a package written in the preamble by `filecontents` ends in
+    `\\endinput`, and the box reader took it for where TeX stops reading the manuscript, so
+    a box there was missing. That `\\endinput` ends the file written."""
+    _asks(project, boxes=[HIGHLIGHTS])
+    _latex(project, body)
+    main = project / "manuscript" / "main.tex"
+    text = main.read_text(encoding="utf-8")
+    main.write_text(text.replace("\\begin{document}", "\\begin{filecontents*}{defs.sty}\n"
+                                 "\\ProvidesPackage{defs}\n\\endinput\n\\end{filecontents*}\n"
+                                 "\\usepackage{defs}\n\\begin{document}"), encoding="utf-8")
+    assert _codes(project, SUBMISSION) == {}
+
+
 def test_a_latex_box_s_heading_over_an_input_that_holds_its_list_has_no_items(
     project: Path,
 ) -> None:

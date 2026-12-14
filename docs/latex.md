@@ -226,8 +226,9 @@ A box the journal takes as a file of its own (`file: separate`,
 document of its own: the manuscript's preamble and the box, inside the environments it is
 written in (`frontmatter` for `elsarticle`'s highlights). A box that holds what its own
 document cannot print as the manuscript does (a float, a picture, a citation, a
-cross-reference, a reference list, `\maketitle`, another box set apart) stops the build with
-a sentence naming it. `build` gives its PDF as
+cross-reference, a reference list, a command that acts on the whole manuscript such as
+`\maketitle` or `\twocolumn`, another box set apart) stops the build with a sentence naming
+it. `build` gives its PDF as
 `build/<id>.pdf` beside the manuscript's, and the folder holds its source as `<id>.tex`. The
 manuscript's files keep the box, and `check` reads it there.
 

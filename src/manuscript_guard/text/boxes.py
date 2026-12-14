@@ -284,29 +284,17 @@ def latex_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
     return spans
 
 
-#: Where TeX stops reading a file: the line `\endinput` stands on.
-_ENDINPUT = re.compile(r"\\endinput(?![A-Za-z@])")
-#: An environment whose content TeX reads as characters, where `\endinput` is text.
-_RAW_ENVIRONMENT = re.compile(r"\\begin\s*\{(?P<name>verbatim\*?|Verbatim|lstlisting|comment)\}"
-                              r".*?\\end\s*\{(?P=name)\}", re.DOTALL)  # fmt: skip
-
-
 def read_to(source: Any) -> int:
-    """Where TeX stops reading a file of a LaTeX document: its `\\end{document}`, or an
-    `\\endinput` it reads, whichever comes first. Not one in a comment, what TeX never prints,
-    a definition's body, a `\\verb` or a verbatim block (round 1 of #1083: a box in a file
-    input ran on past its `\\endinput`)."""
-    reading, text = source.reading, source.text
-    last = reading.body_end if reading.body_end >= 0 else len(text)
-    passed = _passed_over(reading)
-    raw = [*(found.span() for found in _RAW_ENVIRONMENT.finditer(text)),
-           *((start, end) for start, end in reading.code
-             if re.search(r"\\verb\*?$", text[max(0, start - 6) : start]))]  # fmt: skip
-    for found in _ENDINPUT.finditer(text, 0, last):
-        if not passed(found.start()) and not any(low <= found.start() < high
-                                                 for low, high in raw):  # fmt: skip
-            return found.start()
-    return last
+    """Where TeX stops reading a file of a LaTeX document: the end of the line of the
+    `\\endinput` it stops at (`structure.endinput`), or else its `\\end{document}` or its end
+    (rounds 1 and 2 of #1083: a box in a file input ran on past its `\\endinput`, then ended
+    at it rather than at its line's end)."""
+    from manuscript_guard.text.latex.structure import endinput
+
+    found = endinput(source)
+    if found is not None:
+        return found[2]
+    return source.reading.body_end if source.reading.body_end >= 0 else len(source.text)
 
 
 def latex_extents(source: Any, rules: list[BoxRule]) -> list[tuple[int, int, BoxRule]]:
@@ -338,9 +326,13 @@ def environment_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
                       ) -> list[tuple[int, int, BoxRule, str]]:  # fmt: skip
     """Where each box a LaTeX file writes in its environment runs, `\\begin` to `\\end`; the
     two taken in where `whole`."""
+    from manuscript_guard.text.latex.structure import endinput
+
     reading, text = source.reading, source.text
     passed = _passed_over(reading)
     stop = read_to(source)
+    # Past an `\\endinput`, TeX reads no `\\end` of a box (round 2 of #1083).
+    bound = stop if endinput(source) is not None else len(text)
     spans: list[tuple[int, int, BoxRule, str]] = []
     for rule in rules:
         name = re.escape(rule.environment)
@@ -349,8 +341,8 @@ def environment_spans(source: Any, rules: list[BoxRule], *, whole: bool = False
             if passed(opened.start()) or opened.start() >= stop:
                 continue
             closed = next((m.end() if whole else m.start()
-                           for m in ending.finditer(text, opened.end())
-                           if not passed(m.start())), len(text))  # fmt: skip
+                           for m in ending.finditer(text, opened.end(), bound)
+                           if not passed(m.start())), bound)  # fmt: skip
             spans.append((opened.start() if whole else opened.end(), closed, rule,
                           rule.environment))  # fmt: skip
     return spans

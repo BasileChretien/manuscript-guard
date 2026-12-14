@@ -11851,6 +11851,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     print the manuscript's title pages too; a CAS manuscript writes its highlights as a
     heading's box, or leaves them in.
     Accepted.
+  - An `\endinput` under a condition in a LaTeX file's body is taken to stop nothing, since
+    no condition is worked out: a file that guards itself against a second input
+    (`\ifdefined\hlloaded\endinput\fi`) is read whole, as TeX reads it the first time, and a
+    box after the guard is a box, cut from the build's copy of the file. One whose condition
+    holds the first time is read past the line TeX stops at. The submission folder refuses a
+    file with a conditional in its body, as before (round 2 of #1083).
+    Accepted. Pinned by
+    `tests/test_latex_submit.py::test_an_endinput_under_a_condition_stops_nothing`.
+  - A command that acts on the whole manuscript (`\maketitle`, `\twocolumn`) keeps a box
+    from a file of its own wherever it is written in the box, inside `\verb` or a
+    `verbatim` environment too, where TeX prints it and runs nothing: such a build stops
+    and says so (round 2 of #1083).
+    Accepted. Pinned by
+    `tests/test_latex_submit.py::test_a_whole_manuscript_command_printed_as_code_still_refuses_a_box`.
   - A box set apart holds text only: one that places a table, a figure or a picture, or
     cites a work, stops the build, since the display would be numbered apart from the
     manuscript's and the box's file prints no reference list.

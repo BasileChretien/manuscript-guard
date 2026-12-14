@@ -52693,3 +52693,117 @@ def test_an_exceptions_file_that_cannot_be_read_counts_for_none(
     report = _gathered(project, "submission")
     assert {f.gate for f in report.failures} >= {"G0"}, report.render(project)
     assert _of(report, "source-not-gathered")
+
+
+# ---------------------------------------------------------------- a Word list marked by its field
+
+
+def _zotero_list(heading: bool) -> str:
+    """The probe of the bibr comparison: an Introduction citing three works, a Methods
+    section, then Zotero's bibliography field round three entries in the style
+    "Bibliography", under a "References" heading or none."""
+    entries = ("1. Ward NC, Watts GF, Eckel RH. Statin toxicity. Circ Res. 2019;124(2):328-350.",
+               "2. Thompson PD, Panza G, Zaleski A, Taylor B. Statin-associated side effects. "
+               "J Am Coll Cardiol. 2016;67(20):2395-2410.",
+               "3. Wiggins BS, Saseen JJ, Page RL 2nd, et al. Recommendations for management of "
+               "clinically significant drug-drug interactions with statins. Circulation. "
+               "2016;134(21):e468-e495.")  # fmt: skip
+    begin = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">'
+             ' ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY '
+             '</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>')
+    end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    listed = "".join(
+        f'<w:p><w:pPr><w:pStyle w:val="Bibliography"/></w:pPr>{begin if at == 0 else ""}'
+        f"<w:r><w:t>{entry}</w:t></w:r>{end if at == 2 else ''}</w:p>"
+        for at, entry in enumerate(entries))  # fmt: skip
+    return (_p("Introduction", "Heading1")
+            + _p("Statin-associated muscle symptoms are common [1]. Their incidence rises with "
+                 "age [2], and drug interactions matter [3].")
+            + _p("Methods", "Heading1")
+            + _p("We analysed 1,204 reports from a pharmacovigilance database.")
+            + (_p("References", "Heading1") if heading else "") + listed)  # fmt: skip
+
+
+def test_a_word_list_zotero_marks_with_no_heading_is_read_as_the_list(tmp_path: Path) -> None:
+    """Zotero's bibliography field round entries in the style "Bibliography", and no heading
+    over it: the audit said no reference list was found under a heading, counted no entry,
+    and read the list as the Methods' text, its authors' initials short forms never defined
+    (the bibr comparison, 2026-12-14). Its three entries are counted and its text cut, as
+    under a heading, which still reads as it did."""
+    from manuscript_guard.audit import audit, read_paper
+
+    styles = {"word/styles.xml": f'<w:styles {W}><w:style w:type="paragraph" '
+              'w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>'}
+    for heading in (False, True):
+        path = _docx(tmp_path / f"paper{heading}.docx", _zotero_list(heading), styles)
+        (census,) = audit([path], None).references
+        assert [entry.number for entry in census.entries] == [1, 2, 3], heading
+        assert not census.note, census.note
+        text = read_paper(path)[0]
+        assert "1,204 reports" in text and "Ward NC" not in text and "Saseen JJ" not in text
+
+
+#: What pandoc needs of a .docx besides its text: its content types and its relationships.
+_PANDOC_PARTS = {
+    "[Content_Types].xml": (
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.'
+        'relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-'
+        'officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/'
+        'styles.xml" ContentType="application/vnd.openxmlformats-officedocument.'
+        'wordprocessingml.styles+xml"/></Types>'),
+    "_rels/.rels": (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+    "word/_rels/document.xml.rels": (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+        'relationships/styles" Target="styles.xml"/></Relationships>'),
+}
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_word_list_zotero_marks_with_text_after_it_hides_none_of_the_text(
+    tmp_path: Path,
+) -> None:
+    """The bibr probe's list under no heading with a sentence after it and an Appendix after
+    that: the Markdown the audit's G14 reads had a heading "References" made over the list,
+    which hid the sentence with the list, and its KRBV was never asked about (review of
+    #1086). No heading is made there, the list is left unread, and the sentence is read."""
+    from manuscript_guard.auditing.gates import run_gates
+
+    styles = {"word/styles.xml": f'<w:styles {W}><w:style w:type="paragraph" '
+              'w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>'}
+    after = (_p("Of these, the KRBV coded 87 reports.") + _p("Appendix", "Heading1")
+             + _p("The WHO coded 45 reactions."))  # fmt: skip
+    path = _docx(tmp_path / "paper.docx", _zotero_list(False) + after,
+                 {**_PANDOC_PARTS, **styles})
+    asked = " ".join(finding.message for finding in run_gates(path).language
+                     if finding.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked and "WHO" in asked, asked
+    assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_it(
+    tmp_path: Path,
+) -> None:
+    """The bibr probe's list under no heading, in a paper of level-1 sections, with a level-2
+    section straight after it: the heading "References" made over the list at level 1 held
+    the section, and G14 passed over its KRBV with the list (round 2 of #1086). No heading
+    is made there, and the section is read."""
+    from manuscript_guard.auditing.gates import run_gates
+
+    styles = {"word/styles.xml": f'<w:styles {W}><w:style w:type="paragraph" '
+              'w:styleId="Heading1"><w:name w:val="heading 1"/></w:style><w:style '
+              'w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/></w:style>'
+              "</w:styles>"}
+    after = _p("Sensitivity analysis", "Heading2") + _p("The KRBV recoded 87 reports.")
+    path = _docx(tmp_path / "paper.docx", _zotero_list(False) + after,
+                 {**_PANDOC_PARTS, **styles})
+    asked = " ".join(finding.message for finding in run_gates(path).language
+                     if finding.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked, asked
+    assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))

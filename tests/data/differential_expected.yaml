@@ -24,6 +24,26 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: word lists marked
+    why: >-
+      a Word paper's reference list that its reference manager's field (Zotero's, EndNote's,
+      Mendeley's, Citavi's, Word's own), Mendeley Cite's content control or the style
+      "Bibliography" or "EndNote Bibliography" marks is read as a list with no heading over it
+      (the bibr comparison; Basile, 2026-12-14: the style alone counts, to the exact end, the
+      heading stands): the base reads no list where no heading names one, and the working
+      tree reads each from its first entry to where the field, the control or the run of the
+      style ends, counts its entries and says what marked it; a list under a heading is read
+      by both as it was
+  - reading: word lists marked converted
+    why: >-
+      the Markdown `init --from` writes has a heading "References" over each list a field, a
+      content control or the style marks with no heading over it and no text after it before
+      the next heading at the level of the text's top headings (Basile, 2026-12-14: make the
+      heading); where text follows, a deeper section among it, it makes none, says what
+      follows, gives the list's lines for the audit's G6 and G14 to leave unread, and keeps
+      the list apart from a list beside it ("No heading there", reviews of #1086); where none
+      can be placed, it says why; the base makes none, and both leave the list under a
+      heading as it was
   - reading: typed citations
     why: >-
       the year of a citation typed as text is read in five more forms (Known gaps, closed;

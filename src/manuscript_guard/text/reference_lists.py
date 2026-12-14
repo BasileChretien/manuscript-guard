@@ -58,6 +58,34 @@ _QUOTED = re.compile(r"^[ ]{0,3}>(?:[ ]?>)*[ ]?")
 _LINK = re.compile(r"\[(?P<words>[^\[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)")
 
 
+class Listed(tuple):
+    """A Word paper's reference list as 0-based lines `[start, end)`, a pair as every list's
+    span is, that a reference manager's field or style marks (`text.docx.DocxText.listed`):
+    `by` says what marks it, and `headed` whether its line `start` is a heading over it, as
+    every other list's is, or its first entry. One under a heading is one the field or the
+    style carried on past where the heading's list stopped (`audit.docx_bibliography_spans`,
+    Basile, 2026-12-14)."""
+
+    by: str
+    headed: bool
+
+    def __new__(cls, start: int, end: int, by: str, headed: bool) -> Listed:
+        made = super().__new__(cls, (start, end))
+        made.by, made.headed = by, headed
+        return made
+
+    def __getnewargs__(self) -> tuple[int, int, str, bool]:
+        # What a copy or a pickle makes it again from.
+        return (self[0], self[1], self.by, self.headed)
+
+
+def entries_from(span: tuple[int, int]) -> int:
+    """The first line of a reference list's span that can hold an entry: the one after its
+    heading, or its own first where a field or a style marks it with no heading over it
+    (`Listed`)."""
+    return span[0] + (0 if isinstance(span, Listed) and not span.headed else 1)
+
+
 def is_bibliography_heading(
     line: str, *, marked: bool = False, markdown: bool = True
 ) -> bool:

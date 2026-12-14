@@ -139,6 +139,40 @@ def is_citation_field(code: str) -> bool:
     return inserted(code) is not None or _CITATION_NAMED.match(code) is not None
 
 
+# ---------------------------------------------------------------- a reference list's field
+
+#: A reference list's field, by its code's name, and whose it is: Zotero's, the Word plugin
+#: of Mendeley Desktop's, EndNote's, Citavi's, written with a full stop or a space, and
+#: Word's own, which its References tab inserts. Not a citation's (`_CITATION_NAMED`).
+_BIBLIOGRAPHY_FIELDS = (
+    (re.compile(r"\A\s*ADDIN\s+ZOTERO_BIBL\b", re.IGNORECASE), "Zotero's"),
+    (re.compile(r"\A\s*ADDIN\s+Mendeley\s+Bibliography\b", re.IGNORECASE), "Mendeley's"),
+    (re.compile(r"\A\s*ADDIN\s+EN\.REFLIST\b", re.IGNORECASE), "EndNote's"),
+    (re.compile(r"\A\s*ADDIN\s+CITAVI(?:\.|\s+)BIBLIOGRAPHY\b", re.IGNORECASE), "Citavi's"),
+    (re.compile(r"\A\s*BIBLIOGRAPHY\b", re.IGNORECASE), "Word's"),
+)
+#: The tag of the content control Mendeley Cite, the add-in for Word 365, writes its
+#: reference list in: a fixed word, with no data after it.
+_BIBLIOGRAPHY_TAG = re.compile(r"\AMENDELEY_BIBLIOGRAPHY\Z")
+
+
+def bibliography_field(code: str) -> str | None:
+    """What a field whose code is `code` is, where it is a reference list's: "Zotero's
+    bibliography field", and so on (`_BIBLIOGRAPHY_FIELDS`); else None. What its result
+    holds is the list a reference manager or Word wrote, which the audit reads as the
+    paper's reference list with no heading over it (`text.docx.DocxText.listed`)."""
+    for pattern, whose in _BIBLIOGRAPHY_FIELDS:
+        if pattern.match(code):
+            return f"{whose} bibliography field"
+    return None
+
+
+def bibliography_control(tag: str) -> str | None:
+    """What a content control whose tag is `tag` is, where it holds a reference list:
+    "Mendeley's bibliography", as Mendeley Cite writes one; else None."""
+    return "Mendeley's bibliography" if _BIBLIOGRAPHY_TAG.match(tag.strip()) else None
+
+
 def _csl_works(text: str) -> tuple[Work, ...]:
     try:
         data = json.loads(text)

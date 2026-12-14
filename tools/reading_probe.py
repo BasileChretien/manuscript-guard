@@ -5,15 +5,17 @@ build's own Python under `-I`, so it imports the build and nothing beside it.
 
 `audit --json` gives its findings and not what it read, so the reading is asked of the same
 functions `audit` asks (`audit._read_pdf`, `auditing.by_title`, `auditing.gates`,
-`auditing.displays`). They are not a promise: a build that has one no more says so under
-`missing`, and what it would have given is null rather than nothing read.
+`auditing.displays`, `gates.language`). They are not a promise: a build that has one no more
+says so under `missing`, and what it would have given is null rather than nothing read.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -76,17 +78,61 @@ def _entry(entry: Any, census: Any, by_title: Any) -> dict:
     }  # fmt: skip
 
 
-def _displays(path: Path) -> dict:
+def _displays(staged: Any, path: Path) -> dict:
     """The legends G2 reads: the tables and figures of the main text, as `audit` stages a PDF
     for it; `unread` says why none was, where the lines were not rebuilt into paragraphs."""
-    from manuscript_guard.auditing import displays, gates
+    from manuscript_guard.auditing import displays
 
-    staged = gates._staged_pdf(path, paragraphs=True)
     if staged.placer is None:
         return {"unread": staged.read or displays.UNREBUILT, "legends": []}
     legends = [one for text in staged.files.values()
                for one in displays._read(text, path)[0] if not one.supplementary]  # fmt: skip
     return {"unread": "", "legends": sorted({(one.kind, one.number) for one in legends})}
+
+
+def _prose(staged: Any) -> list[list[str]]:
+    """The text as G14 reads it where `audit` stages a PDF for it, in stretches of one
+    paragraph each, each with the part G14 places it in (`_part`)."""
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.gates import language
+
+    with tempfile.TemporaryDirectory(prefix="mg-reading-") as folder:
+        project = gates.audit_project(Path(folder).resolve(), staged, None)
+        files = language._read(project, staged.running, staged.from_pdf, staged.displays)
+    stretches: list[list[str]] = []
+    for file in files:
+        running = staged.running.get(file.path.name, frozenset())
+        offset, last = 0, None
+        for number, line in enumerate(file.text.split("\n"), 1):
+            part = _part(file, offset, number in running, language) if line.strip() else None
+            if part is not None and part == last:
+                stretches[-1][1] += "\n" + line
+            elif part is not None:
+                stretches.append([part, line])
+            last = part
+            offset += len(line) + 1
+    return stretches
+
+
+def _part(file: Any, offset: int, running: bool, language: Any) -> str:
+    """Where G14 places the line at `offset`: on the "title page", in the "references" (which
+    it does not read), in a "display", a "running" line the PDF repeats at its pages' edges,
+    "undue" (a keywords line, a statement run in: no short form is owed its definition
+    there), "beside" (an Abstract beside the paper's own), the "abstract" or the "main" text."""
+    if offset < file.title_page:
+        return "title page"
+    region = file.region_at(offset)
+    if region.scope is None:
+        return "references"
+    if file.display_of(offset) is not None:
+        return "display"
+    if running:
+        return "running"
+    if any(start <= offset < end for start, end in file.undue):
+        return "undue"
+    if region.beside:
+        return "beside"
+    return "abstract" if region.scope == language.ABSTRACT else "main"
 
 
 def _names() -> list[str]:
@@ -98,10 +144,13 @@ def _names() -> list[str]:
 def probe(path: Path) -> dict:
     """Everything read of one PDF, each part apart from the others' failures."""
     import manuscript_guard
+    from manuscript_guard.auditing import gates
 
     said: dict = {"version": manuscript_guard.__version__, "missing": []}
+    staged = functools.cache(lambda: gates._staged_pdf(path, paragraphs=True))
     for name, read in (("reference_list", lambda: _reference_list(path)),
-                       ("displays", lambda: _displays(path)), ("names", _names)):
+                       ("displays", lambda: _displays(staged(), path)), ("names", _names),
+                       ("prose", lambda: _prose(staged()))):  # fmt: skip
         try:
             said[name] = read()
         except (ImportError, AttributeError, TypeError) as exc:

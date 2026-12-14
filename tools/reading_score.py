@@ -13,7 +13,7 @@ import collections
 import re
 from dataclasses import dataclass, field
 
-from reading_key import Key, Reference, squeezed, tokens
+from reading_key import Key, Reference, held, runs, shingles, squeezed, tokens, unbroken
 from reading_printed import CLOSE, LEAST_TITLE, Entry, Printed
 
 #: A list is read whole where this share of the entries the PDF prints stand in it.
@@ -31,7 +31,21 @@ COUNTS = (
     "first_pages_in_entry", "headings", "headings_found", "named", "named_found",
     "headings_extra", "displays", "displays_found", "displays_extra", "cited", "cited_read",
     "cited_extra", "dropped_dois", "dropped_titles", "dropped_pmids",
+    "prose_words", "prose_apart", "abstract_words", "abstract_read", "abstract_said",
+    "abstract_more",
 )  # fmt: skip
+#: Words in a row that the XML does not hold, at least, that count as read apart from it:
+#: fewer are a word the PDF breaks otherwise than the XML spells it, a symbol, a formula.
+RUN = 4
+#: The parts of what G14 reads that are the paper's text (`reading_probe._part`): the rest
+#: it reads otherwise (the title page, the reference list, a display, a running line, a
+#: keywords line) or not at all.
+TEXT_PARTS = frozenset({"abstract", "beside", "main"})
+#: Where else a stretch of the Abstract's words may have been read, by the part it stands in.
+READ_AS = {"title page": "on the title page", "main": "as the main text",
+           "beside": "as another Abstract", "display": "as a table or a figure",
+           "references": "as the reference list", "running": "as a running line",
+           "undue": "as a keywords line or a statement"}  # fmt: skip
 
 
 @dataclass
@@ -83,6 +97,7 @@ def score(slug: str, key: Key, printed: Printed, probe: dict | None) -> Score:
     _headings(found, key, printed, read, (probe or {}).get("names") or [])
     _displays(found, printed, (probe or {}).get("displays"))
     _cited(found, key, read)
+    _prose(found, key, printed, (probe or {}).get("prose"))
     return found
 
 
@@ -411,3 +426,73 @@ def _cited(found: Score, key: Key, read: dict) -> None:
     found.counts["cited"] += len(wanted)
     found.counts["cited_read"] += len(wanted & said)
     found.counts["cited_extra"] += len(said - wanted)
+
+
+# --- what is read as the text -------------------------------------------------------------
+
+
+def _prose(found: Score, key: Key, printed: Printed, read: list | None) -> None:
+    """The words G14 reads as the paper's text that the XML's text does not hold, a run of
+    `RUN` or more at a time, each run with where the XML holds it; and the Abstract's words
+    read under the Abstract (`_abstract`)."""
+    if not isinstance(read, list):
+        return
+    stretches = [(part, tokens(unbroken(said))) for part, said in read
+                 if isinstance(part, str) and isinstance(said, str)]  # fmt: skip
+    text = shingles(tokens(key.text))
+    places = _places(key)
+    for part, words in stretches:
+        if part not in TEXT_PARTS:
+            continue
+        found.counts["prose_words"] += len(words)
+        for start, end in runs(held(words, text), RUN):
+            found.counts["prose_apart"] += end - start
+            found.causes[f"read as the text: {_where(words[start:end], places)}"] += 1
+    _abstract(found, key, printed, stretches, [("the XML's text", text), *places])
+
+
+def _places(key: Key) -> list[tuple[str, frozenset]]:
+    """Where the XML holds what is not its text, each with its runs of words."""
+    return [(where, shingles(tokens(said))) for where, said in (
+        ("a box", key.boxes), ("a statement the XML keeps in its front matter", key.statements),
+        ("the XML's front matter", key.front), ("the XML's reference list", key.listed),
+        ("a text apart in the XML", key.apart))]
+
+
+def _where(words: list[str], places: list[tuple[str, frozenset]],
+           nowhere: str = "nowhere in the XML") -> str:  # fmt: skip
+    """The place that holds the most of `words`, the first of two that hold as many; `nowhere`
+    where none holds any."""
+    best, most = nowhere, 0
+    for where, grams in places:
+        count = sum(held(words, grams))
+        if count > most:
+            best, most = where, count
+    return best
+
+
+def _abstract(found: Score, key: Key, printed: Printed, stretches: list,
+              places: list[tuple[str, frozenset]]) -> None:  # fmt: skip
+    """The Abstract's words read under the audit's Abstract, where the PDF prints it, each
+    stretch of them read elsewhere with where; and the words read under it that the XML's
+    Abstract does not hold, each stretch with where the XML holds it."""
+    said = [words for part, words in stretches if part == "abstract"]
+    own = shingles(tokens(key.abstract))
+    for words in said:
+        found.counts["abstract_said"] += len(words)
+        for start, end in runs(held(words, own), RUN):
+            found.counts["abstract_more"] += end - start
+            found.causes[f"read under the Abstract: {_where(words[start:end], places)}"] += 1
+    if not printed.abstract:
+        return
+    wanted = tokens(key.abstract)
+    under = frozenset().union(*(shingles(words) for words in said))
+    missed = runs(held(wanted, under), RUN)
+    found.counts["abstract_words"] += len(wanted)
+    found.counts["abstract_read"] += len(wanted) - sum(end - start for start, end in missed)
+    elsewhere = [(READ_AS[part], frozenset().union(*(shingles(words) for one, words in stretches
+                                                     if one == part)))
+                 for part in READ_AS]  # fmt: skip
+    for start, end in missed:
+        where = _where(wanted[start:end], elsewhere, "not at all")
+        found.causes[f"the Abstract's words read {where}"] += 1

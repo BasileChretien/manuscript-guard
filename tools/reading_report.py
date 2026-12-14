@@ -31,6 +31,10 @@ TOTALS = (
     ("Section titles found, of those the audit has a name for", "named_found", "named"),
     ("Tables and figures found by their legends", "displays_found", "displays"),
     ("Entries cited by bracketed number, read", "cited_read", "cited"),
+    ("Words read as the text that the XML's text does not hold", "prose_apart", "prose_words"),
+    ("Words of the Abstract read under the Abstract", "abstract_read", "abstract_words"),
+    ("Words read under the Abstract that are not the Abstract's", "abstract_more",
+     "abstract_said"),
 )
 FLAGS = frozenset({"list_found", "list_whole", "told"})
 #: The columns of the tables by style, by publisher and by journal.
@@ -38,7 +42,9 @@ COLUMNS = (("Told apart", "told_apart", "entries"), ("DOIs read", "dois_read", "
            ("DOIs with entry", "dois_with_entry", "dois"),
            ("Titles right", "titles_right", "titles"),
            ("Sections", "headings_found", "headings"),
-           ("Displays", "displays_found", "displays"))  # fmt: skip
+           ("Displays", "displays_found", "displays"),
+           ("Read apart", "prose_apart", "prose_words"),
+           ("Abstract", "abstract_read", "abstract_words"))  # fmt: skip
 #: The causes listed under each style, the most frequent first, and across all papers.
 CAUSES = 6
 REACHED = 20

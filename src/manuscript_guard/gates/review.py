@@ -257,14 +257,17 @@ def reading_word(reader: str) -> str:
     As written, bare or between double quotes, where bash, PowerShell and cmd all read it so
     (`shell_words.word`). Otherwise the name its reading is filed under, `dr-bob-smith` for
     `Dr "Bob" Smith`, which every shell reads bare: `--seal` finds the reading by that name,
-    and `--record` writes the panel's spelling of the reader it names. A name with no letter
-    or digit names no reading, and is given as bash would quote it.
+    and `--record` writes the panel's spelling of the reader it names. So is a name that opens
+    with a hyphen, `bob` for `-bob`, which argparse takes for a flag after `--reading` however
+    it is quoted (round 1 of #1082). A name with no letter or digit names no reading, and is
+    given as bash would quote it.
     """
     import shlex
 
     from manuscript_guard import shell_words
 
-    return shell_words.word(reader) or reading_slug(reader) or shlex.quote(reader)
+    written = None if reader.startswith("-") else shell_words.word(reader)
+    return written or reading_slug(reader) or shlex.quote(reader)
 
 
 def reading_path(

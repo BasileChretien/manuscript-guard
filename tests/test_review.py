@@ -812,6 +812,9 @@ def test_sealing_a_design_reading_refuses_the_flags_it_does_not_take(
 @pytest.mark.parametrize(("reader", "typed"), [
     ('Dr "Bob" Smith', "dr-bob-smith"), ("Dr $HOME", "dr-home"),
     ("Dr `whoami`", "dr-whoami"), ("Dr Smith\\", "dr-smith"), ("O'Brien $x", "o-brien-x"),
+    # Round 1 of #1082: argparse takes a word that opens with a hyphen for a flag, however
+    # a shell quotes it, so `--reading -bob` stopped with "expected one argument".
+    ("-bob", "bob"), ("-Dr Tanaka", "dr-tanaka"),
     # The other side: a name nothing acts in keeps the double quotes every shell takes,
     # and one of plain letters is bare.
     ("Dr Tanaka", '"Dr Tanaka"'), ("O'Brien", '"O\'Brien"'), ("Tanaka", "Tanaka"),
@@ -830,12 +833,15 @@ def test_the_seal_command_printed_names_the_reader_as_every_shell_reads_it(
     the command as printed seals the reading."""
     import shlex
 
-    path = file_by_hand(project, "fresh-reader", "--reading", reader)
+    from manuscript_guard.cli import main
+
+    path = file_by_hand(project, "fresh-reader", f"--reading={reader}")
     out = capsys.readouterr().out
     command = f"manuscript-guard review --seal fresh-reader --round 3 --reading {typed}"
     assert f"`{command}`" in out
     assert shlex.split(command)[-1] in (reader, path.stem.split(".", 1)[1])
-    assert seal(project, "fresh-reader", "--reading", shlex.split(command)[-1]) == 0
+    argv = shlex.split(command)[1:]
+    assert main([argv[0], str(project), *argv[1:]]) == 0
     assert re.search(r"(?m)^reading_sha256: [0-9a-f]{64}$", path.read_text(encoding="utf-8"))
     assert yaml.safe_load(path.read_text(encoding="utf-8"))["reader"] == reader
 
@@ -876,7 +882,7 @@ def test_a_printed_reader_that_no_shell_reads_alike_is_named_as_filed() -> None:
     from manuscript_guard.shell_words import _BARE
 
     assert reading_word("Dr Tanaka") == '"Dr Tanaka"'
-    for name in ('Dr "Bob" Smith', "a%PATH%b", "O'Brien $x", "Hey!!"):
+    for name in ('Dr "Bob" Smith', "a%PATH%b", "O'Brien $x", "Hey!!", "-bob", "--Tanaka"):
         assert reading_word(name) == reading_slug(name), name
         assert _BARE.fullmatch(reading_word(name)), name
     assert reading_word("$$$") == "'$$$'"

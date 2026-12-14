@@ -44632,7 +44632,8 @@ def test_a_design_reader_named_o_brien_is_given_a_command_that_parses(
     _design_recorded(project)
     panel = project / "review" / "design" / "panel-1.yaml"
     document = yaml.safe_load(panel.read_text(encoding="utf-8"))
-    document["reviewers"][0]["readers"] = ["O'Brien", "Dr Tanaka", "Tanaka", 'Dr "Bob" Smith']
+    readers = ["O'Brien", "Dr Tanaka", "Tanaka", 'Dr "Bob" Smith', "-bob"]
+    document["reviewers"][0]["readers"] = readers
     panel.write_text(yaml.safe_dump(document), encoding="utf-8")
     hints = [f.hint for f in check_design_rounds(load_project(project)[0]).findings
              if f.code == "design-review-missing"]  # fmt: skip
@@ -44646,19 +44647,29 @@ def test_a_design_reader_named_o_brien_is_given_a_command_that_parses(
         "--verdict <verdict>",
         "manuscript-guard review --record methodologist --design --round 1 --reading "
         "dr-bob-smith --verdict <verdict>",
+        # Round 1 of #1082: argparse takes `-bob` after `--reading` for a flag.
+        "manuscript-guard review --record methodologist --design --round 1 --reading "
+        "bob --verdict <verdict>",
     ]
     assert [shlex.split(command.replace("<verdict>", "pass"))[8] for command in commands] == [
-        "O'Brien", "Dr Tanaka", "Tanaka", "dr-bob-smith"]
-    argv = shlex.split(commands[3].replace("<verdict>", "pass"))[1:]
-    assert main([argv[0], str(project), *argv[1:]]) == 0
-    record = project / "review" / "design" / "round-1" / "methodologist.dr-bob-smith.yaml"
-    filed = yaml.safe_load(record.read_text(encoding="utf-8"))
-    assert (filed["reader"], filed["reviewed_by"]) == ('Dr "Bob" Smith', 'Dr "Bob" Smith')
-    assert yaml.safe_load(panel.read_text(encoding="utf-8"))["reviewers"][0]["readers"] == [
-        "O'Brien", "Dr Tanaka", "Tanaka", 'Dr "Bob" Smith']
-    # And the seal it then prints names the reading as filed.
-    assert ("`manuscript-guard review --seal methodologist --design --round 1 --reading "
-            "dr-bob-smith`") in capsys.readouterr().out
+        "O'Brien", "Dr Tanaka", "Tanaka", "dr-bob-smith", "bob"]
+    for command, filed_as, reader in ((commands[3], "dr-bob-smith", 'Dr "Bob" Smith'),
+                                      (commands[4], "bob", "-bob")):  # fmt: skip
+        capsys.readouterr()
+        argv = shlex.split(command.replace("<verdict>", "pass"))[1:]
+        assert main([argv[0], str(project), *argv[1:]]) == 0
+        record = project / "review" / "design" / "round-1" / f"methodologist.{filed_as}.yaml"
+        filed = yaml.safe_load(record.read_text(encoding="utf-8"))
+        assert (filed["reader"], filed["reviewed_by"]) == (reader, reader)
+        # And the seal it then prints names the reading as filed, and seals it.
+        seal = ("manuscript-guard review --seal methodologist --design --round 1 --reading "
+                f"{filed_as}")  # fmt: skip
+        assert f"`{seal}`" in capsys.readouterr().out
+        argv = shlex.split(seal)[1:]
+        assert main([argv[0], str(project), *argv[1:]]) == 0
+        assert re.search(r"(?m)^reading_sha256: [0-9a-f]{64}$",
+                         record.read_text(encoding="utf-8"))  # fmt: skip
+    assert yaml.safe_load(panel.read_text(encoding="utf-8"))["reviewers"][0]["readers"] == readers
 
 
 def test_recording_a_design_reading_against_a_panel_that_is_a_yaml_list_is_refused(

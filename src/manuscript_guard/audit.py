@@ -30,7 +30,7 @@ import io
 import json
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -62,7 +62,9 @@ from manuscript_guard.text.docx import NotADocx, is_docx, read_docx_text, typed_
 from manuscript_guard.text.fences import unclear_fence_lines
 from manuscript_guard.text.masking import NUL, front_matter_end, kept_breaks, mask
 from manuscript_guard.text.reference_lists import (
+    Listed,
     ends_a_list_alone,
+    entries_from,
     is_bibliography_heading,
     is_no_entry,
 )
@@ -909,10 +911,54 @@ def docx_bibliography_spans(document) -> list[tuple[int, int]]:
     too at the next typed title its sections are read from (`typed_heading_levels`): none
     where its sections are read from its heading styles, or where its titles cannot be
     placed. Its paragraphs in a heading style still end a list where the styles are set
-    aside or in tables' cells, as `headings`."""
+    aside or in tables' cells, as `headings`.
+
+    And each run of lines a reference manager's field or style marks as its list
+    (`DocxText.listed`), where no heading's list holds it (`with_marked_lists`): a Zotero
+    bibliography around entries in the style "Bibliography", with no heading over it, was
+    read as the Methods' text, and its authors' initials asked about as short forms (the
+    bibr comparison, Basile, 2026-12-14)."""
     titles = frozenset(at for at, _level in typed_heading_levels(document) or ())
-    return bibliography_spans(document.body, document.headings, document.cells,
-                              docx_displays(document), titles)  # fmt: skip
+    spans = bibliography_spans(document.body, document.headings, document.cells,
+                               docx_displays(document), titles)  # fmt: skip
+    return with_marked_lists(spans, document.listed)
+
+
+def with_marked_lists(
+    spans: list[tuple[int, int]], runs: Sequence[tuple[int, int, str]]
+) -> list[tuple[int, int]]:
+    """`spans`, the lists the headings place, with each part of `runs`, the lines a field or
+    a style marks as a list, `[start, end)` and what marks it, that none of them holds: a
+    part that starts where a heading's list ends carries that list on to its own end, and
+    any other is a list of its own, with no heading over it (`Listed`). A heading's list
+    stays as it was (Basile, 2026-12-14: the heading stands); the field's end is the list's
+    end, with no other cut (the exact end)."""
+    found: list[tuple[int, int]] = list(spans)
+    for start, end, by in runs:
+        for part_start, part_end in _outside(start, end, found):
+            at = next((i for i, span in enumerate(found) if span[1] == part_start), None)
+            if at is None:
+                found.append(Listed(part_start, part_end, by, False))
+            else:
+                opened = found[at]
+                found[at] = Listed(opened[0], part_end, by,
+                                   not isinstance(opened, Listed) or opened.headed)  # fmt: skip
+    return sorted(found)
+
+
+def _outside(start: int, end: int, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The parts of the lines `[start, end)` that no span of `spans` holds."""
+    parts: list[tuple[int, int]] = []
+    at = start
+    for span_start, span_end in sorted(spans):
+        if span_end <= at or span_start >= end:
+            continue
+        if span_start > at:
+            parts.append((at, span_start))
+        at = max(at, span_end)
+    if at < end:
+        parts.append((at, end))
+    return parts
 
 
 def _end_under_no_heading(lines: list[str], start: int, end: int) -> int:
@@ -924,6 +970,15 @@ def _end_under_no_heading(lines: list[str], start: int, end: int) -> int:
     was never audited. A list under a styled heading runs on to the next or to a display
     (`_end_at_a_display`), as one under `# References` does in Markdown."""
     return next((i for i in range(start + 1, end) if ends_a_list_alone(lines[i])), end)
+
+
+def _marked_by(span: tuple[int, int]) -> str:
+    """What the audit says of a list a reference manager's field or style marks, after
+    "read as the reference list": what marks it, or where a heading's list goes on to as
+    it marks it; nothing of any other list."""
+    if not isinstance(span, Listed):
+        return ""
+    return f" {span.by} marks" if not span.headed else f", on to where {span.by} ends it"
 
 
 def strip_bibliography(
@@ -1110,8 +1165,9 @@ def _read_sources(
         report.not_audited += [
             Notice(f"{path.name}: "
                    f"{place.stretch(start + 1, end) if place else f'lines {start + 1}-{end}'}, "
-                   "read as the reference list", f"{path.name} reference list {at}")
-            for at, (start, end) in enumerate(spans, 1)
+                   f"read as the reference list{_marked_by(span)}",
+                   f"{path.name} reference list {at}")
+            for at, span in enumerate(spans, 1) for start, end in [span]
         ]
         if not docx:
             report.unreadable += unread_shapes(path, text)
@@ -1242,10 +1298,12 @@ def resumed_lists(
             known = entry_number(lines[at]) or known
         return known
 
-    for start, end in spans:
+    for span in spans:
+        start, end = span
         found.append((start, end))
-        # From the line after the heading: "7. References" numbers no entry.
-        known = last_number(start + 1, end, None)
+        # From the line after the heading: "7. References" numbers no entry. A list a field
+        # marks with no heading over it, from its first line (`entries_from`).
+        known = last_number(entries_from(span), end, None)
         stop = min((head for head in heads if head >= end), default=len(lines))
         at = end
         while at < stop:

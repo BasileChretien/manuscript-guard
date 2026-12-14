@@ -19776,6 +19776,140 @@ def _any_heading_shaped_as_an_entry_goes_on(patch: pytest.MonkeyPatch) -> None:
                   lambda lines, start, at: audit_module.looks_like_reference(lines[at]))
 
 
+from generated import MARKED_LISTS, marked_word_lists  # noqa: E402
+from readings import marked_document  # noqa: E402
+
+from manuscript_guard.text import docx as docx_module  # noqa: E402
+
+
+@holds(40, marked_word_lists())
+def test_a_word_list_its_field_or_style_marks_is_read_to_its_end_with_no_heading(
+    drawn: tuple[str, dict[str, list]],
+) -> None:
+    """A Word paper's reference list that its reference manager's field or style marks, with
+    no heading over it, is read as a list, from its first entry to where the field, the
+    content control or the run of the style ends, and its entries are counted from the
+    first (the bibr comparison; Basile, 2026-12-14: the style alone counts, the exact end).
+    The list under a heading is the heading's, as it was (the heading stands)."""
+    import tempfile
+
+    from manuscript_guard.auditing import references
+
+    body, expected = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        document = docx_module.read_docx_text(marked_document(body, Path(folder) / "p.docx"))
+    lines = document.body.split("\n")
+    spans = audit_module.docx_bibliography_spans(document)
+    read = [[line for line in lines[start:end] if line.strip()] for start, end in spans]
+    assert read == expected["lists"], drawn
+    counted = [len(references._entries_of(lines, [span], paragraphs=True)) for span in spans]
+    assert counted == expected["entries"], drawn
+
+
+def _a_bibliography_field_marks_no_list(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import citationfields
+
+    patch.setattr(citationfields, "bibliography_field", lambda code: None)
+
+
+def _a_bibliography_control_marks_no_list(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import citationfields
+
+    patch.setattr(citationfields, "bibliography_control", lambda tag: None)
+
+
+def _the_bibliography_style_marks_no_list(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(docx_module, "_bibliography_styles", lambda archive, names, what: {})
+
+
+def _a_marked_list_runs_on_to_the_next_heading(patch: pytest.MonkeyPatch) -> None:
+    """A marked list ended as a list under a heading is, at the next heading, past the
+    field's end."""
+    real = docx_module._listed_runs
+
+    def run_on(lines: list[str], reasons: list[str], headings: frozenset[int]):
+        return tuple((start, next((at for at in sorted(headings) if at >= end), len(lines)), by)
+                     for start, end, by in real(lines, reasons, headings))  # fmt: skip
+
+    patch.setattr(docx_module, "_listed_runs", run_on)
+
+
+def _an_empty_paragraph_ends_a_marked_run(patch: pytest.MonkeyPatch) -> None:
+    real = docx_module._listed_runs
+
+    def split(lines: list[str], reasons: list[str], headings: frozenset[int]):
+        found = []
+        for start, end, by in real(lines, reasons, headings):
+            at = start
+            for gap in [i for i in range(start, end) if not lines[i].strip()] + [end]:
+                if gap > at:
+                    found.append((at, gap, by))
+                at = gap + 1
+        return tuple(found)
+
+    patch.setattr(docx_module, "_listed_runs", split)
+
+
+def _a_marked_list_counts_from_its_second_line(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(reference_lists_module, "entries_from", lambda span: span[0] + 1)
+
+
+def _the_field_wins_over_the_heading(patch: pytest.MonkeyPatch) -> None:
+    """The field alone says where a list is, and a heading's list it overlaps goes."""
+
+    def wins(spans, runs):
+        kept = [span for span in spans
+                if not any(start < span[1] and span[0] < end for start, end, _by in runs)]
+        return sorted([*kept, *(reference_lists_module.Listed(start, end, by, False)
+                                for start, end, by in runs)])  # fmt: skip
+
+    patch.setattr(audit_module, "with_marked_lists", wins)
+
+
+def _letters_of(text: str) -> str:
+    """The letters and digits of a line of Markdown, without the targets of its links."""
+    shown = re.sub(r"\]\([^)]*\)|\s\{#[^}]*\}\Z", "", text)
+    return "".join(character for character in shown.casefold() if character.isalnum())
+
+
+def _is_references_heading(line: str) -> bool:
+    """A Markdown heading "References", as pandoc writes one: its words may be a link's, as
+    pandoc carries a link on past the end of a field it does not know (Known gaps)."""
+    return line.startswith("# ") and _letters_of(line) == "references"
+
+
+@holds(6, marked_word_lists())
+def test_a_references_heading_is_made_over_each_marked_list_with_none(
+    drawn: tuple[str, dict[str, list]],
+) -> None:
+    """The Markdown `init --from` writes, and the audit's G6 and G14 read, has a heading
+    "References" over each list a field or a style marks with no heading over it, and only
+    one over the list that has one (Basile, 2026-12-14: make the heading)."""
+    import tempfile
+
+    from manuscript_guard.from_word import convert
+
+    if shutil.which("pandoc") is None:
+        pytest.skip("pandoc is not installed, and the conversion is pandoc's")
+    body, expected = drawn
+    with tempfile.TemporaryDirectory() as folder:
+        converted = convert(marked_document(body, Path(folder) / "paper.docx"))
+    lines = [line for line in converted.text.split("\n") if line.strip()]
+    for listed in expected["lists"]:
+        first = _letters_of(listed[1] if listed[0] == "References" else listed[0])
+        at = next(at for at, line in enumerate(lines) if _letters_of(line) == first)
+        assert _is_references_heading(lines[at - 1]), (lines[at - 2 : at + 1], drawn)
+        assert not _is_references_heading(lines[at - 2]), (lines[at - 2 : at + 1], drawn)
+    assert len(converted.references_headings) == len(MARKED_LISTS) - 1, drawn
+    assert not converted.references_unplaced, drawn
+
+
+def _no_heading_is_made_over_a_marked_list(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import from_word
+
+    patch.setattr(from_word, "references_headings", lambda path, blocks: (blocks, (), ()))
+
+
 from generated import UncitedPaper, uncited_lists  # noqa: E402
 
 #: The paragraph and character styles `uncited_docx` writes: a heading, and a character
@@ -43956,6 +44090,22 @@ BROKEN = {
     "any heading shaped as an entry goes on, with no entry above": (
         _any_heading_shaped_as_an_entry_goes_on,
         test_a_word_list_goes_on_over_an_entry_styled_as_a_heading,
+    ),
+    **{case: (broken, test_a_word_list_its_field_or_style_marks_is_read_to_its_end_with_no_heading)
+       for case, broken in (
+           ("a bibliography field marks no list", _a_bibliography_field_marks_no_list),
+           ("a bibliography control marks no list", _a_bibliography_control_marks_no_list),
+           ("the Bibliography style marks no list", _the_bibliography_style_marks_no_list),
+           ("a marked list runs on to the next heading",
+            _a_marked_list_runs_on_to_the_next_heading),
+           ("an empty paragraph ends a marked run", _an_empty_paragraph_ends_a_marked_run),
+           ("a marked list counts from its second line",
+            _a_marked_list_counts_from_its_second_line),
+           ("the field wins over the heading", _the_field_wins_over_the_heading),
+       )},
+    "no heading is made over a marked list": (
+        _no_heading_is_made_over_a_marked_list,
+        test_a_references_heading_is_made_over_each_marked_list_with_none,
     ),
     **{
         f"the text's {name} cites nothing by number": (

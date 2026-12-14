@@ -259,12 +259,17 @@ def _unopened(doi: str) -> bool:
 
 
 def _entries_of(lines: list[str], spans: list[tuple[int, int]], paragraphs: bool) -> list[Entry]:
-    """The entries under each list's heading: a paragraph each in a .docx, and in Markdown
-    a block, or a line that starts with its number."""
+    """The entries under each list's heading, or from its first line where a reference
+    manager's field or style marks it with no heading over it (`reference_lists.Listed`): a
+    paragraph each in a .docx, and in Markdown a block, or a line that starts with its
+    number."""
+    from manuscript_guard.text import reference_lists
+
     found: list[tuple[int, list[str], int]] = []
-    for list_at, (start, end) in enumerate(spans):
+    for list_at, span in enumerate(spans):
         current: list[str] | None = None
-        for index in range(start + 1, min(end, len(lines))):
+        # From its first line where a field or a style marks it with no heading over it.
+        for index in range(reference_lists.entries_from(span), min(span[1], len(lines))):
             line = lines[index]
             if not line.strip():
                 current = None

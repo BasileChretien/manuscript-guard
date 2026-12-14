@@ -15912,6 +15912,39 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A word written with a TeX accent, `M{\"u}ller`, is read as two, so a locked title
     holding one may be read as open; Better BibTeX writes accented letters as they are, not
     as TeX. Pinned by `tests/test_title_case.py::test_a_word_with_a_tex_accent_is_read_in_pieces`.
+- **A Word paper's reference list under no heading is found only by a field, a content
+  control or a style this reads (Basile, 2026-12-14).** Where no heading names a .docx's
+  reference list, the audit, `check` on a paper `init --from` brought in and the supplement's
+  census read it where Zotero's field marks it (`ADDIN ZOTERO_BIBL`), EndNote's
+  (`ADDIN EN.REFLIST`), Mendeley Desktop's (`ADDIN Mendeley Bibliography`), Citavi's
+  (`ADDIN CITAVI.BIBLIOGRAPHY` or `ADDIN CITAVI BIBLIOGRAPHY`), Word's own (`BIBLIOGRAPHY`),
+  Mendeley Cite's content control (`MENDELEY_BIBLIOGRAPHY`), or the style "Bibliography" or
+  "EndNote Bibliography", by its name in any case or by Word's id for it
+  (`citationfields.bibliography_field`, `text.docx._listed_paragraphs`). The list runs from
+  the first paragraph the field opens in to the one it ends in, and a style's from its first
+  paragraph to its last, on over an empty paragraph between. A list another reference
+  manager left, or one whose field was taken off ("Convert to plain text" or "Unlink
+  citations") and whose paragraphs are in another style, is found only under its heading,
+  as before. A code that names no list, a citation's field or a link's, marks none.
+  Pinned by `tests/test_word_list_by_field.py::test_a_list_its_field_or_style_marks_is_read_with_no_heading_over_it`
+  and `tests/test_word_list_by_field.py::test_a_field_whose_code_names_no_list_marks_none`.
+  - A list in a table's cell or in a text box is not marked, nor is a field that opens in the
+    body and does not end in it: its paragraphs are read as text. Pinned by
+    `tests/test_word_list_by_field.py::test_a_list_inside_a_table_or_a_text_box_is_not_marked`
+    and `tests/test_word_list_by_field.py::test_a_field_that_never_ends_marks_no_list`.
+  - A list in a single paragraph, each entry after a line break, as a Word field updated
+    with no paragraph marks writes it, is read as one line and counted as one entry. Pinned
+    by `tests/test_word_list_by_field.py::test_a_simple_field_marks_its_paragraph_and_its_lines_are_one_entry`.
+  - `init --from` makes the heading "References" over such a list only where the list's
+    first paragraph is where exactly one block of pandoc's reading starts; where its words
+    start two blocks, or none, it makes none and says so, and `check` then reads the list as
+    text. Pinned by
+    `tests/test_word_list_by_field.py::test_the_conversion_makes_no_heading_where_the_first_entry_is_not_one_block`.
+  - pandoc does not end a link's field nested in a field it does not know, Citavi's among
+    them: where a Citavi list's entry holds a link, every paragraph after it is written as
+    that link in the Markdown `init --from` writes, headings too, `# [References](...)`.
+    The audit still finds a reference list under a heading so written; the Markdown carries
+    the links until they are taken out by hand. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

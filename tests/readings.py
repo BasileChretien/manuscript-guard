@@ -2645,6 +2645,73 @@ def _word_reference_lists() -> Reading:
     return read
 
 
+def marked_document(body: str, path: Path) -> Path:
+    """A .docx at `path` whose body is `body`, in the styles `generated.MARKED_STYLES`, that
+    pandoc reads too: its content types, relationships and styles."""
+    from generated import MARKED_STYLES, word_package
+
+    parts = word_package(body)
+    parts["word/_rels/document.xml.rels"] = parts["word/_rels/document.xml.rels"].replace(
+        "></Relationships>", '><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/'
+        'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+    parts["word/styles.xml"] = MARKED_STYLES
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, part in parts.items():
+            archive.writestr(name, part)
+    return path
+
+
+@reading("word lists marked")
+def _word_lists_marked() -> Reading:
+    """What `audit` reads as a Word paper's reference lists where its reference manager's
+    field or style marks them (`generated.marked_word_lists`): each list's paragraphs that
+    hold words, G7's census of each, each entry's label and number and each problem's code
+    and subject, and what the audit says it read as each list."""
+    from manuscript_guard.audit import audit, docx_bibliography_spans
+    from manuscript_guard.text.docx import read_docx_text
+
+    def read(given: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as folder:
+            path = marked_document(given, Path(folder) / "paper.docx")
+            document = read_docx_text(path)
+            lines = document.body.split("\n")
+            report = audit([path], None)
+        return {
+            "lists": [[line for line in lines[start:end] if line.strip()]
+                      for start, end in docx_bibliography_spans(document)],
+            "census": [[[entry.label, entry.number] for entry in found.entries]
+                       + [[problem.code, problem.subject] for problem in found.problems]
+                       for found in report.references],
+            "said": [str(notice) for notice in report.not_audited
+                     if "reference list" in str(notice)],
+        }  # fmt: skip
+
+    return read
+
+
+@reading("word lists marked converted")
+def _word_lists_marked_converted() -> Reading:
+    """The headings of the Markdown `init --from` and the audit's G6 and G14 make of a Word
+    paper whose reference lists its reference manager's field or style marks
+    (`from_word.convert`): each heading's line as written, and what marks each list a
+    heading "References" was made over and each one none was made over. Needs pandoc."""
+    from manuscript_guard.from_word import convert
+
+    if shutil.which("pandoc") is None:
+        raise Unavailable("pandoc is not installed")
+
+    def read(given: str) -> dict[str, Any]:
+        with tempfile.TemporaryDirectory() as folder:
+            converted = convert(marked_document(given, Path(folder) / "paper.docx"))
+        return {"headings": [line for line in converted.text.split("\n")
+                             if line.startswith("#")],
+                # Newer than the reading: a base without them made none.
+                "made": list(getattr(converted, "references_headings", ())),
+                "not made": list(getattr(converted, "references_unplaced", ()))}  # fmt: skip
+
+    return read
+
+
 @reading("pdf headings")
 def _pdf_headings() -> Reading:
     """The headings a PDF's lines are read as, each `(line, title)`, those that are the

@@ -52493,3 +52493,51 @@ def test_an_exceptions_file_that_cannot_be_read_counts_for_none(
     report = _gathered(project, "submission")
     assert {f.gate for f in report.failures} >= {"G0"}, report.render(project)
     assert _of(report, "source-not-gathered")
+
+
+# ---------------------------------------------------------------- a Word list marked by its field
+
+
+def _zotero_list(heading: bool) -> str:
+    """The probe of the bibr comparison: an Introduction citing three works, a Methods
+    section, then Zotero's bibliography field round three entries in the style
+    "Bibliography", under a "References" heading or none."""
+    entries = ("1. Ward NC, Watts GF, Eckel RH. Statin toxicity. Circ Res. 2019;124(2):328-350.",
+               "2. Thompson PD, Panza G, Zaleski A, Taylor B. Statin-associated side effects. "
+               "J Am Coll Cardiol. 2016;67(20):2395-2410.",
+               "3. Wiggins BS, Saseen JJ, Page RL 2nd, et al. Recommendations for management of "
+               "clinically significant drug-drug interactions with statins. Circulation. "
+               "2016;134(21):e468-e495.")  # fmt: skip
+    begin = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">'
+             ' ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY '
+             '</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>')
+    end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    listed = "".join(
+        f'<w:p><w:pPr><w:pStyle w:val="Bibliography"/></w:pPr>{begin if at == 0 else ""}'
+        f"<w:r><w:t>{entry}</w:t></w:r>{end if at == 2 else ''}</w:p>"
+        for at, entry in enumerate(entries))  # fmt: skip
+    return (_p("Introduction", "Heading1")
+            + _p("Statin-associated muscle symptoms are common [1]. Their incidence rises with "
+                 "age [2], and drug interactions matter [3].")
+            + _p("Methods", "Heading1")
+            + _p("We analysed 1,204 reports from a pharmacovigilance database.")
+            + (_p("References", "Heading1") if heading else "") + listed)  # fmt: skip
+
+
+def test_a_word_list_zotero_marks_with_no_heading_is_read_as_the_list(tmp_path: Path) -> None:
+    """Zotero's bibliography field round entries in the style "Bibliography", and no heading
+    over it: the audit said no reference list was found under a heading, counted no entry,
+    and read the list as the Methods' text, its authors' initials short forms never defined
+    (the bibr comparison, 2026-12-14). Its three entries are counted and its text cut, as
+    under a heading, which still reads as it did."""
+    from manuscript_guard.audit import audit, read_paper
+
+    styles = {"word/styles.xml": f'<w:styles {W}><w:style w:type="paragraph" '
+              'w:styleId="Heading1"><w:name w:val="heading 1"/></w:style></w:styles>'}
+    for heading in (False, True):
+        path = _docx(tmp_path / f"paper{heading}.docx", _zotero_list(heading), styles)
+        (census,) = audit([path], None).references
+        assert [entry.number for entry in census.entries] == [1, 2, 3], heading
+        assert not census.note, census.note
+        text = read_paper(path)[0]
+        assert "1,204 reports" in text and "Ward NC" not in text and "Saseen JJ" not in text

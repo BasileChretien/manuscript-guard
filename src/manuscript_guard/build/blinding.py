@@ -564,14 +564,11 @@ def _places(document: Path, *, body: bool = True) -> list[tuple[str, str]]:
 
 def _bibliography_styles(archive) -> set[str]:
     """The identifiers of the styles named "Bibliography". Word keeps a built-in style's name
-    in English, and a localised Word may give it another identifier (round 1 of #273)."""
-    root = read_part(archive, "word/styles.xml")
-    return {
-        style.get(f"{_W}styleId", "")
-        for style in root.iter(f"{_W}style")
-        if (style.find(f"{_W}name") is not None)
-        and style.find(f"{_W}name").get(f"{_W}val", "").casefold() == "bibliography"
-    }
+    in English, and a localised Word may give it another identifier (round 1 of #273). Read
+    as the audit reads a reference list's style (`text.docx.named_styles`)."""
+    from manuscript_guard.text.docx import named_styles
+
+    return set(named_styles(read_part(archive, "word/styles.xml"), {"bibliography"}))
 
 
 def _in_reference_list(paragraph: ET.Element, listed: set[str]) -> bool:

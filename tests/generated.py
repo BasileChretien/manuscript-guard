@@ -17698,6 +17698,141 @@ def word_names() -> st.SearchStrategy[str]:
     return st.sampled_from(("Smith", "Jones", "Brown", "Green", "Sato", "Okafor"))
 
 
+#: The kinds of reference list a Word paper's field or style marks, one of each in every draw
+#: (`marked_word_lists`): Zotero's bibliography field, EndNote's, the Word plugin of Mendeley
+#: Desktop's and Citavi's, Word's own, Mendeley Cite's content control, the style
+#: "Bibliography" alone, as Zotero's "Unlink citations" leaves a list, and EndNote's style
+#: alone; and a field's list under a "References" heading, which the heading's list holds.
+MARKED_LISTS = ("Zotero", "EndNote", "Mendeley", "Citavi", "Word", "Mendeley Cite",
+                "unlinked", "unlinked EndNote", "under a heading")  # fmt: skip
+#: Each kind's field codes, and the styles its entries may be in (None for none). Mendeley's
+#: and Citavi's fields are in no style, so that the field alone marks them.
+_MARKED_FIELDS = {
+    "Zotero": ((' ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY ',
+                " ADDIN ZOTERO_BIBL CSL_BIBLIOGRAPHY "), ("Bibliography", None)),
+    "EndNote": ((" ADDIN EN.REFLIST ",), ("EndNoteBibliography", None)),
+    "Mendeley": ((" ADDIN Mendeley Bibliography CSL_BIBLIOGRAPHY ",), (None,)),
+    "Citavi": ((" ADDIN CITAVI.BIBLIOGRAPHY ", " ADDIN CITAVI BIBLIOGRAPHY eyJhIjoxfQ== "),
+               (None,)),
+    "Word": ((" BIBLIOGRAPHY ", " BIBLIOGRAPHY \\l 1033 "), ("Bibliography", None)),
+}  # fmt: skip
+#: The styles the paper is written with: "heading 1", Word's "Bibliography" by its English
+#: id and by a French Word's, and EndNote's.
+MARKED_STYLES = (
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+    '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>'
+    '<w:style w:type="paragraph" w:styleId="Bibliography"><w:name w:val="Bibliography"/>'
+    '</w:style><w:style w:type="paragraph" w:styleId="Bibliographie">'
+    '<w:name w:val="Bibliography"/></w:style><w:style w:type="paragraph" '
+    'w:styleId="EndNoteBibliography"><w:name w:val="EndNote Bibliography"/></w:style>'
+    "</w:styles>"
+)
+#: The titles of the sections a marked list follows: none names a reference list.
+_MARKED_SECTIONS = ("Methods", "Results", "Discussion", "Limitations", "Conclusions")
+
+
+def _marked_run(text: str) -> str:
+    return f'<w:r><w:t xml:space="preserve">{text}</w:t></w:r>'
+
+
+def _marked_paragraph(inside: str, style: str | None = None) -> str:
+    props = f'<w:pPr><w:pStyle w:val="{style}"/></w:pPr>' if style else ""
+    return f"<w:p>{props}{inside}</w:p>"
+
+
+def _field_opened(code: str, pieces: int) -> str:
+    """A field's beginning, its code split over `pieces` runs as Word splits one."""
+    size = -(-len(code) // pieces)
+    codes = "".join(f'<w:r><w:instrText xml:space="preserve">{code[at : at + size]}'
+                    "</w:instrText></w:r>" for at in range(0, len(code), size))  # fmt: skip
+    return (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r>{codes}'
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>')  # fmt: skip
+
+
+_FIELD_CLOSED = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+
+
+def _linked(entry: str, number: int) -> str:
+    """An entry's runs, its journal's part inside a link's field nested in the list's, as a
+    reference manager links a DOI: the link's end does not end the list."""
+    head, _space, tail = entry.rpartition(" J Ex.")
+    return (_marked_run(head) + _field_opened(f' HYPERLINK "https://doi.org/10.1/{number}" ', 1)
+            + _marked_run(" J Ex." + tail) + _FIELD_CLOSED)  # fmt: skip
+
+
+@st.composite
+def marked_word_lists(draw: st.DrawFn) -> tuple[str, dict[str, list]]:
+    """A Word paper's body, as `w:body` XML in `MARKED_STYLES`, holding a reference list of
+    each kind of `MARKED_LISTS` in an order drawn, and each list's paragraphs that hold words
+    and its entries' count, as `audit.docx_bibliography_spans` and G7's census are to read
+    them. Each but the last follows a section's title and a sentence, and has none over it;
+    a sentence in no style follows it, which is the paper's text and not the list's (Basile,
+    2026-12-14: the exact end). A field's code is split over one to three runs; its end is
+    in its last entry's paragraph or in an empty one after it; an entry may hold a link's
+    field nested in it. A list in a style alone has an empty paragraph between two of its
+    entries, which it goes on over. The list under a heading is a field's under
+    "References", with the next section's title after it: the heading's list, as it was. No
+    two entries of a paper are alike, as no two of a paper's are. Every kind in every
+    example."""
+    body: list[str] = []
+    lists: list[list[str]] = []
+    entries: list[int] = []
+    for place, kind in enumerate(draw(st.permutations(MARKED_LISTS)), 1):
+        unlinked = kind.startswith("unlinked")
+        count = draw(st.integers(2 if unlinked else 1, 4))
+        numbered = draw(st.booleans())
+        written = []
+        for number in range(1, count + 1):
+            name, other = draw(word_names()), draw(word_names())
+            start = f"{number}. " if numbered else ""
+            topic = draw(st.sampled_from(FILLER))
+            # Its volume is its list's place and its own: no two entries of a paper alike.
+            written.append(f"{start}{name} A, {other} B. A study of {topic}. "
+                           f"J Ex. 20{10 + number};{place}{number}:1-2.")
+        if kind != "under a heading":
+            body.append(_marked_paragraph(_marked_run(draw(st.sampled_from(_MARKED_SECTIONS))),
+                                          "Heading1"))
+            words = draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=6))
+            body.append(_marked_paragraph(_marked_run(" ".join(words).capitalize() + ".")))
+        else:
+            body.append(_marked_paragraph(_marked_run("References"), "Heading1"))
+        if unlinked:
+            style = "EndNoteBibliography" if kind == "unlinked EndNote" else draw(
+                st.sampled_from(("Bibliography", "Bibliographie")))
+            gap = draw(st.integers(1, count - 1))
+            for at, entry in enumerate(written):
+                if at == gap:
+                    body.append(_marked_paragraph(""))
+                body.append(_marked_paragraph(_marked_run(entry), style))
+        elif kind == "Mendeley Cite":
+            inside = "".join(_marked_paragraph(_marked_run(entry)) for entry in written)
+            body.append('<w:sdt><w:sdtPr><w:tag w:val="MENDELEY_BIBLIOGRAPHY"/></w:sdtPr>'
+                        f"<w:sdtContent>{inside}</w:sdtContent></w:sdt>")
+        else:
+            whose = draw(st.sampled_from(("Zotero", "EndNote", "Word", "Mendeley"))) \
+                if kind == "under a heading" else kind
+            codes, styles = _MARKED_FIELDS[whose]
+            code, style = draw(st.sampled_from(codes)), draw(st.sampled_from(styles))
+            opened, apart = _field_opened(code, draw(st.integers(1, 3))), draw(st.booleans())
+            linked = draw(st.integers(0, count))
+            for at, entry in enumerate(written):
+                runs = _linked(entry, at) if at + 1 == linked else _marked_run(entry)
+                closed = _FIELD_CLOSED if at == count - 1 and not apart else ""
+                body.append(_marked_paragraph((opened if at == 0 else "") + runs + closed, style))
+            if apart:
+                body.append(_marked_paragraph(_FIELD_CLOSED))
+        lists.append(["References", *written] if kind == "under a heading" else written)
+        entries.append(count)
+        if kind == "under a heading":
+            body.append(_marked_paragraph(_marked_run(draw(st.sampled_from(_MARKED_SECTIONS))),
+                                          "Heading1"))
+        else:
+            reported = draw(st.integers(2, 999))
+            body.append(_marked_paragraph(_marked_run(
+                f"Data were extracted in 2024; {reported} reports were withdrawn.")))
+    return "".join(body), {"lists": lists, "entries": entries}
+
+
 #: The kinds of Markdown reference list each draw holds, one of each in an order drawn, each
 #: under its own heading: typed in order, "1." on every entry, a number pandoc escaped on
 #: each entry, `3\.`, printed as typed, and a list whose stop changes from "." to ")", which
@@ -28625,6 +28760,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "latex tables": latex_table_rows().map(lambda drawn: drawn[0]),
     "reference census": commented_numbered_citations().map(lambda drawn: drawn[0]),
     "word reference lists": entries_styled_as_headings().map(lambda drawn: drawn[0]),
+    "word lists marked": marked_word_lists().map(lambda drawn: drawn[0]),
+    "word lists marked converted": marked_word_lists().map(lambda drawn: drawn[0]),
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),

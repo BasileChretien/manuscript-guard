@@ -138,6 +138,10 @@ class Converted:
     #: The heading made of a run-in "Keywords:" that ends the Abstract, its label's words, or
     #: None (`from_word_abstract.keywords_heading`).
     keywords_heading: str | None = None
+    #: What marks each reference list with no heading over it that a heading "References"
+    #: was made over, and each one none was made over (`references_headings`).
+    references_headings: tuple[str, ...] = ()
+    references_unplaced: tuple[str, ...] = ()
 
 
 def refused(path: Path) -> str | None:
@@ -212,6 +216,8 @@ def convert(path: Path, *, titled: bool = False) -> Converted:
 
     body, keywords = keywords_heading(body)
     headings += keywords is not None
+    body, listed, unplaced = references_headings(path, body)
+    headings += len(listed)
     converted, unconverted = _tables(body)
     forms = _forms(tree, [table for _said, table in unconverted], path)
     left = tuple(f"{said}; {form}" for (said, _table), form in zip(unconverted, forms,
@@ -222,7 +228,55 @@ def convert(path: Path, *, titled: bool = False) -> Converted:
                      media=media, tables=converted, tables_left=left, title_page=title_page,
                      headings=headings, title_noted=noted,
                      title_marks=marks, typed_headings=typed,
-                     abstract_headings=shaped, keywords_heading=keywords)  # fmt: skip
+                     abstract_headings=shaped, keywords_heading=keywords,
+                     references_headings=listed, references_unplaced=unplaced)  # fmt: skip
+
+
+def references_headings(path: Path, blocks: list) -> tuple[list, tuple[str, ...], tuple[str, ...]]:
+    """`blocks`, the text pandoc read from the paper at `path`, with a heading "References"
+    made over each reference list a reference manager's field or style marks and no heading
+    names, as the audit reads one (`audit.docx_bibliography_spans`, `reference_lists.Listed`),
+    at the level of the text's top headings; and what marks each list one was made over, and
+    each one none was made over. Markdown marks a list by its heading alone, so G14 read such
+    a list as the text before it, and asked about its authors' initials as short forms (the
+    bibr comparison, Basile, 2026-12-14). It is made before the one block the list's first
+    paragraph starts, its letters and digits compared; where it starts none, or more than
+    one, none is guessed. Where the list ends is then where `check` ends any list under a
+    heading."""
+    from manuscript_guard.audit import docx_bibliography_spans
+    from manuscript_guard.text.docx import NotADocx, read_docx_text
+    from manuscript_guard.text.reference_lists import Listed
+
+    try:
+        document = read_docx_text(path)
+    except (NotADocx, OSError):
+        return blocks, (), ()
+    unheaded = [span for span in docx_bibliography_spans(document)
+                if isinstance(span, Listed) and not span.headed]  # fmt: skip
+    if not unheaded:
+        return blocks, (), ()
+    lines = document.body.split("\n")
+    keys = [_letters(text_of(block)) for block in blocks]
+    placed: list[tuple[int, str]] = []
+    unplaced: list[str] = []
+    for span in unheaded:
+        first = _letters(lines[span[0]])
+        starts = [at for at, key in enumerate(keys) if first and key.startswith(first)]
+        if len(starts) == 1 and starts[0] not in {at for at, _by in placed}:
+            placed.append((starts[0], span.by))
+        else:
+            unplaced.append(span.by)
+    level = min((block["c"][0] for block in blocks if block["t"] == "Header"), default=1)
+    made = list(blocks)
+    for at, _by in sorted(placed, reverse=True):
+        made.insert(at, _heading("References", level))
+    return made, tuple(by for _at, by in sorted(placed)), tuple(unplaced)
+
+
+def _letters(text: str) -> str:
+    """The letters and digits of `text`, in small letters: what a paragraph as the audit
+    reads it and as pandoc reads it share, whatever each makes of its spaces and marks."""
+    return "".join(character for character in text.casefold() if character.isalnum())
 
 
 def _pandoc(arguments: list[str], given: str | None, path: Path) -> str:
@@ -1091,6 +1145,13 @@ def what_was_done(docx: Path, converted: Converted) -> str:
                      "ended it and was made a heading, as the audit reads it; what follows it "
                      "up to the next heading is no Abstract's: if it is the Introduction, "
                      "give it its heading")  # fmt: skip
+    lines += [f"    a heading \"References\" was made over the reference list {by} marks, "
+              "which no heading named, as the audit reads it"
+              for by in converted.references_headings]  # fmt: skip
+    lines += [f"    no heading was made over the reference list {by} marks, which no heading "
+              "names: its first paragraph is not where one block of the text starts; put a "
+              "heading \"References\" over it, or check reads it as text"
+              for by in converted.references_unplaced]  # fmt: skip
     lines.append(f"  tables: {converted.tables} written as pipe tables")
     if converted.tables_left:
         lines.append("  tables left as pandoc writes them: check reads a grid table's rows, "

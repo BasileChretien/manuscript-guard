@@ -595,7 +595,11 @@ alone, or a table. In a .docx whose sections are read from the titles typed alon
 lines rather than from its heading styles, a list also ends at the next such title that names no
 reference list, as a PDF's ends at its next heading line: a "References" in plain type in a
 contents list on the cover is read as a list only up to the Abstract's title, not over the
-paper. A .docx and a figure print `<!--` as typed, so nothing between it and
+paper. A .docx's list that no title names is found where its reference manager left its
+field around it (Zotero's, EndNote's, Mendeley's, Citavi's or Word's own) or its paragraphs
+are in the style "Bibliography" or "EndNote Bibliography", and it runs to where the field or
+the style ends; the notice says which marked it, and `init --from` puts a heading
+"References" over it. A .docx and a figure print `<!--` as typed, so nothing between it and
 `-->` is hidden there. Numbers in names are classified as
 `check` classifies them: an e-mail address is no number, nor a name the shipped terms hold,
 such as "IL-4" or "interleukin-4". A Word 97-2003 document (.doc) is not read; save it as

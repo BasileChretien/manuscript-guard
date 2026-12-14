@@ -477,6 +477,9 @@ class _Definition(_Mark):
     #: In a citation's bracket whose words hold its letters and do not name it
     #: (`organisations.names`), which gives no second meaning (`_meant`).
     unnamed: bool = False
+    #: On a line a maths font read wrongly (`_File.garbled`): it defines the form for the
+    #: uses after it, and nothing is asked of it there, given again or not used again.
+    passed: bool = False
 
 
 @dataclass
@@ -1296,7 +1299,7 @@ def _keywords_lines(hidden: str) -> list[tuple[int, int]]:
 #: and "\u00c6" for angle brackets, so "(4)" reads "\u00f04\u00de". A control character,
 #: which no text prints, counts with them.
 _MATHS_FONT = frozenset("\u00f0\u00de\u00bd\u00e6\u00c6")
-#: How many of them a line of a PDF's text holds, at least, that the readings pass over.
+#: How many of them a line of a PDF's text holds, at least, that G14 asks nothing of.
 GARBLED_LEAST = 4
 
 
@@ -1304,7 +1307,10 @@ def _garbled(text: str) -> list[tuple[int, int]]:
     """Where each line of a PDF's text runs that holds `GARBLED_LEAST` or more characters a
     maths font read wrongly gives (`_MATHS_FONT`): what the readings would find in its words
     and numbers is the font's, "ja\u00e6\u00c6aj is defined", "1g", "2isv" (pdf-multi-1 of
-    the real-paper corpus; Basile, 2026-12-14, "Garbled maths lines")."""
+    the real-paper corpus; Basile, 2026-12-14, "Garbled maths lines"). G14 asks nothing of
+    such a line: its terms, spelling, notation and code names are not read, and a short form
+    it defines or uses is read as defined there and used there, with no finding at either
+    (round 1 of #1087: a definition a prose line gives beside two symbols still counts)."""
     spans, at = [], 0
     for line in text.split("\n"):
         if sum(map(_maths_character, line)) >= GARBLED_LEAST:
@@ -2444,8 +2450,9 @@ class _File:
     #: Whether the audit staged the file from a PDF, whose text pdftotext printed with a word
     #: broken at a line's end as two (`_rejoined`).
     from_pdf: bool = False
-    #: For a PDF's text, where each line runs that none of the readings reads, a maths font
-    #: read wrongly (`_garbled`), in order.
+    #: For a PDF's text, where each line runs that G14 asks nothing of, a maths font read
+    #: wrongly (`_garbled`), in order: `printed`, `spelt` and `code` hide it, and a short
+    #: form's definition and use there are read (`_Definition.passed`, `_undue`).
     garbled: tuple[tuple[int, int], ...] = ()
 
     def __post_init__(self) -> None:
@@ -2490,11 +2497,10 @@ def _file(
     each word is set (`auditing.gates._staged_paragraphs`): each is read as a Word paper's
     display is. `running` are the lines, from 1, that a PDF the file was staged from repeats
     at the top or the foot of its pages (`auditing.pdf.PdfText.repeated`). A line of a PDF's
-    text that a maths font read wrongly is read by none of the readings (`_garbled`)."""
+    text that a maths font read wrongly is asked nothing of (`_garbled`)."""
     headings = find_headings(text)
     hidden, code = _views(text)
     garbled = _garbled(text) if from_pdf else []
-    hidden = _hide(hidden, garbled)
     if opens is None:
         opens = order == 0
     title_page = (title_page_end(hidden, headings, abstract_title) or 0) if opens else 0
@@ -2510,7 +2516,7 @@ def _file(
                        keywords=keywords)  # fmt: skip
     undue = _united([*_run_in_named(hidden, headings), *keywords.items(),
                      *_keywords_lines(hidden), *_lines_at(text, running),
-                     *_bold_headings(prose)])  # fmt: skip
+                     *_bold_headings(prose), *garbled])  # fmt: skip
     titled = [(heading.start, _heading_span(text, heading)[1], heading.level, heading.title)
               for heading in headings]  # fmt: skip
     # A glossary under a heading that names it, and one a paragraph of its own opens, as a
@@ -2795,7 +2801,8 @@ def _assembled(
                        if organisations.cited(prose, at, short))  # fmt: skip
     codes = {found.start("code") for found in _LICENCE.finditer(prose)}
     licences = frozenset(at for at, _short, _long in definitions if at in codes)
-    more["code"] = _set_aside(more.get("code", ""), references)
+    garbled = more.get("garbled", ())
+    more["code"] = _hide(_set_aside(more.get("code", ""), references), garbled)
     return _File(
         in_headings=frozenset(at for at, _short, _long in headed),
         order=order,
@@ -2808,8 +2815,8 @@ def _assembled(
         licences=licences,
         apart=apart,
         prose=prose,
-        printed=_hide(hidden, references),
-        spelt=_hide(hidden, quiet),
+        printed=_hide(hidden, [*references, *garbled]),
+        spelt=_hide(hidden, [*quiet, *garbled]),
         **more,
     )
 
@@ -3148,7 +3155,8 @@ def _collect(files: list[_File], known: _Known) -> dict[str, _Scope]:
                             offset in file.licences or (
                                 offset in file.citing
                                 and organisations.names_an_author(short, long)),
-                            offset in file.citing and not organisations.names(short, long))
+                            offset in file.citing and not organisations.names(short, long),
+                            _inside(file.garbled, offset))
             )
 
     # The authors' initials a contributions statement names, which are people in a bracket
@@ -3756,11 +3764,14 @@ def _judge(files: list[_File], known: _Known, root: Path, stage: str | None = No
                         mark, here, "at", beside),
                 )
             ):
-                findings.append(finding("abbreviation-redefined", again, short, message, hint,
-                                        asked))
+                if not again.passed:
+                    findings.append(finding("abbreviation-redefined", again, short, message,
+                                            hint, asked))  # fmt: skip
 
             # A funder or a society named in full with its acronym, once, is how those
             # statements are written; nothing later is expected to use it.
+            if first.passed:
+                continue
             if not uses and not first.quiet and all(listed(mark) for mark in definitions):
                 # An entry of the list of abbreviations nothing else uses: the list's to drop,
                 # not the text's to write out. Its use on the title page is one: the list
@@ -3997,7 +4008,8 @@ def abbreviation_edits(files: list[_File], known: _Known) -> list[Edit]:
     for name, scope in scopes.items():
         for short, definitions in scope.defined.items():
             definitions = sorted(definitions, key=lambda mark: mark.key)
-            if (scope.used.get(short) or definitions[0].quiet or _holds_a_digit(short)
+            if (scope.used.get(short) or definitions[0].quiet or definitions[0].passed
+                    or _holds_a_digit(short)
                     or all(mark.cites for mark in definitions)
                     or len(_meant(definitions)) < len(definitions)):  # fmt: skip
                 continue
@@ -4056,7 +4068,7 @@ def _kept(file: _File, mark: _Definition) -> bool:
     """Is the definition at `mark` one no edit writes out: a funder's among the
     acknowledgements, named in full with its acronym, or an entry of a list of
     abbreviations, which the list is to drop?"""
-    return mark.quiet or _in_a_glossary(file, mark.offset)
+    return mark.quiet or mark.passed or _in_a_glossary(file, mark.offset)
 
 
 def _leaned_on(scopes: dict, name: str, short: str) -> bool:

@@ -3657,6 +3657,79 @@ def _only_control_characters_count(patch: pytest.MonkeyPatch) -> None:
         unicodedata.category(char) == "Cc" and not char.isspace()))
 
 
+def _only_c0_control_characters_count(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #1087: a rule of C0 alone, which misses NUL, DEL and C1."""
+    patch.setattr(language_gate, "_maths_character", lambda char: (
+        char in language_gate._MATHS_FONT or (ord(char) < 0x20 and not char.isspace())))
+
+
+def _garbled_file(patch: pytest.MonkeyPatch, change) -> None:
+    """`_file` with `change(read)` made to each file it reads."""
+    real = language_gate._file
+    patch.setattr(language_gate, "_file", lambda *args, **kwargs: change(real(*args, **kwargs)))
+
+
+def _a_garbled_definition_is_lost(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #1087's blocking finding: the line's definitions go with it."""
+    _garbled_file(patch, lambda read: dataclasses.replace(read, definitions=[
+        each for each in read.definitions if not language_gate._inside(read.garbled, each[0])]))
+
+
+def _a_use_on_a_garbled_line_is_owed_its_definition(patch: pytest.MonkeyPatch) -> None:
+    _garbled_file(patch, lambda read: dataclasses.replace(
+        read, undue=tuple(span for span in read.undue if span not in read.garbled)))
+
+
+def _code_is_read_on_a_garbled_line(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #1087: `code` kept the line."""
+    _garbled_file(patch, lambda read: dataclasses.replace(
+        read, code=language_gate._views(read.text)[1]))
+
+
+def _spelling_is_read_on_a_garbled_line(patch: pytest.MonkeyPatch) -> None:
+    _garbled_file(patch, lambda read: dataclasses.replace(
+        read, spelt=language_gate._views(read.text)[0]))
+
+
+def _the_printed_text_holds_a_garbled_line(patch: pytest.MonkeyPatch) -> None:
+    _garbled_file(patch, lambda read: dataclasses.replace(
+        read, printed=language_gate._views(read.text)[0]))
+
+
+def _garbled_collect(patch: pytest.MonkeyPatch, change) -> None:
+    """`_collect` with `change(files, scope)` made to each scope it gives."""
+    real = language_gate._collect
+
+    def collect(files, known):
+        scopes = real(files, known)
+        for scope in scopes.values():
+            change(files, scope)
+        return scopes
+
+    patch.setattr(language_gate, "_collect", collect)
+
+
+def _a_garbled_definition_is_asked_about(patch: pytest.MonkeyPatch) -> None:
+    def asked(files, scope) -> None:
+        for short, marks in scope.defined.items():
+            scope.defined[short] = [dataclasses.replace(mark, passed=False) for mark in marks]
+
+    _garbled_collect(patch, asked)
+
+
+def _a_use_on_a_garbled_line_is_not_counted(patch: pytest.MonkeyPatch) -> None:
+    def uncounted(files, scope) -> None:
+        for short in list(scope.used):
+            kept = [use for use in scope.used[short]
+                    if not language_gate._inside(files[use.order].garbled, use.offset)]
+            if kept:
+                scope.used[short] = kept
+            else:
+                del scope.used[short]
+
+    _garbled_collect(patch, uncounted)
+
+
 def _a_garbled_line_needs_one_more(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "GARBLED_LEAST", language_gate.GARBLED_LEAST + 1)
 
@@ -5167,13 +5240,23 @@ def test_a_pdf_s_text_holds_no_display(drawn: dict[str, Any]) -> None:
     assert found == drawn["found"], (found, drawn["text"])
 
 
-from generated import garbled_lines  # noqa: E402
+from generated import (  # noqa: E402
+    GARBLED_CODE_NAMES,
+    GARBLED_ENGLISH,
+    GARBLED_TERMS,
+    garbled_lines,
+)
 
 
 def _garbled_said(text: str, from_pdf: bool) -> list[tuple[str, str]]:
-    """What G14's short forms and its notation find in `text`, each `(code, what it says)`:
-    the short form, or each word the notation's finding quotes."""
+    """What G14's five readings find in `text`, each `(code, what it says)`: the short form;
+    each word the notation's finding quotes; the word the spelling's, the vocabulary's and
+    the code names' first quote, in a paper in `GARBLED_ENGLISH` that avoids
+    `GARBLED_TERMS` and whose code names `GARBLED_CODE_NAMES`."""
+    from manuscript_guard.gates.code_names import Names, Prose, judge_code_names
     from manuscript_guard.gates.notation import judge_notation
+    from manuscript_guard.gates.spelling import judge_spelling
+    from manuscript_guard.gates.vocabulary import judge_vocabulary
 
     nothing = language_gate._Known(frozenset(), frozenset())
     read = [language_gate._file(0, Path("main.md"), text, [], False, from_pdf=from_pdf)]
@@ -5183,16 +5266,26 @@ def _garbled_said(text: str, from_pdf: bool) -> list[tuple[str, str]]:
     noted = judge_notation(passages, frozenset(f.path for f in read if f.from_pdf))
     found += [(f.code, quoted) for f in noted.findings
               for quoted in re.findall(r"'([^']+)'", f.message)]  # fmt: skip
+    spelt = [language_gate.Passage(f.path, f.text, f.spelt, f.line_of) for f in read]
+    prose = [Prose(f.path, f.text, f.printed, f.code, f.line_of, f.tables, f.headings)
+             for f in read]  # fmt: skip
+    paper = Path("paper.yaml")
+    worded = [*judge_spelling(spelt, GARBLED_ENGLISH, (), paper).findings,
+              *judge_vocabulary(passages, GARBLED_TERMS, paper).findings,
+              *judge_code_names(prose, Names(GARBLED_CODE_NAMES)).findings]  # fmt: skip
+    found += [(f.code, re.findall(r"'([^']+)'", f.message)[0]) for f in worded]
     return sorted(found)
 
 
 @holds(30, garbled_lines(language_gate.GARBLED_LEAST))
 def test_a_line_of_a_maths_font_read_wrongly_is_passed_over(drawn: dict[str, Any]) -> None:
-    """Basile, 2026-12-14, "Garbled maths lines": a line of a PDF's text that holds
-    `GARBLED_LEAST` or more characters a maths font read wrongly gives, control characters or
-    the letters its brackets come out as, is read by none of G14's readings, so neither its
-    short forms nor its numbers are found (pdf-multi-1 of the real-paper corpus). A line with
-    fewer, a tab beside them, is read, and so is every line of a Markdown manuscript."""
+    """Basile, 2026-12-14, "Garbled maths lines": G14 asks nothing of a line of a PDF's text
+    that holds `GARBLED_LEAST` or more characters a maths font read wrongly gives, control
+    characters or the letters its brackets come out as, alone or in words of prose: neither
+    its short forms, its numbers, its spelling, its terms nor its code names are found
+    (pdf-multi-1 of the real-paper corpus). A short form it defines still defines, and one it
+    uses is still used (round 1 of #1087). A line with fewer, a tab beside them, is read,
+    and so is every line of a Markdown manuscript."""
     assert _garbled_said(drawn["text"], True) == drawn["read"], drawn["text"]
     assert _garbled_said(drawn["text"], False) == drawn["every"], drawn["text"]
 
@@ -40966,6 +41059,38 @@ BROKEN = {
     ),
     "only control characters count": (
         _only_control_characters_count,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "only c0 control characters count": (
+        _only_c0_control_characters_count,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a garbled line's definition is lost": (
+        _a_garbled_definition_is_lost,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a garbled line's definition is asked about": (
+        _a_garbled_definition_is_asked_about,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a use on a garbled line is not counted": (
+        _a_use_on_a_garbled_line_is_not_counted,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "a use on a garbled line is owed its definition": (
+        _a_use_on_a_garbled_line_is_owed_its_definition,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "code is read on a garbled line": (
+        _code_is_read_on_a_garbled_line,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "spelling is read on a garbled line": (
+        _spelling_is_read_on_a_garbled_line,
+        test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
+    ),
+    "the printed text holds a garbled line": (
+        _the_printed_text_holds_a_garbled_line,
         test_a_line_of_a_maths_font_read_wrongly_is_passed_over,
     ),
     "a garbled line needs one more character": (

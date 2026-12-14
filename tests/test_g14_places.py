@@ -355,6 +355,25 @@ def test_a_formula_s_piece_on_a_line_of_its_own_is_read() -> None:
     assert said == ["a number and a word run together once: '2itv'"], said
 
 
+@pytest.mark.parametrize("line", [
+    "We report the hazard ratio (HR) \u00f0t\u00de over \u00f0s\u00de here.",
+    "(\u00de\u00f3r\u00f0arson & Gu\u00f0mundsd\u00f3ttir, 2015; Sigur\u00f0ard\u00f3ttir, 2018) "
+    "the Reykjavik Heart Study (HR)",
+])
+def test_a_definition_on_a_line_g14_asks_nothing_of_still_defines(line: str) -> None:
+    """Round 1 of #1087, blocking: a prose line that holds four characters a maths font's
+    brackets come out as, two symbols' or Icelandic names', is asked nothing of, and the short
+    form it defines is defined all the same, so its use on the next line is no use undefined,
+    as main reads it."""
+    from manuscript_guard.gates import language
+
+    text = f"# Methods\n\n{line}\nThe HR rose with age.\n"
+    file = language._file(0, Path("main.md"), text, [], False, from_pdf=True)
+    assert file.garbled, text
+    nothing = language._Known(frozenset(), frozenset())
+    assert language._judge([file], nothing, Path(".")).findings == (), text
+
+
 #: Letters to tell lines apart by, since a repeated line's digits are read alike.
 _LETTERS = "abcdefghij"
 

@@ -72,12 +72,13 @@ whose text is "Code". A table's goes after the table. A figure's goes after its 
 a caption paragraph follows the figure (`figure_caption.lua` already finds it), and directly
 after the figure otherwise. The figure's image carries the address as an attribute, and the
 filter places the paragraph, so the caption stays the author's text. The attribute is on the
-image and not on the span round it, since a figure without alternative text has no span, and
-wrapping its image in one would make pandoc read it as an image in a line of text rather than a
-figure. The supplement gets the same. So does `build --latex`, where pandoc writes the link as
+image and not on the span round it, since only a figure with alternative text is placed in a
+span (`assemble.py`). The supplement gets the same. So does `build --latex`, where pandoc writes the link as
 `\href`; that build runs no Lua filter now, so it will run this one, and its check that the
 digits pandoc wrote are the Markdown's will leave the link paragraphs out, since the name of a
-commit holds digits. A number in the
+commit holds digits. Its pattern for a figure's alternative text (`_FIGURE`, which LaTeX does
+not print) will take the attribute after the image, or that text's digits would be counted as
+missing. A number in the
 prose gets no link in the document, since one for every number would bury the text; numbers
 are on the page. A table or figure with no link gets no paragraph, and the page says why.
 
@@ -104,8 +105,8 @@ scripts were digested, the script changed since it ran, the commit not on `origi
 remote the build cannot turn into an address. A harvested fragment's script is the one
 `harvest.yaml` declares, which nothing saw run, and the page says so. A literature value
 (`{{lit.key}}`) comes from a source, not a script, and is left out. The page's bytes depend
-on the records, the address of `origin`, its branches as the last fetch saw them and the files
-at each commit, with no clock and no path of the computer.
+on the manuscript's sources, the records, the address of `origin`, its branches as the last
+fetch saw them, HEAD and the files at each commit, with no clock and no path of the computer.
 
 `package --companion` already prints an evidence map from the same records, for a deposit,
 where the code travels in the package. It is unchanged. The page is for the reader of a draft

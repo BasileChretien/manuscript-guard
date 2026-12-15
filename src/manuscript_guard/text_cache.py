@@ -24,7 +24,6 @@ import contextvars
 import json
 import os
 import re
-import shutil
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -45,8 +44,11 @@ Extract = Callable[[Path, bool], tuple[str, bool]]
 
 
 def _reader() -> str:
-    """The reader a PDF's text comes from: the `pdftotext` on PATH, else pypdf."""
-    found = shutil.which("pdftotext")
+    """The reader a PDF's text comes from: the `pdftotext` every reading of a PDF uses
+    (`pdf_program`), else pypdf."""
+    from manuscript_guard import pdf_program
+
+    found = pdf_program.program()
     if found:
         try:
             stat = os.stat(found)

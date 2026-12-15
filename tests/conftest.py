@@ -219,6 +219,18 @@ def zotero_kept_away(request: pytest.FixtureRequest):
         yield
 
 
+@pytest.fixture(autouse=True)
+def pdftotext_chosen_afresh():
+    """Each test chooses its pdftotext afresh (`pdf_program.forget`). The choice is kept for
+    a process, so a test that changes PATH, the variable or `subprocess.run` would otherwise
+    find the choice an earlier test made, or leave its own to a later one."""
+    from manuscript_guard import pdf_program
+
+    pdf_program.forget()
+    yield
+    pdf_program.forget()
+
+
 def _require_latex() -> None:
     """Where LaTeX is required, refuse to start without the TeX Live named."""
     wanted = os.environ.get(REQUIRE_LATEX, "").strip()

@@ -20,6 +20,7 @@ from urllib.parse import quote
 import pytest
 import yaml
 
+from manuscript_guard import pdf_program
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.literature import copies, fetching, inbox, matching
@@ -956,7 +957,7 @@ def test_a_pdf_of_no_pages_has_empty_first_pages_and_no_later_ones(
         def __init__(self, path: str) -> None:
             pass
 
-    monkeypatch.setattr(matching.shutil, "which", lambda name: None)
+    monkeypatch.setattr(pdf_program, "program", lambda: None)
     monkeypatch.setattr(pypdf, "PdfReader", Empty)
     path = tmp_path / "empty.pdf"
     path.write_bytes(b"%PDF-1.4\n")

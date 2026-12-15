@@ -155,19 +155,70 @@ def test_no_zotero_anywhere_is_missing_with_better_bibtex(tmp_path) -> None:
     assert "Zotero first" in bbt.said
 
 
-def test_xpdf_first_on_path_points_at_the_poppler_after_it(tmp_path) -> None:
-    """Git for Windows puts Xpdf's pdftotext first in its shell; a poppler later on PATH is
-    named, with the command that makes the tool use it."""
+def test_a_poppler_after_xpdf_on_path_is_the_one_the_tool_uses(tmp_path) -> None:
+    """Git for Windows puts Xpdf's pdftotext first in its shell; the tool reads PDFs with a
+    poppler later on PATH (`pdf_program`), so doctor names it and asks nothing to be set."""
     xpdf, poppler = tmp_path / "git" / "pdftotext.exe", tmp_path / "miktex" / "pdftotext.exe"
     machine = _machine(
         tmp_path, system=probe.WINDOWS, programs={"pdftotext": str(xpdf)},
         answers={str(xpdf): XPDF_SAYS, str(poppler): POPPLER_SAYS},
         env={"PATH": os.pathsep.join([str(xpdf.parent), str(poppler.parent)])},
-        files=[xpdf, poppler],
+        files=[xpdf, poppler, poppler.parent / "pdftoppm.exe", poppler.parent / "pdfinfo.exe"],
     )
     seen = probe._poppler(machine, quick=False)
-    assert seen.state == probe.PARTIAL and seen.path == str(poppler)
-    assert seen.fix == f'setx {probe.POPPLER} "{poppler}"'
+    assert (seen.state, seen.path, seen.fix) == (probe.FOUND, str(poppler), None)
+
+
+class Failing(Ran):
+    """`Ran`, but the programs named by `failing` cannot read a PDF: each fails as given."""
+
+    def __init__(self, answers: dict[str, str], failing: dict[str, int | Exception]):
+        super().__init__(answers)
+        self.failing = failing
+
+    def __call__(self, argv, **kwargs):
+        done = super().__call__(argv, **kwargs)
+        how = next((how for key, how in self.failing.items() if key in argv[0]), None)
+        if how is None or argv[1:] == ["-v"]:
+            return done
+        if isinstance(how, Exception):
+            raise how
+        return subprocess.CompletedProcess(argv, how, stdout="", stderr="fresh TeX installation")
+
+
+def test_a_pdftotext_that_does_not_run_here_is_said_and_poppler_is_installed(tmp_path) -> None:
+    """Under Codex's Windows sandbox Windows would not start Git's pdftotext: it is on PATH,
+    and doctor says it does not run rather than that it is there."""
+    run = Failing({"pdftotext": XPDF_SAYS}, {"pdftotext": OSError("Access is denied")})
+    machine = _machine(tmp_path, programs={"pdftotext": "/usr/bin/pdftotext"},
+                       env={"PATH": "/usr/bin"}, run=run)  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.MISSING and seen.fix is None and planning._lacking(seen)
+    assert seen.said.startswith("no pdftotext here reads a PDF; passed over the one at "
+                                "/usr/bin/pdftotext: it could not be started (Access is denied)")
+
+
+def test_the_first_on_path_that_does_not_run_is_passed_over_for_the_next(tmp_path) -> None:
+    """MiKTeX's, installed for another user, stops; Git's after it reads, and is Xpdf's."""
+    miktex, git = tmp_path / "miktex" / "pdftotext.exe", tmp_path / "git" / "pdftotext.exe"
+    run = Failing({str(miktex): POPPLER_SAYS, str(git): XPDF_SAYS}, {str(miktex): 1})
+    machine = _machine(tmp_path, system=probe.WINDOWS, programs={"pdftotext": str(miktex)},
+                       env={"PATH": os.pathsep.join([str(miktex.parent), str(git.parent)])},
+                       files=[miktex, git], run=run)  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.PARTIAL and seen.path == str(git)
+    assert f"passed over the one at {miktex}: it stopped with exit 1: fresh TeX" in seen.said
+
+
+def test_a_variable_naming_a_program_that_does_not_run_is_put_right(tmp_path) -> None:
+    named = tmp_path / "broken" / "pdftotext"
+    run = Failing({"pdftotext": POPPLER_SAYS}, {str(named): 1})
+    machine = _machine(tmp_path, env={probe.POPPLER: str(named), "PATH": "/bin"},
+                       programs={"pdftotext": "/bin/pdftotext", "pdftoppm": "/bin/a",
+                                 "pdfinfo": "/bin/b"}, files=[named], run=run)  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.PARTIAL and seen.path == "/bin/pdftotext"
+    assert seen.fix == f"correct {probe.POPPLER} or remove it: {named} does not run here"
 
 
 def test_xpdf_alone_is_partly_there_and_poppler_is_installed(tmp_path) -> None:

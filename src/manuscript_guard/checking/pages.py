@@ -23,9 +23,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import os
 import re
-import shutil
 import subprocess
 import tempfile
 import unicodedata
@@ -115,27 +113,24 @@ def comparisons(text: str) -> dict[int, set[int]]:
 
 
 def renderer() -> str | None:
-    """Poppler's `pdftoppm`: the one beside the `pdftotext` MANUSCRIPT_GUARD_POPPLER names, else
-    the one on PATH; None where there is neither."""
-    from manuscript_guard.auditing.pdf_layout import POPPLER
+    """Poppler's `pdftoppm`: the one beside the `pdftotext` every reading of a PDF uses
+    (`pdf_program`), else the one on PATH; None where there is neither."""
+    from manuscript_guard import pdf_program
 
-    named = os.environ.get(POPPLER, "").strip()
-    if named:
-        beside = shutil.which("pdftoppm", path=str(Path(named).parent))
-        if beside is not None:
-            return beside
-    return shutil.which("pdftoppm")
+    return pdf_program.beside("pdftoppm")
 
 
 def word_reader(drawer: str) -> str | None:
-    """The `pdftotext` that gives each word's place: the one named, else the one beside the
-    `pdftoppm` found, since the one on PATH may be another program's (Git for Windows has
-    Xpdf's), else the one on PATH."""
-    from manuscript_guard.auditing.pdf_layout import POPPLER, program
+    """The `pdftotext` that gives each word's place: the one every reading of a PDF uses
+    where `drawer` is beside it, else the one beside `drawer`, since the one chosen may be
+    another program's (Xpdf's, where no poppler's pdftotext runs), else the one chosen."""
+    from manuscript_guard import pdf_program
 
-    if os.environ.get(POPPLER, "").strip():
-        return program()
-    return shutil.which("pdftotext", path=str(Path(drawer).parent)) or program()
+    chosen = pdf_program.program()
+    folder = Path(drawer).parent
+    if chosen is not None and Path(chosen).parent == folder:
+        return chosen
+    return pdf_program.in_folder("pdftotext", folder) or chosen
 
 
 # ----------------------------------------------------------------- where the passage stands

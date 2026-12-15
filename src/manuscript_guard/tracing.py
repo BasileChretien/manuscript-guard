@@ -330,7 +330,7 @@ def _line(path: Path, line: int) -> str:
 
 def _page(path: Path, page: int) -> str:
     """Page `page` of a PDF as pdftotext reads its text layer, laid out, as G7 reads a PDF:
-    the pdftotext `MANUSCRIPT_GUARD_POPPLER` names, else the one on PATH."""
+    the pdftotext every reading of a PDF uses (`pdf_program`)."""
     from manuscript_guard.auditing.pdf_layout import program
     from manuscript_guard.proof.reading import PDFTOTEXT_SECONDS
 

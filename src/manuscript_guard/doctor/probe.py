@@ -23,6 +23,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from manuscript_guard import pdf_program
 from manuscript_guard.doctor.pieces import LINUX, MACOS, PIECES, WINDOWS
 
 FOUND = "found"
@@ -222,31 +223,6 @@ def _bbt_in_profile(machine: Machine) -> Seen:
 # ---------------------------------------------------------------------------- poppler
 
 
-def _family(machine: Machine, program: str) -> str:
-    """"poppler", "Xpdf" or "", as `program -v` says (proof/reading.py's reading)."""
-    said = ""
-    try:
-        done = machine.run([program, "-v"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=VERSION_LIMIT, check=False)  # fmt: skip
-        said = f"{done.stdout or ''}\n{done.stderr or ''}"
-    except (OSError, subprocess.SubprocessError):
-        pass
-    # Poppler's says Glyph & Cog's copyright too, under its own.
-    return "poppler" if "oppler" in said else "Xpdf" if "Glyph & Cog" in said else ""
-
-
-def _others_on_path(machine: Machine, first: str) -> list[str]:
-    """Every other pdftotext on PATH, in PATH's order."""
-    names = ("pdftotext.exe", "pdftotext") if machine.system == WINDOWS else ("pdftotext",)
-    found = []
-    for folder in machine.env.get("PATH", "").split(os.pathsep):
-        for name in names:
-            candidate = str(Path(folder) / name) if folder else ""
-            if candidate and machine.exists(Path(candidate)) and candidate not in found:
-                found.append(candidate)
-    return [path for path in found if Path(path) != Path(first)]
-
-
 def _beside(machine: Machine, program: str, name: str) -> bool:
     """Whether `name` is in the folder of `program`, as the variable's poppler is used."""
     folder = Path(program).parent
@@ -260,32 +236,42 @@ def _set_variable(machine: Machine, name: str, value: str) -> str:
 
 
 def _poppler(machine: Machine, quick: bool) -> Seen:
+    """The pdftotext the tool reads PDFs with here, chosen as `pdf_program` chooses it, each
+    candidate asked to read a one-page PDF, the only one too: a program can be on PATH and not
+    run, as MiKTeX's and Git's did not under Codex's Windows sandbox, which runs commands as
+    another Windows user. `quick` runs nothing."""
     named = machine.env.get(POPPLER, "").strip()
     if named and not _runs(machine, named):
         return _named_nothing(machine, named)
-    first = named or machine.which("pdftotext")
-    if not first:
+    found = pdf_program.candidates(machine.env, machine.which, machine.exists,
+                                   machine.system == WINDOWS)  # fmt: skip
+    if not found:
         return Seen("poppler", MISSING, "no pdftotext is on PATH")
     if quick:
-        return Seen("poppler", FOUND, f"pdftotext at {first}", path=first)
-    family = _family(machine, first)
+        return Seen("poppler", FOUND, f"pdftotext at {found[0]}", path=found[0])
+    chosen = pdf_program.choose(found, named=bool(named), run=machine.run, alone=True)
+    broken = next((one for one in chosen.tried[:1] if named and one.failed), None)
+    fix = (f"correct {POPPLER} or remove it: {broken.program} does not run here"
+           if broken else None)  # fmt: skip
+    passed = "".join(f"; passed over the one at {one.program}: {one.failed}"
+                     for one in chosen.passed_over)  # fmt: skip
+    if chosen.program is None:
+        return Seen("poppler", MISSING, "no pdftotext here reads a PDF" + passed
+                    + "; a program installed for one user may not run for another, as under "
+                    "an agent's sandbox", fix=fix)  # fmt: skip
+    family = next(one.family for one in chosen.tried if one.program == chosen.program)
     if family != "poppler":
-        other = next((path for path in _others_on_path(machine, first)
-                      if _family(machine, path) == "poppler"), None)  # fmt: skip
-        what = f"the pdftotext at {first} is {family or 'not poppler'}'s"
-        if other:
-            return Seen("poppler", PARTIAL, f"{what}, and poppler's at {other} comes after it "
-                        f"on PATH; {POPPLER} picks it", path=other,
-                        fix=_set_variable(machine, POPPLER, other))  # fmt: skip
-        return Seen("poppler", PARTIAL, f"{what}, which gives no word's place for a PDF's "
-                    "paragraphs")  # fmt: skip
+        return Seen("poppler", PARTIAL, f"the pdftotext that runs here, at {chosen.program}, is "
+                    f"{family or 'not poppler'}'s, which gives no word's place for a PDF's "
+                    f"paragraphs{passed}", path=chosen.program, fix=fix)  # fmt: skip
     beside = [name for name in ("pdftoppm", "pdfinfo")
-              if not (_beside(machine, first, name) if named else machine.which(name))]
+              if not (_beside(machine, chosen.program, name) or machine.which(name))]
     if beside:
-        return Seen("poppler", PARTIAL, f"poppler's pdftotext at {first}, without "
-                    f"{' or '.join(beside)}", path=first)  # fmt: skip
-    return Seen("poppler", FOUND, f"poppler's pdftotext, pdftoppm and pdfinfo ({first})",
-                path=first)  # fmt: skip
+        return Seen("poppler", PARTIAL, f"poppler's pdftotext at {chosen.program}, without "
+                    f"{' or '.join(beside)}{passed}", path=chosen.program, fix=fix)  # fmt: skip
+    state = PARTIAL if fix else FOUND
+    return Seen("poppler", state, f"poppler's pdftotext, pdftoppm and pdfinfo "
+                f"({chosen.program}){passed}", path=chosen.program, fix=fix)  # fmt: skip
 
 
 def _runs(machine: Machine, named: str) -> bool:
@@ -300,8 +286,9 @@ def _runs(machine: Machine, named: str) -> bool:
 
 
 def _named_nothing(machine: Machine, named: str) -> Seen:
-    """MANUSCRIPT_GUARD_POPPLER naming no file: the variable wins over whatever is installed, so
-    putting it right is the step, and installing poppler is one only where PATH has none."""
+    """MANUSCRIPT_GUARD_POPPLER naming no file: the tool reads with a pdftotext on PATH, if one
+    is there, but the variable says the author meant another, so putting it right is the step,
+    and installing poppler is one only where PATH has none."""
     fix = f"correct {POPPLER} or remove it: it names {named}, which is not there"
     on_path = machine.which("pdftotext")
     if on_path:

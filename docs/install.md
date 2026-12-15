@@ -232,10 +232,11 @@ or where Azure Pipelines' `TF_BUILD`, Jenkins' `JENKINS_URL`, AWS CodeBuild's
 `CODEBUILD_BUILD_ID`, TeamCity's `TEAMCITY_VERSION` or Bamboo's `bamboo_planKey` is set. Nor
 does it start under `--offline`, from a hook, or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
 
-On Windows two programs are often there but not found. CRAN's R installer adds nothing to
-PATH, and in Git Bash, Git's own Xpdf `pdftotext` comes before any poppler. doctor finds each
-where it is and gives the `setx` line that names it, `MANUSCRIPT_GUARD_RSCRIPT` or
-`MANUSCRIPT_GUARD_POPPLER`; a new terminal then sees it.
+On Windows R is often there but not found: CRAN's installer adds nothing to PATH. doctor
+finds it where it is and gives the `setx` line that names it, `MANUSCRIPT_GUARD_RSCRIPT`; a
+new terminal then sees it. doctor also asks each `pdftotext` it finds to read a one-page PDF,
+and says which one the tool reads PDFs with and which it passes over, and why: a program can
+be on PATH and not run, as below.
 
 ### What each system installs it with
 
@@ -291,21 +292,28 @@ notices, and the same file says how.
 paragraphs, its columns in reading order, its tables and legends apart and without its
 running heads and line numbers. Only poppler's `pdftotext` gives each word's place
 (`-bbox-layout`). Linux and macOS packages of poppler (`poppler-utils`, `brew install
-poppler`, conda-forge's `poppler`) put it on `PATH`, and nothing more is needed. Git for
-Windows puts Xpdf's `pdftotext` on `PATH`, which gives no word's place; a poppler installed
-beside it (MiKTeX ships one, and conda-forge has a build for Windows) is used for this where
-the variable `MANUSCRIPT_GUARD_POPPLER` names it:
+poppler`, conda-forge's `poppler`) put it on `PATH`, and nothing more is needed.
+
+One `pdftotext` reads every PDF, for the paragraphs and for everything else: its numbers, its
+Abstract against its Results, its reference list, `compare`, a cited work's text and pages.
+It is chosen among the one the variable `MANUSCRIPT_GUARD_POPPLER` names and each one on
+`PATH`, in that order. Where there is one, it is the one. Where there are more, each is asked
+to read a one-page PDF, and the tool takes the variable's where it reads, else the first
+poppler on `PATH` that reads, else the first `pdftotext` there that reads. So in Git Bash,
+where Git for Windows puts Xpdf's `pdftotext` first, a poppler later on `PATH` (MiKTeX ships
+one) is the one used. A program can be on `PATH` and not run: an agent's sandbox may run
+commands as another user, for whom MiKTeX, installed for one user, has no setup, or for whom
+Windows will not start Git's. Such a program is passed over, and where none reads a PDF the
+audit says what each did and what to install. The variable picks one program over the others:
 
 ```bash
 export MANUSCRIPT_GUARD_POPPLER="/path/to/poppler/bin/pdftotext"
 ```
 
-The variable is read before `PATH`, so it also picks one poppler over another. The program it
-names is used for the paragraphs, and, with the `pdftoppm` beside it, for the pages of cited works
-in a co-author's file. Every other reading of a PDF's text,
-its numbers, its Abstract against its Results, its reference list, and all of `compare`, uses
-the `pdftotext` on `PATH` as before. Where neither gives each word's place, the report says
-that G6 and G14 read the PDF's lines as `pdftotext` gives them, and why.
+`pdfinfo` and `pdftoppm` are taken from the folder of the `pdftotext` chosen, else from `PATH`.
+A `pdftotext` neither on `PATH` nor named by the variable is not looked for. Where the one
+chosen gives no word's place, the report says that G6 and G14 read the PDF's lines as
+`pdftotext` gives them, and why.
 
 ## The R emitter (only if your analysis is in R)
 

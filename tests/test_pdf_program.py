@@ -1,0 +1,301 @@
+"""Which pdftotext reads a PDF (`pdf_program`): the variable's where it reads, else the first
+poppler on PATH that reads, else the first program there that reads, one program for every
+reading of a PDF.
+
+A program can be on PATH and not run: under Codex's Windows sandbox MiKTeX's pdftotext found no
+setup for the sandbox's user and Windows would not start Git's (2026-12-15). The choice among
+programs is held here with programs that answer from a table; the end-to-end tests put a
+program that cannot read before a real pdftotext on PATH, and skip where there is none.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from manuscript_guard import pdf_program
+from manuscript_guard.auditing import pdf as reading
+from manuscript_guard.cli import main
+
+sys.path.insert(0, str(Path(__file__).parent))
+from proof_pdf import typeset  # noqa: E402
+
+POPPLER_SAYS = "pdftotext version 24.04.0\nCopyright 2005-2024 The Poppler Developers\n"
+XPDF_SAYS = "pdftotext version 4.00\nCopyright 1996-2017 Glyph & Cog, LLC\n"
+WINDOWS = os.name == "nt"
+
+
+class Programs:
+    """A `subprocess.run` for programs that answer from a table: each program, by its path,
+    says its version (`-v`) and reads a PDF or fails as its entry says. Every call is
+    recorded, and every one carries a time limit."""
+
+    def __init__(self, **programs: tuple[str, str | Exception | int]):
+        self.programs = programs
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv, **options):
+        assert options.get("timeout"), f"{argv[0]} was run without a time limit"
+        self.calls.append(list(argv))
+        says, reads = self.programs[argv[0]]
+        if argv[1:] == ["-v"]:
+            return subprocess.CompletedProcess(argv, 99, stdout="", stderr=says)
+        if isinstance(reads, Exception):
+            raise reads
+        if isinstance(reads, int):
+            return subprocess.CompletedProcess(argv, reads, stdout="",
+                                               stderr="major issue: fresh TeX installation")
+        return subprocess.CompletedProcess(argv, 0, stdout=reads, stderr="")
+
+
+def test_one_program_is_taken_without_being_run() -> None:
+    def never(*_args, **_kwargs):
+        raise AssertionError("a program was run")
+
+    assert pdf_program.choose(["a"], run=never) == pdf_program.Choice("a")
+    assert pdf_program.choose([], run=never) == pdf_program.Choice(None)
+
+
+def test_a_program_that_cannot_read_is_passed_over_for_the_next() -> None:
+    """The case of Codex's sandbox: the first on PATH stops at once, the second reads."""
+    run = Programs(miktex=(POPPLER_SAYS, 1), git=(XPDF_SAYS, pdf_program.WORDS))
+    chosen = pdf_program.choose(["miktex", "git"], run=run)
+    assert chosen.program == "git"
+    (skipped,) = chosen.passed_over
+    assert skipped.program == "miktex" and skipped.family == "poppler"
+    assert skipped.failed == "it stopped with exit 1: major issue: fresh TeX installation"
+
+
+def test_a_program_windows_will_not_start_is_passed_over() -> None:
+    run = Programs(git=(XPDF_SAYS, OSError("Illegal System DLL Relocation")),
+                   other=(XPDF_SAYS, pdf_program.WORDS))  # fmt: skip
+    chosen = pdf_program.choose(["git", "other"], run=run)
+    assert chosen.program == "other"
+    assert chosen.passed_over[0].failed == (
+        "it could not be started (Illegal System DLL Relocation)")
+
+
+def test_a_program_that_does_not_answer_is_passed_over() -> None:
+    run = Programs(slow=(POPPLER_SAYS, subprocess.TimeoutExpired("slow", 30)),
+                   quick=(POPPLER_SAYS, pdf_program.WORDS))  # fmt: skip
+    chosen = pdf_program.choose(["slow", "quick"], run=run)
+    assert chosen.program == "quick"
+    assert chosen.passed_over[0].failed == "it did not answer within 30 seconds"
+
+
+def test_a_program_that_reads_no_text_is_passed_over() -> None:
+    run = Programs(empty=(POPPLER_SAYS, "  \n"), full=(POPPLER_SAYS, pdf_program.WORDS))
+    chosen = pdf_program.choose(["empty", "full"], run=run)
+    assert chosen.program == "full"
+    assert chosen.passed_over[0].failed == "it gave no text for a page that holds a line"
+
+
+def test_poppler_comes_before_xpdf_found_first_on_path() -> None:
+    """Git for Windows puts Xpdf's first on PATH in its shell; a poppler after it is the one
+    chosen, since only poppler's gives each word's place."""
+    run = Programs(xpdf=(XPDF_SAYS, pdf_program.WORDS), poppler=(POPPLER_SAYS, pdf_program.WORDS))
+    chosen = pdf_program.choose(["xpdf", "poppler"], run=run)
+    assert chosen.program == "poppler" and not chosen.passed_over
+
+
+def test_xpdf_is_chosen_where_no_poppler_reads() -> None:
+    run = Programs(xpdf=(XPDF_SAYS, pdf_program.WORDS), poppler=(POPPLER_SAYS, 1))
+    assert pdf_program.choose(["xpdf", "poppler"], run=run).program == "xpdf"
+
+
+def test_the_variable_s_program_is_chosen_where_it_reads_whatever_it_is() -> None:
+    run = Programs(named=(XPDF_SAYS, pdf_program.WORDS), poppler=(POPPLER_SAYS, pdf_program.WORDS))
+    chosen = pdf_program.choose(["named", "poppler"], named=True, run=run)
+    assert chosen.program == "named"
+    assert run.calls == [["named", "-v"], run.calls[1]], run.calls
+    # The variable's that does not read is passed over like any other.
+    run = Programs(named=(POPPLER_SAYS, 1), poppler=(POPPLER_SAYS, pdf_program.WORDS))
+    assert pdf_program.choose(["named", "poppler"], named=True, run=run).program == "poppler"
+
+
+def test_none_that_reads_is_none_chosen_and_each_is_said() -> None:
+    run = Programs(miktex=(POPPLER_SAYS, 1), git=(XPDF_SAYS, OSError("Access is denied")))
+    chosen = pdf_program.choose(["miktex", "git"], run=run)
+    assert chosen.program is None
+    said = pdf_program.unusable(chosen)
+    assert "no pdftotext here reads a PDF: the one at miktex it stopped with exit 1" in said
+    assert "the one at git it could not be started (Access is denied)" in said
+    assert "manuscript-guard doctor" in said and pdf_program.POPPLER in said
+
+
+def test_alone_asks_the_only_program_too() -> None:
+    run = Programs(only=(POPPLER_SAYS, 1))
+    chosen = pdf_program.choose(["only"], run=run, alone=True)
+    assert chosen.program is None and chosen.passed_over[0].program == "only"
+
+
+def test_a_windows_status_is_named_as_windows_names_it() -> None:
+    assert pdf_program._code(3221226089) == "exit 0xC0000269"
+    assert pdf_program._code(2) == "exit 2"
+
+
+def test_the_candidates_are_the_variable_s_then_path_s_each_once(tmp_path: Path) -> None:
+    files = {tmp_path / "named" / "pdftotext", tmp_path / "a" / "pdftotext",
+             tmp_path / "b" / "pdftotext"}  # fmt: skip
+    path = os.pathsep.join(str(tmp_path / name) for name in ("a", "none", "b", "a"))
+    env = {pdf_program.POPPLER: str(tmp_path / "named" / "pdftotext"), "PATH": path}
+    found = pdf_program.candidates(env, lambda _name: str(tmp_path / "a" / "pdftotext"),
+                                   lambda file: file in files, windows=False)  # fmt: skip
+    assert found == [str(tmp_path / name / "pdftotext") for name in ("named", "a", "b")]
+
+
+def test_no_pdftotext_found_by_which_is_none_on_path(tmp_path: Path) -> None:
+    """`which` is asked first: where it finds none, PATH's folders are not read."""
+    env = {"PATH": str(tmp_path)}
+    assert pdf_program.candidates(env, lambda _name: None, lambda _file: True, False) == []
+
+
+def test_a_variable_naming_no_file_is_not_a_candidate_and_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gone = str(tmp_path / "gone" / "pdftotext")
+    assert pdf_program.candidates({pdf_program.POPPLER: gone}, lambda _name: None,
+                                  lambda _file: False, False) == []  # fmt: skip
+    monkeypatch.setenv(pdf_program.POPPLER, gone)
+    monkeypatch.setenv("PATH", "")
+    assert pdf_program.unusable().startswith(f"{pdf_program.POPPLER} names {gone}, which is not "
+                                             "there; no pdftotext is installed here")  # fmt: skip
+
+
+def test_on_windows_the_variable_names_the_exe_windows_runs(tmp_path: Path) -> None:
+    named = tmp_path / "bin" / "pdftotext"
+    exe = named.with_name("pdftotext.exe")
+    found = pdf_program.candidates({pdf_program.POPPLER: str(named)}, lambda _name: None,
+                                   lambda file: file == exe, windows=True)  # fmt: skip
+    assert found == [str(exe)]
+
+
+# ------------------------------------------------------------------ with real programs
+
+
+def _real() -> str | None:
+    return pdf_program.program()
+
+
+needs_pdftotext = pytest.mark.skipif(shutil.which("pdftotext") is None
+                                     and not os.environ.get(pdf_program.POPPLER),
+                                     reason="pdftotext is not installed")  # fmt: skip
+
+
+def _broken(folder: Path) -> Path:
+    """A pdftotext that cannot read a PDF, in `folder`: on Windows a file Windows will not
+    start, elsewhere a script that stops as MiKTeX's did for a user it was not set up for."""
+    folder.mkdir(parents=True)
+    if WINDOWS:
+        program = folder / "pdftotext.exe"
+        program.write_bytes(b"not a program\n")
+        return program
+    program = folder / "pdftotext"
+    program.write_text("#!/bin/sh\necho 'major issue: fresh TeX installation' >&2\nexit 1\n",
+                       encoding="utf-8")  # fmt: skip
+    program.chmod(program.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return program
+
+
+def _same(path: Path | str, said: str) -> bool:
+    """Whether `said` names `path`, in the case `which` gives it (Windows' ".EXE")."""
+    return os.path.normcase(str(path)) in os.path.normcase(said)
+
+
+@needs_pdftotext
+def test_the_probe_pdf_is_read_by_the_pdftotext_here(tmp_path: Path) -> None:
+    real = _real()
+    assert real is not None
+    assert pdf_program.reads(real) == ""
+    page = tmp_path / "probe.pdf"
+    page.write_bytes(pdf_program.PROBE)
+    done = subprocess.run([real, "-enc", "UTF-8", str(page), "-"], capture_output=True,
+                          timeout=60, check=False)  # fmt: skip
+    assert pdf_program.WORDS in done.stdout.decode("utf-8")
+
+
+@needs_pdftotext
+def test_a_pdf_is_audited_where_the_first_pdftotext_on_path_cannot_read(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End to end, the case of Codex's sandbox: the pdftotext first on PATH does not read,
+    the next does, and the audit reads the PDF with it as though the first were not there."""
+    real = _real()
+    assert real is not None
+    broken = _broken(tmp_path / "broken")
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(broken.parent), str(Path(real).parent),
+                                                os.environ.get("PATH", "")]))  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(["Results", "Of 412 patients, 77 (18.7%) had the event."],
+                              columns=1))  # fmt: skip
+    assert not _same(broken, pdf_program.program() or "")
+    assert main(["audit", str(paper), "--json"]) != 2, capsys.readouterr().err
+    report = json.loads(capsys.readouterr().out)
+    assert "findings" in report
+    assert _same(broken, pdf_program.choice().passed_over[0].program)
+
+
+def test_a_pdf_none_of_whose_pdftotexts_reads_is_refused_naming_each(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = _broken(tmp_path / "one"), _broken(tmp_path / "two")
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(first.parent), str(second.parent)]))
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(["Results", "Of 412 patients."], columns=1))
+    assert main(["audit", str(paper)]) == 2
+    err = " ".join(capsys.readouterr().err.split())
+    assert "paper.pdf is a PDF, and no pdftotext here reads a PDF" in err, err
+    assert _same(f"the one at {first}", err) and _same(f"the one at {second}", err), err
+    assert "manuscript-guard doctor" in err, err
+    with pytest.raises(reading.UnreadablePdf, match="no pdftotext here reads a PDF"):
+        reading.read_pdf(paper)
+
+
+def test_the_only_pdftotext_failing_on_a_pdf_is_said_to_be_at_fault_where_it_reads_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One program is taken untried; where it fails on the PDF, it is then given the probe,
+    and where that fails too, the program is said to be at fault rather than the PDF."""
+    only = _broken(tmp_path / "only")
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", str(only.parent))
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(["Results"], columns=1))
+    with pytest.raises(reading.UnreadablePdf) as raised:
+        reading.read_pdf(paper)
+    said = " ".join(str(raised.value).split())
+    assert _same(f"the pdftotext at {only}, the only one here, does not read a PDF", said), said
+    assert "manuscript-guard doctor" in said
+
+
+def test_pdfinfo_is_taken_from_beside_the_pdftotext_chosen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "poppler"
+    folder.mkdir()
+    name = "pdfinfo.exe" if WINDOWS else "pdfinfo"
+    (folder / name).write_bytes(b"")
+    (folder / ("pdftotext.exe" if WINDOWS else "pdftotext")).write_bytes(b"")
+    monkeypatch.setattr(pdf_program, "program",
+                        lambda: str(folder / ("pdftotext.exe" if WINDOWS else "pdftotext")))
+    assert pdf_program.beside("pdfinfo") == str(folder / name)
+
+
+def test_the_choice_is_made_again_where_path_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, second = _broken(tmp_path / "one"), _broken(tmp_path / "two")
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", str(first.parent))
+    assert _same(first, pdf_program.program() or "")
+    monkeypatch.setenv("PATH", str(second.parent))
+    assert _same(second, pdf_program.program() or "")

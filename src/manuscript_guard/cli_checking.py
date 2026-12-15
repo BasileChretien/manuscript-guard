@@ -667,8 +667,8 @@ def _audit(args: argparse.Namespace, package) -> int:
     from manuscript_guard.auditing.by_title import look_up_all
     from manuscript_guard.auditing.gates import run_gates
     from manuscript_guard.auditing.latex import is_entry, set_aside
-    from manuscript_guard.auditing.pdf import NO_PDFTOTEXT, is_pdf
     from manuscript_guard.auditing.pdf import can_read as can_read_pdf
+    from manuscript_guard.auditing.pdf import is_pdf, not_readable
     from manuscript_guard.keys import Notice
 
     if (args.dry_run or args.lookup_cache) and not args.lookup:
@@ -767,7 +767,7 @@ def _audit(args: argparse.Namespace, package) -> int:
     unread_pdf = next((p for p in papers if is_pdf(p)), None) if not can_read_pdf() else None
     if unread_pdf is not None:
         return _audit_refused(args, "manuscript-guard audit: "
-                              + NO_PDFTOTEXT.format(name=unread_pdf.name))  # fmt: skip
+                              + not_readable(unread_pdf.name))  # fmt: skip
 
     # The package's results files, as --against would name them, beside any it names.
     packaged = (sorted(p for p in package.results_dir.glob("*.json") if p.is_file())

@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from manuscript_guard import pdf_program
 from manuscript_guard.reporting import Recipe, RecipeError, build_profile, transcribe, verify
 
 _MAIN = (
@@ -651,7 +652,7 @@ def pdftotext_runs(monkeypatch: pytest.MonkeyPatch, script: str) -> None:
     def run(command, **options):
         return real_run([sys.executable, "-c", script, *command[1:]], **options)
 
-    monkeypatch.setattr(columns.shutil, "which", lambda name: name)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
     monkeypatch.setattr(columns.subprocess, "run", run)
 
 
@@ -782,7 +783,7 @@ def test_a_pdftotext_that_does_not_answer_is_refused_in_a_sentence(
     def run(*_args, **_options):
         raise raised
 
-    monkeypatch.setattr(columns.shutil, "which", lambda name: name)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
     monkeypatch.setattr(columns.subprocess, "run", run)
     path = tmp_path / "ARRIVE.pdf"
     path.write_bytes(b"%PDF-1.4")

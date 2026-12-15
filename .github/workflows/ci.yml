@@ -79,8 +79,9 @@ jobs:
       # Ubuntu and macOS have no pdftotext of their own, and poppler's goes on PATH, as an
       # author's install puts it, so every test that needs a pdftotext runs there too.
       # Windows has Git's, Xpdf 4.00, which gives no word's place: it stays on PATH, where
-      # every other reader of a PDF uses it and the tests of the Xpdf fallback run, and
-      # poppler's is named by MANUSCRIPT_GUARD_POPPLER (docs/install.md).
+      # the tests of the Xpdf fallback find it with the variable unset, and poppler's is
+      # named by MANUSCRIPT_GUARD_POPPLER, which every reading of a PDF then uses
+      # (pdf_program, docs/install.md).
       - uses: mamba-org/setup-micromamba@v2
         timeout-minutes: 8
         with:
@@ -264,8 +265,9 @@ jobs:
       # Ubuntu and macOS have no pdftotext of their own, and poppler's goes on PATH, as an
       # author's install puts it, so every test that needs a pdftotext runs there too.
       # Windows has Git's, Xpdf 4.00, which gives no word's place: it stays on PATH, where
-      # every other reader of a PDF uses it and the tests of the Xpdf fallback run, and
-      # poppler's is named by MANUSCRIPT_GUARD_POPPLER (docs/install.md).
+      # the tests of the Xpdf fallback find it with the variable unset, and poppler's is
+      # named by MANUSCRIPT_GUARD_POPPLER, which every reading of a PDF then uses
+      # (pdf_program, docs/install.md).
       - uses: mamba-org/setup-micromamba@v2
         timeout-minutes: 8
         with:

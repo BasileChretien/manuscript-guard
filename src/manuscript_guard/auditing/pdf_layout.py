@@ -17,7 +17,11 @@ put back together by position (the design of 2026-11-26 and the author's answers
   numbers, each kept as the printed number of the line on its baseline;
 - the publisher's sidebar beside a first page's text, its blocks set small and narrow, the
   editors, the dates, the licence and how to cite the paper, is taken out, each block said
-  (`_sidebar`; Basile's go-ahead of 2026-12-14);
+  (`_sidebar`; Basile's go-ahead of 2026-12-14); and on every page, each block that opens on
+  a publisher's label, "Copyright:", "How to cite this article:", "Received: 3 May 2024",
+  and a revised version's amendments as F1000 sets them over its text, under "Amendments
+  from Version 1" (`_by_label`; Basile, 2026-12-15, "Place and label", "Take it out", "Add
+  both labels");
 - the blocks of a page are read in bands cut by the blocks that cross its middle, and in
   each band the left column top to bottom, then the right: poppler's own flow order put a
   right column before the left on a real paper;
@@ -135,6 +139,39 @@ SIDEBAR = 0.8
 #: A block beside nothing joins the sidebar where it stands within this many of the text's
 #: line heights above or below a block of it (`_sidebar`).
 SIDEBAR_REACH = 3.0
+#: A date as a publisher's dates set one: a day and a month's name, whole or cut short, "3
+#: May 2024", "Jan. 12, 2024", or a date in numbers, "2024-05-03", "03/05/2024"; not a
+#: count, "2 doses".
+_MONTH = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+          r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?")
+_DATE = (rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}|{_MONTH}\s+\d{{1,2}}\b"
+         r"|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b)")
+#: What a block of the publisher's matter opens on, on any page (`_by_label`; Basile,
+#: 2026-12-15, "Place and label"): a licence or a copyright, "©", "Copyright:", "Copyright ©
+#: 2024", "Open Access This article is licensed", "This is an open access article"; how to
+#: cite the paper, "How to cite this article", "Cite this article as", "Citation:"; its
+#: editors and reviewers, "Academic Editor(s):", "Edited by:", "Reviewed by:"; and its
+#: dates, "Received:", "Accepted 3 May 2024", "Published online: 3 May 2024". Each opens on
+#: a capital (`_by_label`), and a label whose words a sentence of the text may open on,
+#: "Copyright law", "Citation counts", "Reviewed by two of us", "Published reports", has a
+#: colon or a date after it.
+PUBLISHER_LABEL = re.compile(
+    r"(?:©"
+    r"|copyright\s*(?::|©|\(c\)|\d{4}\b)"
+    r"|open\s+access\s+this\s+(?:article|work|book|chapter)\s+is\b"
+    r"|this\s+(?:is\s+an\s+open[\s-]access\s+article"
+    r"|(?:article|work)\s+is\s+(?:an\s+open[\s-]access\s+article|licensed|distributed)\b)"
+    r"|(?:how\s+to\s+cite|cite)\s+this\s+(?:article|paper)\b"
+    r"|citation\s*:"
+    r"|academic\s+editor(?:s|\(s\))?\s*:|(?:edited|reviewed)\s+by\s*:"
+    rf"|(?:received|accepted|published)(?:\s+online)?(?:\s*:|\s+(?:on\s+)?{_DATE})"
+    r")",
+    re.IGNORECASE,
+)
+#: The label of the amendments F1000 sets over a revised version's text, "REVISED Amendments
+#: from Version 1" (`_by_label`; Basile, 2026-12-15, "Add both labels"): it and the blocks
+#: under it set smaller than the text are the publisher's matter.
+AMENDMENTS = re.compile(r"(?:revised\s+)?amendments\s+from\s+version\s+\d+\b", re.IGNORECASE)
 
 #: A display's label at the start of a legend's first line: with a stop, a colon or a bar
 #: after it, a dash before a capital, "Figure 1—Title", "Figure 1 – Title", or alone
@@ -284,8 +321,10 @@ class Row:
 class Layout:
     """A PDF's lines as rebuilt: `rows` in reading order; `displays` the kind of each,
     "figure" or "table"; `furniture` what was taken out, once each; `running` each running
-    head and foot taken out, `(page, "head" or "foot", text)`; the number of pages; and
-    `taken`, each block taken out as the publisher's matter (`_sidebar`), its lines."""
+    head and foot taken out, `(page, "head" or "foot", text)`; the number of pages;
+    `taken`, each block taken out as the publisher's matter, its lines; and `labelled`, how
+    many of those were taken by the label they open on (`_by_label`), the rest being the
+    first page's sidebar (`_sidebar`)."""
 
     rows: tuple[Row, ...]
     displays: tuple[str, ...]
@@ -293,6 +332,7 @@ class Layout:
     running: tuple[tuple[int, str, str], ...]
     pages: int
     taken: tuple[str, ...] = ()
+    labelled: int = 0
 
 
 # ------------------------------------------------------------------ the program
@@ -564,6 +604,38 @@ def _sidebar(blocks: list[Block], height: float, width: float, page: int) -> lis
                     grown = True
                     break
     return [block for block in blocks if id(block) in found]
+
+
+def _by_label(blocks: list[Block], height: float) -> list[Block]:
+    """The blocks of a page that open on a publisher's label (`PUBLISHER_LABEL`), a capital
+    or "©" first, on any page: a licence, how to cite the paper, its editors, its dates; and
+    a revised version's amendments (`AMENDMENTS`), with the blocks under them that are set
+    smaller than the text (`SMALLER`, `_size`), each within `SIDEBAR_REACH` of the text's
+    line heights under the one above, up to the first set at the text's size."""
+    found: list[Block] = []
+    for block in blocks:
+        first = " ".join(block.lines[0].text.split())
+        if AMENDMENTS.match(first):
+            found += [block, *_amended(block, blocks, height)]
+        elif (first[:1].isupper() or first.startswith("©")) and PUBLISHER_LABEL.match(first):
+            found.append(block)
+    return list({id(block): block for block in found}.values())
+
+
+def _amended(label: Block, blocks: list[Block], height: float) -> list[Block]:
+    """The blocks of a version's amendments under their label `label` (`_by_label`)."""
+    under = sorted((one for one in blocks
+                    if one is not label and one.y0 >= label.y1 - BASELINE
+                    and one.x0 < label.x1 and one.x1 > label.x0),
+                   key=lambda one: one.y0)  # fmt: skip
+    found: list[Block] = []
+    foot = label.y1
+    for one in under:
+        if one.y0 - foot > SIDEBAR_REACH * height or _size(one) > height - SMALLER:
+            break
+        found.append(one)
+        foot = max(foot, one.y1)
+    return found
 
 
 def _raised(line: Line) -> None:
@@ -965,6 +1037,7 @@ def rebuilt(text: str) -> Layout:
         furniture.append("the margin's line numbers")
     flow = _Flow(_body_height(pages), _usual_width(pages))
     taken: list[str] = []
+    labelled = 0
     for page in pages:
         blocks = []
         for block in page.blocks:
@@ -974,9 +1047,14 @@ def rebuilt(text: str) -> Layout:
         side = _sidebar(blocks, flow.height, flow.width, page.number)
         if side:
             furniture.append("the publisher's sidebar beside the first page's text")
-            taken += ["\n".join(" ".join(line.text.split()) for line in block.lines)
-                      for block in side]  # fmt: skip
             blocks = [block for block in blocks if all(block is not one for one in side)]
+        marked = _by_label(blocks, flow.height)
+        if marked:
+            furniture.append("the publisher's matter its labels open")
+            labelled += len(marked)
+            blocks = [block for block in blocks if all(block is not one for one in marked)]
+        taken += ["\n".join(" ".join(line.text.split()) for line in block.lines)
+                  for block in [*side, *marked]]  # fmt: skip
         counted = 0
         read = ordered(_one_baseline(blocks))
         kinds = [_kind(block, flow.height, flow.width) for block in read]
@@ -995,7 +1073,7 @@ def rebuilt(text: str) -> Layout:
                      " ".join(line.cited.split()), paragraph, display)
                  for line, page, paragraph, display in flow.rows)  # fmt: skip
     return Layout(rows, tuple(flow.displays), tuple(dict.fromkeys(furniture)),
-                  tuple(running), len(pages), tuple(taken))
+                  tuple(running), len(pages), tuple(taken), labelled)
 
 
 def read_layout(path: Path) -> tuple[Layout, str]:

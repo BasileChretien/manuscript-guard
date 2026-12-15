@@ -1669,6 +1669,22 @@ def test_the_limits_of_a_line_s_end_in_a_pdf_are_as_design_md_says() -> None:
     assert _meanings(found) == ["KME is defined as 'Kaplan\N{EN DASH} Meier estimator'"]
 
 
+@pytest.mark.parametrize("label", ["Funding:", "Grant information:", "Acknowledgements:"])
+def test_a_pdf_s_statement_under_a_plain_label_is_quiet(project: Path, label: str) -> None:
+    """Basile, 2026-12-15, "Make it quiet": a PDF's text has every label, its bold lost, so a
+    statement under a plain label whose name is one of the quiet statements' is quiet as a
+    bold label's is in a Word paper: a funder named once with its acronym is owed no later
+    use (pdf-biol-C1's NIH). In a Word paper or a Markdown file a plain label's statement
+    still owes it one, as before; and a plain "Abbreviations:" opens no quiet statement."""
+    text = (f"# Abstract\n\nWe read the records of the cohort in each year.\n\n{label} This "
+            "work was supported by the National Institutes of Health (NIH).\n\n# Introduction"
+            "\n\nThe records of the cohort were read.\n")
+    assert _pdf_findings(text) == []
+    assert [f.code for f in written(project, text).findings] == ["abbreviation-unused"]
+    plain = text.replace(label, "Abbreviations:")
+    assert [code for code, _message in _pdf_findings(plain)] == ["abbreviation-unused"]
+
+
 def _meanings(found: list[tuple[str, str]]) -> list[str]:
     """What each `abbreviation-redefined` says, up to the place it names."""
     return [message.split(";")[0].split(" here")[0] for code, message in found
@@ -3188,6 +3204,8 @@ def test_a_line_that_is_more_than_a_section_s_name_is_still_read(
         "Sources of funding",
         "Financial disclosure",
         "Author statement",
+        # F1000's (Basile, 2026-12-15, "Add both labels").
+        "Grant information",
     ],
 )
 def test_initials_and_funders_are_not_abbreviations(project: Path, heading: str) -> None:
@@ -3318,6 +3336,19 @@ def test_a_short_form_with_a_digit_not_used_again_is_a_question(project: Path) -
                               "# Methods\n\nThe dune held.\n")  # fmt: skip
     assert [(f.question, f.severity) for f in listed.findings
             if f.message.startswith("CNR1 is in the list")] == [(False, "warn")]  # fmt: skip
+
+
+@pytest.mark.parametrize("label", ["# Grant information\n\n", "**Grant information:** "])
+def test_f1000_s_grant_information_is_a_funding_statement(project: Path, label: str) -> None:
+    """Basile, 2026-12-15 ("Add both labels"): F1000's "Grant information", under a heading or
+    as a bold label, is read as a funding statement is: a funder named once with its acronym
+    is not unused, and a funder's capitals are not abbreviations owed a definition."""
+    report = written(
+        project,
+        f"# Methods\n\n{PLAIN}\n\n{label}Funded by the National Institutes of Health (NIH) "
+        "and the ANR.\n",
+    )
+    assert not report.findings, found(report)
 
 
 def test_a_funder_named_once_with_its_acronym_is_not_unused(project: Path) -> None:

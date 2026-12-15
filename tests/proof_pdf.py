@@ -41,6 +41,8 @@ _EXTRA = (
     ("\N{DEGREE SIGN}", "degree"),
     # A format character a typesetter leaves after a heading's number (pdf-multi-C4).
     ("\N{ZERO WIDTH NON-JOINER}", "uni200C"),
+    # A publisher's licence, "© 2024 the authors" (`pdf_layout.PUBLISHER_LABEL`).
+    ("\N{COPYRIGHT SIGN}", "copyright"),
 )
 _CODES = {char: 128 + index for index, (char, _name) in enumerate(_EXTRA)}
 
@@ -55,7 +57,7 @@ _ASCII_WIDTHS = (
 )  # fmt: skip
 #: The widths of the glyphs from 128, in the order of `_EXTRA`.
 _EXTRA_WIDTHS = (584, 500, 500, 167, 333, 556, 1000, 222, 222, 333, 333, 584, 549, 549, 584,
-                 278, 278, 333, 556, 556, 556, 556, 400, 0)  # fmt: skip
+                 278, 278, 333, 556, 556, 556, 556, 400, 0, 737)  # fmt: skip
 
 
 def width(text: str, size: float) -> float:
@@ -121,7 +123,9 @@ def pdf(pages: list[list[Piece]], author: str | None = None) -> bytes:
     """A PDF of A4-sized pages, each setting its pieces in Helvetica, with `author` as the
     Author of its Info dictionary where it is given (plain ASCII, no brackets)."""
     differences = b"[128 " + b" ".join(b"/" + name.encode() for _c, name in _EXTRA) + b"]"
-    widths = b" ".join(b"%d" % w for w in (*_ASCII_WIDTHS, *_EXTRA_WIDTHS))
+    # Code 127, which no character is set at, between the space-to-tilde and the extra
+    # glyphs from 128: without it each extra glyph had the next one's width, the last none.
+    widths = b" ".join(b"%d" % w for w in (*_ASCII_WIDTHS, 0, *_EXTRA_WIDTHS))
     font = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type "
             b"/Encoding /BaseEncoding /WinAnsiEncoding /Differences " + differences
             + b" >> /FirstChar 32 /LastChar %d /Widths [" % (127 + len(_EXTRA)) + widths

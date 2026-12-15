@@ -3843,6 +3843,43 @@ SIDEBAR_NOTES = ("Data were drawn from the survey of the three towns.",
                  "Each site kept its own records of the visits.")
 SIDEBAR_SHORT_NOTES = ("Records were kept at each site.", "Visits were made each week.",
                        "Each town was surveyed once.")
+#: The blocks of the publisher's matter a later page sets that open on its labels
+#: (`pdf_layout.PUBLISHER_LABEL`), by kind, each set small as a block of its own; `{day}` a
+#: day of May 2024.
+PUBLISHER_LABELS = {
+    "licence": ("© 2024 the authors of the cohort.", "Copyright: © 2024 Ann Adam et al.",
+                "Copyright © 2024 the authors.",
+                "Open Access This article is licensed under a licence.",
+                "This is an open access article under a licence."),
+    "cite": ("How to cite this article: Adam A. Records of the cohort.",
+             "Cite this article as: Adam A. Records of the cohort.",
+             "Citation: Adam A (2024) Records of the cohort."),
+    "editors": ("Academic Editor: Bo Coan", "Academic Editors: Bo Coan and Cy Dozier",
+                "Edited by: Bo Coan", "Reviewed by: Cy Dozier"),
+    "dates": ("Received: {day} May 2024", "Accepted {day} May 2024",
+              "Published online: May {day}, 2024", "Received 2024-05-{day:02d}"),
+}
+#: Sentences of the text that open on a label's words with no colon or date after them, each
+#: set as a block of its own; by the label they are like: they are read as the text.
+PUBLISHER_NEAR = {
+    "licence": ("Copyright law was kept at each site.", "Copyright holders were asked first."),
+    "cite": ("Citation counts were read in each year.",),
+    "editors": ("Reviewed by two of us, the records were kept.",
+                "Edited by hand, the records were read."),
+    "dates": ("Published reports of each site were read.", "Accepted practice was kept.",
+              "Received doses were counted."),
+}
+#: A statement under a label in plain type, as a PDF sets every one, the label one of G14's
+#: quiet statements' (`gates.language._QUIET`): a funder named once with its acronym in it is
+#: owed no later use (Basile, 2026-12-15, "Make it quiet").
+PLAIN_STATEMENTS = ("Funding:", "Grant information:", "Financial support:")
+#: A sentence of the text that opens on a label's word and a count, which is not a date.
+PUBLISHER_COUNTS = ("Received 2 visits each week, the cohort was kept.",
+                    "Accepted 3 of the 4 records, the sites were read.")
+#: The amendments F1000 sets over a revised version's text (`pdf_layout.AMENDMENTS`): their
+#: label, at the text's size, and the box under it set smaller.
+AMENDED = ("REVISED Amendments from Version 1", "Amendments from Version 2")
+AMENDED_SIZE = 8.0
 
 
 def _set_lines(words: list[str], size: float, measure: float, gap: float = 0.0,
@@ -3880,8 +3917,20 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     column's text and beside nothing, in the sidebar's strip and far below it; and a note at
     the top of the second page's right column, where no sidebar stands.
 
+    A second page sets the publisher's matter that opens on its labels (`PUBLISHER_LABELS`),
+    one block of each kind: a licence, how to cite the paper, its editors and its dates; and
+    sentences of the text whose blocks open on those labels' words with no colon or date
+    after them (`PUBLISHER_NEAR`), one of each kind, and one on a count (`PUBLISHER_COUNTS`),
+    each read where it stands; and a funding statement under a label in plain type
+    (`PLAIN_STATEMENTS`) that names its funder once with its acronym. Its right column's
+    last paragraph goes on onto a third page, whose left column opens on the rest in lower
+    case with a date, "received 3 May 2024 at each site.". The third page's right column
+    sets a revised version's amendments as F1000 does (`AMENDED`), their label at the text's
+    size and the box under it in two blocks set smaller, the first of them a note G6 reads
+    as revision residue; the text goes on under them at its size.
+
     Gives the pages, the head, `blocks` as `pdf_layouts` gives them, and `taken`: each line
-    of the sidebar, as pdftotext reads it."""
+    of the publisher's matter, as pdftotext reads it."""
     from proof_pdf import ACROSS, BODY, COLUMN, SIDE_GAP, said, width
 
     words = _in_a_row(_spaced(FILLER), few=2, many=7)
@@ -3951,14 +4000,51 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
              *note(draw(st.sampled_from(SIDEBAR_SHORT_NOTES)).split())]
     right_lines = [*paragraph(right), *paragraph(right_more), *note(foot)]
     top = draw(st.sampled_from([one for one in SIDEBAR_NOTES if one.split() != foot])).split()
-    second_left = [*paragraph(sentences(3)), *paragraph(sentences(3))]
-    second_right = [*note(top), *paragraph(sentences(3)), *paragraph(sentences(2))]
-    pages = [(across, left, right_lines, side, beside), ([], second_left, second_right)]
+    taken = [text(list(line["words"])) for line in side]
+    # The text first, so that the note at the right column's top has it beside it.
+    second_top = paragraph(sentences(3))
+    day = draw(st.integers(1, 28))
+    labelled = []
+    for kind in PUBLISHER_LABELS:
+        said_ = draw(st.sampled_from(PUBLISHER_LABELS[kind])).format(day=day)
+        labelled.append({"words": tuple(said_.split()), "size": SIDEBAR_SIZE, "gap": 10.0})
+        taken.append(said_)
+    near = [draw(st.sampled_from(PUBLISHER_NEAR[kind])) for kind in PUBLISHER_NEAR]
+    near.append(draw(st.sampled_from(PUBLISHER_COUNTS)))
+    near_lines = []
+    for one in draw(st.permutations(near)):
+        lines = paragraph(one.split())
+        near_lines += [{**lines[0], "gap": 12.0}, *lines[1:]]
+    statement = paragraph([*draw(st.sampled_from(PLAIN_STATEMENTS)).split(), "This", "work",
+                           "was", "funded", "by", "the", "National", "Fictional", "Agency",
+                           "(NFA)."])
+    second_left = [*second_top, *labelled, *near_lines, {**statement[0], "gap": 12.0},
+                   *statement[1:], *paragraph(sentences(2))]
+    # A paragraph left open at the page's foot, its rest opening the next page in lower case
+    # with a date: the text's, not the publisher's.
+    second_right = [*note(top), *paragraph(sentences(3))]
+    opened = [*sentences(2), "and", "the", "records", "of", "each", "site", "were"]
+    rest = ["received", str(day), "May", "2024", "at", "each", "site."]
+    blocks.append(("paragraph", text([*opened, *rest])))
+    open_lines = _set_lines(opened, BODY, COLUMN)
+    second_right += [*open_lines[:-1], {**open_lines[-1], "justified": False}]
+    third_left = [*_set_lines(rest, BODY, COLUMN), *paragraph(sentences(2))]
+    amended = draw(st.sampled_from(AMENDED))
+    box = [{"words": tuple(amended.split()), "size": BODY},
+           {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,", "a", "table"),
+            "size": AMENDED_SIZE, "gap": 4.0},
+           {"words": ("was", "added."), "size": AMENDED_SIZE},
+           {"words": ("Any", "further", "responses", "are", "at", "the", "end."),
+            "size": AMENDED_SIZE, "gap": 6.0}]
+    taken += [amended, "In the revised version of the manuscript, a table", "was added.",
+              "Any further responses are at the end."]
+    third_right = [*box, {**heading("Methods")[0], "gap": 12.0}, *paragraph(sentences(3))]
+    pages = [(across, left, right_lines, side, beside), ([], second_left, second_right),
+             ([], third_left, third_right)]
     # The blocks as they are read: the first page's across and beside the sidebar, then its
-    # columns, the left's and the right's; the second page's columns.
+    # columns, the left's and the right's; the later pages' columns.
     head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
-    return {"pages": pages, "head": head, "blocks": blocks,
-            "taken": [text(list(line["words"])) for line in side]}
+    return {"pages": pages, "head": head, "blocks": blocks, "taken": taken}
 
 
 def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, Any]:

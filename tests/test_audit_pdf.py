@@ -1916,9 +1916,69 @@ def test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read(
     said = [f for f in report["findings"] if "BCT" in f["message"]]
     assert not said and not found(report, "revision-residue"), report["findings"]
     notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
-    assert any("leave out the publisher's sidebar beside the first page's text, 4 blocks"
-               in note for note in notes), notes  # fmt: skip
+    assert any("leave out the publisher's matter: the sidebar beside the first page's text, "
+               "4 blocks" in note for note in notes), notes  # fmt: skip
     monkeypatch.setattr(pdf_layout, "_sidebar", lambda blocks, height, width, page: [])
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    assert [f for f in report["findings"] if "BCT" in f["message"]], report["findings"]
+    assert found(report, "revision-residue"), report["findings"]
+
+
+def _labelled_pdf(tmp_path: Path) -> Path:
+    """Three pages as F1000 sets them: the publisher's matter at the text's size on the
+    second page's left column, each block opening on its label, an editor's institution with
+    its short form among them; and on the third page, the amendments of a revised version
+    over the text, their note set smaller than the text."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = 9.0, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    body = "We read the records of the cohort and kept them all for the study."
+    first = ([text("Walking speed and falls in three towns", 14.0)],
+             [text("Abstract"), *(text(body) for _ in range(6))],
+             [text("Introduction"), *(text(body) for _ in range(6))])
+    second = ([], [text("Academic Editor: Bo Coan, Bhabha Centre for Testing (BCT)"),
+                   text("Copyright: © 2024 Adam A et al.", gap=10.0),
+                   text("How to cite this article: Adam A. Walking speed.", gap=10.0),
+                   text("Received: 3 May 2024", gap=10.0),
+                   *(text(body, gap=12.0 if at == 0 else 0.0) for at in range(4))],
+              [text(body) for _ in range(6)])
+    third = ([], [text("REVISED Amendments from Version 1"),
+                  text("In the revised version of the manuscript, a table", 8.0, gap=4.0),
+                  text("was added.", 8.0),
+                  text("Methods", gap=12.0), *(text(body) for _ in range(5))],
+             [text(body) for _ in range(6)])
+    data, _places = laid_out([first, second, third])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    return paper
+
+
+def test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_and_g14_read(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Basile, 2026-12-15 ("Place and label", "Take it out", "Add both labels"): a block on
+    any page that opens on a publisher's label, an academic editor, a copyright, how to cite
+    the paper, its dates, is left out of what G6 and G14 read, and so are a revised
+    version's amendments as F1000 sets them: the short form of an editor's institution
+    there is not called unused, nor the amendments' "revised version" a revision's residue
+    (pdf-biol-C1), and the report says what was left out. Read, they raised both."""
+    from manuscript_guard.auditing import pdf_layout
+
+    paper = _labelled_pdf(tmp_path)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f for f in report["findings"] if "BCT" in f["message"]]
+    assert not said and not found(report, "revision-residue"), report["findings"]
+    notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
+    assert any("leave out the publisher's matter: 6 blocks that open on a publisher's label"
+               in note for note in notes), notes  # fmt: skip
+    monkeypatch.setattr(pdf_layout, "_by_label", lambda blocks, height: [])
     reading._REBUILT.clear()
     _code, report, _err = audited(capsys, str(paper))
     assert [f for f in report["findings"] if "BCT" in f["message"]], report["findings"]

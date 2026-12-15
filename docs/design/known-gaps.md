@@ -9238,6 +9238,14 @@ Open, recorded as each change landed:
     "**Funding source**   Count" over its rule, is read as one, so the abbreviations in its
     cells are not reported.
     Pinned by `tests/test_language.py::test_what_a_bold_label_cannot_tell_apart`.
+  - A PDF's text has every label, its bold lost, so there a paragraph that opens on a quiet
+    statement's name in plain type with its colon, "Funding:", "Grant information:", is
+    quiet as a bold label's is (Basile, 2026-12-15, "Make it quiet";
+    `gates.language._plain_statements`). In a Word paper or a Markdown file, the same
+    paragraph still owes a short form it defines a later use, as before; and in a PDF's
+    text a sentence of the paper that opens on such a name and a colon, "Funding: the
+    study paid little", is quiet too.
+    Pinned by `tests/test_language.py::test_a_pdf_s_statement_under_a_plain_label_is_quiet`.
   - There is no cap on the number of findings: a manuscript that defines one abbreviation a
     thousand times gets a thousand warnings. Making them is linear in the manuscript.
     Accepted.
@@ -13028,9 +13036,31 @@ What papers converted from Word showed (see "What papers converted from Word sho
     column's text beside it and nothing of the text above it in its own column is taken as
     the sidebar's, for instance the statements at the foot of PNAS's right column under its
     Significance box, or a box of key points set narrow at the top of a column. Accepted.
-  - Front matter outside the first page's sidebar, a side box on a later page, a publisher's
-    licence or how-to-cite line at a page's foot, a CME quiz and the reference list are read
-    as prose, as before (answer 9). Accepted.
+  - On every page, a block that opens on a publisher's label is taken out too, and the
+    report counts those blocks apart from the sidebar's (Basile, 2026-12-15, "Place and
+    label", "Take it out", "Add both labels"; `PUBLISHER_LABEL`): a licence or a copyright,
+    "©", "Copyright" with a colon, "©" or a year after it, "Open Access This article is
+    licensed", "This is an open access article"; how to cite the paper, "How to cite this
+    article", "Cite this article", "Citation:"; its editors, "Academic Editor(s):", "Edited
+    by:", "Reviewed by:"; and its dates, "Received", "Accepted" or "Published" with a colon or
+    a date after it, a day and a month's name or a date in numbers. Each opens on a capital or
+    "©". So is a revised version's amendments as F1000 sets them (`AMENDMENTS`): the block
+    that opens on "Amendments from Version 1", "REVISED" before it or not, and the blocks
+    under it set smaller than the text, each within three of the text's line heights of the
+    one above, up to the first set at the text's size. A sentence of the text whose block
+    opens on a label's words with no colon or date after them, on a count, "Received 2
+    visits", or in lower case, "received 3 May 2024", is read, and so is the text under the
+    amendments.
+    Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`
+    and `tests/test_audit_pdf.py::test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_and_g14_read`.
+  - The labels are English ones, in the forms above: "Correspondence:", "First published:",
+    "Funding:", and a label in another language open no publisher's matter, and are read
+    where they stand. A block that opens on a label is taken whole, with whatever poppler set
+    in one block with it, and a block under a label set alone on its line, a citation under
+    "How to cite this article", is read. Accepted.
+  - Front matter outside the first page's sidebar that opens on none of the labels, a side
+    box on a later page, a CME quiz and the reference list are read as prose, as before
+    (answer 9). Accepted.
   - A statement of the back matter that the reference list's entries stand on both sides of
     in reading order, as Frontiers sets them, is read before the list's heading: its heading
     and every line under it up to the next heading or the list's next entry, an entry being a

@@ -591,6 +591,27 @@ features:
       - tests/test_sync_sources.py
       - tests/test_fetch_sources.py
 
+  - id: identifier-keys
+    stage: cite
+    title: Cited by DOI, PMID, arXiv or ISBN
+    says: >-
+      Reads a work cited by its identifier, as `@doi:10.1038/nature12373` or in pandoc's
+      braces, and says where the identifier is malformed or a DOI written without braces is
+      cut short at a bracket.
+    status: partial
+    gates: [G7]
+    tests:
+      - tests/test_corruption.py::test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught
+      - tests/test_corruption.py::test_an_identifier_key_whose_identifier_is_malformed_is_caught
+      - tests/test_properties.py::test_an_identifier_key_is_read_as_pandoc_reads_it
+      - tests/test_properties.py::test_a_doi_key_cut_short_is_told_with_its_whole_key
+      - tests/test_properties.py::test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript
+      - tests/test_pandoc_agreement.py::test_the_toolkit_reads_the_citations_pandoc_reads
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      The work is not looked up yet, and no entry is written from the answer: until then an
+      identifier key needs an entry in references.bib, as any other key does.
+
   - id: sources-gathered
     stage: cite
     title: Every cited work gathered

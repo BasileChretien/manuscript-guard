@@ -10973,11 +10973,20 @@ Open, recorded as each change landed:
   `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`,
   `tests/test_corruption.py::test_a_date_not_declared_an_event_s_is_warned_of_with_the_word_that_dated_the_data`
   and `tests/test_corruption.py::test_a_date_of_an_event_declared_so_is_not_taken_for_the_data_s`.
-- **A braced citation key is read as words.** Pandoc's `[@{who-extraction:2020}]` is not
-  blanked as a key is, so its "extraction" dates the data, and a typed date beside it is
-  warned of (`test_a_braced_citation_key_is_read_as_words`). No rule in the project reads a
-  braced key.
-  Pinned by `tests/test_datasets.py::test_a_braced_citation_key_is_read_as_words`.
+- **A braced key holding a closing bracket in a group, or braces two deep, is not read.**
+  Pandoc reads a braced key to its closing brace: `[@{doi:10.1/a]b}]` cites `doi:10.1/a]b`,
+  and `@{a{b{c}}}` cites `a{b{c}}`. The toolkit ends a group at its first `]`, as it ends one
+  whose key is plain, and reads braces inside a key one deep, `@{a{b}c}`, so it reads no key
+  in either.
+  Pinned by `tests/test_pandoc_agreement.py::test_a_braced_key_holding_a_closing_bracket_or_braces_two_deep_is_not_read`.
+- **A plain key ends after a mark pandoc leaves out.** Pandoc takes a mark other than a
+  letter, a digit or `_` into a plain key only where one of those follows it, so it reads
+  `@smith2020?` as `smith2020`, `@smith-` as `smith` and `[@doi:10.1002/(SICI)1]` as
+  `doi:10.1002`. The toolkit takes every mark a key may hold into it but a full stop, a
+  comma, a semicolon and a colon at its end, and reads `smith2020?`, `smith-` and
+  `doi:10.1002/`, which then match nothing in the library. G7's `identifier-key-cut` names
+  such a DOI key as the toolkit reads it, and gives the braced form whole.
+  Pinned by `tests/test_pandoc_agreement.py::test_a_plain_key_ends_after_a_mark_pandoc_leaves_out`.
 - **A narrative key after an underscore or a backquote is not read.** Pandoc cites `@key` in
   `x_@key` and in `` `x`@key ``; the reader takes the underscore for part of a word and the
   backquote for code, and reads no citation in either. An `@` after a letter, a digit or

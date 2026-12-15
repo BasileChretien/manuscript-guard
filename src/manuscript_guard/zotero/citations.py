@@ -15,6 +15,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard.text.citekeys import KEY, PLAIN, is_braced, key_of
+
 # [@key], [-@key], [@key, p. 4; @other]. A group may wrap onto the next line, as it does in
 # any hard-wrapped Markdown and as pandoc reads it, but not across a blank line: a paragraph
 # break ends a citation group in pandoc too, and without that limit a stray "[" could swallow
@@ -35,10 +37,15 @@ _NOT_GLUED = r"(?<![^\W_])" + "".join(
 # A group holds an `@` no word is glued to: "[name@example.org]" is text to pandoc.
 BRACKETED = re.compile(rf"\[(?P<body>{_IN_GROUP}*(?=@){_NOT_GLUED}@{_IN_GROUP}*)\]")
 # A narrative @key, not preceded by a word character, a backtick or a bracket, nor glued.
+# A key plain or braced, `@{doi:10.1016/S0140-6736(20)30183-5}` (`text/citekeys.py`).
 NARRATIVE = re.compile(
-    rf"(?=-?@)(?<![\w`\[]){_NOT_GLUED}(?P<suppress>-?)@(?P<key>[A-Za-z][\w:.#$%&+?<>~/-]*)"
+    rf"(?=-?@)(?<![\w`\[]){_NOT_GLUED}(?P<suppress>-?)@(?P<key>{KEY})"
 )
-KEY_IN_BODY = re.compile(rf"(?=-?@){_NOT_GLUED}-?@(?P<key>[A-Za-z][\w:.#$%&+?<>~/-]*)")
+KEY_IN_BODY = re.compile(rf"(?=-?@){_NOT_GLUED}-?@(?P<key>{KEY})")
+# What pandoc prints straight after a plain key, with no space: a DOI cut short at a
+# bracket leaves the rest of itself here, "(20)30183-5" (`gates/identifier_keys.py`).
+_GLUED = re.compile(r"[^\s\]]*")
+_PLAIN_KEY = re.compile(PLAIN)
 # An `@` that can open a key: what makes a bracketed span a citation group.
 _SIGN = re.compile(rf"(?=@){_NOT_GLUED}@")
 # A line break that `_IN_GROUP` does not take: one with a blank line after it.
@@ -55,7 +62,10 @@ def cited_as(key: str, raw: str = "", *, latex: bool = False) -> str:
     command = _COMMAND.match(raw)
     if command is not None:
         return f"{command.group(0)}{{{key}}}"
-    return f"\\cite{{{key}}}" if latex else f"@{key}"
+    if latex:
+        return f"\\cite{{{key}}}"
+    # A key pandoc reads in braces alone is named in them, `@{doi:10.1016/S0140-6736(20)1}`.
+    return f"@{key}" if _PLAIN_KEY.fullmatch(key) and key == key.rstrip(".,;:") else f"@{{{key}}}"
 
 
 class _Next:
@@ -114,6 +124,19 @@ class CitationUse:
     #: order they are written: the groups are listed first here, and the narrative keys
     #: after them.
     start: int = -1
+    #: What follows a plain key as written, stops included, with no space between, up to
+    #: a space or a closing bracket: the rest of a DOI the key was cut short of, "(20)30183-5"
+    #: after `@doi:10.1016/S0140-6736`, which `citekey` holds with its stops taken off and
+    #: this without them (`gates/identifier_keys.py`). Nothing after a braced key.
+    glued: str = ""
+
+
+def _glued(written: str, text: str, end: int) -> str:
+    """What follows a key with no space between, up to a space or a closing bracket: its
+    stops and the text after it. Nothing for a braced key, whose end is its own."""
+    if is_braced(written):
+        return ""
+    return written[len(written.rstrip(".,;:")) :] + _GLUED.match(text, end).group()
 
 
 def find_citations(text: str, path: Path) -> list[CitationUse]:
@@ -132,10 +155,13 @@ def find_citations(text: str, path: Path) -> list[CitationUse]:
         starts.append(match.start())
         ends.append(match.end())
         body_start = match.start("body")
-        for key_match in KEY_IN_BODY.finditer(match.group("body")):
+        body = match.group("body")
+        for key_match in KEY_IN_BODY.finditer(body):
+            written = key_match.group("key")
+            citekey = key_of(written)
             uses.append(
                 CitationUse(
-                    citekey=key_match.group("key").rstrip(".,;:"),
+                    citekey=citekey,
                     path=path,
                     # The line the key itself is on: in a wrapped group that is not the
                     # line the group opens on.
@@ -143,6 +169,7 @@ def find_citations(text: str, path: Path) -> list[CitationUse]:
                     narrative=False,
                     raw=match.group(0),
                     start=body_start + key_match.start(),
+                    glued=_glued(written, body, key_match.end("key")),
                 )
             )
 
@@ -151,14 +178,17 @@ def find_citations(text: str, path: Path) -> list[CitationUse]:
         group = bisect_right(starts, match.start()) - 1
         if group >= 0 and match.start() < ends[group]:
             continue
+        written = match.group("key")
+        citekey = key_of(written)
         uses.append(
             CitationUse(
-                citekey=match.group("key").rstrip(".,;:"),
+                citekey=citekey,
                 path=path,
                 line=line_of(match.start()),
                 narrative=True,
                 raw=match.group(0),
                 start=match.start(),
+                glued=_glued(written, text, match.end("key")),
             )
         )
 

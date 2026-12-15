@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from manuscript_guard.communicate.brief import Brief, Statement
 from manuscript_guard.communicate.templates import Template
+from manuscript_guard.text.citekeys import BRACED
 from manuscript_guard.text.placeholders import REF_NAMESPACES, VALUE_NAMESPACES, parse
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -113,7 +114,7 @@ def unbound_refs(statement: Statement, namespace: dict) -> list[str]:
 _CITATION = re.compile(r"[ \t]*\[[^\[\]\n]*@[^\[\]\n]*\]")
 #: A narrative citation, `@smith2020 showed`, whose author's name only the build prints:
 #: a statement that holds one is not drawn (round 2 of #470).
-_NARRATIVE = re.compile(r"(?<![\w@\[])@[A-Za-z0-9_][\w:.#$%&+?<>~/-]*\w")
+_NARRATIVE = re.compile(rf"(?<![\w@\[])@(?:{BRACED}|[A-Za-z0-9_][\w:.#$%&+?<>~/-]*\w)")
 #: What the LaTeX reader writes in place of a cross-reference or a display, the private
 #: use area's characters: its number is the build's, and a statement that holds one is not
 #: drawn (round 2 of #470).

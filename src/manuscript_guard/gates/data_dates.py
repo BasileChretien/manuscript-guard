@@ -32,6 +32,7 @@ from manuscript_guard.datasets import DATE_PARTS
 from manuscript_guard.dates import parse_iso, read_written, written
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.labels import sentence_stops
+from manuscript_guard.text.citekeys import BRACED
 from manuscript_guard.text.masking import blank_comments
 
 GATE = "G2"
@@ -48,7 +49,7 @@ _SAYS = re.compile(
 #: What else a sentence holds that is no word of it: another binding, a table's, a figure's
 #: or a step's, and a citation's key, which is a name ("extracted2020"). The words around the
 #: key in its brackets are the sentence's (round 2 of #392).
-_NOT_WORDS = re.compile(r"\{\{[^{}]*\}\}|(?<![\w.])@[\w:.#$%&+?<>~/-]+")
+_NOT_WORDS = re.compile(rf"\{{\{{[^{{}}]*\}}\}}|(?<![\w.])@(?:{BRACED}|[\w:.#$%&+?<>~/-]+)")
 
 #: The roles a date is emitted under by a call that declares what it is: the data's date
 #: (`dataset`), a choice the analysis made (`parameter`), the version of software it ran on

@@ -3892,9 +3892,14 @@ PUBLISHER_DATED = (("Received: {day} May 2024 \u2013 Accepted: {day} June 2024",
                    ("Published online: {day} July 2024 \u00a9 The Author(s) 2024",),
                    ("Received:", "{day} May 2024"))
 #: How far under a figure's legend on a PDF's first page `pdf_sidebars` sets the box set
-#: small: further than `pdf_layout.UNDER` of the text's line heights, so that the reader does
-#: not read the box as the figure's.
+#: small: further than `pdf_layout.UNDER` of the text's line heights, which the reader
+#: measures a display's reach down its page with (`_Flow.under_display`), so that the box is
+#: read as no part of the figure. (`pdf_layout._under` measures with `SIDEBAR_REACH`.)
 BOX_FAR = 40.0
+#: How far a figure on a PDF's first page in `pdf_sidebars` sets the words drawn over its
+#: plot over the ticks under it: further than `pdf_layout.SIDEBAR_REACH` of the text's line
+#: heights, as a panel's title stands over a tall plot (round 4 of #1091).
+FIGURE_PLOT = 40.0
 #: A sentence of the text that opens on the words of F1000's amendments' label and goes on on
 #: its one line, and the note set small under it: the text's, read where they stand (round 1
 #: of #1091).
@@ -3945,10 +3950,11 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     column's text and beside nothing, in the sidebar's strip and far below it; and a note at
     the top of the second page's right column, where no sidebar stands. A figure set small
     opens the left column right under the sidebar, the words drawn in it over its legend,
-    the right column's text beside them and nothing of the text above them: a display, read
-    where it stands, and the sidebar over it the sidebar's. Under the box, a short table set
-    small, the right column's text beside it and nothing of the text above it, uses a short
-    form the text defines once: a display, read where it stands.
+    its top words far over its ticks, the right column's text beside them and nothing of the
+    text above them: a display, read where it stands, and the sidebar over it the sidebar's.
+    Under the box, a short table set small, the right column's text beside it and nothing of
+    the text above it, uses a short form the text defines once: a display, read where it
+    stands.
 
     A second page sets the publisher's matter that opens on its labels (`PUBLISHER_LABELS`),
     one block of each kind: a licence, how to cite the paper, its editors and its dates, and
@@ -4026,8 +4032,9 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
               *paragraph(abstract, BODY, beside_measure, ragged=True)]
     # A figure set small at the left column's top, right under the sidebar, the words drawn
     # in it over its legend beside the right column's text with nothing of the text above
-    # them, as the sidebar stands: a display, read where it stands (round 2 of #1091); and
-    # the sidebar over it, which stands beside nothing at its foot, the sidebar's, taken
+    # them, as the sidebar stands: a display, read where it stands (round 2 of #1091), its
+    # top words far over its ticks, as a panel's title over a tall plot (round 4); and the
+    # sidebar over it, which stands beside nothing at its foot, the sidebar's, taken
     # (round 3).
     highest = draw(st.integers(4, 9))
     figure = [("HAS", "score"), tuple(str(10 * (highest - at)) for at in range(4)),
@@ -4035,7 +4042,8 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     # Read with its legend first, the words drawn in it after.
     blocks.append(("display", tuple(" ".join(line) for line in [figure[-1], *figure[:-1]]),
                    "figure"))
-    drawn = [{"words": line, "size": SIDEBAR_SIZE, **({"gap": 8.0} if at == 3 else {})}
+    drawn = [{"words": line, "size": SIDEBAR_SIZE,
+              **({"gap": FIGURE_PLOT} if at == 1 else {"gap": 8.0} if at == 3 else {})}
              for at, line in enumerate(figure)]  # fmt: skip
     box = ["Key", "points:", *sentences(6)]
     box_lines = paragraph(box, SIDEBAR_SIZE)

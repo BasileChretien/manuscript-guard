@@ -638,16 +638,13 @@ def _displays(blocks: list[Block], height: float, texts: list[Block]) -> set[int
     """The ids of a page's blocks that are a display's: each legend (`_labelled`); the
     blocks under one, as a table's cells stand under its legend (`_under`); and the blocks
     over a figure's legend (`_figure_legend`), as the words drawn in a figure stand over it
-    (`_drawn`), the blocks under the legends found first, so that a figure's words reach no
-    further than another display's. None has a paragraph of the text (`texts`) between it
-    and its legend."""
+    (`_drawn`). None has a paragraph of the text (`texts`) between it and its legend."""
     legends = [one for one in blocks if _labelled(one, height)]
     shown = {id(one) for one in legends}
     for legend in legends:
         shown |= _under(legend, blocks, height, texts)
-    for legend in legends:
         if _figure_legend(legend, height):
-            shown |= _drawn(legend, blocks, height, texts, shown)
+            shown |= _drawn(legend, blocks, height, texts)
     return shown
 
 
@@ -667,33 +664,31 @@ def _under(legend: Block, blocks: list[Block], height: float, texts: list[Block]
     return {id(one) for one in found[1:]}
 
 
-def _drawn(legend: Block, blocks: list[Block], height: float, texts: list[Block],
-           shown: set[int]) -> set[int]:
-    """The ids of the blocks that are the words drawn in the figure whose legend is `legend`:
-    each stands over the legend over any of its width, over the legend or over a word drawn
-    in it found already, near it (`_drawn_over`), with no paragraph of the text (`texts`)
-    between it and the legend, and has a block not set small beside it, as the other
-    column's text (`_beside_text`). A block of another display (`shown`) is none. So a
-    sidebar over a figure in its strip stays the sidebar where the figure's words stand far
-    below it, or where a block of it stands beside nothing, as its foot under the title and
-    the Abstract does, the columns not yet begun."""
-    drawn = [legend]
+def _drawn(legend: Block, blocks: list[Block], height: float, texts: list[Block]) -> set[int]:
+    """The ids of the blocks that are the words drawn in the figure whose legend is
+    `legend`: the blocks over it over any of its width that have a block not set small
+    beside them (`_beside_text`), as a figure in a column has the other column beside it
+    however far apart its words stand, with nothing between them and the legend that stops
+    them (`_figure_stops`): a paragraph of the text, or a block over the legend with nothing
+    beside it. A sidebar's foot under the title and the Abstract stands beside nothing, the
+    columns not yet begun, so a sidebar over a figure in its strip stays the sidebar. Another
+    display set over the figure stops nothing."""
     larger = [one for one in blocks if _size(one) >= SMALL * height]
-    for block in sorted(blocks, key=lambda one: -one.y1):
-        if (block is not legend and id(block) not in shown and _shares_width(block, legend)
-                and block.y1 <= legend.y0 + BASELINE
-                and any(_drawn_over(block, one, height) for one in reversed(drawn))
-                and not _stands_between(block.y1, legend.y0, block, texts)
-                and _beside_text(block, larger, height)):
-            drawn.append(block)
-    return {id(one) for one in drawn[1:]}
+    paragraphs = {id(one) for one in texts}
+    over = [one for one in blocks
+            if one is not legend and id(one) not in paragraphs and _shares_width(one, legend)
+            and one.y1 <= legend.y0 + BASELINE]  # fmt: skip
+    alone = [one for one in over if not _beside_text(one, larger, height)]
+    lone = {id(one) for one in alone}
+    stops = _figure_stops(texts, alone)
+    return {id(one) for one in over
+            if id(one) not in lone and not _stands_between(one.y1, legend.y0, one, stops)}
 
 
-def _drawn_over(block: Block, one: Block, height: float) -> bool:
-    """Whether `block` stands over `one` over any of its width, within `SIDEBAR_REACH` of
-    the text's line heights (`height`)."""
-    return (_shares_width(block, one)
-            and one.y0 - SIDEBAR_REACH * height <= block.y1 <= one.y0 + BASELINE)
+def _figure_stops(texts: list[Block], alone: list[Block]) -> list[Block]:
+    """What the words drawn in a figure stand under (`_drawn`): a paragraph of the text
+    (`texts`), and a block over the figure's legend with nothing beside it (`alone`)."""
+    return [*texts, *alone]
 
 
 def _beside_text(block: Block, blocks: list[Block], height: float) -> bool:

@@ -1949,6 +1949,17 @@ def test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar(
         ("Figure 1. Scores by town.", 7.0, 8.0)])
 
 
+def test_a_figure_s_words_far_apart_at_a_first_page_s_column_top_are_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 4 of #1091: a figure at the top of the first page's right column whose top
+    words stand far over its ticks, as a panel's title over a tall plot, the left column's
+    text beside them: all its words are the figure's, read where they stand, however far
+    apart, and none is the publisher's sidebar."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 40.0), ("North South", 6.0, 0.0),
+        ("Figure 1. Scores by town.", 7.0, 8.0)])
+
 def _no_sidebar_at_a_column_s_top(tmp_path: Path, capsys,
                                   display: list[tuple[str, float, float]]) -> None:
     """A first page whose right column opens on `display`, its lines `(said, size, gap)`,

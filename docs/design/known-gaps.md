@@ -13031,26 +13031,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     (`_displays`): a block that opens on a display's label; a block under one, within three
     of the text's line heights of it or of a block of the display above, with nothing of the
     text between them, a short table set small at a column's top (round 1 of #1091); and a
-    block over a figure's legend, within three of the text's line heights of it or of a word
-    drawn in it below (`_drawn_over`), with nothing of the text between them and a block not
-    set small beside it (`_beside_text`), the words drawn in a figure (round 2), the blocks
-    under the legends found first. A sidebar over a figure in its strip stays the sidebar
-    where its foot stands beside nothing, under the title and the Abstract with the columns
-    not yet begun, or far over the figure (round 3).
+    block over a figure's legend that has a block not set small beside it (`_beside_text`),
+    however far over the legend, with no paragraph of the text and no block beside nothing
+    between them (`_figure_stops`), the words drawn in a figure (round 2), its top words far
+    over a tall plot among them (round 4). A sidebar over a figure in its strip stays the
+    sidebar where its foot stands beside nothing, under the title and the Abstract with the
+    columns not yet begun (round 3).
     Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`,
     `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`,
     `tests/test_audit_pdf.py::test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar`,
     `tests/test_audit_pdf.py::test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar`,
+    `tests/test_audit_pdf.py::test_a_figure_s_words_far_apart_at_a_first_page_s_column_top_are_no_sidebar`,
     `tests/test_audit_pdf.py::test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken`
     and `tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s`.
   - A block of the sidebar that has the title, the Abstract or the text beside it and stands
-    within three line heights over a word drawn in a figure in the sidebar's own strip, with
-    nothing of the text between them, is read as the figure's, and so are the blocks of the
-    sidebar over it that stand as near and have something beside them; so is one within
-    three line heights under a legend. The words drawn in a figure that have nothing set
-    larger than small beside them, a figure set across both columns or beside another
-    figure, are not held to be the figure's, and on a first page are taken as the sidebar's
-    where they stand within its reach on its side. A display is known by its legend: a block of a
+    over a figure's legend in the sidebar's own strip, however far over it, with nothing of
+    the text and no block beside nothing between them, is read as the figure's, and so is
+    one over another display set over the figure; so is one within three line heights under
+    a legend. The words drawn in a figure that have nothing set larger than small beside
+    them, a figure set across both columns or beside another figure, are not held to be the
+    figure's, nor are its words over such a block, and on a first page they are taken as the
+    sidebar's where they stand within its reach on its side. A display is known by its legend: a block of a
     box or a table with no legend over it, set small and narrow at a column's top, is taken
     as the sidebar's. The sidebar is not held to stand beside the title and the Abstract:
     MDPI sets its own beside the Introduction, and on the reading measure's 200 papers a

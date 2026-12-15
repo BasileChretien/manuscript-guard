@@ -169,12 +169,14 @@ REBUILT = ("{name}: G6 and G14 read its lines rebuilt into paragraphs from where
            "findings' places count the lines down each page in reading order, left column "
            "first")
 #: Said after `REBUILT` where the publisher's matter was taken out (`PdfText.taken`): the
-#: sidebar beside the first page's text, and the blocks that open on a publisher's label.
+#: sidebar beside the first page's text, found by where its blocks stand and how they are
+#: set, and the blocks a publisher's label opens or stands over.
 PUBLISHER_TAKEN = "; they leave out the publisher's matter: {parts}"
-SIDEBAR_TAKEN = ("the sidebar beside the first page's text, {count} set small (the editors, "
-                 "the dates, the licence, how to cite it)")
-LABELLED_TAKEN = ("{count} that open on a publisher's label (a licence, how to cite it, the "
-                  "editors, the dates, a revised version's amendments)")
+SIDEBAR_TAKEN = ("the sidebar beside the first page's text, {count} set small and narrow "
+                 "beside it with nothing of the text above them")
+LABELLED_TAKEN = ("{count} that a publisher's label opens or stands over (a licence, how to "
+                  "cite it, the editors, the dates, a revised version's amendments and the "
+                  "note under them)")
 NOT_REBUILT = ("{name}: G6 and G14 read its lines as pdftotext gives them, not rebuilt into "
                "paragraphs, its tables and legends as its text: {why}")
 

@@ -15,13 +15,13 @@ put back together by position (the design of 2026-11-26 and the author's answers
   same words standing first or last on another page; a number
   alone there, the page's; and a column of numbers alone beside the text, the margin's line
   numbers, each kept as the printed number of the line on its baseline;
-- the publisher's sidebar beside a first page's text, its blocks set small and narrow, the
-  editors, the dates, the licence and how to cite the paper, is taken out, each block said
-  (`_sidebar`; Basile's go-ahead of 2026-12-14); and on every page, each block that opens on
-  a publisher's label, "Copyright:", "How to cite this article:", "Received: 3 May 2024",
-  and a revised version's amendments as F1000 sets them over its text, under "Amendments
-  from Version 1" (`_by_label`; Basile, 2026-12-15, "Place and label", "Take it out", "Add
-  both labels");
+- the publisher's sidebar beside a first page's text, its blocks set small and narrow, found
+  by where they stand and how they are set (`_sidebar`; Basile's go-ahead of 2026-12-14);
+  and on every page, each block that opens on a publisher's label, "Copyright:", "How to
+  cite this article:", "Received: 3 May 2024", and a revised version's amendments as F1000
+  sets them over its text, under "Amendments from Version 1" (`_by_label`; Basile,
+  2026-12-15, "Place and label", "Take it out", "Add both labels"), are taken out, each
+  block's lines kept apart (`Layout.taken`) and its blocks counted in the report;
 - the blocks of a page are read in bands cut by the blocks that cross its middle, and in
   each band the left column top to bottom, then the right: poppler's own flow order put a
   right column before the left on a real paper;
@@ -139,19 +139,31 @@ SIDEBAR = 0.8
 #: A block beside nothing joins the sidebar where it stands within this many of the text's
 #: line heights above or below a block of it (`_sidebar`).
 SIDEBAR_REACH = 3.0
-#: A date as a publisher's dates set one: a day and a month's name, whole or cut short, "3
-#: May 2024", "Jan. 12, 2024", or a date in numbers, "2024-05-03", "03/05/2024"; not a
-#: count, "2 doses".
+#: A date as a publisher's dates set one, its year in it, of two figures or four: a day and
+#: a month's name, whole or cut short, "3 May 2024", "Jan. 12, 2024", "10 Mar 17", or a date
+#: in numbers, "2024-05-03", "03/05/2024", "03-10-22" (a hyphen proper or a non-breaking one
+#: among them); not a count, "2 doses", "120 (35%)", nor a dose, "1.5-2.25 mg/kg".
 _MONTH = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
           r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?")
-_DATE = (rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}|{_MONTH}\s+\d{{1,2}}\b"
-         r"|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b)")
+_FULL_YEAR = r"(?:1[89]|20)\d\d"
+_YEAR = rf"(?:{_FULL_YEAR}|\d\d)\b"
+_PART = "[-/.\u2010\u2011]"
+_DATE = (rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}\s*,?\s*{_YEAR}"
+         rf"|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?\s*,?\s*{_YEAR}"
+         rf"|{_FULL_YEAR}{_PART}\d{{1,2}}{_PART}\d{{1,2}}\b|\d{{1,2}}{_PART}\d{{1,2}}{_PART}{_YEAR})")
+#: What follows a publisher's date: the line's end, a mark that parts it from the next date,
+#: "; accepted", " / Accepted", or the next label, "Accepted:", "Peer-review started", "Revised
+#: 3 June"; not a sentence of the text going on, "Published 12 May 2020, the guidance".
+_AFTER = (r"(?=\s*$|\s*[;/|\u2022\u00b7]|\s+(?-i:[A-Z])"
+          r"|\s*[,.]\s*(?:$|(?-i:[A-Z])|(?:received|revised|accepted|published|available)\b))")
+_DATED = _DATE + _AFTER
 #: What a block of the publisher's matter opens on, on any page (`_by_label`; Basile,
 #: 2026-12-15, "Place and label"): a licence or a copyright, "©", "Copyright:", "Copyright ©
 #: 2024", "Open Access This article is licensed", "This is an open access article"; how to
 #: cite the paper, "How to cite this article", "Cite this article as", "Citation:"; its
 #: editors and reviewers, "Academic Editor(s):", "Edited by:", "Reviewed by:"; and its
-#: dates, "Received:", "Accepted 3 May 2024", "Published online: 3 May 2024". Each opens on
+#: dates, "Received: 3 May 2024", "Accepted 3 May 2024", "Published online: 3 May 2024",
+#: each with a date and its year after it (`_DATED`), a colon between or not. Each opens on
 #: a capital (`_by_label`), and a label whose words a sentence of the text may open on,
 #: "Copyright law", "Citation counts", "Reviewed by two of us", "Published reports", has a
 #: colon or a date after it.
@@ -164,14 +176,16 @@ PUBLISHER_LABEL = re.compile(
     r"|(?:how\s+to\s+cite|cite)\s+this\s+(?:article|paper)\b"
     r"|citation\s*:"
     r"|academic\s+editor(?:s|\(s\))?\s*:|(?:edited|reviewed)\s+by\s*:"
-    rf"|(?:received|accepted|published)(?:\s+online)?(?:\s*:|\s+(?:on\s+)?{_DATE})"
+    rf"|(?:received|accepted|published)(?:\s+online)?(?:\s*:\s*|\s+(?:on\s+)?){_DATED}"
     r")",
     re.IGNORECASE,
 )
 #: The label of the amendments F1000 sets over a revised version's text, "REVISED Amendments
-#: from Version 1" (`_by_label`; Basile, 2026-12-15, "Add both labels"): it and the blocks
-#: under it set smaller than the text are the publisher's matter.
-AMENDMENTS = re.compile(r"(?:revised\s+)?amendments\s+from\s+version\s+\d+\b", re.IGNORECASE)
+#: from Version 1", the whole of its block's first line, in F1000's capitals (`_by_label`;
+#: Basile, 2026-12-15, "Add both labels"): it and the blocks under it set smaller than the
+#: text are the publisher's matter. A sentence that opens on its words, "Amendments from
+#: Version 1 to Version 2 added a visit", is the text's.
+AMENDMENTS = re.compile(r"(?:REVISED\s+)?Amendments\s+from\s+Version\s+\d+$")
 
 #: A display's label at the start of a legend's first line: with a stop, a colon or a bar
 #: after it, a dash before a capital, "Figure 1—Title", "Figure 1 – Title", or alone
@@ -571,14 +585,18 @@ def _sidebar(blocks: list[Block], height: float, width: float, page: int) -> lis
     shares any of its height and is not set small stands wholly on one side of it, one at
     least, the near edge of those the text's; and one that stands wholly on that side of
     that edge, within `SIDEBAR_REACH` of the text's line heights above or below a block of
-    the sidebar, a line of it beside nothing, joins it."""
+    the sidebar, a line of it beside nothing, joins it. A display's legend (`_labelled`) is
+    none, nor a block under one with nothing of the text between (`_displayed`): a short
+    table at the top of a column, set small, is read where it stands."""
     if page != 1:
         return []
     smallest = SMALL * height
     texts = [one for one in blocks
              if len(one.lines) >= 2 and abs(_size(one) - height) <= SAME_SIZE * height]
+    legends = [one for one in blocks if _labelled(one, height)]
     narrow = [one for one in blocks
-              if _size(one) < smallest and one.x1 - one.x0 <= SIDEBAR * width]
+              if _size(one) < smallest and one.x1 - one.x0 <= SIDEBAR * width
+              and not _displayed(one, legends, texts)]
     found: dict[int, tuple[Block, str, float]] = {}
     for block in narrow:
         beside = [one for one in blocks if one is not block and _size(one) >= smallest
@@ -606,12 +624,24 @@ def _sidebar(blocks: list[Block], height: float, width: float, page: int) -> lis
     return [block for block in blocks if id(block) in found]
 
 
+def _displayed(block: Block, legends: list[Block], texts: list[Block]) -> bool:
+    """Whether `block` is a display's: a legend (`legends`), or under one over any of its
+    width with no paragraph of the text (`texts`) between them, as a table's cells stand
+    under its legend."""
+    return any(legend is block or (
+        legend.y1 - BASELINE <= block.y0 and legend.x0 < block.x1 and block.x0 < legend.x1
+        and not any(one.y0 >= legend.y1 - BASELINE and one.y1 <= block.y0 + BASELINE
+                    and one.x0 < block.x1 and block.x0 < one.x1 for one in texts))
+        for legend in legends)  # fmt: skip
+
+
 def _by_label(blocks: list[Block], height: float) -> list[Block]:
     """The blocks of a page that open on a publisher's label (`PUBLISHER_LABEL`), a capital
     or "©" first, on any page: a licence, how to cite the paper, its editors, its dates; and
-    a revised version's amendments (`AMENDMENTS`), with the blocks under them that are set
-    smaller than the text (`SMALLER`, `_size`), each within `SIDEBAR_REACH` of the text's
-    line heights under the one above, up to the first set at the text's size."""
+    a revised version's amendments (`AMENDMENTS`, their label the whole of the block's first
+    line), with the blocks under them that are set smaller than the text (`SMALLER`,
+    `_size`), each within `SIDEBAR_REACH` of the text's line heights under the one above, up
+    to the first set at the text's size."""
     found: list[Block] = []
     for block in blocks:
         first = " ".join(block.lines[0].text.split())

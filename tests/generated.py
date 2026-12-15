@@ -3876,6 +3876,16 @@ PLAIN_STATEMENTS = ("Funding:", "Grant information:", "Financial support:")
 #: A sentence of the text that opens on a label's word and a count, which is not a date.
 PUBLISHER_COUNTS = ("Received 2 visits each week, the cohort was kept.",
                     "Accepted 3 of the 4 records, the sites were read.")
+#: Sentences of the text that open on a dates' label and go on as no publisher's dates do
+#: (round 1 of #1091), each in every example: a colon and a count, a date the sentence runs
+#: on after, and a dose; read where they stand (`pdf_layout._DATED`).
+PUBLISHER_UNDATED = ("Accepted: 120 (35%) of the records were kept.",
+                     "Published {day} May 2020, the guidance was read at each site.",
+                     "Received 1.5-2.25 mg/kg each day, the dose was kept.")
+#: A sentence of the text that opens on the words of F1000's amendments' label, and the note
+#: set small under it: the text's, read where they stand (round 1 of #1091).
+AMENDED_NEAR = "Amendments from Version 1 to Version 2 added a visit at each site."
+AMENDED_NEAR_NOTE = "Each visit was kept."
 #: The amendments F1000 sets over a revised version's text (`pdf_layout.AMENDMENTS`): their
 #: label, at the text's size, and the box under it set smaller.
 AMENDED = ("REVISED Amendments from Version 1", "Amendments from Version 2")
@@ -3915,7 +3925,10 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     column under the sidebar, too wide to be one; a note at the foot of the right column,
     under the column's own text; a short note at the foot of the left column, under the
     column's text and beside nothing, in the sidebar's strip and far below it; and a note at
-    the top of the second page's right column, where no sidebar stands.
+    the top of the second page's right column, where no sidebar stands. Under the box, at the
+    left column's top, a short table set small, the right column's text beside it and
+    nothing of the text above it, uses a short form the text defines once: a display, read
+    where it stands.
 
     A second page sets the publisher's matter that opens on its labels (`PUBLISHER_LABELS`),
     one block of each kind: a licence, how to cite the paper, its editors and its dates; and
@@ -3924,10 +3937,13 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     each read where it stands; and a funding statement under a label in plain type
     (`PLAIN_STATEMENTS`) that names its funder once with its acronym. Its right column's
     last paragraph goes on onto a third page, whose left column opens on the rest in lower
-    case with a date, "received 3 May 2024 at each site.". The third page's right column
-    sets a revised version's amendments as F1000 does (`AMENDED`), their label at the text's
-    size and the box under it in two blocks set smaller, the first of them a note G6 reads
-    as revision residue; the text goes on under them at its size.
+    case with a date, "received 3 May 2024. The records were kept.", and later sets a
+    sentence that opens on the amendments' label's words (`AMENDED_NEAR`) with a note set
+    small under it. The third page's right column sets a revised version's amendments as
+    F1000 does (`AMENDED`), their label at the text's size and the box under it in two blocks
+    set smaller, the first of them a note G6 reads as revision residue; the text goes on
+    under them at its size. Every example also holds, among the second page's sentences,
+    each of `PUBLISHER_UNDATED`.
 
     Gives the pages, the head, `blocks` as `pdf_layouts` gives them, and `taken`: each line
     of the publisher's matter, as pdftotext reads it."""
@@ -3986,10 +4002,30 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     beside = [*paragraph(title, 14.0, beside_measure, ragged=True), *heading("Abstract"),
               *paragraph(abstract, BODY, beside_measure, ragged=True)]
     box = ["Key", "points:", *sentences(6)]
-    left = [*paragraph(box, SIDEBAR_SIZE), *heading("Introduction"), *paragraph(sentences(3))]
+    box_lines = paragraph(box, SIDEBAR_SIZE)
+    # A short table set small under the box, at the left column's top, beside the right
+    # column's text with nothing of the text above it, as the sidebar stands: a display,
+    # read where it stands (round 1 of #1091). The short form it uses the text defines once:
+    # taken as the sidebar's, the table leaves it unused.
+    cells = [("Town", "HAS", "score", "Falls"),
+             *((town, str(draw(st.integers(10, 30))), str(draw(st.integers(30, 60))))
+               for town in ("North", "South"))]  # fmt: skip
+    table = [("Table", "1.", "Baseline", "scores", "of", "the", "cohort", "by", "town."), *cells]
+    blocks.append(("display", tuple(" ".join(line) for line in table), "table"))
+    shown = [{"words": line, "size": SIDEBAR_SIZE, **({"gap": 12.0} if at == 0 else {})}
+             for at, line in enumerate(table)]  # fmt: skip
+    defined = ["Anxiety", "was", "scored", "on", "the", "Hospital", "Anxiety", "Scale", "(HAS)",
+               "at", "each", "visit."]
+    left = [*box_lines, *shown, {**heading("Introduction")[0], "gap": 12.0},
+            *paragraph([*defined, *sentences(2)])]
     left_more = sentences(3)
     right = sentences(3)
     right_more = sentences(2)
+    # The right column runs past the box and the table, so that the note at its foot has the
+    # left column's text beside it.
+    while (len(_wrapped(right, BODY)) + len(_wrapped(right_more, BODY))
+           < len(box_lines) + len(table) + 6):
+        right += _sentence(draw, words)
     foot = draw(st.sampled_from(SIDEBAR_NOTES)).split()
     # The left column runs lower than the right, so that the note at the right's foot has
     # the left's text beside it.
@@ -4011,6 +4047,7 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
         taken.append(said_)
     near = [draw(st.sampled_from(PUBLISHER_NEAR[kind])) for kind in PUBLISHER_NEAR]
     near.append(draw(st.sampled_from(PUBLISHER_COUNTS)))
+    near += [one.format(day=day) for one in PUBLISHER_UNDATED]
     near_lines = []
     for one in draw(st.permutations(near)):
         lines = paragraph(one.split())
@@ -4024,11 +4061,17 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     # with a date: the text's, not the publisher's.
     second_right = [*note(top), *paragraph(sentences(3))]
     opened = [*sentences(2), "and", "the", "records", "of", "each", "site", "were"]
-    rest = ["received", str(day), "May", "2024", "at", "each", "site."]
+    # The date ends its sentence, as a publisher's dates may go on to the next: the small
+    # letter alone keeps it the text's.
+    rest = ["received", str(day), "May", "2024.", "The", "records", "were", "kept."]
     blocks.append(("paragraph", text([*opened, *rest])))
     open_lines = _set_lines(opened, BODY, COLUMN)
     second_right += [*open_lines[:-1], {**open_lines[-1], "justified": False}]
     third_left = [*_set_lines(rest, BODY, COLUMN), *paragraph(sentences(2))]
+    near_amended = paragraph(AMENDED_NEAR.split())
+    third_left += [{**near_amended[0], "gap": 12.0}, *near_amended[1:]]
+    third_left += [{**note(AMENDED_NEAR_NOTE.split())[0], "gap": 4.0}]
+    third_left += paragraph(sentences(2))
     amended = draw(st.sampled_from(AMENDED))
     box = [{"words": tuple(amended.split()), "size": BODY},
            {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,", "a", "table"),

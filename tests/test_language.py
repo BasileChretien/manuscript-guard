@@ -1641,11 +1641,14 @@ def test_a_long_form_may_close_a_bracket_or_hold_a_whole_one(
     assert (short, long) in [(found, words) for _at, found, words in _definitions(text)]
 
 
-def _pdf_findings(text: str) -> list[tuple[str, str]]:
-    """G14's findings on `text` as a file the audit staged from a PDF."""
+def _pdf_findings(text: str, rebuilt: bool = False) -> list[tuple[str, str]]:
+    """G14's findings on `text` as a file the audit staged from a PDF: its lines as
+    pdftotext reads them, or, `rebuilt`, rebuilt into paragraphs from where each word is
+    set, with no display."""
     from manuscript_guard.gates.language import _judge, _Known
 
-    file = _file(0, Path("main.md"), text, [], False, from_pdf=True)
+    file = _file(0, Path("main.md"), text, [], False, from_pdf=True,
+                 displays=() if rebuilt else None)
     report = _judge([file], _Known(frozenset(), frozenset()), Path("."))
     return [(f.code, f.message) for f in report.findings]
 
@@ -1674,15 +1677,23 @@ def test_a_pdf_s_statement_under_a_plain_label_is_quiet(project: Path, label: st
     """Basile, 2026-12-15, "Make it quiet": a PDF's text has every label, its bold lost, so a
     statement under a plain label whose name is one of the quiet statements' is quiet as a
     bold label's is in a Word paper: a funder named once with its acronym is owed no later
-    use (pdf-biol-C1's NIH). In a Word paper or a Markdown file a plain label's statement
-    still owes it one, as before; and a plain "Abbreviations:" opens no quiet statement."""
+    use (pdf-biol-C1's NIH). So is a sentence of the text that opens on such a name and a
+    colon, as Known gaps says. Only in a PDF's text rebuilt into its paragraphs (round 1 of
+    #1091): read line by line, a paragraph runs from one heading to the next, and the
+    statement still owes it a use, as before; so does it in a Word paper or a Markdown file;
+    and a plain "Abbreviations:" opens no quiet statement."""
     text = (f"# Abstract\n\nWe read the records of the cohort in each year.\n\n{label} This "
             "work was supported by the National Institutes of Health (NIH).\n\n# Introduction"
             "\n\nThe records of the cohort were read.\n")
-    assert _pdf_findings(text) == []
-    assert [f.code for f in written(project, text).findings] == ["abbreviation-unused"]
+    unused = ["abbreviation-unused"]
+    assert _pdf_findings(text, rebuilt=True) == []
+    assert [code for code, _message in _pdf_findings(text)] == unused
+    assert [f.code for f in written(project, text).findings] == unused
     plain = text.replace(label, "Abbreviations:")
-    assert [code for code, _message in _pdf_findings(plain)] == ["abbreviation-unused"]
+    assert [code for code, _message in _pdf_findings(plain, rebuilt=True)] == unused
+    said = (f"# Discussion\n\n{label} the National Fictional Agency (NFA) paid little.\n\n"
+            "The records of the cohort were read.\n")
+    assert _pdf_findings(said, rebuilt=True) == []
 
 
 def _meanings(found: list[tuple[str, str]]) -> list[str]:

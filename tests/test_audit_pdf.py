@@ -1925,6 +1925,43 @@ def test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read(
     assert found(report, "revision-residue"), report["findings"]
 
 
+def test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 1 of #1091: a short legend and its table set small at the top of the first
+    page's right column, beside the left column's text with nothing of the text above them,
+    are a display, read where they stand, not the publisher's sidebar: the short form the
+    table uses is not called unused, and the report leaves nothing out."""
+    from generated import _set_lines
+    from proof_pdf import BODY, COLUMN, knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = BODY, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    def paragraph(times: int) -> list[dict]:
+        said = "We read the records of the cohort and kept them all for the study and its sites."
+        return _set_lines(said.split() * times, BODY, COLUMN)
+
+    across = [text("Walking speed and falls in three towns", 14.0), text("Ann Adam and Bo Coan")]
+    left = [text("Abstract"), *paragraph(2), text("Methods", gap=12.0),
+            text("Anxiety was scored on the Hospital"), text("Anxiety Scale (HAS) at each visit."),
+            *paragraph(5)]
+    right = [text("Table 1. Baseline scores of the cohort by town.", 7.0),
+             text("Town HAS score Falls", 7.0), text("North 12 30", 7.0),
+             text("South 18 45", 7.0), {**paragraph(6)[0], "gap": 12.0}, *paragraph(6)[1:]]
+    data, _places = laid_out([(across, left, right)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    assert not [f for f in report["findings"] if "HAS" in f["message"]], report["findings"]
+    notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
+    assert not any("publisher's matter" in note for note in notes), notes
+
+
 def _labelled_pdf(tmp_path: Path) -> Path:
     """Three pages as F1000 sets them: the publisher's matter at the text's size on the
     second page's left column, each block opening on its label, an editor's institution with
@@ -1976,7 +2013,8 @@ def test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_a
     said = [f for f in report["findings"] if "BCT" in f["message"]]
     assert not said and not found(report, "revision-residue"), report["findings"]
     notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
-    assert any("leave out the publisher's matter: 6 blocks that open on a publisher's label"
+    assert any("leave out the publisher's matter: 6 blocks that a publisher's label opens or "
+               "stands over"
                in note for note in notes), notes  # fmt: skip
     monkeypatch.setattr(pdf_layout, "_by_label", lambda blocks, height: [])
     reading._REBUILT.clear()

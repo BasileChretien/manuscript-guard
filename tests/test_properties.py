@@ -5408,10 +5408,11 @@ def test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stan
 ) -> None:
     """Basile's go-ahead of 2026-12-14: the publisher's sidebar of a first page, its blocks
     set small and narrow beside the title and the Abstract and those under them beside
-    nothing, is taken out of what G6 and G14 read, each line of it said, as the running
+    nothing, is taken out of what G6 and G14 read, each line of it kept apart, as the running
     heads are; every other block set small is read where it stands: a box across a column
     under the sidebar, a note at a column's foot under the column's own text or under it in
-    the sidebar's strip, and a note at the top of a later page's column. And on every page
+    the sidebar's strip, and a note at the top of a later page's column; and a short table
+    set small under the box, a display read where it stands (round 1 of #1091). And on every page
     (Basile, 2026-12-15, "Place and label", "Add both labels"), each block that opens on a
     publisher's label is taken out, and a revised version's amendments under their label as
     F1000 sets them; a sentence of the text that opens on a label's words with no colon or
@@ -5437,12 +5438,14 @@ def test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stan
         staged = gates._staged_pdf(paper, True)
         assert staged.placer is not None, staged.read
         text = staged.files["main.md"]
+        displays = staged.displays.get("main.md")
         run = gates.run_gates(paper, paragraphs=True)
     taken = [line for block in staged.placer.taken for line in block.split("\n")]
     assert sorted(taken) == sorted(drawn["taken"]), text
-    assert _blocks_staged(text, ()) == [block[:2] for block in drawn["blocks"]], text
-    expected, _spans = _as_markdown(drawn["blocks"])
-    assert _g14_said(text, ()) == _g14_said(expected, ()), (text, expected)
+    wanted = [block[:2] for block in drawn["blocks"]]
+    assert _blocks_staged(text, displays or ()) == wanted, text
+    expected, spans = _as_markdown(drawn["blocks"])
+    assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
     assert not [f for f in run.writing if f.code == "revision-residue"], run.writing
     assert not [f for f in run.language if "NFA" in f.message], run.language
 
@@ -5516,8 +5519,32 @@ def _a_publisher_s_label_may_open_in_lower_case(patch: pytest.MonkeyPatch) -> No
 def _a_count_after_a_publisher_s_label_is_a_date(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(pdf_layout._DATE, r"\d")
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(pdf_layout._DATED, r"\d")
     patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_colon_after_a_publisher_s_dates_label_is_enough(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    dated = r"(?:\s*:\s*|\s+(?:on\s+)?)" + pdf_layout._DATED
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(
+        dated, r"(?:\s*:|\s+(?:on\s+)?" + pdf_layout._DATED + ")")
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_publisher_s_date_may_run_on_into_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(pdf_layout._AFTER, "")
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_version_s_amendments_may_open_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    loose = pdf_layout.AMENDMENTS.pattern.removesuffix("$")
+    patch.setattr(pdf_layout, "AMENDMENTS", re.compile(loose))
 
 
 def _a_version_s_amendments_are_read(patch: pytest.MonkeyPatch) -> None:
@@ -5540,6 +5567,12 @@ def _a_version_s_amendments_reach_down_their_column(patch: pytest.MonkeyPatch) -
                 and one.x0 < label.x1 and one.x1 > label.x0]  # fmt: skip
 
     patch.setattr(pdf_layout, "_amended", reach)
+
+
+def _a_display_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_displayed", lambda block, legends, texts: False)
 
 
 def _a_pdf_s_statement_under_a_plain_label_is_not_quiet(patch: pytest.MonkeyPatch) -> None:
@@ -36830,6 +36863,22 @@ BROKEN = {
     ),
     "a PDF's version's amendments reach down their column": (
         _a_version_s_amendments_reach_down_their_column,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a colon after a PDF's publisher's dates label is enough": (
+        _a_colon_after_a_publisher_s_dates_label_is_enough,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's publisher's date may run on into a sentence": (
+        _a_publisher_s_date_may_run_on_into_a_sentence,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's version's amendments may open a sentence": (
+        _a_version_s_amendments_may_open_a_sentence,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a display on a PDF's first page may be its sidebar": (
+        _a_display_on_a_pdf_s_first_page_may_be_its_sidebar,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
     "a PDF's statement under a plain label is not quiet": (

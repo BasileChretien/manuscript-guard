@@ -9238,13 +9238,14 @@ Open, recorded as each change landed:
     "**Funding source**   Count" over its rule, is read as one, so the abbreviations in its
     cells are not reported.
     Pinned by `tests/test_language.py::test_what_a_bold_label_cannot_tell_apart`.
-  - A PDF's text has every label, its bold lost, so there a paragraph that opens on a quiet
-    statement's name in plain type with its colon, "Funding:", "Grant information:", is
-    quiet as a bold label's is (Basile, 2026-12-15, "Make it quiet";
-    `gates.language._plain_statements`). In a Word paper or a Markdown file, the same
-    paragraph still owes a short form it defines a later use, as before; and in a PDF's
-    text a sentence of the paper that opens on such a name and a colon, "Funding: the
-    study paid little", is quiet too.
+  - A PDF's text has every label, its bold lost, so there, where its lines were rebuilt
+    into its paragraphs, a paragraph that opens on a quiet statement's name in plain type
+    with its colon, "Funding:", "Grant information:", is quiet as a bold label's is (Basile,
+    2026-12-15, "Make it quiet"; `gates.language._plain_statements`). In a Word paper or a
+    Markdown file, and in a PDF's text read line by line, where a paragraph runs from one
+    heading to the next, the same paragraph still owes a short form it defines a later use,
+    as before (round 1 of #1091); and in a rebuilt PDF's text a sentence of the paper that
+    opens on such a name and a colon, "Funding: the study paid little", is quiet too.
     Pinned by `tests/test_language.py::test_a_pdf_s_statement_under_a_plain_label_is_quiet`.
   - There is no cap on the number of findings: a manuscript that defines one abbreviation a
     thousand times gets a thousand warnings. Making them is linear in the manuscript.
@@ -13019,15 +13020,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     capital, "Figure 2 Shows", "Table 1 Summarises", is read as a legend. Accepted.
   - The publisher's sidebar of a first page is taken out of what G6 and G14 read, and the
     report says how many of its blocks (Basile's go-ahead of 2026-12-14): the blocks set
-    smaller than the text and no wider than 0.8 of a column of it (`SIDEBAR`) that stand
-    wholly to one side of the title, the Abstract or the text beside them, with no paragraph
-    of the text above them on their side of its edge, and the narrow blocks under or over
-    them, beside nothing, within three of the text's line heights (`SIDEBAR_REACH`). A box set
-    small as wide as a column, a note at a column's foot under the column's own text, a note
-    in the sidebar's strip further below it, and a note at the top of a later page's column
-    are read where they stand.
-    Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`
-    and `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`.
+    smaller than the text and no wider than 0.8 of the width the text's blocks are set to
+    most often (`SIDEBAR`, `_usual_width`: a column's in a paper set in two, the text's whole
+    width in one set in one) that stand wholly to one side of the title, the Abstract or the
+    text beside them, with no paragraph of the text above them on their side of its edge,
+    and the narrow blocks under or over them, beside nothing, within three of the text's line
+    heights (`SIDEBAR_REACH`). A box set small as wide as a column, a note at a column's foot
+    under the column's own text, a note in the sidebar's strip further below it, and a note
+    at the top of a later page's column are read where they stand; and so is a display: a
+    block that opens on a display's label, and a block under one with nothing of the text
+    between them, a short table set small at a column's top (round 1 of #1091).
+    Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`,
+    `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`
+    and `tests/test_audit_pdf.py::test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar`.
   - The sidebar is found by where its blocks stand and how they are set, not by what they
     say. On the 200 papers of the reading measure it takes 7,626 words in 109 papers, 4,718 of
     them words the XML's front matter holds and 957 words its text holds: how-to-cite lines
@@ -13042,22 +13047,32 @@ What papers converted from Word showed (see "What papers converted from Word sho
     "©", "Copyright" with a colon, "©" or a year after it, "Open Access This article is
     licensed", "This is an open access article"; how to cite the paper, "How to cite this
     article", "Cite this article", "Citation:"; its editors, "Academic Editor(s):", "Edited
-    by:", "Reviewed by:"; and its dates, "Received", "Accepted" or "Published" with a colon or
-    a date after it, a day and a month's name or a date in numbers. Each opens on a capital or
-    "©". So is a revised version's amendments as F1000 sets them (`AMENDMENTS`): the block
-    that opens on "Amendments from Version 1", "REVISED" before it or not, and the blocks
-    under it set smaller than the text, each within three of the text's line heights of the
-    one above, up to the first set at the text's size. A sentence of the text whose block
-    opens on a label's words with no colon or date after them, on a count, "Received 2
-    visits", or in lower case, "received 3 May 2024", is read, and so is the text under the
-    amendments.
+    by:", "Reviewed by:"; and its dates, "Received", "Accepted" or "Published" with a date
+    after it, a colon between or not (`_DATED`): a day and a month's name and a year, or a
+    date in numbers with its year, of two figures or four; and after the date, the line's
+    end, a mark that parts it from the next date, ";", "/" or "|", or a word that opens on
+    a capital, the next label (round 1 of #1091). Each opens on a capital or "©". So is a
+    revised version's amendments as F1000 sets them (`AMENDMENTS`): the block whose first
+    line is "Amendments from Version 1" and nothing else, in F1000's capitals, "REVISED"
+    before it or not, and the blocks under it set smaller than the text, each within three of
+    the text's line heights of the one above, up to the first set at the text's size. A
+    sentence of the text whose block opens on a label's words with no colon or date after
+    them, on a count or a dose, "Received 2 visits", "Accepted: 120 (35%)", "Received
+    1.5-2.25 mg/kg", on a date the sentence goes on after, "Published 12 May 2020, the
+    guidance", in lower case, "received 3 May 2024.", or on the amendments' label's words,
+    "Amendments from Version 1 to Version 2 added", is read, with a note set small under it,
+    and so is the text under the amendments.
     Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`
     and `tests/test_audit_pdf.py::test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_and_g14_read`.
   - The labels are English ones, in the forms above: "Correspondence:", "First published:",
     "Funding:", and a label in another language open no publisher's matter, and are read
     where they stand. A block that opens on a label is taken whole, with whatever poppler set
     in one block with it, and a block under a label set alone on its line, a citation under
-    "How to cite this article", is read. Accepted.
+    "How to cite this article", is read. A date with no year, a placeholder for one,
+    "Published: xx xx xxxx" (two papers of the reading measure's 200), and a date whose year
+    the line breaks onto the next open nothing, and are read; a sentence that opens on a
+    date and goes on with a capital and no stop, "Published 12 May 2020 The guidance", is
+    taken. Accepted.
   - Front matter outside the first page's sidebar that opens on none of the labels, a side
     box on a later page, a CME quiz and the reference list are read as prose, as before
     (answer 9). Accepted.

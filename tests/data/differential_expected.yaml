@@ -769,7 +769,7 @@ expected:
       head is (Basile's go-ahead of 2026-12-14, the publisher-boxes fix): the base reads its
       lines as text, so that G6 reports "In the revised version of the manuscript" as
       revision residue and G14 may call the reviewer's institution's short form undefined,
-      and the working tree leaves the sidebar out, says each of its lines, and reports
+      and the working tree leaves the sidebar out, keeps its lines apart, and reports
       neither; every other block set small is read by both where it stands. On any page the
       working tree also leaves out each block that opens on a publisher's label, a licence,
       how to cite the paper, its editors, its dates, and a revised version's amendments as

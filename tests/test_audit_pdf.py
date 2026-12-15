@@ -2016,6 +2016,57 @@ def test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s(tmp_path: Path) -
     assert said["South 18 45"] and not said["Visits were made each week."], said
 
 
+
+@pytest.mark.parametrize("foot", ["dates", "note", "far"])
+def test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken(
+    tmp_path: Path, capsys, foot: str
+) -> None:
+    """Round 3 of #1091: a publisher's sidebar beside the title and the Abstract, as
+    Frontiers sets one, and a figure set small opening the left column under it, nothing of
+    the text between: the sidebar is taken whole, so that G6 reads no revision note in it
+    and G14 no short form, and the words drawn in the figure are read. The sidebar's foot is
+    its dates, a note beside nothing, or that note far over the figure."""
+    from proof_pdf import knows_word_places, laid_out
+
+    from manuscript_guard.auditing.gates import _staged_pdf
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = 9.0, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    small = 6.5
+    body = "We read the records of the cohort and kept them."
+    side = [text("OPEN ACCESS", small),
+            text("In the revised version of the manuscript,", small, gap=40.0),
+            text("a table was added.", small),
+            text("Edited by Eva Fox, Bo Coan,", small, gap=14.0),
+            text("Bhabha Centre for Testing", small), text("(BCT), India", small)]
+    if foot == "dates":
+        side += [text("Received 3 May 2024", small, gap=14.0), text("Accepted 9 June 2024", small)]
+    beside = [text("Walking speed and falls", 14.0), text("Abstract"),
+              text("We followed the cohort of the three towns for a year"),
+              text("and read the records of each visit in each town."),
+              text("Walking speed fell in the year, and falls rose.")]
+    left = [text("Score", small, gap=40.0 if foot == "far" else 0.0), text("40 30 20 10", small),
+            text("North South", small), text("Figure 1. Scores by town.", 7.0, gap=8.0),
+            text("Introduction", gap=14.0), *(text(body) for _ in range(10))]
+    data, _places = laid_out([([text("Ann Adam, Bo Coan and Cy Dunn.")], left,
+                               [text(body) for _ in range(14)], side, beside)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f for f in report["findings"]
+            if any(word in f["message"] for word in ("revised", "BCT", "Score", "North"))]
+    assert not said, said
+    reading._REBUILT.clear()
+    taken = {line for block in _staged_pdf(paper, True).placer.taken
+             for line in block.split("\n")}
+    assert taken == {" ".join(line["words"]) for line in side}, taken
+
+
 def _labelled_pdf(tmp_path: Path) -> Path:
     """Three pages as F1000 sets them: the publisher's matter at the text's size on the
     second page's left column, each block opening on its label, an editor's institution with

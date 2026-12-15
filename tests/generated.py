@@ -3891,10 +3891,10 @@ PUBLISHER_UNDATED = ("Accepted: 120 (35%) of the records were kept.",
 PUBLISHER_DATED = (("Received: {day} May 2024 \u2013 Accepted: {day} June 2024",),
                    ("Published online: {day} July 2024 \u00a9 The Author(s) 2024",),
                    ("Received:", "{day} May 2024"))
-#: How far under a short table set small on a PDF's first page `pdf_sidebars` sets a figure:
-#: further than `pdf_layout.SIDEBAR_REACH` of the text's line heights, so that the figure is
-#: not the table's.
-FIGURE_FAR = 40.0
+#: How far under a figure's legend on a PDF's first page `pdf_sidebars` sets the box set
+#: small: further than `pdf_layout.UNDER` of the text's line heights, so that the reader does
+#: not read the box as the figure's.
+BOX_FAR = 40.0
 #: A sentence of the text that opens on the words of F1000's amendments' label and goes on on
 #: its one line, and the note set small under it: the text's, read where they stand (round 1
 #: of #1091).
@@ -3943,11 +3943,12 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     column under the sidebar, too wide to be one; a note at the foot of the right column,
     under the column's own text; a short note at the foot of the left column, under the
     column's text and beside nothing, in the sidebar's strip and far below it; and a note at
-    the top of the second page's right column, where no sidebar stands. Under the box, at the
-    left column's top, a short table set small, the right column's text beside it and
-    nothing of the text above it, uses a short form the text defines once: a display, read
-    where it stands; and so is a figure under the table, the words drawn in it over its
-    legend, too far below the table to be its.
+    the top of the second page's right column, where no sidebar stands. A figure set small
+    opens the left column right under the sidebar, the words drawn in it over its legend,
+    the right column's text beside them and nothing of the text above them: a display, read
+    where it stands, and the sidebar over it the sidebar's. Under the box, a short table set
+    small, the right column's text beside it and nothing of the text above it, uses a short
+    form the text defines once: a display, read where it stands.
 
     A second page sets the publisher's matter that opens on its labels (`PUBLISHER_LABELS`),
     one block of each kind: a licence, how to cite the paper, its editors and its dates, and
@@ -4023,12 +4024,26 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
         abstract = more
     beside = [*paragraph(title, 14.0, beside_measure, ragged=True), *heading("Abstract"),
               *paragraph(abstract, BODY, beside_measure, ragged=True)]
+    # A figure set small at the left column's top, right under the sidebar, the words drawn
+    # in it over its legend beside the right column's text with nothing of the text above
+    # them, as the sidebar stands: a display, read where it stands (round 2 of #1091); and
+    # the sidebar over it, which stands beside nothing at its foot, the sidebar's, taken
+    # (round 3).
+    highest = draw(st.integers(4, 9))
+    figure = [("HAS", "score"), tuple(str(10 * (highest - at)) for at in range(4)),
+              ("North", "South"), ("Figure", "1.", "Scores", "by", "town.")]
+    # Read with its legend first, the words drawn in it after.
+    blocks.append(("display", tuple(" ".join(line) for line in [figure[-1], *figure[:-1]]),
+                   "figure"))
+    drawn = [{"words": line, "size": SIDEBAR_SIZE, **({"gap": 8.0} if at == 3 else {})}
+             for at, line in enumerate(figure)]  # fmt: skip
     box = ["Key", "points:", *sentences(6)]
     box_lines = paragraph(box, SIDEBAR_SIZE)
-    # A short table set small under the box, at the left column's top, beside the right
-    # column's text with nothing of the text above it, as the sidebar stands: a display,
-    # read where it stands (round 1 of #1091). The short form it uses the text defines once:
-    # taken as the sidebar's, the table leaves it unused.
+    box_lines = [{**box_lines[0], "gap": BOX_FAR}, *box_lines[1:]]
+    # A short table set small under the box, beside the right column's text with nothing of
+    # the text above it, as the sidebar stands: a display, read where it stands (round 1 of
+    # #1091). The short form it uses the text defines once: taken as the sidebar's, the
+    # table leaves it unused.
     cells = [("Town", "HAS", "score", "Falls"),
              *((town, str(draw(st.integers(10, 30))), str(draw(st.integers(30, 60))))
                for town in ("North", "South"))]  # fmt: skip
@@ -4036,21 +4051,9 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     blocks.append(("display", tuple(" ".join(line) for line in table), "table"))
     shown = [{"words": line, "size": SIDEBAR_SIZE, **({"gap": 12.0} if at == 0 else {})}
              for at, line in enumerate(table)]  # fmt: skip
-    # A figure set small under the table, too far below it to be the table's, the words
-    # drawn in it over its legend, as the table beside the right column's text with nothing
-    # of the text above it: a display, read where it stands (round 2 of #1091).
-    highest = draw(st.integers(4, 9))
-    figure = [("HAS", "score"), tuple(str(10 * (highest - at)) for at in range(4)),
-              ("North", "South"), ("Figure", "1.", "Scores", "by", "town.")]
-    # Read with its legend first, the words drawn in it after.
-    blocks.append(("display", tuple(" ".join(line) for line in [figure[-1], *figure[:-1]]),
-                   "figure"))
-    drawn = [{"words": line, "size": SIDEBAR_SIZE,
-              **({"gap": FIGURE_FAR} if at == 0 else {"gap": 8.0} if at == 3 else {})}
-             for at, line in enumerate(figure)]  # fmt: skip
     defined = ["Anxiety", "was", "scored", "on", "the", "Hospital", "Anxiety", "Scale", "(HAS)",
                "at", "each", "visit."]
-    left = [*box_lines, *shown, *drawn, {**heading("Introduction")[0], "gap": 12.0},
+    left = [*drawn, *box_lines, *shown, {**heading("Introduction")[0], "gap": 12.0},
             *paragraph([*defined, *sentences(2)])]
     left_more = sentences(3)
     right = sentences(3)

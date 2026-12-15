@@ -5622,13 +5622,20 @@ def _a_display_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatc
 def _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_over_figure", lambda block, legend, height, stops: False)
+    patch.setattr(pdf_layout, "_drawn", lambda legend, blocks, height, texts, shown: set())
 
 
-def _a_figure_s_words_may_stand_over_another_display(patch: pytest.MonkeyPatch) -> None:
+def _a_figure_s_words_may_reach_up_however_far(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_stops", lambda texts, legends: texts)
+    patch.setattr(pdf_layout, "_drawn_over", lambda block, one, height: (
+        pdf_layout._shares_width(block, one) and block.y1 <= one.y0 + pdf_layout.BASELINE))
+
+
+def _a_block_beside_nothing_may_be_a_figure_s_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_beside_text", lambda block, blocks, height: True)
 
 
 def _a_pdf_s_statement_under_a_plain_label_is_not_quiet(patch: pytest.MonkeyPatch) -> None:
@@ -36961,8 +36968,12 @@ BROKEN = {
         _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
-    "the words drawn in a PDF's figure may stand over another display": (
-        _a_figure_s_words_may_stand_over_another_display,
+    "the words drawn in a PDF's figure may reach up however far": (
+        _a_figure_s_words_may_reach_up_however_far,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a block beside nothing on a PDF's first page may be a figure's drawn words": (
+        _a_block_beside_nothing_may_be_a_figure_s_words,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
     "a PDF's statement under a plain label is not quiet": (

@@ -19,8 +19,8 @@ and no commit. Both emitters will add `rendered_by_path`, the script's path from
 project's root, and `vcs`, written as a fragment writes it. The schema stays
 `manuscript-guard/render/1`: both keys are optional, and a record without them is read as
 before, its script looked for beside the figure and HEAD the only commit tried. R writes the
-same bytes as Python for the same inputs, as it does now, and `tools/r_version.py` raises the
-R package's version.
+same bytes as Python for the same inputs, as it does now, and `tools/r_version.py` records that
+the R package changed, so that its version is raised with the next release.
 
 **Which commit a link names.** A script is linked at a commit only where the file there is
 the script that ran: its digest, line endings aside, is the one recorded. Two commits are
@@ -30,7 +30,10 @@ commit holds the script as it was before the edit. A repository that squash-merg
 the recorded commit from every branch of the remote, while its main branch holds the same
 file. Either commit must be on a branch of `origin` as the last fetch saw it (`git
 for-each-ref --contains <sha> refs/remotes/origin`), so that the link leads somewhere; a
-commit only on the author's computer gets none (Basile, 2026-12-15).
+commit only on the author's computer gets none (Basile, 2026-12-15). A recorded commit the
+repository does not hold, one made in another clone and never fetched, is asked about first
+(`git cat-file -e <sha>^{commit}`), since `for-each-ref` stops with an error on it rather than
+listing nothing; it counts as not on `origin`, and HEAD is tried.
 
 The test is the script's, not the tree's. `vcs.dirty` says whether anything in the tree
 differed from the commit when the script ran, and after the first script of a pipeline it is
@@ -42,8 +45,9 @@ clean when it ran.
 
 **The address.** `git remote get-url origin` is turned into a web address for three hosts,
 github.com, gitlab.com and codeberg.org, from an `https://`, `ssh://` or `git@host:` remote.
-Only the host and the repository's path are kept. A user name, a token, a port or a query in
-the remote's address is never written: a token in an https remote is the case that matters.
+Only the host and the repository's path are kept, without a trailing `.git` or `/`. A user
+name, a token, a port or a query in the remote's address is never written: a token in an https
+remote is the case that matters.
 Each link is written the way its host shows a file at a commit:
 
 - GitHub: `https://github.com/<owner>/<repo>/blob/<sha>/<path>`
@@ -66,9 +70,14 @@ true` writes it (Basile, 2026-12-15). With it on, each table and figure that a b
 gets a paragraph of its own after it, in a style of its own (`Code Link`), holding one link
 whose text is "Code". A table's goes after the table. A figure's goes after its caption, where
 a caption paragraph follows the figure (`figure_caption.lua` already finds it), and directly
-after the figure otherwise: the figure's span carries the address as an attribute, and the
-filter places the paragraph, so the caption stays the author's text. The supplement gets the
-same, and so does `build --latex`, where pandoc writes the link as `\href`. A number in the
+after the figure otherwise. The figure's image carries the address as an attribute, and the
+filter places the paragraph, so the caption stays the author's text. The attribute is on the
+image and not on the span round it, since a figure without alternative text has no span, and
+wrapping its image in one would make pandoc read it as an image in a line of text rather than a
+figure. The supplement gets the same. So does `build --latex`, where pandoc writes the link as
+`\href`; that build runs no Lua filter now, so it will run this one, and its check that the
+digits pandoc wrote are the Markdown's will leave the link paragraphs out, since the name of a
+commit holds digits. A number in the
 prose gets no link in the document, since one for every number would bury the text; numbers
 are on the page. A table or figure with no link gets no paragraph, and the page says why.
 
@@ -77,23 +86,26 @@ paragraphs. A paragraph in the `Code Link` style is the build's: it is left out 
 `import` compares and of the record of what each paragraph printed, so a co-author who
 deletes one changes nothing, and the next build writes it again.
 
-**The page.** `build/code-links.html` is written beside the document, self-contained like the
-package's companion page: its style in it, and no script. For the main document and the
+**The page.** `build/code-links.html` is written beside the document. It is self-contained,
+as the package's companion page is, with its style in it, and it holds no script of any kind.
+For the main document and the
 supplement, it lists each table and figure placed and each value bound, by its key and where
 it is bound (file and line), with:
 
 - its script, linked at the commit;
 - the commit's first nine characters, linked to the commit;
 - whether the tree was clean when the script ran;
-- the inputs the record names, by path, marked restricted or synthetic where the record says
-  so. They are named and never linked, since an input may not be in the repository.
+- the inputs the fragment names, by path, marked restricted or synthetic where it says so.
+  They are named and never linked, since an input may not be in the repository. A figure's
+  record of drawing names no inputs, so a figure's row names none.
 
 An item with no link says why: no record of what drew the figure, a record written before
 scripts were digested, the script changed since it ran, the commit not on `origin`, or a
 remote the build cannot turn into an address. A harvested fragment's script is the one
 `harvest.yaml` declares, which nothing saw run, and the page says so. A literature value
 (`{{lit.key}}`) comes from a source, not a script, and is left out. The page's bytes depend
-on the records and the repository's refs alone, with no clock and no path of the computer.
+on the records, the address of `origin`, its branches as the last fetch saw them and the files
+at each commit, with no clock and no path of the computer.
 
 `package --companion` already prints an evidence map from the same records, for a deposit,
 where the code travels in the package. It is unchanged. The page is for the reader of a draft

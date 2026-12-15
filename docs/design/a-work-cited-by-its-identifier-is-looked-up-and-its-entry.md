@@ -19,7 +19,7 @@ the toolkit easier to adopt. Every fact below about pandoc or an outside service
 | 4. A DOI that resolves to the wrong paper | accepted while drafting; at submission each identifier key needs a stored passage or a title confirmed by a named author |
 | 5. Where an ISBN is looked up | Open Library and Wikimedia's Citoid, both asked; found where they agree on the title |
 | 6. Where an arXiv identifier is looked up | DataCite, under arXiv's DOI `10.48550/arXiv.<id>`; arXiv's own API only where DataCite does not know it yet |
-| 7. How a person confirms a title | a co-author's answer "correct" on the reference's item in the co-author check, or `manuscript-guard sign --as <author>` |
+| 7. How a person confirms a title | a co-author's answer on the reference's item in the co-author check (the question box said "correct", which is the checker's "ok"), or `manuscript-guard sign --as <author>` |
 | 8. What writes the entry | `lookup` writes it into a block of `references.bib` kept for written entries; `sync-bib` keeps the block |
 
 The design's one idea: `lookup` writes each identifier key's entry into `references.bib` under
@@ -32,8 +32,9 @@ LaTeX build, `submit`, the co-author check, and CI. About fifty modules read
 An identifier key is a citation key made of a prefix and an identifier: `doi:`, `pmid:`,
 `arxiv:` or `isbn:`, in any case, then the identifier. Examples:
 `@doi:10.1002/pds.1001`, `@pmid:15317031`, `@arxiv:1706.03762v1`, `@isbn:978-0-262-03384-8`.
-The key keeps the form it was typed in everywhere: in the text, in `references.bib`, in the
-name of its lookup record and in the co-author check. The identifier inside it is compared the
+The key keeps the form it was typed in, in the text, in `references.bib` and in the co-author
+check. Its lookup record's file name escapes it as `literature/lookups.py` escapes every key
+(`file_name`: `:` as `%3a`, `/` as `%2f`). The identifier inside it is compared the
 way the duplicates gate (`gates/duplicates.py`) compares one: a DOI without its resolver and in
 lower case, a PMID without leading zeros, an ISBN-10 as the ISBN-13 it equals. An identifier
 is well formed when it passes G7's offline checks (`gates/identifiers.py`): the shape of a
@@ -51,12 +52,17 @@ So a DOI that holds a character which ends a plain key is cited in braces (answe
 DOI can hold one: PMIDs, arXiv identifiers and ISBNs are made of digits, letters, dots,
 slashes and hyphens.
 
-**One reader.** The pattern of a plain key is copied in eight modules today:
-`checking/produce.py`, `zotero/citations.py` (three patterns), `text/masking.py`,
-`auditing/sentences.py`, `communicate/svg.py`, `gates/data_dates.py`, `gates/quotations.py`,
-and `_unread_keys` in `build/document.py`. Only the last one knows pandoc's braces, and only
-to say a key is cited that nothing else reads. The first PR puts the plain and braced forms in
-one place, `zotero/citations.py`, and the other modules import them from there. Masking
+**One reader.** A key's pattern is written in nine modules today: `checking/produce.py`,
+`zotero/citations.py` (three patterns), `text/masking.py`, `auditing/sentences.py`,
+`communicate/svg.py`, `gates/data_dates.py`, `gates/quotations.py`, `_unread_keys` in
+`build/document.py`, and `_KEY` in `roundtrip.py`. Two of them know pandoc's braces:
+`_unread_keys`, only to say that a key is cited which nothing else reads, and the Word round
+trip, whose `_KEY` is written to read keys as pandoc reads them, braced ones with no brace
+inside them included, so that a paragraph holding one is refused rather than merged back. The first PR puts the braced form in one place, `text/citekeys.py`,
+beside the plain one, and the other modules import them from there. `text/` and not
+`zotero/`, because masking imports it and `zotero/__init__.py` loads the Zotero client. The
+round trip keeps its own wider plain grammar, which it needs, and takes the braced form from
+there. Masking
 blanks a braced key just as it blanks a plain one, so a DOI's digits are never read as one of
 the manuscript's numbers (G1). This closes the Known gap "A braced citation key is read as
 words" (`tests/test_datasets.py::test_a_braced_citation_key_is_read_as_words`). A LaTeX
@@ -67,10 +73,14 @@ delimit the key, so nothing is cut.
 
 `manuscript-guard lookup` plans every cited identifier key, whether or not it has an entry.
 Today `plan()` (`lookup/run.py`) passes over a key that has no entry. An identifier key's
-record goes in `literature/lookups/<key>.yaml` like any other record. It is bound to the
-identifier, not to an entry, because the entry is written from the record: the record's
-`entry_sha256` is the digest of the identifier alone. The record is asked again when it is
-older than `lookup.max_age_days`, when an answer did not come last time, or with `--again`. A
+record goes in `literature/lookups/`, under its escaped name, like any other record. It is
+bound to the identifier the key names, not to an entry, because the entry is written from the
+record: the record's `entry_sha256` is the digest of that identifier alone, and its
+`identifiers` are the key's. `lookup` asks again for it as for any record (`_stale` in
+`lookup/run.py`): where there is none, where its identifiers are not the key's, where an
+answer did not come last time, and with `--again`. A record older than
+`lookup.max_age_days` is G7's warning (`lookup-stale`), and `lookup` does not ask again for
+it unasked. A
 second key that would share the record's file name on a system that does not tell upper case
 from lower case is refused, as `lookup` refuses one today.
 
@@ -118,7 +128,8 @@ Requests to one host are at least 0.2 s apart, and to arXiv 3 s apart. What is s
 identifier, with the User-Agent `manuscript-guard/<version>` and the project's address.
 Wikimedia's policy asks for contact details there, and it gets the project's address, never
 the author's. Crossref and NCBI get the contact address they get today. The record's schema
-becomes version 4, for the new answers. A record of version 3 is read as before.
+becomes version 4, for the new answers. A record of version 3 is read as before, and the
+next `lookup` asks again for it, saying why (an entry in `OLDER`).
 
 ## The entry written
 
@@ -142,9 +153,11 @@ The rest of the file is not touched. An author who wants an entry other than the
 same key, outside the block. `lookup` then writes no entry for that key, and G7 checks the
 hand-written entry as any other, its typed title against the registry's included.
 
-`sync-bib` writes Zotero's entries for every cited key that is not an identifier key with a
-written entry, as it does today, and then keeps the block as it stands. With no other key
-cited, it asks Zotero nothing and leaves the file as it is.
+`sync-bib` asks Zotero only for the cited keys that are not identifier keys. Today it writes
+the whole file from Zotero's answer. From now on it keeps the block as it stands, and it also
+keeps every entry under an identifier key outside the block: the author's hand-written
+entries, which Zotero does not hold. With no other key cited, it asks Zotero nothing and
+leaves the file as it is.
 
 ## What G7 says
 
@@ -175,8 +188,9 @@ identifier resolved to.
 - A passage, in `literature/passages.yaml`, from a sentence that cites the key, found in the
   work's stored source ("A cited statement carries the passage that supports it"). This is
   the strongest of the three: someone read the work.
-- A co-author's answer "correct" on the key's reference item in the co-author check
-  (`checks/decisions.csv`, the latest answer of each person), given on the item as it now
+- A co-author's answer "ok" on the key's reference item in the co-author check (reference
+  items take the default answers of `checking/items.py`, "ok", "wrong" and "unsure";
+  `checks/decisions.csv` keeps the latest answer of each person), given on the item as it now
   stands. The item's digest covers the entry's fields, so a lookup that changes the title
   makes the answer one about an earlier version.
 - A sign-off, `manuscript-guard sign --as <author> --finding G7/identifier/<key>`, by any

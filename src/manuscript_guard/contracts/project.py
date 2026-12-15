@@ -10,11 +10,11 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import yaml
-from jsonschema import Draft202012Validator
 
+from manuscript_guard import _lazy
 from manuscript_guard.contracts._schema import (
     ContractError,
     Unreadable,
@@ -25,6 +25,12 @@ from manuscript_guard.contracts._schema import (
 )
 from manuscript_guard.findings import Finding, Report, merge_all
 from manuscript_guard.text.tex import Tex, tex_outside_maths
+
+if TYPE_CHECKING:
+    from jsonschema import Draft202012Validator
+else:
+    # Imported at its first call, as in `_schema`.
+    _lazy.bind(globals(), {"jsonschema": ("Draft202012Validator",)})
 
 PAPER_FILE = "paper.yaml"
 AUTHORS_FILE = "authors.yaml"

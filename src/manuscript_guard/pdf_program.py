@@ -1,21 +1,26 @@
-"""Which `pdftotext` reads a PDF here: one program for every reading of one.
+"""Which `pdftotext` reads a PDF here, for its lines and for each word's place.
 
-The candidates are the program `MANUSCRIPT_GUARD_POPPLER` names, then each `pdftotext` on
-PATH in PATH's order. Where there is one, it is the one, and nothing is run to choose it.
-Where there are more, each is asked its version and given a one-page PDF made here
-(`PROBE`) until one is chosen: the variable's program where it reads that page; else the
-first poppler on PATH that reads it; else the first program on PATH that reads it.
+The candidates are each `pdftotext` on PATH in PATH's order and the program
+`MANUSCRIPT_GUARD_POPPLER` names. A PDF's lines, which every reader of its text reads, are
+read by the first on PATH that reads a PDF, else by the variable's (`program`). Each word's
+place, for its paragraphs (`auditing.pdf_layout`) and the words of a page drawn
+(`checking.pages`), is asked of the variable's program where it reads a PDF, else of the
+first poppler that does, only poppler's giving it, else of the first program that does
+(`places_program`). Where there is one candidate, it is the one, and nothing is run to choose
+it. Where there are more, each in turn is asked its version and given a one-page PDF made
+here (`PROBE`) until one is chosen.
 
 A program can be on PATH and not run there. Codex's Windows sandbox runs each command as
 another Windows user: there MiKTeX's pdftotext, installed for one user, found no setup, and
-Windows would not start Git's (2026-12-15). Poppler's comes before Xpdf's because only
-poppler's gives each word's place (`auditing.pdf_layout`), and the one program chosen reads a
-PDF's lines, its paragraphs and its pages alike. `pdfinfo` and `pdftoppm` are taken from its
-folder, else from PATH (`beside`).
+Windows would not start Git's (2026-12-15). The lines are read by the first on PATH that
+runs, as they were by the first on PATH before: poppler's reads them otherwise than Xpdf's,
+and with it, in place of the Xpdf first on PATH in Git Bash, 13 of the corpus's 55 PDFs had
+their reference list no longer told into entries (2026-12-15). `pdfinfo` and `pdftoppm` are
+taken from the folder of the program asked for each word's place, else from PATH (`beside`).
 
 A program neither on PATH nor named by the variable is not looked for
-(docs/design/known-gaps.md). The choice is made once a process for the same programs on disk
-(`choice`); `forget` drops it.
+(docs/design/known-gaps.md). Each choice is made once a process for the same programs on disk
+(`choice`, `placing`); `forget` drops them.
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-#: The variable that names a pdftotext, which is then read first.
+#: The variable that names a pdftotext, asked first for each word's place.
 POPPLER = "MANUSCRIPT_GUARD_POPPLER"
 NAME = "pdftotext"
 #: Seconds a program is given to say its version or to read `PROBE`. MiKTeX's first start
@@ -126,25 +131,28 @@ def _runs_as_is(program: str, env: Mapping[str, str], windows: bool) -> bool:
 
 
 def candidates(env: Mapping[str, str], which: Callable[[str], str | None],
-               is_file: Callable[[Path], bool], windows: bool) -> list[str]:
-    """The programs to choose from, in their order: the one the variable names, where it is
-    a file; then, where `which` finds a pdftotext, that one and each other in PATH's folders,
-    on Windows only a file PATHEXT says Windows runs. A program reached twice, by a link or by
-    two spellings of its folder, is counted once."""
-    found = []
-    named = env.get(POPPLER, "").strip()
-    if named and (file := _named(named, is_file, windows)):
-        found.append(file)
+               is_file: Callable[[Path], bool], windows: bool, *,
+               named_first: bool = True) -> list[str]:
+    """The programs to choose from, in their order: where `which` finds a pdftotext, that one
+    and each other in PATH's folders, on Windows only a file PATHEXT says Windows runs; and
+    the one the variable names, where it is a file, before them where `named_first`, as for
+    each word's place, else after them, as for the lines. A program reached twice, by a link
+    or by two spellings of its folder, is counted once, where it comes first."""
+    on_path = []
     first = which(NAME)
     if first:
         if _runs_as_is(first, env, windows):
-            found.append(first)
+            on_path.append(first)
         files = _forms(NAME, env, windows)
         for folder in env.get("PATH", "").split(os.pathsep):
             there = next((Path(folder) / file for file in files
                           if folder and is_file(Path(folder) / file)), None)  # fmt: skip
             if there is not None:
-                found.append(str(there))
+                on_path.append(str(there))
+    named = env.get(POPPLER, "").strip()
+    file = _named(named, is_file, windows) if named else None
+    found = ([file] if file else []) + on_path if named_first else on_path + (
+        [file] if file else [])  # fmt: skip
     unique: dict[str, str] = {}
     for program in found:
         unique.setdefault(_same(program), program)
@@ -222,10 +230,12 @@ def reads(program: str, run: Callable | None = None) -> str:
 
 
 def choose(found: Sequence[str], *, named: bool = False, run: Callable | None = None,
-           alone: bool = False) -> Choice:
+           alone: bool = False, places: bool = True) -> Choice:
     """The program to read with among `found` (`candidates`), as the module's docstring says:
-    `named` where the first is the variable's. One candidate is taken untried unless `alone`
-    asks for it to be tried too, as doctor does."""
+    where `places`, for each word's place, the first where it reads and is the variable's
+    (`named`, the first being the variable's) or poppler's, else the first that reads; else,
+    for the lines, the first that reads. One candidate is taken untried unless `alone` asks
+    for it to be tried too, as doctor does."""
     if not found:
         return Choice(None)
     if len(found) == 1 and not alone:
@@ -235,7 +245,7 @@ def choose(found: Sequence[str], *, named: bool = False, run: Callable | None = 
         family, version = identify(program, run)
         one = Tried(program, family, version, reads(program, run))
         tried.append(one)
-        if not one.failed and ((named and at == 0) or family == "poppler"):
+        if not one.failed and (not places or (named and at == 0) or family == "poppler"):
             return Choice(program, tuple(tried))
     first = next((one.program for one in tried if not one.failed), None)
     return Choice(first, tuple(tried))
@@ -252,30 +262,47 @@ def _stamp(program: str) -> tuple[int, int] | None:
     return stat.st_size, stat.st_mtime_ns
 
 
-def choice() -> Choice:
-    """This process's choice for the variable and PATH as they are and the programs as they
-    are on disk; made again where any of them changed."""
+def _chosen(places: bool) -> Choice:
+    """This process's choice, for each word's place or for the lines, for the variable and
+    PATH as they are and the programs as they are on disk; made again where any changed."""
     env, windows = os.environ, os.name == "nt"
-    found = candidates(env, shutil.which, Path.is_file, windows)
+    found = candidates(env, shutil.which, Path.is_file, windows, named_first=places)
     named = env.get(POPPLER, "").strip()
-    first_named = bool(named and found
+    first_named = bool(places and named and found
                        and found[0] == _named(named, Path.is_file, windows))  # fmt: skip
-    key = (tuple((program, _stamp(program)) for program in found), first_named)
+    key = (places, tuple((program, _stamp(program)) for program in found), first_named)
     if key not in _CHOSEN:
-        _CHOSEN[key] = choose(found, named=first_named)
+        _CHOSEN[key] = choose(found, named=first_named, places=places)
     return _CHOSEN[key]
 
 
+def choice() -> Choice:
+    """The choice of the pdftotext that reads a PDF's lines here (`program`)."""
+    return _chosen(places=False)
+
+
+def placing() -> Choice:
+    """The choice of the pdftotext asked for each word's place here (`places_program`)."""
+    return _chosen(places=True)
+
+
 def program() -> str | None:
-    """The pdftotext every reading of a PDF uses here, or None where none is there or none
-    reads one."""
+    """The pdftotext that reads a PDF's lines here, for every reader of its text: the first on
+    PATH that reads a PDF, else the variable's; None where none is there or none reads one."""
     return choice().program
 
 
+def places_program() -> str | None:
+    """The pdftotext asked for each word's place here: the variable's where it reads a PDF,
+    else the first poppler that does, else the first program that does; None where none is
+    there or none reads one."""
+    return placing().program
+
+
 def family(program: str) -> str:
-    """Whose `program` is, "poppler", "Xpdf" or "": as it said when it was chosen, else as
-    its `-v` says now."""
-    known = next((one.family for one in choice().tried if one.program == program), None)
+    """Whose `program` is, "poppler", "Xpdf" or "": as it said when the choice for each word's
+    place tried it (`placing`), else as its `-v` says now."""
+    known = next((one.family for one in placing().tried if one.program == program), None)
     return known if known is not None else identify(program)[0]
 
 
@@ -294,9 +321,9 @@ def in_folder(name: str, folder: Path, windows: bool | None = None) -> str | Non
 
 
 def beside(name: str) -> str | None:
-    """Poppler's `pdfinfo` or `pdftoppm`: the one in the chosen pdftotext's folder, else the
-    one on PATH, else None."""
-    chosen = program()
+    """Poppler's `pdfinfo` or `pdftoppm`: the one in the folder of the pdftotext asked for each
+    word's place (`places_program`), else the one on PATH, else None."""
+    chosen = places_program()
     there = in_folder(name, Path(chosen).parent) if chosen else None
     return there or shutil.which(name)
 
@@ -356,6 +383,8 @@ __all__ = [
     "forget",
     "identify",
     "in_folder",
+    "placing",
+    "places_program",
     "program",
     "reads",
     "unusable",

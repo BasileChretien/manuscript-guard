@@ -155,9 +155,10 @@ def test_no_zotero_anywhere_is_missing_with_better_bibtex(tmp_path) -> None:
     assert "Zotero first" in bbt.said
 
 
-def test_a_poppler_after_xpdf_on_path_is_the_one_the_tool_uses(tmp_path) -> None:
-    """Git for Windows puts Xpdf's pdftotext first in its shell; the tool reads PDFs with a
-    poppler later on PATH (`pdf_program`), so doctor names it and asks nothing to be set."""
+def test_a_poppler_after_xpdf_on_path_is_the_one_asked_for_each_word_s_place(tmp_path) -> None:
+    """Git for Windows puts Xpdf's pdftotext first in its shell; the tool asks a poppler later
+    on PATH for each word's place (`pdf_program.placing`), so doctor names it and asks nothing
+    to be set."""
     xpdf, poppler = tmp_path / "git" / "pdftotext.exe", tmp_path / "miktex" / "pdftotext.exe"
     machine = _machine(
         tmp_path, system=probe.WINDOWS, programs={"pdftotext": str(xpdf)},

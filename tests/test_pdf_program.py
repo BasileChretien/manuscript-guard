@@ -1,6 +1,6 @@
-"""Which pdftotext reads a PDF (`pdf_program`): the variable's where it reads, else the first
-poppler on PATH that reads, else the first program there that reads, one program for every
-reading of a PDF.
+"""Which pdftotext reads a PDF (`pdf_program`): its lines, the first on PATH that reads, else
+the variable's; each word's place, the variable's where it reads, else the first poppler that
+reads, else the first program that reads.
 
 A program can be on PATH and not run: under Codex's Windows sandbox MiKTeX's pdftotext found no
 setup for the sandbox's user and Windows would not start Git's (2026-12-15). The choice among
@@ -99,10 +99,22 @@ def test_a_program_that_reads_no_text_is_passed_over() -> None:
 
 def test_poppler_comes_before_xpdf_found_first_on_path() -> None:
     """Git for Windows puts Xpdf's first on PATH in its shell; a poppler after it is the one
-    chosen, since only poppler's gives each word's place."""
+    asked for each word's place, since only poppler's gives it."""
     run = Programs(xpdf=(XPDF_SAYS, pdf_program.WORDS), poppler=(POPPLER_SAYS, pdf_program.WORDS))
     chosen = pdf_program.choose(["xpdf", "poppler"], run=run)
     assert chosen.program == "poppler" and not chosen.passed_over
+
+
+def test_the_lines_are_read_by_the_first_that_reads_a_poppler_after_it_or_not() -> None:
+    """The lines are read by the first on PATH that reads a PDF, Xpdf's in Git Bash, as they
+    were before the choice: with poppler's, 13 of the corpus's 55 PDFs had their reference
+    list no longer told into entries (2026-12-15). Nothing after it is run."""
+    run = Programs(xpdf=(XPDF_SAYS, pdf_program.WORDS), poppler=(POPPLER_SAYS, pdf_program.WORDS))
+    chosen = pdf_program.choose(["xpdf", "poppler"], run=run, places=False)
+    assert chosen.program == "xpdf" and not chosen.passed_over
+    assert {call[0] for call in run.calls} == {"xpdf"}, run.calls
+    run = Programs(miktex=(POPPLER_SAYS, 1), xpdf=(XPDF_SAYS, pdf_program.WORDS))
+    assert pdf_program.choose(["miktex", "xpdf"], run=run, places=False).program == "xpdf"
 
 
 def test_xpdf_is_chosen_where_no_poppler_reads() -> None:
@@ -149,6 +161,11 @@ def test_the_candidates_are_the_variable_s_then_path_s_each_once(tmp_path: Path)
     found = pdf_program.candidates(env, lambda _name: str(tmp_path / "a" / "pdftotext"),
                                    lambda file: file in files, windows=False)  # fmt: skip
     assert found == [str(tmp_path / name / "pdftotext") for name in ("named", "a", "b")]
+    # For the lines, the variable's comes after PATH's.
+    found = pdf_program.candidates(env, lambda _name: str(tmp_path / "a" / "pdftotext"),
+                                   lambda file: file in files, windows=False,
+                                   named_first=False)  # fmt: skip
+    assert found == [str(tmp_path / name / "pdftotext") for name in ("a", "b", "named")]
 
 
 def test_no_pdftotext_found_by_which_is_none_on_path(tmp_path: Path) -> None:
@@ -285,7 +302,7 @@ def test_pdfinfo_is_taken_from_beside_the_pdftotext_chosen(
     name = "pdfinfo.exe" if WINDOWS else "pdfinfo"
     (folder / name).write_bytes(b"")
     (folder / ("pdftotext.exe" if WINDOWS else "pdftotext")).write_bytes(b"")
-    monkeypatch.setattr(pdf_program, "program",
+    monkeypatch.setattr(pdf_program, "places_program",
                         lambda: str(folder / ("pdftotext.exe" if WINDOWS else "pdftotext")))
     assert pdf_program.beside("pdfinfo") == str(folder / name)
 
@@ -380,7 +397,7 @@ def test_a_poppler_chosen_reads_the_words_of_a_page_drawn_by_another_folder_s_pd
     program = str(chosen / f"pdftotext{exe}")
     for family, wanted in (("poppler", program), ("Xpdf", str(other / f"pdftotext{exe}"))):
         tried = (pdf_program.Tried(program, family, "1", ""),)
-        monkeypatch.setattr(pdf_program, "choice", lambda tried=tried: pdf_program.Choice(
+        monkeypatch.setattr(pdf_program, "placing", lambda tried=tried: pdf_program.Choice(
             program, tried))  # fmt: skip
         assert pages.word_reader(str(other / f"pdftoppm{exe}")) == wanted, family
 
@@ -394,3 +411,67 @@ def test_on_windows_a_pdftotext_with_no_extension_is_no_candidate(tmp_path: Path
     found = pdf_program.candidates(env, lambda _name: str(bare), lambda file: file in {bare, exe},
                                    windows=True)  # fmt: skip
     assert found == [str(exe)]
+
+
+# ------------------------------------------------------- the lines and each word's place
+
+
+def test_the_lines_and_each_word_s_place_are_chosen_apart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Git Bash: Xpdf's first on PATH, a poppler after it, and the variable naming another
+    poppler. The lines are read by Xpdf's, as they were before the choice (corpus run of
+    2026-12-15); each word's place is asked of the variable's, else of the poppler on PATH."""
+    exe = ".exe" if WINDOWS else ""
+    xpdf, poppler, named = (tmp_path / name / f"pdftotext{exe}"
+                            for name in ("git", "miktex", "named"))  # fmt: skip
+    says = {}
+    for program, said in ((xpdf, XPDF_SAYS), (poppler, POPPLER_SAYS), (named, POPPLER_SAYS)):
+        program.parent.mkdir()
+        program.write_bytes(b"")
+        says[os.path.normcase(str(program))] = said
+
+    def run(argv, **options):
+        assert options.get("timeout"), argv
+        said = says[os.path.normcase(argv[0])]
+        if argv[1:] == ["-v"]:
+            return subprocess.CompletedProcess(argv, 99, stdout="", stderr=said)
+        return subprocess.CompletedProcess(argv, 0, stdout=pdf_program.WORDS, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(xpdf.parent), str(poppler.parent)]))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    monkeypatch.setenv(pdf_program.POPPLER, str(named))
+    assert _same(xpdf, pdf_program.program() or "")
+    assert _same(named, pdf_program.places_program() or "")
+    assert pdf_program.family(pdf_program.places_program() or "") == "poppler"
+    monkeypatch.delenv(pdf_program.POPPLER)
+    assert _same(xpdf, pdf_program.program() or "")
+    assert _same(poppler, pdf_program.places_program() or "")
+
+
+def test_the_variable_s_program_reads_the_lines_where_none_on_path_does(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The variable's program comes after PATH's for the lines: it reads them only where none
+    on PATH reads a PDF, as under a sandbox where MiKTeX's and Git's do not run."""
+    exe = ".exe" if WINDOWS else ""
+    first, named = tmp_path / "miktex" / f"pdftotext{exe}", tmp_path / "named" / f"pdftotext{exe}"
+    for program in (first, named):
+        program.parent.mkdir()
+        program.write_bytes(b"")
+
+    def run(argv, **options):
+        assert options.get("timeout"), argv
+        if argv[1:] == ["-v"]:
+            return subprocess.CompletedProcess(argv, 99, stdout="", stderr=POPPLER_SAYS)
+        if os.path.normcase(argv[0]) == os.path.normcase(str(first)):
+            return subprocess.CompletedProcess(argv, 1, stdout="", stderr="fresh TeX installation")
+        return subprocess.CompletedProcess(argv, 0, stdout=pdf_program.WORDS, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setenv("PATH", str(first.parent))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    monkeypatch.setenv(pdf_program.POPPLER, str(named))
+    assert _same(named, pdf_program.program() or "")
+    assert _same(first, pdf_program.choice().passed_over[0].program)

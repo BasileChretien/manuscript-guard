@@ -34,10 +34,11 @@ Each line that is kept stays a line, placed by its page and its line counted dow
 in reading order, left column first, with the number the PDF prints beside it where it
 prints one (answer 5). Only poppler's pdftotext gives the place of each word: Xpdf's has no
 `-bbox-layout` (`reporting.rows.knows_no_bbox`), and where it is the one found the audit
-reads the PDF's lines as before and says why (answer 1). The program is the one every
-reading of the PDF uses (`pdf_program`): the one `MANUSCRIPT_GUARD_POPPLER` names, else the
-first poppler on PATH, else the first pdftotext there, each where it runs (docs/install.md).
-Every other reader of a PDF's text keeps `auditing.pdf`'s reading (answer 4).
+reads the PDF's lines as before and says why (answer 1). The program is the one asked for
+each word's place (`pdf_program.places_program`): the one `MANUSCRIPT_GUARD_POPPLER` names,
+else the first poppler on PATH, else the first pdftotext there, each where it runs
+(docs/install.md). Every other reader of a PDF's text keeps `auditing.pdf`'s reading, by the
+first pdftotext on PATH that runs (answer 4).
 
 The markup is read by pattern, as `proof.reading` reads markup, never by an XML parser.
 """
@@ -55,7 +56,8 @@ from pathlib import Path
 
 from manuscript_guard import pdf_program
 
-#: The variable that names a pdftotext, read before PATH (`pdf_program`).
+#: The variable that names a pdftotext, asked before PATH for each word's place
+#: (`pdf_program`).
 POPPLER = pdf_program.POPPLER
 
 #: Two words poppler sets apart are one where the gap between them is under this share of
@@ -289,10 +291,10 @@ class Layout:
 
 
 def program() -> str | None:
-    """The pdftotext every reading of a PDF uses (`pdf_program.program`): the one `POPPLER`
-    names, else the first poppler on PATH, else the first pdftotext there, each where it
-    runs; None where none is there or none reads a PDF."""
-    return pdf_program.program()
+    """The pdftotext asked for each word's place (`pdf_program.places_program`): the one
+    `POPPLER` names, else the first poppler on PATH, else the first pdftotext there, each
+    where it runs; None where none is there or none reads a PDF."""
+    return pdf_program.places_program()
 
 
 def markup(path: Path, found: str | None = None) -> tuple[str, str]:

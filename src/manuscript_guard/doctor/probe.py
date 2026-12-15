@@ -236,10 +236,11 @@ def _set_variable(machine: Machine, name: str, value: str) -> str:
 
 
 def _poppler(machine: Machine, quick: bool) -> Seen:
-    """The pdftotext the tool reads PDFs with here, chosen as `pdf_program` chooses it, each
-    candidate asked to read a one-page PDF, the only one too: a program can be on PATH and not
-    run, as MiKTeX's and Git's did not under Codex's Windows sandbox, which runs commands as
-    another Windows user. `quick` runs nothing."""
+    """The pdftotext the tool asks for each word's place here, chosen as
+    `pdf_program.placing` chooses it, each candidate asked to read a one-page PDF, the only one
+    too: a program can be on PATH and not run, as MiKTeX's and Git's did not under Codex's
+    Windows sandbox, which runs commands as another Windows user. Where none reads a PDF, the
+    lines of none are read either. `quick` runs nothing."""
     named = machine.env.get(POPPLER, "").strip()
     if named and not _runs(machine, named):
         return _named_nothing(machine, named)

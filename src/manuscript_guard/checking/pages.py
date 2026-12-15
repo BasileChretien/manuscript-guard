@@ -113,20 +113,21 @@ def comparisons(text: str) -> dict[int, set[int]]:
 
 
 def renderer() -> str | None:
-    """Poppler's `pdftoppm`: the one beside the `pdftotext` every reading of a PDF uses
-    (`pdf_program`), else the one on PATH; None where there is neither."""
+    """Poppler's `pdftoppm`: the one beside the `pdftotext` asked for each word's place
+    (`pdf_program.beside`), else the one on PATH; None where there is neither."""
     from manuscript_guard import pdf_program
 
     return pdf_program.beside("pdftoppm")
 
 
 def word_reader(drawer: str) -> str | None:
-    """The `pdftotext` that gives each word's place: the one every reading of a PDF uses
-    where it is beside `drawer` or is poppler's, it having run where another may not; else,
-    the one chosen being Xpdf's, the one beside `drawer`, poppler's own; else the one chosen."""
+    """The `pdftotext` that gives each word's place: the one asked for it
+    (`pdf_program.places_program`) where it is beside `drawer` or is poppler's, it having run
+    where another may not; else, the one chosen being Xpdf's, the one beside `drawer`,
+    poppler's own; else the one chosen."""
     from manuscript_guard import pdf_program
 
-    chosen = pdf_program.program()
+    chosen = pdf_program.places_program()
     folder = Path(drawer).parent
     if chosen is not None and (Path(chosen).parent == folder
                                or pdf_program.family(chosen) == "poppler"):

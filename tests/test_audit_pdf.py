@@ -545,6 +545,7 @@ def test_pdftotext_and_pdfinfo_are_given_a_limit(
     # One pdftotext, the one the reading runs: with more, the one-page PDF each is asked to
     # read first is held to its own limit (tests/test_pdf_program.py).
     monkeypatch.setattr(pdf_program, "program", lambda: "/bin/pdftotext")
+    monkeypatch.setattr(pdf_program, "places_program", lambda: "/bin/pdftotext")
     assert reading.author(tmp_path / "x.pdf") == (None, "pdfinfo took more than 30 seconds")
     with pytest.raises(reading.UnreadablePdf, match="pdftotext did not answer within 120"):
         reading._read(tmp_path / "x.pdf")
@@ -1900,18 +1901,18 @@ def test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before(
 def test_xpdf_s_pdftotext_found_leaves_a_pdf_s_lines_as_they_were(
     tmp_path: Path, monkeypatch
 ) -> None:
-    """The same with Xpdf's own pdftotext, where it is the one chosen with none named (Git
-    for Windows puts it on PATH, and Windows CI no poppler there): its usage, which lists no
-    -bbox-layout, is read as its saying it gives no word's place
-    (`reporting.rows.knows_no_bbox`)."""
+    """The same with Xpdf's own pdftotext, where it is the one asked for each word's place
+    with none named, no poppler on PATH reading a PDF (Git for Windows puts Xpdf's there, and
+    Windows CI no poppler): its usage, which lists no -bbox-layout, is read as its saying it
+    gives no word's place (`reporting.rows.knows_no_bbox`)."""
     from manuscript_guard.auditing import pdf_layout
     from manuscript_guard.auditing.gates import run_gates
     from manuscript_guard.proof.reading import _pdftotext_name
 
     monkeypatch.delenv(pdf_layout.POPPLER, raising=False)
     pdf_program.forget()
-    if shutil.which("pdftotext") is None or "Xpdf" not in _pdftotext_name():
-        pytest.skip("the pdftotext chosen with none named is not Xpdf's")
+    if pdf_layout.program() is None or "Xpdf" not in _pdftotext_name(pdf_layout.program()):
+        pytest.skip("the pdftotext asked for each word's place with none named is not Xpdf's")
     reading._REBUILT.clear()
     paper = write(tmp_path / "paper.pdf", REBUILT, per_column=6)
     before, after = run_gates(paper), run_gates(paper, paragraphs=True)

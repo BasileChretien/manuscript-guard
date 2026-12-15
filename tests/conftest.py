@@ -47,9 +47,9 @@ REQUIRE_LATEX = "MANUSCRIPT_GUARD_REQUIRE_LATEX"
 
 #: Set by CI to the poppler it installs, as `pdftotext -v` names its version ("24.04.0").
 #: The tests that rebuild a PDF's paragraphs from where each word is set skip where the
-#: pdftotext chosen (`pdf_program`: the one `MANUSCRIPT_GUARD_POPPLER` names, else the first
-#: poppler on PATH that reads a PDF) is not poppler's; with this set, the suite refuses to
-#: start unless it is that poppler's.
+#: pdftotext asked for each word's place (`pdf_program.places_program`: the one
+#: `MANUSCRIPT_GUARD_POPPLER` names, else the first poppler on PATH that reads a PDF) is not
+#: poppler's; with this set, the suite refuses to start unless it is that poppler's.
 REQUIRE_POPPLER = "MANUSCRIPT_GUARD_REQUIRE_POPPLER"
 
 #: The version on the line that names the program, wherever that line falls in the output.

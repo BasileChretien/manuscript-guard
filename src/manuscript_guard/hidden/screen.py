@@ -222,14 +222,9 @@ def _pdf(path: Path) -> Reading:
     text, cut = _pdf_text(path)
     if not text.strip():
         # A page scanned as a picture gives no text, and a damaged one none either: neither
-        # is a PDF that hides nothing (round 2 of #576). The only pdftotext, taken untried,
-        # may give none for any PDF: then it is said to be at fault (`pdf_program.failing`).
-        from manuscript_guard import pdf_program
-
-        scanned = "gives no text to read (a scanned page, or a damaged or encrypted file)"
-        said = pdf_program.failing(scanned)
-        raise UnsafeDocument(f"{path.name} {scanned}" if said == scanned
-                             else f"{path.name} could not be read: {said}")  # fmt: skip
+        # is a PDF that hides nothing (round 2 of #576).
+        raise UnsafeDocument(f"{path.name} gives no text to read (a scanned page, or a "
+                             "damaged or encrypted file)")  # fmt: skip
     unread = (f"the PDF's text past the {_size(MAX_TEXT_BYTES)} read",) if cut else ()
     return Reading(path, tuple(text_items(text, path.name, "the PDF's text")), unread)
 

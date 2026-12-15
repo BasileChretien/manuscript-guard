@@ -97,17 +97,15 @@ class Choice:
         return tuple(one for one in self.tried if one.failed)
 
 
-def _named(named: str, is_file: Callable[[Path], bool], windows: bool,
-           env: Mapping[str, str] | None = None) -> str | None:
+def _named(named: str, is_file: Callable[[Path], bool], windows: bool) -> str | None:
     """The file the variable names, as the system would run it: on Windows a name with no
-    extension runs as the first of its forms PATHEXT lists that is there, before a file of
-    that name with none, which Windows does not start."""
+    extension runs as its ".exe"."""
     path = Path(named)
-    if windows and not path.suffix:
-        for form in _forms(path.name, os.environ if env is None else env, windows):
-            if is_file(path.with_name(form)):
-                return str(path.with_name(form))
-    return named if is_file(path) else None
+    if is_file(path):
+        return named
+    if windows and not path.suffix and is_file(path.with_name(f"{path.name}.exe")):
+        return str(path.with_name(f"{path.name}.exe"))
+    return None
 
 
 def _same(path: str) -> str:
@@ -135,7 +133,7 @@ def candidates(env: Mapping[str, str], which: Callable[[str], str | None],
     two spellings of its folder, is counted once."""
     found = []
     named = env.get(POPPLER, "").strip()
-    if named and (file := _named(named, is_file, windows, env)):
+    if named and (file := _named(named, is_file, windows)):
         found.append(file)
     first = which(NAME)
     if first:
@@ -153,29 +151,20 @@ def candidates(env: Mapping[str, str], which: Callable[[str], str | None],
     return list(unique.values())
 
 
-def _identify(program: str, run: Callable | None = None) -> tuple[str, str, str]:
-    """Its family and version as `program -v` says them, "" for each it does not say, and
-    why it does not start, as a clause, or "". Its exit says nothing, Xpdf's `-v` ending
-    with 99."""
+def identify(program: str, run: Callable | None = None) -> tuple[str, str]:
+    """Its family and version as `program -v` says them, or "" for each it does not say."""
     try:
         done = (run or subprocess.run)(
             [program, "-v"], capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=PROBE_SECONDS, check=False,
         )  # fmt: skip
-    except subprocess.TimeoutExpired:
-        return "", "", f"it did not answer within {PROBE_SECONDS} seconds"
-    except (OSError, subprocess.SubprocessError) as exc:
-        return "", "", f"it could not be started ({getattr(exc, 'strerror', None) or exc})"
+    except (OSError, subprocess.SubprocessError):
+        return "", ""
     said = f"{done.stdout or ''}\n{done.stderr or ''}"
     version = re.search(r"pdftotext version (\S+)", said)
     # Poppler's says Glyph & Cog's copyright too, under its own.
     family = "poppler" if "oppler" in said else "Xpdf" if "Glyph & Cog" in said else ""
-    return family, version.group(1) if version else "", ""
-
-
-def identify(program: str, run: Callable | None = None) -> tuple[str, str]:
-    """Its family and version as `program -v` says them, or "" for each it does not say."""
-    return _identify(program, run)[:2]
+    return family, version.group(1) if version else ""
 
 
 def _code(code: int) -> str:
@@ -185,21 +174,35 @@ def _code(code: int) -> str:
     return f"exit 0x{code:08X}" if code >= 0xC0000000 else f"exit {code}"
 
 
-def reads(program: str, run: Callable | None = None, started: str | None = None) -> str:
+def _starts(program: str, run: Callable | None = None) -> str:
+    """Why `program` does not start, as a clause, or "": what is known of it where no page
+    can be written for it to read. Its exit says nothing, Xpdf's `-v` ending with 99."""
+    try:
+        (run or subprocess.run)(
+            [program, "-v"], capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=PROBE_SECONDS, check=False,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return f"it did not answer within {PROBE_SECONDS} seconds"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"it could not be started ({getattr(exc, 'strerror', None) or exc})"
+    return ""
+
+
+def reads(program: str, run: Callable | None = None) -> str:
     """Why `program` did not read `PROBE`, as a clause, or "" where it read it: it gave the
     page's text on its standard output and ended with 0. Where no file can be written for it
-    to read, only whether it starts is known: `started`, where it was asked already, as
-    `_identify` asks it."""
+    to read, only whether it starts is asked (`_starts`)."""
     try:
         folder = tempfile.mkdtemp(prefix="mg-pdftotext-")
     except OSError:
-        return _identify(program, run)[2] if started is None else started
+        return _starts(program, run)
     page = Path(folder) / "probe.pdf"
     try:
         try:
             page.write_bytes(PROBE)
         except OSError:
-            return _identify(program, run)[2] if started is None else started
+            return _starts(program, run)
         done = (run or subprocess.run)(
             [program, "-enc", "UTF-8", str(page), "-"], capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=PROBE_SECONDS, check=False,
@@ -229,9 +232,8 @@ def choose(found: Sequence[str], *, named: bool = False, run: Callable | None = 
         return Choice(found[0])
     tried = []
     for at, program in enumerate(found):
-        family, version, start = _identify(program, run)
-        # One that does not start is not given the page: it would not start for that either.
-        one = Tried(program, family, version, start or reads(program, run, started=""))
+        family, version = identify(program, run)
+        one = Tried(program, family, version, reads(program, run))
         tried.append(one)
         if not one.failed and ((named and at == 0) or family == "poppler"):
             return Choice(program, tuple(tried))

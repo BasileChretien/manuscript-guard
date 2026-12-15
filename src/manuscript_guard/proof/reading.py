@@ -90,13 +90,10 @@ def readings(path: Path) -> list[Reading]:
             found = [Reading("the text of its markup", lines, 0)]
     found = [reading for reading in found if reading.lines]
     if not found:
-        # The only pdftotext, taken untried, may give no text for any PDF: then it is said
-        # to be at fault rather than the proof (`pdf_program.failing`).
-        scanned = ("holds no text that can be read: a proof that is a scanned image has to be "
-                   "checked by eye")
-        said = pdf_program.failing(scanned) if suffix in PDF_SUFFIXES else scanned
-        raise UnreadableProof(f"{path.name} {scanned}" if said == scanned
-                              else f"{path.name} could not be read: {said}")  # fmt: skip
+        raise UnreadableProof(
+            f"{path.name} holds no text that can be read: a proof that is a scanned image "
+            "has to be checked by eye"
+        )
     return found
 
 
@@ -120,11 +117,7 @@ def _pdf_pages(path: Path) -> list[tuple[str, list[str]]]:
     try:
         import pypdf
     except ImportError as exc:
-        # A pdftotext that gave nothing may give nothing for any PDF: the only one, taken
-        # untried, is then said to be at fault (`pdf_program.failing`).
-        at_fault = pdf_program.failing("") if pdf_program.program() else ""
         raise UnreadableProof(
-            f"{path.name} could not be read: {at_fault}" if at_fault else
             f"{path.name}: cannot read a PDF here. Install poppler's pdftotext, or "
             "`pip install pypdf`, or save the proof's text as .txt"
         ) from exc

@@ -128,9 +128,7 @@ def word_reader(drawer: str) -> str | None:
 
     chosen = pdf_program.program()
     folder = Path(drawer).parent
-    # One taken untried is the only pdftotext found, on PATH or named: none other is beside
-    # `drawer` to be had, so it is not asked whose it is.
-    if chosen is not None and (Path(chosen).parent == folder or not pdf_program.choice().tried
+    if chosen is not None and (Path(chosen).parent == folder
                                or pdf_program.family(chosen) == "poppler"):
         return chosen
     return pdf_program.in_folder("pdftotext", folder) or chosen

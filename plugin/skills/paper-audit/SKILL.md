@@ -122,7 +122,12 @@ inputs is named under `Passed over`, and so is a `.txt` or Markdown file in that
 folder or under it, though a pandoc template sets none aside itself. A PDF manuscript named on its own is read through
 `pdftotext` (refused without it), each place a page and a line; its tables are lines of text
 there, so no table's arithmetic is checked, and a line is a heading only where it holds a
-section's name alone. Audit the source where the author has it. `--figures` takes SVG and PDF files with a text layer; one with no text at all,
+section's name alone. Audit the source where the author has it. When `audit` refuses a PDF
+because its `pdftotext` is missing or fails, stop there: never turn the PDF into text with
+another library or program and audit that, which loses the layout the checks read while
+the report reads as a whole audit. Give the author the refusal's words and what `manuscript-guard
+doctor` says to install, or ask for the source, a .docx, .md or .tex.
+`--figures` takes SVG and PDF files with a text layer; one with no text at all,
 such as a matplotlib SVG with its labels drawn as outlines, is listed as unreadable rather
 than audited. `--strict` exits 1 when a number is in no output, a paper, a figure or a
 stretch of one could not be read, no number was read, the arithmetic of a table or a flow is

@@ -169,6 +169,18 @@ def test_a_poppler_after_xpdf_on_path_is_the_one_the_tool_uses(tmp_path) -> None
     assert (seen.state, seen.path, seen.fix) == (probe.FOUND, str(poppler), None)
 
 
+def test_quick_doctor_names_no_pdftotext_as_the_one_used_among_several(tmp_path) -> None:
+    """Quick, doctor runs nothing, so it cannot say which of several the tool reads with."""
+    xpdf, poppler = tmp_path / "git" / "pdftotext.exe", tmp_path / "miktex" / "pdftotext.exe"
+    machine = _machine(tmp_path, system=probe.WINDOWS, programs={"pdftotext": str(xpdf)},
+                       env={"PATH": os.pathsep.join([str(xpdf.parent), str(poppler.parent)])},
+                       files=[xpdf, poppler], run=_never)  # fmt: skip
+    seen = probe._poppler(machine, quick=True)
+    assert seen.state == probe.FOUND
+    assert seen.said == (f"pdftotext found at {xpdf}, and 1 more; which reads PDFs is asked of "
+                         "each when one is read")  # fmt: skip
+
+
 class Failing(Ran):
     """`Ran`, but the programs named by `failing` cannot read a PDF: each fails as given."""
 

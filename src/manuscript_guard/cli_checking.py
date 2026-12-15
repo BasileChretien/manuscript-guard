@@ -764,7 +764,9 @@ def _audit(args: argparse.Namespace, package) -> int:
             "in what you gave me", *(f"  {doc_passed_over(doc)}" for doc in docs),
             *(f"  {_no_document(tex)}" for tex in found_tex), *(f"  {s}" for s in pdfs_said),
         )  # fmt: skip
-    unread_pdf = next((p for p in papers if is_pdf(p)), None) if not can_read_pdf() else None
+    # A pdftotext is chosen only where a PDF is to be read: choosing among several runs each.
+    first_pdf = next((p for p in papers if is_pdf(p)), None)
+    unread_pdf = first_pdf if first_pdf is not None and not can_read_pdf() else None
     if unread_pdf is not None:
         return _audit_refused(args, "manuscript-guard audit: "
                               + not_readable(unread_pdf.name))  # fmt: skip

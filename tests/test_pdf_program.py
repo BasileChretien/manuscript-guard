@@ -299,3 +299,98 @@ def test_the_choice_is_made_again_where_path_changes(
     assert _same(first, pdf_program.program() or "")
     monkeypatch.setenv("PATH", str(second.parent))
     assert _same(second, pdf_program.program() or "")
+
+
+# ------------------------------------------------------------- round 1 of #1093's review
+
+
+def test_where_no_page_can_be_written_a_program_that_does_not_start_is_passed_over(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A sandbox may let nothing be written to the temporary folder: the program that does
+    not start is still passed over, asked only to say its version."""
+    def no_folder(*_args, **_kwargs):
+        raise OSError("read-only file system")
+
+    def run(argv, **options):
+        assert options.get("timeout"), argv
+        if argv[0] == "miktex":
+            raise OSError("Access is denied")
+        return subprocess.CompletedProcess(argv, 99, stdout="", stderr=XPDF_SAYS)
+
+    monkeypatch.setattr(pdf_program.tempfile, "mkdtemp", no_folder)
+    chosen = pdf_program.choose(["miktex", "git"], run=run)
+    assert chosen.program == "git"
+    assert chosen.passed_over[0].failed == "it could not be started (Access is denied)"
+
+
+def test_the_only_pdftotext_giving_no_text_is_said_to_be_at_fault_where_it_reads_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One program, taken untried, that ends with 0 and gives no text, as one with no setup
+    for its user may: the PDF is not called a scan where the program reads no page at all."""
+    def run(argv, **_options):
+        return subprocess.CompletedProcess(argv, 0, stdout="",
+                                           stderr="major issue: fresh TeX installation")
+
+    monkeypatch.setattr(pdf_program, "choice", lambda: pdf_program.Choice("/bin/pdftotext"))
+    monkeypatch.setattr(subprocess, "run", run)
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(["Results"], columns=1))
+    with pytest.raises(reading.UnreadablePdf) as raised:
+        reading._read(paper)
+    said = " ".join(str(raised.value).split())
+    assert said.startswith("paper.pdf could not be read: the pdftotext at /bin/pdftotext, the "
+                           "only one here, does not read a PDF: it gave no text"), said
+    assert "scanned image" not in said
+
+
+def test_no_pdftotext_is_chosen_where_no_pdf_is_read(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Choosing among several runs each, so a run that reads no PDF chooses none: an audit of
+    a Markdown paper, and a check's kept texts when none is looked up."""
+    from manuscript_guard.text_cache import texts_kept
+
+    def never():
+        raise AssertionError("a pdftotext was chosen")
+
+    monkeypatch.setattr(pdf_program, "choice", never)
+    paper = tmp_path / "paper.md"
+    paper.write_text("# Results\n\nOf 412 patients, 77 had the event.\n", encoding="utf-8")
+    assert main(["audit", str(paper)]) in (0, 1), capsys.readouterr().err
+    with texts_kept(tmp_path / "build"):
+        pass
+
+
+def test_a_poppler_chosen_reads_the_words_of_a_page_drawn_by_another_folder_s_pdftoppm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where the poppler chosen has no pdftoppm beside it, the pages are drawn by PATH's, and
+    the words are still read by the poppler that ran, not by the untried one beside that
+    pdftoppm; an Xpdf chosen gives way to the one beside it, which gives each word's place."""
+    from manuscript_guard.checking import pages
+
+    exe = ".exe" if WINDOWS else ""
+    chosen, other = tmp_path / "chosen", tmp_path / "other"
+    for folder in (chosen, other):
+        folder.mkdir()
+        (folder / f"pdftotext{exe}").write_bytes(b"")
+    (other / f"pdftoppm{exe}").write_bytes(b"")
+    program = str(chosen / f"pdftotext{exe}")
+    for family, wanted in (("poppler", program), ("Xpdf", str(other / f"pdftotext{exe}"))):
+        tried = (pdf_program.Tried(program, family, "1", ""),)
+        monkeypatch.setattr(pdf_program, "choice", lambda tried=tried: pdf_program.Choice(
+            program, tried))  # fmt: skip
+        assert pages.word_reader(str(other / f"pdftoppm{exe}")) == wanted, family
+
+
+def test_on_windows_a_pdftotext_with_no_extension_is_no_candidate(tmp_path: Path) -> None:
+    """Windows starts only a file whose extension PATHEXT lists: a script named `pdftotext`
+    on PATH is not one, and is not tried."""
+    bare, exe = tmp_path / "a" / "pdftotext", tmp_path / "b" / "pdftotext.exe"
+    env = {"PATH": os.pathsep.join([str(bare.parent), str(exe.parent)]),
+           "PATHEXT": os.pathsep.join([".COM", ".EXE", ".BAT", ".CMD"])}  # fmt: skip
+    found = pdf_program.candidates(env, lambda _name: str(bare), lambda file: file in {bare, exe},
+                                   windows=True)  # fmt: skip
+    assert found == [str(exe)]

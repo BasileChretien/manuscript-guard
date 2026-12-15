@@ -12974,9 +12974,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   (`auditing/pdf_layout.py`; the design of 2026-11-26 and the author's answers to it). Each
   step is a rule of position with its constant named, and where a page is laid out otherwise
   than the rules expect, its lines are read in another order or another paragraph. Accepted.
-  - Only poppler's `pdftotext` gives each word's place. With Xpdf's, the one Git for Windows
-    puts on `PATH`, where no poppler named by `MANUSCRIPT_GUARD_POPPLER` or on `PATH` reads a
-    PDF, G6 and G14 read the PDF's lines as before, and the report says so and why.
+  - Only poppler's `pdftotext` gives each word's place. With Xpdf's (Git for Windows puts it
+    on `PATH`), the one read with where `MANUSCRIPT_GUARD_POPPLER` names it or where no poppler
+    on `PATH` reads a PDF, G6 and G14 read the PDF's lines as before, and the report says so
+    and why.
     Pinned by `tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before`
     and `tests/test_audit_pdf.py::test_xpdf_s_pdftotext_found_leaves_a_pdf_s_lines_as_they_were`.
   - Every other reader of a PDF's text keeps the lines `pdftotext` reads: its numbers, the

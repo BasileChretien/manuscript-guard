@@ -248,7 +248,9 @@ def _poppler(machine: Machine, quick: bool) -> Seen:
     if not found:
         return Seen("poppler", MISSING, "no pdftotext is on PATH")
     if quick:
-        return Seen("poppler", FOUND, f"pdftotext at {found[0]}", path=found[0])
+        others = (f", and {len(found) - 1} more; which reads PDFs is asked of each when one "
+                  "is read" if len(found) > 1 else "")  # fmt: skip
+        return Seen("poppler", FOUND, f"pdftotext found at {found[0]}{others}", path=found[0])
     chosen = pdf_program.choose(found, named=bool(named), run=machine.run, alone=True)
     broken = next((one for one in chosen.tried[:1] if named and one.failed), None)
     fix = (f"correct {POPPLER} or remove it: {broken.program} does not run here"

@@ -112,19 +112,34 @@ def _same(path: str) -> str:
     return os.path.normcase(os.path.realpath(path))
 
 
+def _forms(name: str, env: Mapping[str, str], windows: bool) -> tuple[str, ...]:
+    """The files that run as `name`: on Windows those with an extension PATHEXT lists, a
+    file with none being one Windows does not start; elsewhere the name itself."""
+    if not windows:
+        return (name,)
+    extensions = [ext for ext in env.get("PATHEXT", "").split(os.pathsep) if ext.strip()]
+    return tuple(f"{name}{ext.strip().lower()}" for ext in extensions or (".exe",))
+
+
+def _runs_as_is(program: str, env: Mapping[str, str], windows: bool) -> bool:
+    return not windows or Path(program).name.lower() in _forms(NAME, env, windows)
+
+
 def candidates(env: Mapping[str, str], which: Callable[[str], str | None],
                is_file: Callable[[Path], bool], windows: bool) -> list[str]:
     """The programs to choose from, in their order: the one the variable names, where it is
-    a file; then, where `which` finds a pdftotext, that one and each other in PATH's folders.
-    A program reached twice, by a link or by two spellings of its folder, is counted once."""
+    a file; then, where `which` finds a pdftotext, that one and each other in PATH's folders,
+    on Windows only a file PATHEXT says Windows runs. A program reached twice, by a link or by
+    two spellings of its folder, is counted once."""
     found = []
     named = env.get(POPPLER, "").strip()
     if named and (file := _named(named, is_file, windows)):
         found.append(file)
     first = which(NAME)
     if first:
-        found.append(first)
-        files = (f"{NAME}.exe", NAME) if windows else (NAME,)
+        if _runs_as_is(first, env, windows):
+            found.append(first)
+        files = _forms(NAME, env, windows)
         for folder in env.get("PATH", "").split(os.pathsep):
             there = next((Path(folder) / file for file in files
                           if folder and is_file(Path(folder) / file)), None)  # fmt: skip
@@ -159,20 +174,35 @@ def _code(code: int) -> str:
     return f"exit 0x{code:08X}" if code >= 0xC0000000 else f"exit {code}"
 
 
+def _starts(program: str, run: Callable | None = None) -> str:
+    """Why `program` does not start, as a clause, or "": what is known of it where no page
+    can be written for it to read. Its exit says nothing, Xpdf's `-v` ending with 99."""
+    try:
+        (run or subprocess.run)(
+            [program, "-v"], capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=PROBE_SECONDS, check=False,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired:
+        return f"it did not answer within {PROBE_SECONDS} seconds"
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"it could not be started ({getattr(exc, 'strerror', None) or exc})"
+    return ""
+
+
 def reads(program: str, run: Callable | None = None) -> str:
     """Why `program` did not read `PROBE`, as a clause, or "" where it read it: it gave the
-    page's text on its standard output and ended with 0. "" also where no file can be written
-    to read: then nothing is known against it."""
+    page's text on its standard output and ended with 0. Where no file can be written for it
+    to read, only whether it starts is asked (`_starts`)."""
     try:
         folder = tempfile.mkdtemp(prefix="mg-pdftotext-")
     except OSError:
-        return ""
+        return _starts(program, run)
     page = Path(folder) / "probe.pdf"
     try:
         try:
             page.write_bytes(PROBE)
         except OSError:
-            return ""
+            return _starts(program, run)
         done = (run or subprocess.run)(
             [program, "-enc", "UTF-8", str(page), "-"], capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=PROBE_SECONDS, check=False,
@@ -242,6 +272,13 @@ def program() -> str | None:
     return choice().program
 
 
+def family(program: str) -> str:
+    """Whose `program` is, "poppler", "Xpdf" or "": as it said when it was chosen, else as
+    its `-v` says now."""
+    known = next((one.family for one in choice().tried if one.program == program), None)
+    return known if known is not None else identify(program)[0]
+
+
 def forget() -> None:
     """Drop the choices made, so that the next is made afresh."""
     _CHOSEN.clear()
@@ -250,7 +287,7 @@ def forget() -> None:
 def in_folder(name: str, folder: Path, windows: bool | None = None) -> str | None:
     """The program `name` in `folder`, as the system runs it there, or None."""
     windows = os.name == "nt" if windows is None else windows
-    for file in ((f"{name}.exe", name) if windows else (name,)):
+    for file in _forms(name, os.environ, windows):
         if (folder / file).is_file():
             return str(folder / file)
     return None
@@ -287,9 +324,9 @@ def unusable(found: Choice | None = None) -> str:
 
 
 def failing(why: str) -> str:
-    """Why a PDF the chosen pdftotext failed on was not read: where that program does not
-    read `PROBE` either (it was taken untried, being the only one), the program is said to
-    be at fault, and what to do; else `why`, the failure on that PDF."""
+    """Why a PDF the chosen pdftotext failed on, or gave no text for, was not read: where
+    that program does not read `PROBE` either (it was taken untried, being the only one), the
+    program is said to be at fault, and what to do; else `why`, what that PDF gave."""
     found = choice()
     if found.program is None or found.tried:
         return why
@@ -315,6 +352,7 @@ __all__ = [
     "choice",
     "choose",
     "failing",
+    "family",
     "forget",
     "identify",
     "in_folder",

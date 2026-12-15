@@ -66,11 +66,20 @@ def _reader() -> str:
 
 @dataclass
 class TextCache:
-    """The texts kept in `folder`, read by `reader`, and the names of those this run used."""
+    """The texts kept in `folder`, read by `reader`, and the names of those this run used.
+    `reader` is asked for when a text is first looked up: naming the pdftotext chooses it,
+    which runs each where there are several, and most runs read no PDF."""
 
     folder: Path
-    reader: str
+    reader_of: Callable[[], str]
     used: set[str] = field(default_factory=set)
+    _reader: str | None = field(default=None, init=False, repr=False)
+
+    @property
+    def reader(self) -> str:
+        if self._reader is None:
+            self._reader = self.reader_of()
+        return self._reader
 
     def _file(self, digest: str, layout: bool) -> Path:
         name = f"{digest}.{'layout' if layout else 'order'}.json"
@@ -132,7 +141,7 @@ def texts_kept(build: Path) -> Iterator[None]:
     if _KEPT.get() is not None:
         yield
         return
-    kept = TextCache(build / PLACE, _reader())
+    kept = TextCache(build / PLACE, _reader)
     token = _KEPT.set(kept)
     try:
         yield

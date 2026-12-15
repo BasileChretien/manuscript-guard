@@ -606,8 +606,13 @@ def _read(path: Path) -> PdfText:
     if not found and failed:
         raise UnreadablePdf(f"{path.name} could not be read: {pdf_program.failing(failed[0])}")
     if not found:
-        raise UnreadablePdf(f"{path.name} holds no text pdftotext can read: a PDF that is a "
-                            "scanned image cannot be audited")  # fmt: skip
+        # A program that gives no text for any PDF, as one with no setup for its user may,
+        # is said to be at fault rather than the PDF (`pdf_program.failing`).
+        scanned = ("holds no text pdftotext can read: a PDF that is a scanned image cannot "
+                   "be audited")
+        said = pdf_program.failing(scanned)
+        raise UnreadablePdf(f"{path.name} {scanned}" if said == scanned
+                            else f"{path.name} could not be read: {said}")  # fmt: skip
     # The margin's numbers read first, then more lines, then the layout order: `max` keeps
     # the first of those that tie.
     kept, text = max(found, key=lambda one: (one[0].numbered, len(one[0].lines)))

@@ -416,6 +416,15 @@ def test_on_windows_a_pdftotext_with_no_extension_is_no_candidate(tmp_path: Path
 # ------------------------------------------------------- the lines and each word's place
 
 
+def _executable(*programs: Path) -> None:
+    """Empty files `shutil.which` finds: on Linux and macOS it takes only one that may be run
+    (review round 3 of #1093)."""
+    for program in programs:
+        program.parent.mkdir(parents=True)
+        program.write_bytes(b"")
+        program.chmod(program.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
 def test_the_lines_and_each_word_s_place_are_chosen_apart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -425,11 +434,9 @@ def test_the_lines_and_each_word_s_place_are_chosen_apart(
     exe = ".exe" if WINDOWS else ""
     xpdf, poppler, named = (tmp_path / name / f"pdftotext{exe}"
                             for name in ("git", "miktex", "named"))  # fmt: skip
-    says = {}
-    for program, said in ((xpdf, XPDF_SAYS), (poppler, POPPLER_SAYS), (named, POPPLER_SAYS)):
-        program.parent.mkdir()
-        program.write_bytes(b"")
-        says[os.path.normcase(str(program))] = said
+    _executable(xpdf, poppler, named)
+    says = {os.path.normcase(str(program)): said for program, said in (
+        (xpdf, XPDF_SAYS), (poppler, POPPLER_SAYS), (named, POPPLER_SAYS))}  # fmt: skip
 
     def run(argv, **options):
         assert options.get("timeout"), argv
@@ -457,9 +464,7 @@ def test_the_variable_s_program_reads_the_lines_where_none_on_path_does(
     on PATH reads a PDF, as under a sandbox where MiKTeX's and Git's do not run."""
     exe = ".exe" if WINDOWS else ""
     first, named = tmp_path / "miktex" / f"pdftotext{exe}", tmp_path / "named" / f"pdftotext{exe}"
-    for program in (first, named):
-        program.parent.mkdir()
-        program.write_bytes(b"")
+    _executable(first, named)
 
     def run(argv, **options):
         assert options.get("timeout"), argv
@@ -475,3 +480,36 @@ def test_the_variable_s_program_reads_the_lines_where_none_on_path_does(
     monkeypatch.setenv(pdf_program.POPPLER, str(named))
     assert _same(named, pdf_program.program() or "")
     assert _same(first, pdf_program.choice().passed_over[0].program)
+
+
+def test_a_traced_page_is_read_by_the_program_that_reads_a_pdf_s_lines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`trace` reads a page of a PDF as its text is read elsewhere, so with the program that
+    reads a PDF's lines: in Git Bash, Xpdf's first on PATH, not the poppler after it that the
+    paragraphs ask for each word's place (review round 3 of #1093)."""
+    from manuscript_guard import tracing
+
+    exe = ".exe" if WINDOWS else ""
+    xpdf, poppler = (tmp_path / name / f"pdftotext{exe}" for name in ("git", "miktex"))
+    _executable(xpdf, poppler)
+    says = {os.path.normcase(str(xpdf)): XPDF_SAYS, os.path.normcase(str(poppler)): POPPLER_SAYS}
+    read_with: list[str] = []
+
+    def run(argv, **options):
+        assert options.get("timeout"), argv
+        said = says[os.path.normcase(argv[0])]
+        if argv[1:] == ["-v"]:
+            return subprocess.CompletedProcess(argv, 99, stdout="", stderr=said)
+        if "-layout" in argv:
+            read_with.append(argv[0])
+        if options.get("text"):
+            return subprocess.CompletedProcess(argv, 0, stdout=pdf_program.WORDS, stderr="")
+        return subprocess.CompletedProcess(argv, 0, stdout=pdf_program.WORDS.encode(), stderr=b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(xpdf.parent), str(poppler.parent)]))
+    monkeypatch.setenv("PATHEXT", ".EXE")
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    assert tracing._page(tmp_path / "output.pdf", 1).strip() == pdf_program.WORDS
+    assert len(read_with) == 1 and _same(xpdf, read_with[0]), read_with

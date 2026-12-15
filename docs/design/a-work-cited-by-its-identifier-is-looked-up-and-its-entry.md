@@ -52,19 +52,18 @@ So a DOI that holds a character which ends a plain key is cited in braces (answe
 DOI can hold one: PMIDs, arXiv identifiers and ISBNs are made of digits, letters, dots,
 slashes and hyphens.
 
-**One reader.** A key's pattern is written in nine modules today: `checking/produce.py`,
-`zotero/citations.py` (three patterns), `text/masking.py`, `auditing/sentences.py`,
-`communicate/svg.py`, `gates/data_dates.py`, `gates/quotations.py`, `_unread_keys` in
-`build/document.py`, and `_KEY` in `roundtrip.py`. Two of them know pandoc's braces:
-`_unread_keys`, only to say that a key is cited which nothing else reads, and the Word round
-trip, whose `_KEY` is written to read keys as pandoc reads them, braced ones with no brace
-inside them included, so that a paragraph holding one is refused rather than merged back. The
-first PR puts the braced form in one place, `text/citekeys.py`, beside the plain one, and the
-other modules import them from there. `text/` and not `zotero/`, because masking imports it and
-`zotero/__init__.py` loads the Zotero client. The round trip keeps its own wider plain grammar,
-which it needs, and takes the braced form from there. Masking blanks a braced key just as it
-blanks a plain one, so a DOI's digits are never read as one of the manuscript's numbers (G1).
-This closes the Known gap "A braced citation key is read as words"
+**One reader.** A key's pattern is written again in many modules, `checking/produce.py`,
+`zotero/citations.py`, `text/masking.py`, `gates/data_dates.py` and `roundtrip.py` among them,
+and most of them read a plain key alone. The first PR puts the braced form in one place,
+`text/citekeys.py`, beside the plain one; the modules that read a plain key take both from
+there, each still ending a plain key where it did, and the PR's description lists them. `text/`
+and not `zotero/`, because masking imports it and `zotero/__init__.py` loads the Zotero client.
+A module that knows braces already keeps its own pattern where it differs for a reason: the
+Word round trip reads more keys than the plain form, so that it keeps each cited key as the
+author's when a paragraph comes back from Word, and it refuses a paragraph holding a key its
+patterns miss. Masking blanks a braced key just as it blanks a plain one, so a DOI's digits are
+never read as one of the manuscript's numbers (G1). This closes the Known gap "A braced
+citation key is read as words"
 (`tests/test_datasets.py::test_a_braced_citation_key_is_read_as_words`). A LaTeX manuscript
 cites with `\cite{doi:10.1038/nature12373}`. There the braces of `\cite` already delimit the
 key, so nothing is cut.

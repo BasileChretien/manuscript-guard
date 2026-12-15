@@ -122,14 +122,16 @@ def renderer() -> str | None:
 
 def word_reader(drawer: str) -> str | None:
     """The `pdftotext` that gives each word's place: the one asked for it
-    (`pdf_program.places_program`) where it is beside `drawer` or is poppler's, it having run
-    where another may not; else, the one chosen being Xpdf's, the one beside `drawer`,
-    poppler's own; else the one chosen."""
+    (`pdf_program.places_program`) where it is beside `drawer`, is the only one found or is
+    poppler's, it having run where another may not; else, the one chosen being Xpdf's, the
+    one beside `drawer`, poppler's own; else the one chosen."""
     from manuscript_guard import pdf_program
 
     chosen = pdf_program.places_program()
     folder = Path(drawer).parent
-    if chosen is not None and (Path(chosen).parent == folder
+    # One taken untried is the only pdftotext found, on PATH or named: none other is beside
+    # `drawer` to be had, so it is not asked whose it is.
+    if chosen is not None and (Path(chosen).parent == folder or not pdf_program.placing().tried
                                or pdf_program.family(chosen) == "poppler"):
         return chosen
     return pdf_program.in_folder("pdftotext", folder) or chosen

@@ -230,7 +230,7 @@ on macOS, and `$XDG_STATE_HOME` or `~/.local/state` elsewhere.
 It never starts on a CI runner, where `CI` is set to anything but `0`, `false`, `no` or `off`,
 or where Azure Pipelines' `TF_BUILD`, Jenkins' `JENKINS_URL`, AWS CodeBuild's
 `CODEBUILD_BUILD_ID`, TeamCity's `TEAMCITY_VERSION` or Bamboo's `bamboo_planKey` is set. Nor
-does it start under `--offline`, from a hook, or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
+does it start under `--offline`, from a hook, from [pre-commit](github-actions.md#before-each-commit-with-pre-commit), or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
 
 On Windows two programs are often there but not found. CRAN's R installer adds nothing to
 PATH, and in Git Bash, Git's own Xpdf `pdftotext` comes before any poppler. doctor finds each

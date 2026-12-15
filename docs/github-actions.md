@@ -251,6 +251,45 @@ before `init` wrote that line commits them, as does one whose `paper.yaml` sets
 `literature: {sources_in_git: true}`. `git ls-files literature/sources` lists what is
 committed. A public repository publishes it, in its history too.
 
+## Before each commit, with pre-commit
+
+[pre-commit](https://pre-commit.com) runs a repository's checks before git makes a commit. A
+paper's repository can have it run `check`, so that a commit that leaves a finding open at the
+paper's stage is refused on your own computer, before a push reaches the workflow above. In
+`.pre-commit-config.yaml` at the root of the repository, with the version written `X.Y.Z`:
+
+```yaml
+repos:
+  - repo: https://github.com/BasileChretien/manuscript-guard
+    rev: vX.Y.Z
+    hooks:
+      - id: manuscript-guard-check
+```
+
+Then run `pre-commit install` once in the repository. The `rev:` is a release's tag, as in the
+workflow, and `pre-commit autoupdate` moves it to the latest release. pre-commit installs
+manuscript-guard at that release in an environment of its own, apart from any copy you
+installed, and runs `manuscript-guard check` at the stage `paper.yaml` declares. It checks the
+whole project, not only the files a commit changes, since a finding in one file can come from
+another. While it runs, pre-commit sets aside the changes you have not staged, so check reads
+the files as the commit has them.
+
+Under `id:`, `args: [paper]` names a project in a folder of the repository, and
+`args: [--stage, submission]` holds the paper to another stage. In a repository that holds
+more than the paper, `files: ^paper/` runs the hook only for a commit that changes that folder.
+
+What it does not do:
+
+- It checks and nothing else: it builds no document and runs no analysis (`verify`).
+- pre-commit installs manuscript-guard alone. `check` uses the pandoc and `pdftotext` on your
+  `PATH`, and says what it says without them where they are missing (`manuscript-guard
+  doctor` lists them).
+- The [daily update](install.md#what-else-you-need-and-when) does not start from it: pre-commit
+  sets `PRE_COMMIT` in every hook it runs, and the update would put the latest release in
+  place of the one `rev:` names.
+- `git commit --no-verify` skips it, as it skips every hook. The workflow above is the check
+  that a push cannot skip.
+
 ## A weekly job for reference currency
 
 Not yet. When `references --run` can search for newer evidence on its own, a second workflow

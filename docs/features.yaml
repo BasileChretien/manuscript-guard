@@ -158,6 +158,19 @@ features:
     tests: [tests/test_github_action.py]
     docs: docs/github-actions.md
 
+  - id: pre-commit-hook
+    stage: start
+    title: Checks before each commit
+    says: >-
+      A pre-commit hook runs the checks before each commit of the paper's repository, and
+      refuses a commit that leaves open a finding due at the paper's stage.
+    status: works
+    commands: [check]
+    tests:
+      - tests/test_pre_commit.py
+      - tests/test_doctor_daily.py::test_a_check_pre_commit_runs_does_not_start_it
+    docs: docs/github-actions.md#before-each-commit-with-pre-commit
+
   - id: report-issue
     stage: start
     title: Report a problem

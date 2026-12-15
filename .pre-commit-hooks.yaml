@@ -1,0 +1,13 @@
+# The hook a paper's repository runs from pre-commit (https://pre-commit.com): `manuscript-guard
+# check` on the project, at the stage paper.yaml declares, before each commit. The paper's own
+# .pre-commit-config.yaml names this repository, a release's tag and the hook's id;
+# docs/github-actions.md has the lines. tests/test_pre_commit.py holds the file to the tool.
+#
+# `check` reads the whole project, not the files a commit changes, so pre-commit hands it no
+# file names: it would read them as the project's folder.
+- id: manuscript-guard-check
+  name: manuscript-guard check
+  description: Checks the manuscript at the stage paper.yaml declares, and fails where a finding due at that stage is open.
+  entry: manuscript-guard check
+  language: python
+  pass_filenames: false

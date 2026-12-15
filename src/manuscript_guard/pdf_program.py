@@ -281,7 +281,7 @@ def unusable(found: Choice | None = None) -> str:
         named, Path.is_file, os.name == "nt") else "")  # fmt: skip
     if not found.tried:
         return f"{gone}no pdftotext is installed here: {FIX}"
-    each = "; ".join(f"the one at {one.program} {one.failed}" for one in found.tried)
+    each = "; ".join(f"the one at {one.program}: {one.failed}" for one in found.tried)
     return f"{gone}no pdftotext here reads a PDF: {each}. A program installed for one user " \
            f"may not run for another, as under an agent's sandbox: {FIX}"
 

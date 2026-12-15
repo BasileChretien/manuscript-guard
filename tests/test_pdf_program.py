@@ -125,8 +125,8 @@ def test_none_that_reads_is_none_chosen_and_each_is_said() -> None:
     chosen = pdf_program.choose(["miktex", "git"], run=run)
     assert chosen.program is None
     said = pdf_program.unusable(chosen)
-    assert "no pdftotext here reads a PDF: the one at miktex it stopped with exit 1" in said
-    assert "the one at git it could not be started (Access is denied)" in said
+    assert "no pdftotext here reads a PDF: the one at miktex: it stopped with exit 1" in said
+    assert "the one at git: it could not be started (Access is denied)" in said
     assert "manuscript-guard doctor" in said and pdf_program.POPPLER in said
 
 
@@ -254,7 +254,7 @@ def test_a_pdf_none_of_whose_pdftotexts_reads_is_refused_naming_each(
     assert main(["audit", str(paper)]) == 2
     err = " ".join(capsys.readouterr().err.split())
     assert "paper.pdf is a PDF, and no pdftotext here reads a PDF" in err, err
-    assert _same(f"the one at {first}", err) and _same(f"the one at {second}", err), err
+    assert _same(f"the one at {first}: it", err) and _same(f"the one at {second}: it", err), err
     assert "manuscript-guard doctor" in err, err
     with pytest.raises(reading.UnreadablePdf, match="no pdftotext here reads a PDF"):
         reading.read_pdf(paper)

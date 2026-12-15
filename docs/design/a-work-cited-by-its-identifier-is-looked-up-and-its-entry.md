@@ -58,16 +58,16 @@ slashes and hyphens.
 `build/document.py`, and `_KEY` in `roundtrip.py`. Two of them know pandoc's braces:
 `_unread_keys`, only to say that a key is cited which nothing else reads, and the Word round
 trip, whose `_KEY` is written to read keys as pandoc reads them, braced ones with no brace
-inside them included, so that a paragraph holding one is refused rather than merged back. The first PR puts the braced form in one place, `text/citekeys.py`,
-beside the plain one, and the other modules import them from there. `text/` and not
-`zotero/`, because masking imports it and `zotero/__init__.py` loads the Zotero client. The
-round trip keeps its own wider plain grammar, which it needs, and takes the braced form from
-there. Masking
-blanks a braced key just as it blanks a plain one, so a DOI's digits are never read as one of
-the manuscript's numbers (G1). This closes the Known gap "A braced citation key is read as
-words" (`tests/test_datasets.py::test_a_braced_citation_key_is_read_as_words`). A LaTeX
-manuscript cites with `\cite{doi:10.1038/nature12373}`. There the braces of `\cite` already
-delimit the key, so nothing is cut.
+inside them included, so that a paragraph holding one is refused rather than merged back. The
+first PR puts the braced form in one place, `text/citekeys.py`, beside the plain one, and the
+other modules import them from there. `text/` and not `zotero/`, because masking imports it and
+`zotero/__init__.py` loads the Zotero client. The round trip keeps its own wider plain grammar,
+which it needs, and takes the braced form from there. Masking blanks a braced key just as it
+blanks a plain one, so a DOI's digits are never read as one of the manuscript's numbers (G1).
+This closes the Known gap "A braced citation key is read as words"
+(`tests/test_datasets.py::test_a_braced_citation_key_is_read_as_words`). A LaTeX manuscript
+cites with `\cite{doi:10.1038/nature12373}`. There the braces of `\cite` already delimit the
+key, so nothing is cut.
 
 ## The lookup
 
@@ -96,14 +96,13 @@ from lower case is refused, as `lookup` refuses one today.
   `pmid-names-another-work` compares PubMed's title with the one Crossref holds for that DOI.
 - **An arXiv identifier** is asked of DataCite under `10.48550/arXiv.<id>`, without the
   version. DataCite's answer of 2026-12-15 for 1706.03762 gave the creators with family and
-  given names apart, the title, `publicationYear` and the date of each version. For
-  1207.7214 it gave `version` "2", and `relatedIdentifiers` named the published version as
-  `IsVersionOf` `10.1016/j.physletb.2012.08.020`. Where DataCite does not know the identifier (a paper of the
-  last day or two), arXiv's API is asked:
-  `https://export.arxiv.org/api/query?id_list=<id>`. It answers in Atom XML, read with
-  `safexml`, and for an identifier it does not know it answers HTTP 200 with
-  `opensearch:totalResults` 0. arXiv asks clients to send one request every three seconds.
-  The entry names the version cited, where the key names one.
+  given names apart, the title, `publicationYear` and the date of each version. For 1207.7214
+  it gave `version` "2", and `relatedIdentifiers` named the published version as `IsVersionOf`
+  `10.1016/j.physletb.2012.08.020`. Where DataCite does not know the identifier (a paper of the
+  last day or two), arXiv's API is asked: `https://export.arxiv.org/api/query?id_list=<id>`. It
+  answers in Atom XML, read with `safexml`, and for an identifier it does not know it answers
+  HTTP 200 with `opensearch:totalResults` 0. arXiv asks clients to send one request every three
+  seconds. The entry names the version cited, where the key names one.
 - **An ISBN** is asked of Open Library,
   `https://openlibrary.org/api/books?bibkeys=ISBN:<isbn>&format=json&jscmd=data`, and of
   Citoid, `https://en.wikipedia.org/api/rest_v1/data/citation/mediawiki/<isbn>`. Open Library

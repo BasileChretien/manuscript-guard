@@ -141,29 +141,37 @@ SIDEBAR = 0.8
 SIDEBAR_REACH = 3.0
 #: A date as a publisher's dates set one, its year in it, of two figures or four: a day and
 #: a month's name, whole or cut short, "3 May 2024", "Jan. 12, 2024", "10 Mar 17", or a date
-#: in numbers, "2024-05-03", "03/05/2024", "03-10-22" (a hyphen proper or a non-breaking one
-#: among them); not a count, "2 doses", "120 (35%)", nor a dose, "1.5-2.25 mg/kg".
+#: in numbers, the same mark between its parts (`_IN_NUMBERS`), "2024-05-03", "03/05/2024",
+#: "03-10-22" (a hyphen proper or a non-breaking one among them); not a count, "2 doses",
+#: "120 (35%)", nor a dose, "1.5-2.25 mg/kg", "0.5-10 IU/kg", "1.8-20 Gy".
 _MONTH = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
           r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?")
 _FULL_YEAR = r"(?:1[89]|20)\d\d"
 _YEAR = rf"(?:{_FULL_YEAR}|\d\d)\b"
 _PART = "[-/.\u2010\u2011]"
+_IN_NUMBERS = (rf"{_FULL_YEAR}(?P<iso>{_PART})\d{{1,2}}(?P=iso)\d{{1,2}}\b"
+               rf"|\d{{1,2}}(?P<parts>{_PART})\d{{1,2}}(?P=parts){_YEAR}")
 _DATE = (rf"(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}\s*,?\s*{_YEAR}"
-         rf"|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?\s*,?\s*{_YEAR}"
-         rf"|{_FULL_YEAR}{_PART}\d{{1,2}}{_PART}\d{{1,2}}\b|\d{{1,2}}{_PART}\d{{1,2}}{_PART}{_YEAR})")
-#: What follows a publisher's date: the line's end, a mark that parts it from the next date,
-#: "; accepted", " / Accepted", or the next label, "Accepted:", "Peer-review started", "Revised
-#: 3 June"; not a sentence of the text going on, "Published 12 May 2020, the guidance".
-_AFTER = (r"(?=\s*$|\s*[;/|\u2022\u00b7]|\s+(?-i:[A-Z])"
+         rf"|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?\s*,?\s*{_YEAR}|{_IN_NUMBERS})")
+#: What follows a publisher's date: the line's end; a mark that parts it from the next date or
+#: label, "; accepted", " / Accepted", " | ", " • ", " · ", " – Accepted:", " © The
+#: Author(s)" (`_PARTS`); the next label, "Accepted:", "Peer-review started", "Revised 3
+#: June"; or a comma or a stop and then the line's end, a capital or a dates label, ",
+#: accepted"; not a sentence of the text going on, "Published 12 May 2020, the guidance".
+_PARTS = "[;/|\u2022\u00b7\u2013\u2014\u00a9]"
+_AFTER = (rf"(?=\s*$|\s*{_PARTS}|\s+(?-i:[A-Z])"
           r"|\s*[,.]\s*(?:$|(?-i:[A-Z])|(?:received|revised|accepted|published|available)\b))")
 _DATED = _DATE + _AFTER
+#: A dates label alone on its line with its colon, its date on the next.
+_DATE_NEXT = r"\s*:\s*$"
 #: What a block of the publisher's matter opens on, on any page (`_by_label`; Basile,
 #: 2026-12-15, "Place and label"): a licence or a copyright, "©", "Copyright:", "Copyright ©
 #: 2024", "Open Access This article is licensed", "This is an open access article"; how to
 #: cite the paper, "How to cite this article", "Cite this article as", "Citation:"; its
 #: editors and reviewers, "Academic Editor(s):", "Edited by:", "Reviewed by:"; and its
 #: dates, "Received: 3 May 2024", "Accepted 3 May 2024", "Published online: 3 May 2024",
-#: each with a date and its year after it (`_DATED`), a colon between or not. Each opens on
+#: each with a date and its year after it (`_DATED`), a colon between or not, or with a colon
+#: and nothing after it, its date on the next line (`_DATE_NEXT`). Each opens on
 #: a capital (`_by_label`), and a label whose words a sentence of the text may open on,
 #: "Copyright law", "Citation counts", "Reviewed by two of us", "Published reports", has a
 #: colon or a date after it.
@@ -176,7 +184,8 @@ PUBLISHER_LABEL = re.compile(
     r"|(?:how\s+to\s+cite|cite)\s+this\s+(?:article|paper)\b"
     r"|citation\s*:"
     r"|academic\s+editor(?:s|\(s\))?\s*:|(?:edited|reviewed)\s+by\s*:"
-    rf"|(?:received|accepted|published)(?:\s+online)?(?:\s*:\s*|\s+(?:on\s+)?){_DATED}"
+    rf"|(?:received|accepted|published)(?:\s+online)?"
+    rf"(?:{_DATE_NEXT}|(?:\s*:\s*|\s+(?:on\s+)?){_DATED})"
     r")",
     re.IGNORECASE,
 )
@@ -184,7 +193,8 @@ PUBLISHER_LABEL = re.compile(
 #: from Version 1", the whole of its block's first line, in F1000's capitals (`_by_label`;
 #: Basile, 2026-12-15, "Add both labels"): it and the blocks under it set smaller than the
 #: text are the publisher's matter. A sentence that opens on its words, "Amendments from
-#: Version 1 to Version 2 added a visit", is the text's.
+#: Version 1 to Version 2 added a visit", is the text's, and so is one broken after them,
+#: its next line in lower case (`_amendments`).
 AMENDMENTS = re.compile(r"(?:REVISED\s+)?Amendments\s+from\s+Version\s+\d+$")
 
 #: A display's label at the start of a legend's first line: with a stop, a colon or a bar
@@ -585,18 +595,18 @@ def _sidebar(blocks: list[Block], height: float, width: float, page: int) -> lis
     shares any of its height and is not set small stands wholly on one side of it, one at
     least, the near edge of those the text's; and one that stands wholly on that side of
     that edge, within `SIDEBAR_REACH` of the text's line heights above or below a block of
-    the sidebar, a line of it beside nothing, joins it. A display's legend (`_labelled`) is
-    none, nor a block under one with nothing of the text between (`_displayed`): a short
-    table at the top of a column, set small, is read where it stands."""
+    the sidebar, a line of it beside nothing, joins it. A display's block is none
+    (`_displays`): a short table or a figure at the top of a column, set small, is read where
+    it stands."""
     if page != 1:
         return []
     smallest = SMALL * height
     texts = [one for one in blocks
              if len(one.lines) >= 2 and abs(_size(one) - height) <= SAME_SIZE * height]
-    legends = [one for one in blocks if _labelled(one, height)]
+    shown = _displays(blocks, height, texts)
     narrow = [one for one in blocks
               if _size(one) < smallest and one.x1 - one.x0 <= SIDEBAR * width
-              and not _displayed(one, legends, texts)]
+              and id(one) not in shown]
     found: dict[int, tuple[Block, str, float]] = {}
     for block in narrow:
         beside = [one for one in blocks if one is not block and _size(one) >= smallest
@@ -624,15 +634,68 @@ def _sidebar(blocks: list[Block], height: float, width: float, page: int) -> lis
     return [block for block in blocks if id(block) in found]
 
 
-def _displayed(block: Block, legends: list[Block], texts: list[Block]) -> bool:
-    """Whether `block` is a display's: a legend (`legends`), or under one over any of its
-    width with no paragraph of the text (`texts`) between them, as a table's cells stand
-    under its legend."""
-    return any(legend is block or (
-        legend.y1 - BASELINE <= block.y0 and legend.x0 < block.x1 and block.x0 < legend.x1
-        and not any(one.y0 >= legend.y1 - BASELINE and one.y1 <= block.y0 + BASELINE
-                    and one.x0 < block.x1 and block.x0 < one.x1 for one in texts))
-        for legend in legends)  # fmt: skip
+def _displays(blocks: list[Block], height: float, texts: list[Block]) -> set[int]:
+    """The ids of a page's blocks that are a display's: each legend (`_labelled`); a block
+    under one over any of its width, within `SIDEBAR_REACH` of the text's line heights
+    (`height`) under the legend or under a block of its display, as a table's cells stand
+    under its legend (`_under_legend`); and a block over a figure's legend (`_figure_legend`), as
+    the words drawn in a figure stand over its legend, with no other display's legend between
+    them either (`_over_figure`, `_stops`). None has a paragraph of the text (`texts`) between
+    it and the legend."""
+    legends = [one for one in blocks if _labelled(one, height)]
+    stops = _stops(texts, legends)
+    shown = {id(one) for one in legends}
+    grown = True
+    while grown:
+        grown = False
+        for block in blocks:
+            if id(block) not in shown and any(
+                    _under_legend(block, legend, blocks, shown, height, texts)
+                    or _over_figure(block, legend, height, stops)
+                    for legend in legends):  # fmt: skip
+                shown.add(id(block))
+                grown = True
+    return shown
+
+
+def _under_legend(block: Block, legend: Block, blocks: list[Block], shown: set[int],
+                  height: float, texts: list[Block]) -> bool:
+    """Whether `block` stands under `legend` over any of its width, with no paragraph of the
+    text (`texts`) between them, within `SIDEBAR_REACH` of the text's line heights (`height`)
+    under the legend or under a block of its display already found (`shown`)."""
+    reach = SIDEBAR_REACH * height
+    return (_shares_width(block, legend) and block.y0 >= legend.y1 - BASELINE
+            and not _stands_between(legend.y1, block.y0, block, texts)
+            and any(id(one) in shown and _shares_width(one, block)
+                    and one.y0 >= legend.y0 - BASELINE
+                    and one.y1 - BASELINE <= block.y0 <= one.y1 + reach for one in blocks))
+
+
+def _over_figure(block: Block, legend: Block, height: float, stops: list[Block]) -> bool:
+    """Whether `block` stands over a figure's legend (`_figure_legend`) over any of its
+    width, with nothing of `stops` between them, however far: the words drawn in a figure
+    stand as far apart as its drawing sets them."""
+    return (_figure_legend(legend, height) and _shares_width(block, legend)
+            and block.y1 <= legend.y0 + BASELINE
+            and not _stands_between(block.y1, legend.y0, block, stops))
+
+
+def _stops(texts: list[Block], legends: list[Block]) -> list[Block]:
+    """What the words drawn in a figure stand under: a paragraph of the text (`texts`), or
+    another display's legend (`legends`), as a table set over the figure, and over it, the
+    sidebar beside the title, may stand."""
+    return [*texts, *legends]
+
+
+def _shares_width(one: Block, other: Block) -> bool:
+    return one.x0 < other.x1 and other.x0 < one.x1
+
+
+def _stands_between(top: float, bottom: float, block: Block, ones: list[Block]) -> bool:
+    """Whether one of `ones` stands between `top` and `bottom` over any of `block`'s
+    width."""
+    return any(one.y0 >= top - BASELINE and one.y1 <= bottom + BASELINE
+               and _shares_width(one, block) for one in ones)  # fmt: skip
 
 
 def _by_label(blocks: list[Block], height: float) -> list[Block]:
@@ -645,11 +708,20 @@ def _by_label(blocks: list[Block], height: float) -> list[Block]:
     found: list[Block] = []
     for block in blocks:
         first = " ".join(block.lines[0].text.split())
-        if AMENDMENTS.match(first):
+        if _amendments(block):
             found += [block, *_amended(block, blocks, height)]
         elif (first[:1].isupper() or first.startswith("©")) and PUBLISHER_LABEL.match(first):
             found.append(block)
     return list({id(block): block for block in found}.values())
+
+
+def _amendments(block: Block) -> bool:
+    """Whether `block` opens on F1000's label of a revised version's amendments
+    (`AMENDMENTS`), its first line, and its next line, if it has one, goes on in no lower
+    case: "Amendments from Version 1" then "to Version 2 added a visit" is a sentence."""
+    first = " ".join(block.lines[0].text.split())
+    after = block.lines[1].text.lstrip()[:1] if len(block.lines) > 1 else ""
+    return bool(AMENDMENTS.match(first)) and not after.islower()
 
 
 def _amended(label: Block, blocks: list[Block], height: float) -> list[Block]:

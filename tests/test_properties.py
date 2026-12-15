@@ -5547,6 +5547,50 @@ def _a_version_s_amendments_may_open_a_sentence(patch: pytest.MonkeyPatch) -> No
     patch.setattr(pdf_layout, "AMENDMENTS", re.compile(loose))
 
 
+def _a_date_in_numbers_may_part_its_figures_with_two_marks(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    pattern = pdf_layout.PUBLISHER_LABEL.pattern
+    loose = pattern.replace("(?P=iso)", pdf_layout._PART).replace("(?P=parts)", pdf_layout._PART)
+    assert loose != pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_dash_after_a_publisher_s_date_parts_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    parts = pdf_layout._PARTS
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(parts, parts.replace("\u2013\u2014", ""))
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_licence_after_a_publisher_s_date_parts_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    parts = pdf_layout._PARTS
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(parts, parts.replace("\u00a9", ""))
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_dates_label_alone_on_its_line_opens_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(pdf_layout._DATE_NEXT + "|", "")
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_version_s_amendments_may_go_on_as_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def amendments(block) -> bool:
+        return bool(pdf_layout.AMENDMENTS.match(" ".join(block.lines[0].text.split())))
+
+    patch.setattr(pdf_layout, "_amendments", amendments)
+
+
 def _a_version_s_amendments_are_read(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
@@ -5572,7 +5616,19 @@ def _a_version_s_amendments_reach_down_their_column(patch: pytest.MonkeyPatch) -
 def _a_display_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_displayed", lambda block, legends, texts: False)
+    patch.setattr(pdf_layout, "_displays", lambda blocks, height, texts: set())
+
+
+def _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_over_figure", lambda block, legend, height, stops: False)
+
+
+def _a_figure_s_words_may_stand_over_another_display(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_stops", lambda texts, legends: texts)
 
 
 def _a_pdf_s_statement_under_a_plain_label_is_not_quiet(patch: pytest.MonkeyPatch) -> None:
@@ -36877,8 +36933,36 @@ BROKEN = {
         _a_version_s_amendments_may_open_a_sentence,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
+    "a PDF's publisher's date in numbers may part its figures with two marks": (
+        _a_date_in_numbers_may_part_its_figures_with_two_marks,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a dash after a PDF's publisher's date parts it from nothing": (
+        _a_dash_after_a_publisher_s_date_parts_nothing,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a licence after a PDF's publisher's date parts it from nothing": (
+        _a_licence_after_a_publisher_s_date_parts_nothing,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's dates label alone on its line opens nothing": (
+        _a_dates_label_alone_on_its_line_opens_nothing,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's version's amendments may go on as a sentence": (
+        _a_version_s_amendments_may_go_on_as_a_sentence,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
     "a display on a PDF's first page may be its sidebar": (
         _a_display_on_a_pdf_s_first_page_may_be_its_sidebar,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "the words drawn in a figure on a PDF's first page may be its sidebar": (
+        _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "the words drawn in a PDF's figure may stand over another display": (
+        _a_figure_s_words_may_stand_over_another_display,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
     "a PDF's statement under a plain label is not quiet": (

@@ -13027,12 +13027,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and the narrow blocks under or over them, beside nothing, within three of the text's line
     heights (`SIDEBAR_REACH`). A box set small as wide as a column, a note at a column's foot
     under the column's own text, a note in the sidebar's strip further below it, and a note
-    at the top of a later page's column are read where they stand; and so is a display: a
-    block that opens on a display's label, and a block under one with nothing of the text
-    between them, a short table set small at a column's top (round 1 of #1091).
+    at the top of a later page's column are read where they stand; and so is a display
+    (`_displays`): a block that opens on a display's label; a block under one, within three
+    of the text's line heights of it or of a block of the display above, with nothing of the
+    text between them, a short table set small at a column's top (round 1 of #1091); and a
+    block over a figure's legend, however far, with nothing of the text or another display's
+    legend between them, the words drawn in a figure (round 2).
     Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`,
-    `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`
-    and `tests/test_audit_pdf.py::test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar`.
+    `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`,
+    `tests/test_audit_pdf.py::test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar`,
+    `tests/test_audit_pdf.py::test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar`
+    and `tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s`.
+  - A block of the sidebar over a figure's legend in the sidebar's own strip, with nothing
+    of the text or another display between them, is read as the figure's, and so is one
+    within three line heights under a legend. A display is known by its legend: a block of a
+    box or a table with no legend over it, set small and narrow at a column's top, is taken
+    as the sidebar's. The sidebar is not held to stand beside the title and the Abstract:
+    MDPI sets its own beside the Introduction, and on the reading measure's 200 papers a
+    sidebar held to start above the Abstract's foot loses 147 of its blocks. Accepted.
   - The sidebar is found by where its blocks stand and how they are set, not by what they
     say. On the 200 papers of the reading measure it takes 7,626 words in 109 papers, 4,718 of
     them words the XML's front matter holds and 957 words its text holds: how-to-cite lines
@@ -13049,19 +13061,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
     article", "Cite this article", "Citation:"; its editors, "Academic Editor(s):", "Edited
     by:", "Reviewed by:"; and its dates, "Received", "Accepted" or "Published" with a date
     after it, a colon between or not (`_DATED`): a day and a month's name and a year, or a
-    date in numbers with its year, of two figures or four; and after the date, the line's
-    end, a mark that parts it from the next date, ";", "/" or "|", or a word that opens on
-    a capital, the next label (round 1 of #1091). Each opens on a capital or "©". So is a
-    revised version's amendments as F1000 sets them (`AMENDMENTS`): the block whose first
-    line is "Amendments from Version 1" and nothing else, in F1000's capitals, "REVISED"
-    before it or not, and the blocks under it set smaller than the text, each within three of
-    the text's line heights of the one above, up to the first set at the text's size. A
-    sentence of the text whose block opens on a label's words with no colon or date after
-    them, on a count or a dose, "Received 2 visits", "Accepted: 120 (35%)", "Received
-    1.5-2.25 mg/kg", on a date the sentence goes on after, "Published 12 May 2020, the
-    guidance", in lower case, "received 3 May 2024.", or on the amendments' label's words,
-    "Amendments from Version 1 to Version 2 added", is read, with a note set small under it,
-    and so is the text under the amendments.
+    date in numbers with its year, of two figures or four, the same mark between its parts
+    (`_IN_NUMBERS`); and after the date, the line's end, a mark that parts it from the next
+    date or label, ";", "/", "|", "•", "·", an en or an em dash, or "©" (`_PARTS`), a word
+    that opens on a capital, the next label, or a comma or a stop and then the line's end, a
+    capital or a dates label in either case, ", accepted" (rounds 1 and 2 of #1091); or
+    with a colon and nothing after it on its line, its date on the next (`_DATE_NEXT`). Each
+    opens on a capital or "©". So is a revised version's amendments as F1000 sets them
+    (`AMENDMENTS`): the block whose first line is "Amendments from Version 1" and nothing
+    else, in F1000's capitals, "REVISED" before it or not, and whose next line, if it has
+    one, opens on no small letter (`_amendments`), and the blocks under it set smaller than
+    the text, each within three of the text's line heights of the one above, up to the first
+    set at the text's size. A sentence of the text whose block opens on a label's words with
+    no colon or date after them, on a count or a dose, "Received 2 visits", "Accepted: 120
+    (35%)", "Received 1.5-2.25 mg/kg", "Received 0.5-10 IU/kg", "Received 1.8-20 Gy", on a
+    date the sentence goes on after, "Published 12 May 2020, the guidance", in lower case,
+    "received 3 May 2024.", or on the amendments' label's words, "Amendments from Version 1
+    to 2 added", or broken after them, its next line "to Version 3 changed", is
+    read, with a note set small under it, and so is the text under the amendments.
     Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`
     and `tests/test_audit_pdf.py::test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_and_g14_read`.
   - The labels are English ones, in the forms above: "Correspondence:", "First published:",
@@ -13070,9 +13087,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in one block with it, and a block under a label set alone on its line, a citation under
     "How to cite this article", is read. A date with no year, a placeholder for one,
     "Published: xx xx xxxx" (two papers of the reading measure's 200), and a date whose year
-    the line breaks onto the next open nothing, and are read; a sentence that opens on a
-    date and goes on with a capital and no stop, "Published 12 May 2020 The guidance", is
-    taken. Accepted.
+    the line breaks onto the next open nothing, and are read, and so does a dates label with
+    a colon and anything but a date after it on its line. A sentence that opens on a date
+    and goes on with a capital, a stop between or not, "Published 12 May 2020 The guidance",
+    "Published 3 May 2020. The guidance", or after a dash, is taken, and so is one that
+    opens on a dose in three steps parted by one mark, "Received 10-20-30 Gy". "REVISED"
+    alone on its line over the amendments' label opens nothing: on the reading measure's
+    F1000 pages it stands with a date, "REVISED 23 October 2025". A sentence broken after
+    the amendments' label's words whose rest poppler sets as a block of its own is taken.
+    Accepted.
   - Front matter outside the first page's sidebar that opens on none of the labels, a side
     box on a later page, a CME quiz and the reference list are read as prose, as before
     (answer 9). Accepted.

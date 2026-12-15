@@ -1932,6 +1932,28 @@ def test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar(
     page's right column, beside the left column's text with nothing of the text above them,
     are a display, read where they stand, not the publisher's sidebar: the short form the
     table uses is not called unused, and the report leaves nothing out."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("Table 1. Baseline scores of the cohort by town.", 7.0, 0.0),
+        ("Town HAS score Falls", 7.0, 0.0), ("North 12 30", 7.0, 0.0),
+        ("South 18 45", 7.0, 0.0)])
+
+
+def test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 2 of #1091: the words drawn in a figure set small at the top of the first page's
+    right column, over its legend, beside the left column's text with nothing of the text
+    above them, are the figure's, read where they stand, not the publisher's sidebar."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 0.0), ("North South", 6.0, 0.0),
+        ("Figure 1. Scores by town.", 7.0, 8.0)])
+
+
+def _no_sidebar_at_a_column_s_top(tmp_path: Path, capsys,
+                                  display: list[tuple[str, float, float]]) -> None:
+    """A first page whose right column opens on `display`, its lines `(said, size, gap)`,
+    over the text: the short form it uses, which the left column defines, is not called
+    unused, and the report leaves nothing out as the publisher's."""
     from generated import _set_lines
     from proof_pdf import BODY, COLUMN, knows_word_places, laid_out
 
@@ -1949,9 +1971,8 @@ def test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar(
     left = [text("Abstract"), *paragraph(2), text("Methods", gap=12.0),
             text("Anxiety was scored on the Hospital"), text("Anxiety Scale (HAS) at each visit."),
             *paragraph(5)]
-    right = [text("Table 1. Baseline scores of the cohort by town.", 7.0),
-             text("Town HAS score Falls", 7.0), text("North 12 30", 7.0),
-             text("South 18 45", 7.0), {**paragraph(6)[0], "gap": 12.0}, *paragraph(6)[1:]]
+    right = [*(text(said, size, gap) for said, size, gap in display),
+             {**paragraph(6)[0], "gap": 12.0}, *paragraph(6)[1:]]
     data, _places = laid_out([(across, left, right)])
     paper = tmp_path / "paper.pdf"
     paper.write_bytes(data)
@@ -1960,6 +1981,39 @@ def test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar(
     assert not [f for f in report["findings"] if "HAS" in f["message"]], report["findings"]
     notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
     assert not any("publisher's matter" in note for note in notes), notes
+
+
+def test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s(tmp_path: Path) -> None:
+    """Round 2 of #1091: a block under a legend is its display's within `SIDEBAR_REACH` of
+    the text's line heights of the legend or of a block of its display above it, and not
+    further, though nothing of the text stands between: a legend over a sidebar's strip
+    keeps no block of the sidebar far under it."""
+    from generated import _set_lines
+    from proof_pdf import BODY, COLUMN, knows_word_places, laid_out
+
+    from manuscript_guard.auditing import pdf_layout
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = 7.0, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    said_once = "We read the records of the cohort and kept them all."
+    body = _set_lines(said_once.split() * 12, BODY, COLUMN)
+    left = [text("Table 1. Scores by town."), text("North 12 30"), text("South 18 45"),
+            text("Visits were made each week.", gap=60.0)]
+    data, _places = laid_out([([text("Walking speed and falls", 14.0)], left, body)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    pages = pdf_layout.parse(pdf_layout.markup(paper)[0])
+    height = pdf_layout._body_height(pages)
+    blocks = pages[0].blocks
+    texts = [one for one in blocks if len(one.lines) >= 2
+             and abs(pdf_layout._size(one) - height) <= pdf_layout.SAME_SIZE * height]
+    shown = pdf_layout._displays(blocks, height, texts)
+    said = {line.text.strip(): id(block) in shown for block in blocks for line in block.lines}
+    assert said["South 18 45"] and not said["Visits were made each week."], said
 
 
 def _labelled_pdf(tmp_path: Path) -> Path:

@@ -3877,15 +3877,33 @@ PLAIN_STATEMENTS = ("Funding:", "Grant information:", "Financial support:")
 PUBLISHER_COUNTS = ("Received 2 visits each week, the cohort was kept.",
                     "Accepted 3 of the 4 records, the sites were read.")
 #: Sentences of the text that open on a dates' label and go on as no publisher's dates do
-#: (round 1 of #1091), each in every example: a colon and a count, a date the sentence runs
-#: on after, and a dose; read where they stand (`pdf_layout._DATED`).
+#: (rounds 1 and 2 of #1091), each in every example: a colon and a count, a date the sentence
+#: runs on after, and doses, two of them parted by two marks as no date in numbers is; read
+#: where they stand (`pdf_layout._DATED`, `pdf_layout._IN_NUMBERS`).
 PUBLISHER_UNDATED = ("Accepted: 120 (35%) of the records were kept.",
                      "Published {day} May 2020, the guidance was read at each site.",
-                     "Received 1.5-2.25 mg/kg each day, the dose was kept.")
-#: A sentence of the text that opens on the words of F1000's amendments' label, and the note
-#: set small under it: the text's, read where they stand (round 1 of #1091).
-AMENDED_NEAR = "Amendments from Version 1 to Version 2 added a visit at each site."
+                     "Received 1.5-2.25 mg/kg each day, the dose was kept.",
+                     "Received 0.5-10 IU/kg daily, the dose was kept.",
+                     "Received 1.8-20 Gy in each session, the dose was kept.")
+#: A publisher's dates as they are set beside the next label or the licence, and a dates
+#: label alone on its line, its date on the next (round 2 of #1091), each in every example,
+#: each line of each taken out (`pdf_layout._PARTS`, `pdf_layout._DATE_NEXT`).
+PUBLISHER_DATED = (("Received: {day} May 2024 \u2013 Accepted: {day} June 2024",),
+                   ("Published online: {day} July 2024 \u00a9 The Author(s) 2024",),
+                   ("Received:", "{day} May 2024"))
+#: How far under a short table set small on a PDF's first page `pdf_sidebars` sets a figure:
+#: further than `pdf_layout.SIDEBAR_REACH` of the text's line heights, so that the figure is
+#: not the table's.
+FIGURE_FAR = 40.0
+#: A sentence of the text that opens on the words of F1000's amendments' label and goes on on
+#: its one line, and the note set small under it: the text's, read where they stand (round 1
+#: of #1091).
+AMENDED_NEAR = "Amendments from Version 1 to 2 added a visit."
 AMENDED_NEAR_NOTE = "Each visit was kept."
+#: A sentence of the text broken after the words of F1000's amendments' label, its next line
+#: in lower case: the text's (round 2 of #1091, `pdf_layout._amendments`).
+AMENDED_BROKEN = (("Amendments", "from", "Version", "1"),
+                  ("to", "Version", "3", "changed", "the", "visits", "at", "two", "sites."))
 #: The amendments F1000 sets over a revised version's text (`pdf_layout.AMENDMENTS`): their
 #: label, at the text's size, and the box under it set smaller.
 AMENDED = ("REVISED Amendments from Version 1", "Amendments from Version 2")
@@ -3928,10 +3946,13 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     the top of the second page's right column, where no sidebar stands. Under the box, at the
     left column's top, a short table set small, the right column's text beside it and
     nothing of the text above it, uses a short form the text defines once: a display, read
-    where it stands.
+    where it stands; and so is a figure under the table, the words drawn in it over its
+    legend, too far below the table to be its.
 
     A second page sets the publisher's matter that opens on its labels (`PUBLISHER_LABELS`),
-    one block of each kind: a licence, how to cite the paper, its editors and its dates; and
+    one block of each kind: a licence, how to cite the paper, its editors and its dates, and
+    each of `PUBLISHER_DATED`, dates beside the next label or the licence and a dates label
+    alone on its line; and
     sentences of the text whose blocks open on those labels' words with no colon or date
     after them (`PUBLISHER_NEAR`), one of each kind, and one on a count (`PUBLISHER_COUNTS`),
     each read where it stands; and a funding statement under a label in plain type
@@ -3939,7 +3960,8 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     last paragraph goes on onto a third page, whose left column opens on the rest in lower
     case with a date, "received 3 May 2024. The records were kept.", and later sets a
     sentence that opens on the amendments' label's words (`AMENDED_NEAR`) with a note set
-    small under it. The third page's right column sets a revised version's amendments as
+    small under it, and one broken after them, its next line in lower case
+    (`AMENDED_BROKEN`). The third page's right column sets a revised version's amendments as
     F1000 does (`AMENDED`), their label at the text's size and the box under it in two blocks
     set smaller, the first of them a note G6 reads as revision residue; the text goes on
     under them at its size. Every example also holds, among the second page's sentences,
@@ -4014,9 +4036,21 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     blocks.append(("display", tuple(" ".join(line) for line in table), "table"))
     shown = [{"words": line, "size": SIDEBAR_SIZE, **({"gap": 12.0} if at == 0 else {})}
              for at, line in enumerate(table)]  # fmt: skip
+    # A figure set small under the table, too far below it to be the table's, the words
+    # drawn in it over its legend, as the table beside the right column's text with nothing
+    # of the text above it: a display, read where it stands (round 2 of #1091).
+    highest = draw(st.integers(4, 9))
+    figure = [("HAS", "score"), tuple(str(10 * (highest - at)) for at in range(4)),
+              ("North", "South"), ("Figure", "1.", "Scores", "by", "town.")]
+    # Read with its legend first, the words drawn in it after.
+    blocks.append(("display", tuple(" ".join(line) for line in [figure[-1], *figure[:-1]]),
+                   "figure"))
+    drawn = [{"words": line, "size": SIDEBAR_SIZE,
+              **({"gap": FIGURE_FAR} if at == 0 else {"gap": 8.0} if at == 3 else {})}
+             for at, line in enumerate(figure)]  # fmt: skip
     defined = ["Anxiety", "was", "scored", "on", "the", "Hospital", "Anxiety", "Scale", "(HAS)",
                "at", "each", "visit."]
-    left = [*box_lines, *shown, {**heading("Introduction")[0], "gap": 12.0},
+    left = [*box_lines, *shown, *drawn, {**heading("Introduction")[0], "gap": 12.0},
             *paragraph([*defined, *sentences(2)])]
     left_more = sentences(3)
     right = sentences(3)
@@ -4024,7 +4058,7 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     # The right column runs past the box and the table, so that the note at its foot has the
     # left column's text beside it.
     while (len(_wrapped(right, BODY)) + len(_wrapped(right_more, BODY))
-           < len(box_lines) + len(table) + 6):
+           < len(box_lines) + len(table) + len(figure) + 10):
         right += _sentence(draw, words)
     foot = draw(st.sampled_from(SIDEBAR_NOTES)).split()
     # The left column runs lower than the right, so that the note at the right's foot has
@@ -4045,6 +4079,12 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
         said_ = draw(st.sampled_from(PUBLISHER_LABELS[kind])).format(day=day)
         labelled.append({"words": tuple(said_.split()), "size": SIDEBAR_SIZE, "gap": 10.0})
         taken.append(said_)
+    for lines in PUBLISHER_DATED:
+        for at, line in enumerate(lines):
+            said_ = line.format(day=day)
+            labelled.append({"words": tuple(said_.split()), "size": SIDEBAR_SIZE,
+                             **({"gap": 10.0} if at == 0 else {})})
+            taken.append(said_)
     near = [draw(st.sampled_from(PUBLISHER_NEAR[kind])) for kind in PUBLISHER_NEAR]
     near.append(draw(st.sampled_from(PUBLISHER_COUNTS)))
     near += [one.format(day=day) for one in PUBLISHER_UNDATED]
@@ -4068,10 +4108,15 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     open_lines = _set_lines(opened, BODY, COLUMN)
     second_right += [*open_lines[:-1], {**open_lines[-1], "justified": False}]
     third_left = [*_set_lines(rest, BODY, COLUMN), *paragraph(sentences(2))]
-    near_amended = paragraph(AMENDED_NEAR.split())
-    third_left += [{**near_amended[0], "gap": 12.0}, *near_amended[1:]]
+    # On one line, set apart, as `paragraph` would not set a line this long last.
+    blocks.append(("paragraph", text(AMENDED_NEAR.split())))
+    third_left += [{"words": tuple(AMENDED_NEAR.split()), "gap": 12.0}]
     third_left += [{**note(AMENDED_NEAR_NOTE.split())[0], "gap": 4.0}]
     third_left += paragraph(sentences(2))
+    blocks.append(("paragraph", text([word for line in AMENDED_BROKEN for word in line])))
+    third_left += [{"words": AMENDED_BROKEN[0], "gap": 12.0}, {"words": AMENDED_BROKEN[1]}]
+    after = paragraph(sentences(1))
+    third_left += [{**after[0], "gap": 12.0}, *after[1:]]
     amended = draw(st.sampled_from(AMENDED))
     box = [{"words": tuple(amended.split()), "size": BODY},
            {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,", "a", "table"),

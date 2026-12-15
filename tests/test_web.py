@@ -1306,11 +1306,15 @@ def test_with_the_programs_put_a_pdf_is_read_through_them_by_the_command_lines_c
     on PATH, first, as `shutil.which` finds a program, and run by `subprocess.run`. The code
     that reads a PDF is the command line's, unchanged: it asks which pdftotext it is, reads
     the PDF in both orders and asks pdfinfo its author, each with the arguments it gives the
-    program on a computer, from the folder it runs in."""
+    program on a computer, from the folder it runs in.
+
+    PATH holds nothing else, as in the page. A pdftotext of the machine's own, after these, would
+    be a second one, which the command line tries on a PDF of its own before it chooses
+    (`tests/test_pdf_program.py`)."""
     from manuscript_guard.auditing import pdf, pdf_layout
 
     monkeypatch.setattr(subprocess, "run", subprocess.run)
-    monkeypatch.setenv("PATH", os.environ.get("PATH", ""))
+    monkeypatch.setenv("PATH", "")
     monkeypatch.delenv(pdf_layout.POPPLER, raising=False)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "paper.pdf").write_bytes(b"%PDF-1.4\n% read by the stand-in\n")

@@ -607,7 +607,7 @@ features:
 
   - id: identifier-keys
     stage: cite
-    title: Cited by DOI, PMID, arXiv or ISBN
+    title: A work cited by its identifier
     says: >-
       Reads a work cited by its identifier, as `@doi:10.1038/nature12373` or in pandoc's
       braces, and says where the identifier is malformed or a DOI written without braces is

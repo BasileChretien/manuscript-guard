@@ -11036,9 +11036,9 @@ Open, recorded as each change landed:
 - **A DOI holding a square bracket, cited plain, is not told cut.** What follows a plain key
   with no space is read up to a square bracket, because a locator or a footnote's mark glued
   to a narrative key, `@doi:10.1038/x[p. 4]` or `@doi:10.1038/x[^2]`, is no part of the key
-  to pandoc (round 1 of #1108). So `[@doi:10.1/y[1]2]`, which pandoc reads as `doi:10.1/y`
-  with the rest as text, matches nothing in the library and G7 does not say it is cut short
-  or give its braced form.
+  to pandoc (round 1 of #1108). So `[@doi:10.1234/y[1]2]`, which pandoc reads as
+  `doi:10.1234/y` with the rest as text, is said never looked up, and G7 does not say it is
+  cut short or give its braced form.
   Pinned by `tests/test_corruption.py::test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut`.
 - **A narrative key after an underscore or a backquote is not read.** Pandoc cites `@key` in
   `x_@key` and in `` `x`@key ``; the reader takes the underscore for part of a word and the

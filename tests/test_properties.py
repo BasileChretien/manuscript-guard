@@ -20661,9 +20661,10 @@ def test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript(
 ) -> None:
     """The mask blanks a key, braced or plain, so G1 reads none of a DOI's, a PMID's, an
     arXiv identifier's or an ISBN's digits as a number the manuscript gives. A locator's are
-    the sentence's, and stay."""
+    the sentence's, and stay; glued to a DOI key, `@doi:10.1038/x[p. 4]`, its opening `[p.`
+    goes with the key, which the address mask reads from `doi:` to the next space."""
     text, _keys, _cut = drawn
-    left = mask(text).replace("p. 4", "")
+    left = re.sub(r"p\. 4| 4\]", "", mask(text))
     assert re.search(r"\d", left) is None, (text, left)
 
 

@@ -2206,7 +2206,7 @@ CITATION_CASES = {
     "a DOI key cut at a semicolon": "[@doi:10.1002/x.CO;2-E] and @doi:10.1002/x.CO;2-E said\n",
     "a DOI key and a locator glued to it": "As @doi:10.1038/x[p. 4] and @doi:10.1/x(1)2[p. 4]\n",
     "a DOI key and a footnote glued to it": "As @doi:10.1038/x[^2] showed.\n\n[^2]: A note.\n",
-    "a DOI key holding a square bracket": "A claim [@doi:10.1/y[1]2].\n",
+    "a DOI key holding a square bracket": "A claim [@doi:10.1234/y[1]2].\n",
 }
 
 

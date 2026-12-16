@@ -906,6 +906,31 @@ def test_a_cap_that_is_not_a_count_of_tokens_is_refused(
     assert "max_output_tokens" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("wait", ["-5", "0", '"600"', "true", "1.5"])
+def test_a_wait_that_is_not_a_count_of_seconds_is_refused(
+    project: Path, capsys, no_network, wait: str
+) -> None:
+    configure(project, "openai/model-a", extra=f"  timeout_seconds: {wait}\n")
+    assert main(["review", str(project), "--run", "--dry-run", "--round", "2"]) == 2
+    assert "timeout_seconds" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("extra", "said"), [("", "600 s"), ("  timeout_seconds: 1800\n", "1,800 s")]
+)
+def test_the_statement_says_how_long_each_call_is_waited_for(
+    project: Path, capsys, no_network, extra: str, said: str
+) -> None:
+    """An author's panel, 2026-12-15: a model Ollama ran on the author's machine needed more
+    than the ten minutes no key could change. The statement says the wait, and the key that
+    sets it."""
+    configure(project, "openai/model-a", extra=extra)
+    assert main(["review", str(project), "--run", "--dry-run", "--round", "2"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert f"Each call is waited for up to {said}" in out
+    assert "review.timeout_seconds in paper.yaml sets how long" in out
+
+
 def test_the_statement_says_which_model_a_cap_does_not_reach(
     project: Path, capsys, no_network
 ) -> None:

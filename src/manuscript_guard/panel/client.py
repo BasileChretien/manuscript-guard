@@ -569,6 +569,15 @@ def call(
             response = send(request, timeout)
         except TransportError as exc:
             where = f"{model.provider.name} ({model.provider.host})"
+            if exc.kind == "timeout" and in_context_window(model):
+                # A model Ollama runs on this machine bills nothing, and may need longer for a
+                # whole manuscript (an author's panel, 2026-12-15).
+                raise CallFailed(
+                    "timeout",
+                    f"{where}: {_scrub(str(exc), key)}. Not asked again: a model this machine "
+                    "runs may need longer for a whole manuscript, and review.timeout_seconds in "
+                    "paper.yaml sets how long a call is waited for",
+                ) from None
             if exc.kind == "timeout":
                 raise CallFailed(
                     "timeout",

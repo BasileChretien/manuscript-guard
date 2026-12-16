@@ -721,12 +721,41 @@ def test_with_no_network_the_abstracts_kept_are_read_and_no_other_is_asked(
     assert main([*argv, "--cited", str(tmp_path / "two.md")]) == 0
     err = capsys.readouterr().err
     assert len(sent) == 1, sent
-    assert err.count("--cited read only the abstracts the lookup cache held") == 1, err
+    held = "looked up no abstract, other than those the lookup cache held: no connection to"
+    assert err.count(held) == 1, err
     assert "--lookup read only" not in err and "--lookup looked nothing up" not in err
     written = (tmp_path / "two.md").read_text(encoding="utf-8")
-    assert "Only what the lookup cache held was read, and nothing else was looked up" in written
+    assert ("No abstract was looked up, other than those the lookup cache held: no connection "
+            "to 127.0.0.1") in written  # fmt: skip
     assert "It rose & fell." in written
     assert "| A cohort | 2019 | no registry said it was retracted" in written
+
+
+def test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up(
+    tmp_path: Path, registries, capsys, monkeypatch
+) -> None:
+    """Round 2 of #1110: where the run first reaches nothing at the abstracts, with no lookup
+    cache, the table and stderr said that only the cache was read. No abstract was looked up,
+    and no cache is named."""
+    monkeypatch.delenv(http.NETWORK_OFF, raising=False)
+    sent: list[str] = []
+
+    def offline(request, timeout):  # noqa: ARG001 - the transport's signature
+        # Every registry here is one loopback server: each is told apart by its path.
+        host = urlsplit(request.base).path.split("/")[1]
+        sent.append(host)
+        raise http.NotReached(f"no connection to {host}", host)
+
+    monkeypatch.setattr(http, "default_transport", offline)
+    text = PAPER.replace("doi:10.5555/fictional.1", "PMID: 31000002")
+    table = tmp_path / "cited.md"
+    assert main(["audit", str(paper_md(tmp_path, text)), "--lookup", "--cited", str(table)]) == 0
+    err = capsys.readouterr().err
+    assert sent == ["pubmed", "pubmed", "europepmc"], sent
+    assert err.count("--cited looked up no abstract: no connection to pubmed or europepmc") == 1
+    written = table.read_text(encoding="utf-8")
+    assert "No abstract was looked up: no connection to pubmed or europepmc" in written
+    assert "lookup cache" not in written and "lookup cache" not in err
 
 
 def test_europe_pmc_s_work_under_another_identifier_is_none(registries) -> None:

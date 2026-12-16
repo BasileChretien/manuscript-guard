@@ -1701,7 +1701,8 @@ def without_identifier(report: Any) -> list[Searched]:
 
 def said(one: Searched, looked_up: bool, *, unreached: bool = False) -> str:
     """What the report says of one entry with no DOI and no PMID, plainly; `unreached` where
-    --lookup was given and reached no registry (`lookup.http.OfflineError`)."""
+    --lookup was given and reached no registry, with nothing from the lookup cache
+    (`lookup.http.Watch.offline`)."""
     kind = one.sorted.kind
     noun = NOUN.get(kind, "")
     if kind in NO_DOI_EXPECTED:

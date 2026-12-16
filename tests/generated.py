@@ -3793,6 +3793,15 @@ TABLE_NOTED = (("RR", "risk ratio"), ("HR", "hazard ratio"), ("IRR", "incidence 
 TABLE_PLENTY = ("The", "records", "of", "each", "site", "were", "read", "again.")
 #: The space above a legend set apart from the table over it, more than the rows' own.
 TABLE_APART = 12.0
+#: The paragraphs of `pdf_tables`'s third page, none a line of another page's: the reader
+#: takes a line repeated at the columns' edges on three pages out as a running head.
+TABLE_THIRD = (
+    "Each site kept its own records of the cohort, and none of them was lost in the move.",
+    "The second reading of the records agreed with the first at every site of the cohort.",
+    "Older women were seen more often than younger men at the sites that kept weekly notes.",
+    "These counts held whichever site was left out, and whichever week was read first.",
+    "The weekly notes of two sites were kept apart from the records of the whole cohort.",
+)
 #: A head row's cell set wide under a legend, a note's mark raised after it, so that its
 #: block is taller than its row's; and one across the page's middle, from the second of
 #: `TABLE_ACROSS`.
@@ -3821,8 +3830,14 @@ def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
     across the second page's foot under both columns' text, under a legend narrower than
     the left column, its head row's second cell across the page's middle, so that the page
     is read in bands cut under the legend; and a paragraph of the text long enough that more
-    of the paper's words are the text's than the tables'. Which row of the first table sets
-    the short form, how many rows each table has, its words and its size are drawn.
+    of the paper's words are the text's than the tables'. And on a third page, after a
+    paragraph: one with no legend, a heading set right under its rows at its first cells'
+    left edge, which is the text's and no row of it; one with no legend, a note set small
+    right under its rows across the column, which is the text's; and one under a legend, a
+    heading set right under its rows, which is the text's (pdf-biol-C2 of the real-paper
+    corpus, whose reference list's heading and entries were read in a table of datasets
+    over them). Which row of the first table sets the short form, how many rows each table
+    has, its words and its size are drawn.
 
     Gives what `pdf_layouts` gives: the pages, the head, and `blocks`, each table a
     `("display", lines, "table", paragraphs)` of its legend's lines, one paragraph, and its
@@ -3945,9 +3960,41 @@ def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
     assert LEFT + TABLE_ACROSS[1] + width(TABLE_SPAN, size) > middle + CROSSING
     assert TABLE_BESIDE[1] - width(f"{TABLE_WIDE} 1", size) > GAP * 1.5 * size
     assert width(TABLE_WIDE, size) > 0.45 * COLUMN
+    # A third page: under a table with no legend, a heading at its cells' left edge, and a
+    # note set small across the column; under a table with a legend, a heading and a
+    # paragraph set small, as pdf-biol-C2's reference list stands under a table.
+    def rows_of(count: int) -> list[list[str]]:
+        return [[draw(capital), "Count"], *([draw(word), number()] for _ in range(count))]
+
+    def apart(lines: list[dict]) -> list[dict]:
+        """A paragraph set apart from the heading over it, which is a block of its own."""
+        return [{**lines[0], "gap": TABLE_APART}, *lines[1:]]
+
+    def small(text: list[str], gap: float) -> list[dict]:
+        """A paragraph set at the tables' size, `gap` over it."""
+        lines = [{**{key: value for key, value in line.items() if key != "forced"},
+                  "size": size} for line in _paragraph_lines(text)]  # fmt: skip
+        blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+        return [{**lines[0], "gap": gap}, *lines[1:]]
+
+    def close(title: str) -> list[dict]:
+        """A heading set as close under a table as its rows are, at its first column's left
+        edge, as pdf-biol-C2's reference list's is."""
+        return [{**line, "gap": TABLE_ROW} for line in heading(title)]
+
+    opening, discussed, closing, concluded, beside_it = (one.split() for one in TABLE_THIRD)
+    third = [*paragraph(opening), *table([], rows_of(draw(st.integers(2, 3))), TABLE_COLUMN),
+             *close("Discussion"), *apart(paragraph(discussed)),
+             *table([], rows_of(draw(st.integers(2, 3))), TABLE_COLUMN)]
+    third += [*small(list(TABLE_PLENTY) * 2, TABLE_ROW), *paragraph(closing)]
+    fourth = [*paragraph(beside_it),
+              *table(["Table", "6.", f"{draw(capital)}."], rows_of(draw(st.integers(2, 3))),
+                     TABLE_COLUMN),
+              *close("Conclusions"), *small(concluded, TABLE_ROW),
+              *paragraph(list(TABLE_PLENTY) * 12)]
     head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
-    return {"pages": [(across, left, right), ([], second, beside, foot)], "head": head,
-            "blocks": blocks}
+    return {"pages": [(across, left, right), ([], second, beside, foot), ([], third, fourth)],
+            "head": head, "blocks": blocks}
 
 
 def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure: bool,

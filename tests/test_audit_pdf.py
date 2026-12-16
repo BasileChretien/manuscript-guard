@@ -2503,6 +2503,79 @@ def test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend(
     assert shown["Table 2. Deaths by group."] in b, shown
 
 
+_UNDER_A_TABLE = {
+    # A reference list's heading set at the left edge of a table of datasets over it, and its
+    # entries set small: pdf-biol-C2 of the real-paper corpus, whose list was read in the
+    # table.
+    "a heading under a table with no legend": (False, [
+        _said("References"), _said("1. Smith A. A paper on falls. J Things. 2019;12:345-56.", 7.0),
+        _said("2. Jones B. Another paper on falls. J Things. 2020;13:1-9.", 7.0)]),
+    "a note under a table with no legend": (False, [
+        _said("These are the counts of the records that were read again at every site of the "
+              "cohort, in the week they were read.", 7.0, 3.0),
+        _said("None was left out.", 7.0)]),
+    "a heading under a table with its legend": (True, [
+        _said("References"), _said("1. Smith A. A paper on falls. J Things. 2019;12:345-56.", 7.0),
+        _said("2. Jones B. Another paper on falls. J Things. 2020;13:1-9.", 7.0)]),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", sorted(_UNDER_A_TABLE))
+def test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s(
+    tmp_path: Path, kind: str
+) -> None:
+    """pdf-biol-C2 of the real-paper corpus: a table found by its grid alone, with no legend,
+    is its cells, and what stands under it is the text's; a heading is no cell of a grid, and
+    under any table it is the text's and ends the table. Before, the reference list's heading
+    under a table of datasets was a row of the table, and its entries were read in it."""
+    labelled, under = _UNDER_A_TABLE[kind]
+    rows = [_row(["Dataset", "Year", "Source"], 4.0), _row(["Cohort", "2012", "Registry"]),
+            _row(["Records", "2016", "Archive"]), _row(["Reports", "2019", "Survey"])]
+    legend = [_said("Table 1. Datasets read.", 7.0, 4.0)] if labelled else []
+    paper = _table_paper(tmp_path, [
+        [_said("Relapse after treatment in two towns", 14.0), _said("Abstract", gap=8.0),
+         *(_said(_TEXT) for _ in range(4)), _said("Data availability", gap=10.0),
+         *(_said(_TEXT) for _ in range(3)), *legend, {**rows[0], "gap": 12.0}, *rows[1:],
+         *under]])
+    shown = _displays_of(paper)
+    held = {shown[cell] for cell in ("Dataset", "Cohort", "Records", "Reports")}
+    assert len(held) == 1 and None not in held, shown
+    said = [" ".join(line["words"]) for line in under]
+    assert [shown.get(one) for one in said] == [None] * len(said), shown
+
+
+def test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole(
+    tmp_path: Path,
+) -> None:
+    """The tables fix: a table in each column, their rows at the same heights, one set half
+    a row lower than the other, are two displays, each with all its cells. Read as one run
+    of rows down the whole page, a row of the other column's table ended each run, and the
+    tables were read as the text. Rows on the same baselines are one table's across the page
+    (DESIGN.md, Known gaps)."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def column(name: str, lower: float) -> list[dict]:
+        rows = [{**_row([f"{name}group", f"{name}cases"]), "at": (0.0, 90.0)}]
+        rows += [{**_row([f"{name}{at}", f"{at}{name}"]), "at": (0.0, 90.0)}
+                 for at in range(1, 4)]  # fmt: skip
+        return [*(_said(_TEXT) for _ in range(2)), {**rows[0], "gap": 12.0 + lower}, *rows[1:],
+                _said(_TEXT, gap=12.0), *(_said(_TEXT) for _ in range(3))]
+
+    data, _places = laid_out([([_said("Relapse after treatment in two towns", 14.0)],
+                               column("Left", 0.0), column("Right", 4.5))])  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    shown = _displays_of(paper)
+    for name in ("Left", "Right"):
+        held = {shown.get(cell) for cell in (f"{name}group", f"{name}cases", f"{name}1",
+                                             f"1{name}", f"{name}3", f"3{name}")}  # fmt: skip
+        assert len(held) == 1 and None not in held, (name, shown)
+    assert shown["Leftgroup"] != shown["Rightgroup"], shown
+
+
 def test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there(
     tmp_path: Path,
 ) -> None:

@@ -13088,6 +13088,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
   - A legend between two tables that stands as near to the last row of the one over it as
     to the first row of the one under it goes with the one under it. Accepted.
+  - A table found by its grid alone, with no legend, is its cells and what stands in their
+    rows: what stands under it is the text's, a note set small under it among them. A line
+    that holds a section's name alone is no cell of a grid, and under any table it is the
+    text's and ends the table (pdf-biol-C2 of the real-paper corpus, whose reference list's
+    heading and entries were read in a table of datasets over them). And each row of a grid
+    goes on with the rows over it that it is aligned with, so that two tables side by side
+    in two columns, their rows at the same heights, are two grids.
+    Pinned by `tests/test_audit_pdf.py::test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - Two tables side by side in two columns whose rows stand on the same baselines are read
+    as one table across the page, as a table set across both columns with no cell across the
+    page's middle is. Accepted.
+  - A table whose rows at a page's foot are too few to be found as a grid is read as the
+    text there, and the rest of it, a grid at the next page's top, is read where the
+    paragraph those rows left open ends: after the first lines of a reference list set under
+    it, for instance (pdf-biol-C2). Accepted.
   - A table's cells, found by their grid, are never the publisher's sidebar of a first page,
     though no legend over them reaches them: a table at the top of a column, beside the
     other column's text, whose last column stands past its legend's right edge, is read
@@ -13104,9 +13121,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     cell, and a long form may run from one into the other. Accepted.
   - A short line under a table, on the left edge of one of its columns and within four of
     the text's line heights, is read as a row of one cell of its grid, as a label over a
-    group of its rows is set: a heading set so close under a table is read as the table's.
-    Taking no row of one cell read 759 words more of the reading set's tables as the text
-    (the tables measure, 2026-12-15). Accepted.
+    group of its rows is set: a heading set so close under a table is read as the table's,
+    unless it holds a section's name alone. Taking no row of one cell read 759 words more of
+    the reading set's tables as the text (the tables measure, 2026-12-15). Accepted.
   - A label with no stop after it opens a legend where the title after it opens on a
     capital and another letter, a bracket or panels' letters before it or not, "Fig. 2 Three
     classes", "Fig. 3 (a) Schematic", or where its block is set smaller than the text; a

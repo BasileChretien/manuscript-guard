@@ -987,14 +987,20 @@ def goes_on(block: Block) -> bool:
 def _grids(blocks: list[Block], height: float, width: float) -> list[list[Block]]:
     """The tables a page sets as a grid of cells, each its blocks: its rows (`GRID_ROWS`),
     and the blocks set small or narrow and short that stand inside the rows' bounds, a
-    label that spans a row ("Body mass index") or two cells pdftotext reads as one line. A
-    table with no legend, as a protocol's trial registration data, or one whose legend the
-    reading does not reach, is read as a table by its cells. A legend set between two rows
-    ends the grid, as the next table's legend stands between two tables stacked."""
-    legends = [block for block in blocks if _labelled(block, height)]
+    label that spans a row ("Body mass index") or two cells pdftotext reads as one line; each
+    row goes on with the rows over it it is aligned with, so that two tables set side by side
+    in two columns are two grids. A table with no legend, as a protocol's trial registration
+    data, or one whose legend the reading does not reach, is read as a table by its cells. A
+    legend set between two rows ends the grid, as the next table's legend stands between two
+    tables stacked; and so does a line that holds a section's name alone
+    (`_names_a_section`), which is no cell, as a reference list's heading set under a table
+    of datasets at its first column's left edge (pdf-biol-C2 of the real-paper corpus)."""
+    legends = [block for block in blocks
+               if _labelled(block, height) or _names_a_section(block)]  # fmt: skip
     cells = [block for block in blocks
              if _kind(block, height, width) in ("fragment", "small")
-             and block.x1 - block.x0 <= GRID_WIDE * width]  # fmt: skip
+             and block.x1 - block.x0 <= GRID_WIDE * width
+             and not _names_a_section(block)]  # fmt: skip
     rows: list[list[Block]] = []
     for block in sorted(cells, key=lambda one: (one.y0, one.x0)):
         row = next((row for row in rows if _one_row(row[0], block)
@@ -1004,18 +1010,10 @@ def _grids(blocks: list[Block], height: float, width: float) -> list[list[Block]
             rows.append([block])
         else:
             row.append(block)
-    found: list[list[list[Block]]] = []
-    run: list[list[Block]] = []
-    for row in sorted(rows, key=lambda one: one[0].y0):
-        if run and _grid_row(run, row, height) and not _legend_between(run, row, legends):
-            run.append(row)
-            continue
-        if sum(len(one) > 1 for one in run) >= GRID_ROWS:
-            found.append(run)
-        run = [row] if len(row) > 1 else []
-    if sum(len(one) > 1 for one in run) >= GRID_ROWS:
-        found.append(run)
-    small = [block for block in blocks if _kind(block, height, width) in ("fragment", "small")]
+    found = [run for run in _runs(rows, height, legends)
+             if sum(len(one) > 1 for one in run) >= GRID_ROWS]  # fmt: skip
+    small = [block for block in blocks if _kind(block, height, width) in ("fragment", "small")
+             and not _names_a_section(block)]  # fmt: skip
     grids = []
     for run in found:
         taken = [one for row in run for one in row]
@@ -1027,9 +1025,26 @@ def _grids(blocks: list[Block], height: float, width: float) -> list[list[Block]
     return grids
 
 
+def _runs(rows: list[list[Block]], height: float,
+          legends: list[Block]) -> list[list[list[Block]]]:  # fmt: skip
+    """`rows` in runs, from the top: each row goes on with the run over it it continues
+    (`_grid_row`), the nearest, where no legend stands between them; a row of two cells or
+    more that continues none opens a run. A table in the other column, its rows at the same
+    heights, cuts none."""
+    runs: list[list[list[Block]]] = []
+    for row in sorted(rows, key=lambda one: one[0].y0):
+        going = [run for run in runs
+                 if _grid_row(run, row, height) and not _legend_between(run, row, legends)]
+        if going:
+            max(going, key=lambda run: max(one.y1 for one in run[-1])).append(row)
+        elif len(row) > 1:
+            runs.append([row])
+    return runs
+
+
 def _legend_between(run: list[list[Block]], row: list[Block], legends: list[Block]) -> bool:
-    """Whether a legend stands between a grid's rows `run` and `row` under them, over some of
-    their width."""
+    """Whether a legend, or a heading, stands between a grid's rows `run` and `row` under
+    them, over some of their width."""
     foot = max(one.y1 for one in run[-1])
     top = min(one.y0 for one in row)
     left = min(one.x0 for one in (*run[-1], *row))
@@ -1259,8 +1274,11 @@ class _Flow:
         left out, `_size`, as a table's header cell with a note's mark), and standing right
         under the display or beside it (`under_display`), so that a display reaches no
         further down its page than its own blocks do, one under the other, or in one of its
-        rows (`in_a_row`)."""
-        if self.display is None or not (self.under_display(page, block)
+        rows (`in_a_row`). A table found by its grid alone, with no legend, is its cells and
+        what stands in their rows: what stands under it is the text's, as a reference list's
+        heading and entries set small under a table of datasets (pdf-biol-C2 of the
+        real-paper corpus, whose list was read in the table)."""
+        if self.display is None or not ((self.display_legend and self.under_display(page, block))
                                         or self.in_a_row(page, block)):  # fmt: skip
             return False
         apart = min(abs(block.height - self.display_height),
@@ -1400,7 +1418,9 @@ class _Flow:
         block that is not a fragment opens, if it does); a block of the display being read
         goes to it; a narrow short one is held, for the legend of a figure it may stand
         above (`figure_next`: the next block that is not one is a figure's legend); a cell of
-        a table's grid goes to its table (`grid`, `gridded`); any other is the text's."""
+        a table's grid goes to its table (`grid`, `gridded`); a line that holds a section's
+        name alone is the text's, and ends the display it stands under (`_names_a_section`);
+        any other is the text's."""
         kind = _kind(block, self.height, self.width)
         if kind == "legend" and self.continues(page, block):
             kind = "body"
@@ -1412,12 +1432,24 @@ class _Flow:
             self.held += [(page, line) for line in block.lines]
         elif kind == "fragment" and self.remnant(page, block):
             self.body(page, block, "body", edge)
+        elif self.of_display(kind, block, page) and _names_a_section(block):
+            # A heading is the text's, and the display ends at it: a table gone on onto a
+            # page whose reference list opens under it.
+            self.body(page, block, kind, edge)
         elif self.of_display(kind, block, page):
             self.cell(page, block)
         elif kind == "fragment":
             self.held += [(page, line) for line in block.lines]
         else:
             self.body(page, block, kind, edge)
+
+
+def _names_a_section(block: Block) -> bool:
+    """Whether `block` is one line that holds a section's name alone, "References",
+    "2. Methods": a PDF's heading (`auditing.pdf.heading_title`)."""
+    from manuscript_guard.auditing.pdf import heading_title
+
+    return len(block.lines) == 1 and heading_title(block.lines[0].text) is not None
 
 
 def _table_below(after: Block | None, grids: dict[int, tuple[int, list[Block]]],

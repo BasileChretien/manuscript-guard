@@ -5925,11 +5925,17 @@ def _a_table_without_a_legend_is_the_text_s(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_row_of_one_cell_ends_a_grid(patch: pytest.MonkeyPatch) -> None:
+    """A row of one cell no row of its grid, and between two rows it parts them, as a
+    legend does."""
     from manuscript_guard.auditing import pdf_layout
 
-    real = pdf_layout._grid_row
-    patch.setattr(pdf_layout, "_grid_row",
-                  lambda run, row, height: len(row) > 1 and real(run, row, height))
+    real = pdf_layout._runs
+
+    def runs(rows, height, legends):
+        ones = [row[0] for row in rows if len(row) == 1]
+        return real([row for row in rows if len(row) > 1], height, [*legends, *ones])
+
+    patch.setattr(pdf_layout, "_runs", runs)
 
 
 def _a_raised_mark_parts_a_row(patch: pytest.MonkeyPatch) -> None:
@@ -5971,6 +5977,74 @@ def _a_grid_runs_through_a_legend(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
     patch.setattr(pdf_layout, "_legend_between", lambda run, row, legends: False)
+
+
+def _a_grid_is_read_down_the_whole_page(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2: one run of rows down the page, which a
+    row that does not go on with it ends, so that a table in the other column, its rows at
+    the same heights, cut the first."""
+    from manuscript_guard.auditing import pdf_layout
+
+    def runs(rows, height, legends):
+        found, run = [], []
+        for row in sorted(rows, key=lambda one: one[0].y0):
+            if run and pdf_layout._grid_row(run, row, height) and not (
+                    pdf_layout._legend_between(run, row, legends)):  # fmt: skip
+                run.append(row)
+                continue
+            found.append(run)
+            run = [row] if len(row) > 1 else []
+        return [*found, run]
+
+    patch.setattr(pdf_layout, "_runs", runs)
+
+
+def _without_headings(patch: pytest.MonkeyPatch, owner: object, name: str) -> None:
+    """`owner.name` run as though no block held a section's name alone."""
+    from manuscript_guard.auditing import pdf_layout
+
+    kept, named = getattr(owner, name), pdf_layout._names_a_section
+
+    def run(*given, **options):
+        pdf_layout._names_a_section = lambda block: False
+        try:
+            return kept(*given, **options)
+        finally:
+            pdf_layout._names_a_section = named
+
+    patch.setattr(owner, name, run)
+
+
+def _a_grid_takes_a_heading_for_a_row(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2, whose reference list's heading, set at the
+    left edge of a table of datasets over it, was a row of the table."""
+    from manuscript_guard.auditing import pdf_layout
+
+    _without_headings(patch, pdf_layout, "_grids")
+
+
+def _a_heading_under_a_table_is_its_cell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    _without_headings(patch, pdf_layout._Flow, "read")
+
+
+def _a_table_with_no_legend_takes_what_stands_under_it(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2, whose reference entries, set small under
+    a table of datasets with no legend, were read in it."""
+    from manuscript_guard.auditing import pdf_layout
+
+    def of_display(self, kind, block, page=0):
+        if self.display is None or not (self.under_display(page, block)
+                                        or self.in_a_row(page, block)):  # fmt: skip
+            return False
+        apart = min(abs(block.height - self.display_height),
+                    abs(pdf_layout._size(block) - self.display_height))  # fmt: skip
+        sized = (apart < pdf_layout.LEGEND_SIZE
+                 and self.display_height < self.height - pdf_layout.SMALLER)  # fmt: skip
+        return kind in ("fragment", "small") or sized
+
+    patch.setattr(pdf_layout._Flow, "of_display", of_display)
 
 
 def _nothing_a_page_repeats_is_taken_out(patch: pytest.MonkeyPatch) -> None:
@@ -37480,6 +37554,22 @@ BROKEN = {
     ),
     "a PDF's grid runs on through a legend between two tables": (
         _a_grid_runs_through_a_legend,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grids are one run of rows down the whole page": (
+        _a_grid_is_read_down_the_whole_page,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid takes a heading set under its rows for a row": (
+        _a_grid_takes_a_heading_for_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's heading under a table is a cell of it": (
+        _a_heading_under_a_table_is_its_cell,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table with no legend takes what stands under it": (
+        _a_table_with_no_legend_takes_what_stands_under_it,
         test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
     ),
     "a PDF's cell whose note's mark is raised stands in no row": (

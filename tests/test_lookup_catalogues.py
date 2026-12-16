@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 from manuscript_guard.cli import main
+from manuscript_guard.contracts._schema import validate
 from manuscript_guard.contracts.project import load_project
 from manuscript_guard.literature.lookups import SCHEMA, read_record
 from manuscript_guard.lookup import catalogues, sources
@@ -187,6 +188,45 @@ def test_the_three_are_sent_the_tool_and_the_project_s_address_and_nothing_else(
         "https://citoid.test/citation/9780262033848"]  # fmt: skip
     for request in ask.sent:
         assert request.headers["User-Agent"].endswith(f"({URL})") and not request.secret
+
+
+def _junk_answers() -> list[tuple[str, str, dict]]:
+    """Answers each client may meet whose values a record cannot hold as given: a year below
+    1000 in a catalogue's free text, an empty identifier, a DOI as a list (round 1 of #1128)."""
+    years = ("0950", "0000", "1/1/0001", "c. 0099")
+    library = [("open_library", f"publish_date {y!r}", {"ISBN:9780262033848": {
+        **LIBRARY["ISBN:9780262033848"], "publish_date": y}}) for y in years]  # fmt: skip
+    citoid = [("citoid", f"date {y!r}", [{**CITOID[0], "date": y}]) for y in years]
+    attributes = DATACITE["data"]["attributes"]
+    datacite = [("datacite", what, {"data": {"attributes": {**attributes, **changed}}})
+                for what, changed in (
+                    ("an empty IsVersionOf", {"relatedIdentifiers": [
+                        {"relationType": "IsVersionOf", "relatedIdentifierType": "DOI",
+                         "relatedIdentifier": value} for value in ("", " ")]}),
+                    ("a DOI as a list", {"doi": ["10.48550/arxiv.1207.7214"]}),
+                    ("a DOI of spaces", {"doi": " "}))]  # fmt: skip
+    return library + citoid + datacite
+
+
+@pytest.mark.parametrize(("source", "what", "data"), _junk_answers(),
+                         ids=[f"{s}: {w}" for s, w, _ in _junk_answers()])  # fmt: skip
+def test_what_an_answer_holds_is_kept_only_as_a_record_may_hold_it(
+    source: str, what: str, data: object
+) -> None:
+    """A record the schema refuses is never written, and `lookup` stops at it: so each
+    client keeps of an answer only what a record may hold, and drops the rest."""
+    ask = _ask(_json(200, data))
+    found = {"open_library": lambda: catalogues.open_library("9780262033848", ask, "u"),
+             "citoid": lambda: catalogues.citoid("9780262033848", ask, "u/"),
+             "datacite": lambda: sources.datacite("10.48550/arxiv.1207.7214", ask, "u/"),
+             }[source]()  # fmt: skip
+    assert found["status"] == "found", found
+    identifiers = {"arxiv": "1207.7214"} if source == "datacite" else {"isbn": "9780262033848"}
+    record = {"schema": SCHEMA, "citekey": "k", "looked_up_on": "2026-12-16",
+              "entry_sha256": "0" * 64, "answers_sha256": "0" * 64,
+              "identifiers": identifiers, "sources": {source: found}}  # fmt: skip
+    report = validate(record, "lookup", Path("k.yaml"))
+    assert report.ok, [f.message for f in report.failures]
 
 
 # ------------------------------------------------------------------- how `lookup` asks them

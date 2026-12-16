@@ -3533,15 +3533,17 @@ Open, recorded as each change landed:
   Algorithms* as its editors. Where one alone has the ISBN, or their titles disagree, the entry
   is written all the same and `isbn-unconfirmed` says so from internal review (Basile,
   2026-12-16); the author holds it against the title page. Accepted.
-- **An arXiv preprint's entry is DataCite's until DataCite knows it.** An arXiv identifier is
-  asked of DataCite under the DOI arXiv registers for it, and of arXiv's API only where DataCite
-  does not know it. arXiv's answer gives no version count and no date per version, so an
-  entry written from it is dated by the version arXiv answered for, and names no published
-  version unless arXiv's `arxiv:doi` gives one. A version above the last DataCite knows writes
-  no entry until `lookup --again`. A withdrawal, which arXiv states in a comment, is not
-  read. arXiv answered HTTP 429 to a request four seconds after another on 2026-12-16, although
+- **An arXiv preprint DataCite does not know yet is written from arXiv's answer.** An arXiv
+  identifier is asked of DataCite under the DOI arXiv registers for it, and of arXiv's API only
+  where DataCite does not know it. arXiv's answer gives no version count and no date per
+  version, so an entry written from it is dated by the version arXiv answered for, and names no
+  published version unless arXiv's `arxiv:doi` gives one; it stays so until `lookup --again`,
+  which `lookup-stale` asks for once the record is older than `lookup.max_age_days`. A version
+  above the last DataCite knows writes no entry, and each `lookup` asks again until DataCite
+  knows it. A withdrawal, which arXiv states in a comment, is not read. arXiv answered HTTP 429 to a request four seconds after another on 2026-12-16, although
   `lookup` waits three seconds between two: the key is then unwritten until the next `lookup`.
-  Pinned by `tests/test_corruption.py::test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why`
+  Pinned by `tests/test_corruption.py::test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why`,
+  `tests/test_corruption.py::test_an_arxiv_key_of_a_version_datacite_does_not_know_is_asked_again`
   and `tests/test_lookup_catalogues.py::test_arxiv_is_asked_once_every_three_seconds`.
 - **A record looked up before DataCite's creators were kept is asked again.** A DOI key whose
   record is of the third version and that only DataCite knows writes no entry, and the next

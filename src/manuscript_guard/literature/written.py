@@ -250,16 +250,17 @@ def _from_datacite(citekey: str, record: dict[str, Any], cited: str | None) -> s
         return Unwritten("it was looked up before DataCite's creators were kept",
                          again=True)  # fmt: skip
     doi = datacite.get("doi") or ""
-    if cited is None and doi.startswith(ARXIV_DOI):
-        cited = doi[len(ARXIV_DOI):]
+    typed = citekey.partition(":")[2]
+    if cited is None and doi.startswith(ARXIV_DOI) and typed.lower().startswith(ARXIV_DOI):
+        # The key's own text: DataCite's DOI is in small letters, and arXiv's address of an
+        # identifier of the old form needs its archive's capitals, `math.GT/0309136`.
+        cited = typed[len(ARXIV_DOI):]
     if cited is None:
         return _render(citekey, *_datacite_fields(datacite))
+    if said := unknown_version(cited, datacite):
+        # DataCite registers a version a day or two after arXiv; `lookup` asks again.
+        return Unwritten(said, again=True)
     version = _version(cited)
-    latest = datacite.get("version") or ""
-    if version and latest.isdigit() and int(version) > int(latest):
-        return Unwritten(f"the key names version {version}, and DataCite knows {latest} "
-                         "version(s) of the preprint: `manuscript-guard lookup --again` asks "
-                         "again once it knows the version")  # fmt: skip
     date = (datacite.get("submitted") or {}).get(f"v{version or 1}")
     fields = [
         ("author", _authors(datacite.get("authors") or [], initials=False)),
@@ -269,6 +270,16 @@ def _from_datacite(citekey: str, record: dict[str, Any], cited: str | None) -> s
         ("doi", doi),
     ]
     return _render(citekey, "online", fields)
+
+
+def unknown_version(cited: str, datacite: dict[str, Any]) -> str:
+    """Why DataCite's record cannot date the version of a preprint the key names: the
+    version is above the last one DataCite knows. "" where it can, or no version is named."""
+    version, latest = _version(cited), str(datacite.get("version") or "")
+    if version and latest.isdigit() and int(version) > int(latest):
+        return (f"the key names version {version}, and DataCite knows {latest} version(s) "
+                "of the preprint")  # fmt: skip
+    return ""
 
 
 #: The DOIs arXiv registers at DataCite, `10.48550/arXiv.<id>`, as DataCite gives them.
@@ -344,10 +355,12 @@ def _from_isbn(citekey: str, isbn: str, answers: dict[str, Any]) -> str | Unwrit
     filled = citoid if len(found) == 2 and unconfirmed(answers) is None else {}
     if first is citoid:
         filled = citoid
-    authors = first.get("authors") or []
+    # Citoid's names, where Open Library lists none and the two hold one book.
+    authors = first.get("authors") or filled.get("authors") or []
+    editors = first.get("editors") or filled.get("editors") or []
     fields = [
         ("author", _authors(authors, initials=False)),
-        ("editor", "" if authors else _authors(first.get("editors") or [], initials=False)),
+        ("editor", "" if authors else _authors(editors, initials=False)),
         ("title", title(first.get("title") or "")),
         ("subtitle", title(first.get("subtitle") or "")),
         ("edition", _edition(filled.get("edition") or "")),
@@ -626,4 +639,5 @@ def refresh(project: Project, cited: Iterable[str]) -> bool:
 
 __all__ = ["ARXIV_DOI", "BEGIN", "END", "Broken", "Parts", "Unwritten", "binding", "bound",
            "current", "entry", "expected", "hand_written", "inside_keys", "kept", "parts",
-           "record_of", "refresh", "title", "unconfirmed", "with_block", "written_keys"]
+           "record_of", "refresh", "title", "unconfirmed", "unknown_version", "with_block",
+           "written_keys"]

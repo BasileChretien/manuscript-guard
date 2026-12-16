@@ -298,7 +298,7 @@ def datacite(doi: str, ask: Ask, base: str) -> dict[str, Any]:
         "status": FOUND,
         **_kept(
             {
-                "doi": _text(attributes.get("doi")) and attributes["doi"].lower(),
+                "doi": (_text(attributes.get("doi")) or "").lower(),
                 "title": _text(main) or _text([t.get("title") for t in titles]),
                 "type": _text(types.get("resourceTypeGeneral")),
                 "year": _year(attributes.get("publicationYear")),
@@ -310,11 +310,12 @@ def datacite(doi: str, ask: Ask, base: str) -> dict[str, Any]:
                 "version": _text(attributes.get("version")),
                 "submitted": _versions(attributes.get("dates")),
                 "version_of": sorted({
-                    r["relatedIdentifier"].lower()
+                    r["relatedIdentifier"].strip().lower()
                     for r in _listed(attributes.get("relatedIdentifiers"))
                     if isinstance(r, dict) and r.get("relationType") == "IsVersionOf"
                     and r.get("relatedIdentifierType") == "DOI"
                     and isinstance(r.get("relatedIdentifier"), str)
+                    and r["relatedIdentifier"].strip()
                 }),
             }
         ),

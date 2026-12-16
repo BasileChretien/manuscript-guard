@@ -24309,7 +24309,8 @@ _PREPRINT = {"status": "found", "doi": "10.48550/arxiv.1207.7214", "type": "Text
              "version_of": ["10.1016/j.physletb.2012.08.020"]}  # fmt: skip
 _ISBN_KEY = "isbn:0-262-03384-4"
 _LIBRARY_BOOK = {"status": "found", "title": "Introduction to Algorithms", "year": 2009,
-         "authors": [{"family": "Cormen", "given": "Thomas H."}], "publisher": "The MIT Press"}
+                 "authors": [{"family": "Cormen", "given": "Thomas H."}],
+                 "publisher": "The MIT Press"}  # fmt: skip
 _CATALOGUED = {"status": "found", "type": "book", "title": "Introduction to algorithms",
                "edition": "3rd ed", "place": "Cambridge, Mass", "year": 2009}  # fmt: skip
 
@@ -24417,6 +24418,58 @@ def test_an_isbn_on_one_catalogue_s_word_is_unconfirmed_from_internal_review(
             assert "isbn-unconfirmed" not in {f.code for f in drafting.failures}
             reviewed, _ = apply_stage(report, INTERNAL_REVIEW)
             assert "isbn-unconfirmed" in {f.code for f in reviewed.failures}
+
+
+def test_an_arxiv_key_of_a_version_datacite_does_not_know_is_asked_again(
+    project: Path,
+) -> None:
+    """DataCite registers a version a day or two after arXiv: the key is unwritten, its hint
+    is the `lookup` that asks again, and that `lookup` does ask again (round 1 of #1128)."""
+    from manuscript_guard.lookup import run as lookup_run
+
+    key = "arxiv:1207.7214v3"
+    _cite_by_identifier(project, key)
+    _identifier_record(project, key, datacite=_PREPRINT)
+    unwritten = [f for f in _g7(project).failures if f.code == "identifier-key-unwritten"]
+    assert len(unwritten) == 1, unwritten
+    assert "DataCite knows 2 version(s)" in unwritten[0].message, unwritten[0].message
+    assert "asks again" in unwritten[0].hint and "--again" not in unwritten[0].message
+    planned = [one for one in lookup_run.plan(load_project(project)[0]) if one.citekey == key]
+    assert len(planned) == 1 and not planned[0].skipped, planned
+    assert "version" in planned[0].again, planned
+
+
+def test_a_doi_key_of_an_old_arxiv_identifier_links_it_with_its_capitals(
+    project: Path,
+) -> None:
+    """DataCite gives the DOI in small letters, and an arXiv identifier of the old form names
+    its archive with capitals that arXiv's address needs: `math.GT/0309136` (round 1 of
+    #1128)."""
+    key = "doi:10.48550/arXiv.math.GT/0309136"
+    _cite_by_identifier(project, key)
+    _identifier_record(project, key, crossref={"status": "absent"}, datacite={
+        **_PREPRINT, "doi": "10.48550/arxiv.math.gt/0309136", "version": "1",
+        "submitted": {"v1": "2003-09-08"}, "version_of": []})  # fmt: skip
+    _write_entries(project, key)
+    bib = (project / "literature" / "references.bib").read_text(encoding="utf-8")
+    assert "eprint = {math.GT/0309136}" in bib, bib
+
+
+def test_a_book_open_library_lists_no_authors_of_takes_citoid_s(project: Path) -> None:
+    """Where both catalogues hold the ISBN under one title and only Citoid names who wrote or
+    edited it, the entry takes Citoid's names, rather than none, which G7 fails as a book
+    with no author (round 1 of #1128)."""
+    _cite_by_identifier(project, _ISBN_KEY)
+    bib = project / "literature" / "references.bib"
+    unnamed = {k: v for k, v in _LIBRARY_BOOK.items() if k != "authors"}
+    for citoid, field in (({**_CATALOGUED, "editors": [{"family": "Cormen", "given": "Thomas H."}]},
+                           "editor = {Cormen, Thomas H.}"),
+                          ({**_CATALOGUED, "authors": [{"family": "Cormen", "given": "Thomas H."}]},
+                           "author = {Cormen, Thomas H.}")):  # fmt: skip
+        _identifier_record(project, _ISBN_KEY, open_library=unnamed, citoid=citoid)
+        _write_entries(project, _ISBN_KEY)
+        assert field in bib.read_text(encoding="utf-8"), bib.read_text(encoding="utf-8")
+        assert "reference-field-missing" not in _codes(project)
 
 
 def test_an_isbn_key_s_record_of_another_isbn_is_not_its_record(project: Path) -> None:

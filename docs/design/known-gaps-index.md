@@ -272,7 +272,7 @@ fix changes the test that pins it and moves the item to the closed page.
 - A DOI only doi.org knows gets no written entry.
 - A written entry holds what the record keeps, and no more.
 - A book cited by its ISBN is the catalogues' word for one edition.
-- An arXiv preprint's entry is DataCite's until DataCite knows it.
+- An arXiv preprint DataCite does not know yet is written from arXiv's answer.
 - A record looked up before DataCite's creators were kept is asked again.
 - A written title in Title Case prints its names in small letters under a style in sentence case.
 - A written title's first word, and the word after its colon, print with a capital.

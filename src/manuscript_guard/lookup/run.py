@@ -212,6 +212,10 @@ def _stale(record: dict[str, Any] | None, planned: Planned) -> str:
         return "its identifiers changed"
     if any(s.get("status") == sources.UNRESOLVABLE for s in record["sources"].values()):
         return "an answer did not come last time"
+    datacite = record["sources"].get("datacite") or {}
+    if planned.arxiv and datacite.get("status") == sources.FOUND \
+            and written_entries.unknown_version(planned.arxiv, datacite):  # fmt: skip
+        return "DataCite did not know the version the key names"
     return ""
 
 

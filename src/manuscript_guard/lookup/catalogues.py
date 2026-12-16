@@ -162,8 +162,9 @@ def _first_name(listed: Any) -> str | None:
 
 
 def _year_in(written: Any) -> int | None:
-    """The year of a date a catalogue writes as it likes: "2009", "March 2009", "c2009"."""
-    found = re.search(r"(?<!\d)(\d{4})(?!\d)", written) if isinstance(written, str) else None
+    """The year of a date a catalogue writes as it likes: "2009", "March 2009", "c2009"; and
+    none of "0000" or "1/1/0001", which a record cannot hold."""
+    found = re.search(r"(?<!\d)([1-9]\d{3})(?!\d)", written) if isinstance(written, str) else None
     return int(found.group(1)) if found else None
 
 

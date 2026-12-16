@@ -15199,14 +15199,15 @@ def test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_i
     report's sentences whose words it gives, the numbers in brackets aside, and which cite
     the entry it names, however it is typed and wherever the sentence stands. One with a
     word changed or added, or naming an entry the sentence does not cite, belongs to none,
-    and the sentence is said to have no passage (`reviewer_report/passages.py`)."""
+    and the sentence is said to have no passage (`reviewer_report/passages.py`). A quotation
+    of the paper is not the report's sentence, however it is quoted (round 1 of #1114), so
+    an entry belongs to its claim alone and never to a quotation of it."""
     given, written = drawn
     found = READINGS["report passages"]()(given)
     for belongs, (n, how) in zip(found, written, strict=True):
         if how in REPORT_FOLDED:
-            assert belongs, (how, given)
-            assert all(text.startswith(f"Claim {n}:") for _line, text in belongs), (
-                how, belongs)  # fmt: skip
+            assert len(belongs) == 1, (how, belongs, given)
+            assert belongs[0][1].startswith(f"Claim {n}:"), (how, belongs)
         else:
             assert belongs == [], (how, belongs)
 
@@ -30253,6 +30254,19 @@ def _report_check_matches_any_entry(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(report_passages, "belongs", lambda passage, one: passage.folded == one.folded)
 
 
+def _report_check_reads_quoted_lines(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    patch.setattr(report_check, "unquoted", lambda text: text)
+
+
+def _report_check_quotes_after_three_spaces_at_most(patch: pytest.MonkeyPatch) -> None:
+    """CommonMark's own margin for a block quote, which leaves out one deeper in a list."""
+    from manuscript_guard.reviewer_report import check as report_check
+
+    patch.setattr(report_check, "_QUOTED", re.compile(r"[ ]{0,3}>"))
+
+
 def _a_sentence_claiming_less_than_its_passage_warns(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import passages as passages_gate
 
@@ -38592,6 +38606,14 @@ BROKEN = {
     ),
     "a report's passage is matched whatever entry it names": (
         _report_check_matches_any_entry,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation of the paper is read as its own sentence": (
+        _report_check_reads_quoted_lines,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation is one after three spaces at most": (
+        _report_check_quotes_after_three_spaces_at_most,
         test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
     ),
     "a binding spaced otherwise is a difference": (

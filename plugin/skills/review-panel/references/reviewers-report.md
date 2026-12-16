@@ -62,11 +62,14 @@ sentence of the report, and nothing of the reviewed paper. Show the person the d
 it only when they have said yes, as for `audit --lookup`.
 
 It exits 1 on a citation with no entry, a citation it cannot hold to the list (by author and
-year), a cited work not looked up (no `--lookup`, or no registry knows it), a work retracted
-or withdrawn, a citing sentence with no passage, and a passage not where `from` says or not
-checkable there. A sentence that claims more than its passage, "showed" for a work that found
-an association, is a warning that names the words that moved: read it, and say what the work
-says.
+year), a cited work not looked up (no `--lookup`, a dry run, or no registry knows it), a work
+retracted or withdrawn, a citing sentence with no passage, and a passage not where `from` says
+or not checkable there. A sentence that claims more than its passage, "showed" for a work that
+found an association, is a warning that names the words that moved: read it, and say what the
+work says.
+
+Quote the paper on lines that open on `>`, as the skeleton does: a quoted line is the paper's,
+and the numbers in brackets in it are not held to the report's References.
 
 ## A paper a journal sent to be refereed
 

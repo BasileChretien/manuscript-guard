@@ -2,13 +2,18 @@
 
 The report is read as the audit reads a Markdown paper (`audit.audit`, `cited=True`): its
 numbered reference list under a heading, each entry's DOIs and PMIDs, and each number in
-brackets with the sentence it stands in (`auditing.cited`). It fails on
+brackets with the sentence it stands in (`auditing.cited`). A line of a block quote is left
+out (`unquoted`): it holds the paper's words, as the skeleton quotes them, and the citations
+in it are the paper's. It fails on
 
 - a citation with no entry (`report-citation-no-entry`), and citations no list can hold
   (`report-citations-unread`: by author and year, or numbers with no numbered list);
 - a cited work not looked up (`report-reference-not-looked-up`): every one without `--lookup`
   or in a dry run, and under it one no registry asked knows, or whose registries did not
   answer, or an entry with neither DOI nor PMID whose title Crossref did not match to one work;
+  a work one registry knows and another did not answer about is a warning
+  (`report-reference-partly-looked-up`), since what that one holds, a retraction among it, was
+  not read;
 - a cited work a registry marks retracted or withdrawn (`report-reference-retracted`);
 - and what `passages` fails on.
 
@@ -20,6 +25,10 @@ sends nothing.
 
 from __future__ import annotations
 
+import re
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -54,33 +63,71 @@ class Checked:
 def check_report(report: Path, passages: Path | None = None, *, lookup: bool = False,
                  dry_run: bool = False, cache: Path | None = None,
                  transport: Any = None) -> Checked:  # fmt: skip
-    """Check `report`; raises `RefusedError` where it cannot be read."""
-    from manuscript_guard.audit import audit
-
+    """Check `report`; raises `RefusedError` where it cannot be read. A dry run checks what
+    a check without `--lookup` checks, each cited work not looked up, and says what
+    `--lookup` would send."""
     if report.suffix.lower() not in (".md", ".markdown"):
         raise RefusedError(f"--report-check reads a Markdown report: {report.name} is not one")
     if not report.is_file():
         raise RefusedError(f"--report-check {report} does not exist")
-    read = audit([report], None, cited=True)
-    if not read.papers:
-        raise RefusedError(f"--report-check {report} could not be read: "
-                           + "; ".join(map(str, read.unreadable)))  # fmt: skip
-    rows = read.cited.rows
-    checked = Checked(dry_run=dry_run)
-    checked.findings += _unlisted(report, read)
-    entries = _cited_entries(rows)
-    if lookup and dry_run:
-        checked.said += _would_send(read, rows, cache)
-        return checked
-    looked, titles, abstracts = ([], [], []) if not lookup else _look_up(read, rows, cache,
-                                                                         transport)
-    checked.findings += _references(report, entries, looked, titles, lookup)
-    citing = _citing(rows, abstracts, lookup)
+    if passages is not None and not passages.is_file():
+        raise RefusedError(f"--passages {passages} does not exist")
+    with read_report(report) as read:
+        if not read.papers:
+            raise RefusedError(f"--report-check {report} could not be read: "
+                               + "; ".join(map(str, read.unreadable)))  # fmt: skip
+        rows = read.cited.rows
+        checked = Checked(dry_run=dry_run)
+        checked.findings += _unlisted(report, read)
+        entries = _cited_entries(rows)
+        sent = lookup and not dry_run
+        unasked = "" if sent else ("a dry run sends nothing" if lookup
+                                   else "the check ran without --lookup")  # fmt: skip
+        if lookup and dry_run:
+            checked.said += _would_send(read, rows, cache)
+        looked, titles, abstracts = (_look_up(read, rows, cache, transport) if sent
+                                     else ([], [], []))  # fmt: skip
+    checked.findings += _references(report, entries, looked, titles, unasked)
+    citing = _citing(rows, abstracts, sent, path=report, unasked=unasked)
     file = passages or passages_of.default_path(report)
     found, unreadable = passages_of.read_passages(file)
     checked.findings += unreadable + passages_of.check(citing, found, file)
-    checked.said.append(_counts(rows, entries, looked, checked.findings, lookup))
+    checked.said.append(_counts(rows, entries, looked, checked.findings, sent))
     return checked
+
+
+# ----------------------------------------------------------------------- the report read
+
+#: A line of a block quote: ">" after any spaces, which is a quotation however deep in a list
+#: it stands, or else a block of code; neither is the reviewer's prose.
+_QUOTED = re.compile(r"[ \t]*>")
+
+
+def unquoted(text: str) -> str:
+    """`text` with each line of a block quote left empty and every line in its place. A
+    quoted line holds the paper's words, as the skeleton quotes a finding's, and a number in
+    brackets in it is the paper's citation, not the report's. A line that goes on with a
+    quotation without its own ">", or that opens on a list's marker, is read as the
+    report's."""
+    return "".join(line[len(line.rstrip("\r\n")):] if _QUOTED.match(line) else line
+                   for line in text.splitlines(keepends=True))  # fmt: skip
+
+
+@contextmanager
+def read_report(report: Path) -> Iterator[Any]:
+    """The report as the audit reads a Markdown paper, its quoted lines left out
+    (`unquoted`): a copy is read, which lasts as long as the `with`, and the rows' lines are
+    the report's."""
+    from manuscript_guard.audit import UnreadableText, audit, read_text
+
+    try:
+        text = read_text(report)
+    except (UnreadableText, OSError) as exc:
+        raise RefusedError(f"--report-check {report} could not be read: {exc}") from exc
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / report.name
+        copy.write_text(unquoted(text), encoding="utf-8", newline="")
+        yield audit([copy], None, cited=True)
 
 
 # ------------------------------------------------------------------- citations and entries
@@ -89,7 +136,7 @@ def check_report(report: Path, passages: Path | None = None, *, lookup: bool = F
 def _unlisted(report: Path, read) -> list[Finding]:
     """A citation with no entry, citations no list can hold, and entries never cited."""
     found = [Finding(GATE, "report-citation-no-entry", f"{row.written}: {row.why}", FAIL,
-                     row.path, row.line, context=_shown(row.sentence),
+                     report, row.line, context=_shown(row.sentence),
                      hint="add the work to the References under that number, or cite the "
                      "entry that is there")
              for row in read.cited.rows if row.entry is None]  # fmt: skip
@@ -146,21 +193,29 @@ def _look_up(read, rows: list, cache: Path | None, transport: Any) -> tuple[list
 
 
 def _references(report: Path, entries: list, looked: list, titles: list,
-                lookup: bool) -> list[Finding]:  # fmt: skip
-    """Each cited entry not looked up, retracted or withdrawn, under concern, or whose record
-    says something else against it."""
+                unasked: str) -> list[Finding]:  # fmt: skip
+    """Each cited entry not looked up (every one, and why, where `unasked` says no registry
+    was asked), retracted or withdrawn, under concern, or whose record says something else
+    against it."""
     by_entry = {(one.entry.line, one.entry.label): one for one in looked}
     by_title = {(one.entry.line, one.entry.label): one for one in titles}
     found = []
     for entry in entries:
         key = (entry.line, entry.label)
         one = by_entry.get(key)
-        why = _not_looked_up(entry, one, by_title.get(key), lookup)
+        why = _not_looked_up(one, by_title.get(key), unasked)
         if why:
             found.append(Finding(GATE, "report-reference-not-looked-up", f"{entry.label}: {why}",
                                  FAIL, report, entry.line, hint=_LOOK_UP_HINT))  # fmt: skip
         if one is None:
             continue
+        found += [Finding(GATE, "report-reference-partly-looked-up",
+                          f"{entry.label}: {problem.message}; another registry knows the work, "
+                          "and what this one holds of it, a retraction among it, was not read",
+                          WARN, report, entry.line,
+                          hint="run the check again once the registry answers")
+                  for problem in one.problems
+                  if not why and problem.code == "lookup-unanswered"]  # fmt: skip
         for problem in one.problems:
             if problem.code in RETRACTED:
                 found.append(Finding(GATE, "report-reference-retracted", problem.message, FAIL,
@@ -180,10 +235,10 @@ _LOOK_UP_HINT = ("run `manuscript-guard review --report-check FILE.md --lookup -
                  "what it would send, then without --dry-run; give the entry its DOI or PMID")
 
 
-def _not_looked_up(entry, one, searched, lookup: bool) -> str:
+def _not_looked_up(one, searched, unasked: str) -> str:
     """Why a cited entry was not looked up, or "" where a registry knows it."""
-    if not lookup:
-        return "not looked up: the check ran without --lookup"
+    if unasked:
+        return f"not looked up: {unasked}"
     if one is not None and one.came and one.known:
         return ""
     if one is None:
@@ -202,8 +257,10 @@ def _not_looked_up(entry, one, searched, lookup: bool) -> str:
 # ------------------------------------------------------------------------- the passages
 
 
-def _citing(rows: list, abstracts: list, lookup: bool) -> list[passages_of.Citing]:
-    """Each sentence and work it cites, with the work's abstract where it was asked for."""
+def _citing(rows: list, abstracts: list, lookup: bool, *, path: Path | None = None,
+            unasked: str = "") -> list[passages_of.Citing]:  # fmt: skip
+    """Each sentence and work it cites, at `path` where it is given, with the work's
+    abstract where it was asked for, and else why it was not (`unasked`)."""
     from manuscript_guard.auditing.cited import EUROPE_PMC
 
     by_entry = {(one.entry.line, one.entry.label): one for one in abstracts}
@@ -211,7 +268,7 @@ def _citing(rows: list, abstracts: list, lookup: bool) -> list[passages_of.Citin
     for row in rows:
         if row.entry is None or row.entry.number is None:
             continue
-        text, why = None, ""
+        text, why = None, f"its abstract was not asked for ({unasked})" if unasked else ""
         if lookup:
             one = by_entry.get((row.entry.line, row.entry.label))
             if one is None:
@@ -225,8 +282,8 @@ def _citing(rows: list, abstracts: list, lookup: bool) -> list[passages_of.Citin
             else:
                 text, why = "", (f"{EUROPE_PMC} did not answer "
                                  f"({one.answer.get('why', 'no reason given')}), so no abstract")
-        citing.append(passages_of.Citing(row.sentence, row.entry.number, row.path, row.line,
-                                         text, why))  # fmt: skip
+        citing.append(passages_of.Citing(row.sentence, row.entry.number, path or row.path,
+                                         row.line, text, why))  # fmt: skip
     return citing
 
 

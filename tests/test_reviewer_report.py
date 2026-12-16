@@ -32,13 +32,15 @@ HEADING_QUOTE = "# Discussion"
 
 
 def file_reading(root: Path, reviewer: str, findings: list[dict], *, verdict: str,
-                 by: str, reading: str | None = None, seal: bool = True) -> Path:
-    """A reading filed by hand in round 14, its findings written in and sealed."""
+                 by: str, reading: str | None = None, seal: bool = True,
+                 at: int = ROUND) -> Path:  # fmt: skip
+    """A reading filed by hand in round `at`, 14 unless named, its findings written in and
+    sealed."""
     named = ["--reading", reading] if reading else []
-    assert main(["review", str(root), "--record", reviewer, "--round", str(ROUND),
+    assert main(["review", str(root), "--record", reviewer, "--round", str(at),
                  "--remit", f"what a {reviewer} notices", "--by", by,
                  "--verdict", verdict, *named]) == 0  # fmt: skip
-    directory = root / "review" / f"round-{ROUND}"
+    directory = root / "review" / f"round-{at}"
     stem = reviewer if reading is None else f"{reviewer}.{reading_slug(reading)}"
     path = directory / f"{stem}.yaml"
     assert path.exists(), sorted(p.name for p in directory.iterdir())
@@ -46,7 +48,7 @@ def file_reading(root: Path, reviewer: str, findings: list[dict], *, verdict: st
     text = path.read_text(encoding="utf-8").replace("findings: []\n", "findings:\n" + dumped)
     path.write_bytes(text.encode("utf-8"))
     if seal:
-        assert main(["review", str(root), "--seal", reviewer, "--round", str(ROUND),
+        assert main(["review", str(root), "--seal", reviewer, "--round", str(at),
                      *named]) == 0  # fmt: skip
     return path
 
@@ -171,6 +173,28 @@ def test_the_same_round_gives_the_same_bytes(round_14: Path, tmp_path: Path) -> 
                                                                     name="b.md")
 
 
+def test_only_a_later_round_says_whether_its_readers_were_kept_from_earlier_findings(
+    project: Path, tmp_path: Path
+) -> None:
+    """Round 1 of #1114: the panel's `blinded` was said "read blind" or "not blinded", which
+    an editor reads as whose names the readers saw. It records whether a later round's
+    readers were kept from the earlier rounds' findings, and a first round has none."""
+    file_reading(project, "clinician", CLINICIAN, verdict="minor-revision", by="Bo Reader",
+                 at=1)  # fmt: skip
+    first = report_of(project, tmp_path, "--round", "1", name="first.md")
+    assert "blind" not in first.lower() and "earlier rounds" not in first
+    file_reading(project, "clinician", CLINICIAN, verdict="minor-revision", by="Bo Reader")
+    later = report_of(project, tmp_path, name="later.md")
+    assert "its readers not kept from the earlier rounds' findings" in later
+    panel = project / "review" / f"panel-{ROUND}.yaml"
+    document = yaml.safe_load(panel.read_text(encoding="utf-8"))
+    panel.write_text(yaml.safe_dump({**document, "blinded": True}, sort_keys=False),
+                     encoding="utf-8")  # fmt: skip
+    kept = report_of(project, tmp_path, name="kept.md")
+    assert "its readers kept from the earlier rounds' findings" in kept
+    assert "blind" not in later.lower() + kept.lower()
+
+
 # ---------------------------------------------------------- the audit's figures, if given
 
 PAPER = (
@@ -222,6 +246,19 @@ def test_the_lookup_s_findings_are_counted_by_their_code(
     prepared = section(report_of(round_14, tmp_path, "--audit", str(saved)),
                        "## How this review was prepared")  # fmt: skip
     assert "reference-retracted: 1" in prepared
+
+
+def test_an_audit_saved_by_windows_powershell_in_utf_16_is_read(
+    round_14: Path, tmp_path: Path, capsys
+) -> None:
+    """Round 1 of #1114: `audit --json > audit.json` in Windows PowerShell 5.1 writes UTF-16
+    with its byte-order mark, which was refused as not JSON."""
+    saved = saved_audit(tmp_path, capsys)
+    counts = json.loads(saved.read_text(encoding="utf-8"))["counts"]
+    saved.write_bytes(saved.read_text(encoding="utf-8").encode("utf-16"))
+    prepared = section(report_of(round_14, tmp_path, "--audit", str(saved)),
+                       "## How this review was prepared")  # fmt: skip
+    assert f"{counts['numbers']} numbers read" in prepared
 
 
 def test_without_the_audit_its_figures_are_said_not_given(round_14: Path, tmp_path) -> None:
@@ -382,9 +419,22 @@ def test_a_dry_run_lists_what_would_be_sent_and_sends_nothing(
     code, out = checked(tmp_path, written(tmp_path, passages=GOOD_PASSAGES), "--lookup",
                         "--dry-run", capsys=capsys)  # fmt: skip
     assert looked.seen == []
-    assert code == 0
+    assert code == 1, "a dry run looks up nothing"
     assert DOI in out and PMID in out and "Europe PMC" in out
     assert "sent nothing" in out
+    assert out.count("report-reference-not-looked-up") == 2
+    assert "a dry run sends nothing" in out
+
+
+def test_a_dry_run_still_fails_a_citation_with_no_entry(tmp_path: Path, looked, capsys) -> None:
+    """Round 1 of #1114: a dry run returned before any finding, so a citation with no entry
+    exited 0. It checks what a check without `--lookup` checks."""
+    text = REPORT.replace("named in the protocol [2]", "named in the protocol [3]")
+    code, out = checked(tmp_path, written(tmp_path, text, GOOD_PASSAGES), "--lookup",
+                        "--dry-run", capsys=capsys)  # fmt: skip
+    assert looked.seen == []
+    assert code == 1
+    assert "report-citation-no-entry" in out and "[3]" in out
 
 
 def test_dry_run_and_cache_go_with_lookup(tmp_path: Path, capsys) -> None:
@@ -393,6 +443,59 @@ def test_dry_run_and_cache_go_with_lookup(tmp_path: Path, capsys) -> None:
         capsys.readouterr()
         assert main(["review", str(tmp_path), "--report-check", str(report), *flags]) == 2
         assert "--lookup" in capsys.readouterr().err
+
+
+def test_a_passages_file_named_and_not_there_is_refused(tmp_path: Path, capsys) -> None:
+    """Round 1 of #1114: a mistyped `--passages` read as a file with no passage, and every
+    citing sentence then failed as having none."""
+    report = written(tmp_path, passages=GOOD_PASSAGES)
+    said = refused(tmp_path, "--report-check", str(report), "--passages",
+                   str(tmp_path / "report.pasages.yaml"), capsys=capsys)  # fmt: skip
+    assert "--passages" in said and "report.pasages.yaml" in said
+
+
+def test_a_work_one_registry_knows_and_another_did_not_answer_about_is_warned(
+    tmp_path: Path, looked, capsys
+) -> None:
+    """Round 1 of #1114: a work Crossref knew counted as looked up, and OpenAlex's silence
+    was dropped, though OpenAlex is where a retraction is read."""
+    looked.answers["openalex"] = (503, {})
+    code, out = checked(tmp_path, written(tmp_path, passages=GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 0, out
+    assert "report-reference-partly-looked-up" in out and "did not answer" in out
+    assert "report-reference-not-looked-up" not in out
+
+
+# A finding's quote as the skeleton writes it, and a reviewer's quotation of the paper.
+QUOTED = ("## Major points\n\n"
+          "1. The rise is not tested (Ann Reader, s1).\n\n"
+          "   > Rates rose after the change [12].\n\n"
+          "> As the authors put it (Smith et al., 2020), the rise was steep [1].\n\n")  # fmt: skip
+
+
+def test_a_quoted_line_is_the_paper_s_and_its_citations_are_not_the_report_s(
+    tmp_path: Path, looked, capsys
+) -> None:
+    """Round 1 of #1114: a number in brackets in a quote of the paper was held to the
+    reviewer's References ([12], no entry), and a quote citing by author and year made the
+    report's citations unread. A line of a block quote is the paper's."""
+    text = REPORT.replace("## References", QUOTED + "## References")
+    code, out = checked(tmp_path, written(tmp_path, text, GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 0, out
+    for code_said in ("report-citation-no-entry", "report-citations-unread",
+                      "report-passage-missing"):  # fmt: skip
+        assert code_said not in out
+
+
+def test_the_lines_after_a_quote_keep_their_numbers(tmp_path: Path, looked, capsys) -> None:
+    text = REPORT.replace("## References", QUOTED + "A sentence cites [7].\n\n## References")
+    line = text.splitlines().index("A sentence cites [7].") + 1
+    code, out = checked(tmp_path, written(tmp_path, text, GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1
+    assert f"report.md:{line} report-citation-no-entry" in out
 
 
 # ------------------------------------------------------------------------- the passages

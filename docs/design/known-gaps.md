@@ -46,6 +46,17 @@ a fix".
     `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
   - The skeleton is drafted from one round, and an earlier round's findings are not in it.
     Accepted.
+  - A line that opens on `>`, after any spaces, is a quotation of the paper and is not read
+    (round 1 of #1114). A quotation's line that goes on without its own `>`, or one after a
+    list's marker on the same line (`- > ...`), is read as the report's, and its numbers in
+    brackets are held to the References. Accepted.
+  - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
+    book or a guideline among them, fails as not looked up, and `from: record` does not clear
+    it: the report gives the work an identifier, or the failure stands. Accepted.
+  - `--lookup-cache` keeps an answer with no age limit, where G7 asks again after a time: a
+    work retracted after its answer was kept passes until the folder is emptied. Accepted.
+  - A passage with words left out, `[...]`, is looked for piece by piece in a stored copy, as
+    G7 looks for one, so a short piece can be found in any long work. Accepted.
 
 - **`journal-format-not-in-quote` reads a format's name, not the sentence around it**
   (`gates/journal_quotes.py`, `_FORMAT_WORDS`). It proves a format is named in the quote, not

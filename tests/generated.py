@@ -9202,6 +9202,23 @@ REPORT_FOLDED = (
 REPORT_UNFOLDED = ("last word changed", "word added", "entry not cited")
 #: The entry each claim may cite beside its own, and an entry no sentence cites.
 _BESIDE, _UNCITED = 4, 5
+#: How a report quotes the paper, whose quoted sentence is not the report's: as the skeleton
+#: quotes a finding's quote, under its item; at the margin; deeper in a list; after a tab;
+#: nested in another quotation; and over two lines, each with its own ">".
+REPORT_QUOTED = ("under an item", "at the margin", "deeper in a list", "after a tab", "nested",
+                 "over two lines")  # fmt: skip
+
+
+def _report_quoted(sentence: str, how: str) -> str:
+    """`sentence` quoted in a report as `how`."""
+    return {
+        "under an item": lambda: f"1. A finding of the panel's.\n\n   > {sentence}",
+        "at the margin": lambda: f"> {sentence}",
+        "deeper in a list": lambda: f"- A finding.\n  - Its quote:\n\n      > {sentence}",
+        "after a tab": lambda: f"\t> {sentence}",
+        "nested": lambda: f"> > {sentence}",
+        "over two lines": lambda: "> " + sentence.replace(" the drug", "\n> the drug", 1),
+    }[how]()
 
 
 def _report_written(sentence: str, marker: str, how: str) -> str:
@@ -9235,13 +9252,16 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
     Every way in each example, so that a rule broken for one of them fails under any seed. A
     claim's last word before its numbers is the one changed, so that a rule matching on a
     sentence's opening words is wrong in every example. A claim cites its own entry alone,
-    beside another or in a range, its own paragraph or after a sentence of its paragraph."""
+    beside another or in a range, its own paragraph or after a sentence of its paragraph. One
+    claim drawn is also quoted, in each way of `REPORT_QUOTED`, as the paper's sentence a
+    finding quotes: an entry belongs to the claim alone, never to a quotation of it."""
 
     def words() -> str:
         said = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)))
         return said[0].upper() + said[1:] + "."
 
     claims = draw(st.integers(1, 3))
+    quoted = draw(st.integers(1, claims))
     pieces, entries = [], []
     for n in range(1, claims + 1):
         verb = draw(st.sampled_from(("rose", "fell", "doubled", "persisted")))
@@ -9253,6 +9273,8 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
         )
         lead = draw(st.sampled_from(("", f"{words()} ")))
         pieces.append(lead + sentence)
+        if n == quoted:
+            pieces += [_report_quoted(sentence, how) for how in REPORT_QUOTED]
         for how in REPORT_FOLDED + REPORT_UNFOLDED:
             entries.append((
                 {"sentence": _report_written(sentence, marker, how),

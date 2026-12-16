@@ -69,10 +69,8 @@ def _check(args: argparse.Namespace) -> int:
                                dry_run=args.dry_run, cache=args.lookup_cache)  # fmt: skip
     except RefusedError as exc:
         return _refused(str(exc))
-    for line in checked.said[:-1] if not checked.dry_run else checked.said:
+    for line in checked.said[:-1]:
         print(line)
-    if checked.dry_run:
-        return 0
     order = {FAIL: 0, "warn": 1, "info": 2}
     for finding in sorted(checked.findings, key=lambda f: (order.get(f.severity, 3),
                                                            f.line or 0)):  # fmt: skip

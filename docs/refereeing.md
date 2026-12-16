@@ -477,7 +477,9 @@ the paper's references found, by code. The Summary and the References are yours,
 every sentence that brings the findings together. Nothing in it calls a number verified. It
 quotes the paper, so keep it as you keep the paper.
 
-`--report-check FILE.md` reads the report as the audit reads a Markdown paper. Each number in
+`--report-check FILE.md` reads the report as the audit reads a Markdown paper, its quotations
+of the paper aside: a line that opens on `>`, as the skeleton quotes a finding's quote, holds
+the paper's words, and a number in brackets in it is the paper's citation. Each other number in
 brackets is held to the numbered References under their heading; with `--lookup` each cited
 work is asked about as `audit --lookup` asks, and Europe PMC for its abstract. Each sentence that
 cites a work needs the passage of the work it rests on, in the report's passages file (its name
@@ -499,8 +501,11 @@ passages:
 It exits 1 on a citation with no entry, a citation it cannot hold to the list (by author and
 year), a cited work not looked up (no `--lookup`, a dry run, or no registry knows it), a work
 retracted or withdrawn, a citing sentence with no passage, and a passage not where `from` says
-or not checkable there. `from: record` with its reason says plainly that only the bibliographic
-record could be checked, and fails nothing. A sentence that claims more than its passage, "showed"
+or not checkable there. A dry run checks the rest and fails each cited work, since it looks up
+none. A work one registry knows while another did not answer is a warning, since what that one
+holds of it, a retraction among it, was not read. `--passages` naming no file is refused.
+`from: record` with its reason says plainly that only the bibliographic record could be
+checked, and fails nothing. A sentence that claims more than its passage, "showed"
 where the work found an association, is a warning naming the words that moved, as G7 gives one
 for a manuscript. A judgement of the passage (`support`, `judged_by`, `judged_on`) is a
 person's: `does-not` fails, and a model's name as the judge fails.

@@ -36,7 +36,10 @@ is not in it, as it is in no count of G11's. It writes:
   the record's `reviewed_by`), its id, the quote it gives and where it says it stands. The
   comments are counted and not listed: they include what a reader found done well, which is
   for the authors to keep, not for the report to ask.
-- "How this review was prepared", from facts the toolkit holds and nothing else. A table of the
+- "How this review was prepared", from facts the toolkit holds and nothing else. The round, and
+  for a round after the first whether its readers were kept from the earlier rounds' findings,
+  which is what the panel's `blinded` records; never "blind", which an editor reads as whose
+  names the readers saw (round 1 of #1114). A table of the
   readings: reader, remit, verdict, the counts of major, minor and comment findings, and the
   quotes the seal found (`gates.review.quotes_of`: anchored of all those checked), or "not
   sealed" where the reading carries no seal, or no longer reads as sealed. Then, where
@@ -67,9 +70,13 @@ entry's DOIs and PMIDs, and each citation in brackets with the sentence it stand
 (`auditing.cited`). With `--lookup`, each entry is asked about as `audit --lookup` asks
 (`auditing.by_title.look_up_all`: a DOI or a PMID of the registries, an entry with neither by
 its title in Crossref), and Europe PMC for each cited work's abstract (`auditing.cited.abstracts`),
-kept only where `--lookup-cache` says. It is not a gate of `check`: the report is not the
-manuscript, and a referee's project need hold no paper of the referee's own. It exits 1 where it
-finds one of these, and 0 otherwise:
+kept only where `--lookup-cache` says. A line of a block quote, one that opens on `>` after any
+spaces, is left out before the report is read, every line kept in its place (`check.unquoted`):
+it holds the paper's words, as the skeleton quotes a finding's quote, and a number in brackets
+in it, or an author and year, is the paper's citation, not the report's (round 1 of #1114). A
+dry run checks all the rest and fails each cited work as not looked up, since it looks up none.
+It is not a gate of `check`: the report is not the manuscript, and a referee's project need hold
+no paper of the referee's own. It exits 1 where it finds one of these, and 0 otherwise:
 
 - **a citation with no entry** (`report-citation-no-entry`): a number in brackets the list does
   not hold; and, as `report-citations-unread`, citations the reader could not hold to a list: a
@@ -83,7 +90,9 @@ finds one of these, and 0 otherwise:
 A work under an expression of concern is a warning (`report-reference-under-concern`), and so is
 anything else a registry's record says against its entry, such as another title for its DOI,
 said with the lookup's own words and severity (`report-reference-record`); one that is a failure
-there is a failure here. An entry the report never cites is a warning
+there is a failure here. A work one registry knows while another did not answer about it is a
+warning (`report-reference-partly-looked-up`): what that registry holds of it, a retraction
+among it, was not read. An entry the report never cites is a warning
 (`report-entry-never-cited`).
 
 ## The passage behind each citing sentence

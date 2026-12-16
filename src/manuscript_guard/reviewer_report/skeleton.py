@@ -72,12 +72,16 @@ def write_skeleton(project, target: Path, round_number: int | None,
 
 
 def read_audit(path: Path) -> dict[str, Any]:
-    """A saved `audit --json`, or `RefusedError` saying why it is not one."""
+    """A saved `audit --json`, or `RefusedError` saying why it is not one. It is read as the
+    audit reads an output, by its byte-order mark: Windows PowerShell 5.1's `>` writes UTF-16
+    (`audit.read_text`)."""
+    from manuscript_guard.audit import UnreadableText, read_text
+
     try:
-        document = json.loads(path.read_text(encoding="utf-8-sig"))
+        document = json.loads(read_text(path))
     except FileNotFoundError as exc:
         raise RefusedError(f"--audit {path} does not exist") from exc
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, UnreadableText) as exc:
         raise RefusedError(f"--audit {path} could not be read as JSON: {exc}") from exc
     counts = document.get("counts") if isinstance(document, dict) else None
     if not (isinstance(counts, dict) and isinstance(counts.get("numbers"), int)
@@ -182,11 +186,11 @@ def _unfound(document: dict) -> set[str]:
 
 def _prepared(project, number: int, panel: dict, readings: list[Reading],
               audit: dict | None, audit_name: str | None) -> list[str]:  # fmt: skip
-    blinded = "read blind" if panel.get("blinded") else "not blinded"
     opened = f", opened on {panel['opened_on']}" if panel.get("opened_on") else ""
     lines = ["## How this review was prepared", "",
-             f"Round {number} of the review panel (review/panel-{number}.yaml){opened}, "
-             f"{blinded}: {len(readings)} reading{'s' if len(readings) != 1 else ''}.", "",
+             f"Round {number} of the review panel (review/panel-{number}.yaml){opened}"
+             f"{_kept_from(number, panel)}: {len(readings)} "
+             f"reading{'s' if len(readings) != 1 else ''}.", "",
              "| Reader | Remit | Verdict | Major | Minor | Comment | Quotes found |",
              "|---|---|---|---|---|---|---|"]  # fmt: skip
     for reading in readings:
@@ -204,6 +208,16 @@ def _prepared(project, number: int, panel: dict, readings: list[Reading],
               "its quotes are not counted; \"not checked\": sealed before quotes were looked "
               "for.", ""]  # fmt: skip
     return lines + _audit_lines(audit, audit_name)
+
+
+def _kept_from(number: int, panel: dict) -> str:
+    """What the panel's `blinded` records, and only that: whether its readers were kept from
+    the earlier rounds' findings, which a first round has none of. It says nothing of whose
+    names the readers saw, which is what an editor reads "blind" as."""
+    if number <= 1:
+        return ""
+    kept = "kept from" if panel.get("blinded") else "not kept from"
+    return f", its readers {kept} the earlier rounds' findings"
 
 
 def _cell(text: str) -> str:

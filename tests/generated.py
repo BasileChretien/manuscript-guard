@@ -3900,6 +3900,11 @@ BOX_FAR = 40.0
 #: plot over the ticks under it: further than `pdf_layout.SIDEBAR_REACH` of the text's line
 #: heights, as a panel's title stands over a tall plot (round 4 of #1091).
 FIGURE_PLOT = 40.0
+#: How far under the right column's top on a PDF's first page in `pdf_sidebars` its second
+#: paragraph opens: the first, a sentence of three lines at most, beside the figure's top
+#: words, and the blank under it beside the figure's ticks and the words under them, its
+#: legend beside the second (round 5 of #1091).
+FIGURE_BLANK = FIGURE_PLOT + 30.0
 #: A sentence of the text that opens on the words of F1000's amendments' label and goes on on
 #: its one line, and the note set small under it: the text's, read where they stand (round 1
 #: of #1091).
@@ -3950,8 +3955,9 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     column's text and beside nothing, in the sidebar's strip and far below it; and a note at
     the top of the second page's right column, where no sidebar stands. A figure set small
     opens the left column right under the sidebar, the words drawn in it over its legend,
-    its top words far over its ticks, the right column's text beside them and nothing of the
-    text above them: a display, read where it stands, and the sidebar over it the sidebar's.
+    its top words far over its ticks, the right column's text beside them but for a blank
+    beside its ticks, and nothing of the text above them: a display, read where it stands,
+    and the sidebar over it the sidebar's.
     Under the box, a short table set small, the right column's text beside it and nothing of
     the text above it, uses a short form the text defines once: a display, read where it
     stands.
@@ -3976,7 +3982,7 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
 
     Gives the pages, the head, `blocks` as `pdf_layouts` gives them, and `taken`: each line
     of the publisher's matter, as pdftotext reads it."""
-    from proof_pdf import ACROSS, BODY, COLUMN, SIDE_GAP, said, width
+    from proof_pdf import ACROSS, BODY, BODY_LEADING, COLUMN, SIDE_GAP, said, width
 
     words = _in_a_row(_spaced(FILLER), few=2, many=7)
     blocks: list[tuple] = []
@@ -4033,9 +4039,9 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     # A figure set small at the left column's top, right under the sidebar, the words drawn
     # in it over its legend beside the right column's text with nothing of the text above
     # them, as the sidebar stands: a display, read where it stands (round 2 of #1091), its
-    # top words far over its ticks, as a panel's title over a tall plot (round 4); and the
-    # sidebar over it, which stands beside nothing at its foot, the sidebar's, taken
-    # (round 3).
+    # top words far over its ticks, as a panel's title over a tall plot (round 4), its ticks
+    # beside a blank of the right column (round 5); and the sidebar over it, which stands
+    # beside nothing at its foot, the columns not yet begun, the sidebar's, taken (round 3).
     highest = draw(st.integers(4, 9))
     figure = [("HAS", "score"), tuple(str(10 * (highest - at)) for at in range(4)),
               ("North", "South"), ("Figure", "1.", "Scores", "by", "town.")]
@@ -4064,6 +4070,10 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     left = [*drawn, *box_lines, *shown, {**heading("Introduction")[0], "gap": 12.0},
             *paragraph([*defined, *sentences(2)])]
     left_more = sentences(3)
+    # The right column opens on a short sentence beside the figure's top words, and its next
+    # paragraph under a blank beside the figure's ticks: a word of the figure beside a blank
+    # of the other column's text, which runs on above it, is the figure's (round 5 of #1091).
+    opening = [*draw(words).split()[:4], "and", "the", "cohort", "was", "kept."]
     right = sentences(3)
     right_more = sentences(2)
     # The right column runs past the box and the table, so that the note at its foot has the
@@ -4075,11 +4085,16 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     # The left column runs lower than the right, so that the note at the right's foot has
     # the left's text beside it.
     while (len(_wrapped(left_more, BODY)) + len(left) - 1
-           < len(_wrapped(right, BODY)) + len(_wrapped(right_more, BODY)) + 3):
+           < len(_wrapped(opening, BODY)) + len(_wrapped(right, BODY))
+           + len(_wrapped(right_more, BODY)) + FIGURE_BLANK // BODY_LEADING + 3):
         left_more += _sentence(draw, words)
     left += [*paragraph(left_more),
              *note(draw(st.sampled_from(SIDEBAR_SHORT_NOTES)).split())]
-    right_lines = [*paragraph(right), *paragraph(right_more), *note(foot)]
+    opening_lines = paragraph(opening)
+    right_first = paragraph(right)
+    right_lines = [*opening_lines,
+                   {**right_first[0], "gap": FIGURE_BLANK - BODY_LEADING * len(opening_lines)},
+                   *right_first[1:], *paragraph(right_more), *note(foot)]
     top = draw(st.sampled_from([one for one in SIDEBAR_NOTES if one.split() != foot])).split()
     taken = [text(list(line["words"])) for line in side]
     # The text first, so that the note at the right column's top has it beside it.

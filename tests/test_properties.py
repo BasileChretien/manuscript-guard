@@ -5647,10 +5647,28 @@ def _a_block_beside_nothing_stops_no_figure_s_words(patch: pytest.MonkeyPatch) -
     patch.setattr(pdf_layout, "_figure_stops", lambda texts, alone: texts)
 
 
+def _a_figure_s_word_beside_a_blank_ends_its_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def alone(legend, over, blocks, height):
+        larger = [one for one in blocks if pdf_layout._size(one) >= pdf_layout.SMALL * height]
+        return [one for one in over if not pdf_layout._beside_text(one, larger)]
+
+    patch.setattr(pdf_layout, "_figure_tops", alone)
+
+
+def _a_block_set_across_is_the_column_beside_a_figure(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_text_column_top", lambda blocks, larger: [
+        (one, min(other.y0 for other in larger if pdf_layout._shares_width(other, one)))
+        for one in larger])
+
+
 def _a_block_beside_nothing_may_be_a_figure_s_words(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_beside_text", lambda block, blocks, height: True)
+    patch.setattr(pdf_layout, "_beside_text", lambda block, larger: True)
 
 
 def _a_pdf_s_statement_under_a_plain_label_is_not_quiet(patch: pytest.MonkeyPatch) -> None:
@@ -36989,6 +37007,14 @@ BROKEN = {
     ),
     "a block beside nothing stops no PDF figure's drawn words": (
         _a_block_beside_nothing_stops_no_figure_s_words,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF figure's word beside a blank of the other column ends its drawn words": (
+        _a_figure_s_word_beside_a_blank_ends_its_words,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a block set across is the column beside a PDF's figure": (
+        _a_block_set_across_is_the_column_beside_a_figure,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
     "a block beside nothing on a PDF's first page may be a figure's drawn words": (

@@ -670,37 +670,72 @@ def _under(legend: Block, blocks: list[Block], height: float, texts: list[Block]
 
 def _drawn(legend: Block, blocks: list[Block], height: float, texts: list[Block]) -> set[int]:
     """The ids of the blocks that are the words drawn in the figure whose legend is
-    `legend`: the blocks over it over any of its width that have a block not set small
-    beside them (`_beside_text`), as a figure in a column has the other column beside it
-    however far apart its words stand, with nothing between them and the legend that stops
-    them (`_figure_stops`): a paragraph of the text, or a block over the legend with nothing
-    beside it. A sidebar's foot under the title and the Abstract stands beside nothing, the
-    columns not yet begun, so a sidebar over a figure in its strip stays the sidebar. Another
-    display set over the figure stops nothing."""
-    larger = [one for one in blocks if _size(one) >= SMALL * height]
+    `legend`: the blocks over it over any of its width, however far over it, with nothing
+    between them and the legend that stops them (`_figure_stops`): a paragraph of the text,
+    or a block above which the figure does not reach (`_figure_tops`), as a sidebar's foot
+    under the title and the Abstract stands where the columns have not yet begun, so that
+    a sidebar over a figure in its strip stays the sidebar. A word of the figure beside a
+    blank of the other column is the figure's, and another display set over the figure
+    stops nothing."""
     paragraphs = {id(one) for one in texts}
     over = [one for one in blocks
             if one is not legend and id(one) not in paragraphs and _shares_width(one, legend)
             and one.y1 <= legend.y0 + BASELINE]  # fmt: skip
-    alone = [one for one in over if not _beside_text(one, larger, height)]
-    lone = {id(one) for one in alone}
-    stops = _figure_stops(texts, alone)
+    tops = _figure_tops(legend, over, blocks, height)
+    ended = {id(one) for one in tops}
+    stops = _figure_stops(texts, tops)
     return {id(one) for one in over
-            if id(one) not in lone and not _stands_between(one.y1, legend.y0, one, stops)}
+            if id(one) not in ended and not _stands_between(one.y1, legend.y0, one, stops)}
 
 
-def _figure_stops(texts: list[Block], alone: list[Block]) -> list[Block]:
+def _figure_stops(texts: list[Block], tops: list[Block]) -> list[Block]:
     """What the words drawn in a figure stand under (`_drawn`): a paragraph of the text
-    (`texts`), and a block over the figure's legend with nothing beside it (`alone`)."""
-    return [*texts, *alone]
+    (`texts`), and a block over the figure's legend above which it does not reach (`tops`)."""
+    return [*texts, *tops]
 
 
-def _beside_text(block: Block, blocks: list[Block], height: float) -> bool:
-    """Whether a block not set small (`SMALL` of the text's size, `height`) shares any of
+def _figure_tops(legend: Block, over: list[Block], blocks: list[Block],
+                 height: float) -> list[Block]:
+    """The blocks over a figure's legend (`over`) above which the figure does not reach:
+    each has no block not set small beside it (`_beside_text`), and the column of the text
+    set beside the figure under it does not run on above it (`_text_column_top`). A block
+    beside a blank of that column, between two of its paragraphs, is inside the figure."""
+    larger = [one for one in blocks if _size(one) >= SMALL * height]
+    alone = [one for one in over if not _beside_text(one, larger)]
+    if not alone:
+        return []
+    column_top = _text_column_top(blocks, larger)
+    under = sorted([legend, *over], key=lambda one: -one.y0)
+    tops: list[Block] = []
+    top, at = math.inf, 0
+    for block in sorted(alone, key=lambda one: -one.y1):
+        while at < len(under) and under[at].y0 >= block.y1 - BASELINE:
+            word = under[at]
+            for one, highest in column_top:
+                if one.y0 < word.y1 and word.y0 < one.y1:
+                    top = min(top, highest)
+            at += 1
+        if not top < block.y0:
+            tops.append(block)
+    return tops
+
+
+def _text_column_top(blocks: list[Block], larger: list[Block]) -> list[tuple[Block, float]]:
+    """Each block not set small (`larger`) that stands in a column, crossing no page's
+    middle as `ordered` reads one (`CROSSING`), with the highest top of the column's blocks
+    that share any of its width: how far up the text beside a figure runs on. A title or an
+    Abstract set across, or beside a sidebar from its edge to the page's, is in none."""
+    middle = (min(one.x0 for one in blocks) + max(one.x1 for one in blocks)) / 2
+    columns = [one for one in larger
+               if not (one.x0 < middle - CROSSING and one.x1 > middle + CROSSING)]  # fmt: skip
+    return [(one, min(other.y0 for other in columns if _shares_width(other, one)))
+            for one in columns]
+
+
+def _beside_text(block: Block, larger: list[Block]) -> bool:
+    """Whether a block not set small (`larger`, `SMALL` of the text's size) shares any of
     `block`'s height: a figure in a column has the other column beside it."""
-    smallest = SMALL * height
-    return any(one is not block and _size(one) >= smallest
-               and one.y0 < block.y1 and block.y0 < one.y1 for one in blocks)
+    return any(one is not block and one.y0 < block.y1 and block.y0 < one.y1 for one in larger)
 
 
 def _shares_width(one: Block, other: Block) -> bool:

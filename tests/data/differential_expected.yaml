@@ -459,8 +459,11 @@ expected:
       it replaces, of a number after a link, is spent
   - reading: reworded
     why: >-
-      a number after a link on its line is counted among a sentence's numbers, where the
-      link's target hid it up to the next `)`
+      a sentence a paragraph wraps onto a line opening on a list's marker, a quotation's ">"
+      or another block's mark is one sentence, as pandoc reads the paragraph (round 2 of
+      #1114), so a claim moved in it is told on the line the sentence opens on, one line up
+      from the marked line the base cut it at. The entry it replaces, of a number after a
+      link, is spent
   - reading: import
     why: >-
       under "would merge into" and "NOT merged into" the import prints each changed
@@ -798,3 +801,8 @@ expected:
       (round 2 of #1114; Basile, 2026-12-16, "A: all five shapes"): the base cuts at every such
       line, so that "p" over "> 0.05" is two sentences, and the working tree reads a line a
       paragraph, a list item or a quotation's paragraph goes on in the sentence above it
+  - reading: communicate anchors
+    why: >-
+      a line opening on a block's mark under a paragraph's line, "ALT was" over "> 3 times
+      its upper bound.", is the paragraph's, as pandoc reads it (round 2 of #1114), so the
+      two lines are one claiming sentence where the base read two

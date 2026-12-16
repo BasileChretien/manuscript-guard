@@ -33,7 +33,7 @@ COUNTS = (
     "headings_extra", "displays", "displays_found", "displays_extra", "cited", "cited_read",
     "cited_extra", "dropped_dois", "dropped_titles", "dropped_pmids",
     "prose_words", "prose_apart", "abstract_words", "abstract_read", "abstract_said",
-    "abstract_more", "garbled_words", "garbled_held",
+    "abstract_more", "garbled_words", "garbled_held", "publisher_words", "publisher_held",
 )  # fmt: skip
 #: Words in a row that the XML does not hold, at least, that count as read apart from it:
 #: fewer are a word the PDF breaks otherwise than the XML spells it, a symbol, a formula.
@@ -50,7 +50,8 @@ READ_AS = {"title page": "on the title page", "main": "as the main text",
            "beside": "as another Abstract", "display": "as a table or a figure",
            "references": "as the reference list", "running": "as a running line",
            "undue": "as a keywords line or a statement",
-           "garbled": "on a line passed over as a maths font read wrongly"}  # fmt: skip
+           "garbled": "on a line passed over as a maths font read wrongly",
+           "publisher": "as the publisher's matter"}  # fmt: skip
 #: The characters a maths font's glyphs come out as where the PDF gives them other
 #: characters' codes: "\u00f0" and "\u00de" for round brackets, "\u00bd" for a square one,
 #: "\u00e6" and "\u00c6" for angle brackets, so "(4)" reads "\u00f04\u00de".
@@ -457,9 +458,9 @@ def _prose(found: Score, key: Key, printed: Printed, read: list | None) -> None:
     text = shingles(tokens(key.text))
     places = _places(key)
     for part, words, misread in lined:
-        if part == "garbled":
-            found.counts["garbled_words"] += len(words)
-            found.counts["garbled_held"] += sum(held(words, text))
+        if part in ("garbled", "publisher"):
+            found.counts[f"{part}_words"] += len(words)
+            found.counts[f"{part}_held"] += sum(held(words, text))
         if part not in TEXT_PARTS:
             continue
         found.counts["prose_words"] += len(words)

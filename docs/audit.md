@@ -435,7 +435,8 @@ finding is a warning until the corpus measures its code, and its severity then f
 often it was right.
 
 **The references.** The list cut from the text is counted: its entries, and the DOIs and
-PMIDs typed in them. Where the entries carry their numbers, "1." or "[1]", each bracketed
+PMIDs typed in them, a PubMed link's number among the PMIDs. In a PDF a DOI that ends its line
+on a hyphen is joined with the next line's start, its hyphen kept. Where the entries carry their numbers, "1." or "[1]", each bracketed
 citation of numbers in the text, `[3]`, `[3, 5]` or `[3-5]`, is held to the list: a number
 the list does not hold is reported, and so is an entry no citation names. A Markdown list is
 numbered as pandoc prints it, from its first number up, so a list typed "1." on every entry
@@ -503,7 +504,8 @@ al. Title", is none of the title. In BMC's style the title is the part after the
 With `--lookup`, each article, book, chapter and conference paper is
 looked up in Crossref by its title, its first author and its year, and a work is taken only
 when it is a near-exact match: the same title once case, punctuation and accents are folded, a
-word cut at a line's end ("nephropa- thy") read as the two parts or as the word joined,
+word cut at a line's end ("nephropa- thy") read as the two parts or as the word joined, as
+Crossref is asked by both,
 the same first author's family name, and the same year where the entry gives one. A work taken
 is shown as "found by its title: DOI …", and that DOI is then looked up for a retraction, a
 withdrawal or an expression of concern like the others. Where Crossref has no such work, or

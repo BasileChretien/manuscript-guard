@@ -14070,8 +14070,8 @@ NOTED_BODIES = {
 }  # fmt: skip
 #: A sentence that says its statement is still to come (`statement-placeholder`).
 PENDING_SENTENCES = (
-    "The forms of two co-authors are pending.", "The grant number is still pending.",
-    "The approval of the second site remains pending.", "The names of the funders are to be added.",
+    "The disclosures of two co-authors are pending.", "The grant number is still pending.",
+    "The details of the second site remain pending.", "The names of the funders are to be added.",
     "The reference of the committee is to be confirmed.", "Placeholder for the second funder.",
 )  # fmt: skip
 #: A Data availability statement that promises a deposit and names nothing to find it by
@@ -14081,7 +14081,7 @@ PROMISED_DEPOSITS = (
     "The code will be deposited in Dryad.", "The tables will also be uploaded to Figshare.",
     "The scripts will be made publicly available on GitHub.",
     "We will make the counts openly available in the OSF.",
-    "The data will be shared upon acceptance.",
+    "The tables are to be deposited upon acceptance.",
 )  # fmt: skip
 #: The same promise that names the deposit, and data offered on request, none of them noted.
 NAMED_DEPOSITS = (
@@ -14096,8 +14096,18 @@ ON_REQUEST = (
 #: A name of no standard kind, which ends the statement before it in a Declarations section.
 OTHER_NAMES = ("Animal welfare", "Consent for publication", "Code availability")
 #: What a data statement says after its promise or its offer, none of it a name: a sentence
-#: of five words, one in the past and one of initials.
-SAID_AFTER_DATA = " The logs list each flight. Logs checked twice. AB and CD."
+#: of five words, one in the past and one of initials; and data on publication, which
+#: promises no deposit (round 1 of #1120).
+SAID_AFTER_DATA = (" The logs list each flight. Logs checked twice. AB and CD. Data on publication"
+                   " counts came from Scopus.")
+#: Things a competing interests statement discloses as pending, which say nothing of the
+#: statement's own text (round 1 of #1120).
+PENDING_FACTS = (" AB is an inventor on a patent application that is pending. A grant"
+                 " application of CD is currently pending.")
+#: Statements G4 reads as one kind under other names, each pair in the same words, which are
+#: two statements and not one printed twice (Basile, 2026-12-17, "Same name too").
+OTHER_NAMES_ALIKE = ("# Acknowledgements\n\nNot applicable.\n\n# Grant support\n\nNot "
+                     "applicable.\n\nDisclosures: None.\n\nConflicts of interest: None.\n")
 #: How a second copy of a statement differs from the first as typed and not in its words.
 COPIED = (str.lower, str.upper, lambda text: text.rstrip("."), lambda text: f" {text}  ")
 
@@ -14119,7 +14129,10 @@ def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
       a promise, which open nothing;
     - in the quiet paper, a disclosure of a patent pending, a funder's promise to publish, data
       offered on request, a promised deposit that names its DOI or accession, and every copy in
-      other words."""
+      other words;
+    - in both, data on publication, a patent application and a grant application pending
+      (`PENDING_FACTS`), and statements of one kind under other names in the same words
+      (`OTHER_NAMES_ALIKE`), none of them noted."""
     kinds = draw(st.permutations(list(NOTED_BODIES)))
     titles = {kind: draw(st.sampled_from(DECLARED_TITLES[kind])) for kind in kinds}
     bodies = {kind: draw(st.sampled_from(NOTED_BODIES[kind])) for kind in kinds}
@@ -14129,6 +14142,7 @@ def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
     other_name = draw(st.sampled_from(OTHER_NAMES))
     said = {kind: first[kind] + (f" {draw(st.sampled_from(PENDING_SENTENCES))}"
                                  if kind == pending else "") for kind in kinds}  # fmt: skip
+    said["interests"] += PENDING_FACTS
     copied = ["data", *draw(st.permutations([kind for kind in kinds if kind != "data"]))[:3]]
     forms = draw(st.permutations(["heading", "label", "plain label"]))
     # Three of the four ways, so that two at least change the copy's letters or marks.
@@ -14149,7 +14163,7 @@ def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
                    f"{titles['data']}. {draw(st.sampled_from(PROMISED_DEPOSITS))}")
         return ("# Introduction\n\nWe read 412 records.\n\n# Discussion\n\n"
                 f"{outside}\n\n# Declarations\n\n{run_in}\n\n" + "\n".join(copies)
-                + "\n# References\n")  # fmt: skip
+                + f"\n{OTHER_NAMES_ALIKE}\n# References\n")  # fmt: skip
 
     noisy = [copy(kind, form, change(said[kind]))
              for kind, form, change in zip(copied[:3], forms, changed, strict=True)]
@@ -14159,7 +14173,7 @@ def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
             *(("statement-printed-twice", kind) for kind in copied[:3])]
     quiet_said = {**bodies, "data": draw(st.sampled_from(ON_REQUEST)) + SAID_AFTER_DATA,
                   "funding": NOTED_BODIES["funding"][0],
-                  "interests": draw(st.sampled_from(NOTED_BODIES["interests"]))}
+                  "interests": draw(st.sampled_from(NOTED_BODIES["interests"])) + PENDING_FACTS}
     quiet = [copy("data", forms[0], draw(st.sampled_from(NAMED_DEPOSITS))),
              *(copy(kind, form, f"{quiet_said[kind]} It was read again in 2024.")
                for kind, form in zip(copied[1:3], forms[1:], strict=True))]

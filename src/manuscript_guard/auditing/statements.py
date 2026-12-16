@@ -8,16 +8,22 @@ the first and the last. So three notes are made whatever the journal. They are r
 paper's text as G4 reads a project's statements (`gates.statements`), and `--strict` does not
 count them. Each is read as Basile chose (2026-12-16):
 
-- `statement-placeholder`: a sentence of a statement that says its text is still to come, "are
-  pending", "is still pending", "remains pending", "to be added", "to be confirmed",
-  "placeholder", or a statement that says only that ("Pending."). A disclosure of a "patent
-  pending" says no such thing. "TBD", "TODO" and "XXX" are G6's.
+- `statement-placeholder`: a sentence of a statement that says its text is still to come, "to
+  be added", "to be confirmed", "placeholder", or "are pending", "is still pending", "remains
+  pending" of what the statement is made of, its disclosures, details or grant number (Basile,
+  2026-12-17, "Statement's own matter"); or a statement that says only that ("Pending."). A
+  disclosure of a "patent pending", or of a patent application or a grant application that is
+  pending, says no such thing. "TBD", "TODO" and "XXX" are G6's.
 - `data-deposit-promised`: a Data availability statement with a sentence that promises a
-  deposit, "will archive", "will be deposited", "will be made publicly available", "upon
-  acceptance", and no identifier anywhere in it (`data_statement.IDENTIFIERS`). A sentence that
-  offers the data on request promises no deposit.
-- `statement-printed-twice`: a statement of a kind whose words are those of an earlier one of
-  the same kind, case, marks and white space aside. A second copy is said once, by this note.
+  deposit, "will archive", "will be deposited", "will be made publicly available", or a deposit
+  put off to acceptance, "to be deposited upon acceptance", and no identifier anywhere in it
+  (`data_statement.IDENTIFIERS`). "Upon publication" alone promises nothing: "Data on
+  publication counts" are no deposit (round 1 of #1120). A sentence that offers the data on
+  request promises no deposit.
+- `statement-printed-twice`: a statement of a kind whose name and words are those of an
+  earlier one of the same kind, case, marks and white space aside. Two statements G4 reads as
+  one kind under other names, "Funding" and "Acknowledgements", each saying "Not applicable.",
+  are two (Basile, 2026-12-17, "Same name too"). A second copy is said once, by this note.
 
 A statement is found where `check` finds one: the text under a heading of its kind, or a
 paragraph's label of it and what follows the label (`disclosures._label`). Under a Declarations
@@ -42,23 +48,44 @@ PROMISED = "data-deposit-promised"
 TWICE = "statement-printed-twice"
 CODES = (PLACEHOLDER, PROMISED, TWICE)
 
-#: A sentence that says its statement's text is still to come.
-_PENDING = re.compile(
-    r"\b(?:is|are|remains?|still)\s+(?:still\s+|currently\s+)?pending\b"
-    r"|\bto be (?:added|confirmed|checked|completed|written|filled in|decided|determined"
-    r"|provided|supplied)\b|\bplaceholder\b",
+#: Something said to be pending, "are pending", "is still pending", "remains pending".
+_PENDING_VERB = r"\b(?:is|are|remains?|still)\s+(?:still\s+|currently\s+)?pending\b"
+#: A sentence that says its statement's text is still to come whatever it is about.
+_TO_COME = (r"\bto be (?:added|confirmed|checked|completed|written|filled in|decided"
+            r"|determined|provided|supplied)\b|\bplaceholder\b")
+#: Either: a sentence with one is no statement's name (`_named`).
+_PENDING = re.compile(f"{_PENDING_VERB}|{_TO_COME}", re.IGNORECASE)
+#: What a statement is made of, which a sentence names before "is pending" where the statement
+#: is still to come, "Disclosures from the other authors are pending." (Basile, 2026-12-17,
+#: "Statement's own matter"); a patent application or a grant application that is pending is
+#: a disclosure (round 1 of #1120).
+_OWN_MATTER = re.compile(
+    r"\b(?:disclosures?|declarations?|details?|information|statements?|texts?|contributions?"
+    r"|funding|funders?|numbers?|identifiers?|DOIs?|accessions?|links?)\b",
     re.IGNORECASE,
 )
-#: A sentence that promises a deposit: a verb of depositing in the future tense, its data
-#: made publicly available, or a deposit put off to the paper's acceptance or publication.
+#: A verb of depositing, in any tense.
+_DEPOSIT = (r"\b(?:archiv(?:e|ed|es|ing)|deposit(?:ed|s|ing)?|upload(?:ed|s|ing)?"
+            r"|releas(?:e|ed|es|ing)|post(?:ed|s|ing)?|publish(?:ed|es|ing)?)\b")
+#: Data made publicly available.
+_PUBLIC = r"\b(?:publicly|openly|freely)\s+(?:available|accessible)\b"
+#: A sentence that promises a deposit: a verb of depositing in the future tense, or its data
+#: made publicly available.
 _PROMISE = re.compile(
-    r"\bwill(?:\s+(?:also|soon|then|later|\w+ly))?\s+(?:be\s+)?"
-    r"(?:archiv|deposit|upload|releas|post|publish)\w*"
-    r"|\bwill(?:\s+(?:also|soon|then|later))?\s+(?:be\s+made|make)\b[^.;]{0,80}?"
-    r"\b(?:publicly|openly|freely)\s+(?:available|accessible)\b"
-    r"|\b(?:up)?on\s+(?:acceptance|publication)\b|\bafter\s+(?:acceptance|publication)\b",
+    rf"\bwill(?:\s+(?:also|soon|then|later|\w+ly))?\s+(?:be\s+)?{_DEPOSIT}"
+    rf"|\bwill(?:\s+(?:also|soon|then|later))?\s+(?:be\s+made|make)\b[^.;]{{0,80}}?{_PUBLIC}",
     re.IGNORECASE,
 )
+#: A deposit put off to the paper's acceptance or publication, which promises one only with a
+#: verb of depositing or the data made public in the sentence: "Data on publication counts
+#: were obtained" and "data will be available after publication to investigators whose
+#: proposal is approved" promise none (round 1 of #1120).
+_PUT_OFF = re.compile(
+    r"\b(?:up)?on\s+(?:the\s+)?(?:acceptance|publication)\b"
+    r"|\bafter\s+(?:the\s+)?(?:acceptance|publication)\b",
+    re.IGNORECASE,
+)
+_DEPOSITED = re.compile(f"{_DEPOSIT}|{_PUBLIC}", re.IGNORECASE)
 #: A sentence that offers the data to whoever asks, which promises no deposit.
 _ON_REQUEST = re.compile(r"\brequest", re.IGNORECASE)
 #: Words a statement's name holds none of: a sentence with one says something.
@@ -85,11 +112,13 @@ _PARAGRAPH = re.compile(r"(?:[^\n]*\S[^\n]*(?:\n|$))+")
 
 @dataclass(frozen=True)
 class Statement:
-    """A statement of one kind: its words and where its heading or label starts."""
+    """A statement of one kind: its words, where its heading or label starts, and its name,
+    the heading's title, the label or the sentence that names it."""
 
     kind: str
     text: str
     start: int
+    name: str = ""
 
 
 def _sentences(text: str, at: int = 0) -> list[tuple[str, int]]:
@@ -134,20 +163,20 @@ def _run_in(body: str, at: int, data_heading: str | None) -> list[Statement]:
     only a statement's name, each running to the next sentence or paragraph's label."""
     from manuscript_guard.gates.disclosures import _label
 
-    marks: list[tuple[int, int, list[str]]] = []
+    marks: list[tuple[int, int, list[str], str]] = []
     for paragraph in _PARAGRAPH.finditer(body):
         if _label(paragraph[0]) is not None:
-            marks.append((at + paragraph.start(), at + paragraph.start(), []))
+            marks.append((at + paragraph.start(), at + paragraph.start(), [], ""))
             continue
         for sentence, start in _sentences(paragraph[0], at + paragraph.start()):
             kinds = _named(sentence, data_heading)
             if kinds is not None:
-                marks.append((start, start + len(sentence), kinds))
+                marks.append((start, start + len(sentence), kinds, sentence))
     out = []
-    for index, (start, end, kinds) in enumerate(marks):
+    for index, (start, end, kinds, name) in enumerate(marks):
         stop = marks[index + 1][0] if index + 1 < len(marks) else at + len(body)
         text = body[end - at:stop - at]
-        out += [Statement(kind, text, start) for kind in kinds]
+        out += [Statement(kind, text, start, name) for kind in kinds]
     return out
 
 
@@ -178,7 +207,8 @@ def statements_in(text: str, data_heading: str | None = None) -> list[Statement]
             body_at = printed.find(section.body, start) if section.body else -1
             if body_at >= 0:
                 found += _run_in(section.body, body_at, data_heading)
-        found += [Statement(kind, _own(_one_blank_line(section.enclosed), kind), start)
+        found += [Statement(kind, _own(_one_blank_line(section.enclosed), kind), start,
+                            section.title)
                   for kind in kinds if kind in KINDS]  # fmt: skip
     heads = [start for start, _kinds in spans]
     for paragraph in _PARAGRAPH.finditer(printed):
@@ -190,7 +220,7 @@ def statements_in(text: str, data_heading: str | None = None) -> list[Statement]
         within = spans[here][1] if here >= 0 else []
         after = heads[here + 1] if here + 1 < len(heads) else len(printed)
         held = rest if rest.strip() else _cut(printed[paragraph.end():after], data_heading)
-        found += [Statement(kind, held, paragraph.start())
+        found += [Statement(kind, held, paragraph.start(), label)
                   for kind in _label_of(label, data_heading) if kind not in within]  # fmt: skip
     return sorted(found, key=lambda statement: statement.start)
 
@@ -224,6 +254,29 @@ def _words(text: str) -> str:
     return " ".join(re.findall(r"\w+", fold(text)))
 
 
+def _copy_of(statement: Statement) -> tuple[str, str, str]:
+    """What two copies of one statement share: its kind, its name and its words, each as
+    `_words` reads them (Basile, 2026-12-17, "Same name too")."""
+    return statement.kind, _words(statement.name), _words(statement.text)
+
+
+def _still_to_come(sentence: str) -> bool:
+    """Whether a sentence of a statement says part of it is still to come: "to be added",
+    "placeholder", or something it names of what the statement is made of said to be pending
+    (`_OWN_MATTER`)."""
+    if re.search(_TO_COME, sentence, re.IGNORECASE):
+        return True
+    pending = re.search(_PENDING_VERB, sentence, re.IGNORECASE)
+    return pending is not None and _OWN_MATTER.search(sentence[: pending.start()]) is not None
+
+
+def _promises(sentence: str) -> bool:
+    """Whether a sentence promises a deposit: a verb of depositing in the future tense, the data
+    to be made public, or a deposit put off to acceptance or publication."""
+    return _PROMISE.search(sentence) is not None or (
+        _PUT_OFF.search(sentence) is not None and _DEPOSITED.search(sentence) is not None)
+
+
 def _finding(code: str, message: str, hint: str, kind: str, path: Path | None,
              line: int | None) -> Finding:  # fmt: skip
     return Finding(gate=GATE, code=code, severity=INFO, message=message, path=path, line=line,
@@ -235,21 +288,21 @@ def notes(text: str, place, data_heading: str | None = None) -> list[Finding]:
     and the line of an offset in it, and how a message names that place."""
     from manuscript_guard.gates.statements import NAMES, _placeholder
 
-    seen: dict[tuple[str, str], Statement] = {}
+    seen: dict[tuple[str, str, str], Statement] = {}
     out: list[Finding] = []
     for statement in statements_in(text, data_heading):
         words, name = _words(statement.text), NAMES[statement.kind]
         if not words:
             continue
         path, line, _said = place(statement.start)
-        first = seen.get((statement.kind, words))
+        first = seen.get(_copy_of(statement))
         if first is not None:
             out.append(_finding(
                 TWICE, f"the {name} is printed twice, the same words both times; the first is "
                 f"at {place(first.start)[2]}", "keep one of them, where the journal asks for "
                 "the statement", statement.kind, path, line))  # fmt: skip
             continue
-        seen[(statement.kind, words)] = statement
+        seen[_copy_of(statement)] = statement
         if _placeholder(statement.text):
             out.append(_finding(
                 PLACEHOLDER, f"the {name} says only that it is still to come: "
@@ -258,12 +311,12 @@ def notes(text: str, place, data_heading: str | None = None) -> list[Finding]:
             continue
         sentences = _sentences(statement.text)
         for sentence, _at in sentences:
-            if _PENDING.search(sentence):
+            if _still_to_come(sentence):
                 out.append(_finding(
                     PLACEHOLDER, f"the {name} says part of it is still to come: "
                     f"{' '.join(sentence.split())!r}", _WRITE_IT, statement.kind,
                     *_where(text, sentence, statement.start, place)))  # fmt: skip
-        promised = next((sentence for sentence, _at in sentences if _PROMISE.search(sentence)
+        promised = next((sentence for sentence, _at in sentences if _promises(sentence)
                          and not _ON_REQUEST.search(sentence)), None)  # fmt: skip
         if _deposits(statement.kind) and promised is not None and not _identified(
                 statement.text):

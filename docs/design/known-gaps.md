@@ -26,11 +26,22 @@ a fix".
     open nothing, and the statements are read by their headings and labels alone. Pinned by
     `tests/test_audit_statements.py::test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarations`.
   - A statement is printed twice only where its words are the same, its case, marks and white
-    space aside: a copy with one word changed, or one cut short, is not said. Pinned by
-    `tests/test_audit_statements.py::test_two_statements_of_a_kind_in_other_words_are_not_printed_twice`.
+    space aside: a copy with one word changed, or one cut short, is not said. Nor is one under
+    another name, "Funding" on the title page and "Financial support" at the end (Basile,
+    2026-12-17, "Same name too"). Pinned by
+    `tests/test_audit_statements.py::test_two_statements_of_a_kind_in_other_words_are_not_printed_twice`
+    and
+    `tests/test_audit_statements.py::test_two_statements_of_a_kind_under_other_names_are_not_printed_twice`.
+  - A sentence says part of its statement is still to come with "is pending" only where it
+    names what the statement is made of before it, its disclosures, details, information,
+    contributions, funding, a number, an identifier, a DOI, an accession or a link (Basile,
+    2026-12-17, "Statement's own matter"): "the forms of two co-authors are pending" is not
+    said. Pinned by
+    `tests/test_audit_statements.py::test_a_disclosure_that_names_something_pending_is_no_placeholder`.
   - A deposit is promised by a deposit verb in the future tense, a deposit made publicly
-    available, or one put off to acceptance or publication. Data offered on request promise
-    none, and "the code will be shared on GitHub" is not read as a promise. Pinned by
+    available, or one put off to acceptance or publication with a verb of depositing. Data
+    offered on request promise none, and "the code will be shared on GitHub" is not read as a
+    promise, put off to acceptance or not. Pinned by
     `tests/test_audit_statements.py::test_a_data_statement_with_an_identifier_or_on_request_is_not_noted`
     and `tests/test_audit_statements.py::test_a_promise_to_share_is_not_read_as_a_deposit`.
   - A sentence of a Declarations section of three words or fewer that names no statement of

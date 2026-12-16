@@ -4228,7 +4228,7 @@ def test_a_pdf_s_placeholder_promised_deposit_and_second_statement_are_noted_by_
              "We read 412 records.", "Results", "Of 412 records, 77 had the outcome.",
              "Declarations",
              "Funding. The Kite Trust paid for the work. Competing interests. AB is",
-             "paid by a kite maker that had no part in this work. The forms of two",
+             "paid by a kite maker that had no part in this work. The disclosures of two",
              "co-authors are still pending. Data availability. The flight logs will",
              "be deposited in Figshare. Consent for publication. Not needed.",
              "Data availability",
@@ -4243,6 +4243,38 @@ def test_a_pdf_s_placeholder_promised_deposit_and_second_statement_are_noted_by_
              if item["section"] == "Statements (G4)"]  # fmt: skip
     assert noted == [("statement-placeholder", False), ("data-deposit-promised", False),
                      ("statement-printed-twice", False)]  # fmt: skip
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_s_statements_that_say_nothing_still_to_come_or_twice_are_not_noted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 1 of #1120: "Not applicable." under Funding and under Acknowledgements, which G4
+    reads as one kind, was one statement printed twice; a patent application that "is
+    pending" was a placeholder; and "Data on publication counts" promised a deposit. None is
+    noted: a copy has its statement's name too, a pending thing is a placeholder only where
+    the statement is made of it, and acceptance or publication promises a deposit only with
+    a verb of depositing (Basile, 2026-12-17)."""
+    import json
+    import sys
+
+    from manuscript_guard.cli import main
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "Of 412 records, 77 had the outcome.", "Methods",
+             "We read 412 records.", "Results", "Of 412 records, 77 had the outcome.",
+             "Declarations",
+             "Funding. Not applicable. Acknowledgements. Not applicable. Competing",
+             "interests. AB is an inventor on a patent application that is pending.",
+             "Data availability. Data on publication counts were obtained from Scopus."]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    noted = [item["code"] for item in said["findings"] if item["section"] == "Statements (G4)"]
+    assert noted == [], noted
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")

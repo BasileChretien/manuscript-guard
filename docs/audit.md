@@ -403,17 +403,21 @@ label of it, and, under a Declarations heading, after a sentence that is only a 
 name ("Funding.", "Data availability."), which is how a run-in heading reads once a PDF has
 lost its bold. It makes three notes, none counted by `--strict`:
 
-- `statement-placeholder`: a sentence of a statement that says its text is still to come
-  ("The forms of two co-authors are still pending.", "to be added", "to be confirmed"), or a
-  statement that says only that. A "patent pending" is a disclosure and says no such thing.
-  "TBD", "TODO" and "XXX" are G6's.
+- `statement-placeholder`: a sentence of a statement that says its text is still to come ("to
+  be added", "to be confirmed"), or that says something the statement is made of is pending,
+  its disclosures, details, grant number or identifier ("The disclosures of two co-authors are
+  still pending."); or a statement that says only that. A "patent pending", or a patent or
+  grant application that is pending, is a disclosure and says no such thing. "TBD", "TODO"
+  and "XXX" are G6's.
 - `data-deposit-promised`: a Data availability statement that promises a deposit ("will
-  archive", "will be deposited", "will be made publicly available", "upon acceptance") and
-  names no DOI, accession number, handle or archived link. Data offered on request are no
-  promise of a deposit.
-- `statement-printed-twice`: a statement of a kind whose words are those of an earlier one,
-  case, marks and white space aside, with where the first stands. The other two notes are said
-  of the first copy only.
+  archive", "will be deposited", "will be made publicly available", "to be deposited upon
+  acceptance") and names no DOI, accession number, handle or archived link. Acceptance or
+  publication with no verb of depositing promises none ("Data on publication counts were
+  obtained from Scopus."), and data offered on request are no promise of a deposit.
+- `statement-printed-twice`: a statement of a kind whose name and words are those of an
+  earlier one, case, marks and white space aside, with where the first stands. Two statements
+  that `check` reads as one kind under other names, "Funding" and "Acknowledgements" each
+  saying "Not applicable.", are two. The other two notes are said of the first copy only.
 
 The main text and the supplement are each read as one document: a statement printed in both is
 printed once in each.

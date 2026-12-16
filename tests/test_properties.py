@@ -36460,10 +36460,11 @@ def test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_tw
 ) -> None:
     """Whatever their names, their order and the forms of their copies, the audit notes a
     statement that says it is still to come, a data statement that promises a deposit and
-    names nothing to find it by, and each statement printed again in its words; and nothing of
-    a patent pending, a funder's promise, data on request, a deposit named, a copy in other
-    words, or a run-in name outside a Declarations section (`auditing.statements`; Basile,
-    2026-12-16)."""
+    names nothing to find it by, and each statement printed again in its name and words; and
+    nothing of a patent pending, a patent or grant application pending, a funder's promise,
+    data on request or on publication, a deposit named, a copy in other words, statements of
+    one kind under other names, or a run-in name outside a Declarations section
+    (`auditing.statements`; Basile, 2026-12-16 and 2026-12-17)."""
     noisy, owed, quiet = drawn
     assert _statement_notes(noisy) == owed, noisy
     assert _statement_notes(quiet) == [], quiet
@@ -36474,8 +36475,22 @@ def _a_run_in_name_opens_a_statement_anywhere(patch: pytest.MonkeyPatch) -> None
 
 
 def _a_patent_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(audit_statements, "_PENDING", re.compile(
-        r"\bpending\b|\bto be (?:added|confirmed)\b|\bplaceholder\b", re.IGNORECASE))
+    patch.setattr(audit_statements, "_still_to_come", lambda sentence: re.search(
+        r"\bpending\b|\bto be (?:added|confirmed)\b|\bplaceholder\b", sentence,
+        re.IGNORECASE) is not None)
+
+
+def _anything_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_OWN_MATTER", re.compile(""))
+
+
+def _publication_alone_promises_a_deposit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_DEPOSITED", re.compile(""))
+
+
+def _a_copy_is_one_whatever_its_name(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_copy_of", lambda statement: (
+        statement.kind, "", audit_statements._words(statement.text)))
 
 
 def _data_on_request_is_a_promised_deposit(patch: pytest.MonkeyPatch) -> None:
@@ -36521,6 +36536,18 @@ BROKEN = {
     ),
     "a patent pending is a placeholder": (
         _a_patent_pending_is_a_placeholder,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "anything pending is a placeholder": (
+        _anything_pending_is_a_placeholder,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "publication alone promises a deposit": (
+        _publication_alone_promises_a_deposit,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a copy is one whatever its name": (
+        _a_copy_is_one_whatever_its_name,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
     ),
     "data on request is a promised deposit": (

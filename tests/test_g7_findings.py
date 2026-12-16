@@ -120,7 +120,9 @@ def test_no_reference_source_is_a_warning_at_the_bib(project: Path) -> None:
     assert (found.gate, found.severity, found.path) == ("G7", WARN, bib)
     assert found.message == ("there is no references.bib and Zotero is not running, so "
                              "citations are unchecked")  # fmt: skip
-    assert _one(report, "pinning-unchecked").severity == WARN
+    pinning = _one(report, "pinning-unchecked")
+    assert (pinning.severity, pinning.message) == (
+        WARN, "Zotero is not running, so citation keys were not checked for pinning")
 
 
 def test_zotero_that_cannot_be_read_is_said_apart_from_zotero_not_running(

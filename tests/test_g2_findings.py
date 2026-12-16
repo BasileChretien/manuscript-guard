@@ -18,8 +18,10 @@ from test_corruption import (
     _coded_with,
     _harvested_here,
     _ledger,
+    _point,
     _publish_text,
     _reads_the_ledger,
+    _round_with,
     main_md,
 )
 
@@ -547,3 +549,24 @@ def test_an_emitted_caption_that_opens_with_another_number_is_said(project: Path
     assert (found.path, found.line) == (main, _line_of(text, text.index("{{table.baseline}}")))
     assert found.message == ("the caption emitted for {{table.baseline}} opens with 'Table 9', "
                              "which is Table 1 in the main text")
+
+
+def test_a_replys_bindings_resolve_against_the_results_and_name_a_refused_entry(
+    project: Path,
+) -> None:
+    """In a reply to the reviewers, a binding to a published result is no finding, and one to a
+    ledger entry the schema refuses says that it is refused, and in which file."""
+    ledger = project / "literature" / "ledger.yaml"
+    document = yaml.safe_load(ledger.read_text(encoding="utf-8"))
+    del document["entries"][0]["locator"]
+    ledger.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    _round_with(project, [_point(
+        response="The ratio is now {{results.ror.point}}, against "
+                 "{{lit.background.reported_incidence}} before.",
+        rebutted="x",
+    )])  # fmt: skip
+    found = [f for f in _g2(project).findings
+             if f.code == "unresolved-binding" and f.path.name == "round-1.yaml"]  # fmt: skip
+    assert [f.subject for f in found] == ["lit.background.reported_incidence"]
+    assert found[0].message.endswith("{{lit.background.reported_incidence}} rests on an entry "
+                                     "of ledger.yaml that the schema refuses")

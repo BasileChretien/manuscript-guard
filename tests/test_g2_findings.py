@@ -27,7 +27,12 @@ from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.digests import write_digest
 from manuscript_guard.findings import INFO, WARN
 from manuscript_guard.gates import check_numbers
-from manuscript_guard.gates.numbers import PER_FILE_CAP, is_supplementary
+from manuscript_guard.gates.numbers import (
+    PER_FILE_CAP,
+    is_supplementary,
+    printed_order,
+    source_files,
+)
 from manuscript_guard.keys import MAIN, NONE, digest, placed
 from manuscript_guard.text.masking import front_matter_abstract, front_matter_problem
 
@@ -285,6 +290,8 @@ def test_a_number_in_paper_yamls_title_and_keywords_is_said_with_its_sentence(
     assert "bind it, {{results.<key>}}" in said.hint
     keyword = found["`keywords` is not bound to any source"]
     assert "reword the keyword" in keyword.hint and "bind it" not in keyword.hint
+    said = "hepatotoxicity in 4.37% of reports"
+    assert (keyword.context, keyword.at) == (said, said.index("4.37"))
 
 
 # ------------------------------------------------------- where G2's other findings point
@@ -395,7 +402,7 @@ def test_a_quoted_result_nothing_references_points_at_its_results_file(project: 
         before["results_quoted"] + 1, before["results_uncovered"] + 1)
 
 
-@pytest.mark.parametrize(("cell", "said"), [("1234", False), ("1235", True)])
+@pytest.mark.parametrize(("cell", "said"), [("1,234", False), ("1234", False), ("1235", True)])
 def test_a_table_cell_may_drop_the_thousands_separator_of_a_published_value(
     project: Path, cell: str, said: bool,
 ) -> None:
@@ -417,3 +424,126 @@ def test_a_path_outside_the_manuscript_folder_is_no_supplement(tmp_path: Path) -
     folder = tmp_path / "manuscript"
     assert not is_supplementary(folder, tmp_path / "supplementary" / "S1.md")
     assert is_supplementary(folder, folder / "supplementary" / "S1.md")
+
+
+# ---------------------------------------------------------------- the files and what they hold
+
+
+def test_the_build_prints_a_documents_files_by_their_names_whatever_their_folders() -> None:
+    """The supplement's files by name; the main text's with `main.md` first, then by name."""
+    folder = Path("manuscript")
+    later, sooner = folder / "a" / "z.md", folder / "b" / "a.md"
+    assert printed_order([later, sooner], supplementary=True) == [sooner, later]
+    main = folder / "main.md"
+    assert printed_order([later, main, sooner], supplementary=False) == [main, sooner, later]
+
+
+def test_the_main_text_goes_on_past_the_supplement(tmp_path: Path) -> None:
+    """Read for the main text alone, a file whose name sorts after `supplementary/` is still
+    read."""
+    (tmp_path / "supplementary").mkdir()
+    for name in ("a.md", "supplementary/s1.md", "z.md"):
+        (tmp_path / name).write_text("# Text\n", encoding="utf-8")
+    assert source_files(tmp_path, main_text_only=True) == [tmp_path / "a.md", tmp_path / "z.md"]
+
+
+def test_each_count_of_g2_rises_by_what_one_more_file_holds(project: Path) -> None:
+    """One more file, with two bindings and a number of each kind the shipped rules accept,
+    adds one to each count."""
+    before = _g2(project).counts
+    page = project / "manuscript" / "zz_counted.md"
+    page.write_text("# Results\n\nAs Table 1 shows, the ratio was {{results.ror.point}} "
+                    "(95% CI {{results.ror.ci_low}} to 5.12) in COVID-19.\n",
+                    encoding="utf-8")  # fmt: skip
+    after = _g2(project).counts
+    counted = ("source_files", "bindings", "atoms_term", "atoms_structural", "atoms_convention")
+    assert {name: after[name] - before[name] for name in counted} == {
+        "source_files": 1, "bindings": 2, "atoms_term": 1, "atoms_structural": 1,
+        "atoms_convention": 1}  # fmt: skip
+
+
+def test_a_listing_under_the_methods_keeps_the_rules_of_the_methods(project: Path) -> None:
+    """Under the Methods, `p < 0.05` printed by a listing is the threshold chosen, as in the
+    prose; the ratio beside it is still said."""
+    page = project / "manuscript" / "code.md"
+    text = ('\n# Methods\n\nThe code was run once.\n\n```python\nx = 1\n'
+            'print("p < 0.05 held")\nprint("ratio 2.37 held")\n```\n')  # fmt: skip
+    page.write_text(text, encoding="utf-8")
+    printed = [f.line for f in _g2(project).findings
+               if f.path == page and f.code == "code-block-text-number"]  # fmt: skip
+    assert printed == [_line_of(text, text.index("ratio"))]
+
+
+def test_a_value_holding_a_lone_carriage_return_splits_its_paragraph(project: Path) -> None:
+    _publish_text(project, "model.note", "2.1\r3.4", quoted=False, label=True)
+    _append(main_md(project), "\n\nThe note was {{results.model.note}} in all.\n")
+    found = _one(_g2(project), "value-splits-paragraph")
+    assert found.message == ("{{results.model.note}} prints a line break into its paragraph, "
+                             "where it can break the paragraph in parts in Word")
+
+
+def test_a_number_in_a_hand_written_table_of_the_supplement_is_said_as_one(
+    project: Path,
+) -> None:
+    """Its message names the table row, its context is the first 160 characters of the row,
+    and its sentence is the supplement's."""
+    page = project / _CONTROLS
+    row = "| " + "a group of reports read again " * 6 + "| 12.5 |"
+    _append(page, f"\n\n| Group | Ratio |\n|---|---|\n{row}\n")
+    text = page.read_text(encoding="utf-8")
+    found = _one(_g2(project), "hand-authored-table", page)
+    at = text.index("12.5")
+    assert found.message == "'12.5' in a hand-written table row"
+    assert len(row) > 160 and found.context == row[:160]
+    assert found.sentence == placed(text, at, True) != placed(text, at, False)
+
+
+def test_an_interval_quoted_upper_bound_first_points_at_its_file(project: Path) -> None:
+    main = main_md(project)
+    text = main.read_text(encoding="utf-8")
+    quoted = "{{results.ror.ci_low}} to {{results.ror.ci_high}})."
+    reversed_ = "{{results.ror.ci_high}} to {{results.ror.ci_low}})."
+    main.write_text(text.replace(quoted, reversed_, 1), encoding="utf-8")
+    found = _one(_g2(project), "interval-reversed")
+    assert (found.gate, found.path) == ("G2", main)
+
+
+def test_a_dataset_date_is_held_to_the_english_paper_yaml_declares(project: Path) -> None:
+    paper = project / "paper.yaml"
+    paper.write_text(paper.read_text(encoding="utf-8").replace(
+        "english_variant: en-GB", "english_variant: en-US"), encoding="utf-8")  # fmt: skip
+    found = _one(_g2(project), "dataset-date-english")
+    assert found.message == ("results.dataset.reports.extracted is printed '3 August 2026', and "
+                             "paper.yaml declares en-US, which prints 'August 3, 2026'")
+
+
+def test_a_project_that_declares_no_parameter_is_not_told_its_threshold_is_undeclared(
+    project: Path,
+) -> None:
+    fragment = _fragment(project)
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    for value in document["values"].values():
+        if value.get("role") == "parameter":
+            del value["role"]
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8").replace(
+        "# Methods\n", "# Methods\n\nA two-sided p < 0.01 was taken as significant.\n", 1),
+        encoding="utf-8")  # fmt: skip
+    assert "threshold-undeclared" not in {f.code for f in _g2(project).findings}
+
+
+def test_an_emitted_caption_that_opens_with_another_number_is_said(project: Path) -> None:
+    fragment = _fragment(project)
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    table = document["tables"]["baseline"]
+    table["caption"] = "Table 9. " + table["caption"]
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+    main = main_md(project)
+    text = main.read_text(encoding="utf-8")
+    found = _one(_g2(project), "caption-names-another")
+    assert (found.path, found.line) == (main, _line_of(text, text.index("{{table.baseline}}")))
+    assert found.message == ("the caption emitted for {{table.baseline}} opens with 'Table 9', "
+                             "which is Table 1 in the main text")

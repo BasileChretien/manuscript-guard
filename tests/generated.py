@@ -23651,6 +23651,7 @@ BIB_OUTSIDES = (
     "@comment{jabref-meta: databaseType:biblatex;}\n\n",
     "@article{doi:10.1038/nature12373,\n  title = {Mine},\n}  \n",
     "@misc{pmid:15317031, title = {Also mine}}\n\n\n",
+    "@article{arxiv:2101.00001, title = {Zotero's}}\n",
 )
 
 

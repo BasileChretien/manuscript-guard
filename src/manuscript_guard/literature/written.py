@@ -139,14 +139,14 @@ def hand_written(text: str) -> frozenset[str]:
 
 def kept(text: str) -> str:
     """What `sync-bib` keeps of a `.bib` file's text when it writes the file from Zotero's
-    answer: every entry under an identifier key outside the block, which the author wrote
-    by hand and Zotero does not hold, then the block as it stands. Raises `Broken`."""
-    from manuscript_guard.gates.identifier_keys import identifier_key
+    answer: every entry under a DOI or PMID key outside the block, which the author wrote
+    by hand and Zotero is not asked for, then the block as it stands. Raises `Broken`."""
+    from manuscript_guard.gates.identifier_keys import looked_up
 
     found = parts(text)
     outside = found.before + found.after
     hand = [outside[start:end].rstrip() + "\n" for _kind, key, start, _body, end
-            in entry_spans(outside) if identifier_key(key) is not None]  # fmt: skip
+            in entry_spans(outside) if looked_up(key) is not None]  # fmt: skip
     block = [_block(found.inside)] if found.inside is not None else []
     return "\n".join(hand + block)
 

@@ -38,7 +38,6 @@ from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
 from manuscript_guard.gates.identifier_keys import (
     entries_finding,
-    identifier_key,
     key_finding,
     looked_up,
     unwritten_finding,
@@ -505,8 +504,10 @@ def _nearest(citekey: str, known: frozenset[str], raw: str = "") -> str:
 
 def sync_bib(project: Project) -> tuple[Path, int]:
     """Write `literature/references.bib` from the keys the manuscript actually cites. A key
-    that is a work's identifier is not asked of Zotero: the entries `lookup` writes, and an
+    that is a work's DOI or PMID is not asked of Zotero: the entries `lookup` writes, and an
     author's own entry under such a key, are kept as they stand (`literature/written.kept`).
+    Any other key, an arXiv identifier or a malformed DOI among them, is asked of Zotero, since
+    `lookup` writes no entry for it (round 1 of #1115).
     Where nothing else is cited, the file is left as it is, and the count is 0. Raises
     `literature.written.Broken` where the lines that hold the written entries are broken."""
     from manuscript_guard.literature.written import kept
@@ -519,7 +520,7 @@ def sync_bib(project: Project) -> tuple[Path, int]:
     path = project.path("literature") / BIB_FILE
     old = path.read_bytes().decode("utf-8", "replace") if path.is_file() else ""
     keep = kept(old)
-    others = [key for key in citekeys if identifier_key(key) is None]
+    others = [key for key in citekeys if looked_up(key) is None]
     if not others:
         return path, 0
 

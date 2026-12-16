@@ -244,7 +244,7 @@ def cmd_sync_bib(args: argparse.Namespace) -> int:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     if not count:
-        print("every cited key is a work's identifier, whose entry `manuscript-guard lookup` "
+        print("every cited key is a work's DOI or PMID, whose entry `manuscript-guard lookup` "
               f"writes: Zotero was not asked, and {path} is as it was")  # fmt: skip
         return 0
     print(f"wrote {count} reference{'' if count == 1 else 's'} to {path}")

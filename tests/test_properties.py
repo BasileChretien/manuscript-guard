@@ -20779,7 +20779,8 @@ def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kep
 ) -> None:
     """The block is added after the file as it was, byte for byte; read back whole; written
     again with other entries, the rest of the file unchanged; and what `sync-bib` keeps is the
-    author's entries under identifier keys and the block."""
+    author's entries under DOI or PMID keys and the block, and not one under an arXiv key,
+    which Zotero is asked for (round 1 of #1115)."""
     outside, first, second = drawn
     once = written_module.with_block(outside, first)
     assert once.startswith(outside), (outside, once)
@@ -20789,11 +20790,12 @@ def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kep
     assert written_module.parts(twice).before + written_module.parts(twice).after == (
         written_module.parts(once).before + written_module.parts(once).after)
     assert written_module.hand_written(twice) == {"smith2020", "doe2019",
-                                                  "doi:10.1038/nature12373", "pmid:15317031"}
+                                                  "doi:10.1038/nature12373", "pmid:15317031",
+                                                  "arxiv:2101.00001"}  # fmt: skip
     kept = written_module.kept(twice)
     assert kept.endswith(written_module.END + "\n") and second in kept, kept
     assert "@article{doi:10.1038/nature12373," in kept and "@misc{pmid:15317031," in kept
-    assert "smith2020" not in kept and "jabref" not in kept, kept
+    assert "smith2020" not in kept and "jabref" not in kept and "arxiv" not in kept, kept
     assert written_module.with_block(twice, "") == written_module.parts(twice).before + (
         written_module._block("") + written_module.parts(twice).after)
 
@@ -20822,6 +20824,21 @@ def _the_block_takes_the_end_of_the_file(patch: pytest.MonkeyPatch) -> None:
         return original(text, inside)
 
     patch.setattr(written_module, "with_block", stripped)
+
+
+def _sync_bib_keeps_every_identifier_key(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.identifier_keys import identifier_key
+    from manuscript_guard.literature.bibfile import entry_spans
+
+    def kept(text: str) -> str:
+        found = written_module.parts(text)
+        outside = found.before + found.after
+        hand = [outside[start:end].rstrip() + "\n" for _kind, key, start, _body, end
+                in entry_spans(outside) if identifier_key(key) is not None]  # fmt: skip
+        block = [written_module._block(found.inside)] if found.inside is not None else []
+        return "\n".join(hand + block)
+
+    patch.setattr(written_module, "kept", kept)
 
 
 def _sync_bib_keeps_only_the_block(patch: pytest.MonkeyPatch) -> None:
@@ -38901,6 +38918,10 @@ BROKEN = {
     ),
     "the written entries take the end of the file": (
         _the_block_takes_the_end_of_the_file,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "sync-bib keeps every identifier key's entry": (
+        _sync_bib_keeps_every_identifier_key,
         test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
     ),
     "sync-bib keeps only the written entries": (

@@ -62,6 +62,8 @@ WHOLE_GATES = {
     "VAULT": f"the data held in the vault: {_RECORDS}",
     "VERIFY": f"a re-run of the analysis: {_RECORDS}",
     "REWORDED": f"a rewording checked against its source: {_RECORDS}",
+    "report": "a reviewer's report and the works it cites, read by `review --report-check` "
+              "alone; the corpus of judged papers never runs it",
 }
 #: G7 outside the audit reads the literature's records (`literature/`), which an audited paper
 #: has none of; the audit's G7 keys each entry by its label (`auditing.references.Problem`).

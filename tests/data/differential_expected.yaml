@@ -24,6 +24,14 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: abstract questions
+    why: >-
+      each number of the Abstract found where the paper reports, or found only as a rounding,
+      is said found at the first line that holds it, under the heading over that line, and
+      how many more lines hold it (Basile, 2026-12-16, item 13 of a paper reviewed that day,
+      whose Abstract's "93%" was matched to an unrelated "93.00%" with nothing to say where).
+      A found number is a note of its own, "abstract-found" at INFO and never counted, which
+      the base does not give; every other item of the reading is the same
   - reading: spreads of named means
     why: >-
       GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused

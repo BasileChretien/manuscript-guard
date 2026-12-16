@@ -135,6 +135,7 @@ from generated import (
     figures_left_on,
     floored_means,
     flow_lists,
+    found_places_papers,
     generated,
     guideline_spellings,
     harvest_cells,
@@ -11493,6 +11494,121 @@ def _read_by_no_other_reader(text: str, suffix: str, named: tuple[str, ...]) -> 
             answers=answers).causal.found] for answers in (None, Answers(results=named))]
         assert found[0] and found[0] == found[1], (named, text, found)
 
+
+@holds(20, found_places_papers())
+def test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more(
+    drawn: tuple[str, str, list[tuple[int, str, str]]],
+) -> None:
+    """Basile, 2026-12-16 (item 13 of a paper reviewed then): each number of the Abstract
+    found where the paper reports is said found at the first line that holds it, in the order
+    of the files and their lines, under the heading over that line, with how many more lines
+    hold it, and so is one found only as a rounding. A line is counted once however often it
+    holds the number; a rounding's line is not, where the number is printed elsewhere; the
+    Discussion's line never; and a number of the Abstract's Background found only in the
+    Introduction is found there. A range's two ends are found on the two lines they stand on,
+    and a line of the supplement is named by its file."""
+    import tempfile
+
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.report import ABSTRACT, items
+    from manuscript_guard.classify import Classifier
+
+    paper, supplement, wanted = drawn
+    if not _AUDIT_RULES:
+        _AUDIT_RULES.append(Classifier.load(rendered=True))
+    with tempfile.TemporaryDirectory() as folder:
+        files = [Path(folder) / "paper.md", Path(folder) / "supplement.md"]
+        files[0].write_text(paper, encoding="utf-8")
+        files[1].write_text(supplement, encoding="utf-8")
+        report = audit(files, None, classifier=_AUDIT_RULES[0])
+    said = {(item.line, item.code): item.message for item in items(report)
+            if item.section == ABSTRACT}  # fmt: skip
+    assert len(said) == len(wanted), (said, paper)
+    for line, code, where in wanted:
+        lead = ("found" if code == "abstract-found" else
+                "found only as a rounding of a number the paper reports,")
+        assert said.get((line, code), "").endswith(f" in the Abstract is {lead}{where}"), (
+            line, code, where, said, paper)  # fmt: skip
+
+
+def _a_found_number_is_said_at_its_last_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda *given: real(*given)[::-1])
+
+
+def _a_number_printed_is_said_where_it_is_rounded(patch: pytest.MonkeyPatch) -> None:
+    """A part found as printed said found at its roundings' lines too."""
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, *rest: real(
+        parts, reported, ["rounded" if state == "exact" else state for state in states],
+        *rest) + real(parts, reported, states, *rest))  # fmt: skip
+
+
+def _a_line_is_counted_each_time_it_holds_the_number(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    patch.setattr(abstract, "_once_a_line", lambda places, order: tuple(sorted(
+        places, key=lambda one: (order.get(one[0], 0), one[2]))))  # fmt: skip
+
+
+def _a_found_number_is_said_under_the_outermost_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._Placing.titles
+    patch.setattr(abstract._Placing, "titles", lambda self, line: real(self, line)[:1])
+
+
+def _the_discussion_s_line_counts_where_a_number_is_found(patch: pytest.MonkeyPatch) -> None:
+    """A part found where the paper reports said found where it reports nothing too."""
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, powered, reporting,
+                  aside: real(parts, reported, states, powered, reporting, aside) + tuple(
+                      place for part, there in zip(parts, reported, strict=True) if there
+                      for place in aside._found(part, part in powered)[0]))  # fmt: skip
+
+
+def _a_background_number_is_said_found_where_the_paper_reports(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, powered, reporting,
+                  aside: real(parts, ["exact"] * len(parts), states, powered, reporting,
+                              aside))  # fmt: skip
+
+
+def _a_range_is_said_found_where_its_first_end_is(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, *rest: real(
+        parts[:1], reported[:1], states[:1], *rest))  # fmt: skip
+
+
+def _a_supplement_s_line_is_said_as_the_paper_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._Reported.__init__
+
+    def init(self, pieces):
+        real(self, pieces)
+        for listed in (*self.exact.values(), *self.rounded.values()):
+            listed[:] = [(pieces[0].path, titles, line) for _path, titles, line in listed]
+
+    patch.setattr(abstract._Reported, "__init__", init)
+
+
+def _a_found_number_is_not_said_where(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    patch.setattr(abstract, "_found_at", lambda *given: ())
 
 def _the_answers_are_ignored(patch: pytest.MonkeyPatch) -> None:
     """`--no-abstract` and `--no-results` read and not given to the section."""
@@ -36545,6 +36661,42 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
 
 
 BROKEN = {
+    "a found number is said at its last line": (
+        _a_found_number_is_said_at_its_last_line,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a number printed is said where it is rounded": (
+        _a_number_printed_is_said_where_it_is_rounded,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a line is counted each time it holds the number": (
+        _a_line_is_counted_each_time_it_holds_the_number,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a found number is said under the outermost heading": (
+        _a_found_number_is_said_under_the_outermost_heading,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "the Discussion's line counts where a number is found": (
+        _the_discussion_s_line_counts_where_a_number_is_found,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a Background number is said found where the paper reports": (
+        _a_background_number_is_said_found_where_the_paper_reports,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a range is said found where its first end is": (
+        _a_range_is_said_found_where_its_first_end_is,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a supplement's line is said as the paper's": (
+        _a_supplement_s_line_is_said_as_the_paper_s,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a found number is not said where": (
+        _a_found_number_is_not_said_where,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
     "every chart is a figure": (
         _every_chart_is_a_figure,
         test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,

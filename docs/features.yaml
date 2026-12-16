@@ -1143,7 +1143,9 @@ features:
       outputs given, one printed at fewer places than stored said apart as a rounding, one
       stored as a proportion as a percentage and a name with a digit in it as a name, its
       Abstract against its Results, its words and its references, each numbered entry held to
-      the citations of it. With the lookups on, a reference with no DOI is looked up by its
+      the citations of it. Each number of the Abstract found where the paper reports is said
+      found at the first line that holds it, under the heading over that line, and how many
+      more lines hold it. With the lookups on, a reference with no DOI is looked up by its
       title, one that is or may be a conference paper in OpenAlex too where Crossref has none.
       In a Word or Markdown paper, every entry
       is reported where the text cites nothing by number and no author of the list with a
@@ -1182,6 +1184,7 @@ features:
       - tests/test_properties.py::test_a_references_heading_is_made_over_each_marked_list_with_none
       - tests/test_pdf_program.py
       - tests/test_corruption.py::test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit
+      - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

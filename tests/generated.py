@@ -16725,6 +16725,108 @@ def _test_printed(kind: str, df: int, statistic: Decimal, sign: str, p: str) -> 
     return f"{written} = {statistic}, P {sign} {p}"
 
 
+#: Where a number the Abstract gives is found (`auditing.abstract.AbstractRead.found_at`,
+#: Basile, 2026-12-16): each kind the sections it is planted in, in reading order, the
+#: Results, a subsection of them, a table under them, the Discussion, the supplement and the
+#: Introduction; "rounded" where it stands there only as a rounding, "twice" where it stands
+#: twice on one line, and "range" where the Abstract gives it as a range whose two ends stand
+#: on two lines. Each number is said found at the first line it stands on where the paper
+#: reports, under the heading over that line, and with how many more lines hold it: the
+#: Discussion's never, a rounding's line not where it is found as printed, a line twice
+#: once. A number of the Abstract's Background found in the Introduction alone is found there.
+FOUND_PLACES = {
+    "once": ("results",),
+    "on several lines": ("results", "subsection", "supplement"),
+    "twice on a line": ("results twice",),
+    "also in the Discussion": ("results", "discussion"),
+    "only as a rounding": ("results rounded",),
+    "as printed and as a rounding": ("results rounded", "subsection"),
+    "in a subsection": ("subsection",),
+    "in a table": ("table",),
+    "in the supplement": ("supplement",),
+    "a range on two lines": ("results range", "subsection range"),
+    "the Background's, in the Introduction": ("introduction",),
+}
+#: The titles of the sections `FOUND_PLACES` plants in, a subsection's drawn.
+FOUND_SUBSECTIONS = ("Secondary outcomes", "Adverse events", "Sensitivity analyses")
+
+
+@st.composite
+def found_places_papers(draw: st.DrawFn) -> tuple[str, str, list[tuple[int, str, str]]]:
+    """A Markdown paper and its supplement, the Abstract giving a number of every kind of
+    `FOUND_PLACES` on a line of its own, in an order drawn, the Background's last; and what
+    the audit says of each: its Abstract's line, its code, "abstract-found" or
+    "abstract-rounded", and where it says the number is found, " at line 12 (Results) and 2
+    more". Each kind's numbers are apart from every other's and from their roundings: a
+    block of 300 apart, two places, the second from 1 to 4, so that the first rounds it."""
+    kinds = [kind for kind in draw(st.permutations(list(FOUND_PLACES)))
+             if not kind.startswith("the Background")] + ["the Background's, in the Introduction"]
+    subsection = draw(st.sampled_from(FOUND_SUBSECTIONS))
+    planted: dict[str, list[tuple[str, str]]] = {
+        "introduction": [], "results": [], "table": [], "subsection": [], "discussion": [],
+        "supplement": []}  # fmt: skip
+    abstract = []
+    for at, kind in enumerate(kinds):
+        whole = 3000 + 300 * at + draw(st.integers(0, 99))
+        printed = f"{whole}.{draw(st.integers(1, 8))}"
+        number = f"{printed}{draw(st.integers(1, 4))}"
+        typed = (f"{whole}-{whole + 20}" if kind.startswith("a range") else
+                 printed if "rounding" in kind else str(whole))
+        label = "Background: " if kind.startswith("the Background") else ""
+        abstract.append((kind, f"{label}In one group it was {typed}."))
+        for place in FOUND_PLACES[kind]:
+            section, *how = place.split()
+            value = (number if how == ["rounded"] else str(whole + 20) if place ==
+                     "subsection range" else printed if "rounding" in kind else str(whole))
+            text = (f"| All | {value} |" if section == "table" else
+                    f"It was {value} of {value} in all." if how == ["twice"] else
+                    f"In one group it was {value}.")
+            planted[section].append((kind, text))
+    lines: list[str] = []
+    at_line: dict[str, list[tuple[str, int, str]]] = {kind: [] for kind in kinds}
+    first: dict[str, int] = {}
+
+    def put(section: str, title: str, table: bool = False) -> None:
+        for kind, text in planted[section]:
+            lines.append(text)
+            at_line[kind].append((section, len(lines), title))
+            if not table:
+                lines.append("")
+
+    lines += ["# Abstract", ""]
+    for kind, text in abstract:
+        lines += [text, ""]
+        first[kind] = len(lines) - 1
+    lines += ["# Introduction", ""]
+    put("introduction", "Introduction")
+    lines += ["Falls harm older people.", "", "# Methods", "", "We read the records.", "",
+              "# Results", ""]
+    put("results", "Results")
+    lines += ["| Group | Value |", "|---|---|"]
+    put("table", "Results", table=True)
+    lines += ["", f"## {subsection}", ""]
+    put("subsection", subsection)
+    lines += ["# Discussion", "", "Falls are common.", ""]
+    put("discussion", "Discussion")
+    supplement = ["# Supplementary results", ""]
+    for kind, text in planted["supplement"]:
+        supplement += [text, ""]
+        at_line[kind].append(("supplement", len(supplement) - 1, "Supplementary results"))
+    found = []
+    for kind in kinds:
+        where = [one for one in at_line[kind] if one[0] not in ("discussion", "introduction")]
+        if kind.startswith("the Background"):
+            where = at_line[kind]
+        if kind == "as printed and as a rounding":
+            where = [one for one in where if one[0] != "results"]
+        section, line, title = where[0]
+        place = f"supplement.md:{line}" if section == "supplement" else f"line {line}"
+        more = f" and {len(where) - 1} more" if len(where) > 1 else ""
+        code = "abstract-rounded" if kind == "only as a rounding" else "abstract-found"
+        found.append((first[kind], code, f" at {place} ({title}){more}"))
+    return "\n".join(lines) + "\n", "\n".join(supplement) + "\n", found
+
+
 @st.composite
 def abstract_papers(draw: st.DrawFn) -> tuple[str, str, dict[str, list]]:
     """A Markdown paper with an Abstract, Methods, Results and a Discussion, and a supplement

@@ -270,6 +270,107 @@ def test_rewriting_the_manifest_defeats_it_and_that_is_documented(project: Path)
     assert same_render(png, svg), "editing the manifest too is not caught, by design"
 
 
+def _committed(root: Path) -> str:
+    """`root` made a repository with everything in it committed; the commit's name."""
+    import shutil
+    import subprocess
+
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+             "user.email=test@example.org", *arguments],
+            cwd=root, capture_output=True, text=True, timeout=60, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "first")
+    return git("rev-parse", "HEAD")
+
+
+def _paper_with_a_figure(root: Path) -> tuple[Path, Path]:
+    """A project whose figure is drawn by a script under analysis/, not beside it."""
+    (root / "analysis").mkdir(parents=True)
+    (root / "figures").mkdir()
+    (root / "paper.yaml").write_text('schema: manuscript-guard/paper/1\ntitle: "P"\n',
+                                     encoding="utf-8")  # fmt: skip
+    script = root / "analysis" / "plots.py"
+    script.write_text("print(1)\n", encoding="utf-8")
+    svg = root / "figures" / "forest.svg"
+    svg.write_bytes(b"<svg/>")
+    return script, svg
+
+
+def test_a_record_names_the_script_by_its_path_and_the_commit_it_ran_at(tmp_path: Path) -> None:
+    """A build links a figure to the script that drew it, at a commit (design: "Each figure,
+    table and number links to the script that made it, at its commit"). The record named the
+    script by its file name alone, which G3 looks for beside the figure, and no commit: a
+    script under analysis/ could not be found from it, nor the commit it ran at. In a project
+    it now names the script's path from the root and the commit checked out, as a results
+    fragment does, and whether anything in the tree differed from it."""
+    import json
+    import subprocess
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    head = _committed(root)
+    branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, text=True,
+                            capture_output=True, timeout=60, check=True).stdout.strip()  # fmt: skip
+
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert list(document) == ["schema", "rendered_by", "rendered_by_path", "rendered_by_sha256",
+                              "vcs", "outputs"]  # fmt: skip
+    assert document["rendered_by"] == "plots.py"
+    assert document["rendered_by_path"] == "analysis/plots.py"
+    assert document["vcs"] == {"sha": head, "dirty": False, "branch": branch}
+
+    script.write_text("print(2)\n", encoding="utf-8")
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert document["vcs"]["sha"] == head and document["vcs"]["dirty"] is True
+
+
+def test_a_record_outside_a_repository_names_the_path_and_no_commit(tmp_path: Path) -> None:
+    """A project that is no repository has no commit to name: the path is written, and no
+    `vcs`, as a results fragment there has none."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    script, svg = _paper_with_a_figure(tmp_path / "paper")
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert document["rendered_by_path"] == "analysis/plots.py"
+    assert "vcs" not in document
+
+
+def test_a_record_outside_a_project_is_written_as_before(tmp_path: Path) -> None:
+    """A script in no project has no root to give a path from: the record names the script
+    by its file name, its digest and the outputs, as every record did, and G3 still takes
+    it as the proof it is."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record, same_render
+
+    figures = tmp_path / "figures"
+    figures.mkdir()
+    script = figures / "forest.py"
+    script.write_text("print(1)\n", encoding="utf-8")
+    svg, png = figures / "forest.svg", figures / "forest.png"
+    svg.write_bytes(b"<svg/>")
+    png.write_bytes(b"png")
+    record(script, svg, png)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert list(document) == ["schema", "rendered_by", "rendered_by_sha256", "outputs"]
+    assert same_render(png, svg)
+
+
 def test_a_recorded_pairing_is_accepted(project: Path) -> None:
     from manuscript_guard.contracts import load_namespace, load_project
     from manuscript_guard.gates import check_figures

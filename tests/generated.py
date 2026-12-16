@@ -3841,6 +3841,358 @@ def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure
                                       "figure" if figure else "table")}  # fmt: skip
 
 
+#: A first page's sidebar (`pdf_sidebars`): the size it is set at, smaller than the text's,
+#: and the space above its blocks after the first: the second far enough below the first
+#: that the first joins the sidebar by what stands beside it alone, the rest near enough to
+#: join it by standing under it (`pdf_layout.SIDEBAR_REACH`).
+SIDEBAR_SIZE = 7.0
+SIDEBAR_FAR, SIDEBAR_NEAR = 36.0, 10.0
+#: The labels a sidebar's editors' block opens with, and its dates' labels.
+SIDEBAR_EDITORS = ("Reviewed by", "Edited by", "Academic Editor:")
+SIDEBAR_DATES = ("Received:", "Accepted:", "Published:")
+SIDEBAR_AUTHORS = ("Ann Adam", "Bo Coan", "Cy Dozier", "Di Ellis", "Ed Frank", "Flo Gale",
+                   "Gus Hale", "Hal Ives", "Ida Jones", "Jo Kim", "Kay Lund", "Lu Moss",
+                   "Max Nash", "Ned Orr")
+SIDEBAR_TITLES = ("Walking speed and falls in three towns.", "Frailty in older adults at home.",
+                  "Grip strength and falls in a cohort.")
+#: The notes set small at a column's foot and at a column's top: wider than a figure's label
+#: (`pdf_layout.NARROW`), and narrower than a sidebar may be; and the short ones set at the
+#: foot of the first page's left column, narrower than the sidebar's strip.
+SIDEBAR_NOTES = ("Data were drawn from the survey of the three towns.",
+                 "The towns were chosen before the cohort was drawn.",
+                 "Each site kept its own records of the visits.")
+SIDEBAR_SHORT_NOTES = ("Records were kept at each site.", "Visits were made each week.",
+                       "Each town was surveyed once.")
+#: The blocks of the publisher's matter a later page sets that open on its labels
+#: (`pdf_layout.PUBLISHER_LABEL`), by kind, each set small as a block of its own; `{day}` a
+#: day of May 2024.
+PUBLISHER_LABELS = {
+    "licence": ("© 2024 the authors of the cohort.", "Copyright: © 2024 Ann Adam et al.",
+                "Copyright © 2024 the authors.",
+                "Open Access This article is licensed under a licence.",
+                "This is an open access article under a licence."),
+    "cite": ("How to cite this article: Adam A. Records of the cohort.",
+             "Cite this article as: Adam A. Records of the cohort.",
+             "Citation: Adam A (2024) Records of the cohort."),
+    "editors": ("Academic Editor: Bo Coan", "Academic Editors: Bo Coan and Cy Dozier",
+                "Edited by: Bo Coan", "Reviewed by: Cy Dozier"),
+    "dates": ("Received: {day} May 2024", "Accepted {day} May 2024",
+              "Published online: May {day}, 2024", "Received 2024-05-{day:02d}"),
+}
+#: Sentences of the text that open on a label's words with no colon or date after them, each
+#: set as a block of its own; by the label they are like: they are read as the text.
+PUBLISHER_NEAR = {
+    "licence": ("Copyright law was kept at each site.", "Copyright holders were asked first."),
+    "cite": ("Citation counts were read in each year.",),
+    "editors": ("Reviewed by two of us, the records were kept.",
+                "Edited by hand, the records were read."),
+    "dates": ("Published reports of each site were read.", "Accepted practice was kept.",
+              "Received doses were counted."),
+}
+#: A statement under a label in plain type, as a PDF sets every one, the label one of G14's
+#: quiet statements' (`gates.language._QUIET`): a funder named once with its acronym in it is
+#: owed no later use (Basile, 2026-12-15, "Make it quiet").
+PLAIN_STATEMENTS = ("Funding:", "Grant information:", "Financial support:")
+#: A sentence of the text that opens on a label's word and a count, which is not a date.
+PUBLISHER_COUNTS = ("Received 2 visits each week, the cohort was kept.",
+                    "Accepted 3 of the 4 records, the sites were read.")
+#: Sentences of the text that open on a dates' label and go on as no publisher's dates do
+#: (rounds 1 and 2 of #1091), each in every example: a colon and a count, a date the sentence
+#: runs on after, and doses, two of them parted by two marks as no date in numbers is; read
+#: where they stand (`pdf_layout._DATED`, `pdf_layout._IN_NUMBERS`).
+PUBLISHER_UNDATED = ("Accepted: 120 (35%) of the records were kept.",
+                     "Published {day} May 2020, the guidance was read at each site.",
+                     "Received 1.5-2.25 mg/kg each day, the dose was kept.",
+                     "Received 0.5-10 IU/kg daily, the dose was kept.",
+                     "Received 1.8-20 Gy in each session, the dose was kept.")
+#: A publisher's dates as they are set beside the next label or the licence, and a dates
+#: label alone on its line, its date on the next (round 2 of #1091), each in every example,
+#: each line of each taken out (`pdf_layout._PARTS`, `pdf_layout._DATE_NEXT`).
+PUBLISHER_DATED = (("Received: {day} May 2024 \u2013 Accepted: {day} June 2024",),
+                   ("Published online: {day} July 2024 \u00a9 The Author(s) 2024",),
+                   ("Received:", "{day} May 2024"))
+#: How far under a figure's legend on a PDF's first page `pdf_sidebars` sets the box set
+#: small: further than `pdf_layout.UNDER` of the text's line heights, which the reader
+#: measures a display's reach down its page with (`_Flow.under_display`), so that the box is
+#: read as no part of the figure. (`pdf_layout._under` measures with `SIDEBAR_REACH`.)
+BOX_FAR = 40.0
+#: How far a figure on a PDF's first page in `pdf_sidebars` sets the words drawn over its
+#: plot over the ticks under it: further than `pdf_layout.SIDEBAR_REACH` of the text's line
+#: heights, as a panel's title stands over a tall plot (round 4 of #1091).
+FIGURE_PLOT = 40.0
+#: How far under the right column's top on a PDF's first page in `pdf_sidebars` its second
+#: paragraph opens: the first, a sentence of three lines at most, beside the figure's top
+#: words, and the blank under it beside the figure's ticks, the words under them and its
+#: legend, the second under the legend (rounds 5 and 6 of #1091).
+FIGURE_BLANK = FIGURE_PLOT + 50.0
+#: The labels of an article's kind a journal sets at the top right of its first page, over
+#: the title, as Frontiers does: in `pdf_sidebars`, over the right column, above the title
+#: and the Abstract set across (round 6 of #1091).
+ARTICLE_KINDS = ("Original Research", "Brief Research Report", "Research Article")
+#: A sentence of the text that opens on the words of F1000's amendments' label and goes on on
+#: its one line, and the note set small under it: the text's, read where they stand (round 1
+#: of #1091).
+AMENDED_NEAR = "Amendments from Version 1 to 2 added a visit."
+AMENDED_NEAR_NOTE = "Each visit was kept."
+#: A sentence of the text broken after the words of F1000's amendments' label, its next line
+#: in lower case: the text's (round 2 of #1091, `pdf_layout._amendments`).
+AMENDED_BROKEN = (("Amendments", "from", "Version", "1"),
+                  ("to", "Version", "3", "changed", "the", "visits", "at", "two", "sites."))
+#: The amendments F1000 sets over a revised version's text (`pdf_layout.AMENDMENTS`): their
+#: label, at the text's size, and the box under it set smaller.
+AMENDED = ("REVISED Amendments from Version 1", "Amendments from Version 2")
+AMENDED_SIZE = 8.0
+
+
+def _set_lines(words: list[str], size: float, measure: float, gap: float = 0.0,
+               ragged: bool = False) -> list[dict]:
+    """`words` set in lines `measure` wide at `size` (`_wrapped`), each justified but the
+    last and one too short to be spread over the measure, as `_paragraph_lines` has it,
+    unless the lines are `ragged`; `gap` points above the first."""
+    from proof_pdf import width
+
+    lines = _wrapped(words, size, measure)
+    out = [{"words": tuple(line), "size": size, "width": measure,
+            "justified": not ragged and at < len(lines) - 1
+            and width(" ".join(line), size) >= 0.8 * measure}
+           for at, line in enumerate(lines)]  # fmt: skip
+    if gap:
+        out[0] = {**out[0], "gap": gap}
+    return out
+
+
+@st.composite
+def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper of two pages (`proof_pdf.laid_out`) whose first page sets the publisher's
+    sidebar, as MDPI, Frontiers and Wiley set one, under the authors set across the page:
+    narrow, set small at the left margin, beside the title and the Abstract, the columns
+    under both. Every example holds each kind of the sidebar's blocks the audit takes out
+    (`pdf_layout._sidebar`): one beside the title alone, set larger than the text, far above
+    the next; one beside the Abstract, a note G6 reads as revision residue, "In the revised
+    version of the manuscript", on one line; and two under it, the editors' and a reviewer's
+    institution with its short form, "Bhabha Centre for Testing (BCT)", which G14 calls
+    undefined where its lines are read apart in the Abstract, and the dates, which stand
+    beside nothing. Each line is set ragged, the sidebar as wide as its longest. And each
+    kind of block set small that is read: a box set small across the first page's left
+    column under the sidebar, too wide to be one; a note at the foot of the right column,
+    under the column's own text; a short note at the foot of the left column, under the
+    column's text and beside nothing, in the sidebar's strip and far below it; and a note at
+    the top of the second page's right column, where no sidebar stands. A figure set small
+    opens the left column right under the sidebar, the words drawn in it over its legend,
+    its top words far over its ticks, the right column's text beside them but for a blank
+    that runs from beside its ticks past its legend, and nothing of the text above them: a
+    display, read where it stands, and the sidebar over it the sidebar's, though a label of
+    the article's kind stands over the right column above the authors set across.
+    Under the box, a short table set small, the right column's text beside it and nothing of
+    the text above it, uses a short form the text defines once: a display, read where it
+    stands.
+
+    A second page sets the publisher's matter that opens on its labels (`PUBLISHER_LABELS`),
+    one block of each kind: a licence, how to cite the paper, its editors and its dates, and
+    each of `PUBLISHER_DATED`, dates beside the next label or the licence and a dates label
+    alone on its line; and
+    sentences of the text whose blocks open on those labels' words with no colon or date
+    after them (`PUBLISHER_NEAR`), one of each kind, and one on a count (`PUBLISHER_COUNTS`),
+    each read where it stands; and a funding statement under a label in plain type
+    (`PLAIN_STATEMENTS`) that names its funder once with its acronym. Its right column's
+    last paragraph goes on onto a third page, whose left column opens on the rest in lower
+    case with a date, "received 3 May 2024. The records were kept.", and later sets a
+    sentence that opens on the amendments' label's words (`AMENDED_NEAR`) with a note set
+    small under it, and one broken after them, its next line in lower case
+    (`AMENDED_BROKEN`). The third page's right column sets a revised version's amendments as
+    F1000 does (`AMENDED`), their label at the text's size and the box under it in two blocks
+    set smaller, the first of them a note G6 reads as revision residue; the text goes on
+    under them at its size. Every example also holds, among the second page's sentences,
+    each of `PUBLISHER_UNDATED`.
+
+    Gives the pages, the head, `blocks` as `pdf_layouts` gives them, and `taken`: each line
+    of the publisher's matter, as pdftotext reads it."""
+    from proof_pdf import ACROSS, BODY, BODY_LEADING, COLUMN, SIDE_GAP, said, width
+
+    words = _in_a_row(_spaced(FILLER), few=2, many=7)
+    blocks: list[tuple] = []
+
+    def text(line: list[str]) -> str:
+        return " ".join(said(word) for word in line)
+
+    def paragraph(words_: list[str], size: float = BODY, measure: float = COLUMN,
+                  ragged: bool = False) -> list[dict]:
+        blocks.append(("paragraph", text(words_)))
+        return _set_lines(words_, size, measure, ragged=ragged)
+
+    def note(words_: list[str]) -> list[dict]:
+        blocks.append(("paragraph", text(words_)))
+        return [{"words": tuple(words_), "size": SIDEBAR_SIZE}]
+
+    def heading(title: str) -> list[dict]:
+        blocks.append(("heading", title))
+        return [{"words": (title,)}]
+
+    def sentences(count: int) -> list[str]:
+        return [word for _ in range(count) for word in _sentence(draw, words)]
+
+    editor = draw(st.sampled_from(SIDEBAR_EDITORS)).split()
+    dates = [{"words": (label, f"{draw(st.integers(1, 28))}", "May", "2024"),
+              "size": SIDEBAR_SIZE} for label in SIDEBAR_DATES]  # fmt: skip
+    side = [{"words": ("OPEN", "ACCESS"), "size": SIDEBAR_SIZE},
+            {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,"),
+             "size": SIDEBAR_SIZE, "gap": SIDEBAR_FAR},
+            {"words": ("a", "table", "was", "added."), "size": SIDEBAR_SIZE},
+            {"words": (*editor, "Bo", "Coan,"), "size": SIDEBAR_SIZE, "gap": SIDEBAR_NEAR},
+            {"words": ("Bhabha", "Centre", "for", "Testing"), "size": SIDEBAR_SIZE},
+            {"words": ("(BCT),", "India"), "size": SIDEBAR_SIZE},
+            {**dates[0], "gap": SIDEBAR_NEAR}, *dates[1:]]
+    widest = max(width(" ".join(line["words"]), SIDEBAR_SIZE) for line in side)
+    beside_measure = ACROSS - SIDE_GAP - widest
+    names = list(draw(st.permutations(SIDEBAR_AUTHORS)))
+    authors = [*(word for name in names[:-1] for word in f"{name},".split()), "and",
+               *f"{names[-1]}.".split()]  # fmt: skip
+    # A label of the article's kind over the right column, above the authors and the title
+    # set across: read as a paragraph of its own, and no part of the column beside the
+    # figure under the sidebar, which the title and the Abstract cut (round 6 of #1091).
+    kind = draw(st.sampled_from(ARTICLE_KINDS)).split()
+    blocks.append(("paragraph", text(kind)))
+    authors_lines = paragraph(authors, BODY, ACROSS)
+    across = [{"words": tuple(kind), "flush": True}, {**authors_lines[0], "gap": 12.0},
+              *authors_lines[1:]]
+    title = draw(st.sampled_from(SIDEBAR_TITLES)).split()
+    # The Abstract two lines at least, so that the note under the first block stands beside
+    # it, and three at most, so that the dates stand beside nothing.
+    abstract = _sentence(draw, words)
+    while len(_wrapped(abstract, BODY, beside_measure)) < 2:
+        abstract += _sentence(draw, words)
+    while True:
+        more = [*abstract, *_sentence(draw, words)]
+        if len(_wrapped(more, BODY, beside_measure)) > 3:
+            break
+        abstract = more
+    beside = [*paragraph(title, 14.0, beside_measure, ragged=True), *heading("Abstract"),
+              *paragraph(abstract, BODY, beside_measure, ragged=True)]
+    # A figure set small at the left column's top, right under the sidebar, the words drawn
+    # in it over its legend beside the right column's text with nothing of the text above
+    # them, as the sidebar stands: a display, read where it stands (round 2 of #1091), its
+    # top words far over its ticks, as a panel's title over a tall plot (round 4), its ticks
+    # beside a blank of the right column (round 5); and the sidebar over it, which stands
+    # beside nothing at its foot, the columns not yet begun, the sidebar's, taken (round 3).
+    highest = draw(st.integers(4, 9))
+    figure = [("HAS", "score"), tuple(str(10 * (highest - at)) for at in range(4)),
+              ("North", "South"), ("Figure", "1.", "Scores", "by", "town.")]
+    # Read with its legend first, the words drawn in it after.
+    blocks.append(("display", tuple(" ".join(line) for line in [figure[-1], *figure[:-1]]),
+                   "figure"))
+    drawn = [{"words": line, "size": SIDEBAR_SIZE,
+              **({"gap": FIGURE_PLOT} if at == 1 else {"gap": 8.0} if at == 3 else {})}
+             for at, line in enumerate(figure)]  # fmt: skip
+    box = ["Key", "points:", *sentences(6)]
+    box_lines = paragraph(box, SIDEBAR_SIZE)
+    box_lines = [{**box_lines[0], "gap": BOX_FAR}, *box_lines[1:]]
+    # A short table set small under the box, beside the right column's text with nothing of
+    # the text above it, as the sidebar stands: a display, read where it stands (round 1 of
+    # #1091). The short form it uses the text defines once: taken as the sidebar's, the
+    # table leaves it unused.
+    cells = [("Town", "HAS", "score", "Falls"),
+             *((town, str(draw(st.integers(10, 30))), str(draw(st.integers(30, 60))))
+               for town in ("North", "South"))]  # fmt: skip
+    table = [("Table", "1.", "Baseline", "scores", "of", "the", "cohort", "by", "town."), *cells]
+    blocks.append(("display", tuple(" ".join(line) for line in table), "table"))
+    shown = [{"words": line, "size": SIDEBAR_SIZE, **({"gap": 12.0} if at == 0 else {})}
+             for at, line in enumerate(table)]  # fmt: skip
+    defined = ["Anxiety", "was", "scored", "on", "the", "Hospital", "Anxiety", "Scale", "(HAS)",
+               "at", "each", "visit."]
+    left = [*drawn, *box_lines, *shown, {**heading("Introduction")[0], "gap": 12.0},
+            *paragraph([*defined, *sentences(2)])]
+    left_more = sentences(3)
+    # The right column opens on a short sentence beside the figure's top words, and its next
+    # paragraph under a blank beside the figure's ticks: a word of the figure beside a blank
+    # of the other column's text, which runs on above it, is the figure's (round 5 of #1091).
+    opening = [*draw(words).split()[:4], "and", "the", "cohort", "was", "kept."]
+    right = sentences(3)
+    right_more = sentences(2)
+    # The right column runs past the box and the table, so that the note at its foot has the
+    # left column's text beside it.
+    while (len(_wrapped(right, BODY)) + len(_wrapped(right_more, BODY))
+           < len(box_lines) + len(table) + len(figure) + 10):
+        right += _sentence(draw, words)
+    foot = draw(st.sampled_from(SIDEBAR_NOTES)).split()
+    # The left column runs lower than the right, so that the note at the right's foot has
+    # the left's text beside it.
+    while (len(_wrapped(left_more, BODY)) + len(left) - 1
+           < len(_wrapped(opening, BODY)) + len(_wrapped(right, BODY))
+           + len(_wrapped(right_more, BODY)) + FIGURE_BLANK // BODY_LEADING + 3):
+        left_more += _sentence(draw, words)
+    left += [*paragraph(left_more),
+             *note(draw(st.sampled_from(SIDEBAR_SHORT_NOTES)).split())]
+    opening_lines = paragraph(opening)
+    right_first = paragraph(right)
+    right_lines = [*opening_lines,
+                   {**right_first[0], "gap": FIGURE_BLANK - BODY_LEADING * len(opening_lines)},
+                   *right_first[1:], *paragraph(right_more), *note(foot)]
+    top = draw(st.sampled_from([one for one in SIDEBAR_NOTES if one.split() != foot])).split()
+    taken = [text(list(line["words"])) for line in side]
+    # The text first, so that the note at the right column's top has it beside it.
+    second_top = paragraph(sentences(3))
+    day = draw(st.integers(1, 28))
+    labelled = []
+    for kind in PUBLISHER_LABELS:
+        said_ = draw(st.sampled_from(PUBLISHER_LABELS[kind])).format(day=day)
+        labelled.append({"words": tuple(said_.split()), "size": SIDEBAR_SIZE, "gap": 10.0})
+        taken.append(said_)
+    for lines in PUBLISHER_DATED:
+        for at, line in enumerate(lines):
+            said_ = line.format(day=day)
+            labelled.append({"words": tuple(said_.split()), "size": SIDEBAR_SIZE,
+                             **({"gap": 10.0} if at == 0 else {})})
+            taken.append(said_)
+    near = [draw(st.sampled_from(PUBLISHER_NEAR[kind])) for kind in PUBLISHER_NEAR]
+    near.append(draw(st.sampled_from(PUBLISHER_COUNTS)))
+    near += [one.format(day=day) for one in PUBLISHER_UNDATED]
+    near_lines = []
+    for one in draw(st.permutations(near)):
+        lines = paragraph(one.split())
+        near_lines += [{**lines[0], "gap": 12.0}, *lines[1:]]
+    statement = paragraph([*draw(st.sampled_from(PLAIN_STATEMENTS)).split(), "This", "work",
+                           "was", "funded", "by", "the", "National", "Fictional", "Agency",
+                           "(NFA)."])
+    second_left = [*second_top, *labelled, *near_lines, {**statement[0], "gap": 12.0},
+                   *statement[1:], *paragraph(sentences(2))]
+    # A paragraph left open at the page's foot, its rest opening the next page in lower case
+    # with a date: the text's, not the publisher's.
+    second_right = [*note(top), *paragraph(sentences(3))]
+    opened = [*sentences(2), "and", "the", "records", "of", "each", "site", "were"]
+    # The date ends its sentence, as a publisher's dates may go on to the next: the small
+    # letter alone keeps it the text's.
+    rest = ["received", str(day), "May", "2024.", "The", "records", "were", "kept."]
+    blocks.append(("paragraph", text([*opened, *rest])))
+    open_lines = _set_lines(opened, BODY, COLUMN)
+    second_right += [*open_lines[:-1], {**open_lines[-1], "justified": False}]
+    third_left = [*_set_lines(rest, BODY, COLUMN), *paragraph(sentences(2))]
+    # On one line, set apart, as `paragraph` would not set a line this long last.
+    blocks.append(("paragraph", text(AMENDED_NEAR.split())))
+    third_left += [{"words": tuple(AMENDED_NEAR.split()), "gap": 12.0}]
+    third_left += [{**note(AMENDED_NEAR_NOTE.split())[0], "gap": 4.0}]
+    third_left += paragraph(sentences(2))
+    blocks.append(("paragraph", text([word for line in AMENDED_BROKEN for word in line])))
+    third_left += [{"words": AMENDED_BROKEN[0], "gap": 12.0}, {"words": AMENDED_BROKEN[1]}]
+    after = paragraph(sentences(1))
+    third_left += [{**after[0], "gap": 12.0}, *after[1:]]
+    amended = draw(st.sampled_from(AMENDED))
+    box = [{"words": tuple(amended.split()), "size": BODY},
+           {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,", "a", "table"),
+            "size": AMENDED_SIZE, "gap": 4.0},
+           {"words": ("was", "added."), "size": AMENDED_SIZE},
+           {"words": ("Any", "further", "responses", "are", "at", "the", "end."),
+            "size": AMENDED_SIZE, "gap": 6.0}]
+    taken += [amended, "In the revised version of the manuscript, a table", "was added.",
+              "Any further responses are at the end."]
+    third_right = [*box, {**heading("Methods")[0], "gap": 12.0}, *paragraph(sentences(3))]
+    pages = [(across, left, right_lines, side, beside), ([], second_left, second_right),
+             ([], third_left, third_right)]
+    # The blocks as they are read: the first page's across and beside the sidebar, then its
+    # columns, the left's and the right's; the later pages' columns.
+    head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
+    return {"pages": pages, "head": head, "blocks": blocks, "taken": taken}
+
+
 def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, Any]:
     """A third page, as Frontiers sets one: the reference list opens at the left column's
     foot, under its heading, after the Conclusion, and the right column's head sets the back
@@ -28854,6 +29206,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
+    "pdf sidebars": pdf_sidebars().map(lambda drawn: {"pages": drawn["pages"],
+                                                      "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
     "hard-broken glossaries": hard_broken_glossaries(),
     "pdf headings": st.one_of(
@@ -29684,3 +30038,262 @@ def num_ranges(draw: st.DrawFn) -> tuple[str, dict[int, list[str]]]:
         lines += [f"Seen in {{{{ref.table.{key}}}}}.", "", f"{{{{table.{key}}}}}", ""]
     return "\n".join(lines), expected
 
+
+
+# ------------------------------------------------------------------ the outside oracles
+#
+# `tests/test_oracles.py` puts what these draw to statcheck and to scrutiny, run as programs
+# of their own, and to the package, and fails on any disagreement that
+# `tests/data/oracle_expected.yaml` does not explain.
+
+#: The kinds of P each batch of `oracle_sentences` prints, each beside a test statistic: the
+#: statistic's own, rounded to three places, to two, or with a nought before its point; below
+#: a bound and above one; a few units off it; on the other side of 0.05 from it; printed as
+#: nought; printed as 0.05; printed with a power of ten; beside a statistic printed so
+#: coarsely that its P may be on either side of 0.05, on the side the P of the statistic as
+#: printed is not; and after a t whose degrees of freedom are printed with a decimal, the
+#: statistic's own P and one on the other side of 0.05.
+ORACLE_PS = ("three places", "two places", "leading nought", "below a bound", "above a bound",
+             "off", "across alpha", "nought", "at alpha", "power of ten", "straddling",
+             "decimal df", "decimal df across alpha")  # fmt: skip
+#: The tests of `oracle_sentences`, every one in each batch, written as statcheck reads them
+#: as well as G8: a chi-squared as the Greek letter and a 2, with its N or without.
+ORACLE_TESTS = ("t", "F", "chi2", "chi2 with N", "z")
+#: Where each test's statistic is drawn from, in thousandths, by what its P is to be: of any
+#: size, from 1e-8 to near 1; under 0.001; or over 0.25. And the degrees of freedom of each.
+_ORACLE_MODERATE = {"t": (400, 3400), "F": (600, 9000), "chi2": (600, 14000), "z": (300, 3200)}
+_ORACLE_LARGE = {"t": (7000, 12000), "F": (50000, 90000), "chi2": (50000, 90000),
+                 "z": (4500, 7000)}  # fmt: skip
+_ORACLE_SMALL = {"t": (50, 1100), "F": (50, 1000), "chi2": (50, 900), "z": (50, 1100)}
+_ORACLE_DEGREES = {"t": ((5, 200),), "F": ((1, 6), (10, 200)), "chi2": ((1, 8),), "z": ()}
+
+
+def _oracle_p(kind: str, statistic: float, df: tuple[float, ...]) -> float:
+    from manuscript_guard.stats.special import p_chi2, p_f, p_t, p_z
+
+    calls = {"t": p_t, "F": p_f, "chi2": p_chi2, "z": p_z}
+    return calls[kind](abs(statistic), *df)
+
+
+def _rounded_to(value: float | Decimal, places: int) -> str:
+    return str(Decimal(repr(value) if isinstance(value, float) else value).quantize(
+        Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))  # fmt: skip
+
+
+def _critical(kind: str, df: tuple[float, ...]) -> float:
+    """The statistic whose P is 0.05, by halving."""
+    low, high = 0.0, 100.0
+    for _step in range(100):
+        middle = (low + high) / 2
+        low, high = (middle, high) if _oracle_p(kind, middle, df) > 0.05 else (low, middle)
+    return low
+
+
+def _oracle_given(draw: st.DrawFn, kind: str, p: float, plain: float) -> tuple[str, str]:
+    """The sign and the P a sentence prints of `kind` of `ORACLE_PS`, for a statistic whose
+    P is `p`, and `plain` that of the statistic as printed."""
+    if kind in ("three places", "two places", "leading nought", "decimal df"):
+        places = 2 if kind == "two places" else 3
+        given = _rounded_to(p, places)
+        if Decimal(given) == 0:
+            return "<", f"0.{'0' * (places - 1)}1"
+        return "=", given if kind == "leading nought" else given.removeprefix("0")
+    if kind == "below a bound":
+        return "<", draw(st.sampled_from((".001", "0.001", ".01")))
+    if kind == "above a bound":
+        return ">", draw(st.sampled_from((".05", "0.05", ".10")))
+    if kind == "off":
+        units = draw(st.integers(3, 40)) * draw(st.sampled_from((1, -1)))
+        moved = min(max(Decimal(_rounded_to(p, 3)) + Decimal(units) / 1000, Decimal("0.002")),
+                    Decimal("0.980"))  # fmt: skip
+        return "=", str(moved).removeprefix("0")
+    if kind == "across alpha":
+        far = (("=", ".20"), (">", ".05"), ("=", "0.62")) if p < 0.05 else (
+            ("<", ".05"), ("=", ".01"), ("<", ".001"))  # fmt: skip
+        return draw(st.sampled_from(far))
+    if kind == "nought":
+        return "=", draw(st.sampled_from((".000", "0.000", ".00")))
+    if kind == "at alpha":
+        return "=", draw(st.sampled_from((".05", ".050", "0.05")))
+    if kind == "power of ten":
+        return "=", f"{p:.{draw(st.integers(1, 2))}e}"
+    # Straddling: on the side the P of the statistic as printed is not.
+    other = (("<", ".05"), ("=", ".01")) if plain > 0.05 else ((">", ".05"), ("=", ".20"))
+    return draw(st.sampled_from(other))
+
+
+def _oracle_sentence(draw: st.DrawFn, test: str, kind: str) -> str:
+    """One sentence: words, a test of `test` with a P of `kind`, and words."""
+    symbol = "chi2" if test.startswith("chi2") else test
+    decimal_df = kind.startswith("decimal df")
+    if decimal_df:
+        symbol = "t"
+    bounds = {"below a bound": _ORACLE_LARGE, "nought": _ORACLE_LARGE,
+              "power of ten": _ORACLE_LARGE, "above a bound": _ORACLE_SMALL}.get(
+        kind, _ORACLE_MODERATE)  # fmt: skip
+    if kind.endswith("across alpha"):
+        bounds = draw(st.sampled_from((_ORACLE_LARGE, _ORACLE_SMALL)))
+    df: tuple[float, ...] = tuple(float(draw(st.integers(*limits)))
+                                  for limits in _ORACLE_DEGREES[symbol])  # fmt: skip
+    printed_df = [str(int(d)) for d in df]
+    value = draw(st.integers(*bounds[symbol])) / 1000 + 0.0003
+    places = draw(st.integers(0 if value >= 2 else 1, 3))
+    if kind == "straddling":
+        value = _critical(symbol, df)
+        places = draw(st.integers(0 if value >= 2 else 1, 1))
+    printed = _rounded_to(value, places)
+    p = _oracle_p(symbol, value, df)
+    if decimal_df:
+        tenths = draw(st.integers(31, 599).filter(lambda tenths: tenths % 10 != 0))
+        printed_df = [str(Decimal(tenths) / 10)]
+        shift = draw(st.integers(-49, 49)) / 1000
+        p = _oracle_p("t", value, (tenths / 10 + shift,))
+    sign, given = _oracle_given(draw, kind.removeprefix("decimal df "), p,
+                                _oracle_p(symbol, float(printed), df))  # fmt: skip
+    if symbol in ("t", "z") and draw(st.booleans()):
+        printed = draw(st.sampled_from(("-", "\N{MINUS SIGN}"))) + printed
+    gap = draw(st.sampled_from((" ", "")))
+    if symbol == "t":
+        written = f"t{draw(st.sampled_from(('', ' ')))}({printed_df[0]}){gap}={gap}{printed}"
+    elif symbol == "F":
+        comma = draw(st.sampled_from((", ", ",")))
+        written = f"F({printed_df[0]}{comma}{printed_df[1]}) = {printed}"
+    elif symbol == "z":
+        written = f"{draw(st.sampled_from(('z', 'Z')))} = {printed}"
+    elif test == "chi2 with N":
+        written = (f"\N{GREEK SMALL LETTER CHI}2({printed_df[0]}, N = "
+                   f"{draw(st.integers(40, 900))}) = {printed}")  # fmt: skip
+    else:
+        written = f"\N{GREEK SMALL LETTER CHI}2({printed_df[0]}) = {printed}"
+    words = st.lists(st.sampled_from(FILLER), min_size=1, max_size=4).map(" ".join)
+    return f"{draw(words).capitalize()} {written}, p{gap}{sign}{gap}{given} {draw(words)}."
+
+
+@st.composite
+def oracle_sentences(draw: st.DrawFn) -> list[tuple[str, str]]:
+    """Sentences that each print one test statistic and its P, as statcheck and G8 both read
+    them: a P of every kind of `ORACLE_PS` three times, in an order drawn, beside every test of
+    `ORACLE_TESTS` in turn. Each with its kind, for a reader of a failure."""
+    tests = draw(st.permutations(ORACLE_TESTS))
+    kinds = draw(st.permutations(ORACLE_PS * 3))
+    return [(kind, _oracle_sentence(draw, tests[at % len(tests)], kind))
+            for at, kind in enumerate(kinds)]  # fmt: skip
+
+
+#: The kinds of mean each batch of `oracle_means` holds one of, for GRIM: one a whole total
+#: gives, one between two totals, one a total gives at a tie rounded down, one whose n is
+#: too large to tell, one at an n under that for which every mean fits (96 at two places),
+#: a mean of several items, one printed with a nought at its end, and a negative one.
+ORACLE_GRIM = ("from a total", "between totals", "tie rounded down", "not assessable",
+               "every mean fits", "several items", "trailing nought", "negative")  # fmt: skip
+#: For GRIMMER: an SD of answers drawn, one a unit off it, one no whole numbers give, an SD
+#: of two to four answers a few units off theirs, one of a mean that several totals print,
+#: one of means of several items, one beside a mean GRIM rules out, and an SD of nought.
+ORACLE_GRIMMER = ("from data", "a unit off", "no such SD", "small sample", "many sums",
+                  "several items", "mean impossible", "all the same")  # fmt: skip
+#: For DEBIT: the sample SD of a count of ones, the population SD, a unit off the sample's,
+#: one no count gives, all noughts, all ones, a mean and an SD to three places, and a mean
+#: that no count of ones gives.
+ORACLE_DEBIT = ("sample SD", "population SD", "a unit off", "no such SD", "all noughts",
+                "all ones", "three places", "mean between counts")  # fmt: skip
+
+
+def _oracle_grim(draw: st.DrawFn, kind: str) -> dict[str, Any]:
+    items = draw(st.integers(2, 4)) if kind == "several items" else 1
+    if kind == "every mean fits":
+        places, n = draw(st.sampled_from(((1, 8), (2, 80), (2, 96))))
+        units = draw(st.integers(10**places, 7 * 10**places))
+        return {"x": str(Decimal(units).scaleb(-places)), "n": n, "items": 1}
+    if kind == "not assessable":
+        places = draw(st.integers(1, 2))
+        n = draw(st.integers(10**places, 4 * 10**places))
+        units = draw(st.integers(10**places, 7 * 10**places))
+        return {"x": str(Decimal(units).scaleb(-places)), "n": n, "items": 1}
+    if kind == "tie rounded down":
+        n = draw(st.sampled_from((8, 16, 24, 40, 48, 56, 72, 88)))
+        ties = [total for total in range(n, 7 * n)
+                if (Fraction(total, n) * 200).denominator == 1 and Fraction(total, n) * 200 % 2]
+        return {"x": _a_mean(draw(st.sampled_from(ties)), n, 2, ROUND_HALF_DOWN), "n": n,
+                "items": 1}  # fmt: skip
+    places = draw(st.integers(1, 3)) if kind == "from a total" else 2
+    n = draw(st.integers(2, max(2, (10**places - 1) // items)).filter(
+        lambda n: not _every_mean_fits(n * items, places)))  # fmt: skip
+    count = n * items
+    if kind == "between totals":
+        return {"x": _no_mean(draw, count, places), "n": n, "items": 1}
+    totals = range(-5 * count, -1) if kind == "negative" else range(count, 7 * count)
+    if kind == "trailing nought":
+        totals = [t for t in totals if _a_mean(t, count, places).endswith("0")] or totals
+    if kind == "several items":
+        # A mean of n times the items that no total over n alone gives, where there is one:
+        # a rule that forgets the items says so of it.
+        totals = [t for t in totals if not _fits(_a_mean(t, count, places), n)] or totals
+    return {"x": _a_mean(draw(st.sampled_from(list(totals))), count, places), "n": n,
+            "items": items}  # fmt: skip
+
+
+def _oracle_grimmer(draw: st.DrawFn, kind: str) -> dict[str, Any]:
+    items = draw(st.integers(2, 3)) if kind == "several items" else 1
+    n = {"small sample": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
+    n = draw(st.integers(*n))
+    places = 1 if kind == "many sums" else 2
+    if kind == "all the same":
+        value = draw(st.integers(1, 7))
+        return {"x": f"{value}.00", "sd": draw(st.sampled_from(("0.00", "0.0", "0"))), "n": n,
+                "items": 1}  # fmt: skip
+    if kind == "mean impossible":
+        return {"x": _no_mean(draw, n, 2), "sd": str(_hundredths(draw, 50, 250)), "n": n,
+                "items": 1}  # fmt: skip
+    answers = draw(st.lists(st.integers(items, (9 if kind == "small sample" else 7) * items),
+                            min_size=n, max_size=n))  # fmt: skip
+    total = sum(answers)
+    variance = Fraction(n * sum(a * a for a in answers) - total * total, n * (n - 1) * items**2)
+    sd_places = draw(st.integers(2, 3)) if kind == "from data" else 2
+    sd = _root_to(variance, sd_places)
+    if kind == "no such SD":
+        sd = _away_from(draw, sd, lambda printed: _squares_fit(total, n, printed))
+    elif kind in ("a unit off", "small sample"):
+        units = draw(st.integers(0 if kind == "small sample" else 1, 3))
+        sd = str(max(Decimal(sd) + draw(st.sampled_from((1, -1))) * units * Decimal("0.01"),
+                     Decimal("0.00")))  # fmt: skip
+    return {"x": _a_mean(total, n * items, places), "sd": sd, "n": n, "items": items}
+
+
+def _oracle_debit(draw: st.DrawFn, kind: str) -> dict[str, Any]:
+    n = draw(st.integers(5, 300))
+    if kind == "mean between counts":
+        n = draw(st.integers(3, 30))
+        means = [f"0.{units:02d}" for units in range(1, 100)
+                 if not _fits(f"0.{units:02d}", n)]
+        return {"x": draw(st.sampled_from(means)), "sd": str(_hundredths(draw, 20, 50)), "n": n}
+    if kind in ("all noughts", "all ones"):
+        return {"x": "0.00" if kind == "all noughts" else "1.00", "sd": "0.00", "n": n}
+    ones = draw(st.integers(1, n - 1))
+    places = 3 if kind == "three places" else 2
+    sample = Fraction(ones * (n - ones), n * (n - 1))
+    mean = _a_mean(ones, n, places)
+    if kind == "population SD":
+        return {"x": mean, "sd": _root_to(Fraction(ones * (n - ones), n * n),
+                                          draw(st.integers(2, 3))), "n": n}  # fmt: skip
+    sd = _root_to(sample, places)
+    if kind == "a unit off":
+        sd = str(Decimal(sd) + draw(st.sampled_from((1, -1))) * Decimal("0.01"))
+    elif kind == "no such SD":
+        sd = _away_from(draw, sd, lambda printed: _ones_fit(mean, n, printed))
+    return {"x": mean, "sd": sd, "n": n}
+
+
+@st.composite
+def oracle_means(draw: st.DrawFn) -> dict[str, list[dict[str, Any]]]:
+    """Means of whole numbers with their n, means and SDs of whole numbers, and means and SDs
+    of numbers each 0 or 1, as GRIM, GRIMMER and DEBIT take them: of each test, one of every
+    kind of `ORACLE_GRIM`, `ORACLE_GRIMMER` and `ORACLE_DEBIT`, in an order drawn, each with
+    its kind."""
+    return {
+        "grim": [{"kind": kind, **_oracle_grim(draw, kind)}
+                 for kind in draw(st.permutations(ORACLE_GRIM))],
+        "grimmer": [{"kind": kind, **_oracle_grimmer(draw, kind)}
+                    for kind in draw(st.permutations(ORACLE_GRIMMER))],
+        "debit": [{"kind": kind, **_oracle_debit(draw, kind)}
+                  for kind in draw(st.permutations(ORACLE_DEBIT))],
+    }  # fmt: skip

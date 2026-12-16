@@ -4207,6 +4207,47 @@ def test_an_abstract_that_differs_from_its_results_fails_the_audit_of_a_pdf(
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under Codex's Windows sandbox (2026-12-15) the pdftotext first on PATH, MiKTeX's, found
+    no setup for the sandbox's user, and the audit refused the PDF; the agent then audited the
+    text another library gave, its layout lost. A program first on PATH that cannot read is
+    passed over for the next one that does, and an Abstract unlike its Results still fails
+    --strict."""
+    import stat
+    import sys
+
+    from manuscript_guard import pdf_program
+    from manuscript_guard.cli import main
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    real = pdf_program.program()
+    assert real is not None
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    if os.name == "nt":
+        (broken / "pdftotext.exe").write_bytes(b"not a program\n")
+    else:
+        script = broken / "pdftotext"
+        script.write_text("#!/bin/sh\necho 'fresh TeX installation' >&2\nexit 1\n",
+                          encoding="utf-8")  # fmt: skip
+        script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", os.pathsep.join([str(broken), str(Path(real).parent),
+                                                os.environ.get("PATH", "")]))  # fmt: skip
+    pdf_program.forget()
+    lines = ["Abstract", "Of 412, 77 had it (OR 1.52, 95% CI 1.10-2.20).", "Introduction",
+             "Drugs harm.", "Methods", "We read 412 records.", "Results",
+             "Of 412, 77 had it (OR 1.52, 95% CI 1.10-2.10)."]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    assert main(["audit", str(paper), "--strict"]) == 1
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_a_number_under_a_pdf_s_run_in_abstract_label_unlike_its_results_fails_strict(
     tmp_path: Path,
 ) -> None:

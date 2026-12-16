@@ -354,7 +354,8 @@ pytestmark = pytest.mark.usefixtures("stopped_if_stuck")
 #: here it is only asked twice for the same one. An input of "abstracts read apart" holds
 #: about a hundred papers, one list of each kind, so that fifteen pairs read some 4,500.
 PAIRS = dict.fromkeys(READINGS, 75) | {"check": 6, "import": 1, "finding keys": 6,
-                                      "pdf paragraphs": 6, "abstracts read apart": 15}
+                                      "pdf paragraphs": 6, "pdf sidebars": 6,
+                                      "abstracts read apart": 15}
 
 #: The quotation marks the LaTeX reader writes for ``` `` ``` and `''`.
 LEFT_QUOTE, RIGHT_QUOTE = "\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}"
@@ -5342,7 +5343,7 @@ def test_a_line_of_a_maths_font_read_wrongly_is_passed_over(drawn: dict[str, Any
     assert _garbled_said(drawn["text"], False) == drawn["every"], drawn["text"]
 
 
-from generated import pdf_layouts  # noqa: E402
+from generated import pdf_layouts, pdf_sidebars  # noqa: E402
 from proof_pdf import knows_word_places  # noqa: E402
 
 
@@ -5437,6 +5438,303 @@ def test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset(drawn: dict[str, 
     expected, spans = _as_markdown(drawn["blocks"])
     assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
     assert not [f for f in writing if f.code == "vague-attribution"], writing
+
+
+@holds(12, pdf_sidebars())
+def test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands(
+    drawn: dict[str, Any],
+) -> None:
+    """Basile's go-ahead of 2026-12-14: the publisher's sidebar of a first page, its blocks
+    set small and narrow beside the title and the Abstract and those under them beside
+    nothing, is taken out of what G6 and G14 read, each line of it kept apart, as the running
+    heads are; every other block set small is read where it stands: a box across a column
+    under the sidebar, a note at a column's foot under the column's own text or under it in
+    the sidebar's strip, and a note at the top of a later page's column; and a short table
+    set small under the box, a display read where it stands (round 1 of #1091). And on every page
+    (Basile, 2026-12-15, "Place and label", "Add both labels"), each block that opens on a
+    publisher's label is taken out, and a revised version's amendments under their label as
+    F1000 sets them; a sentence of the text that opens on a label's words with no colon or
+    date, on a count, or in lower case with a date, is read, and so is the text under the
+    amendments. G14 finds what it finds on the same paragraphs written as Markdown without
+    the publisher's matter, and G6 reads no revision in "In the revised version", in the
+    sidebar or in the amendments. A funding statement under a label in plain type, as a PDF
+    sets every one, is quiet, its funder named once with its acronym owed no later use
+    (Basile, 2026-12-15, "Make it quiet")."""
+    from proof_pdf import laid_out
+
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing import pdf as pdf_module
+
+    if not knows_word_places():
+        # In the body, so that the broken rules' cases skip with it (`BROKEN`).
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    data, _places = laid_out(drawn["pages"], head=drawn["head"])
+    pdf_module._REBUILT.clear()
+    with tempfile.TemporaryDirectory(prefix="mg-sidebar-") as folder:
+        paper = Path(folder) / "paper.pdf"
+        paper.write_bytes(data)
+        staged = gates._staged_pdf(paper, True)
+        assert staged.placer is not None, staged.read
+        text = staged.files["main.md"]
+        displays = staged.displays.get("main.md")
+        run = gates.run_gates(paper, paragraphs=True)
+    taken = [line for block in staged.placer.taken for line in block.split("\n")]
+    assert sorted(taken) == sorted(drawn["taken"]), text
+    wanted = [block[:2] for block in drawn["blocks"]]
+    assert _blocks_staged(text, displays or ()) == wanted, text
+    expected, spans = _as_markdown(drawn["blocks"])
+    assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
+    assert not [f for f in run.writing if f.code == "revision-residue"], run.writing
+    assert not [f for f in run.language if "NFA" in f.message], run.language
+
+
+def _the_sidebar_is_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_sidebar", lambda blocks, height, width, page: [])
+
+
+def _a_sidebar_may_be_as_wide_as_a_column(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "SIDEBAR", 10.0)
+
+
+def _a_sidebar_may_stand_under_the_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_clear", lambda block, texts, side, edge: True)
+
+
+def _a_sidebar_is_only_what_stands_beside_the_text(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "SIDEBAR_REACH", -1e9)
+
+
+def _a_sidebar_reaches_down_its_strip(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "SIDEBAR_REACH", 1e9)
+
+
+def _every_page_has_a_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    found = pdf_layout._sidebar
+    patch.setattr(pdf_layout, "_sidebar",
+                  lambda blocks, height, width, page: found(blocks, height, width, 1))
+
+
+def _no_block_opens_on_a_publisher_s_label(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_by_label", lambda blocks, height: [])
+
+
+def _a_publisher_s_label_needs_no_colon_or_date(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(
+        r"(?:©|copyright|open\s+access|this\s+(?:is|article)|(?:how\s+to\s+)?cite|citation"
+        r"|academic\s+editors?|edited\s+by|reviewed\s+by|received|accepted|published)\b",
+        re.IGNORECASE))  # fmt: skip
+
+
+def _a_publisher_s_label_may_open_in_lower_case(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    found = pdf_layout._by_label
+
+    def any_case(blocks: list, height: float) -> list:
+        taken = found(blocks, height)
+        return [*taken, *(block for block in blocks if all(block is not one for one in taken)
+                          and pdf_layout.PUBLISHER_LABEL.match(block.lines[0].text.strip()))]
+
+    patch.setattr(pdf_layout, "_by_label", any_case)
+
+
+def _a_count_after_a_publisher_s_label_is_a_date(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(pdf_layout._DATED, r"\d")
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_colon_after_a_publisher_s_dates_label_is_enough(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    dated = r"(?:\s*:\s*|\s+(?:on\s+)?)" + pdf_layout._DATED
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(
+        dated, r"(?:\s*:|\s+(?:on\s+)?" + pdf_layout._DATED + ")")
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_publisher_s_date_may_run_on_into_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(pdf_layout._AFTER, "")
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_version_s_amendments_may_open_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    loose = pdf_layout.AMENDMENTS.pattern.removesuffix("$")
+    patch.setattr(pdf_layout, "AMENDMENTS", re.compile(loose))
+
+
+def _a_date_in_numbers_may_part_its_figures_with_two_marks(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    pattern = pdf_layout.PUBLISHER_LABEL.pattern
+    loose = pattern.replace("(?P=iso)", pdf_layout._PART).replace("(?P=parts)", pdf_layout._PART)
+    assert loose != pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_dash_after_a_publisher_s_date_parts_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    parts = pdf_layout._PARTS
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(parts, parts.replace("\u2013\u2014", ""))
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_licence_after_a_publisher_s_date_parts_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    parts = pdf_layout._PARTS
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(parts, parts.replace("\u00a9", ""))
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_dates_label_alone_on_its_line_opens_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    loose = pdf_layout.PUBLISHER_LABEL.pattern.replace(pdf_layout._DATE_NEXT + "|", "")
+    assert loose != pdf_layout.PUBLISHER_LABEL.pattern
+    patch.setattr(pdf_layout, "PUBLISHER_LABEL", re.compile(loose, re.IGNORECASE))
+
+
+def _a_version_s_amendments_may_go_on_as_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def amendments(block) -> bool:
+        return bool(pdf_layout.AMENDMENTS.match(" ".join(block.lines[0].text.split())))
+
+    patch.setattr(pdf_layout, "_amendments", amendments)
+
+
+def _a_version_s_amendments_are_read(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "AMENDMENTS", re.compile(r"(?!)"))
+
+
+def _a_version_s_amendments_are_their_label_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_amended", lambda label, blocks, height: [])
+
+
+def _a_version_s_amendments_reach_down_their_column(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def reach(label, blocks: list, height: float) -> list:
+        return [one for one in blocks if one is not label and one.y0 >= label.y1
+                and one.x0 < label.x1 and one.x1 > label.x0]  # fmt: skip
+
+    patch.setattr(pdf_layout, "_amended", reach)
+
+
+def _a_display_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_displays", lambda blocks, height, texts: set())
+
+
+def _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_drawn", lambda legend, blocks, height, texts: set())
+
+
+def _a_figure_s_words_reach_only_so_far_up(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._drawn
+
+    def near(legend, blocks, height, texts):
+        found = real(legend, blocks, height, texts)
+        kept = [legend]
+        for block in sorted((one for one in blocks if id(one) in found), key=lambda one: -one.y1):
+            if any(one.y0 - pdf_layout.SIDEBAR_REACH * height <= block.y1 for one in kept):
+                kept.append(block)
+        return {id(one) for one in kept[1:]}
+
+    patch.setattr(pdf_layout, "_drawn", near)
+
+
+def _a_block_beside_nothing_stops_no_figure_s_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_figure_stops", lambda texts, alone: texts)
+
+
+def _a_figure_s_word_beside_a_blank_ends_its_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def alone(legend, over, blocks, height):
+        larger = [one for one in blocks if pdf_layout._size(one) >= pdf_layout.SMALL * height]
+        return [one for one in over if not pdf_layout._beside_text(one, larger)]
+
+    patch.setattr(pdf_layout, "_figure_tops", alone)
+
+
+def _a_block_set_across_cuts_no_column_beside_a_figure(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_cut", lambda block, across: -math.inf)
+
+
+def _a_figure_s_column_runs_on_only_beside_its_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def beside_only(legend, over, blocks, height):
+        # Round 5's rule: the column runs on only through the text beside the figure's
+        # words under a block, so a blank that runs past the legend ends the figure.
+        larger = [one for one in blocks if layout._size(one) >= layout.SMALL * height]
+        middle = (min(one.x0 for one in blocks) + max(one.x1 for one in blocks)) / 2
+        across = [one for one in larger if layout._crosses(one, middle)]
+        tops = []
+        for block in (one for one in over if not layout._beside_text(one, larger)):
+            cut = layout._cut(block, across)
+            under = [one for one in (legend, *over) if one.y0 >= block.y1 - layout.BASELINE]
+            beside = [one for one in larger if not layout._shares_width(one, legend)
+                      and any(one.y0 < word.y1 and word.y0 < one.y1 for word in under)]
+            if not any(cut - layout.BASELINE <= other.y0 < block.y0
+                       and layout._shares_width(other, one)
+                       for one in beside for other in larger):
+                tops.append(block)
+        return tops
+
+    patch.setattr(layout, "_figure_tops", beside_only)
+
+
+def _a_block_beside_nothing_may_be_a_figure_s_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_beside_text", lambda block, larger: True)
+
+
+def _a_pdf_s_statement_under_a_plain_label_is_not_quiet(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import language
+
+    patch.setattr(language, "_plain_statements", lambda hidden, headings: [])
 
 
 def _a_legend_without(patch: pytest.MonkeyPatch, old: str, new: str) -> None:
@@ -36670,6 +36968,126 @@ BROKEN = {
     "a registration number's line is counted in the masked text": (
         _a_registration_number_s_line_counted_in_the_masked_text,
         test_the_audit_takes_the_registration_numbers_the_text_names_and_no_other,
+    ),
+    "a PDF's first-page sidebar is read as the text": (
+        _the_sidebar_is_read,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar may be as wide as a column": (
+        _a_sidebar_may_be_as_wide_as_a_column,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar may stand under the text of its column": (
+        _a_sidebar_may_stand_under_the_text,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar is only what stands beside the text": (
+        _a_sidebar_is_only_what_stands_beside_the_text,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's sidebar reaches down its strip however far": (
+        _a_sidebar_reaches_down_its_strip,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "every page of a PDF has a sidebar": (
+        _every_page_has_a_sidebar,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "no block of a PDF opens on a publisher's label": (
+        _no_block_opens_on_a_publisher_s_label,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's publisher's label needs no colon or date": (
+        _a_publisher_s_label_needs_no_colon_or_date,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's publisher's label may open in lower case": (
+        _a_publisher_s_label_may_open_in_lower_case,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a count after a PDF's publisher's label is a date": (
+        _a_count_after_a_publisher_s_label_is_a_date,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's version's amendments are read": (
+        _a_version_s_amendments_are_read,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's version's amendments are their label alone": (
+        _a_version_s_amendments_are_their_label_alone,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's version's amendments reach down their column": (
+        _a_version_s_amendments_reach_down_their_column,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a colon after a PDF's publisher's dates label is enough": (
+        _a_colon_after_a_publisher_s_dates_label_is_enough,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's publisher's date may run on into a sentence": (
+        _a_publisher_s_date_may_run_on_into_a_sentence,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's version's amendments may open a sentence": (
+        _a_version_s_amendments_may_open_a_sentence,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's publisher's date in numbers may part its figures with two marks": (
+        _a_date_in_numbers_may_part_its_figures_with_two_marks,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a dash after a PDF's publisher's date parts it from nothing": (
+        _a_dash_after_a_publisher_s_date_parts_nothing,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a licence after a PDF's publisher's date parts it from nothing": (
+        _a_licence_after_a_publisher_s_date_parts_nothing,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's dates label alone on its line opens nothing": (
+        _a_dates_label_alone_on_its_line_opens_nothing,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's version's amendments may go on as a sentence": (
+        _a_version_s_amendments_may_go_on_as_a_sentence,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a display on a PDF's first page may be its sidebar": (
+        _a_display_on_a_pdf_s_first_page_may_be_its_sidebar,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "the words drawn in a figure on a PDF's first page may be its sidebar": (
+        _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "the words drawn in a PDF's figure reach only three line heights up": (
+        _a_figure_s_words_reach_only_so_far_up,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a block beside nothing stops no PDF figure's drawn words": (
+        _a_block_beside_nothing_stops_no_figure_s_words,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF figure's word beside a blank of the other column ends its drawn words": (
+        _a_figure_s_word_beside_a_blank_ends_its_words,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a block set across cuts no column beside a PDF's figure": (
+        _a_block_set_across_cuts_no_column_beside_a_figure,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF figure's column runs on only beside its words": (
+        _a_figure_s_column_runs_on_only_beside_its_words,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a block beside nothing on a PDF's first page may be a figure's drawn words": (
+        _a_block_beside_nothing_may_be_a_figure_s_words,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF's statement under a plain label is not quiet": (
+        _a_pdf_s_statement_under_a_plain_label_is_not_quiet,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
     "a PDF's blocks are read in poppler's flow order": (
         _poppler_s_flow_order,

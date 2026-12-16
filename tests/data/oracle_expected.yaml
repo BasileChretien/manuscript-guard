@@ -1,0 +1,72 @@
+# Where statcheck or scrutiny says otherwise than the package, and why.
+#
+# tests/test_oracles.py puts generated sentences to G8 and to statcheck, and generated means
+# to the package's GRIM, GRIMMER and DEBIT and to scrutiny's, and fails on any disagreement
+# that no entry here explains. An entry names a cause of `CAUSES` in that file, which works
+# out from the input at hand whether the cause is the one at work, gives an example that
+# shows the disagreement, and says why the two differ. An entry whose example shows no such
+# disagreement fails, and so does a cause no entry lists.
+#
+# An entry is not a judgement of which side is right. A disagreement that is a bug of the
+# package stays here, with the reason, until the pull request that fixes it takes it out.
+#
+#   statcheck:
+#     - cause: a P printed as nought
+#       example: "Reports t(56) = 5.6, p = .000 data."
+#       why: >-
+#         ...
+
+statcheck:
+  - cause: a P printed as nought
+    example: "Reports t(56) = 5.6, p = .000 data."
+    why: >-
+      statcheck counts a P printed as nought as an error whatever its statistic, since no P is
+      nought (its `pZeroError`, on by default). G8 reads ".000" as a P under 0.0005, which is
+      what a P rounded to three places as nought is, and holds the statistic to that: t(56) =
+      5.6 gives about 0.0000007. Given the same P as "p < 0.0005", statcheck says what G8
+      says. That ".000" is better printed "< .001" is a question of notation, which G8 leaves
+      alone.
+  - cause: a P printed with a power of ten
+    example: "Reports F(2, 181) = 26.77, p = 6.5e-11 data."
+    why: >-
+      statcheck rounds the P it works out to as many decimal places as the printed mantissa
+      has, one for "6.5e-11", so that P rounds to nought and no P printed with a power of ten
+      can agree with its statistic. G8 takes the mantissa's places at the power printed: 6.45
+      to 6.55 times 10 to the -11, which F(2, 181) = 26.77 gives. Given the same P in plain
+      decimals, statcheck says what G8 says.
+  - cause: a P printed as 0.05
+    example: "Reports F(1, 76) = 2.96, p = .05 data."
+    why: >-
+      statcheck takes a P printed as 0.05 as significant at 0.05 (its `pEqualAlphaSig`, on by
+      default), so one whose statistic gives more is a decision error. G8 reads "p = .05" as
+      anything from 0.045 to 0.055, on both sides of the level, and says the P disagrees with
+      its statistic (`p-inconsistent`) but not that the disagreement crosses 0.05.
+  - cause: a statistic whose P may be either side of 0.05
+    example: "Reports t(20) = 2.1, p = .20 data."
+    why: >-
+      statcheck says the disagreement crosses 0.05 by the P of the statistic as printed. G8
+      takes every value the statistic's digits allow and says so only where all of them give
+      a P on the other side: "t(20) = 2.1" is anything from 2.05 to 2.15, a P from 0.044 to
+      0.054, so G8 says only that ".20" disagrees with it (`p-inconsistent`), where statcheck
+      takes the 0.049 of 2.1 and calls it a decision error.
+  - cause: degrees of freedom printed with a decimal
+    example: "Reports t(3.1) = 1.80, p = .165 data."
+    why: >-
+      statcheck takes "t(3.1)" as 3.1 degrees of freedom exactly. G8 reads them as any
+      number printed, anything from 3.05 to 3.15, and holds the P to every value they allow:
+      the degrees of freedom of a Welch test are rounded when they are printed. At 3.1, a t
+      from 1.795 to 1.805 gives a P from 0.1659 to 0.1676, none of which prints as .165; at
+      3.15, 1.80 gives 0.1653, which does.
+
+scrutiny:
+  - cause: a sum of squares no sample of under five has
+    example: {test: grimmer, x: "4.3", sd: "2.7", n: 3, items: 1}
+    why: >-
+      The package's GRIMMER, a port of rsprite2's, passes an SD where some sum of squares
+      within its half unit is whole, of the parity of the total, and no less than that of
+      numbers as even as they can be. For five numbers or more that is enough. For two to
+      four it is not: three whole numbers whose total is 13, a mean of 4.3, have 61, 65, 67,
+      69, 73 or 75 for their squares' sum near it, never 71, which an SD of 2.7 needs.
+      scrutiny 1.0.0 tries such samples one by one and finds none (its NEWS: "For n < 5,
+      GRIMMER also rejects sums of squares that are large enough but unattainable"). Here
+      the package passes an SD that no sample has.

@@ -409,7 +409,7 @@ _QUIET = re.compile(
     r"\b(?:"
     r"contributions?|contributors?(?:hip)?"
     r"|acknowledge?ments?"
-    r"|funding|financial\s+(?:support|disclosures?)"
+    r"|funding|grant\s+information|financial\s+(?:support|disclosures?)"
     r"|competing\s+interests?|conflicts?\s+of\s+interests?"
     r"|declarations?\s+of\s+(?:competing\s+)?interests?"
     r"|disclosures?"
@@ -1204,6 +1204,19 @@ def _run_in_statements(hidden: str, headings: list[Heading]) -> list[tuple[int, 
     word goes on into its sentence, "**Funding** of the NHS fell" (`_a_label`), and a label
     inside a paragraph. `hidden` is the file masked, a listing and a comment blanked."""
     return _labelled(hidden, headings, _names_a_statement)
+
+
+def _plain_statements(hidden: str, headings: list[Heading]) -> list[tuple[int, int]]:
+    """Where each paragraph runs that a statement's name in plain type opens, its colon after
+    it (`_PLAIN_LABEL`), a name `_names_a_statement` takes, "Funding:", "Grant information:",
+    "Acknowledgements:": as a PDF's text has every label, its bold lost. Each is quiet, as a
+    bold label's paragraph is (`_run_in_statements`), so that a funder named once with its
+    acronym is owed no later use (Basile, 2026-12-15, "Make it quiet"). Read for a PDF's text
+    rebuilt into its paragraphs alone (`displays` given to `_file`): in a Word paper or a
+    Markdown file a statement's label is bold, and in a PDF's text read line by line a
+    paragraph runs from one heading to the next; there a paragraph a plain label opens only
+    owes its uses no definition (`_run_in_named`)."""
+    return _labelled(hidden, headings, _names_a_statement, _PLAIN_LABEL)
 
 
 #: A statement's run-in label in plain type at a paragraph's start, its colon after it:
@@ -2566,6 +2579,8 @@ def _file(
     spans = [_heading_span(text, heading) for heading in headings]
     prose = _hide(hidden, spans).replace(NUL, " ")
     statements = _run_in_statements(hidden, headings)
+    if from_pdf and displays is not None:
+        statements = sorted({*statements, *_plain_statements(hidden, headings)})
     keywords = _keywords_lists(text, hidden, headings)
     named = _under_a_section(headings, chain)
     regions = _regions(headings, chain, supplementary=supplementary, abstract_title=abstract_title,

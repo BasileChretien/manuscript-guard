@@ -58,13 +58,14 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
-import shutil
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard import pdf_program
 from manuscript_guard.text.section_names import (
     ABSTRACT_PARTS,
     SECTION_NAMES,
@@ -95,11 +96,22 @@ _DIGITS = re.compile(r"\d+")
 #: as a Word paragraph wholly in bold is read by in a document with no heading style.
 HEADINGS = SECTION_NAMES
 
-#: What is said where a PDF cannot be read here.
+#: What is said where a PDF cannot be read here because no pdftotext is installed
+#: (`not_readable`).
 NO_PDFTOTEXT = (
     "{name} is a PDF, and a PDF is read by pdftotext, which is not installed here: install "
-    "poppler's (or Xpdf's) pdftotext, or ask for the manuscript's source, a .docx, .md or .tex"
+    "poppler's (or Xpdf's) pdftotext (`manuscript-guard doctor` says how), or ask for the "
+    "manuscript's source, a .docx, .md or .tex"
 )
+
+
+def not_readable(name: str) -> str:
+    """What is said where no pdftotext here reads a PDF: none is installed (`NO_PDFTOTEXT`),
+    or each one found and what it did when asked to read one (`pdf_program.unusable`)."""
+    found = pdf_program.choice()
+    if not found.tried and not os.environ.get(pdf_program.POPPLER, "").strip():
+        return NO_PDFTOTEXT.format(name=name)
+    return f"{name} is a PDF, and {pdf_program.unusable(found)}"
 
 
 class UnreadablePdf(ValueError):
@@ -161,6 +173,11 @@ class PdfText:
     of_display: tuple[int | None, ...] = ()
     displays: tuple[str, ...] = ()
     cited: tuple[str, ...] = ()
+    #: Each block taken out as the publisher's matter, its lines: neither G6 nor G14 reads
+    #: it. `labelled` of them were taken by the label they open on (`pdf_layout._by_label`),
+    #: the rest are the first page's sidebar (`pdf_layout._sidebar`).
+    taken: tuple[str, ...] = ()
+    labelled: int = 0
 
     def place(self, line: int | None) -> Place | None:
         """Where line `line` of the text stands, None for no line or one not in it."""
@@ -257,8 +274,8 @@ def is_pdf(path: Path) -> bool:
 
 
 def can_read() -> bool:
-    """Whether a PDF can be read here: `pdftotext` is on PATH."""
-    return shutil.which("pdftotext") is not None
+    """Whether a PDF can be read here: a `pdftotext` is chosen (`pdf_program`)."""
+    return pdf_program.program() is not None
 
 
 #: The names a line of a PDF is a heading by only after a section's number, "3. Result", "3
@@ -562,7 +579,7 @@ def _pdftotext(path: Path, extra: list[str]) -> tuple[str | None, str]:
 
     try:
         done = subprocess.run(
-            ["pdftotext", *extra, "-enc", "UTF-8", str(path), "-"],
+            [pdf_program.program() or pdf_program.NAME, *extra, "-enc", "UTF-8", str(path), "-"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=PDFTOTEXT_SECONDS, check=False,
         )  # fmt: skip
@@ -580,8 +597,8 @@ def _read(path: Path) -> PdfText:
     from manuscript_guard.proof import reading
 
     if not can_read():
-        raise UnreadablePdf(NO_PDFTOTEXT.format(name=path.name))
-    name = reading._pdftotext_name()
+        raise UnreadablePdf(not_readable(path.name))
+    name = reading._pdftotext_name(pdf_program.program())
     found, failed = [], []
     for order, extra in (("layout order", []), ("drawing order", ["-raw"])):
         text, why = _pdftotext(path, extra)
@@ -592,10 +609,15 @@ def _read(path: Path) -> PdfText:
         if paged.lines:
             found.append((paged, text))
     if not found and failed:
-        raise UnreadablePdf(f"{path.name} could not be read: {failed[0]}")
+        raise UnreadablePdf(f"{path.name} could not be read: {pdf_program.failing(failed[0])}")
     if not found:
-        raise UnreadablePdf(f"{path.name} holds no text pdftotext can read: a PDF that is a "
-                            "scanned image cannot be audited")  # fmt: skip
+        # A program that gives no text for any PDF, as one with no setup for its user may,
+        # is said to be at fault rather than the PDF (`pdf_program.failing`).
+        scanned = ("holds no text pdftotext can read: a PDF that is a scanned image cannot "
+                   "be audited")
+        said = pdf_program.failing(scanned)
+        raise UnreadablePdf(f"{path.name} {scanned}" if said == scanned
+                            else f"{path.name} could not be read: {said}")  # fmt: skip
     # The margin's numbers read first, then more lines, then the layout order: `max` keeps
     # the first of those that tie.
     kept, text = max(found, key=lambda one: (one[0].numbered, len(one[0].lines)))
@@ -672,7 +694,8 @@ def _of_layout(path: Path, layout, name: str) -> PdfText:
                    layout.furniture, any(row.printed is not None for row in rows),
                    layout.running, run_in, paragraphs=tuple(row.paragraph for row in rows),
                    of_display=tuple(row.display for row in rows), displays=layout.displays,
-                   cited=tuple(row.cited for row in rows))  # fmt: skip
+                   cited=tuple(row.cited for row in rows), taken=layout.taken,
+                   labelled=layout.labelled)  # fmt: skip
 
 
 #: The title of the supplementary material's statement, which a journal sets among the
@@ -764,11 +787,12 @@ def author(path: Path) -> tuple[str | None, str]:
     """The Author field of the PDF's Info dictionary as `pdfinfo` reads it ("" where it has
     none), with "", or None with why it was not read: no `pdfinfo`, or one that failed or
     took too long."""
-    if shutil.which("pdfinfo") is None:
+    found = pdf_program.beside("pdfinfo")
+    if found is None:
         return None, "pdfinfo is not installed"
     try:
         done = subprocess.run(
-            ["pdfinfo", "-enc", "UTF-8", str(path)], capture_output=True, text=True,
+            [found, "-enc", "UTF-8", str(path)], capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=PDFINFO_SECONDS, check=False,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
@@ -800,6 +824,7 @@ __all__ = [
     "heading_title",
     "headings_of",
     "is_pdf",
+    "not_readable",
     "read_paragraphs",
     "read_pdf",
     "study_title",

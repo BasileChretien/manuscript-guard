@@ -1304,15 +1304,38 @@ _AUTHOR_OPENING = re.compile(
 )
 
 
+#: A line that opens on an author list with the first person's given name in full, as
+#: Chicago and MLA set it: a surname, a comma, a given name, then its initials, a comma, a
+#: stop or "and", "Bursztyn, Leonardo, Aakaash Rao,", "Groves, Robert M., and Lars Lyberg.",
+#: "Ferguson, Neil. "Capturing" (pdf-med-A1 of the real-paper corpus). A given name is a
+#: capital and small letters, "Carl-Erik" too, so a list of genes, "Skipping, NTRK, ALK",
+#: opens none. A line of prose that opens so, "However, Smith and Lee", keeps a list running
+#: over its page, as before.
+_GIVEN = rf"[{_CAPITAL}][^\W\d_{_CAPITAL}]+"
+_NAMES_OPENING = re.compile(
+    rf"\s*[{_CAPITAL}][\w'’-]+,\s+{_GIVEN}(?:-{_GIVEN})?"
+    rf"(?:(?:\s+[{_CAPITAL}]\.)+|,|\.(?=\s|$)|\s+and\s)"
+)
+
+
+#: An entry's number printed bare before its author list, "198 Cohen YC, Zada M," (a paper
+#: of the reading measure, pmc-PMC11497354, whose last three entries were left out of its
+#: list under a first try).
+_BARE_NUMBER = re.compile(rf"\s*\d{{1,4}}\s+(?=[{_CAPITAL}])")
+
+
 def _opens_an_entry(lines: list[str], at: int) -> bool:
     """Whether line `at` of a PDF's text opens a reference list's entry: on an entry's number
-    and a capital, on an author list (`_AUTHOR_OPENING`), or with an entry's shape
-    (`looks_like_reference`), alone or with the line after it."""
+    and a capital, on an author list (`_AUTHOR_OPENING`, `_NAMES_OPENING`), after a bare
+    number (`_BARE_NUMBER`) or not, or with an entry's shape (`looks_like_reference`), alone
+    or with the line after it."""
     from manuscript_guard.auditing.pdf import _NUMBERED_ENTRY
 
     line = lines[at]
-    return bool(_NUMBERED_ENTRY.match(line) or _AUTHOR_OPENING.match(line)
-                or looks_like_reference(line)
+    bare = _BARE_NUMBER.match(line)
+    authors = line[bare.end():] if bare else line
+    return bool(_NUMBERED_ENTRY.match(line) or _AUTHOR_OPENING.match(authors)
+                or _NAMES_OPENING.match(authors) or looks_like_reference(line)
                 or looks_like_reference(" ".join(lines[at : at + 2])))  # fmt: skip
 
 

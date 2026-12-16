@@ -26961,7 +26961,9 @@ def pdf_list_title_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[i
 #: of entries, stays in it; so does an entry in a style no shape reads whole, by its authors,
 #: their initials after a space or after a comma, set close or apart, "Menzel, D.W., Case,
 #: J., 1977." (pdf-multi-C3 of the real-paper corpus, whose list's last two pages were read
-#: as its text).
+#: as its text); and so does one whose first person's given name is in full, "Bursztyn,
+#: Leonardo, Aakaash Rao," (pdf-med-A1, the same); and so does one numbered with no stop,
+#: "198 Cohen YC, Zada M," (pmc-PMC11497354 of the reading measure).
 PDF_LIST_ENDS = {
     "a figure's page after it": (("entry", "entry", "entry"),
                                  ("END", "label", "label", "number", "legend")),
@@ -26977,6 +26979,10 @@ PDF_LIST_ENDS = {
                                       ("END", "label", "number", "legend")),
     "entries read by their authors' initials after a comma": (
         ("initials", "initials"), ("initials",), ("END", "label", "number", "legend")),
+    "entries read by a given name in full": (
+        ("named", "named"), ("named",), ("END", "label", "number", "legend")),
+    "entries numbered with no stop": (
+        ("bare", "bare"), ("bare",), ("END", "label", "number", "legend")),
     "entries an organisation wrote": (("web", "web"), ("web",),
                                       ("END", "label", "number", "legend")),
 }  # fmt: skip
@@ -26984,7 +26990,10 @@ PDF_LIST_ENDS = {
 #: `{w}` words. "authors" an entry in a style no shape reads whole, "Smith AB, Lee CD (2019)
 #: Falls. J Things 12:345-56"; "initials" the first line of one whose initials follow a comma,
 #: `{i}`, as Elsevier sets it, "Menzel, D.W., Case, J., 1977. Concept and design: controlled";
-#: "web" one an organisation wrote, unnumbered, which only its shape as a whole reads
+#: "named" the first line of one whose first person's given name is in full, `{g}` the rest
+#: of its authors, "Bursztyn, Leonardo, Aakaash Rao, and David Moreau."; "bare" the first line
+#: of one numbered with no stop, its authors alone on it; "web" one an
+#: organisation wrote, unnumbered, which only its shape as a whole reads
 #: (`audit.looks_like_reference`).
 PDF_LIST_LINES = {
     "web": "{W} Health Agency. Falls in {w}. Geneva: FHA; 2019. Available from: "
@@ -26992,6 +27001,8 @@ PDF_LIST_LINES = {
     "entry": "{n}. {author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
     "authors": "{author} AB, Lee CD (2019) Falls in {w}. J Things 12:345-56",
     "initials": "{author}, {i}, Lee, C., 2019. Falls in {w} among the older",
+    "named": "{author}, {g}",
+    "bare": "{n} {author} YC, Zada M, Wang S-Y, Bornstein C, David E, Moshe",
     "label": "{W} by month",
     "number": "{n}0",
     "legend": "Figure 1. Falls by month among the 412 patients, 2019.",
@@ -27001,6 +27012,11 @@ PDF_LIST_LINES = {
 
 #: The initials of `PDF_LIST_LINES`' "initials", after the surname's comma.
 PDF_LIST_INITIALS = ("D.W.", "W.", "D.-W.", "A.B.C.", "A. B.")
+#: What follows the surname's comma in `PDF_LIST_LINES`' "named": a given name in full, with
+#: its initials or without, then the other authors or the title.
+PDF_LIST_NAMED = ("Leonardo, Aakaash Rao, and David Moreau.", "Neil. Falls in the cases.",
+                  "Robert M., and Lars Okafor.", "Carl-Erik, Bengt Lee, and Jan Moreau.",
+                  "Jackson G. Falls in the controls.", "Dhaval, et al. Falls in the cases.")
 
 
 @st.composite
@@ -27026,6 +27042,7 @@ def pdf_list_end_papers(draw: st.DrawFn) -> list[tuple[list[tuple[int, str]], in
                 author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
                 lines.append((page, PDF_LIST_LINES[one].format(
                     n=number, author=author, w=words, i=draw(st.sampled_from(PDF_LIST_INITIALS)),
+                    g=draw(st.sampled_from(PDF_LIST_NAMED)),
                     W=draw(st.sampled_from(("Cases", "Falls", "Controls"))))))
         out.append((lines, start, len(lines) if end is None else end))
     return out

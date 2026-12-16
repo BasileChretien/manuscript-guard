@@ -12,8 +12,10 @@ that G3 had inspected showed the correct value.
 
 So the pairing has to be recorded rather than assumed. A figure script calls `record()` with
 everything it wrote, and gets `figures/<stem>.render.json` holding each file's digest and
-the script's. G3 skips a raster only when the manifest says it came from the same run as the
-vector it is standing behind, and both files still match their digests.
+the script's, and, in a project, the script's path from its root and the commit checked out
+(`vcs`), which a build reads to link the figure to the script at that commit. G3 skips a
+raster only when the manifest says it came from the same run as the vector it is standing
+behind, and both files still match their digests.
 
     from manuscript_guard.render import record
 
@@ -57,17 +59,40 @@ def record(script: str | Path, *outputs: str | Path) -> Path:
         )
 
     script_path = Path(script).resolve()
-    document = {
-        "schema": SCHEMA,
-        "rendered_by": script_path.name,
-        "rendered_by_sha256": source_digest(script_path),
-        "outputs": {p.name: sha256_of(p) for p in sorted(paths, key=lambda p: p.name)},
-    }
+    document: dict = {"schema": SCHEMA, "rendered_by": script_path.name}
+    root = _project_root(script_path)
+    if root is not None:
+        document["rendered_by_path"] = script_path.relative_to(root).as_posix()
+    document["rendered_by_sha256"] = source_digest(script_path)
+    if root is not None:
+        from manuscript_guard.emit import vcs_of
+
+        vcs = vcs_of(root)
+        if vcs:
+            document["vcs"] = vcs
+    document["outputs"] = {p.name: sha256_of(p) for p in sorted(paths, key=lambda p: p.name)}
     path = manifest_path(paths[0])
     path.write_text(
         json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
     return path
+
+
+def _project_root(script: Path) -> Path | None:
+    """The root of the project the script is in, the folder holding paper.yaml, or None
+    where it is in none.
+
+    A record names the script by its path from there (`rendered_by_path`) and the commit
+    checked out (`vcs`), as a results fragment does, so that a build can link the figure to
+    the script at that commit; one written outside a project names it by its file name
+    alone, as every record did before."""
+    from manuscript_guard.contracts.project import ContractError, find_root
+
+    try:
+        root = find_root(script.parent)
+    except ContractError:
+        return None
+    return root if script.is_relative_to(root) else None
 
 
 def read(figure: Path) -> dict | None:

@@ -15,11 +15,12 @@ transport. pygls is in a new optional extra, `[editor]`, and the runtime depende
 PyYAML and jsonschema. The command imports pygls inside its function, and
 `tests/test_lazy_imports.py` adds pygls and lsprotocol to `NOT_AT_START`. Where pygls is
 missing, the command exits 2 and says which command installs it for the way this copy was
-installed: as a uv tool, with pip, editable, or run from a source tree. `doctor` already works
-that out (`versions.own()`).
+installed: with `uv tool`, `uv pip`, pipx or pip, as an editable install, or run from a source
+tree. `doctor` already works that out (`versions.own()`).
 The command is in the Checking & Audit group. Like any other command, it starts the daily
-update (`doctor.daily`). A running server keeps the version it started with until the editor
-starts it again, as an open agent session does.
+update (`doctor.daily`). After an update, each check run uses the new version, since each run is
+a new process. The server itself, and with it the reading while typing, keeps the version it
+started with until the editor starts it again, as an open agent session does.
 
 **Two readings.** The server reads at two moments (Basile, 2026-12-16).
 
@@ -59,10 +60,21 @@ show a mark that the next save then takes away.
 
 The server PR splits G2's pass over one file out of `check_numbers`, so that it takes the text
 and the path it is given. `check` calls it on each file as now, and the server calls it on the
-unsaved text. The split must change nothing `check` reports. The `check` reading of
-`tests/test_differential.py` and the corruption harness hold that. The server loads the
-namespace and the reference list this pass reads when it starts, again when a check run ends,
-and when a watched results file changes. A setting, `checkWhileTyping`, on by default, turns
+unsaved text. The pass also adds to what `check_numbers` gathers across files:
+- the keys each file binds (`referenced`), which `_prose_as_value` and `_coverage` read;
+- each binding with its sentence (`sentenced`), which `quoted_whole`, `labelled` and
+  `data_dates` read;
+- the counts behind `project-exemption` (`totals`, `by_project`).
+
+The split returns these to `check_numbers` with the file's findings. The split must change
+nothing `check` reports, which the `check` reading of `tests/test_differential.py` and the
+corruption harness hold. The server loads the namespace and the reference list this pass reads
+when it starts, again when a check run ends, and when a watched results file changes.
+
+The reading's findings go through the stage policy as `check`'s do (`policy.apply_stage`), at
+the stage `check` resolves from `paper.yaml`. Without it, a number typed in a project at
+`design` or `analysis` would be an Error while typing and Information after the save, since
+`unclassified-number` binds from `drafting`. A setting, `checkWhileTyping`, on by default, turns
 this reading off. A LaTeX file is read on save only.
 
 **Where a finding is shown.** Each finding of `check --json` becomes one diagnostic:
@@ -75,7 +87,10 @@ this reading off. A LaTeX file is read on save only.
 - `--json` counts lines and columns from 1, and a column in characters. LSP counts from 0, and a
   column in UTF-16 units unless the client offers UTF-32 (position encodings, LSP 3.17). VS Code
   offers only UTF-16. The server converts each column using the text of its line, so a character
-  outside the Basic Multilingual Plane counts as two units.
+  outside the Basic Multilingual Plane counts as two units. `check` reads a file as plain UTF-8
+  (`read_text`), so a byte-order mark at its start is the first character of its first line,
+  while VS Code leaves it out of the document. On the first line of such a file, the server
+  therefore takes one off each column.
 - A finding has no end column. The underline runs from its column to the end of the word
   there: it stops at white space, and a trailing comma, semicolon, colon, full stop or closing
   bracket is left out. Some findings have no column: the underline then covers the line's
@@ -90,8 +105,9 @@ this reading off. A LaTeX file is read on save only.
   become a link. `Finding` withholds a key or a token as soon as it is made.
 
 An open document may have been edited since it was saved. Its diagnostics are then the check's
-for that file, without the codes G2's pass over one file makes, together with that pass's
-findings on the unsaved text. The check's findings are moved by the lines added or removed above
+for that file, without the findings G2's pass over one file makes (matched by gate and code
+together, since another gate may use the same code), together with that pass's findings on the
+unsaved text. The check's findings are moved by the lines added or removed above
 them since the save. A finding on a line that was edited stays on that line until the next save.
 Once the document is saved and that save's run has ended, the check's findings alone stand.
 
@@ -162,18 +178,23 @@ a copy of the example:
   published.
 - For each manuscript file of the example, in the main text and in the supplement, the reading of
   its saved text gives the findings that `check --json` gives for that file from G2's pass, with
-  the same codes, lines, columns and messages.
+  the same codes, severities, lines, columns and messages.
 - A save during a run queues exactly one more run and stops none.
 - A character outside the Basic Multilingual Plane before a number moves its column by two
-  UTF-16 units.
+  UTF-16 units. A file saved with a byte-order mark has the diagnostics of its first line at
+  the columns the editor shows.
 - Without pygls, `lsp` exits 2 and names the install command. `cli` imports neither pygls nor
   lsprotocol at start.
+- `tests/test_policy.py` holds the reading while typing to the stage. At `analysis`, a number
+  typed unbound is Information; at `drafting`, it is an Error.
 
-The command gets its rows: `docs/commands.md`, an entry in `docs/features.yaml` (redrawn with
-`python tools/feature_map.py`), and `tests/test_reads_nothing.py`. For that last table, `lsp`
-reads the editor's messages, and a file in no project gets nothing, which the log says. The
-command also gets its rows in `tests/test_cli.py`, `tests/test_docs.py` and
-`tests/test_policy.py`.
+The command gets its rows in `docs/commands.md`, `docs/features.yaml` (redrawn with `python
+tools/feature_map.py`), `tests/test_cli.py` and `tests/test_docs.py`. In
+`tests/test_reads_nothing.py` it gets two rows:
+- a `COMMANDS` row saying that `lsp` reads the editor's messages and that a file in no project
+  gets nothing, which the log says. The row has no `exits`, since that test would run the
+  command, and a server waits on its input;
+- a `LATEX` row saying it `reads` a LaTeX manuscript, on save.
 
 **Tests of the extension.** One CI job runs `npm ci`, compiles the TypeScript and packages the
 `.vsix`, and no editor is downloaded (Basile, 2026-12-16). A Python test reads
@@ -203,7 +224,8 @@ A workflow that publishes a release could come later, with his tokens as secrets
 - The pass while typing reads the namespace loaded when the last check ended, or when a watched
   results file last changed.
 - An input changed outside the editor and outside the watched folders is read at the next run.
-- A server keeps its version after the daily update until the editor starts it again.
+- After the daily update, the reading while typing keeps the old version until the editor starts
+  the server again, while each check run uses the new one.
 - There is no quick fix and no hover.
 
 **Not in this design.** A hover that shows a binding's value and the script that made it, from

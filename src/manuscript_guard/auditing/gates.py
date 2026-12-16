@@ -38,6 +38,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding
+from manuscript_guard.text.once import texts_once
 
 #: What `--english` says, as paper.yaml spells it.
 ENGLISH = {"british": "en-GB", "american": "en-US"}
@@ -424,6 +425,7 @@ def audit_project(
     return Project(root=root, paper=paper, authors=None)
 
 
+@texts_once()
 def run_gates(
     paper: Path,
     tree=None,

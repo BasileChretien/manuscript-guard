@@ -13125,10 +13125,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `PATH` that reads a one-page PDF made for the test, else by the one
     `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it
     reads it, else of the first poppler that reads it, else of the first program that does.
-    One neither on `PATH` nor named is not looked for, and the only one found is taken
-    untried: whether the program or the paper is at fault is asked only once it fails on the
-    paper.
+    After those, one is looked for where winget (`oschwartz10612.Poppler`) or Homebrew puts
+    it, for an agent's app started before poppler was installed; one installed anywhere else
+    (Scoop, conda, by hand) and neither on `PATH` nor named is not looked for, and the only
+    one found is taken untried: whether the program or the paper is at fault is asked only
+    once it fails on the paper.
     Pinned by `tests/test_pdf_program.py::test_the_candidates_are_the_variable_s_then_path_s_each_once`,
+    `tests/test_pdf_program.py::test_a_pdftotext_off_path_comes_after_path_s_and_the_variable_s_each_once`,
+    `tests/test_pdf_program.py::test_winget_s_poppler_is_looked_for_where_winget_puts_it_newest_first`,
     `tests/test_pdf_program.py::test_the_lines_and_each_word_s_place_are_chosen_apart`,
     `tests/test_pdf_program.py::test_one_program_is_taken_without_being_run`
     and `tests/test_pdf_program.py::test_the_only_pdftotext_failing_on_a_pdf_is_said_to_be_at_fault_where_it_reads_none`.

@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from manuscript_guard import doctor
+from manuscript_guard import doctor, pdf_program
 from manuscript_guard.cli import main
 from manuscript_guard.contracts._schema import load_schema
 from manuscript_guard.doctor import install as installing
@@ -288,6 +288,44 @@ def test_on_windows_a_variable_without_exe_names_the_program_windows_runs(tmp_pa
     # Elsewhere a program's name is its file's whole name.
     linux = _machine(tmp_path, env={probe.POPPLER: named}, files=files, run=_never)
     assert probe._poppler(linux, quick=True).fix
+
+
+def test_poppler_off_path_is_found_where_winget_puts_it(tmp_path) -> None:
+    """Installed by the person while Codex was open, poppler is in winget's packages folder,
+    on the PATH of a new terminal but not of the app's sandbox (2026-12-16)."""
+    folder = (tmp_path / "local" / "Microsoft" / "WinGet" / "Packages"
+              / f"{pdf_program.WINGET_ID}_Microsoft.Winget.Source_8wekyb3d8bbwe"
+              / "poppler-26.09.0" / "Library" / "bin")  # fmt: skip
+    folder.mkdir(parents=True)
+    for name in ("pdftotext.exe", "pdftoppm.exe", "pdfinfo.exe"):
+        (folder / name).write_bytes(b"")
+    env = {"PATH": "", "PATHEXT": ".EXE", "LOCALAPPDATA": str(tmp_path / "local")}
+    machine = _machine(tmp_path, system=probe.WINDOWS, env=env,
+                       answers={"pdftotext": POPPLER_SAYS})  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.FOUND and seen.path == str(folder / "pdftotext.exe"), seen
+    seen = probe._poppler(_machine(tmp_path, system=probe.WINDOWS, env=env, run=_never), True)
+    assert seen.state == probe.FOUND and seen.path == str(folder / "pdftotext.exe"), seen
+
+
+def test_poppler_off_path_is_found_where_homebrew_puts_it(tmp_path) -> None:
+    """An app opened from the Dock has no /opt/homebrew/bin on its PATH."""
+    files = [Path("/opt/homebrew/bin") / name for name in ("pdftotext", "pdftoppm", "pdfinfo")]
+    machine = _machine(tmp_path, system=probe.MACOS, env={"PATH": "/usr/bin:/bin"},
+                       answers={"pdftotext": POPPLER_SAYS}, files=files)  # fmt: skip
+    seen = probe._poppler(machine, quick=False)
+    assert seen.state == probe.FOUND and seen.path == str(files[0]), seen
+
+
+def test_none_found_says_where_it_was_looked_for(tmp_path) -> None:
+    windows = _machine(tmp_path, system=probe.WINDOWS, env={"PATH": ""}, run=_never)
+    assert probe._poppler(windows, quick=False).said == (
+        "no pdftotext is on PATH, nor where winget puts poppler")
+    mac = _machine(tmp_path, system=probe.MACOS, env={"PATH": ""}, run=_never)
+    assert probe._poppler(mac, quick=False).said == (
+        "no pdftotext is on PATH, nor where Homebrew puts poppler")
+    linux = _machine(tmp_path, env={"PATH": ""}, run=_never)
+    assert probe._poppler(linux, quick=False).said == "no pdftotext is on PATH"
 
 
 def test_r_off_path_on_windows_is_found_where_cran_installs_it_the_newest_first(tmp_path):
@@ -718,6 +756,24 @@ def test_a_command_that_fails_or_r_not_found_yet_says_so(tmp_path, capsys) -> No
                               run=Ran(code=3), ask=lambda _p: "y", find_rscript=lambda: None)
     out = capsys.readouterr().out
     assert code == 1 and "winget exited 3" in out and "R is not found yet" in out
+
+
+def test_a_package_manager_that_cannot_start_is_left_to_the_person_s_own_terminal(
+    tmp_path, capsys
+) -> None:
+    """Under Codex's sandbox winget would not start ("The file cannot be accessed by the
+    system"), and the agent was told only to open a new terminal (2026-12-16)."""
+
+    def refused(argv, **_kwargs):
+        raise OSError(1920, "The file cannot be accessed by the system")
+
+    code = installing.install(_plan(), home=tmp_path, terminal=lambda: True, run=refused,
+                              ask=lambda _p: "yes", find_rscript=_never)  # fmt: skip
+    out = " ".join(capsys.readouterr().out.split())
+    assert code == 1
+    assert ("winget could not be run: The file cannot be accessed by the system: winget "
+            "install A.B. An agent's sandbox may not start it: run it in a terminal of your "
+            "own") in out, out
 
 
 def _release(assets: list[dict]) -> Response:

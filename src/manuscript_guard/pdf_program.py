@@ -1,7 +1,8 @@
 """Which `pdftotext` reads a PDF here, for its lines and for each word's place.
 
 The candidates are each `pdftotext` on PATH in PATH's order and the program
-`MANUSCRIPT_GUARD_POPPLER` names. A PDF's lines, which every reader of its text reads, are
+`MANUSCRIPT_GUARD_POPPLER` names, then one where winget or Homebrew put poppler
+(`install_folders`). A PDF's lines, which every reader of its text reads, are
 read by the first on PATH that reads a PDF, else by the variable's (`program`). Each word's
 place, for its paragraphs (`auditing.pdf_layout`) and the words of a page drawn
 (`checking.pages`), is asked of the variable's program where it reads a PDF, else of the
@@ -18,9 +19,13 @@ and with it, in place of the Xpdf first on PATH in Git Bash, 13 of the corpus's 
 their reference list no longer told into entries (2026-12-15). `pdfinfo` and `pdftoppm` are
 taken from the folder of the program asked for each word's place, else from PATH (`beside`).
 
-A program neither on PATH nor named by the variable is not looked for
-(docs/design/known-gaps.md). Each choice is made once a process for the same programs on disk
-(`choice`, `placing`); `forget` drops them.
+A program started before poppler was installed, an agent's app among them, has the PATH of
+before: under Codex's Windows sandbox the only pdftotext on PATH was MiKTeX's, which did not
+run, and the agent could not install poppler, winget not starting there and no address
+resolving (2026-12-16). Installed by the person, poppler is found where winget or Homebrew
+put it, after those on PATH and the variable's, as a new terminal finds it last on PATH. One
+anywhere else is not looked for (docs/design/known-gaps.md). Each choice is made once a
+process for the same programs on disk (`choice`, `placing`); `forget` drops them.
 """
 
 from __future__ import annotations
@@ -29,6 +34,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -42,6 +48,10 @@ NAME = "pdftotext"
 PROBE_SECONDS = 30
 #: The line `PROBE` holds.
 WORDS = "manuscript-guard reads this line"
+#: winget's id for poppler, the package `doctor` installs on Windows (`doctor.pieces`).
+WINGET_ID = "oschwartz10612.Poppler"
+#: Where Homebrew puts the programs it installs: on Apple silicon, then on Intel.
+HOMEBREW = (Path("/opt/homebrew/bin"), Path("/usr/local/bin"))
 
 
 def _probe(words: str) -> bytes:
@@ -132,12 +142,13 @@ def _runs_as_is(program: str, env: Mapping[str, str], windows: bool) -> bool:
 
 def candidates(env: Mapping[str, str], which: Callable[[str], str | None],
                is_file: Callable[[Path], bool], windows: bool, *,
-               named_first: bool = True) -> list[str]:
+               named_first: bool = True, installed: Sequence[Path] = ()) -> list[str]:
     """The programs to choose from, in their order: where `which` finds a pdftotext, that one
     and each other in PATH's folders, on Windows only a file PATHEXT says Windows runs; and
     the one the variable names, where it is a file, before them where `named_first`, as for
-    each word's place, else after them, as for the lines. A program reached twice, by a link
-    or by two spellings of its folder, is counted once, where it comes first."""
+    each word's place, else after them, as for the lines; then the one in each of `installed`
+    (`install_folders`). A program reached twice, by a link or by two spellings of its
+    folder, is counted once, where it comes first."""
     on_path = []
     first = which(NAME)
     if first:
@@ -153,10 +164,54 @@ def candidates(env: Mapping[str, str], which: Callable[[str], str | None],
     file = _named(named, is_file, windows) if named else None
     found = ([file] if file else []) + on_path if named_first else on_path + (
         [file] if file else [])  # fmt: skip
+    for folder in installed:
+        there = next((folder / form for form in _forms(NAME, env, windows)
+                      if is_file(folder / form)), None)  # fmt: skip
+        if there is not None:
+            found.append(str(there))
     unique: dict[str, str] = {}
     for program in found:
         unique.setdefault(_same(program), program)
     return list(unique.values())
+
+
+def _version_key(name: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"\d+", name))
+
+
+def install_folders(env: Mapping[str, str], windows: bool, mac: bool) -> list[Path]:
+    """The folders the package manager `doctor` installs poppler with puts its programs in,
+    looked in past PATH. On Windows, winget's, as `winget --info` names them (read
+    2026-12-16): for the user, then for the machine, the links folder and the folder of each
+    version of `WINGET_ID` in the packages folder, newest first, then the machine's 32-bit
+    packages folder, which has no links of its own. winget adds the package's folder to PATH
+    where it cannot make links, as on a Windows without developer mode. On a Mac, Homebrew's.
+    Elsewhere none: apt puts poppler in /usr/bin, which is on every PATH."""
+    if mac:
+        return list(HOMEBREW)
+    if not windows:
+        return []
+    roots = [(Path(env[key], *below), links) for key, below, links in (
+        ("LOCALAPPDATA", ("Microsoft", "WinGet"), True), ("PROGRAMFILES", ("WinGet",), True),
+        ("PROGRAMFILES(X86)", ("WinGet",), False)) if env.get(key)]  # fmt: skip
+    folders = []
+    for root, links in roots:
+        if links:
+            folders.append(root / "Links")
+        try:
+            found = list((root / "Packages").glob(f"{WINGET_ID}_*/poppler-*/Library/bin"))
+        except OSError:
+            found = []
+        folders += sorted(found, key=lambda folder: _version_key(folder.parent.parent.name),
+                          reverse=True)  # fmt: skip
+    return folders
+
+
+def installed_here() -> list[Path]:
+    """`install_folders` for this machine. The test suite makes it give none
+    (tests/conftest.py), so that a test that empties PATH finds no poppler that the machine
+    running it has elsewhere."""
+    return install_folders(os.environ, os.name == "nt", sys.platform == "darwin")
 
 
 def identify(program: str, run: Callable | None = None) -> tuple[str, str]:
@@ -264,9 +319,11 @@ def _stamp(program: str) -> tuple[int, int] | None:
 
 def _chosen(places: bool) -> Choice:
     """This process's choice, for each word's place or for the lines, for the variable and
-    PATH as they are and the programs as they are on disk; made again where any changed."""
+    PATH as they are and the programs as they are on disk; made again where any changed, as
+    where poppler has been installed since."""
     env, windows = os.environ, os.name == "nt"
-    found = candidates(env, shutil.which, Path.is_file, windows, named_first=places)
+    found = candidates(env, shutil.which, Path.is_file, windows, named_first=places,
+                       installed=installed_here())  # fmt: skip
     named = env.get(POPPLER, "").strip()
     first_named = bool(places and named and found
                        and found[0] == _named(named, Path.is_file, windows))  # fmt: skip
@@ -328,10 +385,24 @@ def beside(name: str) -> str | None:
     return there or shutil.which(name)
 
 
-#: What to do where no pdftotext reads a PDF here.
-FIX = ("install poppler's pdftotext (`manuscript-guard doctor` says how, and which program "
-       f"it finds), or name one that runs here in {POPPLER}, or ask for the manuscript's "
-       "source, a .docx, .md or .tex")
+def _system() -> str:
+    """This system as `doctor` names it."""
+    return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
+
+
+def fix() -> str:
+    """What to do where no pdftotext reads a PDF here: the command `doctor` gives for this
+    system, for the person to run. Under Codex's Windows sandbox the agent tried winget and a
+    download, and neither could work there (2026-12-16); poppler installed is then found
+    where that command puts it (`install_folders`), with nothing restarted."""
+    from manuscript_guard.doctor import pieces, planning
+
+    command = planning.alone(pieces.BY_KEY["poppler"], _system())
+    return (f"install poppler's pdftotext: the person runs `{command}` in a terminal of their "
+            "own, since an agent's sandbox may not run an installer or reach the network, and "
+            "it is then found where that puts it (`manuscript-guard doctor` says which "
+            f"program it finds); or name one that runs here in {POPPLER}; or ask for the "
+            "manuscript's source, a .docx, .md or .tex")
 
 
 def unusable(found: Choice | None = None) -> str:
@@ -344,10 +415,10 @@ def unusable(found: Choice | None = None) -> str:
     gone = (f"{POPPLER} names {named}, which is not there; " if named and not _named(
         named, Path.is_file, os.name == "nt") else "")  # fmt: skip
     if not found.tried:
-        return f"{gone}no pdftotext is installed here: {FIX}"
+        return f"{gone}no pdftotext is installed here: {fix()}"
     each = "; ".join(f"the one at {one.program}: {one.failed}" for one in found.tried)
     return f"{gone}no pdftotext here reads a PDF: {each}. A program installed for one user " \
-           f"may not run for another, as under an agent's sandbox: {FIX}"
+           f"may not run for another, as under an agent's sandbox: {fix()}"
 
 
 def failing(why: str) -> str:
@@ -362,15 +433,16 @@ def failing(why: str) -> str:
         return why
     return (f"the pdftotext at {found.program}, the only one here, does not read a PDF: "
             f"{failed}. A program installed for one user may not run for another, as under "
-            f"an agent's sandbox: {FIX}")
+            f"an agent's sandbox: {fix()}")
 
 
 __all__ = [
-    "FIX",
+    "HOMEBREW",
     "NAME",
     "POPPLER",
     "PROBE",
     "PROBE_SECONDS",
+    "WINGET_ID",
     "WORDS",
     "Choice",
     "Tried",
@@ -380,9 +452,12 @@ __all__ = [
     "choose",
     "failing",
     "family",
+    "fix",
     "forget",
     "identify",
     "in_folder",
+    "install_folders",
+    "installed_here",
     "placing",
     "places_program",
     "program",

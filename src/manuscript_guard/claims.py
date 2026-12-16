@@ -46,7 +46,7 @@ from pathlib import Path
 import yaml
 
 from manuscript_guard.findings import WARN, Finding
-from manuscript_guard.text.blocks import lines_going_on
+from manuscript_guard.text import blocks
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import NUL, front_matter_end, mask
 
@@ -241,7 +241,7 @@ def block_cuts(text: str, read: str) -> set[int]:
     for found in _BLOCK.finditer(read):
         (cuts.add if found.group("blank") else marked.append)(found.start() + 1)
     if marked:
-        going_on = lines_going_on(text)
+        going_on = blocks.lines_going_on(text)
         cuts.update(at for at in marked if at not in going_on)
     return cuts
 

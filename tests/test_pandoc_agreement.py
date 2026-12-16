@@ -892,6 +892,16 @@ MARKED_LINES = {
     "a quotation under a fenced div's close": "::: note\nW text\n:::\n> W more",
     "a quotation under a line block": "| W line\n> W more",
     "a quotation's line opening on a list's marker": "> W one\n- W two\n> W three",
+    "an item's indented hashes": "- W one\n  # W two",
+    "an item's indented pipe": "- W one\n  |W| two",
+    "an item's hashes at the margin": "- W one\n# W two",
+    "a numbered item's quotation's mark at the margin": "1. W one\n> W two",
+    "a nested quotation's list marker": "> > W one\n> > - W two",
+    "a deeper mark in a quotation's list item": "> - W one\n> > W two",
+    "a table under a heading": "# W head\n| W | W |\n|---|---|\n| W | W |",
+    "a numbered list under a heading": "# W head\n1. W item",
+    "a line block under a heading": "# W head\n| W line",
+    "a list in a quotation's second paragraph": "> W one\n>\n> - W two\n> - W three",
 }
 #: Where pandoc reads the line as the text above it and the walk does not look inside the block,
 #: so the sentence is still cut there (Known gaps).

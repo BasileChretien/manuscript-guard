@@ -23930,6 +23930,24 @@ def test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands(
     assert report.ok
 
 
+from generated import marked_wraps  # noqa: E402
+
+
+@holds(40, marked_wraps())
+def test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Pandoc lets no quotation, heading, list or table interrupt a paragraph, and reads a
+    quotation's lines, their marks taken off, as a document of their own. So a hard wrap that
+    puts a block's mark at a line's start, in a paragraph, a quotation's paragraph or a list
+    item, leaves the line in its sentence, while an item, a heading, a table's row, a line of a
+    line block and a quotation's second paragraph each open one (round 2 of #1114). Every block
+    of `MARKED_BLOCKS` is in each example, and each mark of `BLOCK_MARKS` opens a line in each
+    of its paragraphs."""
+    text, keys = drawn
+    assert READINGS["claims sentences"]()(text) == keys, text
+
+
 # ------------------------------------------------- a communication's anchors and its claims
 
 
@@ -29376,6 +29394,64 @@ def _inline_code_is_read_as_prose(patch: pytest.MonkeyPatch) -> None:
 
 def _a_comment_is_read_as_prose(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(claims_module, "mask", lambda text: text)
+
+
+def _read_going_on_afresh(patch: pytest.MonkeyPatch) -> None:
+    """`lines_going_on` without its cache, so that a rule broken under it is read, and the
+    cache keeps no answer of the broken rule's."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", blocks.lines_going_on.__wrapped__)
+
+
+def _every_line_opening_on_a_mark_opens_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    """The cut before round 2 of #1114: "p" over "> 0.05" was two sentences."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", lambda text: frozenset())
+
+
+def _a_quotation_s_lines_are_not_read_as_a_document(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_DEEPEST_QUOTE", 0)
+
+
+def _every_line_of_a_quotation_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        return real(text, depth) | {number for first, last in walk.quotes
+                                    for number in range(first + 1, last + 1)}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_s_next_item_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        items = set(walk.items)
+        return real(text, depth) | {number for number, line in enumerate(walk.lines)
+                                    if line.start in items}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_item_s_lines_are_read_as_a_quotation_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks._Walk, "_quoted_text", lambda self, index: True)
 
 
 def _a_deleted_stretch_is_left_out(patch: pytest.MonkeyPatch) -> None:
@@ -46335,6 +46411,26 @@ BROKEN = {
     "a comment is read for a claim's words": (
         _a_comment_is_read_as_prose,
         test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands,
+    ),
+    "a sentence is cut at every line opening on a block's mark": (
+        _every_line_opening_on_a_mark_opens_a_sentence,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a quotation's lines are not read as a document of their own": (
+        _a_quotation_s_lines_are_not_read_as_a_document,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "every line of a quotation goes on its sentence": (
+        _every_line_of_a_quotation_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list's next item goes on the sentence above it": (
+        _a_list_s_next_item_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list item's lines are read as a quotation's": (
+        _a_list_item_s_lines_are_read_as_a_quotation_s,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
     ),
     **{
         what: (

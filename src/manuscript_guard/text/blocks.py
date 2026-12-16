@@ -981,7 +981,7 @@ _DEEPEST_QUOTE = 32
 _QUOTE_MARK = re.compile(r"[ ]{0,3}>[ ]?")
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=8)
 def lines_going_on(text: str) -> frozenset[int]:
     """Where each line of `text` starts that pandoc reads as going on the text above it, of
     a paragraph, a list item or a quotation's paragraph, and so opens no block.

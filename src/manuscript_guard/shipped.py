@@ -1,13 +1,14 @@
 """Reading the YAML files the package ships: its word lists, rules and tables under `data/`.
 
 PyYAML parses in Python unless it was built with libyaml, whose parser is written in C. The
-47 YAML files the package ships took 1.70 s of CPU to parse with PyYAML's own loader and
-0.14 s with libyaml's, and a `check` of a typical paper parsed a dozen of them, nearly a
-second of its ten.
+21 YAML files under `data/` took 1.39 s of CPU to parse with PyYAML's own loader and 0.09 s
+with libyaml's, and a `check` of a typical paper parsed a dozen of them, about a second of
+its fourteen.
 
 A file an author writes (paper.yaml, the records, a sidecar) is read with PyYAML's own
 loader as before: what its readers say of a mistake in one was written against that
-loader's errors.
+loader's errors. So is `data/evidence_hierarchies.yaml`, whose reader reads a project's own
+hierarchy too.
 """
 
 from __future__ import annotations

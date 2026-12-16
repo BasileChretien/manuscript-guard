@@ -3,6 +3,7 @@ PyYAML has it (`shipped.py`), and that loader gives the same objects as PyYAML's
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -75,9 +76,12 @@ def test_without_libyaml_a_shipped_file_is_read_with_pyyaml_s_own(
     assert used == [yaml.SafeLoader]
 
 
-#: A check of the project in argv[1], which prints every file under `data/` it parsed with
-#: PyYAML's own loader. In a process of its own, since each reader keeps what it read.
+#: Run in a process of its own, since each reader keeps what it read: a check of the project
+#: in argv[1] where one is given, then each reader named after it ("module:function"). Prints,
+#: as JSON, the files under `data/` each loader parsed.
 _SPY = """
+import importlib
+import json
 import sys
 from pathlib import Path
 
@@ -87,33 +91,79 @@ import manuscript_guard
 
 data = Path(manuscript_guard.__file__).parent / "data"
 shipped = {path.read_text(encoding="utf-8"): path.name for path in data.glob("*.yaml")}
-read = set()
-real = yaml.SafeLoader.__init__
+read = {"pure": set(), "libyaml": set()}
 
 
-def spied(self, stream):
-    if isinstance(stream, str) and stream in shipped:
-        read.add(shipped[stream])
-    real(self, stream)
+def spy(loader, said):
+    real = loader.__init__
+
+    def spied(self, stream):
+        if isinstance(stream, str) and stream in shipped:
+            read[said].add(shipped[stream])
+        real(self, stream)
+
+    loader.__init__ = spied
 
 
-yaml.SafeLoader.__init__ = spied
+spy(yaml.SafeLoader, "pure")
+spy(yaml.CSafeLoader, "libyaml")
+project, readers = sys.argv[1], sys.argv[2:]
+if project:
+    from manuscript_guard.running import gate_run
 
-from manuscript_guard.running import gate_run
-
-gate_run(Path(sys.argv[1]))
-print("\\n".join(sorted(read)))
+    gate_run(Path(project))
+for reader in readers:
+    module, name = reader.split(":")
+    getattr(importlib.import_module(module), name)()
+print(json.dumps({said: sorted(files) for said, files in read.items()}))
 """
 
+#: Every reader of a file under `data/` that reads nothing else, each called without
+#: arguments.
+READERS = (
+    "manuscript_guard.auditing.letter:sentences",
+    "manuscript_guard.auditing.undefined:_list",
+    "manuscript_guard.author_questions:table",
+    "manuscript_guard.claims:read_lists",
+    "manuscript_guard.classify:_shipped",
+    "manuscript_guard.communicate.checking:channels",
+    "manuscript_guard.contracts.models:_listed",
+    "manuscript_guard.currency.novelty:rules",
+    "manuscript_guard.currency.novelty:nothing_left_out",
+    "manuscript_guard.gates.analyses_named:methods",
+    "manuscript_guard.gates.design:_table",
+    "manuscript_guard.gates.disclosures:_data",
+    "manuscript_guard.gates.figure_bars:rules",
+    "manuscript_guard.gates.figure_estimates:rules",
+    "manuscript_guard.gates.figure_source:load_vocabulary",
+    "manuscript_guard.gates.language:_shipped",
+    "manuscript_guard.gates.language:_statistical",
+    "manuscript_guard.gates.writing:load_rules",
+    "manuscript_guard.hidden.words:rules",
+    "manuscript_guard.methods_review:standards_table",
+    "manuscript_guard.stats.interval_words:words",
+)
 
 #: The shipped files read by the reader of an author's file, which reads them as it reads
 #: theirs: the hierarchy of evidence, which paper.yaml may name a project's own in place of.
 READ_AS_AUTHORS = {"evidence_hierarchies.yaml"}
 
 
+def _parsed(project: Path | None, *readers: str) -> dict[str, set[str]]:
+    done = subprocess.run([sys.executable, "-c", _SPY, str(project or ""), *readers],
+                          capture_output=True, text=True, encoding="utf-8",
+                          env={**os.environ}, timeout=600)  # fmt: skip
+    assert done.returncode == 0, done.stderr[-2000:]
+    return {said: set(files) for said, files in json.loads(done.stdout).items()}
+
+
+@needs_libyaml
+def test_every_shipped_file_is_parsed_with_libyaml_by_its_reader() -> None:
+    parsed = _parsed(None, *READERS)
+    assert parsed["pure"] == set()
+    assert parsed["libyaml"] == {path.name for path in SHIPPED} - READ_AS_AUTHORS
+
+
 @needs_libyaml
 def test_a_check_parses_no_shipped_file_with_pyyaml_s_own_loader(project: Path) -> None:
-    done = subprocess.run([sys.executable, "-c", _SPY, str(project)], capture_output=True,
-                          text=True, encoding="utf-8", env={**os.environ}, timeout=600)  # fmt: skip
-    assert done.returncode == 0, done.stderr[-2000:]
-    assert set(done.stdout.split()) - READ_AS_AUTHORS == set()
+    assert _parsed(project)["pure"] - READ_AS_AUTHORS == set()

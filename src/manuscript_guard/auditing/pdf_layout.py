@@ -53,6 +53,7 @@ The markup is read by pattern, as `proof.reading` reads markup, never by an XML 
 from __future__ import annotations
 
 import collections
+import hashlib
 import html
 import math
 import re
@@ -372,16 +373,52 @@ def program() -> str | None:
     return pdf_program.places_program()
 
 
+#: What pdftotext wrote of a PDF with each word's place and which it is, or why it wrote
+#: nothing, by the file, its contents and the program. An audit asked it of each PDF twice,
+#: for where the lines of a reference list are set and for the paragraphs rebuilt, and each
+#: asking ran pdftotext again: up to a second and a half of a long paper's audit. Kept for
+#: the process, as `auditing.pdf` keeps a PDF's text; `forget` drops it.
+_MARKED: dict[tuple, tuple[str, str] | str] = {}
+#: How many PDFs' markup is kept: `compare` reads two versions.
+_KEPT = 8
+
+
+def forget() -> None:
+    """Drop the markup kept, so that the next asking runs pdftotext again."""
+    _MARKED.clear()
+
+
 def markup(path: Path, found: str | None = None) -> tuple[str, str]:
     """What pdftotext writes of `path` with each word's place, and which pdftotext it is: the
     one given, else `program`'s. Raises `NotRebuilt` where it cannot: none found, Xpdf's, or
-    one that failed."""
-    from manuscript_guard.proof.reading import PDFTOTEXT_SECONDS, _pdftotext_name
-    from manuscript_guard.reporting.rows import knows_no_bbox
-
+    one that failed. Asked again of the file unchanged, with the program unchanged on disk,
+    it answers as it did without running the program again (`_MARKED`)."""
     found = found or program()
     if found is None:
         raise NotRebuilt("no pdftotext is installed")
+    try:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        key = (str(path.resolve()), digest, found, pdf_program.stamp(found))
+    except OSError:
+        return _markup(path, found)
+    if key not in _MARKED:
+        while len(_MARKED) >= _KEPT:
+            del _MARKED[next(iter(_MARKED))]
+        try:
+            _MARKED[key] = _markup(path, found)
+        except NotRebuilt as exc:
+            _MARKED[key] = str(exc)
+    kept = _MARKED[key]
+    if isinstance(kept, str):
+        raise NotRebuilt(kept)
+    return kept
+
+
+def _markup(path: Path, found: str) -> tuple[str, str]:
+    """`markup`, running `found`."""
+    from manuscript_guard.proof.reading import PDFTOTEXT_SECONDS, _pdftotext_name
+    from manuscript_guard.reporting.rows import knows_no_bbox
+
     name = _pdftotext_name(found)
     try:
         done = subprocess.run([found, "-bbox-layout", "-enc", "UTF-8", str(path), "-"],

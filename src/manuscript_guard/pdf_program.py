@@ -217,10 +217,31 @@ def installed_here() -> list[Path]:
     return install_folders(os.environ, os.name == "nt", sys.platform == "darwin")
 
 
+#: What each program's `-v` said, by the program and its size and time on disk. The choice
+#: for the lines, the one for each word's place and the audit's notes of the program each
+#: asked it again, four or five runs in one audit. An answer of one that did not start is not
+#: kept, so that it is asked again; `forget` drops the rest.
+_SAID: dict[tuple, tuple[str, str, str]] = {}
+
+
 def _identify(program: str, run: Callable | None = None) -> tuple[str, str, str]:
     """Its family and version as `program -v` says them, "" for each it does not say, and
     why it does not start, as a clause, or "". Its exit says nothing, Xpdf's `-v` ending
-    with 99."""
+    with 99. Asked again of the program unchanged on disk, it answers as it did, unless
+    `run` is given (`_SAID`)."""
+    if run is not None:
+        return _asked(program, run)
+    key = (program, stamp(program))
+    if key not in _SAID:
+        said = _asked(program, None)
+        if said[2]:
+            return said
+        _SAID[key] = said
+    return _SAID[key]
+
+
+def _asked(program: str, run: Callable | None) -> tuple[str, str, str]:
+    """`_identify`, running `program -v`."""
     try:
         done = (run or subprocess.run)(
             [program, "-v"], capture_output=True, text=True, encoding="utf-8",
@@ -308,7 +329,9 @@ def choose(found: Sequence[str], *, named: bool = False, run: Callable | None = 
 _CHOSEN: dict[tuple, Choice] = {}
 
 
-def _stamp(program: str) -> tuple[int, int] | None:
+def stamp(program: str) -> tuple[int, int] | None:
+    """`program`'s size and time on disk, which change when it is replaced; None where it is
+    no file, as a bare name."""
     try:
         stat = os.stat(program)
     except OSError:
@@ -326,7 +349,7 @@ def _chosen(places: bool) -> Choice:
     named = env.get(POPPLER, "").strip()
     first_named = bool(places and named and found
                        and found[0] == _named(named, Path.is_file, windows))  # fmt: skip
-    key = (places, tuple((program, _stamp(program)) for program in found), first_named)
+    key = (places, tuple((program, stamp(program)) for program in found), first_named)
     if key not in _CHOSEN:
         _CHOSEN[key] = choose(found, named=first_named, places=places)
     return _CHOSEN[key]
@@ -364,8 +387,9 @@ def family(program: str) -> str:
 
 
 def forget() -> None:
-    """Drop the choices made, so that the next is made afresh."""
+    """Drop the choices made and what each program said, so that the next is made afresh."""
     _CHOSEN.clear()
+    _SAID.clear()
 
 
 def in_folder(name: str, folder: Path, windows: bool | None = None) -> str | None:

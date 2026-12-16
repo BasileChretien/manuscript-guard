@@ -466,8 +466,8 @@ jobs:
         run: Rscript -e 'for (p in c("jsonlite", "digest", "yaml", "statcheck")) library(p, character.only = TRUE); cat(R.version.string, "\n")'
       # conda-forge has scrutiny 0.6.1, whose GRIMMER and DEBIT 1.0.0 put right, and not
       # roundwork, which 1.0.0 imports. Both are R alone, with nothing to compile, so they come
-      # from CRAN into the environment, whose other packages conda-forge gave. A warm cache
-      # that kept them installs nothing.
+      # from CRAN into the environment, whose other packages conda-forge gave. micromamba
+      # caches the environment as it made it, before this step, so every run installs them.
       - name: scrutiny from CRAN
         shell: bash -el {0}
         timeout-minutes: 4
@@ -480,12 +480,18 @@ jobs:
       - uses: r-lib/actions/setup-pandoc@v2
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
+      # statcheck brings R Markdown, and with it conda-forge's pandoc, which the login shell
+      # puts before the pinned one. This shell is no login shell: its pandoc is the pinned one.
+      - name: The pinned pandoc's folder
+        id: pandoc
+        run: echo "folder=$(dirname "$(command -v pandoc)")" >> "$GITHUB_OUTPUT"
       - run: pip install -e ".[dev]"
       # The login shell puts the conda environment first on PATH, where a Python of its own
       # would run pytest without the package pip installed: setup-python's is named.
       - shell: bash -el {0}
         run: |
-          which python; python --version; which Rscript
+          export PATH="${{ steps.pandoc.outputs.folder }}:$PATH"
+          which python; python --version; which Rscript; pandoc --version | head -n 1
           "$pythonLocation/bin/python" --version
           "$pythonLocation/bin/python" -m pytest -q -rs tests/test_r_emitter.py tests/test_r_quality.py tests/test_oracles.py
 

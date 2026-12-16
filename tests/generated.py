@@ -29676,15 +29676,16 @@ def num_ranges(draw: st.DrawFn) -> tuple[str, dict[int, list[str]]]:
 #: a bound and above one; a few units off it; on the other side of 0.05 from it; printed as
 #: nought; printed as 0.05; printed with a power of ten; beside a statistic printed so
 #: coarsely that its P may be on either side of 0.05, on the side the P of the statistic as
-#: printed is not; and after a t whose degrees of freedom are printed with a decimal.
+#: printed is not; and after a t whose degrees of freedom are printed with a decimal, the
+#: statistic's own P and one on the other side of 0.05.
 ORACLE_PS = ("three places", "two places", "leading nought", "below a bound", "above a bound",
              "off", "across alpha", "nought", "at alpha", "power of ten", "straddling",
-             "decimal df")  # fmt: skip
+             "decimal df", "decimal df across alpha")  # fmt: skip
 #: The tests of `oracle_sentences`, every one in each batch, written as statcheck reads them
 #: as well as G8: a chi-squared as the Greek letter and a 2, with its N or without.
 ORACLE_TESTS = ("t", "F", "chi2", "chi2 with N", "z")
-#: Where each test's statistic is drawn from, in thousandths, by what its P is to be: 0.001
-#: or more, below 0.0001, or above 0.2. And the degrees of freedom of each.
+#: Where each test's statistic is drawn from, in thousandths, by what its P is to be: of any
+#: size, from 1e-8 to near 1; under 0.001; or over 0.25. And the degrees of freedom of each.
 _ORACLE_MODERATE = {"t": (400, 3400), "F": (600, 9000), "chi2": (600, 14000), "z": (300, 3200)}
 _ORACLE_LARGE = {"t": (7000, 12000), "F": (50000, 90000), "chi2": (50000, 90000),
                  "z": (4500, 7000)}  # fmt: skip
@@ -29749,12 +29750,13 @@ def _oracle_given(draw: st.DrawFn, kind: str, p: float, plain: float) -> tuple[s
 def _oracle_sentence(draw: st.DrawFn, test: str, kind: str) -> str:
     """One sentence: words, a test of `test` with a P of `kind`, and words."""
     symbol = "chi2" if test.startswith("chi2") else test
-    if kind == "decimal df":
+    decimal_df = kind.startswith("decimal df")
+    if decimal_df:
         symbol = "t"
     bounds = {"below a bound": _ORACLE_LARGE, "nought": _ORACLE_LARGE,
               "power of ten": _ORACLE_LARGE, "above a bound": _ORACLE_SMALL}.get(
         kind, _ORACLE_MODERATE)  # fmt: skip
-    if kind == "across alpha":
+    if kind.endswith("across alpha"):
         bounds = draw(st.sampled_from((_ORACLE_LARGE, _ORACLE_SMALL)))
     df: tuple[float, ...] = tuple(float(draw(st.integers(*limits)))
                                   for limits in _ORACLE_DEGREES[symbol])  # fmt: skip
@@ -29766,12 +29768,13 @@ def _oracle_sentence(draw: st.DrawFn, test: str, kind: str) -> str:
         places = draw(st.integers(0 if value >= 2 else 1, 1))
     printed = _rounded_to(value, places)
     p = _oracle_p(symbol, value, df)
-    if kind == "decimal df":
+    if decimal_df:
         tenths = draw(st.integers(31, 599).filter(lambda tenths: tenths % 10 != 0))
         printed_df = [str(Decimal(tenths) / 10)]
         shift = draw(st.integers(-49, 49)) / 1000
         p = _oracle_p("t", value, (tenths / 10 + shift,))
-    sign, given = _oracle_given(draw, kind, p, _oracle_p(symbol, float(printed), df))
+    sign, given = _oracle_given(draw, kind.removeprefix("decimal df "), p,
+                                _oracle_p(symbol, float(printed), df))  # fmt: skip
     if symbol in ("t", "z") and draw(st.booleans()):
         printed = draw(st.sampled_from(("-", "\N{MINUS SIGN}"))) + printed
     gap = draw(st.sampled_from((" ", "")))

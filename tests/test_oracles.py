@@ -38,7 +38,7 @@ import re
 import subprocess
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from fractions import Fraction
 from itertools import combinations_with_replacement, product
@@ -167,14 +167,25 @@ def _straddling(read: Read) -> bool:
 
 
 def _decimal_df(read: Read) -> bool:
-    """Some degrees of freedom are printed with a decimal, and the P the statistic gives at
-    them as printed disagrees with the printed P, where G8 takes every value they allow."""
+    """Some degrees of freedom are printed with a decimal; the P the statistic gives at them
+    as printed misses the printed P, and some value they and the statistic allow, half a unit
+    of the last place either side, gives a P that meets it. Worked out here, not by G8."""
     if not any("." in d for d in read.test.df):
         return False
-    low, high = reported._range(str(abs(reported._number(read.test.statistic))))
-    ps = [reported._p(read.test.kind, s, _df(read.test)) for s in (max(low, 0.0), high)]
     printed = reported.p_range(read.test.sign, read.test.p)
-    return printed is not None and (max(ps) < printed[0] or min(ps) > printed[1])
+    if printed is None:
+        return False
+    low, high = _half(str(abs(reported._number(read.test.statistic))))
+    statistic = (float(max(low, Fraction(0))), float(high))
+    dfs = [tuple(map(float, _half(d))) if "." in d else (float(d), float(d))
+           for d in map(reported._pointed, read.test.df)]  # fmt: skip
+
+    def misses(ps: list[float]) -> bool:
+        return max(ps) < printed[0] or min(ps) > printed[1]
+
+    at_printed = [reported._p(read.test.kind, s, _df(read.test)) for s in statistic]
+    allowed = [reported._p(read.test.kind, s, df) for s in statistic for df in product(*dfs)]
+    return misses(at_printed) and not misses(allowed)
 
 
 @dataclass(frozen=True)
@@ -275,7 +286,11 @@ def attainable(x: str, sd: str, n: int, items: int) -> bool:
 
 
 def _unattainable(one: dict[str, Any]) -> bool:
-    return 2 <= one["n"] < 5 and not attainable(one["x"], one["sd"], one["n"], one["items"])
+    """Two to four people, a whole total that gives the mean, and no sample that gives the SD
+    too: the GRIMMER of n under 5, and not a mean GRIM rules out."""
+    count, (lowest, highest) = one["n"] * one["items"], _half(one["x"])
+    return (2 <= one["n"] < 5 and math.ceil(lowest * count) <= math.floor(highest * count)
+            and not attainable(one["x"], one["sd"], one["n"], one["items"]))  # fmt: skip
 
 
 def _ours(test: str, one: dict[str, Any]) -> bool | None:
@@ -414,6 +429,18 @@ def _chi_squared_from_its_lower_tail(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(reported, "p_chi2", lambda chi2, df: 1.0 - special.p_chi2(chi2, df))
 
 
+def _decimal_degrees_of_freedom_never_disagree(patch: pytest.MonkeyPatch) -> None:
+    judge = reported.judge
+
+    def judged(test: reported.Reported, alpha: float = reported.ALPHA) -> Any:
+        verdict = judge(test, alpha)
+        if verdict is None or not any("." in d for d in test.df):
+            return verdict
+        return replace(verdict, inconsistent=False, decision=False)
+
+    patch.setattr(reported, "judge", judged)
+
+
 def _a_total_at_the_upper_tie_is_left_out(patch: pytest.MonkeyPatch) -> None:
     def span(printed: Fraction, places: int, count: int) -> tuple[int, int]:
         half = Fraction(1, 2 * 10**places)
@@ -443,6 +470,8 @@ BROKEN_RULES = {
     "a t's P is one-sided": (_t_is_one_sided, _P),
     "a statistic is its printed value": (_a_statistic_is_its_printed_value, _P),
     "chi-squared from its lower tail": (_chi_squared_from_its_lower_tail, _P),
+    "decimal degrees of freedom never disagree": (_decimal_degrees_of_freedom_never_disagree,
+                                                  _P),  # fmt: skip
     "a total at the upper tie is left out": (_a_total_at_the_upper_tie_is_left_out, _MEANS),
     "the items are forgotten": (_the_items_are_forgotten, _MEANS),
     "any SD goes with a possible mean": (_any_sd_goes_with_a_possible_mean, _MEANS),

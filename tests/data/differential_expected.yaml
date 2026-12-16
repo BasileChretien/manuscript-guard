@@ -24,6 +24,14 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: pdf headings
+    why: >-
+      a PDF's line under the Abstract that holds a summary of the paper's name alone,
+      "Highlights", "Author summary", "Significance", ends the Abstract and is a heading at
+      its level (Basile, 2026-12-16, after a paper reviewed that day whose Abstract ran on
+      through its box of highlights); the generated inputs hold such papers, and the base
+      reads the line as the Abstract's text. Every other heading is the same; the entry it
+      replaces, for a run-in "Keywords:" (window C of the real-paper corpus, row 8), is spent
   - reading: spreads of named means
     why: >-
       GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused
@@ -221,16 +229,6 @@ expected:
       comparison, and "Comparison versus the literature", "Comparison and benchmarking"
       and "Historical group", which main refused, are. The reading is new: what "plan
       sections asked" says, of a case series' plan of one heading of `COMPARISON_HEADINGS`
-  - reading: pdf headings
-    why: >-
-      a run-in "Keywords:" after the words under a PDF's Abstract heading ends the Abstract,
-      as it ends a Word paper's (`section_names.keywords_end`; Basile, 2026-11-15): where
-      words stand after it before the next heading it is a heading of its own, "Keywords", a
-      run-in label like the Abstract's, and in either case the headings after it are the
-      main text's, not the Abstract's parts (window C of the real-paper corpus, row 8). The
-      inputs now hold the Word papers' kinds as a PDF's lines, all but a label in a table's
-      cell, which a PDF does not have; the entry it replaces, for a run-in "Abstract:" and
-      a study's heading (decisions 22 and 23), is spent
   - reading: latex documents
     why: >-
       a heading defined as the CVPR and ICCV author kit defines it, `\@ifstar` between two

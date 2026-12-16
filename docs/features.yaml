@@ -1140,7 +1140,9 @@ features:
       read by a pdftotext that runs here: one that does not, as under an agent's sandbox, is
       passed over for the next, poppler is found where winget or Homebrew put it when PATH
       lacks it, and where none reads one the refusal says what each did and gives the
-      person the command that installs poppler.
+      person the command that installs poppler. A PDF's Abstract ends at a line under it that
+      holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
+      heading named so.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1153,6 +1155,7 @@ features:
       - tests/test_audit_pdf.py
       - tests/test_audit_unnumbered.py
       - tests/test_properties.py::test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order
+      - tests/test_properties.py::test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper
       - tests/test_corruption.py::test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up
       - tests/test_audit_journal_stops.py
       - tests/test_properties.py::test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed

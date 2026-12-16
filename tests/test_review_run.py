@@ -1398,3 +1398,15 @@ def test_a_refused_reply_is_kept_when_another_process_takes_the_folder_away(
     monkeypatch.undo()
     assert taken, "the folder was taken away once"
     assert kept.read_text(encoding="utf-8").rstrip().endswith("the reply")
+
+
+@pytest.mark.parametrize(("seconds", "timeout", "said"), [
+    (0.01, 600, "still waiting (0 min of 10)"), (125, 600, "still waiting (2 min of 10)"),
+    (60, 90, "still waiting (1 min of 1.5)"), (1800, 2400, "still waiting (30 min of 40)"),
+])  # fmt: skip
+def test_a_call_still_waited_for_says_how_long_of_how_long(
+    seconds: float, timeout: float, said: str
+) -> None:
+    from manuscript_guard.panel.commands import waiting_line
+
+    assert waiting_line(seconds, timeout) == said

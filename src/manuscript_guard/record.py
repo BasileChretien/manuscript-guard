@@ -525,7 +525,14 @@ def _quotes_read(project, document: dict) -> tuple[dict | None, str]:
     """What was found of a hand-filed reading's quotes in the files it carries the digests
     of, and the line that says it; None and why where no check could be made, and None and
     nothing where no finding quotes anything."""
-    from manuscript_guard.anchoring import quoted, read_of, sort_quotes, titles_read
+    from manuscript_guard.anchoring import (
+        quoted,
+        read_of,
+        short_said,
+        sort_quotes,
+        titles_read,
+        too_short,
+    )
     from manuscript_guard.gates.review import file_digests, manuscript_digest
     from manuscript_guard.quote_places import place_quotes
 
@@ -560,10 +567,15 @@ def _quotes_read(project, document: dict) -> tuple[dict | None, str]:
     # copied it so (`quote_places.py`).
     quotes["places"] = place_quotes(findings, quotes["anchored"], {**printed, **titles}, written,
                                     latex=latex)  # fmt: skip
-    missed = quotes["unanchored"]
+    # A quote too short to be looked for is told so, apart from one not found (Basile,
+    # 2026-12-15, "Whole cells count").
+    short = short_said(findings, quotes["unanchored"])
+    counted = {str(finding["id"]): too_short(finding) for finding in findings}
+    missed = [ident for ident in quotes["unanchored"] if counted.get(ident) is None]
     said = (
         f"quotes: {len(quotes['anchored'])} found in what the reading read, {len(missed)} not"
         + (f" ({', '.join(missed)})" if missed else "")
+        + (f", {short}" if short else "")
         + why
     )
     return quotes, said

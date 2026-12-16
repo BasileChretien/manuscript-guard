@@ -8743,7 +8743,9 @@ def column_pages(draw: st.DrawFn) -> dict[str, Any]:
 #: where it does not, and None where it quotes nothing, which is unanchored for a model, who
 #: must quote, and in neither list for a person, who may not (D1.2). A quote of paper.yaml's title
 #: or short title is anchored: every reader read them, and no file of the manuscript holds
-#: them (Drug_Japan D41).
+#: them (Drug_Japan D41). Two whole cells of one row of a table are anchored, with their bars
+#: or without, whatever their words; one cell, cells of two rows and part of a cell are not
+#: (an author's panel, 2026-12-15; Basile, "Whole cells count").
 FINDING_QUOTES = {
     "copied": "anchored",
     "typed": "anchored",
@@ -8763,6 +8765,11 @@ FINDING_QUOTES = {
     "lettered heading retyped without its point": "anchored",
     "the title": "anchored",
     "the short title": "anchored",
+    "whole cells of a row": "anchored",
+    "whole cells without their bars": "anchored",
+    "one whole cell": "unanchored",
+    "cells of two rows": "unanchored",
+    "part of a cell": "unanchored",
     "lettered heading without its number": "unanchored",
     "file not read": "unanchored",
     "one word between elisions": "unanchored",
@@ -8851,6 +8858,14 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
     # paper.yaml's, in no file: a quote of either stands only there (Drug_Japan D41).
     titled = [word() for _ in range(draw(st.integers(6, 10)))]
     short = [word() for _ in range(draw(st.integers(4, 5)))]
+    # A table of `main.md`: a header and two rows of three cells, a cell of two words in each
+    # row, at a column drawn, so that two whole cells are fewer than four words.
+    rows = [[word() for _ in range(3)] for _ in range(3)]
+    for row in rows[1:]:
+        at = draw(st.integers(0, 2))
+        row[at] = f"{row[at]} {word()}"
+    table = "\n".join(["| " + " | ".join(rows[0]) + " |", "|---|---|---|",
+                       *("| " + " | ".join(row) + " |" for row in rows[1:])])  # fmt: skip
     paper = {"title": " ".join(titled).capitalize(), "short_title": " ".join(short)}
     for name in ("main.md", "supplementary/S1.md", "other.md"):
         parts, kept, titles = [], [], []
@@ -8865,6 +8880,7 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
                 parts.append(joined(words))
         if name == "main.md":
             parts.append(f"**{label}** " + joined([word() for _ in range(6)]))
+            parts.append(table)
             # A year opens this heading's title: it is no section's number.
             parts += [f"## 2019 {dated}", joined([word() for _ in range(6)]),
                       f"## B12 {lettered}", joined([word() for _ in range(6)])]
@@ -8943,6 +8959,30 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
             return " ".join(titled[start : start + size])
         if kind == "the short title":
             return " ".join(short)
+        if kind in ("whole cells of a row", "whole cells without their bars"):
+            row = draw(st.sampled_from(rows))
+            start = draw(st.integers(0, 1))
+            cells = row[start : start + 2]
+            if kind == "whole cells without their bars":
+                return " ".join(cells)
+            return draw(st.sampled_from(("| {} |", "{}"))).format(" | ".join(cells))
+        if kind == "one whole cell":
+            return draw(st.sampled_from(("| {} |", "{}"))).format(
+                draw(st.sampled_from(rows[1:]))[draw(st.integers(0, 2))])
+        if kind == "cells of two rows":
+            # The last cell of a row and the first of the next, fewer than four words, which
+            # would stand as words of the text.
+            above = draw(st.sampled_from([at for at in (0, 1)
+                                          if len(f"{rows[at][-1]} {rows[at + 1][0]}".split()) < 4]))
+            return f"{rows[above][-1]} | {rows[above + 1][0]}"
+        if kind == "part of a cell":
+            # A cell of two words, its first or its last left out, and the cell beside it.
+            row = draw(st.sampled_from(rows[1:]))
+            at = next(at for at, cell in enumerate(row) if " " in cell)
+            first, last = row[at].split()
+            if at < 2:
+                return f"{last} | {row[at + 1]}"
+            return f"{row[at - 1]} | {first}"
         if kind == "file not read":
             return " ".join(taken("other.md", draw(st.integers(4, 8))))
         if kind == "word changed":

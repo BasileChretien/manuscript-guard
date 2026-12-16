@@ -37,7 +37,7 @@ from pathlib import Path
 import yaml
 
 from manuscript_guard import __version__
-from manuscript_guard.anchoring import read_of, sort_quotes
+from manuscript_guard.anchoring import read_of, sort_quotes, too_short
 from manuscript_guard.contracts._schema import validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.review import reading_digest, reading_slug
@@ -84,6 +84,8 @@ class Outcome:
     #: do not or quote nothing.
     anchored: int = 0
     unanchored: int = 0
+    #: Of the unanchored, how many quote too few words to be looked for (`anchoring.too_short`).
+    short: int = 0
     #: Why the reading was not filed, in words.
     failure: str = ""
     #: Where the refused reply was kept, when there was text to keep.
@@ -507,6 +509,7 @@ def _one(
     transport: Transport | None,
     today: date,
     stop: threading.Event | None = None,
+    waiting: Waiting | None = None,
 ) -> Outcome:
     """Make one call and file its reading, or say why not. Never raises."""
 
@@ -526,8 +529,10 @@ def _one(
     usage: dict[str, int] = {}
     reasoning: int | None = None
     try:
-        reply = client.call(call.model, call.body, key=key, transport=transport, sleep=pause,
-                            max_output_tokens=plan.max_output_tokens)  # fmt: skip
+        with _progress(call, plan.timeout_seconds, waiting):
+            reply = client.call(call.model, call.body, key=key, transport=transport, sleep=pause,
+                                timeout=plan.timeout_seconds,
+                                max_output_tokens=plan.max_output_tokens)  # fmt: skip
         text = reply.text
         parsed = parse_reply(reply.text, design=plan.design)
         path = file_reading(project, plan, call, reply, parsed, today, keys)
@@ -544,10 +549,14 @@ def _one(
         with contextlib.suppress(OSError):
             _forget(project, plan, call)
         majors = sum(1 for finding in parsed["findings"] if finding["severity"] == "major")
-        quotes = _filed_quotes(path)
+        quotes, filed = _filed_quotes(path)
         anchored, unanchored = (len(quotes.get(key) or ()) for key in ("anchored", "unanchored"))
+        missed = set(map(str, quotes.get("unanchored") or ()))
+        short = sum(1 for finding in filed
+                    if str(finding.get("id")) in missed and too_short(finding) is not None)
         return Outcome(
-            call, path, parsed["verdict"], len(parsed["findings"]), majors, anchored, unanchored
+            call, path, parsed["verdict"], len(parsed["findings"]), majors, anchored, unanchored,
+            short=short,
         )
 
     # Printed, so nothing in it that a terminal would act on or could not show.
@@ -563,14 +572,50 @@ def _one(
     return Outcome(call, failure=why, kept=kept)
 
 
-def _filed_quotes(path: Path) -> dict:
-    """What the record just filed at `path` says of its findings' quotes, or nothing."""
+#: What is told while a call is waited for: the call, the seconds since it was sent and how
+#: long it may be waited for.
+Waiting = Callable[[Call, float, float], None]
+#: How often a call still waited for is said to be, in seconds (Basile, 2026-12-15,
+#: "Progress lines": a model Ollama ran on the author's machine took minutes, in silence).
+PROGRESS_SECONDS = 60.0
+
+
+@contextlib.contextmanager
+def _progress(call: Call, timeout: float, waiting: Waiting | None) -> Iterator[None]:
+    """Tell `waiting` every `PROGRESS_SECONDS` that `call` is still waited for, until what
+    it holds returns or raises."""
+    if waiting is None:
+        yield
+        return
+    done = threading.Event()
+    sent = time.monotonic()
+    every = PROGRESS_SECONDS
+
+    def tell() -> None:
+        while not done.wait(every):
+            waiting(call, time.monotonic() - sent, timeout)
+
+    thread = threading.Thread(target=tell, name="manuscript-guard-waiting", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join()
+
+
+def _filed_quotes(path: Path) -> tuple[dict, list[dict]]:
+    """What the record just filed at `path` says of its findings' quotes, and its findings
+    as filed, with their ids; or nothing."""
     try:
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        return {}
-    quotes = document.get("quotes") if isinstance(document, dict) else None
-    return quotes if isinstance(quotes, dict) else {}
+        return {}, []
+    if not isinstance(document, dict):
+        return {}, []
+    quotes, findings = document.get("quotes"), document.get("findings")
+    return (quotes if isinstance(quotes, dict) else {},
+            [f for f in findings if isinstance(f, dict)] if isinstance(findings, list) else [])
 
 
 def run_plan(
@@ -582,6 +627,7 @@ def run_plan(
     today: date | None = None,
     say: Callable[[Outcome], None] | None = None,
     stopping: Callable[[], None] | None = None,
+    waiting: Waiting | None = None,
 ) -> list[Outcome]:
     """Make every call of the plan. Providers are asked side by side, each one call at a
     time, so one slow provider does not hold the others and none is flooded.
@@ -589,6 +635,7 @@ def run_plan(
     An interrupt stops the sending: no call is begun after it. The calls already made
     cannot be recalled, so they are waited for and their replies filed, and every call not
     made comes back as an outcome with `sent` false. A second interrupt is not caught.
+    `waiting` is told, every `PROGRESS_SECONDS`, of each call still waited for.
     """
     today = today or date.today()
     held = {provider: read_key(provider, environ) for provider in providers_of(plan)}
@@ -598,6 +645,10 @@ def run_plan(
     # No call is made until every provider's thread is waiting, so that an interrupt while
     # they are being started stops all of them and not only the ones already listed.
     go = threading.Event()
+
+    def waited(call: Call, seconds: float, timeout: float) -> None:
+        with told:
+            waiting(call, seconds, timeout)
 
     def ask(provider: Provider) -> list[Outcome]:
         go.wait()
@@ -609,7 +660,8 @@ def run_plan(
                 outcomes.append(Outcome(call, failure=NOT_SENT, sent=False))
                 continue
             outcome = _one(
-                project, plan, call, held[provider], keys, transport, today, stop
+                project, plan, call, held[provider], keys, transport, today, stop,
+                waited if waiting is not None else None,
             )
             outcomes.append(outcome)
             if say is not None:

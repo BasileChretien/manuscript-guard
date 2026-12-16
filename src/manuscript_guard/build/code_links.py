@@ -398,28 +398,50 @@ def latex_code_links(project, results) -> CodeLinks | None:
 def _printed_bindings(project, supplementary: bool) -> list:
     """Each binding of one LaTeX document that TeX reads, with its file, in the order TeX
     prints them: not one in what TeX prints as written (a `verbatim` block), after the
-    `\\endinput` its file stops at, or in a file no `\\input` TeX reads reaches, a package
-    among them (round 1 of #1121)."""
+    `\\endinput` its file stops at, or in a file nothing TeX reads inputs or loads as a
+    package (rounds 1 and 2 of #1121). A package's bindings stand where it is loaded."""
     from manuscript_guard.deposit.bound import _printed_at
     from manuscript_guard.text.latex.structure import as_text, endinput, read_document
     from manuscript_guard.text.latex.views import bindings
 
     document = read_document(project.path("manuscript"), supplementary=supplementary)
     read = [source for source in document.sources if not source.loose]
-    starts = _printed_at(read)
-    # Each file is read after the file that inputs it, the entry first; a package is
-    # loaded, not input, and what it holds is printed where a command it defines is used.
+    read_to = {}
+    for source in read:
+        stop = endinput(source)
+        read_to[source.path] = len(source.text) if stop is None else stop[2]
+    packages = {source.path[: -len(".sty")]: source.path for source in read
+                if source.path.lower().endswith(".sty")}  # fmt: skip
+
+    def named(source) -> list[tuple[int, str]]:
+        """What a file inputs and the packages it loads, each with where, before it stops."""
+        found = [*source.targets, *((at, packages[name]) for at, name in source.reading.packages
+                                    if name in packages)]  # fmt: skip
+        return [(at, path) for at, path in found if at < read_to[source.path]]
+
+    # The entry first; a file is reached once a file reached names it, in any order.
     reached = {read[0].path} if read else set()
+    while True:
+        more = {path for source in read if source.path in reached
+                for _at, path in named(source)} - reached  # fmt: skip
+        if not more:
+            break
+        reached |= more
+    # A package stands where the first file reached loads it, not where `_printed_at`,
+    # which follows inputs alone, leaves it.
+    starts, loaded = _printed_at(read), set(packages.values())
+    for source in read:
+        for at, path in named(source):
+            if path in loaded and source.path in reached:
+                loaded.discard(path)
+                starts[path] = (*starts[source.path], at)
     placed = []
     for source in read:
         if source.path not in reached:
             continue
-        stop = endinput(source)
-        read_to = len(source.text) if stop is None else stop[2]
-        reached |= {target for offset, target in source.targets if offset < read_to}
         unread = as_text(source)
         placed += [((*starts.get(source.path, ()), one.start), source.path, one)
-                   for one in bindings(source)[0] if one.start < read_to
+                   for one in bindings(source)[0] if one.start < read_to[source.path]
                    and not any(start <= one.start < end for start, end in unread)]  # fmt: skip
     return [(file, one) for _at, file, one in sorted(placed, key=lambda found: found[0])]
 

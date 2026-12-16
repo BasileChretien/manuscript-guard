@@ -583,9 +583,9 @@ def _latex_manuscript(project: Path) -> None:
 def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(project: Path) -> None:
     """A manuscript written in LaTeX gets the page, its rows in the order TeX prints them: a
     file it inputs between the lines before the `\\input` and those after, and nothing in a
-    comment, in a `verbatim` block, which TeX prints as it is written, in a package, after the
-    `\\endinput` a file stops at or in a file only an `\\input` past it reaches (round 1 of
-    #1121). Its documents carry no link (Known gaps)."""
+    comment, in a `verbatim` block, which TeX prints as it is written, after the `\\endinput` a
+    file stops at, or in a file only an `\\input` past it reaches, and a package's where it is
+    loaded (rounds 1 and 2 of #1121). Its documents carry no link (Known gaps)."""
     from manuscript_guard.build.code_links import latex_code_links
     from manuscript_guard.contracts import load_namespace, load_project
 
@@ -593,15 +593,24 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
     main_tex = project / "manuscript" / "main.tex"
     text = main_tex.read_text(encoding="utf-8")
     at = text.index("The reporting odds ratio was")
-    unprinted = ("\\input{between}\n% \\mg{results.ror.ci_low}\n"
+    unprinted = ("\\input{between}\n\\input{late}\n% \\mg{results.ror.ci_low}\n"
                  "\\begin{verbatim}\n\\mg{results.ror.ci_low}\n\\end{verbatim}\n")
     main_tex.write_text(text[:at] + unprinted + text[at:], encoding="utf-8", newline="")
     (project / "manuscript" / "between.tex").write_text(
         "Over \\mg{results.cohort.n_years} years.\n\\endinput\n\\mg{results.ror.ci_low}\n"
-        "\\input{past}\n", encoding="utf-8")  # fmt: skip
+        "\\input{past}\n\\input{twice}\n", encoding="utf-8")  # fmt: skip
     (project / "manuscript" / "past.tex").write_text("\\mg{results.ror.point}\n", encoding="utf-8")
+    # Reached by `late.tex`, which the tree reads after `between.tex` stopped before it.
+    (project / "manuscript" / "late.tex").write_text("\\input{twice}\n", encoding="utf-8")
+    (project / "manuscript" / "twice.tex").write_text("\\mg{results.case.n_cases}\n",
+                                                      encoding="utf-8")  # fmt: skip
+    (project / "manuscript" / "unused.sty").write_text("\\mg{results.ror.point}\n",
+                                                       encoding="utf-8")  # fmt: skip
+    # Its binding past where the text's first stands in main.tex: placed by its own offset,
+    # it would come after it.
     (project / "manuscript" / "mine.sty").write_text(
-        "\\newcommand{\\cohortyears}{\\mg{results.cohort.n_years}}\n", encoding="utf-8")
+        "%" * 4000 + "\n\\newcommand{\\cohortyears}{\\mg{results.cohort.n_years}}\n",
+        encoding="utf-8")  # fmt: skip
     text_with_package = main_tex.read_text(encoding="utf-8").replace(
         "\\usepackage{mgvalues}", "\\usepackage{mgvalues}\n\\usepackage{mine}", 1)
     main_tex.write_text(text_with_package, encoding="utf-8", newline="")
@@ -616,7 +625,10 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
         < main.index(("value", "ror.point", "main.tex"))  # fmt: skip
     assert ("figure", "forest", "main.tex") in main
     files = {file for _kind, _key, file in main}
-    assert "past.tex" not in files and "mine.sty" not in files
+    assert "past.tex" not in files and "unused.sty" not in files
+    assert ("value", "case.n_cases", "twice.tex") in main
+    # The package's binding where `\\usepackage` loads it, before the text.
+    assert main[0] == ("value", "cohort.n_years", "mine.sty")
     assert [key for _kind, key, file in main if file == "between.tex"] == ["cohort.n_years"]
     assert ("table", "baseline", "main.tex") in main
     # Neither the comment's binding nor the verbatim block's is a row; those TeX prints are.

@@ -152,7 +152,7 @@
   <text x="338" y="541" font-size="12" fill="#f0f6fc">From the Zotero library</text>
   <rect x="314" y="552" width="250" height="21" rx="5" fill="#0d1117" stroke="#d29922" stroke-width="1"/>
   <circle cx="326" cy="562.5" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 326 558.0 A 4.5 4.5 0 0 0 326 567.0 Z" fill="#d29922"/>
-  <text x="338" y="567" font-size="12" fill="#f0f6fc">Cited by DOI, PMID, arXiv or ISBN</text>
+  <text x="338" y="567" font-size="12" fill="#f0f6fc">A work cited by its identifier</text>
   <rect x="314" y="578" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="588.5" r="4.5" fill="#3fb950"/>
   <text x="338" y="593" font-size="12" fill="#f0f6fc">Every cited work gathered</text>

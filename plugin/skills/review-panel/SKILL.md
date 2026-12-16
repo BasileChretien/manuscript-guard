@@ -110,7 +110,7 @@ manuscript-guard review --seal <reviewer-id> --round <n>   # --reading "<who>" f
 every defect the example's first panel found, nearly always as major: a finding is no
 evidence that the paper was read unless it shows the words it is about. Give each finding a
 `quote`: at least four words copied exactly from the manuscript, from the place the finding
-is about, or, for something missing, the heading of the section where it belongs, as the
+is about, or two whole cells of a table's row or more, or, for something missing, the heading of the section where it belongs, as the
 heading reads. Mark words you leave out with `...`. Quote what the reader read, the `.md` or
 the built document; a binding is found either way. The seal looks for each quote in the
 files the reading carries the digests of and says which it did not find; `check` counts

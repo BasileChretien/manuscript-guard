@@ -974,7 +974,18 @@ def _unanchored(path: Path, document: dict, missed: list[str], number: int, who:
     major findings still bind as any others do (D1.1)."""
     if not missed:
         return Report()
+    from manuscript_guard.anchoring import short_said, too_short
+
+    findings = [finding for finding in document.get("findings") or []
+                if isinstance(finding, dict) and "id" in finding]  # fmt: skip
     total = len(document.get("findings") or [])
+    # A quote too short to be looked for is told so, apart from one not found, from the
+    # record's own words (Basile, 2026-12-15, "Whole cells count").
+    counted = {str(finding["id"]): too_short(finding) for finding in findings}
+    unfound = [ident for ident in missed if counted.get(ident) is None]
+    short = short_said(findings, missed)
+    said = (f"nothing found in what it read ({', '.join(unfound)})" if unfound
+            else "too few words to be looked for")  # fmt: skip
     return Report(
         (
             Finding(
@@ -982,11 +993,13 @@ def _unanchored(path: Path, document: dict, missed: list[str], number: int, who:
                 code="finding-unanchored",
                 severity=INFO,
                 message=f"round {number}: {len(missed)} of {total} finding"
-                f"{'' if total == 1 else 's'} of {who} quote nothing found in what it read "
-                f"({', '.join(missed)})",
+                f"{'' if total == 1 else 's'} of {who} quote {said}"
+                + (f"; {short}" if short else ""),
                 path=path,
-                hint="each finding quotes the words it is about, or the heading where what is "
-                "missing belongs; these quotes were not found when the reading was filed. A "
+                hint="each finding quotes the words it is about, four or more, or the heading "
+                "where what is missing belongs, or two whole cells of a table's row or more; "
+                "these quotes were not found when the reading was filed, or were too short to "
+                "be looked for. A "
                 "finding raised is no evidence that the paper was read, so weigh these so, "
                 "and answer a major one as any other",
             ),

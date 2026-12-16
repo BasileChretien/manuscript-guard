@@ -43,7 +43,15 @@ only the pieces of two words or more count towards the four, since one word betw
 elisions is found in almost any paper too (Basile, by question box, round 1 of #581). A
 heading is matched with its number ("2.1", "12", "S1.") and a closing stop set aside, a
 year opening a title being part of it; a word of a heading is not its title. Words of a
-script written without spaces are counted as G7 counts the words beside a value.
+script written without spaces are counted as G7 counts the words beside a value. **Two whole
+cells of one row of a table or more anchor a quote too**, whatever their words (an author's
+panel, 2026-12-15: a reading quoted "| <study> <year> | <design> |" from a pipe table, three
+words, and the seal said it was not found; Basile, "Whole cells count"): with the bars or
+ampersands between them, each piece between two must be a cell, and without them their words
+must be the cells' together, in the row's order (`anchoring._whole_cells`). One cell, cells
+of two rows and part of a cell do not. A quote too short for any of these is told so, "1 too
+short (h6: 3 words, 4 needed)", by the seal and by `finding-unanchored`, rather than said not
+to be found, and `review --run` counts them among the unanchored.
 
 **What was found is kept**, as `quotes: {anchored: [...], unanchored: [...]}` at the end of
 the record, before the seal, and sealed with it where given: a finding made anchored by

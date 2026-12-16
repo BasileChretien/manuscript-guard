@@ -126,6 +126,17 @@ record (a NUL, half of a surrogate pair) refuses the reply while it can still be
 retried twice, because no reply was produced. A timeout is not: the provider may have run
 the request and billed for it.
 
+**A call is waited for as long as the author says** (an author's panel, 2026-12-15: a model
+Ollama ran on the author's machine needed longer than the ten minutes no key could change,
+and the run said the request "may have been billed" and nothing while it waited). Ten
+minutes unset, `review.timeout_seconds` in `paper.yaml` sets the wait, and the statement
+before the run says it. A model the built-in Ollama runs on this machine bills nothing, so
+its timeout says no such thing and names the key; a model it passes on to Ollama's servers,
+and any other provider, is told what it was, since it may have billed. While a call is
+waited for, a line says so every minute, "still waiting (4 min of 10)" (Basile, "Progress
+lines"). A timeout is still not asked again, a local model's neither: another ten minutes of
+waiting is the author's to choose.
+
 **By default every model reads every remit**, because the point of several models is that
 one's blind spot is another's finding; `--one-each` deals one model to each reviewer in
 turn, for a third of the cost with three models. A remit that lists `readers` is read only

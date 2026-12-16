@@ -203,6 +203,7 @@ features:
       - tests/test_study_types.py
       - tests/test_differential.py::test_every_plan_sections_asked_input_holds_each_kind_of_section
       - tests/test_corruption.py::test_a_heading_names_its_section_exactly_whatever_its_words
+      - tests/test_g12_software.py
     docs: docs/stages.md
 
   - id: data-sources
@@ -428,6 +429,7 @@ features:
       - tests/test_binding.py
       - tests/test_rules.py
       - tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values
+      - tests/test_g2_findings.py
 
   - id: render
     stage: write
@@ -599,6 +601,7 @@ features:
       - tests/test_title_case.py
       - tests/test_corruption.py::test_an_entry_cited_only_as_typed_text_is_a_note_with_what_sync_bib_would_do
       - tests/test_corruption.py::test_an_entry_nothing_cites_even_as_typed_text_stays_a_warning
+      - tests/test_g7_findings.py
       - tests/test_corruption.py::test_the_entries_nothing_cites_are_one_note_where_only_cited_works_print
       - tests/test_corruption.py::test_a_list_that_prints_every_entry_keeps_a_warning_for_each
       - tests/test_corruption.py::test_a_latex_paper_s_nocite_of_every_entry_keeps_the_warnings

@@ -12,9 +12,9 @@ recorded when it ran and the build's HEAD, and either must be on a branch of `or
 last fetch saw it. The address is taken from `git remote get-url origin` for three hosts, and
 only the host and the repository's path are kept: no user name, token, port or query.
 
-Nothing here asks the network for anything: a partial clone's missing objects are not
-fetched (`GIT_NO_LAZY_FETCH`, which git reads from 2.44; an older git may fetch them), and no
-git call waits on a prompt. Every git call has a limit of time.
+No git call waits on a prompt, and every one has a limit of time. From git 2.44 on, nothing
+here asks the network for anything: a partial clone's missing objects are not fetched
+(`GIT_NO_LAZY_FETCH`). An older git ignores that variable and may fetch them.
 """
 
 from __future__ import annotations

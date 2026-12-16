@@ -652,6 +652,7 @@ def cmd_build(args: argparse.Namespace) -> int:
     _cli()._print_assembly_warnings(assemble_report, project)
 
     if getattr(args, "annotated", False):
+        _no_page_where_blind(project)
         # Wrapped like the ordinary build. Without this a pandoc failure - Zotero down
         # being the common one - came out of the annotated path as a Python traceback
         # instead of the message that names `--offline`.
@@ -775,8 +776,8 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 def _no_page_where_blind(project) -> None:
     """Where the journal's review is blind, the page an earlier build wrote is removed by a
-    build that writes none, the LaTeX output and `submit --document` among them: it names the
-    repository (round 1 of #1116)."""
+    build that writes none, the LaTeX output, the annotated build and `submit --document`: it
+    names the repository (rounds 1 and 2 of #1116)."""
     from manuscript_guard.build.code_links import blind
 
     if blind(project):

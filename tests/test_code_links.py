@@ -376,23 +376,34 @@ def test_a_blind_review_gets_no_link_and_no_page(project: Path, capsys) -> None:
 
 
 @needs_pandoc
-def test_a_build_that_writes_no_page_removes_one_where_the_review_is_blind(project: Path) -> None:
-    """Round 1 of #1116: `submit --document`, which builds no document, left the page an
-    earlier build wrote, naming the repository, once the review had become blind. So did the
-    LaTeX output, which goes the same way (`_no_page_where_blind`)."""
+@pytest.mark.parametrize("writes_none", ["submit --document", "build --annotated",
+                                         "build --latex"])  # fmt: skip
+def test_a_build_that_writes_no_page_removes_one_where_the_review_is_blind(
+    project: Path, monkeypatch, writes_none: str
+) -> None:
+    """Rounds 1 and 2 of #1116: a build that writes no page, `submit --document`, the
+    annotated build and the LaTeX output, left the page an earlier build wrote, naming the
+    repository, once the review had become blind."""
     import shutil
 
+    from manuscript_guard import cli
     from manuscript_guard.cli import main
 
     _linked(project)
     assert main(["build", str(project), "--offline"]) == 0
+    page = project / "build" / "code-links.html"
+    assert page.is_file()
     returned = project / "returned.docx"
     shutil.copyfile(project / "build" / "manuscript.docx", returned)
     profile = project / "profiles" / "journals" / "demo-journal.yaml"
     profile.write_text(profile.read_text(encoding="utf-8") + "\nblinding: double\n",
                        encoding="utf-8")  # fmt: skip
-    main(["submit", str(project), "--skip-checks", "--document", str(returned)])
-    assert not (project / "build" / "code-links.html").exists()
+    # What the LaTeX output compiles is not what this holds to; the page goes before it.
+    monkeypatch.setattr(cli, "_build_markdown_latex", lambda *arguments: 0)
+    command, option = writes_none.split()
+    extra = ["--document", str(returned)] if option == "--document" else [option]
+    main([command, str(project), "--offline", "--skip-checks", *extra])
+    assert not page.exists()
 
 
 @needs_pandoc

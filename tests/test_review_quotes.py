@@ -728,7 +728,10 @@ def test_a_reading_none_of_whose_findings_quotes_is_sealed_with_one_line(
     before = path.read_bytes()
     assert seal(project) == 0
     assert re.fullmatch(rb"reading_sha256: [0-9a-f]{64}\n", path.read_bytes()[len(before) :])
-    assert "quotes" not in capsys.readouterr().out
+    # What the seal found of the quotes is a line of its own that opens on "quotes". The word
+    # elsewhere is the project's path, which the seal prints and pytest names after the test.
+    said = capsys.readouterr().out.splitlines()
+    assert not [line for line in said if line.lstrip().startswith("quotes")], said
 
 
 def test_quotes_written_by_hand_are_refused_at_the_seal(project: Path, capsys) -> None:

@@ -14130,7 +14130,9 @@ def test_an_sd_in_a_named_row_is_held_to_its_mean_and_its_column_s_n(
     """An SD printed with a mean in a row named for --whole-numbers, in brackets or after a
     plus-minus sign, can go with it where some sum of squares of n whole numbers with that
     total gives it to its places (GRIMMER): an SD of real answers does, rounded down or up,
-    and one between two that such numbers give does not. A mean and SD in a row named for
+    and one between two that such numbers give does not. For two to four numbers, the sum of
+    squares has to be one some sample has: one of the total's parity and no less than the
+    evenest's, which is enough from five on, is not. A mean and SD in a row named for
     --binary can go together where some count of ones among n gives both (DEBIT): the
     sample SD does, a wrong one does not, and the SD over n where no count gives it over
     n - 1 does not; a count and its share, or a percentage and its SD, is no proportion
@@ -14155,6 +14157,15 @@ def _an_sd_is_taken_to_be_rounded_up(patch: pytest.MonkeyPatch) -> None:
         return value - Fraction(1, 10 ** granularity.places(printed)), value
 
     patch.setattr(granularity, "_interval", rounded_up)
+
+
+def _few_numbers_are_held_to_their_sums_of_squares(patch: pytest.MonkeyPatch) -> None:
+    """B2: the SD of two to four whole numbers passed where some sum of squares of the
+    total's parity and no less than the evenest's is within its half unit, as rsprite2's
+    GRIMMER passes it, though no sample of so few has that sum."""
+    from manuscript_guard.stats import granularity
+
+    patch.setattr(granularity, "_FEW", 2)
 
 
 def _a_column_s_n_is_its_neighbour_s(patch: pytest.MonkeyPatch) -> None:
@@ -20918,6 +20929,103 @@ def _an_address_in_brackets_is_a_citation(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(citations_module, "KEY_IN_BODY", re.compile(key))
     patch.setattr(citations_module, "_SIGN", re.compile("@"))
     patch.setattr(citations_module, "BRACKETED", re.compile(rf"\[(?P<body>{group}*@{group}*)\]"))
+
+
+# ------------------------------------------------------------- identifier keys, G7
+
+from generated import identifier_cited, latex_identifier_cited  # noqa: E402
+
+from manuscript_guard.gates import identifier_keys as identifier_keys_module  # noqa: E402
+from manuscript_guard.text import citekeys as citekeys_module  # noqa: E402
+
+
+@holds(100, identifier_cited())
+def test_an_identifier_key_is_read_as_pandoc_reads_it(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """Each identifier key, plain or in pandoc's braces, in a group or narrative, is read as
+    pandoc 3.9.0.2 reads it (`test_the_toolkit_reads_the_citations_pandoc_reads`): a braced
+    key whole and without its braces, a plain one without the marks after it, and a plain DOI
+    key that holds a round bracket or a semicolon only to that character."""
+    text, keys, _cut = drawn
+    found = [use.citekey for use in citations_module.find_citations(text, MAIN)]
+    assert sorted(found) == sorted(keys), text
+
+
+@holds(100, identifier_cited())
+def test_a_doi_key_cut_short_is_told_with_its_whole_key(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """G7 tells each plain DOI key pandoc cuts short, with the whole key its braced form
+    gives, a bracket of the sentence's after it left out, and a locator glued to it; and no
+    other citation, braced, followed by a mark of the sentence's, first in a group, or with
+    a locator or a footnote's mark glued to it (round 1 of #1108)."""
+    text, _keys, cut = drawn
+    told = [whole for use in citations_module.find_citations(text, MAIN)
+            if (whole := identifier_keys_module.cut_short(use.citekey, use.glued))]  # fmt: skip
+    assert sorted(told) == sorted(cut), text
+
+
+@holds(100, identifier_cited())
+def test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """The mask blanks a key, braced or plain, so G1 reads none of a DOI's, a PMID's, an
+    arXiv identifier's or an ISBN's digits as a number the manuscript gives. A locator's are
+    the sentence's, and stay; glued to a DOI key, `@doi:10.1038/x[p. 4]`, its opening `[p.`
+    goes with the key, which the address mask reads from `doi:` to the next space."""
+    text, _keys, _cut = drawn
+    left = re.sub(r"p\. 4| 4\]", "", mask(text))
+    assert re.search(r"\d", left) is None, (text, left)
+
+
+@holds(50, latex_identifier_cited())
+def test_a_latex_citation_reads_an_identifier_key_whole(drawn: tuple[str, list[str]]) -> None:
+    """In LaTeX the command's braces end a key, so a DOI that holds a bracket or a semicolon
+    is read whole and none is told cut."""
+    from manuscript_guard.text.latex.cite import citations as latex_citations
+    from manuscript_guard.text.latex.mask import read
+    from manuscript_guard.text.latex.structure import Source
+
+    text, keys = drawn
+    uses = latex_citations(Source("main.tex", text, read(text)), Path("main.tex"), ())
+    assert sorted(use.citekey for use in uses) == sorted(keys), text
+    assert [use.citekey for use in uses
+            if identifier_keys_module.cut_short(use.citekey, use.glued)] == [], text  # fmt: skip
+
+
+def _a_braced_key_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    plain, glued = citekeys_module.PLAIN, citations_module._NOT_GLUED
+    patch.setattr(citations_module, "KEY_IN_BODY",
+                  re.compile(rf"(?=-?@){glued}-?@(?P<key>{plain})"))  # fmt: skip
+    patch.setattr(citations_module, "NARRATIVE", re.compile(
+        rf"(?=-?@)(?<![\w`\[]){glued}(?P<suppress>-?)@(?P<key>{plain})"))  # fmt: skip
+
+
+def _a_braced_key_keeps_its_braces(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(citations_module, "key_of", lambda written: written.rstrip(".,;:"))
+
+
+def _a_semicolon_is_no_part_of_a_doi(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "_RUNS_ON", re.compile(r"\("))
+
+
+def _a_semicolon_after_a_doi_key_is_part_of_it(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "_RUNS_ON", re.compile(r"[(;]"))
+
+
+def _a_cut_doi_keeps_the_sentence_s_bracket(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "_balanced", lambda written: written.rstrip(".,;:"))
+
+
+def _a_square_bracket_after_a_doi_key_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(citations_module, "_GLUED", re.compile(r"[^\s\]]*"))
+    patch.setattr(identifier_keys_module, "_RUNS_ON", re.compile(r"[(\[]|;[A-Za-z0-9]"))
+
+
+def _a_doi_key_holding_a_bracket_is_told_cut(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "cut_short",
+                  lambda citekey, _glued: citekey if "(" in citekey else None)  # fmt: skip
 
 
 # ------------------------------------------------------- a citation typed as text, G2
@@ -39116,6 +39224,35 @@ BROKEN = {
         _an_address_in_brackets_is_a_citation,
         test_an_e_mail_address_is_no_citation_and_every_key_beside_one_is,
     ),
+    "a braced key is not read": (
+        _a_braced_key_is_not_read, test_an_identifier_key_is_read_as_pandoc_reads_it,
+    ),
+    "a braced key keeps its braces": (
+        _a_braced_key_keeps_its_braces, test_an_identifier_key_is_read_as_pandoc_reads_it,
+    ),
+    "a semicolon is no part of a DOI": (
+        _a_semicolon_is_no_part_of_a_doi, test_a_doi_key_cut_short_is_told_with_its_whole_key,
+    ),
+    "a semicolon after a DOI key is part of it": (
+        _a_semicolon_after_a_doi_key_is_part_of_it,
+        test_a_doi_key_cut_short_is_told_with_its_whole_key,
+    ),
+    "a cut DOI keeps the sentence's bracket": (
+        _a_cut_doi_keeps_the_sentence_s_bracket,
+        test_a_doi_key_cut_short_is_told_with_its_whole_key,
+    ),
+    "a square bracket after a DOI key is the DOI's": (
+        _a_square_bracket_after_a_doi_key_is_the_doi_s,
+        test_a_doi_key_cut_short_is_told_with_its_whole_key,
+    ),
+    "a DOI key holding a bracket is told cut": (
+        _a_doi_key_holding_a_bracket_is_told_cut,
+        test_a_latex_citation_reads_an_identifier_key_whole,
+    ),
+    "the mask passes over a braced key": (
+        _the_mask_with("citation-bare", r"(?<![\w`])-?@[A-Za-z][\w:.#$%&+?<>~/-]*"),
+        test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript,
+    ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
@@ -42923,6 +43060,10 @@ BROKEN = {
     ),
     "a printed SD is taken to be rounded up, not to the nearest": (
         _an_sd_is_taken_to_be_rounded_up,
+        test_an_sd_in_a_named_row_is_held_to_its_mean_and_its_column_s_n,
+    ),
+    "an SD of two to four numbers is held to its sums of squares, not to samples": (
+        _few_numbers_are_held_to_their_sums_of_squares,
         test_an_sd_in_a_named_row_is_held_to_its_mean_and_its_column_s_n,
     ),
     "an SD is held to the n of the column beside its own": (

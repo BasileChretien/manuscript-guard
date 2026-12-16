@@ -19128,6 +19128,10 @@ BINARY_LABELS = ("Male sex", "Current smoker", "Diabetes", "Employed", "Married"
 SD_ROWS = ("down", "up", "wrong", "se", "alone", "binary right", "binary wrong",
                "binary population", "binary se", "binary count", "binary percent",
                "unnamed")  # fmt: skip
+#: The kinds of row the table of two to four people a column holds one of: an SD of real
+#: answers printed below its true value and one above, one no such numbers give, and one
+#: whose sum of squares rsprite2's GRIMMER allows and no sample of so few has (B2).
+FEW_ROWS = ("down", "up", "wrong", "unreached")
 #: How a row of counts and their shares labels them, and how a row of percentages does.
 COUNT_LABELS = ("{name}", "{name}, n (%)")
 PERCENT_LABELS = ("{name}", "{name}, %")
@@ -19158,18 +19162,47 @@ def _half_about(printed: str) -> tuple[Fraction, Fraction]:
     return max(value - half, Fraction(0)), value + half
 
 
-def _squares_fit(total: int, count: int, printed: str) -> bool:
-    """Whether some sum of squares of `count` whole numbers totalling `total` has an SD
-    within half a unit of `printed`: whole, of the total's parity, and no less than that of
-    the total spread evenly, tried one by one."""
+def _sums_allow(total: int, count: int, printed: str) -> list[int]:
+    """The sums of squares of `count` whole numbers totalling `total` whose SD is within half
+    a unit of `printed` as far as rsprite2's GRIMMER asks: whole, of the total's parity, and
+    no less than that of the total spread evenly, tried one by one."""
     low, high = _half_about(printed)
     mean_square = Fraction(total * total, count)
     whole, over = divmod(total, count)
     least = (count - over) * whole**2 + over * (whole + 1) ** 2
     first = math.ceil((count - 1) * low**2 + mean_square)
     last = math.floor((count - 1) * high**2 + mean_square)
-    return any((square - total) % 2 == 0 and square >= least
-               for square in range(first, last + 1))  # fmt: skip
+    return [square for square in range(first, last + 1)
+            if (square - total) % 2 == 0 and square >= least]  # fmt: skip
+
+
+@cache
+def _sample_squares(total: int, count: int, reach: int) -> frozenset[int]:
+    """The sums of squares of `count` whole numbers totalling `total`, each within `reach`
+    of their mean, tried sample by sample: the numbers in order, the last what the total
+    leaves."""
+    centre = total // count
+    found = set()
+    for sample in itertools.combinations_with_replacement(
+        range(centre - reach, centre + reach + 1), count - 1
+    ):
+        last = total - sum(sample)
+        if last >= sample[-1]:
+            found.add(sum(value * value for value in sample) + last * last)
+    return frozenset(found)
+
+
+def _squares_fit(total: int, count: int, printed: str) -> bool:
+    """Whether some `count` whole numbers totalling `total` have an SD within half a unit of
+    `printed`. From five numbers on, a sum of squares `_sums_allow` is one some have; under
+    five it may not be, so the samples are tried. No number of a sum of squares S is further
+    from the mean than the root of S - total^2 / count; the numbers that far, rounded up to a
+    power of two, are tried once for each total."""
+    allowed = _sums_allow(total, count, printed)
+    if count >= 5 or not allowed:
+        return bool(allowed)
+    spread = math.isqrt(max(allowed) - total * total // count) + 2
+    return not _sample_squares(total, count, 1 << spread.bit_length()).isdisjoint(allowed)
 
 
 def _ones_fit(mean: str, count: int, printed: str) -> bool:
@@ -19221,6 +19254,33 @@ def _whole_spread(draw: st.DrawFn, count: int, kind: str) -> tuple[str, str, boo
     raise AssertionError("no SD rounded that way")  # pragma: no cover
 
 
+@cache
+def _unreached(total: int, count: int) -> tuple[int, ...]:
+    """The sums of squares that rsprite2's GRIMMER allows `count` whole numbers totalling
+    `total` and no sample of them has, up to an SD of 4: none from five numbers on."""
+    whole, over = divmod(total, count)
+    least = (count - over) * whole**2 + over * (whole + 1) ** 2
+    most = math.floor((count - 1) * 16 + Fraction(total * total, count))
+    reached = _sample_squares(total, count, 1 << (math.isqrt(most - least) + 2).bit_length())
+    return tuple(square for square in range(least, most + 1, 2) if square not in reached)
+
+
+def _unreached_spread(draw: st.DrawFn, count: int) -> tuple[str, str, bool]:
+    """A mean of `count` answers from 1 to 7, two to four of them, at two places, and an SD
+    that rsprite2's GRIMMER passes and no sample of so few gives: a sum of squares of the
+    total's parity and no less than the evenest that no numbers have. Three totalling 13
+    can have squares summing to 69 or 73 but not to 71 (B2, scrutiny 1.0.0)."""
+    total = draw(st.sampled_from([total for total in range(count, 7 * count + 1)
+                                  if _unreached(total, count)]))  # fmt: skip
+    square = draw(st.sampled_from(_unreached(total, count)))
+    variance = Fraction(count * square - total * total, count * (count - 1))
+    for places in (2, 3, 4):
+        printed = _root_to(variance, places)
+        if _sums_allow(total, count, printed) and not _squares_fit(total, count, printed):
+            return _a_mean(total, count, 2), printed, False
+    raise AssertionError(f"no SD prints {square} alone")  # pragma: no cover
+
+
 def _binary_spread(draw: st.DrawFn, count: int, kind: str) -> tuple[str, str, bool]:
     """A mean of `count` numbers each 0 or 1 at two places with an SD of `kind`, and whether
     DEBIT passes it: "binary right" the sample SD, "binary population" the SD over n where no
@@ -19246,7 +19306,8 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     """A paper with a table of two arms whose header names each one's n, different, a row of
     each kind of `SD_ROWS` in an order drawn, each cell made for its column's n. Then a
     table whose second column's header names its spread a standard error, and one whose
-    header's first cell does, each with a row of SDs no whole numbers give. With the labels
+    header's first cell does, each with a row of SDs no whole numbers give. Then a table of
+    two arms of two to four people each, a row of each kind of `FEW_ROWS`. With the labels
     an auditor names for --whole-numbers and for --binary, as they would type them, and
     each mean with a spread the reading finds (`Spread`): per table, the rows of whole
     numbers in order, then the rows of numbers each 0 or 1."""
@@ -19266,15 +19327,17 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     def row(label: str, cells: list[str]) -> None:
         lines.append("| " + " | ".join([label, *cells]) + " |")
 
-    def spread_row(label: str, kind: str, test: str, held: list[bool]) -> list[Spread]:
-        """A row of `kind`, one cell a column; what the reading finds in it, where
+    def spread_row(label: str, kind: str, test: str, held: list[bool],
+                   ns: list[int] = sizes) -> list[Spread]:  # fmt: skip
+        """A row of `kind`, one cell a column of `ns`; what the reading finds in it, where
         `held[column]` says whether the cell is held to anything."""
-        made = [(_binary_spread if test == "binary" else _whole_spread)(draw, n, kind)
-                for n in sizes]  # fmt: skip
+        made = [_unreached_spread(draw, n) if kind == "unreached" else
+                (_binary_spread if test == "binary" else _whole_spread)(draw, n, kind)
+                for n in ns]  # fmt: skip
         row(label, [draw(st.sampled_from(SPREAD_CELLS)).format(m=mean, s=sd)
                     for mean, sd, _fits in made])  # fmt: skip
         return [(test, len(lines), mean, sd, n, fits if keep else None)
-                for (mean, sd, fits), n, keep in zip(made, sizes, held, strict=True)]
+                for (mean, sd, fits), n, keep in zip(made, ns, held, strict=True)]
 
     first = draw(st.sampled_from(("Characteristic", "Characteristic, mean (SD)")))
     table(first, [draw(st.sampled_from(HEADED)).format(arm=arm, n=n)
@@ -19317,6 +19380,13 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     # The header's first cell names a standard error over every column.
     table("Characteristic, mean (SE)", [f"First (n = {sizes[0]})", f"Second (n = {sizes[1]})"])
     expected += spread_row(whole[5], "wrong", "whole", [False, False])
+    # Two to four people a column, a row of each kind of `FEW_ROWS` in an order drawn.
+    few = [draw(st.integers(2, 4)), draw(st.integers(2, 4))]
+    table(first, [draw(st.sampled_from(HEADED)).format(arm=arm, n=n)
+                  for arm, n in zip(("Pilot", "Comparison"), few, strict=True)])  # fmt: skip
+    for kind in draw(st.permutations(FEW_ROWS)):
+        label = draw(st.sampled_from(SD_LABELS)).format(name=whole[FEW_ROWS.index(kind)])
+        expected += spread_row(label, kind, "whole", [True, True], few)
     lines += ["", draw(sentence).capitalize() + ".", ""]
     return ("\n".join(lines), [label.lower() for label in whole],
             [label.lower() for label in binary], expected)  # fmt: skip
@@ -23906,6 +23976,111 @@ def addressed(draw: st.DrawFn) -> tuple[str, list[str]]:
         for piece in draw(st.permutations(pieces))
     )
     return text, keys
+
+
+# ------------------------------------------------------------- identifier keys, G7
+
+#: An identifier of each kind an identifier key names (DESIGN.md, "A work cited by its
+#: identifier is looked up, and its entry written from the answer"), none ending in a stop.
+IDENTIFIER_KEYS = {
+    "doi": ("10.1038/nature12373", "10.1002/pds.1001", "10.5281/zenodo.1234567",
+            "10.1093/aje/kwab_001"),
+    "pmid": ("15317031", "1", "38012345"),
+    "arxiv": ("1706.03762", "1706.03762v1", "2101.01234v12", "hep-th/9901001"),
+    "isbn": ("978-0-262-03384-8", "0-306-40615-2", "9780306406157"),
+}  # fmt: skip
+#: A citation of the key `{k}`, read whole: in a group, with a locator, suppressed, beside
+#: another key, narrative with a mark `{m}` after it, and each in pandoc's braces; and
+#: narrative with a locator or a footnote's mark glued to it, which pandoc ends the key at.
+IDENTIFIER_KEY_SHAPES = (
+    "[@{k}]", "[see @{k}, p. 4]", "[-@{k}]", "[@{k}; @smith2020]", "@{k}{m}", "[@{{{k}}}]",
+    "[see -@{{{k}}}, p. 4]", "@{{{k}}}{m}", "@{k}[p. 4]", "@{k}[^note]",
+)  # fmt: skip
+#: The marks after a narrative key pandoc and the toolkit read as the sentence's (a mark
+#: such as "?" the toolkit reads as the key's: Known gaps, "A plain key ends after a mark
+#: pandoc leaves out").
+KEY_MARKS = ("", ".", ",", ";", ":")
+#: A DOI that holds a character a plain key ends at, a round bracket or a semicolon, and
+#: the key pandoc 3.9.0.2 reads of it written plain (2026-12-15).
+CUT_DOIS = (
+    ("10.1016/S0140-6736(20)30183-5", "10.1016/S0140-6736"),
+    ("10.1016/0140-6736(93)90590-K", "10.1016/0140-6736"),
+    ("10.1002/sim.CO;2-E", "10.1002/sim.CO"),
+)  # fmt: skip
+#: A citation of the DOI key `{c}`, cut short where written plain and whole in braces; the
+#: last with a locator glued to it.
+CUT_DOI_SHAPES = (
+    "[@{c}]", "[see @{c}, p. 4]", "@{c}{m}", "(see @{c})", "[@{{{c}}}]", "@{{{c}}}{m}",
+    "@{c}[p. 4]",
+)  # fmt: skip
+
+
+@st.composite
+def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+    """Text citing an identifier of every kind in every shape of `IDENTIFIER_KEY_SHAPES`, and each
+    DOI of `CUT_DOIS` in every shape of `CUT_DOI_SHAPES`, its prefix in a case drawn, in an order
+    drawn among drawn words; the keys read, and the whole key of each one cut short. Every
+    kind and every shape in every example, so that a rule broken for one fails under any
+    seed."""
+    after = st.sampled_from((" ", ". ", ", ", "\n", "\n\n"))
+    pieces, keys, cut = [], [], []
+
+    def prefixed(kind: str) -> str:
+        return draw(st.sampled_from((kind, kind.upper(), kind.capitalize()))) + ":"
+
+    for shape in IDENTIFIER_KEY_SHAPES:
+        for kind, identifiers in IDENTIFIER_KEYS.items():
+            key = prefixed(kind) + draw(st.sampled_from(identifiers))
+            pieces.append(shape.format(k=key, m=draw(st.sampled_from(KEY_MARKS))))
+            keys += [key, "smith2020"] if "smith2020" in shape else [key]
+    for shape in CUT_DOI_SHAPES:
+        for whole, read in CUT_DOIS:
+            prefix = prefixed("doi")
+            pieces.append(shape.format(c=prefix + whole, m=draw(st.sampled_from(KEY_MARKS))))
+            braced = "{{{c}}}" in shape
+            keys.append(prefix + (whole if braced else read))
+            if not braced:
+                cut.append(prefix + whole)
+    text = "".join(
+        f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
+        f"{piece}{draw(after)}"
+        for piece in draw(st.permutations(pieces))
+    )
+    return text, keys, cut
+
+
+#: Whole blocks for the reading of citations (`INPUTS`): identifier keys plain, braced and
+#: cut short, in groups and narrative.
+IDENTIFIER_KEY_BLOCKS = (
+    " [@{doi:10.1016/S0140-6736(20)30183-5}] ", " [@doi:10.1016/S0140-6736(20)30183-5] ",
+    " @{DOI:10.1002/sim.CO;2-E}. ", " (see @doi:10.1002/sim.CO;2-E) ", " @pmid:15317031, ",
+    " [see -@{arxiv:1706.03762v1}, p. 4] ", " [@isbn:978-0-262-03384-8; @{a{b}c}] ",
+)  # fmt: skip
+
+
+#: A LaTeX citation of the keys `{k}`, which its braces end.
+LATEX_IDENTIFIER_SHAPES = ("\\cite{{{k}}}", "\\citep[p.~4]{{{k}}}", "\\citet{{{k}}}",
+                           "\\cite{{{k},smith2020}}")  # fmt: skip
+
+
+@st.composite
+def latex_identifier_cited(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """A LaTeX document citing an identifier of every kind and each DOI of `CUT_DOIS` in
+    every shape of `LATEX_IDENTIFIER_SHAPES`, and the keys read: each whole, since the
+    command's braces end it."""
+    identifiers = {kind: draw(st.sampled_from(found)) for kind, found in IDENTIFIER_KEYS.items()}
+    identifiers |= {f"doi{at}": whole for at, (whole, _read) in enumerate(CUT_DOIS)}
+    pieces, keys = [], []
+    for shape in LATEX_IDENTIFIER_SHAPES:
+        for kind, identifier in identifiers.items():
+            key = kind.rstrip("0123456789") + ":" + identifier
+            pieces.append(shape.format(k=key))
+            keys += [key, "smith2020"] if "smith2020" in shape else [key]
+    body = "".join(
+        f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} {piece}. "
+        for piece in draw(st.permutations(pieces))
+    )
+    return f"\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n", keys
 
 
 # ------------------------------------------------------- a citation typed as text, G2
@@ -29256,7 +29431,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "latex titles": latex_titles().flatmap(
         lambda cases: st.sampled_from([files for _kind, files, _titles in cases])),
     "plan citations": credited_plans().map(lambda drawn: drawn[0]),
-    "citations": texts((), ADDRESS_BLOCKS),
+    "citations": texts((), ADDRESS_BLOCKS + IDENTIFIER_KEY_BLOCKS),
     "mask": st.one_of(
         texts(TERMS),
         masked_blocks().map(lambda drawn: drawn[0]),
@@ -30207,9 +30382,11 @@ ORACLE_GRIM = ("from a total", "between totals", "tie rounded down", "not assess
                "every mean fits", "several items", "trailing nought", "negative")  # fmt: skip
 #: For GRIMMER: an SD of answers drawn, one a unit off it, one no whole numbers give, an SD
 #: of two to four answers a few units off theirs, one of a mean that several totals print,
-#: one of means of several items, one beside a mean GRIM rules out, and an SD of nought.
+#: one of means of several items, one beside a mean GRIM rules out, an SD of nought, and an
+#: SD of two to four numbers whose sum of squares rsprite2's GRIMMER allows and no sample of
+#: so few has.
 ORACLE_GRIMMER = ("from data", "a unit off", "no such SD", "small sample", "many sums",
-                  "several items", "mean impossible", "all the same")  # fmt: skip
+                  "several items", "mean impossible", "all the same", "unreached")  # fmt: skip
 #: For DEBIT: the sample SD of a count of ones, the population SD, a unit off the sample's,
 #: one no count gives, all noughts, all ones, a mean and an SD to three places, and a mean
 #: that no count of ones gives.
@@ -30253,9 +30430,12 @@ def _oracle_grim(draw: st.DrawFn, kind: str) -> dict[str, Any]:
 
 def _oracle_grimmer(draw: st.DrawFn, kind: str) -> dict[str, Any]:
     items = draw(st.integers(2, 3)) if kind == "several items" else 1
-    n = {"small sample": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
+    n = {"small sample": (2, 4), "unreached": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
     n = draw(st.integers(*n))
     places = 1 if kind == "many sums" else 2
+    if kind == "unreached":
+        mean, sd, _fits = _unreached_spread(draw, n)
+        return {"x": mean, "sd": sd, "n": n, "items": 1}
     if kind == "all the same":
         value = draw(st.integers(1, 7))
         return {"x": f"{value}.00", "sd": draw(st.sampled_from(("0.00", "0.0", "0"))), "n": n,

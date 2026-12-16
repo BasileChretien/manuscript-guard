@@ -24,6 +24,15 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: spreads of named means
+    why: >-
+      GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused
+      SDs it passed; Basile, 2026-12-16: a bug, its own pull request): a sum of squares of the
+      total's parity and no less than the evenest's is not always one that so few numbers
+      have, three totalling 13 never having 71. The generated tables now hold a table of two
+      to four people a column, with an SD of real answers rounded down and up, one no sample
+      gives, and one only a sum of squares allows, which the base passes and the working tree
+      refuses; every other verdict is the same
   - reading: word lists marked
     why: >-
       a Word paper's reference list that its reference manager's field (Zotero's, EndNote's,
@@ -763,6 +772,13 @@ expected:
       cells too short (an author's panel, 2026-12-15; Basile, "Whole cells count"); the
       inputs now hold a table, quoted by two whole cells, one cell, cells of two rows and part
       of a cell, the last three still unanchored
+  - reading: citations
+    why: >-
+      a braced key, pandoc's `@{...}`, is read as the key between its braces, as pandoc 3.9.0.2
+      reads it (the first pull request of the A1 design): `[see -@{arxiv:1706.03762v1}, p. 4]`
+      and `@{doi:10.1016/S0140-6736(20)30183-5}` hold no key for the base, which starts a key
+      at a letter only, and `arxiv:1706.03762v1` and the whole DOI key for the working tree; a
+      plain key is read by both as it was
   - reading: pdf sidebars
     why: >-
       a PDF's first-page sidebar, set small and narrow beside the title and the Abstract, with

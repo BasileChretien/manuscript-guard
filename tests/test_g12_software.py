@@ -283,6 +283,17 @@ def test_the_two_findings_of_the_software_section_are_g12s(tmp_path: Path) -> No
         "from the plan, naming it in backticks")
 
 
+def test_a_package_considered_and_not_used_that_a_script_loads_is_said_so(
+    tmp_path: Path,
+) -> None:
+    plan = ("# Analysis plan\n\n## Software\n\n### Considered and not used\n\n"
+            "- `brms` 2.0: too slow\n")
+    read = {"analysis/a.R": "library(brms)\n"}
+    [found] = judge_software(tmp_path, plan, read, [], frozenset(), "drafting").findings
+    assert found.message == ("analysis/a.R loads brms, and the plan's Software section lists it "
+                             "among those considered and not used")
+
+
 @pytest.mark.parametrize(("plan", "read", "emitted"), [
     # The emitter records data.table as software.data_table.
     ("- `data.table` 1.15: reads the cases\n", {"analysis/a.R": "x <- 1\n"}, ["data_table"]),

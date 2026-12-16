@@ -94,14 +94,14 @@ def test_sources_gone_and_sources_kept_elsewhere_are_each_said_and_counted(
 
 
 def test_entries_that_name_no_source_are_each_missing(project: Path) -> None:
-    """The ledger's schema refuses a blank `source_file`; one that reaches the gate all the
-    same is a value with no source, and the next one is read too."""
+    """The ledger's schema refuses a blank `source_file` or none; one that reaches the gate
+    all the same is a value with no source, and the next one is read too."""
     loaded, _report = load_project(project)
     _namespace, _results, literature, _loaded = load_namespace(loaded)
     first = next(iter(literature.values.values()))
-    blank = {f"a.blank_{n}": replace(first, key=f"a.blank_{n}",
-                                     detail={**(first.detail or {}), "source_file": " "})
-             for n in (1, 2)}  # fmt: skip
+    named = {key: value for key, value in (first.detail or {}).items() if key != "source_file"}
+    blank = {"a.blank_1": replace(first, key="a.blank_1", detail={**named, "source_file": " "}),
+             "a.blank_2": replace(first, key="a.blank_2", detail=named)}  # fmt: skip
     report = _sources_exist(loaded, replace(literature, values={**blank, **literature.values}))
     assert report.counts["literature_sources_missing"] == 2
     assert [(f.gate, f.code, f.message, f.path) for f in report.findings] == [
@@ -227,6 +227,26 @@ def test_the_note_on_uncited_entries_counts_the_entries_held(
     assert (found.gate, found.severity, found.path) == ("G7", INFO, bib)
     assert found.message == (f"{some} cited nowhere, and the bibliography prints only the "
                              "works cited, so it does not reach the paper: @lonelyStudy2020")
+
+
+def test_a_bib_holding_bytes_that_are_not_utf8_is_read_all_the_same(project: Path) -> None:
+    """A byte Latin-1 wrote, in an entry nothing cites: the keys are read, and the entry is
+    still the one the note names."""
+    bib = _bib(project)
+    bib.write_bytes(bib.read_bytes() + _LONELY.replace("invented", "inv\xe9nted").encode(
+        "latin-1"))  # fmt: skip
+    report = _g7(project)
+    assert not [f for f in report.findings if f.code == "citation-unresolved"]
+    assert _one(report, "bib-entries-uncited").message.endswith(": @lonelyStudy2020")
+
+
+def test_a_narrative_citation_is_counted_as_one(project: Path) -> None:
+    before = _g7(project).counts
+    _append(project / "manuscript" / "main.md",
+            "\n\n@fictionalHepaticCohort2021 reported it first.\n")  # fmt: skip
+    after = _g7(project).counts
+    assert (after["citations"], after["citations_narrative"]) == (
+        before["citations"] + 1, before["citations_narrative"] + 1)
 
 
 def test_an_unknown_key_is_offered_the_three_nearest(project: Path) -> None:

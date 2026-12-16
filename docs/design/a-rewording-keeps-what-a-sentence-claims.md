@@ -61,8 +61,10 @@ consistency makes it claim less than that.
 
 **The sentences are lined up as patience diff does.** Each text is cut into sentences at a
 stop and a space before anything but a lower-case letter, at a blank line, at a line that
-opens a block, and at each line of the front matter. A sentence's key is its words with
-every run of spaces and blanked text made one, so rewrapping changes nothing. Those that
+opens a block, and at each line of the front matter. A line opening on a block's mark that
+pandoc reads as the paragraph's, "> 0.05" wrapped to a line's start, opens none. A
+sentence's key is its words with every run of spaces and blanked text made one, so
+rewrapping changes nothing. Those that
 stand once in each text are lined up first, the longest run of them in order, in n log n:
 the time stays linear in the manuscript, as the facts' comparison does. Between two of them
 lies what the edit changed, its ends that stand in both taken off. Where a stretch has as

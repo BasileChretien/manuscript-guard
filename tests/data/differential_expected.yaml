@@ -791,3 +791,10 @@ expected:
       base reads as text, the amendments' "In the revised version" a revision's residue;
       and a funding statement under a plain label, whose funder named once with its acronym
       the base reports unused, is quiet (Basile, 2026-12-15, "Make it quiet")
+  - reading: claims sentences
+    why: >-
+      a line opening on a quotation's ">", a heading's "#", a list's marker, a number and its
+      stop or bracket, or a table's "|" opens a sentence only where pandoc opens a block there
+      (round 2 of #1114; Basile, 2026-12-16, "A: all five shapes"): the base cuts at every such
+      line, so that "p" over "> 0.05" is two sentences, and the working tree reads a line a
+      paragraph, a list item or a quotation's paragraph goes on in the sentence above it

@@ -287,6 +287,10 @@ class CodeLinks:
     results: object
     linker: Linker
     items: list[Item] = field(default_factory=list)
+    #: Whether the items came in the order the documents print them, as a manuscript written
+    #: in LaTeX gives them (`latex_code_links`); the Markdown build places each file's from
+    #: its end.
+    in_order: bool = False
 
     def table(self, key: str, file: str, line: int, supplementary: bool) -> Link | None:
         table = self.results.tables.get(key)
@@ -364,6 +368,43 @@ def code_links(project, results) -> CodeLinks | None:
     if project.setting(SETTING) is not True or blind(project):
         return None
     return CodeLinks(project, results, linker(project.root))
+
+
+def latex_code_links(project, results) -> CodeLinks | None:
+    """The links of a build of a manuscript written in LaTeX, for the page alone: each
+    `\\mg{}` of a result, a table or a figure that TeX reads, in the order it prints them.
+    Its documents carry no link (Known gaps). None where `code_links` gives none."""
+    from manuscript_guard.build.latex_values import rendered_figures
+    from manuscript_guard.deposit.bound import _printed_at
+    from manuscript_guard.text.latex.structure import as_text, read_document
+    from manuscript_guard.text.latex.views import bindings
+
+    links = code_links(project, results)
+    if links is None:
+        return None
+    links.in_order = True
+    figures = rendered_figures(project)
+    for supplementary in (False, True):
+        document = read_document(project.path("manuscript"), supplementary=supplementary)
+        read = [source for source in document.sources if not source.loose]
+        starts = _printed_at(read)
+        placed = []
+        for source in read:
+            unread = as_text(source)
+            placed += [((*starts.get(source.path, ()), one.start), source.path, one)
+                       for one in bindings(source)[0]
+                       if not any(start <= one.start < end for start, end in unread)]  # fmt: skip
+        for _at, file, one in sorted(placed, key=lambda found: found[0]):
+            if one.namespace == "results":
+                links.value(one.key, file, one.line, supplementary)
+            elif one.namespace == "table":
+                links.table(one.key, file, one.line, supplementary)
+            elif one.namespace == "figure":
+                # The file the LaTeX build includes, as it places it.
+                figure = figures.get(one.key)
+                if figure is not None:
+                    links.figure(one.key, figure, file, one.line, supplementary)
+    return links
 
 
 def blind(project) -> bool:

@@ -487,27 +487,155 @@ def _rewritten(source: Path, target: Path, change) -> None:
 _LATEX = shutil.which("latexmk") and shutil.which("pdflatex")
 
 
-@pytest.mark.skipif(not (PANDOC and _LATEX), reason="pandoc, latexmk and pdflatex are needed")
-def test_the_latex_output_of_a_markdown_manuscript_has_no_link_yet(project: Path) -> None:
-    """Known gaps: `build --latex` writes no link and no page, whatever `code_links` says."""
+def _uncompiled(monkeypatch) -> None:
+    """LaTeX left out: each document "compiled" to the PDF the folder would hold."""
+    from manuscript_guard import cli
+    from manuscript_guard.build import latex_pack
+    from manuscript_guard.build.latex import Compiled
+
+    monkeypatch.setattr(latex_pack, "_alone", lambda project, folder, written, *rest, **named:
+                        [Compiled(folder / f"{name}.pdf") for name in written])  # fmt: skip
+    monkeypatch.setattr(cli, "_pdfs_built", lambda *arguments: 0)
+
+
+@needs_pandoc
+def test_the_latex_output_of_a_markdown_manuscript_carries_the_links(
+    project: Path, monkeypatch
+) -> None:
+    """`build --latex` writes each link as pandoc's `\\href`, a figure's after its caption,
+    and the page; the check that pandoc's LaTeX prints the Markdown's digits passes, though
+    the name of a commit holds digits and a figure's address stands beside its alternative
+    text (`_FIGURE`)."""
     from manuscript_guard.cli import main
 
-    _linked(project)
+    manuscript = project / "manuscript" / "main.md"
+    text = manuscript.read_text(encoding="utf-8")
+    assert text.count("{{figure.forest}}\n") == 1
+    manuscript.write_text(text.replace("{{figure.forest}}\n", "{{figure.forest}}\n\n"
+                                       "Figure 1. The estimate and its interval.\n"),
+                          encoding="utf-8")  # fmt: skip
+    sha = _linked(project)
+    _uncompiled(monkeypatch)
     assert main(["build", str(project), "--latex", "--skip-checks"]) == 0
     written = (project / "build" / "latex" / "submission" / "manuscript.tex").read_text(
         encoding="utf-8")  # fmt: skip
-    assert "github.com" not in written and "mg-code" not in written
+    figure = f"\\href{{https://github.com/owner/paper/blob/{sha}/figures/forest.py}}{{Code}}"
+    table = (f"\\href{{https://github.com/owner/paper/blob/{sha}/analysis/"
+             "01_disproportionality.py}{Code}")  # fmt: skip
+    assert written.count(figure) == 1 and written.count(table) >= 1
+    assert "mg-code" not in written
+    # After the caption, which follows the figure, and before what follows it; the caption
+    # opens with the label the build gives each paragraph.
+    assert re.search(r"\\includegraphics[^\n]*\n\n[^\n]*Figure 1\. The estimate and its "
+                     r"interval\.\n\n" + re.escape(figure) + "\n", written)  # fmt: skip
+    supplement = (project / "build" / "latex" / "submission" / "supplementary.tex").read_text(
+        encoding="utf-8")  # fmt: skip
+    assert "\\href{https://github.com/owner/paper/blob/" in supplement
+    page = (project / "build" / "code-links.html").read_text(encoding="utf-8")
+    assert f">{sha[:9]}<" in page
+
+
+@needs_pandoc
+def test_the_latex_output_without_the_setting_is_the_one_built_before(
+    project: Path, monkeypatch
+) -> None:
+    """The filter `build --latex` now runs places links and changes nothing else."""
+    from manuscript_guard.build import latex_out
+    from manuscript_guard.build.document import FIGURE_CAPTION_LUA
+    from manuscript_guard.cli import main
+
+    _uncompiled(monkeypatch)
+    assert main(["build", str(project), "--latex", "--skip-checks"]) == 0
+    folder = project / "build" / "latex" / "submission"
+    with_filter = {name: (folder / name).read_text(encoding="utf-8")
+                   for name in ("manuscript.tex", "supplementary.tex")}  # fmt: skip
+    # The same build, its pandoc calls given without the filter: a stand-in for subprocess's
+    # `run`, which the module calls by its module's name.
+    filtered, real, seen = f"--lua-filter={FIGURE_CAPTION_LUA.resolve()}", subprocess.run, []
+
+    def run(command, *arguments, **named):
+        if isinstance(command, list) and command[1:5] == ["-f", "markdown", "-t", "latex"]:
+            seen.append(filtered in command)
+            command = [one for one in command if one != filtered]
+        return real(command, *arguments, **named)
+
+    monkeypatch.setattr(latex_out.subprocess, "run", run)
+    assert main(["build", str(project), "--latex", "--skip-checks"]) == 0
+    assert seen and all(seen)
+    for name, text in with_filter.items():
+        assert (folder / name).read_text(encoding="utf-8") == text
     assert not (project / "build" / "code-links.html").exists()
 
 
-@pytest.mark.skipif(not _LATEX, reason="latexmk and pdflatex are needed")
-def test_the_build_of_a_latex_manuscript_writes_no_page_yet(project: Path) -> None:
-    """Known gaps: a manuscript written in LaTeX gets no page, whatever `code_links` says."""
-    from manuscript_guard.cli import main
-
+def _latex_manuscript(project: Path) -> None:
     shutil.rmtree(project / "manuscript")
     shutil.copytree(Path(__file__).parent / "data" / "latex" / "manuscript",
                     project / "manuscript")  # fmt: skip
-    _linked(project)
+
+
+def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(project: Path) -> None:
+    """A manuscript written in LaTeX gets the page, its rows in the order TeX prints them: a
+    file it inputs between the lines before the `\\input` and those after, and nothing in a
+    comment or in a `verbatim` block, which TeX prints as it is written. Its documents carry
+    no link (Known gaps)."""
+    from manuscript_guard.build.code_links import latex_code_links
+    from manuscript_guard.contracts import load_namespace, load_project
+
+    _latex_manuscript(project)
+    main_tex = project / "manuscript" / "main.tex"
+    text = main_tex.read_text(encoding="utf-8")
+    at = text.index("The reporting odds ratio was")
+    unprinted = ("\\input{between}\n% \\mg{results.ror.ci_low}\n"
+                 "\\begin{verbatim}\n\\mg{results.ror.ci_low}\n\\end{verbatim}\n")
+    main_tex.write_text(text[:at] + unprinted + text[at:], encoding="utf-8", newline="")
+    (project / "manuscript" / "between.tex").write_text(
+        "Over \\mg{results.cohort.n_years} years.\n", encoding="utf-8")  # fmt: skip
+    sha = _linked(project)
+    loaded, _report = load_project(project)
+    _namespace, results, _literature, _ = load_namespace(loaded)
+    links = latex_code_links(loaded, results)
+    assert links is not None and links.in_order
+    main = [(item.kind, item.key, item.file) for item in links.items if not item.supplementary]
+    assert main.index(("value", "case.n_cases", "main.tex")) \
+        < main.index(("value", "cohort.n_years", "between.tex")) \
+        < main.index(("value", "ror.point", "main.tex"))  # fmt: skip
+    assert ("figure", "forest", "main.tex") in main
+    assert ("table", "baseline", "main.tex") in main
+    # Neither the comment's binding nor the verbatim block's is a row; those TeX prints are.
+    assert sum(key == "ror.ci_low" for _kind, key, _file in main) \
+        == text.count("\\mg{results.ror.ci_low}") > 0  # fmt: skip
+    assert ("table", "outcome_codes", "supplementary/main.tex") in [
+        (item.kind, item.key, item.file) for item in links.items if item.supplementary]
+    assert links.linked() == len([item for item in links.items if item.link is not None
+                                  and not isinstance(item.link, str)])  # fmt: skip
+    assert any(sha in getattr(item.link, "url", "") for item in links.items)
+    # The page keeps that order, where it sorts a Markdown build's files by name.
+    from manuscript_guard.build.code_links_page import page
+
+    written = page(links, None)
+    inputs = written.index("<code>between.tex:")
+    assert written.index("<code>main.tex:") < inputs < written.rindex("<code>main.tex:")
+
+
+def test_the_build_and_the_submission_of_a_latex_manuscript_write_the_page(
+    project: Path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    from manuscript_guard import cli
+    from manuscript_guard.build import latex, latex_pack
+    from manuscript_guard.cli import main
+
+    _latex_manuscript(project)
+    sha = _linked(project)
+    page = project / "build" / "code-links.html"
+    monkeypatch.setattr(latex, "build_latex", lambda *arguments, **named: [])
+    monkeypatch.setattr(cli, "_pdfs_built", lambda *arguments: 0)
     assert main(["build", str(project), "--skip-checks"]) == 0
-    assert not (project / "build" / "code-links.html").exists()
+    assert f">{sha[:9]}<" in page.read_text(encoding="utf-8")
+    page.unlink()
+    # The pack refused for what LaTeX left undefined, which this stand-in says it left.
+    monkeypatch.setattr(latex_pack, "pack_latex", lambda *arguments, **named:
+                        SimpleNamespace(undefined=("citation x",), files=()))  # fmt: skip
+    main(["submit", str(project), "--skip-checks"])
+    assert f">{sha[:9]}<" in page.read_text(encoding="utf-8")

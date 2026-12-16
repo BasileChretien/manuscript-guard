@@ -352,12 +352,15 @@ def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
 def _latex_from_markdown(project, args: argparse.Namespace):
     """The LaTeX folder and PDFs of a Markdown manuscript, as `latex_pack.LatexPack`, or the
     exit status where it could not be made, said (step 11)."""
+    from manuscript_guard.build.code_links import code_links
     from manuscript_guard.build.document import BuildError
     from manuscript_guard.build.latex import LatexMissing
     from manuscript_guard.build.latex_out import build_from_markdown
+    from manuscript_guard.cli_build import _said_code_links
 
     namespace, results, _literature, _ = load_namespace(project)
-    assembled, assemble_report = assemble(project, namespace, results)
+    links = code_links(project, results)
+    assembled, assemble_report = assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
         print(assemble_report.render(project.root))
         return 1
@@ -377,6 +380,7 @@ def _latex_from_markdown(project, args: argparse.Namespace):
         return 2
     # What writing it found and built it anyway: a journal template that prints no `\nocite`.
     _print_assembly_warnings(packed.report, project)
+    _said_code_links(project, links)
     return packed
 
 

@@ -103,6 +103,31 @@ def test_why_a_pdf_was_not_marked_is_kept_too(
     assert _layouts(ran) == 1
 
 
+@pytest.mark.parametrize("stopped", [subprocess.TimeoutExpired("pdftotext", 1), OSError("locked")],
+                         ids=["timed out", "not started"])
+def test_a_program_that_did_not_answer_is_run_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped: Exception
+) -> None:
+    """A pdftotext that did not answer in time, or did not start, is run again at the next
+    asking, as main ran it again: only an answer it gave is kept."""
+    ran = _ran(monkeypatch)
+    answer = subprocess.run
+    tries: list[int] = []
+
+    def once_stopped(args, **kwargs):
+        if "-bbox-layout" in args and not tries:
+            tries.append(1)
+            raise stopped
+        return answer(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", once_stopped)
+    program, paper = _program(tmp_path), _paper(tmp_path)
+    with pytest.raises(pdf_layout.NotRebuilt):
+        pdf_layout.markup(paper, program)
+    assert pdf_layout.markup(paper, program)[0] == MARKUP
+    assert _layouts(ran) == 1
+
+
 def test_forgetting_runs_it_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ran = _ran(monkeypatch)
     program, paper = _program(tmp_path), _paper(tmp_path)

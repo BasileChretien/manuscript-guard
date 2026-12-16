@@ -376,8 +376,10 @@ def program() -> str | None:
 #: What pdftotext wrote of a PDF with each word's place and which it is, or why it wrote
 #: nothing, by the file, its contents and the program. An audit asked it of each PDF twice,
 #: for where the lines of a reference list are set and for the paragraphs rebuilt, and each
-#: asking ran pdftotext again: up to a second and a half of a long paper's audit. Kept for
-#: the process, as `auditing.pdf` keeps a PDF's text; `forget` drops it.
+#: asking ran pdftotext over the whole paper again. Kept for the process, as `auditing.pdf`
+#: keeps a PDF's text; `forget` drops it. Only an answer is kept: a pdftotext that did not
+#: answer in time or did not start is run again at the next asking, as `pdf_program` asks
+#: again one that did not start.
 _MARKED: dict[tuple, tuple[str, str] | str] = {}
 #: How many PDFs' markup is kept: `compare` reads two versions.
 _KEPT = 8
@@ -406,12 +408,18 @@ def markup(path: Path, found: str | None = None) -> tuple[str, str]:
             del _MARKED[next(iter(_MARKED))]
         try:
             _MARKED[key] = _markup(path, found)
+        except _NotAnswered:
+            raise
         except NotRebuilt as exc:
             _MARKED[key] = str(exc)
     kept = _MARKED[key]
     if isinstance(kept, str):
         raise NotRebuilt(kept)
     return kept
+
+
+class _NotAnswered(NotRebuilt):
+    """A pdftotext that did not answer in time, or did not start: no answer to keep."""
 
 
 def _markup(path: Path, found: str) -> tuple[str, str]:
@@ -424,9 +432,10 @@ def _markup(path: Path, found: str) -> tuple[str, str]:
         done = subprocess.run([found, "-bbox-layout", "-enc", "UTF-8", str(path), "-"],
                               capture_output=True, timeout=PDFTOTEXT_SECONDS, check=False)
     except subprocess.TimeoutExpired:
-        raise NotRebuilt(f"{name} did not answer within {PDFTOTEXT_SECONDS} seconds") from None
+        raise _NotAnswered(f"{name} did not answer within {PDFTOTEXT_SECONDS} seconds") \
+            from None
     except OSError as exc:
-        raise NotRebuilt(f"{found} could not be run ({exc.strerror or exc})") from None
+        raise _NotAnswered(f"{found} could not be run ({exc.strerror or exc})") from None
     said = done.stderr.decode("utf-8", errors="replace")
     if done.returncode != 0 and knows_no_bbox(said):
         raise NotRebuilt(f"{name} gives no word's place (-bbox-layout), which only poppler's "

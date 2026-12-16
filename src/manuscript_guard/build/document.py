@@ -829,8 +829,11 @@ def _front_matter(
 
 
 @contextlib.contextmanager
-def _reference(build_dir: Path, given: Path | None) -> Iterator[Path]:
+def _reference(build_dir: Path, given: Path | None, *, code_link: bool = False
+               ) -> Iterator[Path]:  # fmt: skip
     """The reference document this build hands pandoc, and its removal if this build made it.
+    `code_link` adds the style of a display's link to its script, which a build holding none
+    leaves out, so that the document is the one it was before there were links.
 
     A generated one is this build's own file, named by `mkstemp`: one shared name meant two
     builds of a project at once - or a build and an `import`, which builds twice - truncated
@@ -851,7 +854,7 @@ def _reference(build_dir: Path, given: Path | None) -> Iterator[Path]:
     os.close(handle)
     made = Path(named)
     try:
-        yield reference_with(pandoc(), made)
+        yield reference_with(pandoc(), made, code_link=code_link)
     finally:
         # Suppressed, because a removal that fails must not become the build's error: a file
         # held for an instant by a scanner or a sync client raised PermissionError out of this
@@ -982,7 +985,9 @@ def build_document(
             "the document is not built; `check` cannot see this, and the build asks pandoc."
         )
     command = [pandoc(), "--standalone", str(source.resolve()), "-o", str(output.resolve())]
-    with _reference(build_dir, reference_doc) as reference:
+    from manuscript_guard.build.code_links import holds_a_link
+
+    with _reference(build_dir, reference_doc, code_link=holds_a_link(body)) as reference:
         command += [
             f"--reference-doc={reference.resolve()}",
             f"--lua-filter={FIGURE_CAPTION_LUA.resolve()}",

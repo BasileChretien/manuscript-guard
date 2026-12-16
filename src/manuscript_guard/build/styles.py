@@ -4,15 +4,21 @@ Generated, never committed: a reference `.docx` is a binary, a project ignores `
 that build products cannot be mistaken for sources, and a style sheet that can be
 regenerated from a command is one fewer thing to keep in sync.
 
-One style is added, and it is a reading aid rather than a house style. The journal sets the
-typography of what it prints; this is the .docx an author and a co-author read, where a
-caption set in the body font leaves nothing to say where the caption ends and the argument
-resumes.
+Two styles are added, each a reading aid rather than a house style. The journal sets the
+typography of what it prints; this is the .docx an author and a co-author read. The first,
+`Figure Caption`, is there because a caption set in the body font leaves nothing to say where
+the caption ends and the argument resumes.
+
+The second, `Code Link`, added only to a document that holds one, is the paragraph that
+holds a table's or a figure's link to the script that made it, where `code_links` is on
+(`build/code_links.py`): small, so it reads as an annotation of the display rather than as a
+line of the argument, and a style of its own, which is how `import` knows the paragraph is
+the build's and not the author's.
 
 **It is generated from the author's own reference document when there is one.** Passing
 `--reference-doc` tells pandoc to ignore `reference.docx` in its user data directory, which
 is where an author who wants double spacing or a journal's font puts it, and that is the
-only way this toolkit ever let them set it. So the style is added to that file when it
+only way this toolkit ever let them set it. So the styles are added to that file when it
 exists, and to pandoc's built-in default when it does not.
 """
 
@@ -41,6 +47,20 @@ _CAPTION_STYLE = (
     '<w:pPr><w:spacing w:before="120" w:after="240"/></w:pPr>'
     f'<w:rPr><w:sz w:val="{_CAPTION_HALF_POINTS}"/>'
     f'<w:szCs w:val="{_CAPTION_HALF_POINTS}"/></w:rPr>'
+    "</w:style>"
+)
+
+
+#: The style of the paragraph holding a display's link to its script (`code_links.STYLE`).
+CODE_LINK = "Code Link"
+_CODE_LINK_ID = 'w:styleId="CodeLink"'
+_CODE_LINK_STYLE = (
+    '<w:style w:type="paragraph" w:customStyle="1" w:styleId="CodeLink">'
+    f'<w:name w:val="{CODE_LINK}"/>'
+    '<w:basedOn w:val="BodyText"/>'
+    '<w:pPr><w:spacing w:before="0" w:after="240"/></w:pPr>'
+    f'<w:rPr><w:sz w:val="{_CAPTION_HALF_POINTS - 2}"/>'
+    f'<w:szCs w:val="{_CAPTION_HALF_POINTS - 2}"/></w:rPr>'
     "</w:style>"
 )
 
@@ -85,8 +105,10 @@ def _opened(copy: Path, theirs: Path | None) -> zipfile.ZipFile:
         raise BuildError(f"{whose} cannot be read as a .docx: {exc}") from exc
 
 
-def reference_with(pandoc: str, target: Path, extra: str = "") -> Path:
-    """The author's reference document, or pandoc's own, plus the caption style and `extra`.
+def reference_with(pandoc: str, target: Path, extra: str = "", *,
+                   code_link: bool = False) -> Path:  # fmt: skip
+    """The author's reference document, or pandoc's own, plus the caption style, the
+    code-link style where `code_link` says the document holds a link, and `extra`.
 
     `extra` is further `w:style` elements, as the annotated build's highlights are.
     """
@@ -120,9 +142,9 @@ def reference_with(pandoc: str, target: Path, extra: str = "") -> Path:
                     # document has said what a caption should look like; two definitions of
                     # one style id is not a document, and theirs is the one to keep.
                     caption = "" if _CAPTION_ID in xml else _CAPTION_STYLE
-                    data = (xml.replace("</w:styles>", caption + extra + "</w:styles>")).encode(
-                        "utf-8"
-                    )
+                    code = _CODE_LINK_STYLE if code_link and _CODE_LINK_ID not in xml else ""
+                    data = xml.replace("</w:styles>", caption + code + extra + "</w:styles>")
+                    data = data.encode("utf-8")
                 zout.writestr(item, data)
     finally:
         scratch.unlink(missing_ok=True)

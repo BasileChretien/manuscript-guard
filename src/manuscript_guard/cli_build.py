@@ -634,7 +634,12 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 1
 
     namespace, results, _literature, _ = load_namespace(project)
-    assembled, assemble_report = _cli().assemble(project, namespace, results)
+    from manuscript_guard.build.code_links import code_links
+
+    # The links to each display's script, where `code_links` is on: in the document and the
+    # page the ordinary build writes, and not in the annotated copy.
+    links = None if getattr(args, "annotated", False) else code_links(project, results)
+    assembled, assemble_report = _cli().assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
         print(assemble_report.render(project.root))
         return 1
@@ -693,6 +698,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 1
     if supplement is not None:
         print(f"built {supplement} (supplementary material, its own document)")
+    _said_code_links(project, links)
     for box in result.boxes:
         print(f"built {box} (a box the journal takes as a file of its own, left out of "
               "the manuscript)")  # fmt: skip
@@ -761,6 +767,33 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0 if sendable else 1
 
 
+def _said_code_links(project, links) -> None:
+    """The page of code links written and said, where they are on; and a page an earlier
+    build wrote removed where they are not, since a journal's review may have become blind
+    since, and the page names the repository."""
+    from manuscript_guard.build.code_links import SETTING, blind
+    from manuscript_guard.build.code_links_page import NAME, write
+
+    build = project.path("build")
+    if links is None:
+        stale = build / NAME
+        if stale.is_file():
+            stale.unlink()
+            print(f"removed {stale} (code links are not written for this build)")
+        if project.setting(SETTING) is True and blind(project):
+            print("no code links: the journal's review is blind, and a link names the "
+                  "repository and so its owner")  # fmt: skip
+        return
+    title = project.setting("title")
+    written = write(links, build, title if isinstance(title, str) else None)
+    print(f"wrote {written} ({links.linked()} of {len(links.items)} items linked to their "
+          "script at a commit)")  # fmt: skip
+    if links.linked() and links.linker.repository is not None:
+        # Asking the host would make an offline build link differently from a connected one.
+        print(f"  A reader can follow the links only once {links.linker.repository.address} "
+              "is public.")  # fmt: skip
+
+
 def _of_blind_check(finding) -> bool:
     """Whether a `docx-unreadable` is the blind check's, which says what it was reading
     for; the live-field check's says it could not inspect the built document."""
@@ -826,7 +859,11 @@ def cmd_submit(args: argparse.Namespace) -> int:
     if manuscript_format(project.path("manuscript")) == LATEX or getattr(args, "latex", False):
         return _submit_latex(project, report, args)
     namespace, results, _literature, _ = load_namespace(project)
-    assembled, assemble_report = _cli().assemble(project, namespace, results)
+    from manuscript_guard.build.code_links import code_links
+
+    # A document a co-author edited is packed as it came back: none is built here.
+    links = code_links(project, results) if args.document is None else None
+    assembled, assemble_report = _cli().assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
         print(assemble_report.render(project.root))
         return 1
@@ -865,6 +902,7 @@ def cmd_submit(args: argparse.Namespace) -> int:
             print(f"manuscript-guard: the supplement is not built: {exc}", file=sys.stderr)
             print("\nThe pack is not assembled.")
             return 1
+        _said_code_links(project, links)
 
     # A build refused as a misread removes its document and its supplement, and a pack was
     # then assembled without either, and reported as made.

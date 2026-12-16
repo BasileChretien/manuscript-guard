@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1274" width="880" height="1274" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 82 work, 4 work in part and 2 are planned.</title>
+  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 83 work, 4 work in part and 2 are planned.</title>
   <rect width="880" height="1274" fill="#0d1117"/>
   <circle cx="25" cy="22" r="4.5" fill="#3fb950"/>
-  <text x="36" y="26" font-size="12.5" fill="#9198a1">works (82)</text>
+  <text x="36" y="26" font-size="12.5" fill="#9198a1">works (83)</text>
   <circle cx="125" cy="22" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 125 17.5 A 4.5 4.5 0 0 0 125 26.5 Z" fill="#d29922"/>
   <text x="136" y="26" font-size="12.5" fill="#9198a1">works in part (4)</text>
   <circle cx="274" cy="22" r="4.5" fill="#0d1117" stroke="#9198a1" stroke-width="1.5"/>
@@ -115,28 +115,31 @@
   <text x="52" y="541" font-size="12" fill="#f0f6fc">Word documents</text>
   <rect x="28" y="552" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="40" cy="562.5" r="4.5" fill="#3fb950"/>
-  <text x="52" y="567" font-size="12" fill="#f0f6fc">A manuscript it can read</text>
-  <rect x="28" y="578" width="250" height="21" rx="5" fill="#0d1117" stroke="#d29922" stroke-width="1"/>
-  <circle cx="40" cy="588.5" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 40 584.0 A 4.5 4.5 0 0 0 40 593.0 Z" fill="#d29922"/>
-  <text x="52" y="593" font-size="12" fill="#f0f6fc">LaTeX manuscripts</text>
-  <rect x="28" y="604" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
-  <circle cx="40" cy="614.5" r="4.5" fill="#3fb950"/>
-  <text x="52" y="619" font-size="12" fill="#f0f6fc">Tables and figures by key</text>
+  <text x="52" y="567" font-size="12" fill="#f0f6fc">The code behind each display</text>
+  <rect x="28" y="578" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+  <circle cx="40" cy="588.5" r="4.5" fill="#3fb950"/>
+  <text x="52" y="593" font-size="12" fill="#f0f6fc">A manuscript it can read</text>
+  <rect x="28" y="604" width="250" height="21" rx="5" fill="#0d1117" stroke="#d29922" stroke-width="1"/>
+  <circle cx="40" cy="614.5" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 40 610.0 A 4.5 4.5 0 0 0 40 619.0 Z" fill="#d29922"/>
+  <text x="52" y="619" font-size="12" fill="#f0f6fc">LaTeX manuscripts</text>
   <rect x="28" y="630" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="40" cy="640.5" r="4.5" fill="#3fb950"/>
-  <text x="52" y="645" font-size="12" fill="#f0f6fc">Figures from the results</text>
+  <text x="52" y="645" font-size="12" fill="#f0f6fc">Tables and figures by key</text>
   <rect x="28" y="656" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="40" cy="666.5" r="4.5" fill="#3fb950"/>
-  <text x="52" y="671" font-size="12" fill="#f0f6fc">Figures every reader can read</text>
+  <text x="52" y="671" font-size="12" fill="#f0f6fc">Figures from the results</text>
   <rect x="28" y="682" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="40" cy="692.5" r="4.5" fill="#3fb950"/>
-  <text x="52" y="697" font-size="12" fill="#f0f6fc">Prose that reads as written</text>
+  <text x="52" y="697" font-size="12" fill="#f0f6fc">Figures every reader can read</text>
   <rect x="28" y="708" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="40" cy="718.5" r="4.5" fill="#3fb950"/>
-  <text x="52" y="723" font-size="12" fill="#f0f6fc">One English, one notation</text>
+  <text x="52" y="723" font-size="12" fill="#f0f6fc">Prose that reads as written</text>
   <rect x="28" y="734" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="40" cy="744.5" r="4.5" fill="#3fb950"/>
-  <text x="52" y="749" font-size="12" fill="#f0f6fc">Methods that match the code</text>
+  <text x="52" y="749" font-size="12" fill="#f0f6fc">One English, one notation</text>
+  <rect x="28" y="760" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+  <circle cx="40" cy="770.5" r="4.5" fill="#3fb950"/>
+  <text x="52" y="775" font-size="12" fill="#f0f6fc">Methods that match the code</text>
   <rect x="306" y="402" width="266" height="416" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.5"/>
   <text x="318" y="426" font-size="15" font-weight="600" fill="#f0f6fc">5 &#183; Cite</text>
   <text x="318" y="444" font-size="11.5" fill="#9198a1">Cite the literature, and keep each</text>

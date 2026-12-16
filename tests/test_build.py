@@ -1313,8 +1313,8 @@ def test_a_reference_the_build_cannot_remove_is_not_the_builds_error(
     real = module.reference_with
     held = []
 
-    def hold(pandoc: str, target: Path, extra: str = "") -> Path:
-        made = real(pandoc, target, extra)
+    def hold(pandoc: str, target: Path, extra: str = "", **options) -> Path:
+        made = real(pandoc, target, extra, **options)
         held.append(made.open("rb"))  # kept open across the build, as a scanner would
         return made
 

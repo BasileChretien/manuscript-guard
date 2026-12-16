@@ -22051,6 +22051,14 @@ UNIDENTIFIED_ENTRIES = {
         "{publisher}; {year}.", "chapter"),
     "a book by its editors": ("{a} {i}, {b} {j}, eds. {t}. {place}: {publisher}; {year}.",
                               "book"),
+    # Round 1 of #1107's review: a given name's middle initial that spells a short word, "Kim P.
+    # Lee", ends no authors; only a surname written first, "Lee P.", does.
+    "an article in Chicago's style, a middle initial that spells a short word": (
+        "{a}, Ann {d}., and Kim {short}. {b}. \u201c{t}.\u201d {long} {vol}, no. {issue} ({year}): "
+        "{page}-{end}.", "article"),
+    "a conference paper in ACL's style, a middle initial that spells a short word": (
+        "Ann {a} and Kim {short}. {b}. {year}. {t}. In Proceedings of the {day}th {meeting} on "
+        "Records, pages {page}-{end}.", "conference paper"),
 }
 #: Titles an article or a book is cited by: one with a colon, one with accents, one with a
 #: question mark, one with "U.S.", whose stop ends no title, and one with an apostrophe.

@@ -1942,10 +1942,38 @@ def test_the_limits_of_a_title_s_word_cut_are_as_design_md_says(tmp_path: Path, 
                                                    authors=[{"family": "Banihani"}]))  # fmt: skip
 
 
+@pytest.mark.parametrize("text", [
+    "Smith J.K., Lee P. Kite flying and wind. Coast Wind Rev. 2019;5:1-10.",
+    "Smith J, Garcia Lopez P. Kite flying and wind. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kites. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kites and Winds over Towns. Coast Wind Rev. 2019;5:1-10.",
+])
+def test_the_limits_of_initials_that_spell_a_short_word_are_as_known_gaps_says(text: str) -> None:
+    """Initials that spell a short word end the authors only after a surname written first
+    (docs/design/known-gaps.md): after dotted initials, a surname of two words with no particle,
+    or a lone author before a title that may be the end of a name, the authors run on, as
+    before, and the journal's name is read as the title."""
+    assert by_title.cited(text).title == "Coast Wind Rev", text
+
+
+def test_a_hung_hyphen_is_shown_as_printed_and_named_only_as_a_place_that_may_be_a_cut() -> None:
+    """A hyphen hung inside a line, "Short- and long-term", cannot be told from a word cut at a
+    line's end, so it is searched both ways; but the report showed the title joined,
+    "Shortand long-term", and said the place was a cut (round 1 of #1107's review). The title
+    is shown as printed, and the place is named as one a line's end may have cut."""
+    said = by_title.cited("Smith J. Short- and long-term habits of kite flyers. J X. "
+                          "2019;1:1-2.")  # fmt: skip
+    assert by_title.asked_said(said) == (
+        'Crossref for the title "Short- and long-term habits of kite flyers" (searched as '
+        'printed and with "Short- and" joined, where a line\'s end may have cut a word), '
+        "first author Smith, 2019")
+    assert "Shortand" not in by_title.asked_said(said)
+
+
 def test_a_title_cut_is_searched_joined_and_as_printed() -> None:
     """Basile, 2026-12-15: Crossref is asked by the words of both readings of a word cut at a
     line's end, the word joined and its two parts, since nothing in the text tells a cut from a
-    compound; the report shows the title with the cut joined and says so. The entry's own
+    compound; the report shows the title as printed and names the place. The entry's own
     readings, which the answers are held to, are as printed, and the name an uncut title's
     answer is kept under is as it was."""
     from manuscript_guard.lookup.unidentified import crossref_text
@@ -1957,8 +1985,9 @@ def test_a_title_cut_is_searched_joined_and_as_printed() -> None:
     assert {"nephropathy", "nephropa", "thy", "Cytokines", "obstructive"} <= set(words)
     assert words.count("nephropathy") == 1
     assert by_title.asked_said(said) == (
-        'Crossref for the title "Cytokines in obstructive nephropathy" ("nephropa- thy" cut at a '
-        "line's end, searched joined and apart), first author Bani-Hani, 2008")
+        'Crossref for the title "Cytokines in obstructive nephropa- thy" (searched as printed and '
+        'with "nephropa- thy" joined, where a line\'s end may have cut a word), first author '
+        "Bani-Hani, 2008")
     assert by_title._wanted(said)["title"] == "Cytokines in obstructive nephropa- thy"
     uncut = by_title.cited(CUT.format("Cytokines in obstructive nephropathy"))
     assert by_title._wanted(uncut) == {"title": "Cytokines in obstructive nephropathy",
@@ -2472,6 +2501,48 @@ def test_a_last_author_s_initials_that_spell_a_short_word_end_the_authors(initia
     ):
         said = by_title.cited(text)
         assert (said.title, said.family) == (text.split(". ")[1], "Smith"), text
+
+
+@pytest.mark.parametrize(("text", "title"), [
+    ('Smith, John, and Mary P. Jones. "Kite flying." Journal of Things 5, no. 2 (2019): 1-10.',
+     "Kite flying"),
+    ('Smith, John, and Mary ST. Jones. "Kite flying." Journal of Things 5, no. 2 (2019): 1-10.',
+     "Kite flying"),
+    ("John Smith, Mary P. Jones. Kite flying. J Things. 2019;5:1-10.", "Kite flying"),
+    ("Mary P. Jones. Kite flying and wind. J Things. 2019;5:1-10.", "Kite flying and wind"),
+    ("Mary P. Jones and Kim Lee. Kite flying and wind. J Things. 2019;5:1-10.",
+     "Kite flying and wind"),
+    ("Ann Devlin and Mary P. Jones. 2019. Ghosts in the classroom. In Proceedings of the 5th "
+     "Meeting on Records, pages 1-10.", "Ghosts in the classroom"),
+    ("J. Smith, K. P. Jones. Kite flying and wind. J Things. 2019;5:1-10.", "Kite flying and wind"),
+    ("Smith J, Lee K. CABG VS. PCI FOR LEFT MAIN DISEASE. J X. 2019;1:1-2.",
+     "CABG VS. PCI FOR LEFT MAIN DISEASE"),
+])
+def test_a_given_name_s_middle_initial_that_spells_a_short_word_ends_no_authors(
+    text: str, title: str,
+) -> None:
+    """"P." in "Mary P. Jones" is a given name's middle initial, and the name runs on to "Jones":
+    the authors end at such an initial only where the name before it is written surname first,
+    "Smith J, Lee P." (round 1 of #1107's review: "Jones" was read as the title). A word in
+    capitals the initial follows, "CABG VS.", is no surname written first either."""
+    assert by_title.cited(text).title == title, text
+
+
+@pytest.mark.parametrize("text", [
+    "Smith J and Lee P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Smith J, van der Berg P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Smith JK; Lee P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Lee, P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kites and winds over towns. Coast Wind Rev. 2019;5:1-10.",
+])
+def test_a_surname_written_first_ends_the_authors_at_its_initial(text: str) -> None:
+    """A name written surname first ends at its initial that spells a short word: after an
+    author whose initials end before a comma, a semicolon or "and", its particles aside; after
+    the name's own comma; and where the name opens the entry and the next word opens a title
+    rather than ends a name, "Okafor P. Kite flying" beside "Mary P. Jones." (round 1 of
+    #1107's review)."""
+    assert by_title.cited(text).title.startswith("Kite"), text
 
 
 @pytest.mark.parametrize(("text", "kind", "title"), [

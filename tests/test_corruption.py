@@ -53003,6 +53003,30 @@ def test_an_entry_whose_last_author_s_initial_is_p_is_looked_up_by_its_title_not
         by_title.ARTICLE, "Kite flying and wind speed in coastal towns", "Okafor", 2004)
 
 
+def test_a_given_name_s_middle_initial_p_ends_no_authors() -> None:
+    """A given name's middle initial "P." ended the authors once a last author's "P." did, so
+    "Smith, John, and Mary P. Jones." was looked up by the title "Jones" and said not found
+    (round 1 of #1107's review). Only a name written surname first ends at such an initial."""
+    from manuscript_guard.auditing import by_title
+
+    entry = ('Smith, John, and Mary P. Jones. "Kite flying." Journal of Things 5, no. 2 (2019): '
+             "1-10.")  # fmt: skip
+    said = by_title.cited(entry)
+    assert (said.title, said.family, said.year) == ("Kite flying", "Smith", 2019)
+
+
+def test_a_title_s_hung_hyphen_is_reported_as_printed_not_as_a_cut() -> None:
+    """A title's hung hyphen, "Short- and long-term", was reported joined, "Shortand long-term",
+    as a word cut at a line's end (round 1 of #1107's review). The report shows the title as
+    printed and names the place only as one a line's end may have cut."""
+    from manuscript_guard.auditing import by_title
+
+    said = by_title.cited("Smith J. Short- and long-term habits of kite flyers. J X. 2019;1:1-2.")
+    asked = by_title.asked_said(said)
+    assert '"Short- and long-term habits of kite flyers"' in asked, asked
+    assert "Shortand" not in asked and "cut at a line's end" not in asked, asked
+
+
 def test_a_chapter_whose_authors_are_its_editors_is_looked_up_by_its_own_title() -> None:
     """A chapter whose authors are its editors, "Moreau JPT, Tan T, eds.", was read with the
     "In: ..." part as its title, since "eds" takes a stop (an author's paper, 2026-12-15). The

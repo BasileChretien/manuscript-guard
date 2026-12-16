@@ -760,19 +760,23 @@ expected:
   - reading: printed identifiers
     why: >-
       a DOI that ends a line on its hyphen is joined to the rest on the next line where that rest
-      holds a digit, so its entry has its DOI where the base read none (item 9 of the RSM paper's
-      audit); a PubMed link's number is read as a PMID too
+      holds a digit, so its entry has its DOI where the base read none (item 9 of an author's
+      paper's audit); a PubMed link's number is read as a PMID too
   - reading: reference sorting
     why: >-
-      a capital alone before a stop, "J." in "Smith J. Ghosts in the classroom", is an author's
-      initial where a capital opens the next word, so the authors end there and the title is
-      read, where the base took "J" for a journal's short word and read "BMJ" as the title
-      (item 6 of the RSM paper's audit); "eds." ends the editors of a chapter or a book too
+      initials in capitals that spell a short word, "P", "PP", "ST", "ED", "DR", "VS" or "NO",
+      end a name written surname first, "Smith J, Lee P.", before a capital, so the authors end
+      there and the title is read, where the base took them for "p." of a page or another word
+      that takes a stop, ran the authors on and read the journal's name as the title; a given
+      name's middle initial, "Kim P. Smith", ends no authors in either (item 6 of an author's
+      paper's audit; round 1 of #1107's review); "eds." ends the editors of a chapter or a book
+      too
   - reading: audit references not sorted
     why: >-
-      an entry whose authors end on a capital's initial before a capitalised title has its title
-      and its kind read, so it is sorted, where the base said the kind could not be read (item 6
-      of the RSM paper's audit)
+      an entry whose last author, written surname first, has initials that spell a short word
+      before a capitalised title, "Lee P. Kite flying", has its title and its kind read, so it is
+      sorted, where the base said the kind could not be read (item 6 of an author's paper's
+      audit)
   - reading: citations
     why: >-
       a braced key, pandoc's `@{...}`, is read as the key between its braces, as pandoc 3.9.0.2

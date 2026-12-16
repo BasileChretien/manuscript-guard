@@ -567,12 +567,56 @@ def _stops(text: str) -> list[int]:
         before = text[:at]
         word = before.split()[-1] if before.split() else ""
         after = text[stop.end():].lstrip()
-        if text[at] == "." and (_abbreviated(before) or _short_word(word, after)):
+        if text[at] == "." and (_abbreviated(before) or _takes_a_stop(word, before, after)):
             continue
         if text[at] == "." and _INITIAL.fullmatch(word) and re.match(r"[A-Z]\.", after):
             continue
         ends.append(stop.end())
     return ends
+
+
+def _takes_a_stop(word: str, before: str, after: str) -> bool:
+    """Whether `word`, the last of `before`, takes the stop after it, which then ends no part:
+    a short word (`_short_word`), or initials that spell one, "P." of "Mary P. Jones", where
+    the name before them is a given name's rather than a surname written first
+    (`_surname_first`)."""
+    return _short_word(word, after) or (
+        word.casefold() in _SHORT and not _surname_first(before.split()[:-1], after))
+
+
+#: A name's last word and what ends it: a stop, a comma or a semicolon, or "and" or "&" before
+#: the next name, "Jones." or "Jones and Kim", where a title's first word runs on, "Kites and
+#: winds".
+_NAME_ENDS = re.compile(r"[A-Z][\w'’-]*(?:[.,;]|\s+(?:and|&)\s+[A-Z])")
+#: Initials with no stops, "J", "JK" or "J-P", as a list that writes its surnames first prints
+#: them, "Smith JK, Lee P."; a given name's are dotted, "O'Brien, Ann J., and Kim P. Smith".
+_UNDOTTED = re.compile(r"[A-Z](?:-?[A-Z]){0,3}")
+
+
+def _surname_first(names: list[str], after: str) -> bool:
+    """Whether the name `names` end with, before initials that spell a short word and their
+    stop, is a surname written first, so that the stop ends the authors: "Lee," of "Lee, P.";
+    "Lee" after an author whose initials, undotted (`_UNDOTTED`), end before a comma, a
+    semicolon or "and", "Smith J, Lee P." or "Smith J and van der Berg P."; and a name that
+    opens the entry where `after` opens a title rather than ends the name, "Okafor P. Kite
+    flying" beside "Mary P. Jones."
+    A given name, "Mary" of "Smith, John, and Mary P. Jones", an initial, "K." of "K. P.
+    Jones", and a word in capitals, "CABG VS.", are none (round 1 of #1107's review)."""
+    if not names:
+        return False
+    name, rest = names[-1], names[:-1]
+    if name.endswith((",", ";")):
+        return True
+    if _INITIAL.fullmatch(name):
+        return False
+    joined = False
+    while rest and rest[-1].casefold() in _PARTICLES:
+        joined = joined or rest[-1] in ("and", "&")
+        rest = rest[:-1]
+    if not rest:
+        return _NAME_ENDS.match(after) is None
+    last = rest[-1]
+    return (last.endswith((",", ";")) or joined) and bool(_UNDOTTED.fullmatch(last.rstrip(",;")))
 
 
 def _short_word(word: str, after: str) -> bool:
@@ -1528,9 +1572,10 @@ def asked_said(said: Cited, kind: str = ARTICLE) -> str:
     """What is asked of Crossref for an entry, and of OpenAlex for what is or may be a conference
     paper (`CONFERENCES`), as the report says it."""
     by = f", first author {said.family}" if said.family else ""
-    joined, cuts = _joined_title(said.title)
-    shown = f'"{joined}"' + (f" ({', '.join(chr(34) + cut + chr(34) for cut in cuts)} cut at a "
-                             "line's end, searched joined and apart)" if cuts else "")  # fmt: skip
+    _joined, cuts = _joined_title(said.title)
+    places = ", ".join(f'"{cut}"' for cut in cuts)
+    shown = f'"{said.title}"' + (f" (searched as printed and with {places} joined, where a "
+                                 "line's end may have cut a word)" if cuts else "")  # fmt: skip
     return (f"Crossref for the title {shown}{by}" + (f", {said.year}" if said.year else "")
             + (", and OpenAlex for the title where Crossref has none" if kind in CONFERENCES
                else ""))  # fmt: skip

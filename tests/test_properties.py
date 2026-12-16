@@ -18401,6 +18401,20 @@ def _initials_that_spell_a_short_word_end_nothing(patch: pytest.MonkeyPatch) -> 
                   lambda word, after: word.casefold() in by_title_module._SHORT)
 
 
+def _a_given_name_s_initial_ends_the_authors(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_surname_first", lambda names, after: True)
+
+
+def _a_title_is_shown_with_its_cuts_joined(patch: pytest.MonkeyPatch) -> None:
+    def shown(said: Any, kind: str = "article") -> str:
+        joined, cuts = by_title_module._joined_title(said.title)
+        note = (f" ({', '.join(cuts)} cut at a line's end, searched joined and apart)" if cuts
+                else "")  # fmt: skip
+        return f'Crossref for the title "{joined}"{note}, first author {said.family}'
+
+    patch.setattr(by_title_module, "asked_said", shown)
+
+
 def _editors_end_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(by_title_module, "_EDITORS", re.compile("(?!)"))
 
@@ -18523,13 +18537,19 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
     a hyphen inside a word, one after a space, a dash, a space alone, and one by a capital or a
     digit part nothing that is joined, and the year and the first author are compared as before.
     A work taken is one kept from Crossref's answer, which it is asked for by the words of both
-    readings, however many words are cut (Basile, 2026-12-15)."""
+    readings, however many words are cut (Basile, 2026-12-15). The report shows the title as
+    printed, a hyphen hung inside a line too, and names a place a line's end may have cut only
+    as one that may be a cut (round 1 of #1107's review)."""
     from manuscript_guard.lookup import unidentified
 
     for kind, text, work, taken in drawn:
         said = by_title_module.cited(text)
         assert said is not None, text
         assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        asked = by_title_module.asked_said(said)
+        assert asked.startswith(f'Crossref for the title "{said.title}"'), (kind, asked)
+        cuttable = re.search(r"(?<=[^\W\d_])[-\u2010\u00ad] (?=[a-z\u00e0-\u00ff])", said.title)
+        assert ("where a line's end may have cut a word" in asked) is bool(cuttable), (kind, asked)
         if taken and kind != "cut after a stop that ends a part":
             # Crossref is asked by the first part alone, and a work registered with both is not
             # kept unless that part is long enough (`searched.alike`): no matter of a cut word.
@@ -46621,6 +46641,14 @@ BROKEN = {
     "a last author's initials that spell a short word end nothing": (
         _initials_that_spell_a_short_word_end_nothing,
         test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a given name's middle initial ends the authors": (
+        _a_given_name_s_initial_ends_the_authors,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a title is shown with its cuts joined": (
+        _a_title_is_shown_with_its_cuts_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
     ),
     "editors named as the authors end at no eds": (
         _editors_end_nothing,

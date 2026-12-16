@@ -15023,6 +15023,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft hyphen inside a line; and a
     first author's name that is cut is not joined. Pinned by
     `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
+  - A report names each place in a title a line's end may have cut, and shows the title as
+    printed: a hyphen hung inside a line, "Short- and long-term", is named too, since nothing in
+    the text tells it from a cut (round 1 of #1107's review). Pinned by
+    `tests/test_audit_by_title.py::test_a_hung_hyphen_is_shown_as_printed_and_named_only_as_a_place_that_may_be_a_cut`.
+  - Initials in capitals that spell a short word, "P.", "ST." or "ED.", end the authors only
+    after a surname written first: after an author whose undotted initials end before a comma,
+    a semicolon or "and", "Smith J, Lee P."; after the name's own comma, "Lee, P."; or where the
+    name opens the entry and the next word opens a title rather than ends a name (round 1 of
+    #1107's review). Elsewhere the stop is read as a short word's, as before, the authors run
+    on and the journal's name is read as the title: dotted initials, "Smith J.K., Lee P.", a
+    surname of two words with no particle, "Smith J, Garcia Lopez P.", and a lone author before
+    a title of one word or one whose capitalised words are joined by "and", "Okafor P. Kites.",
+    "Okafor P. Kites and Winds over Towns.". Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_initials_that_spell_a_short_word_are_as_known_gaps_says`.
     - An article by its volume, a comma and its pages is known only where its year stands in brackets
     after its authors, every one read, and both its pages are given. Not read are, for instance, one
     page alone ("Cell 4, 105."), two pages that read as years, 1500 to 2099, which may be an

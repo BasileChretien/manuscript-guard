@@ -582,10 +582,11 @@ def _latex_manuscript(project: Path) -> None:
 
 def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(project: Path) -> None:
     """A manuscript written in LaTeX gets the page, its rows in the order TeX prints them: a
-    file it inputs between the lines before the `\\input` and those after, and nothing in a
-    comment, in a `verbatim` block, which TeX prints as it is written, after the `\\endinput` a
-    file stops at, or in a file only an `\\input` past it reaches, and a package's where it is
-    loaded (rounds 1 and 2 of #1121). Its documents carry no link (Known gaps)."""
+    file it inputs between the lines before the `\\input` and those after, a file a later
+    `\\input` reaches where that one stands, the author's package where it is loaded, in the
+    supplement too, and nothing in a comment, in a `verbatim` block, which TeX prints as it is
+    written, after the `\\endinput` a file stops at, or in a file only an `\\input` past it
+    reaches (rounds 1 to 3 of #1121). Its documents carry no link (Known gaps)."""
     from manuscript_guard.build.code_links import latex_code_links
     from manuscript_guard.contracts import load_namespace, load_project
 
@@ -593,7 +594,8 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
     main_tex = project / "manuscript" / "main.tex"
     text = main_tex.read_text(encoding="utf-8")
     at = text.index("The reporting odds ratio was")
-    unprinted = ("\\input{between}\n\\input{late}\n% \\mg{results.ror.ci_low}\n"
+    unprinted = ("\\input{between}\n\\mg{results.case.n_cases}\n\\input{late}\n"
+                 "% \\mg{results.ror.ci_low}\n"
                  "\\begin{verbatim}\n\\mg{results.ror.ci_low}\n\\end{verbatim}\n")
     main_tex.write_text(text[:at] + unprinted + text[at:], encoding="utf-8", newline="")
     (project / "manuscript" / "between.tex").write_text(
@@ -614,6 +616,14 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
     text_with_package = main_tex.read_text(encoding="utf-8").replace(
         "\\usepackage{mgvalues}", "\\usepackage{mgvalues}\n\\usepackage{mine}", 1)
     main_tex.write_text(text_with_package, encoding="utf-8", newline="")
+    between = text_with_package[: text_with_package.index(unprinted)].count("\n") + 2
+    supplement_tex = project / "manuscript" / "supplementary" / "main.tex"
+    (project / "manuscript" / "supplementary" / "extra.sty").write_text(
+        "\\newcommand{\\years}{\\mg{results.cohort.n_years}}\n", encoding="utf-8")
+    supplement_tex.write_text(supplement_tex.read_text(encoding="utf-8").replace(
+        "\\usepackage{mgvalues}", "\\usepackage{mgvalues}\n\\usepackage{extra}\n"
+        "\\usepackage{extra}", 1),
+        encoding="utf-8", newline="")  # fmt: skip
     sha = _linked(project)
     loaded, _report = load_project(project)
     _namespace, results, _literature, _ = load_namespace(loaded)
@@ -626,7 +636,12 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
     assert ("figure", "forest", "main.tex") in main
     files = {file for _kind, _key, file in main}
     assert "past.tex" not in files and "unused.sty" not in files
-    assert ("value", "case.n_cases", "twice.tex") in main
+    # Where `late.tex` inputs it, after what stands between the two inputs, and once.
+    rows = [(item.key, item.file, item.line) for item in links.items if not item.supplementary]
+    twice = rows.index(("case.n_cases", "twice.tex", 1))
+    assert rows[twice - 2 : twice] == [("cohort.n_years", "between.tex", 1),
+                                       ("case.n_cases", "main.tex", between)]  # fmt: skip
+    assert sum(file == "twice.tex" for _key, file, _line in rows) == 1
     # The package's binding where `\\usepackage` loads it, before the text.
     assert main[0] == ("value", "cohort.n_years", "mine.sty")
     assert [key for _kind, key, file in main if file == "between.tex"] == ["cohort.n_years"]
@@ -634,8 +649,11 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
     # Neither the comment's binding nor the verbatim block's is a row; those TeX prints are.
     assert sum(key == "ror.ci_low" for _kind, key, _file in main) \
         == text.count("\\mg{results.ror.ci_low}") > 0  # fmt: skip
-    assert ("table", "outcome_codes", "supplementary/main.tex") in [
-        (item.kind, item.key, item.file) for item in links.items if item.supplementary]
+    supplement = [(item.kind, item.key, item.file) for item in links.items if item.supplementary]
+    assert ("table", "outcome_codes", "supplementary/main.tex") in supplement
+    # Loaded twice, which LaTeX loads once.
+    assert supplement[0] == ("value", "cohort.n_years", "supplementary/extra.sty")
+    assert sum(file == "supplementary/extra.sty" for _kind, _key, file in supplement) == 1
     assert links.linked() == len([item for item in links.items if item.link is not None
                                   and not isinstance(item.link, str)])  # fmt: skip
     assert any(sha in getattr(item.link, "url", "") for item in links.items)

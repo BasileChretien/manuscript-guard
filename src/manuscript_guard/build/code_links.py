@@ -20,6 +20,7 @@ here asks the network for anything: a partial clone's missing objects are not fe
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -396,54 +397,48 @@ def latex_code_links(project, results) -> CodeLinks | None:
 
 
 def _printed_bindings(project, supplementary: bool) -> list:
-    """Each binding of one LaTeX document that TeX reads, with its file, in the order TeX
-    prints them: not one in what TeX prints as written (a `verbatim` block), after the
-    `\\endinput` its file stops at, or in a file nothing TeX reads inputs or loads as a
-    package (rounds 1 and 2 of #1121). A package's bindings stand where it is loaded."""
-    from manuscript_guard.deposit.bound import _printed_at
+    """Each binding of one LaTeX document that TeX prints, with its file, in the order TeX
+    reads them: each file from its start to the `\\endinput` it stops at, a file it inputs
+    read where the `\\input` stands, as often as TeX reads one, and the author's package
+    where TeX first loads it; not one in what TeX prints as written (a `verbatim` block)
+    (rounds 1 to 3 of #1121: worked out from where each file is first named, a file reached
+    by a later input kept the place of an earlier one TeX never read)."""
     from manuscript_guard.text.latex.structure import as_text, endinput, read_document
     from manuscript_guard.text.latex.views import bindings
 
     document = read_document(project.path("manuscript"), supplementary=supplementary)
-    read = [source for source in document.sources if not source.loose]
-    read_to = {}
-    for source in read:
+    read = {source.path: source for source in document.sources if not source.loose}
+    if not read:
+        return []
+    entry = next(iter(read))
+    printed: list = []
+    loaded: set[str] = set()
+
+    def walk(path: str, inside: frozenset[str]) -> None:
+        source = read[path]
         stop = endinput(source)
-        read_to[source.path] = len(source.text) if stop is None else stop[2]
-    packages = {source.path[: -len(".sty")]: source.path for source in read
-                if source.path.lower().endswith(".sty")}  # fmt: skip
-
-    def named(source) -> list[tuple[int, str]]:
-        """What a file inputs and the packages it loads, each with where, before it stops."""
-        found = [*source.targets, *((at, packages[name]) for at, name in source.reading.packages
-                                    if name in packages)]  # fmt: skip
-        return [(at, path) for at, path in found if at < read_to[source.path]]
-
-    # The entry first; a file is reached once a file reached names it, in any order.
-    reached = {read[0].path} if read else set()
-    while True:
-        more = {path for source in read if source.path in reached
-                for _at, path in named(source)} - reached  # fmt: skip
-        if not more:
-            break
-        reached |= more
-    # A package stands where the first file reached loads it, not where `_printed_at`,
-    # which follows inputs alone, leaves it.
-    starts, loaded = _printed_at(read), set(packages.values())
-    for source in read:
-        for at, path in named(source):
-            if path in loaded and source.path in reached:
-                loaded.discard(path)
-                starts[path] = (*starts[source.path], at)
-    placed = []
-    for source in read:
-        if source.path not in reached:
-            continue
+        read_to = len(source.text) if stop is None else stop[2]
         unread = as_text(source)
-        placed += [((*starts.get(source.path, ()), one.start), source.path, one)
-                   for one in bindings(source)[0] if one.start < read_to[source.path]
-                   and not any(start <= one.start < end for start, end in unread)]  # fmt: skip
-    return [(file, one) for _at, file, one in sorted(placed, key=lambda found: found[0])]
+        # A package where the tree reads it: beside the entry (`read_tree`). Sorted by place
+        # alone, so `\\usepackage{a,b}` loads a before b.
+        events = [*((at, "input", target) for at, target in source.targets),
+                  *((at, "package", posixpath.join(posixpath.dirname(entry), f"{name}.sty"))
+                    for at, name in source.reading.packages),
+                  *((one.start, "binding", one) for one in bindings(source)[0])]  # fmt: skip
+        for at, kind, what in sorted(events, key=lambda event: event[0]):
+            if at >= read_to:
+                break
+            if kind == "binding":
+                if not any(start <= at < end for start, end in unread):
+                    printed.append((path, what))
+            elif what in read and what not in inside and not (kind == "package"
+                                                              and what in loaded):  # fmt: skip
+                if kind == "package":
+                    loaded.add(what)
+                walk(what, inside | {what})
+
+    walk(entry, frozenset({entry}))
+    return printed
 
 
 def blind(project) -> bool:

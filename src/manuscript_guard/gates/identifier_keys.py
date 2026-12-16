@@ -23,9 +23,10 @@ GATE = "G7"
 KINDS = ("doi", "pmid", "arxiv", "isbn")
 _PREFIXED = re.compile(rf"(?i)({'|'.join(KINDS)}):(.*)", re.DOTALL)
 #: What may follow a plain DOI key with no space and is the rest of its DOI, not the
-#: sentence's: a bracket, or a semicolon followed by more of it, as in a SICI DOI's
-#: ".CO;2-E". A comma is a locator's (`[@key,p. 4]`) as often as a DOI's, and is left.
-_RUNS_ON = re.compile(r"[(\[]|;[A-Za-z0-9]")
+#: sentence's: a round bracket, or a semicolon followed by more of it, as in a SICI DOI's
+#: ".CO;2-E". A comma is a locator's (`[@key,p. 4]`) as often as a DOI's, and is left. A
+#: square bracket ends what follows the key (`CitationUse.glued`).
+_RUNS_ON = re.compile(r"\(|;[A-Za-z0-9]")
 #: The marks after a key that are the sentence's.
 _STOPS = ".,;:"
 _WHAT_IS_WRONG = {

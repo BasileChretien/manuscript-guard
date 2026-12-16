@@ -24055,6 +24055,32 @@ def test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught(project: Pa
                           f"@{{{_CUT_SICI}}} matches nothing in the library"], unresolved
 
 
+def test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut(project: Path) -> None:
+    """Round 1 of #1108: a locator or a footnote's mark glued to a narrative DOI key,
+    `@doi:...[p. 4]` or `@doi:...[^2]`, is no part of the key to pandoc, which cites the key
+    whole; G7 tells no cut, and the key resolves. A cut DOI with a locator glued to it is
+    told with its whole key, the locator left out. Known gaps, "A DOI holding a square
+    bracket, cited plain, is not told cut": a square bracket ends what follows a key, so
+    `[@doi:10.1/x[1]2]`, which pandoc reads as `doi:10.1/x`, matches nothing and is not
+    told cut."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + (
+        "\nAs @doi:10.1038/nature12373[^2] showed.\n\n[^2]: A note.\n"
+        "\nAs @doi:10.1038/nature12373[p. 4] showed.\n\nAs @doi:10.1/x(1)2[p. 4] showed.\n"
+        "\nA claim [@doi:10.1/y[1]2].\n"), encoding="utf-8")  # fmt: skip
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{doi:10.1038/nature12373,\n  title = {A work},\n  author = {Doe, Jane},\n"
+        "  journal = {A journal},\n  year = {2013},\n  doi = {10.1038/nature12373}\n}\n"),
+        encoding="utf-8")  # fmt: skip
+    report = _g7(project)
+    cut = [f.hint for f in report.failures if f.code == "identifier-key-cut"]
+    assert cut == ["cite it in braces, @{doi:10.1/x(1)2}, which pandoc reads to the closing "
+                   "brace"], cut
+    unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
+    assert unresolved == ["@doi:10.1/y matches nothing in the library"], unresolved
+
+
 def test_an_identifier_key_whose_identifier_is_malformed_is_caught(project: Path) -> None:
     """A key that names a DOI, PMID, arXiv identifier or ISBN, in any case, whose identifier
     fails the checks G7 makes of an entry's: said as such rather than as a key the library

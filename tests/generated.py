@@ -23528,10 +23528,11 @@ IDENTIFIER_KEYS = {
     "isbn": ("978-0-262-03384-8", "0-306-40615-2", "9780306406157"),
 }  # fmt: skip
 #: A citation of the key `{k}`, read whole: in a group, with a locator, suppressed, beside
-#: another key, narrative with a mark `{m}` after it, and each in pandoc's braces.
+#: another key, narrative with a mark `{m}` after it, and each in pandoc's braces; and
+#: narrative with a locator or a footnote's mark glued to it, which pandoc ends the key at.
 IDENTIFIER_KEY_SHAPES = (
     "[@{k}]", "[see @{k}, p. 4]", "[-@{k}]", "[@{k}; @smith2020]", "@{k}{m}", "[@{{{k}}}]",
-    "[see -@{{{k}}}, p. 4]", "@{{{k}}}{m}",
+    "[see -@{{{k}}}, p. 4]", "@{{{k}}}{m}", "@{k}[p. 4]", "@{k}[^note]",
 )  # fmt: skip
 #: The marks after a narrative key pandoc and the toolkit read as the sentence's (a mark
 #: such as "?" the toolkit reads as the key's: Known gaps, "A plain key ends after a mark
@@ -23544,9 +23545,11 @@ CUT_DOIS = (
     ("10.1016/0140-6736(93)90590-K", "10.1016/0140-6736"),
     ("10.1002/sim.CO;2-E", "10.1002/sim.CO"),
 )  # fmt: skip
-#: A citation of the DOI key `{c}`, cut short where written plain and whole in braces.
+#: A citation of the DOI key `{c}`, cut short where written plain and whole in braces; the
+#: last with a locator glued to it.
 CUT_DOI_SHAPES = (
     "[@{c}]", "[see @{c}, p. 4]", "@{c}{m}", "(see @{c})", "[@{{{c}}}]", "@{{{c}}}{m}",
+    "@{c}[p. 4]",
 )  # fmt: skip
 
 

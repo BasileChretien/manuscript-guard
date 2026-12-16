@@ -20646,8 +20646,9 @@ def test_a_doi_key_cut_short_is_told_with_its_whole_key(
     drawn: tuple[str, list[str], list[str]],
 ) -> None:
     """G7 tells each plain DOI key pandoc cuts short, with the whole key its braced form
-    gives, a bracket of the sentence's after it left out; and no other citation, braced, or
-    followed by a mark of the sentence's, or first in a group."""
+    gives, a bracket of the sentence's after it left out, and a locator glued to it; and no
+    other citation, braced, followed by a mark of the sentence's, first in a group, or with
+    a locator or a footnote's mark glued to it (round 1 of #1108)."""
     text, _keys, cut = drawn
     told = [whole for use in citations_module.find_citations(text, MAIN)
             if (whole := identifier_keys_module.cut_short(use.citekey, use.glued))]  # fmt: skip
@@ -20703,6 +20704,11 @@ def _a_semicolon_after_a_doi_key_is_part_of_it(patch: pytest.MonkeyPatch) -> Non
 
 def _a_cut_doi_keeps_the_sentence_s_bracket(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(identifier_keys_module, "_balanced", lambda written: written.rstrip(".,;:"))
+
+
+def _a_square_bracket_after_a_doi_key_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(citations_module, "_GLUED", re.compile(r"[^\s\]]*"))
+    patch.setattr(identifier_keys_module, "_RUNS_ON", re.compile(r"[(\[]|;[A-Za-z0-9]"))
 
 
 def _a_doi_key_holding_a_bracket_is_told_cut(patch: pytest.MonkeyPatch) -> None:
@@ -38754,6 +38760,10 @@ BROKEN = {
     ),
     "a cut DOI keeps the sentence's bracket": (
         _a_cut_doi_keeps_the_sentence_s_bracket,
+        test_a_doi_key_cut_short_is_told_with_its_whole_key,
+    ),
+    "a square bracket after a DOI key is the DOI's": (
+        _a_square_bracket_after_a_doi_key_is_the_doi_s,
         test_a_doi_key_cut_short_is_told_with_its_whole_key,
     ),
     "a DOI key holding a bracket is told cut": (

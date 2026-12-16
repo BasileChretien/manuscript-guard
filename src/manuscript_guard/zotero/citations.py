@@ -43,8 +43,10 @@ NARRATIVE = re.compile(
 )
 KEY_IN_BODY = re.compile(rf"(?=-?@){_NOT_GLUED}-?@(?P<key>{KEY})")
 # What pandoc prints straight after a plain key, with no space: a DOI cut short at a
-# bracket leaves the rest of itself here, "(20)30183-5" (`gates/identifier_keys.py`).
-_GLUED = re.compile(r"[^\s\]]*")
+# bracket leaves the rest of itself here, "(20)30183-5" (`gates/identifier_keys.py`). A
+# square bracket ends it: a locator or a footnote's mark glued to a narrative key,
+# `@key[p. 4]` or `@key[^2]`, is no part of the key to pandoc (round 1 of #1108).
+_GLUED = re.compile(r"[^\s\[\]]*")
 _PLAIN_KEY = re.compile(PLAIN)
 # An `@` that can open a key: what makes a bracketed span a citation group.
 _SIGN = re.compile(rf"(?=@){_NOT_GLUED}@")
@@ -125,14 +127,14 @@ class CitationUse:
     #: after them.
     start: int = -1
     #: What follows a plain key as written, stops included, with no space between, up to
-    #: a space or a closing bracket: the rest of a DOI the key was cut short of, "(20)30183-5"
+    #: a space or a square bracket: the rest of a DOI the key was cut short of, "(20)30183-5"
     #: after `@doi:10.1016/S0140-6736`, which `citekey` holds with its stops taken off and
     #: this without them (`gates/identifier_keys.py`). Nothing after a braced key.
     glued: str = ""
 
 
 def _glued(written: str, text: str, end: int) -> str:
-    """What follows a key with no space between, up to a space or a closing bracket: its
+    """What follows a key with no space between, up to a space or a square bracket: its
     stops and the text after it. Nothing for a braced key, whose end is its own."""
     if is_braced(written):
         return ""

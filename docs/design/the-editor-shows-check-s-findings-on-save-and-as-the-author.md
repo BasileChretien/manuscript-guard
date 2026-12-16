@@ -79,9 +79,12 @@ the stage `check` resolves from `paper.yaml`. Without it, a number typed in a pr
 `design` or `analysis` would be an Error while typing and Information after the save, since
 `unclassified-number` binds from `drafting`. The server reads the stage at the same moments as
 the namespace. Because `paper.yaml` is watched, a stage written with `manuscript-guard set
-stage` counts at once, before the check run it starts has ended. Sometimes `paper.yaml` does not
-read, or names a stage the tool does not know. The reading while typing then keeps the stage,
-the namespace and the reference list it last read, and the check run says what is wrong.
+stage` counts at once, before the check run it starts has ended.
+
+A `paper.yaml` that does not read, or that names a stage the tool does not know, changes nothing
+the server took from it. The watch, the stage, the namespace and the reference list stay as they
+were, and the check run says what is wrong. Where the server has read none yet, the reading while
+typing publishes nothing for that project until `paper.yaml` reads.
 
 A setting, `checkWhileTyping`, on by default, turns this reading off. A LaTeX file is read on
 save only.
@@ -187,10 +190,11 @@ a copy of the example:
 - A number typed into an open document gives its diagnostic before any save. With
   `checkWhileTyping` off, it gives none until the save. A reading for a replaced version is not
   published.
-- For each manuscript file of the example, in the main text and in the supplement (none starts
-  with a byte-order mark), the reading of its saved text gives the findings that `check --json`
-  gives for that file from G2's pass, with the same codes, severities, lines, columns and
-  messages.
+- For each manuscript file of the example, in the main text and in the supplement, the reading of
+  its saved text gives the findings that `check --json` gives for that file from G2's pass, with
+  the same codes, severities, lines, columns and messages. The test first asserts that no such
+  file starts with a byte-order mark, so that a file saved with one fails there and not on its
+  first line's columns.
 - A save during a run queues exactly one more run and stops none.
 - A character outside the Basic Multilingual Plane before a number moves its column by two
   UTF-16 units. A file saved with a byte-order mark has the diagnostics of its first line at

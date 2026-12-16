@@ -318,6 +318,10 @@ _CUT_WORD = re.compile(
 _WORD_REST = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*(?=[^\w-]|$)")
 #: Words a line prints joined by hyphens, "well-known".
 _HYPHENED_WORDS = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)+")
+#: The words a suspended hyphen stands before, "low- and middle-income", "short- or long-term",
+#: "low- to middle-income": a line that ends on such a hyphen cuts no word, and is left as
+#: printed for G14 to read as it did (round 1 of #1123).
+_SUSPENDED_BEFORE = frozenset({"and", "or", "nor", "to", "versus", "vs"})
 
 
 def _joined(texts: list[str], cited: list[str], paragraphs: tuple[int, ...],
@@ -326,9 +330,11 @@ def _joined(texts: list[str], cited: list[str], paragraphs: tuple[int, ...],
     first of two lines of one paragraph where neither line is a heading (`headings`, by line
     from 1), as `_word_cut` joins it: a short form, "RE-" then "AIM", with its hyphen, and a word
     in lower case, "com-" then "prises", as Xpdf's pdftotext joins it. A long form G14 reads
-    is joined so before G14 reads it, and G14's own way of joining a word of it a line cut
-    (`gates.language._rejoined`, #784) finds nothing left to join. The second line keeps the
-    rest of its words; it is empty where it held the rest alone."""
+    is joined so before G14 reads it. G14 reads the breaks this leaves as before, by its own
+    way of joining a word of a long form a line cut (`gates.language._rejoined`, #784): a
+    suspended hyphen, "low-" then "and", a rest that opens on a capital, and a hyphen other
+    than the hyphen-minus. The second line keeps the rest of its words; it is empty where it
+    held the rest alone."""
     texts, cited = list(texts), list(cited)
     printed = _printed_pairs(texts)
     for at in range(len(texts) - 1):
@@ -353,7 +359,9 @@ def _word_cut(first: str, second: str, printed: frozenset[str]) -> tuple[str, bo
     word in lower case, its first part ending and its rest opening on a lower-case letter, is
     joined as Xpdf's pdftotext joins it, the hyphen dropped, unless the paper prints the word
     on each side of it joined by a hyphen inside a line (`printed`, `_printed_pairs`): a
-    compound, "well-known", keeps it (Basile, 2026-12-16, "As Xpdf, paper's own")."""
+    compound, "well-known", keeps it (Basile, 2026-12-16, "As Xpdf, paper's own"). A rest that
+    is a word a suspended hyphen stands before, "low-" then "and middle-income", is none
+    (`_SUSPENDED_BEFORE`)."""
     form, rest = _BROKEN_FORM.search(first), _FORM_REST.match(second)
     if form is not None and rest is not None:
         if sum(char.isupper() for char in form.group(1) + rest.group()) < 2:
@@ -363,7 +371,7 @@ def _word_cut(first: str, second: str, printed: frozenset[str]) -> tuple[str, bo
     if word is None or rest is None:
         return None
     left, right = word.group(1), rest.group()
-    if not _in_lower_case(left, right):
+    if not _in_lower_case(left, right) or right.casefold() in _SUSPENDED_BEFORE:
         return None
     pair = f"{left.rsplit('-', 1)[-1]}-{right.split('-', 1)[0]}".casefold()
     return right, pair in printed

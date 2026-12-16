@@ -36449,8 +36449,9 @@ def test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_p
     pdftotext joins it, the hyphen dropped, unless the paper prints its two words joined by a
     hyphen inside a line, in any case, where the hyphen stays (Basile, 2026-12-16, "As Xpdf,
     paper's own"); its rest is taken with the hyphens of its own; a short form keeps its
-    hyphen; and a web address, a rest in capitals or digits, a rest in the next paragraph and
-    a rest that is a heading are not joined. G6's copy is joined as the lines are."""
+    hyphen; and a web address, a rest in capitals or digits, a suspended hyphen before "and",
+    "or" or "to" (round 1 of #1123), a rest in the next paragraph and a rest that is a heading
+    are not joined. G6's copy is joined as the lines are."""
     from manuscript_guard.auditing import gates as gates_module
 
     texts, cited = gates_module._joined(list(drawn["texts"]), list(drawn["cited"]),
@@ -36527,6 +36528,12 @@ def _a_cut_word_s_rest_stops_at_its_hyphen(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(gates_module, "_WORD_REST", re.compile(r"[^\W\d_]+"))
 
 
+def _a_suspended_hyphen_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE", frozenset())
+
+
 def _a_word_two_forms_give_takes_a_hyphen(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import gates as gates_module
 
@@ -36581,6 +36588,10 @@ BROKEN = {
     ),
     "a cut word's rest stops at its hyphen": (
         _a_cut_word_s_rest_stops_at_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a suspended hyphen cuts a word": (
+        _a_suspended_hyphen_cuts_a_word,
         test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
     ),
     "a word two forms give takes a hyphen": (

@@ -3226,9 +3226,12 @@ LINE_CUT_FORMS = ("RE-AIM", "GPS-RT", "SARS-CoV")
 #: A word cut whose rest holds a hyphen of its own: the rest is taken whole.
 LINE_CUT_HYPHENED_REST = ("a re-", "analysis-based count", "a reanalysis-based", "count")
 #: Lines' ends that join with nothing: a web address cut at one of its hyphens, a rest that
-#: opens on a capital and one that opens on a digit.
+#: opens on a capital and one that opens on a digit; and a suspended hyphen, its rest "and",
+#: "or" or "to", which ends no word (round 1 of #1123).
 LINE_CUT_NOTHING = (("see https://example.org/kites-and-", "winds/report for it"),
-                    ("an anti-", "Inflammatory arm"), ("the pre-", "2019 cohort"))  # fmt: skip
+                    ("an anti-", "Inflammatory arm"), ("the pre-", "2019 cohort"),
+                    ("in low-", "and middle-income sites"), ("the short-", "or long-term arm"),
+                    ("from low-", "to middle-income towns"))  # fmt: skip
 #: What follows a cut word's rest on its line: nothing, words, or a mark and words.
 LINE_CUT_TAILS = ("", " forty kites were flown.", ", read twice.")
 LINE_CUT_FILLER = ("and the records were kept.", "and the cohort was read.")

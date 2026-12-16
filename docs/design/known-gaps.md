@@ -24,14 +24,13 @@ a fix".
   paper prints the word with its hyphen inside a line (Basile, 2026-12-15, "Hyphen-dropped
   only", and 2026-12-16, "As Xpdf, paper's own"). Accepted.
   - A compound the paper prints only where a line cuts it, "well-" then "known" and never
-    "well-known" inside a line, is joined without its hyphen, "wellknown"; and a hyphen a
-    line ends on before "and", "first-" then "and second-order", is read as a cut word's and
-    joined. Pinned by
-    `tests/test_audit_cut_words.py::test_a_compound_the_paper_never_prints_with_its_hyphen_is_joined_as_xpdf_joins_it`
-    and `tests/test_audit_cut_words.py::test_a_suspended_hyphen_at_a_line_s_end_is_joined_as_xpdf_joins_it`.
+    "well-known" inside a line, is joined without its hyphen, "wellknown". Pinned by
+    `tests/test_audit_cut_words.py::test_a_compound_the_paper_never_prints_with_its_hyphen_is_joined_as_xpdf_joins_it`.
   - Only a hyphen-minus at a line's end cuts a word: after a hyphen proper (U+2010) or a soft
     hyphen the word stays in two parts. A rest that opens on a capital, "anti-" then
-    "Inflammatory", is not joined either, though Xpdf joins it. Pinned by
+    "Inflammatory", is not joined either, though Xpdf joins it, and nor is a hyphen a line ends
+    on before "and", "or" or "to", "low-" then "and middle-income", which is a suspended one
+    (round 1 of #1123). Pinned by
     `tests/test_audit_cut_words.py::test_no_other_line_s_end_is_joined`.
   - Where the lines are not rebuilt, a short form the paper itself types without the hyphen
     it prints elsewhere, "GPSRT" beside "GPS-RT", is read with the hyphen too, so its two

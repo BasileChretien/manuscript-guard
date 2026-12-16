@@ -4479,6 +4479,25 @@ def test_a_lower_case_word_a_pdf_cuts_at_a_line_s_end_is_one(tmp_path: Path) -> 
     assert "sample comprises" in staged and "a log-linear" in staged, staged
 
 
+def test_a_suspended_hyphen_at_a_pdf_line_s_end_joins_no_word(tmp_path: Path) -> None:
+    """A suspended hyphen at a line's end, "low-" then "and middle-income", was joined into
+    "lowand", so G14 said LMICs was defined with another meaning and quoted a word the paper
+    never printed (round 1 of #1123). A rest that is "and", "or" or "to" ends no cut word: the
+    line is left as printed, and G14 says the form is defined again, as it did."""
+    from manuscript_guard.auditing.gates import _staged_pdf
+
+    left = _set_lines("Methods", *_UNSAID,
+                      "We studied low- and middle-income countries (LMICs) first.", *_UNSAID,
+                      "Most trials in low-", "and middle-income countries (LMICs) were small.",
+                      "The LMICs held.")  # fmt: skip
+    run = _rebuilt_run(tmp_path, [([], left, _set_lines(*_UNSAID))])
+    said = [f.message for f in [*run.writing, *run.language]]
+    assert not [message for message in said if "lowand" in message], said
+    assert [message for message in said if "defined again" in message], said
+    staged = _staged_pdf(tmp_path / "paper.pdf", True).files["main.md"]
+    assert "lowand" not in staged and "Most trials in low-" in staged, staged
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_a_short_form_xpdf_joins_without_its_hyphen_is_the_form_with_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,

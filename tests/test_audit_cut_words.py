@@ -48,10 +48,6 @@ def test_a_compound_the_paper_never_prints_with_its_hyphen_is_joined_as_xpdf_joi
     assert _join("The winds are well-", "known on the coast.")[0] == "The winds are wellknown"
 
 
-def test_a_suspended_hyphen_at_a_line_s_end_is_joined_as_xpdf_joins_it() -> None:
-    assert _join("first-", "and second-order winds")[0] == "firstand"
-
-
 def test_a_word_of_three_parts_keeps_the_hyphen_it_prints_and_drops_the_cut_one() -> None:
     assert _join("the co-occur-", "rence of winds")[0] == "the co-occurrence"
 
@@ -77,6 +73,12 @@ def test_a_short_form_cut_at_its_hyphen_still_keeps_it() -> None:
     # A hyphen proper and a soft hyphen: only a hyphen-minus cuts a word.
     ("The sample com\u2010", "prises forty kites."),
     ("The sample com\u00ad", "prises forty kites."),
+    # A suspended hyphen, before "and", "or" or "to": Xpdf joins it, "firstand" (round 1 of
+    # #1123).
+    ("first-", "and second-order winds"),
+    ("the short-", "or long-term arm"),
+    ("from low-", "to middle-income towns"),
+    ("in low-", "And middle-income sites"),
 ])
 def test_no_other_line_s_end_is_joined(texts: tuple[str, ...]) -> None:
     assert _join(*texts) == list(texts)

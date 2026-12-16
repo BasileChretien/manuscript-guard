@@ -153,6 +153,8 @@ comment or a test, is to the page of that title below.
 - [A finding's key pairs two runs](docs/design/a-finding-s-key-pairs-two-runs.md)
 - [A paper's numbers are matched to an output's rows, a group at a time](docs/design/a-paper-s-numbers-are-matched-to-an-output-s-rows-a-group-at.md)
 - [One set of plan questions, answered before the data or quoted from a draft](docs/design/one-set-of-plan-questions-answered-before-the-data-or-quoted.md)
+- [A work cited by its identifier is looked up, and its entry written from the answer](docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md)
+- [Each figure, table and number links to the script that made it, at its commit](docs/design/each-figure-table-and-number-links-to-the-script-that-made.md)
 - [Known gaps](docs/design/known-gaps.md)
   - [Known gaps, by title](docs/design/known-gaps-index.md)
   - [Known gaps, closed](docs/design/known-gaps-closed.md)

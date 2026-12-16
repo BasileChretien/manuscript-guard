@@ -86,6 +86,7 @@ features:
       yes. Once a day, the first command updates them and installs what the project lacks,
       in the background and with no yes, but for what needs an administrator's rights, and
       the next `doctor` or `next` says what it did. `next` names what the project lacks.
+      A pdftotext is asked to read a page, so one that is there and does not run is said.
     status: works
     commands: [doctor]
     tests: [tests/test_doctor.py, tests/test_doctor_versions.py, tests/test_doctor_daily.py,
@@ -1119,7 +1120,9 @@ features:
       its journal is abbreviated with stops or its DOI is typed after its pages. A Word
       paper's list under no heading is found where its reference manager's field or the
       style "Bibliography" marks it, and `init --from` puts a heading "References" over it
-      where nothing follows it before the next heading at the paper's top level.
+      where nothing follows it before the next heading at the paper's top level. A PDF is
+      read by a pdftotext that runs here: one that does not, as under an agent's sandbox, is
+      passed over for the next, and where none reads one the refusal says what each did.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1141,6 +1144,8 @@ features:
       - tests/test_word_list_by_field.py
       - tests/test_properties.py::test_a_word_list_its_field_or_style_marks_is_read_to_its_end_with_no_heading
       - tests/test_properties.py::test_a_references_heading_is_made_over_each_marked_list_with_none
+      - tests/test_pdf_program.py
+      - tests/test_corruption.py::test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

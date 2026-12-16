@@ -11759,9 +11759,9 @@ Open, recorded as each change landed:
     message says there was no connection to it (round 1 of the review of #1110, round 1 of
     #1129). Pinned by
     `tests/test_lookup.py::test_a_host_that_takes_the_connection_and_never_answers_counts_as_unreached`.
-  - Requests to one host alone never stop a run, however many reach it not. With no network,
-    a reference list that gives only PMIDs, for instance, asks PubMed alone, and each
-    reference says PubMed did not answer, as before #1110 (round 1 of #1129). Pinned by
+  - Outside Codex's variable, requests to one host alone never stop a run, however many reach
+    it not: that host is taken for a registry that is down, as before #1110 (rounds 1 and 2 of
+    #1129). Pinned by
     `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
   - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
     advice to give Codex network access for the turn, and leaves the rest of an audit

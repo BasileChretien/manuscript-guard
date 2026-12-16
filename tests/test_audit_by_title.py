@@ -1914,37 +1914,58 @@ def test_an_audit_finds_a_title_with_a_word_cut(tmp_path: Path, registries, caps
     assert _found_by_audit(tmp_path, capsys, [
         "Cytokines in obstructive nephropa- thy", "Cytokines in obstruc- tive nephropathy",
         "Cytokines in obstructive nephropa- thies"]) == [True, True, False]  # fmt: skip
-    assert [shown for shown in registries.searched if "nephropathies" in shown] == []
+    # Crossref is asked by both readings of a cut word (Basile, 2026-12-15).
+    assert [shown for shown in registries.searched if "nephropathies" in shown] == [
+        shown for shown in registries.searched if "nephropa+thies" in shown] != []
 
 
 def test_the_limits_of_a_title_s_word_cut_are_as_design_md_says(tmp_path: Path, registries,
                                                                 capsys) -> None:  # fmt: skip
-    """Crossref's answers are kept by the words they share with the title as printed, so that a
-    title over a third of whose words are cut finds none; a capital or a digit after the cut, a
-    dash, and a soft hyphen inside a line are none; and a first author's name cut is not joined."""
+    """Crossref's answers are kept by the words they share with the title as printed or with
+    it joined, so that a title most of whose words are cut is found too (Basile, 2026-12-15); a
+    capital or a digit after the cut, a dash, and a soft hyphen inside a line are none; and a
+    first author's name cut is not joined."""
     registries.items = [CYTOKINES]
     assert _found_by_audit(tmp_path, capsys, [
         "Cyto- kines in obstruc- tive nephropa- thy", "CYTOKINES IN OBSTRUCTIVE NEPHROPA- THY",
         "Cytokines in obstructive nephropa\u2013 thy", "Cytokines in obstructive nephropa\u00adthy",
-        "Cytokines in obstructive nephropathy"]) == [False] * 4 + [True]  # fmt: skip
-    # Of six words, two cut are a third, and the work is found; three are over it.
+        "Cytokines in obstructive nephropathy"]) == [True, False, False, False, True]  # fmt: skip
+    # Of six words, two cut and three cut are found alike.
     registries.items = [{**CYTOKINES, "title": ["Cytokines in obstructive nephropathy older "
                                                 "adults"]}]  # fmt: skip
     assert _found_by_audit(tmp_path, capsys, [
         "Cytokines in obstructive nephropa- thy old- er adults",
-        "Cytokines in obstruc- tive nephropa- thy old- er adults"]) == [True, False]
+        "Cytokines in obstruc- tive nephropa- thy old- er adults"]) == [True, True]
     typed = CUT.format("Cytokines in nephropa- thy").replace("Bani-Hani", "Ban- ihani")
     said = by_title.cited(typed)
     assert not by_title.near_exact(said, _cut_work("Cytokines in nephropathy",
                                                    authors=[{"family": "Banihani"}]))  # fmt: skip
 
 
-def test_a_title_cut_is_searched_as_printed() -> None:
-    """What is asked of Crossref, and the name its answer is kept under, are as they were."""
+def test_a_title_cut_is_searched_joined_and_as_printed() -> None:
+    """Basile, 2026-12-15: Crossref is asked by the words of both readings of a word cut at a
+    line's end, the word joined and its two parts, since nothing in the text tells a cut from a
+    compound; the report shows the title with the cut joined and says so. The entry's own
+    readings, which the answers are held to, are as printed, and the name an uncut title's
+    answer is kept under is as it was."""
+    from manuscript_guard.lookup.unidentified import crossref_text
+
     said = by_title.cited(CUT.format("Cytokines in obstructive nephropa- thy"))
     assert said.titles[0] == "Cytokines in obstructive nephropa- thy"
     assert all("nephropathy" not in title for title in said.titles)
+    words = crossref_text(by_title._query(said)).split()
+    assert {"nephropathy", "nephropa", "thy", "Cytokines", "obstructive"} <= set(words)
+    assert words.count("nephropathy") == 1
+    assert by_title.asked_said(said) == (
+        'Crossref for the title "Cytokines in obstructive nephropathy" ("nephropa- thy" cut at a '
+        "line's end, searched joined and apart), first author Bani-Hani, 2008")
     assert by_title._wanted(said)["title"] == "Cytokines in obstructive nephropa- thy"
+    uncut = by_title.cited(CUT.format("Cytokines in obstructive nephropathy"))
+    assert by_title._wanted(uncut) == {"title": "Cytokines in obstructive nephropathy",
+                                       "family": "Bani-Hani", "year": 2008}  # fmt: skip
+    assert by_title._wanted(said)["joined"] == "Cytokines in obstructive nephropathy"
+    assert crossref_text(by_title._query(uncut)) == (
+        "Cytokines in obstructive nephropathy Bani-Hani 2008")
 
 
 # ------------------------------------------------------------------------ the audit
@@ -2432,3 +2453,51 @@ def test_a_bibitem_is_sorted_with_its_tex_taken_out(tmp_path: Path) -> None:
     (one,) = by_title.unasked(census)
     assert one.sorted.kind == by_title.ARTICLE
     assert one.cited.title == "Ghosts in the classroom"
+
+
+# ------------------------------------------- a last author's initials, and editors as authors
+
+
+@pytest.mark.parametrize("initials", ["P", "PP", "ST", "ED", "DR", "VS", "NO"])
+def test_a_last_author_s_initials_that_spell_a_short_word_end_the_authors(initials: str) -> None:
+    """"Lee P." is a person's initial, not "p." for a page: the authors end at its stop, and
+    the journal is not read as the title (an author's paper, 2026-12-15). The same holds for
+    initials that spell "pp", "st", "ed", "dr", "vs" or "no" in capitals."""
+    for text in (
+        f"Smith J, Lee {initials}. Kite flying and wind speed in coastal towns. Coast Wind "
+        "Health. 2004;35(1):219-227.",
+        f"Smith J, Park S, Chan K, Lee {initials}. Habits of sleep and walking pace among older "
+        "workers in cities. Coast Wind Rev. 2011;12(3):45-52. "
+        "https://pubmed.ncbi.nlm.nih.gov/12000001/",
+    ):
+        said = by_title.cited(text)
+        assert (said.title, said.family) == (text.split(". ")[1], "Smith"), text
+
+
+@pytest.mark.parametrize(("text", "kind", "title"), [
+    ("Moreau JPT, Tan T, Okafor JJ, eds. Chapter 3: Measures of association. In: Moreau JPT, "
+     "Ellis J, eds. Handbook of Pooled Reviews, version 2.1. Example Press; 2024.",
+     "chapter", "Chapter 3: Measures of association"),
+    ("Smith J, Lee K, ed. The handling of records. In: Park S, ed. Handbook of reports. London: "
+     "Example Press; 2019.", "chapter", "The handling of records"),
+    ("Smith J, Lee K, eds. A history of records in hospitals. London: Example Press; 2019.",
+     "book", "A history of records in hospitals"),
+])  # fmt: skip
+def test_editors_named_as_an_entry_s_authors_end_at_eds(text: str, kind: str, title: str) -> None:
+    """"Moreau JPT, Tan T, Okafor JJ, eds." are the entry's authors, whose stop after "eds" ends
+    them: the chapter's title is the part after them, and never the "In: ..." part (an author's
+    paper, 2026-12-15)."""
+    said = by_title.cited(text)
+    assert (by_title.sort(text).kind, said.title, said.family) == (kind, title, text.split()[0])
+
+
+def test_a_chapter_s_editors_after_in_stay_in_the_book_s_part() -> None:
+    """The editors of the book after "In:" end nothing: the chapter's title and its longer
+    readings are as before."""
+    text = ("Ruiz BC, Okafor JJ, Wong GA. Chapter 11: Studies of other designs. In: Moreau JPT, "
+            "Ellis J, eds. Handbook of Pooled Reviews. Example Press; 2024.")
+    said = by_title.cited(text)
+    assert said.titles[:2] == (
+        "Chapter 11: Studies of other designs",
+        "Chapter 11: Studies of other designs. In: Moreau JPT, Ellis J, eds. Handbook of "
+        "Pooled Reviews")

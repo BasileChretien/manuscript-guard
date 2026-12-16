@@ -14853,10 +14853,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
   - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
-    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
-    are kept by the words they share with it, so a title over a third of whose words are cut finds
-    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
-    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    registry's title and in what Crossref is asked, where the words of both readings are sent and
+    its answers kept by those they share with either (Basile, 2026-12-15); a cut before a capital
+    ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft hyphen inside a line; and a
+    first author's name that is cut is not joined. Pinned by
     `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
     - An article by its volume, a comma and its pages is known only where its year stands in brackets
     after its authors, every one read, and both its pages are given. Not read are, for instance, one

@@ -52807,3 +52807,64 @@ def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_i
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked, asked
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
+
+
+def test_an_entry_whose_last_author_s_initial_is_p_is_looked_up_by_its_title_not_its_journal(
+) -> None:
+    """A last author's single initial "P." was read as "p." for a page, so the authors ran on
+    and the entry's title was its journal's name, sent so to Crossref (an author's paper,
+    2026-12-15). The initial ends the authors, and the title is the title."""
+    from manuscript_guard.auditing import by_title
+
+    entry = ("Okafor J, Lee P. Kite flying and wind speed in coastal towns. Coast Wind Rev. "
+             "2004;35(1):219-227.")  # fmt: skip
+    said = by_title.cited(entry)
+    assert (by_title.sort(entry).kind, said.title, said.family, said.year) == (
+        by_title.ARTICLE, "Kite flying and wind speed in coastal towns", "Okafor", 2004)
+
+
+def test_a_chapter_whose_authors_are_its_editors_is_looked_up_by_its_own_title() -> None:
+    """A chapter whose authors are its editors, "Moreau JPT, Tan T, eds.", was read with the
+    "In: ..." part as its title, since "eds" takes a stop (an author's paper, 2026-12-15). The
+    authors end at "eds.", and the title is the chapter's."""
+    from manuscript_guard.auditing import by_title
+
+    entry = ("Moreau JPT, Tan T, eds. Chapter 3: Measures of association. In: Moreau JPT, Ellis J, "
+             "eds. Handbook of Pooled Reviews. Example Press; 2024.")  # fmt: skip
+    said = by_title.cited(entry)
+    assert (by_title.sort(entry).kind, said.title, said.family) == (
+        by_title.CHAPTER, "Chapter 3: Measures of association", "Moreau")
+
+
+def test_a_pdf_entry_s_pubmed_link_and_its_doi_cut_at_a_hyphen_are_looked_up() -> None:
+    """A PDF's entry gave its PMID only as a PubMed link, read as no identifier, and another's
+    DOI was cut at its hyphen by a line's end and held back as one that may run on, so neither
+    was looked up (an author's paper, 2026-12-15). The link's number is the PMID, and the DOI
+    is joined with its rest."""
+    from manuscript_guard.auditing.references import NUMBERED, census_of_printed
+
+    lines = ["References", "1. Okafor J. A first study. J Ex. 2019;1:1-2.",
+             "https://pubmed.ncbi.nlm.nih.gov/12000001/",
+             "2. Lee P. A second study. J Ex. 2019;1:3-4. doi:10.5555/s0123-",
+             "4567(99)00011-2"]  # fmt: skip
+    census = census_of_printed(Path("p.pdf"), "\n".join(lines) + "\n", [(0, len(lines))],
+                               "As shown [1, 2].\n", [])  # fmt: skip
+    assert census.style == NUMBERED
+    assert [(entry.pmids, entry.dois) for entry in census.entries] == [
+        (("12000001",), ()), ((), ("10.5555/s0123-4567(99)00011-2",))]
+    assert census.unsent == []
+
+
+def test_a_title_most_of_whose_words_a_line_s_end_cut_is_asked_for_joined() -> None:
+    """A title with words cut at a line's end was sent to Crossref as printed, "obstruc- tive
+    nephropa- thy", and its answers kept by the words they share with it, so a title over a
+    third of whose words were cut found none (an author's paper, 2026-12-15). Both readings
+    are sent, and the work is kept by the joined one (Basile, 2026-12-15)."""
+    from manuscript_guard.auditing import by_title
+    from manuscript_guard.lookup import unidentified
+
+    said = by_title.cited("Okafor J. Cyto- kines in obstruc- tive nephropa- thy. J Urol. "
+                          "2008;180:38-44.")  # fmt: skip
+    asked = unidentified.crossref_text(by_title._query(said)).split()
+    assert {"Cytokines", "obstructive", "nephropathy", "obstruc", "tive"} <= set(asked)
+    assert unidentified._kept(by_title._query(said), "Cytokines in obstructive nephropathy")

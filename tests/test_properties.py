@@ -13318,6 +13318,63 @@ def test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form(
         assert [entry.number for entry in census.entries] == list(range(1, len(entries) + 1))
 
 
+from generated import identified_entries  # noqa: E402
+
+
+@holds(100, identified_entries())
+def test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given(
+    drawn: tuple[str, list[tuple[str, str | None, str | None, bool]]],
+) -> None:
+    """Each entry of a PDF's list gives its DOI or its PMID whichever way it prints it: a DOI
+    cut at its hyphen is joined with its rest at the next line's start and held back where a
+    word stands there; a PubMed link, NCBI's older one and one cut after its prefix are its
+    PMID, and another site's link is none (an author's paper, 2026-12-15;
+    `references._identifiers_of`)."""
+    from manuscript_guard.auditing.references import NUMBERED, census_of_printed
+
+    text, expected = drawn
+    census = census_of_printed(Path("p.pdf"), text, [(0, text.count("\n"))], "As shown.\n", [])
+    assert census.style == NUMBERED, (text, census.untold)
+    read = [(entry.dois[:1] or (None,))[0] for entry in census.entries]
+    assert read == [doi for _how, doi, _pmid, _held in expected], text
+    read = [(entry.pmids[:1] or (None,))[0] for entry in census.entries]
+    assert read == [pmid for _how, _doi, pmid, _held in expected], text
+    held = {at for at, _said in census.unsent}
+    assert [entry.line + 1 in held for entry in census.entries] == [
+        held for *_said, held in expected], text
+
+
+def _a_pubmed_link_gives_no_pmid(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID", re.compile(r"\bPMID\s*:?\s*(\d{1,9})\b", re.IGNORECASE))
+
+
+def _a_pubmed_link_s_prefix_at_a_line_s_end_reads_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID_AT_END", re.compile(r"\bPMID\s*:?\s*$", re.IGNORECASE))
+
+
+def _a_doi_cut_at_its_hyphen_is_never_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_DOI_REST", re.compile("(?!)"))
+
+
+def _a_doi_s_rest_may_be_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_DOI_REST", re.compile(r"\s*(\S+)"))
+
+
+def _any_link_ending_in_digits_is_a_pmid(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID", re.compile(
+        r"(?:\bPMID\s*:?\s*|https?://\S*/)(\d{1,9})\b", re.IGNORECASE))  # fmt: skip
+
+
 @holds(100, lists_by_author())
 def test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order(
     drawn: list[tuple],
@@ -18030,6 +18087,15 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
         assert title in said.titles, text
 
 
+def _initials_that_spell_a_short_word_end_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_short_word",
+                  lambda word, after: word.casefold() in by_title_module._SHORT)
+
+
+def _editors_end_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_EDITORS", re.compile("(?!)"))
+
+
 from generated import entries_by_their_end  # noqa: E402
 
 from manuscript_guard.auditing import closing_year as closing_year_module  # noqa: E402
@@ -18146,11 +18212,19 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
     """A word of a title that a hyphen, a space and a small letter part is compared as the one word
     beside the two, each such place on its own, however many a title holds (`by_title.near_exact`);
     a hyphen inside a word, one after a space, a dash, a space alone, and one by a capital or a
-    digit part nothing that is joined, and the year and the first author are compared as before."""
+    digit part nothing that is joined, and the year and the first author are compared as before.
+    A work taken is one kept from Crossref's answer, which it is asked for by the words of both
+    readings, however many words are cut (Basile, 2026-12-15)."""
+    from manuscript_guard.lookup import unidentified
+
     for kind, text, work, taken in drawn:
         said = by_title_module.cited(text)
         assert said is not None, text
         assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        if taken and kind != "cut after a stop that ends a part":
+            # Crossref is asked by the first part alone, and a work registered with both is not
+            # kept unless that part is long enough (`searched.alike`): no matter of a cut word.
+            assert unidentified._kept(by_title_module._query(said), work["title"]), (kind, text)
         if kind == "a compound":
             # The same title registered again with the word joined is no second work of it.
             joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
@@ -18161,6 +18235,20 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
             first = {**work, "doi": "10.5555/first", "title": said.titles[0]}
             answer = {"candidates": [first, work]}
             assert by_title_module.matches(said, answer) == ("10.5555/first", work["doi"]), text
+
+
+def _crossref_is_asked_by_the_title_as_printed_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import by_title
+
+    patch.setattr(by_title, "_joined_title", lambda title: (title, ()))
+
+
+def _a_work_is_kept_by_the_title_as_printed_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import searched
+    from manuscript_guard.lookup import unidentified
+
+    patch.setattr(unidentified, "_kept", lambda q, *titles: searched.alike(
+        q.title, [t for t in titles if t]) >= searched.KEPT)
 
 
 def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
@@ -45942,6 +46030,42 @@ BROKEN = {
     "a tracked change deletes the old words whole": (
         _the_old_words_are_deleted_whole,
         test_a_tracked_copy_makes_each_correction_where_it_stands_and_nothing_else,
+    ),
+    "Crossref is asked by the title as printed alone": (
+        _crossref_is_asked_by_the_title_as_printed_alone,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a work is kept by the title as printed alone": (
+        _a_work_is_kept_by_the_title_as_printed_alone,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a PubMed link gives no PMID": (
+        _a_pubmed_link_gives_no_pmid,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a PubMed link's prefix at a line's end reads nothing": (
+        _a_pubmed_link_s_prefix_at_a_line_s_end_reads_nothing,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a DOI cut at its hyphen is never joined": (
+        _a_doi_cut_at_its_hyphen_is_never_joined,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a DOI's rest at the next line may be a word": (
+        _a_doi_s_rest_may_be_a_word,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "any link that ends in digits is a PMID": (
+        _any_link_ending_in_digits_is_a_pmid,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a last author's initials that spell a short word end nothing": (
+        _initials_that_spell_a_short_word_end_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "editors named as the authors end at no eds": (
+        _editors_end_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "an access date makes no web page": (
         _no_access_date_makes_a_web_page,

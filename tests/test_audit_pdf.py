@@ -2078,3 +2078,86 @@ def test_an_entry_numbered_alone_is_read_without_its_number(tmp_path: Path) -> N
     assert by_title.cited(first).family == "Chamilos"
     typed = replace(census.entries[0], text="1 in 5 adults were seen. J Ex 2007; 1: 2-3.")
     assert by_title._text(typed, census.style).startswith("1 in 5 adults")
+
+
+# ------------------------------------------------- a PubMed link, and a DOI cut at a hyphen
+
+
+@pytest.mark.parametrize("link", [
+    "https://pubmed.ncbi.nlm.nih.gov/12000001/", "https://pubmed.ncbi.nlm.nih.gov/12000001",
+    "http://www.ncbi.nlm.nih.gov/pubmed/12000001", "https://www.ncbi.nlm.nih.gov/pubmed/12000001.",
+    "<https://pubmed.ncbi.nlm.nih.gov/12000001/>",
+])  # fmt: skip
+def test_a_pubmed_link_in_an_entry_is_its_pmid(link: str) -> None:
+    """An entry that gives its work by a PubMed link gives its PMID: it is looked up in PubMed
+    as one typed "PMID: 12000001" is, in every format."""
+    from manuscript_guard.auditing.references import identifiers
+
+    assert identifiers(f"1. Smith J. A cohort. J X. 2011;12(3):1-2. {link}") == ((), ("12000001",))
+
+
+@pytest.mark.parametrize("text", [
+    "1. Smith J. A cohort. J X. 2011;12(3):1-2. https://pubmed.ncbi.nlm.nih.gov/?term=cohort",
+    "1. Smith J. A cohort. J X. 2011;12(3):1-2. https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1200/",
+    "1. Smith J. A cohort. J X. 2011;12(3):1-2. https://example.org/pubmed/12000001",
+])  # fmt: skip
+def test_no_other_link_is_a_pmid(text: str) -> None:
+    from manuscript_guard.auditing.references import identifiers
+
+    assert identifiers(text)[1] == ()
+
+
+def test_a_pdf_s_pubmed_link_is_read_as_a_pmid_and_its_cut_prefix_too(tmp_path: Path) -> None:
+    """In a PDF's list, a PubMed link is the entry's PMID; one whose prefix ends a line, its
+    digits beginning the next line of the entry, is read whole; one cut inside its digits, the
+    entry going on, is not sent, as a DOI that may run on is not."""
+    from manuscript_guard.auditing.references import census_of_printed
+
+    text = ("References\n1. Smith J. A cohort. J X. 2011;12(3):1-2.\n"
+            "https://pubmed.ncbi.nlm.nih.gov/12000001/\n"
+            "2. Lee K. A trial. J X. 2004;35(1):3-4. https://pubmed.ncbi.nlm.nih.gov/\n"
+            "12000002/\n"
+            "3. Park S. A review. J X. 2003;34(1):5-6. https://pubmed.ncbi.nlm.nih.gov/1200\n"
+            "0003/ Epub.\n")  # fmt: skip
+    census = census_of_printed(tmp_path / "p.pdf", text, [(0, 7)], "As [1-3] show.\n", [])
+    assert [entry.pmids for entry in census.entries] == [("12000001",), ("12000002",), ()]
+    assert census.unsent == [(6, "1200")]
+
+
+@pytest.mark.parametrize(("lines", "doi"), [
+    ("doi:10.5555/s0123-\n4567(99)00011-2\n", "10.5555/s0123-4567(99)00011-2"),
+    ("doi:10.5556/1234-\n5678.ABC-12-0345\n", "10.5556/1234-5678.abc-12-0345"),
+    ("doi:10.5557/cells-\n2013-05-123456\n", "10.5557/cells-2013-05-123456"),
+    ("https://doi.org/10.5555/s0123-\n4567(99)00011-2.\n", "10.5555/s0123-4567(99)00011-2"),
+])  # fmt: skip
+def test_a_doi_cut_at_its_hyphen_is_joined_with_its_rest(tmp_path: Path, lines: str,
+                                                         doi: str) -> None:  # fmt: skip
+    """A DOI that ends its line on a hyphen, which no DOI ends on, goes on at the next line's
+    start: the two are one DOI, its hyphen kept, as TeX's url package breaks a DOI without adding
+    one, and it is looked up rather than held back."""
+    from manuscript_guard.auditing.references import census_of_printed
+
+    text = (f"References\n1. Smith J. A cohort. J X. 1996;77(2):112-116. {lines}"
+            "2. Lee K. A trial. J X. 2004;35(1):3-4.\n")  # fmt: skip
+    census = census_of_printed(tmp_path / "p.pdf", text, [(0, 4)], "As [1, 2] show.\n", [])
+    assert census.entries[0].dois == (doi,)
+    assert census.unsent == []
+
+
+@pytest.mark.parametrize("lines", [
+    # The next line opens on a word, no digit in it: no DOI's rest.
+    "doi:10.5555/s0123-\nEpub ahead of print.\n",
+    # The rest ends its line and the entry goes on: it may run on again.
+    "doi:10.5555/s0123-\n4567(99)\n00011-2. Epub.\n",
+])  # fmt: skip
+def test_a_doi_cut_at_its_hyphen_is_held_back_where_its_rest_is_not_plain(
+    tmp_path: Path, lines: str,
+) -> None:
+    from manuscript_guard.auditing.references import census_of_printed
+
+    text = (f"References\n1. Smith J. A cohort. J X. 1996;77(2):112-116. {lines}"
+            "2. Lee K. A trial. J X. 2004;35(1):3-4.\n")  # fmt: skip
+    end = text.count("\n")
+    census = census_of_printed(tmp_path / "p.pdf", text, [(0, end)], "As [1, 2] show.\n", [])
+    assert census.entries[0].dois == ()
+    assert len(census.unsent) == 1

@@ -769,12 +769,6 @@ expected:
       cells too short (an author's panel, 2026-12-15; Basile, "Whole cells count"); the
       inputs now hold a table, quoted by two whole cells, one cell, cells of two rows and part
       of a cell, the last three still unanchored
-  - reading: written titles
-    why: >-
-      a reading new in this pull request, of a module the base lacks (the second pull request
-      of the A1 design): the title `lookup` writes from a registry's answer into the entry of a
-      work cited by its DOI or PMID, its names locked where the title is in sentence case
-      (Basile, 2026-12-16), and the words G7 compares of it
   - reading: citations
     why: >-
       a braced key, pandoc's `@{...}`, is read as the key between its braces, as pandoc 3.9.0.2

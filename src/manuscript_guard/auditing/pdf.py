@@ -5,8 +5,9 @@ A referee is mostly sent a PDF. Its text is read as `proof` reads a proof
 running head and foot, the page's number, and the line numbers a manuscript prints in its
 margin). `pdftotext` reads a page in two orders, the order of its layout and the order the
 PDF draws its text in (`-raw`), and one is kept: the one in which the line numbers the PDF
-prints in its margin are read; then, where the `pdftotext` is poppler's, the drawing order;
-then the one that gives more lines, then the layout order. Xpdf's layout order gives a
+prints in its margin are read; then, where the `pdftotext` is poppler's, the drawing order,
+unless it holds fewer than 95% of the layout order's words (`DRAWN_WORDS`), then the layout
+order; then the one that gives more lines, then the layout order. Xpdf's layout order gives a
 paragraph a line, and its drawing order a line a line; poppler's layout order sets the
 margin's numbers apart as a column, which is dropped, and its drawing order keeps each in
 front of its line. Poppler's layout order also sets a column's lines in an order of its own,
@@ -15,7 +16,9 @@ that the entries are not told apart; its drawing order reads a page as Xpdf's do
 every run of the real-paper corpus was measured in (Basile, 2026-12-16: of the 200 papers of
 the reading measure, the lists whose entries were told apart were 179 in poppler's drawing
 order, 178 by Xpdf, and 119 in the order poppler's reading kept before, the layout order on
-102 papers). Without `pdftotext` a PDF is not read: pypdf is no
+102 papers). Where a PDF sets its words apart by where it draws them rather than by a space,
+poppler's drawing order runs them together, and holds fewer words than the layout order,
+which is then kept. Without `pdftotext` a PDF is not read: pypdf is no
 dependency of the tool, and a PDF read some other way would not be read as described here.
 
 What is kept is the text, a line of the PDF to a line, and where each line stands: its page,
@@ -622,14 +625,39 @@ def _read(path: Path) -> PdfText:
         said = pdf_program.failing(scanned)
         raise UnreadablePdf(f"{path.name} {scanned}" if said == scanned
                             else f"{path.name} could not be read: {said}")  # fmt: skip
-    # The margin's numbers read first; then, where poppler reads, its drawing order, which
-    # reads a page as Xpdf's does (Basile, 2026-12-16); then more lines, then the layout
-    # order: `max` keeps the first of those that tie.
-    drawn = family == "poppler"
+    # The margin's numbers read first; then the order `_preferred` gives; then more lines,
+    # then the layout order: `max` keeps the first of those that tie.
+    order = _preferred(found, family)
     kept, text = max(found, key=lambda one: (
-        one[0].numbered, drawn and one[0].reader.endswith("drawing order"),
-        len(one[0].lines)))
+        one[0].numbered, bool(order) and one[0].reader.endswith(order), len(one[0].lines)))
     return _text_of(path, kept, text)
+
+
+#: The share of poppler's layout order's words that its drawing order must hold to be kept.
+#: Where a PDF sets its words apart by where it draws them rather than by a space, poppler's
+#: drawing order runs them together ("Single-nucleusepigenomicprofiling") and so reads fewer
+#: words: 71% to 94% of the layout order's on the six PDFs measured that do it, and 96% or
+#: more where the two orders differ only in a table's or a formula's spacing (Basile,
+#: 2026-12-16).
+DRAWN_WORDS = 0.95
+
+
+def _preferred(found: list, family: str) -> str:
+    """The order kept where both read the page: under poppler its drawing order, which reads
+    a page as Xpdf's does (Basile, 2026-12-16), unless it holds fewer than `DRAWN_WORDS` of
+    the layout order's words, then the layout order; "" under any other program, whose two
+    readings are told apart by their lines alone. A glued reading often has more lines, so
+    the lines cannot decide it."""
+    if family != "poppler":
+        return ""
+    words = {}
+    for paged, _ in found:
+        order = "drawing order" if paged.reader.endswith("drawing order") else "layout order"
+        words[order] = sum(len(line.text.split()) for line in paged.lines)
+    drawn, laid = words.get("drawing order"), words.get("layout order")
+    if drawn is not None and laid is not None and drawn < DRAWN_WORDS * laid:
+        return "layout order"
+    return "drawing order"
 
 
 def _text_of(path: Path, kept, raw: str) -> PdfText:

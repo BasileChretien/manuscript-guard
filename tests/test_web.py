@@ -1307,7 +1307,7 @@ def test_with_the_programs_put_a_pdf_is_read_through_them_by_the_command_lines_c
     that reads a PDF is the command line's, unchanged: it asks which pdftotext it is, reads
     the PDF in both orders and asks pdfinfo its author, each with the arguments it gives the
     program on a computer, from the folder it runs in. It keeps poppler's drawing order, as on
-    a computer, though the layout order gives more lines (`auditing.pdf`).
+    a computer, which holds the layout order's words though in fewer lines (`auditing.pdf`).
 
     PATH holds nothing else, as in the page. A pdftotext of the machine's own, after these, would
     be a second one, which the command line tries on a PDF of its own before it chooses
@@ -1329,8 +1329,8 @@ def test_with_the_programs_put_a_pdf_is_read_through_them_by_the_command_lines_c
                             b"Developers - http://poppler.freedesktop.org\n")  # fmt: skip
         if name == "pdfinfo":
             return 0, b"Title:  A paper\nAuthor:  Ada Example\nPages:  1\n", b""
-        page = ("Methods\nWe studied 120 patients.\n" if "-raw" in args else
-                "Methods\nWe studied 120 patients.\nResults\nThe ROR was 2.5.\n")  # fmt: skip
+        page = ("Methods We studied 120 patients.\nResults The ROR was 2.5.\n" if "-raw" in args
+                else "Methods\nWe studied 120 patients.\nResults\nThe ROR was 2.5.\n")  # fmt: skip
         return 0, page.encode(), b""
 
     web.put_programs(program, str(folder))
@@ -1339,7 +1339,7 @@ def test_with_the_programs_put_a_pdf_is_read_through_them_by_the_command_lines_c
     assert shutil.which("pdfinfo") == str(folder / "pdfinfo")
     read = pdf.read_pdf(Path("paper.pdf"))
     assert read.reader == "pdftotext 26.11.0 (poppler), drawing order"
-    assert read.text == "Methods\nWe studied 120 patients."
+    assert read.text == "Methods We studied 120 patients.\nResults The ROR was 2.5."
     assert pdf.author(Path("paper.pdf")) == ("Ada Example", "")
     assert calls == [("pdftotext", ["-v"], str(tmp_path)),
                      ("pdftotext", ["-enc", "UTF-8", "paper.pdf", "-"], str(tmp_path)),

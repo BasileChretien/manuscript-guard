@@ -13302,6 +13302,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
     other line breaks, a column of line numbers kept or dropped), so a place, a heading found
     or a number split can differ between machines; the report names the build that read it.
     Accepted.
+  - Under poppler the drawing order is kept where it holds 95% or more of the layout order's
+    words (`auditing.pdf.DRAWN_WORDS`): one that runs a few of its words together is kept as
+    it is, and those words are not read as such. The words are counted, not matched, so a
+    drawing order that leaves out a few lines the layout order reads, for instance, is kept
+    while the count holds.
+    Pinned by `tests/test_audit_pdf.py::test_under_poppler_a_drawing_order_that_runs_words_together_gives_way_to_the_layout_order`.
   - Two `pdftotext`s may read one PDF (`pdf_program`). Its lines are read by the first on
     `PATH` that reads a one-page PDF made for the test, else by the one
     `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it

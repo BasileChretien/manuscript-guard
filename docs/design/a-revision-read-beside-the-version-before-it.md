@@ -97,7 +97,8 @@ text cannot give is claimed (`auditing.pdf`). `audit` reads a PDF named on its o
 as `proof` reads one (`_paged`: the running head and foot, the page's number and the margin's
 line numbers taken out, the printed number of each line kept where the PDF prints them). One
 reading is kept: the one in which the margin's numbers were read; then, where the `pdftotext`
-is poppler's, the drawing order; then the one with more lines, then the layout order. On this
+is poppler's, the drawing order, unless it holds fewer than 95% of the layout order's words,
+then the layout order; then the one with more lines, then the layout order. On this
 machine's two builds (2026-10-30): Xpdf 4.00's layout order gives a paragraph a line, a page's
 text one line where a manuscript's lines are numbered, and its drawing order a line a line;
 poppler 24.04's layout order sets the margin's numbers apart as a column, which `_paged` drops,
@@ -105,7 +106,14 @@ and its drawing order keeps each in front of its line. Poppler's drawing order i
 its layout order, on two columns, sets a numbered reference list's first entry after lines of
 the column before, and the entries are then not told apart; its drawing order reads a page as
 Xpdf's does (Basile, 2026-12-16: lists told apart on the 200 papers of the reading measure, 179
-in poppler's drawing order, 178 by Xpdf, 119 as poppler's reading was kept before). Without
+in poppler's drawing order, 178 by Xpdf, 119 as poppler's reading was kept before). Where a
+PDF sets its words apart by where it draws them rather than by a space, poppler's drawing
+order runs them together ("Single-nucleusepigenomicprofiling") and holds fewer words: 71% to
+94% of the layout order's on the six PDFs measured that do it (four of the 200 papers,
+pdf-med-C6 and C8 of the real-paper corpus), and 96% or more where the two orders differ only
+in a table's or a formula's spacing. Below 95% the layout order is kept, whatever the lines
+say, since a reading run together often has more lines (`auditing.pdf.DRAWN_WORDS`, Basile,
+2026-12-16). Without
 `pdftotext` a PDF is refused with one sentence, exit 2, before anything is read: pypdf is no
 runtime dependency, and a PDF read some other way would not be read as this says. A PDF that
 gives no text, a scan, is refused too; one `pdftotext` fails on (a damaged or encrypted file)

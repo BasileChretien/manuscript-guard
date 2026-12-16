@@ -498,6 +498,16 @@ def _uncompiled(monkeypatch) -> None:
     monkeypatch.setattr(cli, "_pdfs_built", lambda *arguments: 0)
 
 
+def _captioned(project: Path) -> None:
+    """The example's figure given a caption, a paragraph after it."""
+    manuscript = project / "manuscript" / "main.md"
+    text = manuscript.read_text(encoding="utf-8")
+    assert text.count("{{figure.forest}}\n") == 1
+    manuscript.write_text(text.replace("{{figure.forest}}\n", "{{figure.forest}}\n\n"
+                                       "Figure 1. The estimate and its interval.\n"),
+                          encoding="utf-8")  # fmt: skip
+
+
 @needs_pandoc
 def test_the_latex_output_of_a_markdown_manuscript_carries_the_links(
     project: Path, monkeypatch
@@ -508,12 +518,7 @@ def test_the_latex_output_of_a_markdown_manuscript_carries_the_links(
     text (`_FIGURE`)."""
     from manuscript_guard.cli import main
 
-    manuscript = project / "manuscript" / "main.md"
-    text = manuscript.read_text(encoding="utf-8")
-    assert text.count("{{figure.forest}}\n") == 1
-    manuscript.write_text(text.replace("{{figure.forest}}\n", "{{figure.forest}}\n\n"
-                                       "Figure 1. The estimate and its interval.\n"),
-                          encoding="utf-8")  # fmt: skip
+    _captioned(project)
     sha = _linked(project)
     _uncompiled(monkeypatch)
     assert main(["build", str(project), "--latex", "--skip-checks"]) == 0
@@ -539,11 +544,13 @@ def test_the_latex_output_of_a_markdown_manuscript_carries_the_links(
 def test_the_latex_output_without_the_setting_is_the_one_built_before(
     project: Path, monkeypatch
 ) -> None:
-    """The filter `build --latex` now runs places links and changes nothing else."""
+    """The filter `build --latex` now runs places links and changes nothing else: a caption
+    after a figure, which it wraps for Word's style, among it (round 1 of #1121)."""
     from manuscript_guard.build import latex_out
     from manuscript_guard.build.document import FIGURE_CAPTION_LUA
     from manuscript_guard.cli import main
 
+    _captioned(project)
     _uncompiled(monkeypatch)
     assert main(["build", str(project), "--latex", "--skip-checks"]) == 0
     folder = project / "build" / "latex" / "submission"
@@ -576,8 +583,9 @@ def _latex_manuscript(project: Path) -> None:
 def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(project: Path) -> None:
     """A manuscript written in LaTeX gets the page, its rows in the order TeX prints them: a
     file it inputs between the lines before the `\\input` and those after, and nothing in a
-    comment or in a `verbatim` block, which TeX prints as it is written. Its documents carry
-    no link (Known gaps)."""
+    comment, in a `verbatim` block, which TeX prints as it is written, in a package, after the
+    `\\endinput` a file stops at or in a file only an `\\input` past it reaches (round 1 of
+    #1121). Its documents carry no link (Known gaps)."""
     from manuscript_guard.build.code_links import latex_code_links
     from manuscript_guard.contracts import load_namespace, load_project
 
@@ -589,7 +597,14 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
                  "\\begin{verbatim}\n\\mg{results.ror.ci_low}\n\\end{verbatim}\n")
     main_tex.write_text(text[:at] + unprinted + text[at:], encoding="utf-8", newline="")
     (project / "manuscript" / "between.tex").write_text(
-        "Over \\mg{results.cohort.n_years} years.\n", encoding="utf-8")  # fmt: skip
+        "Over \\mg{results.cohort.n_years} years.\n\\endinput\n\\mg{results.ror.ci_low}\n"
+        "\\input{past}\n", encoding="utf-8")  # fmt: skip
+    (project / "manuscript" / "past.tex").write_text("\\mg{results.ror.point}\n", encoding="utf-8")
+    (project / "manuscript" / "mine.sty").write_text(
+        "\\newcommand{\\cohortyears}{\\mg{results.cohort.n_years}}\n", encoding="utf-8")
+    text_with_package = main_tex.read_text(encoding="utf-8").replace(
+        "\\usepackage{mgvalues}", "\\usepackage{mgvalues}\n\\usepackage{mine}", 1)
+    main_tex.write_text(text_with_package, encoding="utf-8", newline="")
     sha = _linked(project)
     loaded, _report = load_project(project)
     _namespace, results, _literature, _ = load_namespace(loaded)
@@ -600,6 +615,9 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
         < main.index(("value", "cohort.n_years", "between.tex")) \
         < main.index(("value", "ror.point", "main.tex"))  # fmt: skip
     assert ("figure", "forest", "main.tex") in main
+    files = {file for _kind, _key, file in main}
+    assert "past.tex" not in files and "mine.sty" not in files
+    assert [key for _kind, key, file in main if file == "between.tex"] == ["cohort.n_years"]
     assert ("table", "baseline", "main.tex") in main
     # Neither the comment's binding nor the verbatim block's is a row; those TeX prints are.
     assert sum(key == "ror.ci_low" for _kind, key, _file in main) \

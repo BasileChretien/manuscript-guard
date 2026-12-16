@@ -375,9 +375,6 @@ def latex_code_links(project, results) -> CodeLinks | None:
     `\\mg{}` of a result, a table or a figure that TeX reads, in the order it prints them.
     Its documents carry no link (Known gaps). None where `code_links` gives none."""
     from manuscript_guard.build.latex_values import rendered_figures
-    from manuscript_guard.deposit.bound import _printed_at
-    from manuscript_guard.text.latex.structure import as_text, read_document
-    from manuscript_guard.text.latex.views import bindings
 
     links = code_links(project, results)
     if links is None:
@@ -385,16 +382,7 @@ def latex_code_links(project, results) -> CodeLinks | None:
     links.in_order = True
     figures = rendered_figures(project)
     for supplementary in (False, True):
-        document = read_document(project.path("manuscript"), supplementary=supplementary)
-        read = [source for source in document.sources if not source.loose]
-        starts = _printed_at(read)
-        placed = []
-        for source in read:
-            unread = as_text(source)
-            placed += [((*starts.get(source.path, ()), one.start), source.path, one)
-                       for one in bindings(source)[0]
-                       if not any(start <= one.start < end for start, end in unread)]  # fmt: skip
-        for _at, file, one in sorted(placed, key=lambda found: found[0]):
+        for file, one in _printed_bindings(project, supplementary):
             if one.namespace == "results":
                 links.value(one.key, file, one.line, supplementary)
             elif one.namespace == "table":
@@ -405,6 +393,35 @@ def latex_code_links(project, results) -> CodeLinks | None:
                 if figure is not None:
                     links.figure(one.key, figure, file, one.line, supplementary)
     return links
+
+
+def _printed_bindings(project, supplementary: bool) -> list:
+    """Each binding of one LaTeX document that TeX reads, with its file, in the order TeX
+    prints them: not one in what TeX prints as written (a `verbatim` block), after the
+    `\\endinput` its file stops at, or in a file no `\\input` TeX reads reaches, a package
+    among them (round 1 of #1121)."""
+    from manuscript_guard.deposit.bound import _printed_at
+    from manuscript_guard.text.latex.structure import as_text, endinput, read_document
+    from manuscript_guard.text.latex.views import bindings
+
+    document = read_document(project.path("manuscript"), supplementary=supplementary)
+    read = [source for source in document.sources if not source.loose]
+    starts = _printed_at(read)
+    # Each file is read after the file that inputs it, the entry first; a package is
+    # loaded, not input, and what it holds is printed where a command it defines is used.
+    reached = {read[0].path} if read else set()
+    placed = []
+    for source in read:
+        if source.path not in reached:
+            continue
+        stop = endinput(source)
+        read_to = len(source.text) if stop is None else stop[2]
+        reached |= {target for offset, target in source.targets if offset < read_to}
+        unread = as_text(source)
+        placed += [((*starts.get(source.path, ()), one.start), source.path, one)
+                   for one in bindings(source)[0] if one.start < read_to
+                   and not any(start <= one.start < end for start, end in unread)]  # fmt: skip
+    return [(file, one) for _at, file, one in sorted(placed, key=lambda found: found[0])]
 
 
 def blind(project) -> bool:

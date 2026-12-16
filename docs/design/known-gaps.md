@@ -16182,6 +16182,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A manuscript written in LaTeX, whose figures are placed by `\mg{figure.key}`, gets the
     page but no link in its document. Pinned by
     `tests/test_code_links.py::test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order`.
+  - On the page of a manuscript written in LaTeX, a file TeX inputs twice gives each of its
+    bindings one row, and a binding in a command's definition gives one row, at the
+    definition, however often the command is used. Accepted.
   - A figure with no record of drawing (`render.record` in Python, `mg_record` in R) gets no
     link, since nothing says which script drew it. Pinned by
     `tests/test_code_links.py::test_a_figure_with_no_record_of_drawing_gets_no_link`.

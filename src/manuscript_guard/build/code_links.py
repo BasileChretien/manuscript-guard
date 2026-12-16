@@ -20,6 +20,7 @@ here asks the network for anything: a partial clone's missing objects are not fe
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -287,6 +288,10 @@ class CodeLinks:
     results: object
     linker: Linker
     items: list[Item] = field(default_factory=list)
+    #: Whether the items came in the order the documents print them, as a manuscript written
+    #: in LaTeX gives them (`latex_code_links`); the Markdown build places each file's from
+    #: its end.
+    in_order: bool = False
 
     def table(self, key: str, file: str, line: int, supplementary: bool) -> Link | None:
         table = self.results.tables.get(key)
@@ -364,6 +369,76 @@ def code_links(project, results) -> CodeLinks | None:
     if project.setting(SETTING) is not True or blind(project):
         return None
     return CodeLinks(project, results, linker(project.root))
+
+
+def latex_code_links(project, results) -> CodeLinks | None:
+    """The links of a build of a manuscript written in LaTeX, for the page alone: each
+    `\\mg{}` of a result, a table or a figure that TeX reads, in the order it prints them.
+    Its documents carry no link (Known gaps). None where `code_links` gives none."""
+    from manuscript_guard.build.latex_values import rendered_figures
+
+    links = code_links(project, results)
+    if links is None:
+        return None
+    links.in_order = True
+    figures = rendered_figures(project)
+    for supplementary in (False, True):
+        for file, one in _printed_bindings(project, supplementary):
+            if one.namespace == "results":
+                links.value(one.key, file, one.line, supplementary)
+            elif one.namespace == "table":
+                links.table(one.key, file, one.line, supplementary)
+            elif one.namespace == "figure":
+                # The file the LaTeX build includes, as it places it.
+                figure = figures.get(one.key)
+                if figure is not None:
+                    links.figure(one.key, figure, file, one.line, supplementary)
+    return links
+
+
+def _printed_bindings(project, supplementary: bool) -> list:
+    """Each binding of one LaTeX document that TeX prints, with its file, in the order TeX
+    reads them: each file from its start to the `\\endinput` it stops at, and a file it inputs
+    or the author's package it loads read once, where TeX first reads it; not one in what TeX
+    prints as written (a `verbatim` block). Once, because a file input twice may stop at a
+    guard the second time, which is not evaluated here, and a file read each time would make
+    the walk grow with every level that inputs one twice (rounds 1 to 4 of #1121: worked out
+    from where each file is first named, a file reached by a later input kept the place of an
+    earlier one TeX never read)."""
+    from manuscript_guard.text.latex.structure import as_text, endinput, read_document
+    from manuscript_guard.text.latex.views import bindings
+
+    document = read_document(project.path("manuscript"), supplementary=supplementary)
+    read = {source.path: source for source in document.sources if not source.loose}
+    if not read:
+        return []
+    entry = next(iter(read))
+    printed: list = []
+    walked = {entry}
+
+    def walk(path: str) -> None:
+        source = read[path]
+        stop = endinput(source)
+        read_to = len(source.text) if stop is None else stop[2]
+        unread = as_text(source)
+        # A package where the tree reads it: beside the entry (`read_tree`). Sorted by place
+        # alone, so `\\usepackage{a,b}` loads a before b.
+        events = [*((at, "input", target) for at, target in source.targets),
+                  *((at, "package", posixpath.join(posixpath.dirname(entry), f"{name}.sty"))
+                    for at, name in source.reading.packages),
+                  *((one.start, "binding", one) for one in bindings(source)[0])]  # fmt: skip
+        for at, kind, what in sorted(events, key=lambda event: event[0]):
+            if at >= read_to:
+                break
+            if kind == "binding":
+                if not any(start <= at < end for start, end in unread):
+                    printed.append((path, what))
+            elif what in read and what not in walked:
+                walked.add(what)
+                walk(what)
+
+    walk(entry)
+    return printed
 
 
 def blind(project) -> bool:

@@ -336,6 +336,58 @@ def test_a_record_names_the_script_by_its_path_and_the_commit_it_ran_at(tmp_path
     assert document["vcs"]["sha"] == head and document["vcs"]["dirty"] is True
 
 
+def _git(root: Path, *arguments: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+         "user.email=test@example.org", *arguments],
+        cwd=root, capture_output=True, text=True, timeout=60, check=True,
+    ).stdout.strip()  # fmt: skip
+
+
+def test_a_figure_drawn_again_unchanged_keeps_its_record(tmp_path: Path) -> None:
+    """Round 1 of #1103: the record named the commit checked out, so drawing the same figure
+    again after any other commit rewrote it, and committing it moved HEAD again. Where the
+    script and every output are the ones it names, it is left as it is, naming the commit the
+    figure was first drawn at (Basile, 2026-12-16); a changed output is written again."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    first = _committed(root)
+    record(script, svg)
+    kept = manifest_path(svg).read_bytes()
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "the record")
+    _git(root, "commit", "-q", "--allow-empty", "-m", "another")
+    record(script, svg)
+    assert manifest_path(svg).read_bytes() == kept
+    assert json.loads(kept)["vcs"]["sha"] == first
+
+    svg.write_bytes(b"<svg>drawn otherwise</svg>")
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert document["vcs"]["sha"] == _git(root, "rev-parse", "HEAD") != first
+
+
+def test_a_record_naming_no_commit_is_written_once_there_is_one(tmp_path: Path) -> None:
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    record(script, svg)
+    assert "vcs" not in json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    head = _committed(root)
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert document["vcs"]["sha"] == head
+
+
 def test_a_record_outside_a_repository_names_the_path_and_no_commit(tmp_path: Path) -> None:
     """A project that is no repository has no commit to name: the path is written, and no
     `vcs`, as a results fragment there has none."""

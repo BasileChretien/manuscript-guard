@@ -64,8 +64,26 @@ mg_record <- function(script, ...) {
     "}"
   )
   path <- file.path(dirname(paths[1]), paste0(stems, ".render.json"))
-  mg_write_lf(json, path)
+  # Left as it is where it already says this but for the commit, as Python's `record` leaves
+  # it: a run that draws the same figure after another commit changes no file.
+  if (!mg_drawn_as_recorded(path, paste0(json, "\n"), nzchar(where$vcs))) mg_write_lf(json, path)
   invisible(path)
+}
+
+#' Whether the record at `path` already says `text` but for the block naming the commit, as
+#' Python's `render._drawn_as_recorded` reads it: one naming no commit where `text` names one
+#' is not
+#' @noRd
+mg_drawn_as_recorded <- function(path, text, names_commit) {
+  if (!file.exists(path)) return(FALSE)
+  # A file that cannot be read, or holds a byte R's text cannot, is no record to keep.
+  old <- tryCatch(rawToChar(readBin(path, "raw", file.size(path))), error = function(e) NULL)
+  if (is.null(old)) return(FALSE)
+  old <- gsub("\r\n", "\n", old, fixed = TRUE, useBytes = TRUE)
+  block <- '  "vcs": \\{\n(?:    [^\n]*\n)*?  \\},\n'
+  if (names_commit && !grepl(block, old, perl = TRUE, useBytes = TRUE)) return(FALSE)
+  identical(charToRaw(sub(block, "", old, perl = TRUE, useBytes = TRUE)),
+            charToRaw(sub(block, "", enc2utf8(text), perl = TRUE, useBytes = TRUE)))
 }
 
 #' The lines of a render record that say where the script is: its path from the project's

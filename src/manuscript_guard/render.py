@@ -27,6 +27,7 @@ behind, and both files still match their digests.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from manuscript_guard.digests import sha256_of, source_digest, source_digest_matches
@@ -72,10 +73,29 @@ def record(script: str | Path, *outputs: str | Path) -> Path:
             document["vcs"] = vcs
     document["outputs"] = {p.name: sha256_of(p) for p in sorted(paths, key=lambda p: p.name)}
     path = manifest_path(paths[0])
-    path.write_text(
-        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
-    )
+    text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    if not _drawn_as_recorded(path, text, "vcs" in document):
+        path.write_text(text, encoding="utf-8", newline="\n")
     return path
+
+
+#: The block of a record naming the commit, as `record` and R's `mg_record` write it.
+_VCS = re.compile(r'  "vcs": \{\n(?:    [^\n]*\n)*?  \},\n')
+
+
+def _drawn_as_recorded(path: Path, text: str, names_commit: bool) -> bool:
+    """Whether the record at `path` already says `text`, but for the commit: the same script,
+    by name, path and digest, and the same outputs, each with its digest. It is then left as
+    it is, naming the commit the figure was first drawn at, so that a run that draws the
+    same figure after another commit changes no file (Basile, 2026-12-16). One that names no
+    commit where `text` does is written, as the repository is newer than the record."""
+    try:
+        old = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except (OSError, UnicodeDecodeError):
+        return False
+    if names_commit and _VCS.search(old) is None:
+        return False
+    return _VCS.sub("", old, count=1) == _VCS.sub("", text, count=1)
 
 
 def _project_root(script: Path) -> Path | None:

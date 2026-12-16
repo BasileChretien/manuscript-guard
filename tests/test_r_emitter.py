@@ -3364,6 +3364,52 @@ def test_r_records_the_script_s_path_and_commit_as_python_does_byte_for_byte(
     assert document["vcs"]["dirty"] is False
 
 
+def test_r_keeps_a_record_python_wrote_where_the_figure_is_drawn_again_unchanged(
+    tmp_path: Path,
+) -> None:
+    """As Python's `record` does (Basile, 2026-12-16): drawn again after another commit, with
+    the same script and outputs, the record is left naming the commit it was first drawn at."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    (root / "analysis").mkdir(parents=True)
+    (root / "figures").mkdir()
+    (root / "paper.yaml").write_text('schema: manuscript-guard/paper/1\ntitle: "P"\n',
+                                     encoding="utf-8")  # fmt: skip
+    script = root / "analysis" / "forest.R"
+    script.write_bytes(b"plot(1:10)\n")
+    output = root / "figures" / "forest.png"
+    output.write_bytes(b"png")
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+             "user.email=test@example.org", *arguments],
+            cwd=root, capture_output=True, text=True, timeout=60, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "first")
+    record(script, output)
+    kept = manifest_path(output).read_bytes()
+    git("add", "-A")
+    git("commit", "-q", "-m", "the record")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    assert manifest_path(output).read_bytes() == kept
+
+    output.write_bytes(b"png, drawn otherwise")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    written_by_r = manifest_path(output).read_bytes()
+    manifest_path(output).unlink()
+    record(script, output)
+    assert written_by_r == manifest_path(output).read_bytes() != kept
+
+
 def test_r_refuses_to_record_outputs_of_two_figures(tmp_path: Path) -> None:
     """One manifest describes one figure, in R as in Python: outputs of two stems, or one
     not written yet, are refused, and nothing is written."""

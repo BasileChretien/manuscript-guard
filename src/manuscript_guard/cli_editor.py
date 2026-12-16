@@ -11,8 +11,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-#: The line of `lsp`'s refusal that holds the command, which the VS Code extension runs when
-#: the author clicks Install.
+#: The line of `lsp`'s refusal that holds the command that adds the extra.
 INSTALL_WITH = "install it with: "
 
 #: The extra the server needs, as pip names it.
@@ -25,7 +24,7 @@ def add_lsp(sub: argparse._SubParsersAction) -> None:
     lsp = sub.add_parser(
         "lsp",
         help="show check's findings in an editor, as you save and as you type (a language "
-        "server; VS Code and Positron start it through the manuscript-guard extension)",
+        "server, which the editor starts)",
         description="A language server over standard input and output. It runs the whole "
         "check when it first sees a document of a project, after each save, and when "
         "paper.yaml or a results file changes; and, as you type in a Markdown file, G2's "

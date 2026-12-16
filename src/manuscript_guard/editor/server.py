@@ -45,8 +45,8 @@ class Project:
     settings: unsaved.Settings | None = None
     #: The last report's findings, by the `key` of the file each goes on.
     findings: dict[str, list[dict]] = field(default_factory=dict)
-    #: The files given diagnostics, by `key`, with the path each was given for.
-    shown: dict[str, Path] = field(default_factory=dict)
+    #: The files given diagnostics, by `key`, with the path and the URI each was given for.
+    shown: dict[str, tuple[Path, str]] = field(default_factory=dict)
     #: The work-done progress of the run under way, ended once its diagnostics are out.
     token: str | None = None
 
@@ -62,6 +62,10 @@ class Opened:
     #: The reading while typing's findings, and the document version they are of.
     typed: list[dict] | None = None
     typed_version: int | None = None
+    #: The pass over `checked`, read after the run that checked it ended, and the text it read:
+    #: the check's findings it gave, which the reading while typing replaces.
+    passed: list[dict] | None = None
+    passed_of: str | None = None
     waiting: asyncio.Task | None = None
 
 
@@ -273,9 +277,11 @@ class Editor:
         for k, text in outcome.read.items():
             if k in self.opened:
                 self.opened[k].checked = text
+                self.opened[k].passed_of = None  # the pass's findings may differ in this run's
         project.findings = by_file(outcome.report, project.root)
         for k in set(project.findings) | set(project.shown):
-            path = project.shown.get(k) or Path(project.findings[k][0]["_on"])
+            shown = project.shown.get(k)
+            path = shown[0] if shown is not None else Path(project.findings[k][0]["_on"])
             self.publish(project, path)
         await self.reload(project)
         self.progress_end(project, summary)
@@ -319,7 +325,12 @@ class Editor:
         if loaded is not None and text != opened.checked:
             path = loaded.files[key(opened.path)]
             loop = asyncio.get_running_loop()
+            checked = opened.checked
             try:
+                if opened.passed_of != checked:
+                    opened.passed = await loop.run_in_executor(
+                        self.reader, unsaved.read_unsaved, loaded, path, checked)  # fmt: skip
+                    opened.passed_of = checked
                 typed = await loop.run_in_executor(self.reader, unsaved.read_unsaved, loaded,
                                                    path, text)  # fmt: skip
             except Exception as error:  # noqa: BLE001 - a reading that fails leaves the check's
@@ -351,9 +362,10 @@ class Editor:
             text = self.text(opened)
             now = lines_of(text)
             if text != opened.checked:
-                current = opened.typed_version == self.version(opened)
+                current = (opened.typed_version == self.version(opened)
+                           and opened.passed_of == opened.checked)  # fmt: skip
                 typed = opened.typed if current and self.loaded_for(project, opened) else None
-                found = edits.merged(found, lines_of(opened.checked), now, typed)
+                found = edits.merged(found, lines_of(opened.checked), now, typed, opened.passed)
             uri = opened.uri
         else:
             now = lines_of(disk_text(path))
@@ -361,10 +373,13 @@ class Editor:
         encoding = str(self.server.workspace.position_encoding or UTF16)
         marks = [diagnostics.mark(finding, project.root, lambda _path: now, encoding)
                  for finding in found]  # fmt: skip
+        before = project.shown.pop(k, None)
+        if before is not None and before[1] != uri:
+            # The same file under another name, a link's or the editor's: its diagnostics go.
+            self.server.text_document_publish_diagnostics(
+                types.PublishDiagnosticsParams(uri=before[1], diagnostics=[]))  # fmt: skip
         if marks:
-            project.shown[k] = path
-        else:
-            project.shown.pop(k, None)
+            project.shown[k] = (path, uri)
         self.server.text_document_publish_diagnostics(types.PublishDiagnosticsParams(
             uri=uri, diagnostics=[as_diagnostic(m) for m in marks]))  # fmt: skip
 
@@ -466,8 +481,10 @@ def build() -> LanguageServer:
     async def files(params: types.DidChangeWatchedFilesParams) -> None:
         await editor.files_changed(params)
 
+    # The first parameter is named `ls`, so that pygls gives the server there and every
+    # argument of the command after it: given another, it takes the server for an argument.
     @server.command(CHECK)
-    async def check_now(*arguments: object) -> None:
+    async def check_now(ls: LanguageServer, *arguments: object) -> None:
         await editor.check_now(list(arguments))
 
     return server

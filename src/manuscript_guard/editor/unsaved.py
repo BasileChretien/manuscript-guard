@@ -24,8 +24,12 @@ from manuscript_guard.policy import apply_stage, resolve_stage
 
 
 def key(path: Path | str) -> str:
-    """One spelling of a path, whichever way an editor or `check` wrote it."""
-    return os.path.normcase(os.path.abspath(str(path)))
+    """One spelling of a file, whichever way an editor or `check` wrote it: through a link, a
+    mapped drive or another case, it is the file the path leads to, as `find_root` reads it."""
+    try:
+        return os.path.normcase(str(Path(path).resolve()))
+    except (OSError, RuntimeError):  # a path the system cannot follow is taken as written
+        return os.path.normcase(os.path.abspath(str(path)))
 
 
 @dataclass(frozen=True)

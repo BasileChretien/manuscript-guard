@@ -1,19 +1,18 @@
 """An open document edited since the check read it: which findings it shows, and where.
 
-Its diagnostics are the check's for that file, without those G2's pass over one file makes
-(matched by gate and code together, since another gate may use the same code), together with
-that pass's findings on the unsaved text. The check's findings move by the lines added or
-removed above them; one on a line that was edited stays on that line until the next save.
+Its diagnostics are the check's for that file, without those G2's pass over one file gave on
+the text the check read, together with that pass's findings on the unsaved text. The two are
+matched one for one by gate, code, line, column and message, so a finding of another check,
+of G2 or another gate, stands whatever its code. The check's findings move by the lines added
+or removed above them; one on a line that was edited stays on that line until the next save.
 With the reading while typing off, the check's findings all stand, moved the same way.
 """
 
 from __future__ import annotations
 
 import difflib
+from collections import Counter
 from collections.abc import Callable
-
-from manuscript_guard.gates.numbers_file import CODES
-from manuscript_guard.gates.numbers_said import GATE
 
 
 def moved(before: list[str], now: list[str]) -> Callable[[int], int]:
@@ -35,9 +34,10 @@ def moved(before: list[str], now: list[str]) -> Callable[[int], int]:
     return where
 
 
-def is_the_pass(finding: dict) -> bool:
-    """Whether G2's pass over one file gives this finding."""
-    return finding.get("gate") == GATE and finding.get("code") in CODES
+def said(finding: dict) -> tuple:
+    """What tells one finding from another at its place."""
+    return (finding.get("gate"), finding.get("code"), finding.get("line"), finding.get("col"),
+            finding.get("message"))  # fmt: skip
 
 
 def merged(
@@ -45,15 +45,18 @@ def merged(
     before: list[str],
     now: list[str],
     typed: list[dict] | None,
+    passed: list[dict] | None = None,
 ) -> list[dict]:
     """The findings an edited document shows: the check's (`checked`, read from `before`),
-    moved to `now`, with the pass's over `now` (`typed`) in place of those the pass gives.
-    `typed` None: the reading while typing is off, and the check's all stand."""
+    moved to `now`, without those the pass gave on `before` (`passed`), and the pass's over
+    `now` (`typed`). `typed` None: the reading while typing is off, and the check's all stand."""
     where = moved(before, now)
-    out = [
-        {**finding, "line": where(finding["line"])} if isinstance(finding.get("line"), int)
-        else finding
-        for finding in checked
-        if typed is None or not is_the_pass(finding)
-    ]  # fmt: skip
+    left = Counter(said(finding) for finding in passed or ()) if typed is not None else Counter()
+    out = []
+    for finding in checked:
+        if left[said(finding)] > 0:
+            left[said(finding)] -= 1
+            continue
+        line = finding.get("line")
+        out.append({**finding, "line": where(line)} if isinstance(line, int) else finding)
     return out + (typed or [])

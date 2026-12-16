@@ -17,7 +17,7 @@ import pytest
 
 pytest.importorskip("pygls")
 
-from lsp_client import Client  # noqa: E402
+from lsp_client import Client, link_folder, uri  # noqa: E402
 
 ERROR, WARNING, INFORMATION = 1, 2, 3
 
@@ -40,9 +40,13 @@ def _mentions(client: Client, path: Path, words: str) -> list[dict]:
 
 
 def test_an_editor_is_shown_the_check_on_save_and_g2_s_reading_as_the_author_types(
-    project: Path,
+    project: Path, tmp_path: Path
 ) -> None:
-    main = project / "manuscript" / "main.md"
+    # The main text is opened through a link to the project's folder, as an editor opens a
+    # file under a linked folder or a mapped drive: its diagnostics come to the name it was
+    # opened by (round 1 of #1132).
+    link_folder(tmp_path / "linked", project)
+    main = tmp_path / "linked" / "manuscript" / "main.md"
     supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
     client = Client(project)
     try:
@@ -119,6 +123,19 @@ def test_an_editor_is_shown_the_check_on_save_and_g2_s_reading_as_the_author_typ
             paper, "journal-profile-missing"), 1200, "the run the watched files started")
         # A finding of no file is placed on the first line of paper.yaml.
         assert found(paper, "journal-profile-missing")[0]["range"]["start"]["line"] == 0
+
+        # The command checks the project of the document it is given, one not seen before
+        # among them (round 1 of #1132).
+        from manuscript_guard.scaffold import init_project
+
+        second = tmp_path / "second"
+        init_project(second)
+        client.request("workspace/executeCommand", {
+            "command": "manuscript-guard.check",
+            "arguments": [uri(second / "manuscript" / "main.md")]})  # fmt: skip
+        client.until(lambda: [v for v in client.progress if v.get("kind") == "begin"
+                              and v.get("message") == str(second.resolve())],
+                     600, "a run of the project the command named")  # fmt: skip
     finally:
         client.close()
 

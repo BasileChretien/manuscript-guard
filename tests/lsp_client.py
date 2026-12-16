@@ -27,7 +27,19 @@ RUN_LIMIT = 600.0
 
 
 def uri(path: Path) -> str:
-    return path.resolve().as_uri()
+    """A file's URI as an editor gives it: as the file was opened, through a link if it was."""
+    return path.absolute().as_uri()
+
+
+def link_folder(link: Path, target: Path) -> None:
+    """`link` made a link to the folder `target`: a junction on Windows, which needs no right
+    to make, and a symbolic link elsewhere."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
 
 
 def same_file(uri_: str) -> str:

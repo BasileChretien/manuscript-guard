@@ -330,11 +330,12 @@ def _line(path: Path, line: int) -> str:
 
 def _page(path: Path, page: int) -> str:
     """Page `page` of a PDF as pdftotext reads its text layer, laid out, as G7 reads a PDF:
-    the pdftotext `MANUSCRIPT_GUARD_POPPLER` names, else the one on PATH."""
-    from manuscript_guard.auditing.pdf_layout import program
+    the pdftotext that reads a PDF's lines (`pdf_program.program`), the first on PATH that
+    runs, else the one `MANUSCRIPT_GUARD_POPPLER` names."""
+    from manuscript_guard import pdf_program
     from manuscript_guard.proof.reading import PDFTOTEXT_SECONDS
 
-    found = program()
+    found = pdf_program.program()
     if found is None:
         raise NoPdftotext
     text = _pdftotext(found, path, ["-f", str(page), "-l", str(page)], page, PDFTOTEXT_SECONDS)

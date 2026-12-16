@@ -33,7 +33,6 @@ import email
 import html
 import quopri
 import re
-import shutil
 import subprocess
 import threading
 from bisect import bisect_right
@@ -238,7 +237,9 @@ def _pdf_text(path: Path) -> tuple[str, bool]:
     """The PDF's text and whether it was cut: from `pdftotext` read as far as the
     limit and stopped there, in `PDF_SECONDS`; else as `literature.sources` reads one.
     The path is given whole, so that a file named like an option is read as a file."""
-    exe = shutil.which("pdftotext")
+    from manuscript_guard import pdf_program
+
+    exe = pdf_program.program()
     if exe is None:
         return _pdf_text_without(path)
     stopped = threading.Event()

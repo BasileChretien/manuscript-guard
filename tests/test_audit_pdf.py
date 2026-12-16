@@ -165,42 +165,73 @@ def test_under_poppler_the_drawing_order_is_kept_and_a_numbered_list_told_apart(
     assert (census.untold == "") is told, census.untold
 
 
-def _run_together(glued: int) -> str:
-    """A page of 100 words as a drawing order gives it, four to a line, so in more lines than
-    `_LAID`'s twenty, with `glued` pairs of them run together, a word fewer for each."""
-    words = " ".join(["Patients were seen each week."] * 20).split()
-    for at in range(glued):
-        words[at] += words.pop(at + 1)
-    return "\n".join(" ".join(words[at:at + 4]) for at in range(0, len(words), 4)) + "\n"
+#: What a margin prints in front of a reading's lines: nothing, its line numbers, or numbers
+#: the reading cannot take for line numbers (a first page's from 101), left in its text.
+_MARGINS = {"": None, "numbered": 1, "left": 101}
 
 
-#: The same page's layout order: its 100 words, five to a line.
-_LAID = "Patients were seen each week.\n" * 20
+def _run_together(glued: int, margin: str = "", pages: int = 1) -> str:
+    """`pages` pages of 100 words each as a drawing order gives them, in twenty-five lines, so
+    in more lines than `_laid`'s twenty a page, the margin's number in front of each line, with
+    `glued` pairs of the last page's words run together, a word fewer for each."""
+    first = _MARGINS[margin]
+    done = []
+    for page in range(pages):
+        words = " ".join(["Patients were seen each week."] * 20).split()
+        for at in range(glued if page == pages - 1 else 0):
+            words[at] += words.pop(at + 1)
+        lines = [" ".join(words[at * len(words) // 25:(at + 1) * len(words) // 25])
+                 for at in range(25)]
+        if first is not None:
+            lines = [f"{first + at} {line}" for at, line in enumerate(lines)]
+        done.append("\n".join(lines) + "\n")
+    return "\f".join(done)
 
 
-@pytest.mark.parametrize(("family", "glued", "kept"), [
-    ("poppler", 5, "drawing order"), ("poppler", 6, "layout order"),
-    ("Xpdf", 6, "drawing order"),
+def _laid(margin: str = "", pages: int = 1) -> str:
+    """The same pages' layout order: each page's 100 words five to a line, and the margin's
+    numbers, as poppler's layout order sets them, apart in a column after them."""
+    first = _MARGINS[margin]
+    column = "" if first is None else "".join(f"{first + at}\n" for at in range(25))
+    return "\f".join(["Patients were seen each week.\n" * 20 + column] * pages)
+
+
+def _letter_words(text: str) -> int:
+    return sum(any(ch.isalpha() for ch in word) for word in text.split())
+
+
+@pytest.mark.parametrize(("family", "margin", "pages", "glued", "kept"), [
+    ("poppler", "", 1, 5, "drawing order"), ("poppler", "", 1, 6, "layout order"),
+    ("poppler", "numbered", 1, 5, "drawing order"), ("poppler", "numbered", 1, 6, "layout order"),
+    ("poppler", "left", 1, 5, "drawing order"), ("poppler", "left", 1, 6, "layout order"),
+    ("poppler", "", 2, 10, "drawing order"), ("poppler", "", 2, 11, "layout order"),
+    ("Xpdf", "", 1, 6, "drawing order"), ("Xpdf", "numbered", 1, 6, "drawing order"),
 ])
 def test_under_poppler_a_drawing_order_that_runs_words_together_gives_way_to_the_layout_order(
-        tmp_path: Path, monkeypatch, family: str, glued: int, kept: str) -> None:
+        tmp_path: Path, monkeypatch, family: str, margin: str, pages: int, glued: int,
+        kept: str) -> None:
     """Where a PDF sets its words apart by where it draws them rather than by a space, poppler's
     drawing order runs them together ("Single-nucleusepigenomicprofiling") and reads fewer
     words. Under poppler, a drawing order with fewer than 95% of the layout order's words gives
-    way to the layout order, though it has more lines (Basile, 2026-12-16). At 95 of 100 words
-    it is kept; at 94 the layout order is kept, with every word it reads. Under Xpdf the
-    reading with more lines is still kept."""
+    way to the layout order, though it has more lines (Basile, 2026-12-16), and though it reads
+    the line numbers the PDF prints in its margin, which poppler's layout order sets apart and
+    drops (review of #1131). A word is counted where it holds a letter, so that numbers left in
+    the text, the margin's among them, lift no reading over the bound; and on every page. At
+    95 of 100 words it is kept; at 94 the layout order is kept, with every word it reads. Under
+    Xpdf the reading in which the margin's numbers are read, then the one with more lines, is
+    still kept."""
     monkeypatch.setattr(reading, "_READ", {})
     monkeypatch.setattr(reading, "can_read", lambda: True)
     monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
     monkeypatch.setattr(pdf_program, "identify", lambda program, run=None: (family, "24.04.0"))
     monkeypatch.setattr(reading, "_pdftotext", lambda path, extra: (
-        _run_together(glued) if "-raw" in extra else _LAID, ""))
+        _run_together(glued, margin, pages) if "-raw" in extra else _laid(margin, pages), ""))
     path = tmp_path / "paper.pdf"
     path.write_bytes(b"%PDF-1.4\n% read by the stand-in\n")
     read = reading.read_pdf(path)
     assert read.reader.endswith(kept), read.reader
-    assert len(read.text.split()) == (100 if kept == "layout order" else 100 - glued)
+    assert _letter_words(read.text) == 100 * pages - (0 if kept == "layout order" else glued)
+    assert read.numbered is (margin == "numbered" and kept == "drawing order")
 
 
 # ---------------------------------------------------------------------------- audit

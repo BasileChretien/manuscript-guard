@@ -36544,6 +36544,73 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
         sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
 
 
+from generated import pdf_two_readings  # noqa: E402
+
+
+@holds(30, pdf_two_readings())
+def test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages(
+    drawn: list[tuple[str, str, str, str, bool]],
+) -> None:
+    """Under poppler a drawing order that holds fewer than 95% of the layout order's words, a
+    word counted on every page where it holds a letter, gives way to the layout order:
+    though the line numbers the PDF prints in its margin are read in it, which poppler's
+    layout order sets apart and drops; though numbers left in its text would lift it over
+    the bound were they words; and where its words run together on the pages after the
+    first alone. At 95% exactly it is kept, with the margin's numbers. Under Xpdf the words
+    decide nothing, and the reading with more lines is kept (`auditing.pdf._kept`,
+    `DRAWN_WORDS`; Basile, 2026-12-16; review of #1131)."""
+    from manuscript_guard.auditing.pdf import _kept
+    from manuscript_guard.proof.reading import _paged
+
+    for family, layout, drawing, kept, numbered in drawn:
+        found = [(_paged(f"pdftotext, {order}", text.split("\f")), text)
+                 for order, text in (("layout order", layout), ("drawing order", drawing))]
+        paged, _text = _kept(found, family)
+        assert (paged.reader.split(", ")[-1], paged.numbered) == (kept, numbered), (
+            family, drawing)
+
+
+def _a_numbered_reading_run_together_is_kept(patch: pytest.MonkeyPatch) -> None:
+    """As at 8f42fdc0a: the reading in which the margin's numbers are read came first."""
+    from manuscript_guard.auditing import pdf
+
+    def kept(found, family):
+        order = pdf._preferred(found, family)
+        return max(found, key=lambda one: (
+            one[0].numbered, bool(order) and one[0].reader.endswith(order), len(one[0].lines)))
+
+    patch.setattr(pdf, "_kept", kept)
+
+
+def _a_number_is_a_pdf_reading_s_word(patch: pytest.MonkeyPatch) -> None:
+    """As at 8f42fdc0a: every word was counted, a number among them."""
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_words", lambda paged: sum(len(line.text.split())
+                                                   for line in paged.lines))
+
+
+def _the_first_page_s_words_alone_are_counted(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._words
+    patch.setattr(pdf, "_words", lambda paged: real(SimpleNamespace(
+        lines=[line for line in paged.lines if line.page == 1])))
+
+
+def _a_reading_at_the_bound_gives_way(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "DRAWN_WORDS", pdf.DRAWN_WORDS + 1e-9)
+
+
+def _the_bound_holds_under_xpdf(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._preferred
+    patch.setattr(pdf, "_preferred", lambda found, family: real(found, "poppler"))
+
+
 BROKEN = {
     "every chart is a figure": (
         _every_chart_is_a_figure,
@@ -37737,6 +37804,26 @@ BROKEN = {
     "the notes pandoc writes are under the last heading": (
         _the_notes_are_not_read,
         test_a_place_in_a_word_document_is_its_heading_and_its_paragraph_under_it,
+    ),
+    "a numbered PDF reading run together is kept": (
+        _a_numbered_reading_run_together_is_kept,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a number in a PDF reading is a word": (
+        _a_number_is_a_pdf_reading_s_word,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a PDF reading's first page's words alone are counted": (
+        _the_first_page_s_words_alone_are_counted,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a PDF reading at the bound gives way": (
+        _a_reading_at_the_bound_gives_way,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "the PDF reading's bound holds under Xpdf": (
+        _the_bound_holds_under_xpdf,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
     ),
     "a PDF's run-in Abstract label is read after its first heading": (
         _a_pdf_s_run_in_label_titles_an_abstract_anywhere,

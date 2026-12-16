@@ -21,7 +21,6 @@ from datetime import date
 from pathlib import Path
 from types import ModuleType
 
-from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
 from manuscript_guard.record import FIGURE_VERDICTS
 from manuscript_guard.record import VERDICTS as RECORD_VERDICTS
@@ -98,7 +97,7 @@ def _ai_use(args: argparse.Namespace) -> int:
 _NOT_SEALING = (
     "record", "record_figure", "providers", "run", "dry_run", "digest", "files",
     "submission", "one_each", "yes", "verdict", "summary", "by", "remit", "ai_use",
-    "suggestions",
+    "suggestions", "report", "report_check", "audit", "passages", "lookup", "lookup_cache",
 )  # fmt: skip
 
 
@@ -141,6 +140,14 @@ def cmd_review(args: argparse.Namespace) -> int:
             "document, on its own: `review --suggestions --round <n>`",
             file=sys.stderr,
         )
+        return 2
+    if args.report is not None or args.report_check is not None:
+        from manuscript_guard.reviewer_report.commands import reviewer_report
+
+        return reviewer_report(args)
+    if args.audit or args.passages or args.lookup or args.lookup_cache:
+        print("manuscript-guard: --audit goes with --report, and --passages, --lookup and "
+              "--lookup-cache with --report-check", file=sys.stderr)
         return 2
     if args.ai_use:
         return _ai_use(args)
@@ -660,6 +667,7 @@ def cmd_import(args: argparse.Namespace) -> int:
     import tempfile
     from dataclasses import replace
 
+    from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
     from manuscript_guard.gates.review import document_digest
     from manuscript_guard.merge import apply_plan, plan_import
     from manuscript_guard.roundtrip import (
@@ -1775,6 +1783,7 @@ def cmd_respond(args: argparse.Namespace) -> int:
 def _keep_submitted(project, number: int) -> Path:
     """Write each manuscript file as it renders now, bindings filled in, beside round
     `number`: the text the journal received, which a quoted revision must not be in."""
+    from manuscript_guard.build.document import BuildError
     from manuscript_guard.contracts._schema import read_text
     from manuscript_guard.gates.numbers import source_files
     from manuscript_guard.gates.revision import REVISION_DIR, SUBMITTED_DIR, displays
@@ -2194,6 +2203,50 @@ def add_review(sub: argparse._SubParsersAction) -> None:
         "name with its finding as a comment; accept or refuse them in Word, then `import` "
         "that document to record what was decided. An edit that would change a number, a "
         "binding or a citation, or whose words are not found exactly once, is not written",
+    )
+    review.add_argument(
+        "--report",
+        metavar="FILE.md",
+        type=Path,
+        help="write the start of a reviewer's report from a round's readings (--round, else "
+        "the last): each remit's major and minor findings with their quotes and readers, and "
+        "how the review was prepared; never over a file. It quotes the manuscript",
+    )
+    review.add_argument(
+        "--audit",
+        metavar="AUDIT.json",
+        type=Path,
+        help="with --report: a saved `audit --json`, whose counts, chance-match rates and "
+        "reference lookups the report gives",
+    )
+    review.add_argument(
+        "--report-check",
+        metavar="FILE.md",
+        type=Path,
+        help="hold a reviewer's report to the works it cites: each citation to its numbered "
+        "entry, each work to the registries (--lookup), each citing sentence to its passage "
+        "(--passages); exit 1 on a citation with no entry, a work not looked up or retracted, "
+        "or a passage missing or not in its source",
+    )
+    review.add_argument(
+        "--passages",
+        metavar="FILE.yaml",
+        type=Path,
+        help="with --report-check: the report's passages, by default its name with "
+        ".passages.yaml",
+    )
+    review.add_argument(
+        "--lookup",
+        action="store_true",
+        help="with --report-check: ask the registries about each work the report cites, and "
+        "Europe PMC for its abstract; sends only the report's own DOIs, PMIDs and titles. "
+        "With --dry-run, says what it would send and sends nothing",
+    )
+    review.add_argument(
+        "--lookup-cache",
+        metavar="DIR",
+        type=Path,
+        help="with --report-check --lookup: keep each answer in DIR, and read it from there",
     )
     review.set_defaults(func=_cli().cmd_review)
 

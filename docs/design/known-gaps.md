@@ -27,6 +27,37 @@ a fix".
   would close it, and was set aside (Basile, 2026-12-08): it changes the form of the number
   in every place that reads it, and a number on PyPI is never taken back. Accepted.
 
+- **`review --report-check` holds a reviewer's report to the works it cites, within limits**
+  (DESIGN.md, "A reviewer's report is drafted from its round, and the works it cites are
+  checked"; `reviewer_report/`). What it holds a report to is a work's record and abstract, a
+  stored copy where one is named, and the claim words of one list. Accepted.
+  - A citation by author and year, or by a pandoc key, is not held to the References: it
+    fails as unread, and the report numbers its works instead. Pinned by
+    `tests/test_reviewer_report.py::test_a_report_that_cites_by_author_and_year_is_said_unread`.
+  - An abstract shows only a passage that is in it: a passage from a work's body needs a
+    stored copy named in `from`, and `from: abstract` for words of the body fails as not in
+    its source. Pinned by
+    `tests/test_reviewer_report.py::test_a_passage_retyped_and_not_in_the_abstract_fails`.
+  - `from: record` with a reason passes a citing sentence on the reviewer's word that only
+    the bibliographic record could be checked: nothing checks the reason. Pinned by
+    `tests/test_reviewer_report.py::test_a_clean_report_passes_with_every_work_looked_up_and_each_passage_found`.
+  - A sentence that claims more than its passage is a warning, never a failure (D2.1), and
+    only the words of `data/claim_strength.yaml` are compared. Pinned by
+    `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
+  - The skeleton is drafted from one round, and an earlier round's findings are not in it.
+    Accepted.
+  - A line that opens on `>`, after any spaces, is a quotation of the paper and is not read
+    (round 1 of #1114). A quotation's line that goes on without its own `>`, or one after a
+    list's marker on the same line (`- > ...`), is read as the report's, and its numbers in
+    brackets are held to the References. Accepted.
+  - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
+    book or a guideline among them, fails as not looked up, and `from: record` does not clear
+    it: the report gives the work an identifier, or the failure stands. Accepted.
+  - `--lookup-cache` keeps an answer with no age limit, where G7 asks again after a time: a
+    work retracted after its answer was kept passes until the folder is emptied. Accepted.
+  - A passage with words left out, `[...]`, is looked for piece by piece in a stored copy, as
+    G7 looks for one, so a short piece can be found in any long work. Accepted.
+
 - **`journal-format-not-in-quote` reads a format's name, not the sentence around it**
   (`gates/journal_quotes.py`, `_FORMAT_WORDS`). It proves a format is named in the quote, not
   that it is the one taken, and some wordings slip past it: "a 250 word abstract", "an
@@ -1951,7 +1982,10 @@ Added by the adversarial review, verified and **not** fixed:
     `tests/test_corruption.py::test_a_section_row_naming_its_spread_is_not_carried_down`.
   - GRIMMER is a necessary condition only, as rsprite2 says of it: an SD it passes may still
     be impossible for the scale's range, which a table does not give, so rsprite2's
-    `boundary_test` is not run. Accepted.
+    `boundary_test` is not run. Of whole numbers with no range it is exact: for two to four
+    of them, where a sum of squares of the total's parity and no less than the evenest's can
+    be one no sample has, the samples are tried (B2, where rsprite2's test passed SDs that
+    scrutiny 1.0.0 and the samples refuse). Accepted.
   - In `audit` a mean of several items per person is read as one number each, as for GRIM, so
     an SD that is right for its items can be listed; the ledger takes `items`. Accepted.
   - DEBIT takes both ends of each half unit, where the paper takes an SD of 0.37 for 0.365 to
@@ -1970,6 +2004,19 @@ Added by the adversarial review, verified and **not** fixed:
     rsprite2 stops at a million (round 1 of #665: G7 took seconds over a million): in
     `audit` the spread is counted as passed over, in the ledger it is
     `quote-sd-not-assessable`. Accepted.
+  - So does GRIMMER for two to four numbers where the samples to try are more than 100,000,
+    as for four with an SD of 400.003; three with one of 30000.0 are fewer, and passed as
+    soon as a sample is found. An SD that rsprite2's sums of squares rule out is ruled out
+    before any sample is tried. Pinned by
+    `tests/test_corruption.py::test_grimmer_of_few_numbers_past_100_000_samples_is_not_assessable`.
+  - For two to four numbers, the searches for the nearest SD below and above each have
+    their own 100,000 samples, besides the 100,000 of the test itself. So an SD the test
+    rules out can take three such searches, and where those for the nearest SDs run out
+    the finding names none: four numbers with a mean of 4 and an SD of 151.750 are ruled
+    out after about 39,000 samples, both searches then run past 100,000, and the finding
+    took about a second to write (round 1 of #1109). Where only one ran out, the finding
+    would call the other side's SD the nearest, though one as near may lie on the side
+    not searched. Accepted.
   - The ledger's SD is held to be printed in the quote as a number, anywhere in it, not to
     stand beside the mean. Accepted.
 - **A name or a unit typed with pandoc's subscript and superscript signs was an unbound
@@ -9284,6 +9331,15 @@ Open, recorded as each change landed:
     "**Funding source**   Count" over its rule, is read as one, so the abbreviations in its
     cells are not reported.
     Pinned by `tests/test_language.py::test_what_a_bold_label_cannot_tell_apart`.
+  - A PDF's text has every label, its bold lost, so there, where its lines were rebuilt
+    into its paragraphs, a paragraph that opens on a quiet statement's name in plain type
+    with its colon, "Funding:", "Grant information:", is quiet as a bold label's is (Basile,
+    2026-12-15, "Make it quiet"; `gates.language._plain_statements`). In a Word paper or a
+    Markdown file, and in a PDF's text read line by line, where a paragraph runs from one
+    heading to the next, the same paragraph still owes a short form it defines a later use,
+    as before (round 1 of #1091); and in a rebuilt PDF's text a sentence of the paper that
+    opens on such a name and a colon, "Funding: the study paid little", is quiet too.
+    Pinned by `tests/test_language.py::test_a_pdf_s_statement_under_a_plain_label_is_quiet`.
   - There is no cap on the number of findings: a manuscript that defines one abbreviation a
     thousand times gets a thousand warnings. Making them is linear in the manuscript.
     Accepted.
@@ -13072,8 +13128,117 @@ What papers converted from Word showed (see "What papers converted from Word sho
     and `tests/test_corruption.py::test_a_legend_set_apart_under_an_open_sentence_is_a_legend`.
   - A sentence of the text set as a block of its own that opens on a label and a verb with a
     capital, "Figure 2 Shows", "Table 1 Summarises", is read as a legend. Accepted.
-  - Front matter, a side box, a publisher's licence or how-to-cite line, a CME quiz and the
-    reference list are read as prose, as before (answer 9). Accepted.
+  - The publisher's sidebar of a first page is taken out of what G6 and G14 read, and the
+    report says how many of its blocks (Basile's go-ahead of 2026-12-14): the blocks set
+    smaller than the text and no wider than 0.8 of the width the text's blocks are set to
+    most often (`SIDEBAR`, `_usual_width`: a column's in a paper set in two, the text's whole
+    width in one set in one) that stand wholly to one side of the title, the Abstract or the
+    text beside them, with no paragraph of the text above them on their side of its edge,
+    and the narrow blocks under or over them, beside nothing, within three of the text's line
+    heights (`SIDEBAR_REACH`). A box set small as wide as a column, a note at a column's foot
+    under the column's own text, a note in the sidebar's strip further below it, and a note
+    at the top of a later page's column are read where they stand; and so is a display
+    (`_displays`): a block that opens on a display's label; a block under one, within three
+    of the text's line heights of it or of a block of the display above, with nothing of the
+    text between them, a short table set small at a column's top (round 1 of #1091); and a
+    block over a figure's legend, however far over it, with no paragraph of the text between
+    them and no top of the figure (`_figure_stops`), the words drawn in a figure (round 2),
+    its top words far over a tall plot among them (round 4). A top is a block over the
+    legend with no block not set small beside it (`_beside_text`) past which the text of
+    the other column does not run on (`_figure_tops`, `_runs_on`): no block not set small
+    that shares none of the legend's width, whose top is higher than the block's and lower
+    than the foot of the lowest block not set small that crosses the page's middle over it
+    (`_cut`, `_crosses`), shares any of its width with a block not set small, sharing none
+    of the legend's width, whose top is under the block's foot. A word of the figure beside
+    a blank of the other column, with that column's text above the blank and under it, is
+    inside the figure, however far past the legend the blank runs (rounds 5 and 6). A
+    sidebar over a figure in its strip stays the sidebar where its foot stands beside
+    nothing, under the title and the Abstract set from the sidebar to the page's edge,
+    across its middle, with the columns not yet begun (round 3), a label of the article's
+    kind set over the title or not (round 6).
+    Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`,
+    `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`,
+    `tests/test_audit_pdf.py::test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar`,
+    `tests/test_audit_pdf.py::test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar`,
+    `tests/test_audit_pdf.py::test_a_figure_s_words_far_apart_at_a_first_page_s_column_top_are_no_sidebar`,
+    `tests/test_audit_pdf.py::test_a_figure_s_word_beside_a_blank_of_the_other_column_is_no_sidebar`,
+    `tests/test_audit_pdf.py::test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words`,
+    `tests/test_audit_pdf.py::test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken`
+    and `tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s`.
+  - A block of the sidebar that has the title, the Abstract or the text beside it and stands
+    over a figure's legend in the sidebar's own strip, however far over it, with nothing of
+    the text and no top of the figure between them, is read as the figure's (Basile,
+    2026-12-16, "Accept the wider limit"), and so is one over another display set over the
+    figure; so is one within three line heights under a legend. So the sidebar's blocks over
+    the figure's width are the figure's where its foot has a line of the other column beside
+    it, or where the title and the Abstract beside it cross no page's middle. A figure's
+    words over one of its tops are not held to be the figure's: for instance, its words
+    beside nothing that stand higher than the other column's first line, or beside a blank
+    of the other column with nothing of that column under it, and those over them, and the
+    words of a figure with nothing set larger than small beside it, set across both columns
+    or beside another figure. On a first page those of them set small and narrow, with the
+    text beside them on one side and no paragraph of the text above them, are taken as a
+    sidebar by themselves, a sidebar on the page or not; and those beside nothing are taken
+    as the sidebar's where they stand within three line heights of one of its blocks on its
+    side. A display is known by its legend: a block of a box or a table with no legend over
+    it, set small and narrow at a column's top, is taken as the sidebar's. The sidebar is
+    not held to stand beside the title and the Abstract: MDPI sets its own beside the
+    Introduction, and on the reading measure's 200 papers a sidebar held to start above the
+    Abstract's foot loses 147 of its blocks. Accepted.
+  - The sidebar is found by where its blocks stand and how they are set, not by what they
+    say. On the 200 papers of the reading measure it takes 7,626 words in 109 papers, 4,718 of
+    them words the XML's front matter holds and 957 words its text holds: how-to-cite lines
+    that repeat the title, and the statements a sidebar sets, a funding or a conflicts
+    statement among them. A block set small and narrow on the first page with the other
+    column's text beside it and nothing of the text above it in its own column is taken as
+    the sidebar's, for instance the statements at the foot of PNAS's right column under its
+    Significance box, or a box of key points set narrow at the top of a column. Accepted.
+  - On every page, a block that opens on a publisher's label is taken out too, and the
+    report counts those blocks apart from the sidebar's (Basile, 2026-12-15, "Place and
+    label", "Take it out", "Add both labels"; `PUBLISHER_LABEL`): a licence or a copyright,
+    "©", "Copyright" with a colon, "©" or a year after it, "Open Access This article is
+    licensed", "This is an open access article"; how to cite the paper, "How to cite this
+    article", "Cite this article", "Citation:"; its editors, "Academic Editor(s):", "Edited
+    by:", "Reviewed by:"; and its dates, "Received", "Accepted" or "Published" with a date
+    after it, a colon between or not (`_DATED`): a day and a month's name and a year, or a
+    date in numbers with its year, of two figures or four, the same mark between its parts
+    (`_IN_NUMBERS`); and after the date, the line's end, a mark that parts it from the next
+    date or label, ";", "/", "|", "•", "·", an en or an em dash, or "©" (`_PARTS`), a word
+    that opens on a capital, the next label, or a comma or a stop and then the line's end, a
+    capital or a dates label in either case, ", accepted" (rounds 1 and 2 of #1091); or
+    with a colon and nothing after it on its line, its date on the next (`_DATE_NEXT`). Each
+    opens on a capital or "©". So is a revised version's amendments as F1000 sets them
+    (`AMENDMENTS`): the block whose first line is "Amendments from Version 1" and nothing
+    else, in F1000's capitals, "REVISED" before it or not, and whose next line, if it has
+    one, opens on no small letter (`_amendments`), and the blocks under it set smaller than
+    the text, each within three of the text's line heights of the one above, up to the first
+    set at the text's size. A sentence of the text whose block opens on a label's words with
+    no colon or date after them, on a count or a dose, "Received 2 visits", "Accepted: 120
+    (35%)", "Received 1.5-2.25 mg/kg", "Received 0.5-10 IU/kg", "Received 1.8-20 Gy", on a
+    date the sentence goes on after, "Published 12 May 2020, the guidance", in lower case,
+    "received 3 May 2024.", or on the amendments' label's words, "Amendments from Version 1
+    to 2 added", or broken after them, its next line "to Version 3 changed", is
+    read, with a note set small under it, and so is the text under the amendments.
+    Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`
+    and `tests/test_audit_pdf.py::test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_and_g14_read`.
+  - The labels are English ones, in the forms above: "Correspondence:", "First published:",
+    "Funding:", and a label in another language open no publisher's matter, and are read
+    where they stand. A block that opens on a label is taken whole, with whatever poppler set
+    in one block with it, and a block under a label set alone on its line, a citation under
+    "How to cite this article", is read. A date with no year, a placeholder for one,
+    "Published: xx xx xxxx" (two papers of the reading measure's 200), and a date whose year
+    the line breaks onto the next open nothing, and are read, and so does a dates label with
+    a colon and anything but a date after it on its line. A sentence that opens on a date
+    and goes on with a capital, a stop between or not, "Published 12 May 2020 The guidance",
+    "Published 3 May 2020. The guidance", or after a dash, is taken, and so is one that
+    opens on a dose in three steps parted by one mark, "Received 10-20-30 Gy". "REVISED"
+    alone on its line over the amendments' label opens nothing: on the reading measure's
+    F1000 pages it stands with a date, "REVISED 23 October 2025". A sentence broken after
+    the amendments' label's words whose rest poppler sets as a block of its own is taken.
+    Accepted.
+  - Front matter outside the first page's sidebar that opens on none of the labels, a side
+    box on a later page, a CME quiz and the reference list are read as prose, as before
+    (answer 9). Accepted.
   - A statement of the back matter that the reference list's entries stand on both sides of
     in reading order, as Frontiers sets them, is read before the list's heading: its heading
     and every line under it up to the next heading or the list's next entry, an entry being a
@@ -13187,10 +13352,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `PATH` that reads a one-page PDF made for the test, else by the one
     `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it
     reads it, else of the first poppler that reads it, else of the first program that does.
-    One neither on `PATH` nor named is not looked for, and the only one found is taken
-    untried: whether the program or the paper is at fault is asked only once it fails on the
-    paper.
+    After those, one is looked for where winget (`oschwartz10612.Poppler`) or Homebrew puts
+    it, for an agent's app started before poppler was installed; one installed anywhere else
+    (Scoop, conda, by hand) and neither on `PATH` nor named is not looked for, and the only
+    one found is taken untried: whether the program or the paper is at fault is asked only
+    once it fails on the paper.
     Pinned by `tests/test_pdf_program.py::test_the_candidates_are_the_variable_s_then_path_s_each_once`,
+    `tests/test_pdf_program.py::test_a_pdftotext_off_path_comes_after_path_s_and_the_variable_s_each_once`,
+    `tests/test_pdf_program.py::test_winget_s_poppler_is_looked_for_where_winget_puts_it_newest_first`,
     `tests/test_pdf_program.py::test_the_lines_and_each_word_s_place_are_chosen_apart`,
     `tests/test_pdf_program.py::test_one_program_is_taken_without_being_run`
     and `tests/test_pdf_program.py::test_the_only_pdftotext_failing_on_a_pdf_is_said_to_be_at_fault_where_it_reads_none`.
@@ -16084,6 +16253,29 @@ What papers converted from Word showed (see "What papers converted from Word sho
     that link in the Markdown `init --from` writes, headings too, `# [References](...)`.
     The audit still finds a reference list under a heading so written; the Markdown carries
     the links until they are taken out by hand. Accepted.
+
+- **Links to the code are written in the Word documents of a Markdown manuscript, for a
+  repository on github.com, gitlab.com or codeberg.org**
+  ([each-figure-table-and-number-links-to-the-script-that-made.md](each-figure-table-and-number-links-to-the-script-that-made.md)).
+  The address is origin's, and a repository anywhere else, or a remote the build cannot
+  read, gets no link; the page says so of each item. Pinned by
+  `tests/test_code_links.py::test_a_remote_the_build_cannot_read_gives_no_repository`.
+  - The LaTeX output of a Markdown manuscript, `build --latex` and `submit --latex`, holds
+    no link, and the build writes no page; nor does the build of a manuscript written in
+    LaTeX. To fix.
+    Pinned by
+    `tests/test_code_links.py::test_the_latex_output_of_a_markdown_manuscript_has_no_link_yet`
+    and `tests/test_code_links.py::test_the_build_of_a_latex_manuscript_writes_no_page_yet`.
+  - A manuscript written in LaTeX, whose figures are placed by `\mgvalue{figure.key}`, gets
+    no link in its document. Accepted.
+  - A figure with no record of drawing (`render.record` in Python, `mg_record` in R) gets no
+    link, since nothing says which script drew it. Pinned by
+    `tests/test_code_links.py::test_a_figure_with_no_record_of_drawing_gets_no_link`.
+  - A number bound in the prose is linked on the page only, and a value quoted from the
+    literature (`{{lit.key}}`) is on neither. Accepted.
+  - A link shows the code that made an item, at a commit that holds it as it ran. It does
+    not show that the code is right, nor that the reader can open it: a private
+    repository's links are written all the same (Basile, 2026-12-15). Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

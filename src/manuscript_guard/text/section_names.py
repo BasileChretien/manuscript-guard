@@ -51,7 +51,8 @@ _DISCUSSION = re.compile(
 #: under a bold line ends at one standing alone as a paragraph.
 STATEMENT_NAMES = (
     r"(?:"
-    r"funding(?:\s+(?:sources?|information))?|sources?\s+of\s+funding|(?:financial\s+)?support"
+    r"funding(?:\s+(?:sources?|information))?|grant\s+information|sources?\s+of\s+funding"
+    r"|(?:financial\s+)?support"
     r"|financial\s+disclosures?|sponsors?(?:hip)?"
     r"|role\s+of\s+the\s+(?:funders?|sponsors?|funding\s+sources?)"
     r"|(?:declarations?\s+of\s+)?(?:competing|conflicting)\s+interests?"

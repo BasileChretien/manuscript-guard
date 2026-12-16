@@ -3821,6 +3821,358 @@ def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure
                                       "figure" if figure else "table")}  # fmt: skip
 
 
+#: A first page's sidebar (`pdf_sidebars`): the size it is set at, smaller than the text's,
+#: and the space above its blocks after the first: the second far enough below the first
+#: that the first joins the sidebar by what stands beside it alone, the rest near enough to
+#: join it by standing under it (`pdf_layout.SIDEBAR_REACH`).
+SIDEBAR_SIZE = 7.0
+SIDEBAR_FAR, SIDEBAR_NEAR = 36.0, 10.0
+#: The labels a sidebar's editors' block opens with, and its dates' labels.
+SIDEBAR_EDITORS = ("Reviewed by", "Edited by", "Academic Editor:")
+SIDEBAR_DATES = ("Received:", "Accepted:", "Published:")
+SIDEBAR_AUTHORS = ("Ann Adam", "Bo Coan", "Cy Dozier", "Di Ellis", "Ed Frank", "Flo Gale",
+                   "Gus Hale", "Hal Ives", "Ida Jones", "Jo Kim", "Kay Lund", "Lu Moss",
+                   "Max Nash", "Ned Orr")
+SIDEBAR_TITLES = ("Walking speed and falls in three towns.", "Frailty in older adults at home.",
+                  "Grip strength and falls in a cohort.")
+#: The notes set small at a column's foot and at a column's top: wider than a figure's label
+#: (`pdf_layout.NARROW`), and narrower than a sidebar may be; and the short ones set at the
+#: foot of the first page's left column, narrower than the sidebar's strip.
+SIDEBAR_NOTES = ("Data were drawn from the survey of the three towns.",
+                 "The towns were chosen before the cohort was drawn.",
+                 "Each site kept its own records of the visits.")
+SIDEBAR_SHORT_NOTES = ("Records were kept at each site.", "Visits were made each week.",
+                       "Each town was surveyed once.")
+#: The blocks of the publisher's matter a later page sets that open on its labels
+#: (`pdf_layout.PUBLISHER_LABEL`), by kind, each set small as a block of its own; `{day}` a
+#: day of May 2024.
+PUBLISHER_LABELS = {
+    "licence": ("© 2024 the authors of the cohort.", "Copyright: © 2024 Ann Adam et al.",
+                "Copyright © 2024 the authors.",
+                "Open Access This article is licensed under a licence.",
+                "This is an open access article under a licence."),
+    "cite": ("How to cite this article: Adam A. Records of the cohort.",
+             "Cite this article as: Adam A. Records of the cohort.",
+             "Citation: Adam A (2024) Records of the cohort."),
+    "editors": ("Academic Editor: Bo Coan", "Academic Editors: Bo Coan and Cy Dozier",
+                "Edited by: Bo Coan", "Reviewed by: Cy Dozier"),
+    "dates": ("Received: {day} May 2024", "Accepted {day} May 2024",
+              "Published online: May {day}, 2024", "Received 2024-05-{day:02d}"),
+}
+#: Sentences of the text that open on a label's words with no colon or date after them, each
+#: set as a block of its own; by the label they are like: they are read as the text.
+PUBLISHER_NEAR = {
+    "licence": ("Copyright law was kept at each site.", "Copyright holders were asked first."),
+    "cite": ("Citation counts were read in each year.",),
+    "editors": ("Reviewed by two of us, the records were kept.",
+                "Edited by hand, the records were read."),
+    "dates": ("Published reports of each site were read.", "Accepted practice was kept.",
+              "Received doses were counted."),
+}
+#: A statement under a label in plain type, as a PDF sets every one, the label one of G14's
+#: quiet statements' (`gates.language._QUIET`): a funder named once with its acronym in it is
+#: owed no later use (Basile, 2026-12-15, "Make it quiet").
+PLAIN_STATEMENTS = ("Funding:", "Grant information:", "Financial support:")
+#: A sentence of the text that opens on a label's word and a count, which is not a date.
+PUBLISHER_COUNTS = ("Received 2 visits each week, the cohort was kept.",
+                    "Accepted 3 of the 4 records, the sites were read.")
+#: Sentences of the text that open on a dates' label and go on as no publisher's dates do
+#: (rounds 1 and 2 of #1091), each in every example: a colon and a count, a date the sentence
+#: runs on after, and doses, two of them parted by two marks as no date in numbers is; read
+#: where they stand (`pdf_layout._DATED`, `pdf_layout._IN_NUMBERS`).
+PUBLISHER_UNDATED = ("Accepted: 120 (35%) of the records were kept.",
+                     "Published {day} May 2020, the guidance was read at each site.",
+                     "Received 1.5-2.25 mg/kg each day, the dose was kept.",
+                     "Received 0.5-10 IU/kg daily, the dose was kept.",
+                     "Received 1.8-20 Gy in each session, the dose was kept.")
+#: A publisher's dates as they are set beside the next label or the licence, and a dates
+#: label alone on its line, its date on the next (round 2 of #1091), each in every example,
+#: each line of each taken out (`pdf_layout._PARTS`, `pdf_layout._DATE_NEXT`).
+PUBLISHER_DATED = (("Received: {day} May 2024 \u2013 Accepted: {day} June 2024",),
+                   ("Published online: {day} July 2024 \u00a9 The Author(s) 2024",),
+                   ("Received:", "{day} May 2024"))
+#: How far under a figure's legend on a PDF's first page `pdf_sidebars` sets the box set
+#: small: further than `pdf_layout.UNDER` of the text's line heights, which the reader
+#: measures a display's reach down its page with (`_Flow.under_display`), so that the box is
+#: read as no part of the figure. (`pdf_layout._under` measures with `SIDEBAR_REACH`.)
+BOX_FAR = 40.0
+#: How far a figure on a PDF's first page in `pdf_sidebars` sets the words drawn over its
+#: plot over the ticks under it: further than `pdf_layout.SIDEBAR_REACH` of the text's line
+#: heights, as a panel's title stands over a tall plot (round 4 of #1091).
+FIGURE_PLOT = 40.0
+#: How far under the right column's top on a PDF's first page in `pdf_sidebars` its second
+#: paragraph opens: the first, a sentence of three lines at most, beside the figure's top
+#: words, and the blank under it beside the figure's ticks, the words under them and its
+#: legend, the second under the legend (rounds 5 and 6 of #1091).
+FIGURE_BLANK = FIGURE_PLOT + 50.0
+#: The labels of an article's kind a journal sets at the top right of its first page, over
+#: the title, as Frontiers does: in `pdf_sidebars`, over the right column, above the title
+#: and the Abstract set across (round 6 of #1091).
+ARTICLE_KINDS = ("Original Research", "Brief Research Report", "Research Article")
+#: A sentence of the text that opens on the words of F1000's amendments' label and goes on on
+#: its one line, and the note set small under it: the text's, read where they stand (round 1
+#: of #1091).
+AMENDED_NEAR = "Amendments from Version 1 to 2 added a visit."
+AMENDED_NEAR_NOTE = "Each visit was kept."
+#: A sentence of the text broken after the words of F1000's amendments' label, its next line
+#: in lower case: the text's (round 2 of #1091, `pdf_layout._amendments`).
+AMENDED_BROKEN = (("Amendments", "from", "Version", "1"),
+                  ("to", "Version", "3", "changed", "the", "visits", "at", "two", "sites."))
+#: The amendments F1000 sets over a revised version's text (`pdf_layout.AMENDMENTS`): their
+#: label, at the text's size, and the box under it set smaller.
+AMENDED = ("REVISED Amendments from Version 1", "Amendments from Version 2")
+AMENDED_SIZE = 8.0
+
+
+def _set_lines(words: list[str], size: float, measure: float, gap: float = 0.0,
+               ragged: bool = False) -> list[dict]:
+    """`words` set in lines `measure` wide at `size` (`_wrapped`), each justified but the
+    last and one too short to be spread over the measure, as `_paragraph_lines` has it,
+    unless the lines are `ragged`; `gap` points above the first."""
+    from proof_pdf import width
+
+    lines = _wrapped(words, size, measure)
+    out = [{"words": tuple(line), "size": size, "width": measure,
+            "justified": not ragged and at < len(lines) - 1
+            and width(" ".join(line), size) >= 0.8 * measure}
+           for at, line in enumerate(lines)]  # fmt: skip
+    if gap:
+        out[0] = {**out[0], "gap": gap}
+    return out
+
+
+@st.composite
+def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper of two pages (`proof_pdf.laid_out`) whose first page sets the publisher's
+    sidebar, as MDPI, Frontiers and Wiley set one, under the authors set across the page:
+    narrow, set small at the left margin, beside the title and the Abstract, the columns
+    under both. Every example holds each kind of the sidebar's blocks the audit takes out
+    (`pdf_layout._sidebar`): one beside the title alone, set larger than the text, far above
+    the next; one beside the Abstract, a note G6 reads as revision residue, "In the revised
+    version of the manuscript", on one line; and two under it, the editors' and a reviewer's
+    institution with its short form, "Bhabha Centre for Testing (BCT)", which G14 calls
+    undefined where its lines are read apart in the Abstract, and the dates, which stand
+    beside nothing. Each line is set ragged, the sidebar as wide as its longest. And each
+    kind of block set small that is read: a box set small across the first page's left
+    column under the sidebar, too wide to be one; a note at the foot of the right column,
+    under the column's own text; a short note at the foot of the left column, under the
+    column's text and beside nothing, in the sidebar's strip and far below it; and a note at
+    the top of the second page's right column, where no sidebar stands. A figure set small
+    opens the left column right under the sidebar, the words drawn in it over its legend,
+    its top words far over its ticks, the right column's text beside them but for a blank
+    that runs from beside its ticks past its legend, and nothing of the text above them: a
+    display, read where it stands, and the sidebar over it the sidebar's, though a label of
+    the article's kind stands over the right column above the authors set across.
+    Under the box, a short table set small, the right column's text beside it and nothing of
+    the text above it, uses a short form the text defines once: a display, read where it
+    stands.
+
+    A second page sets the publisher's matter that opens on its labels (`PUBLISHER_LABELS`),
+    one block of each kind: a licence, how to cite the paper, its editors and its dates, and
+    each of `PUBLISHER_DATED`, dates beside the next label or the licence and a dates label
+    alone on its line; and
+    sentences of the text whose blocks open on those labels' words with no colon or date
+    after them (`PUBLISHER_NEAR`), one of each kind, and one on a count (`PUBLISHER_COUNTS`),
+    each read where it stands; and a funding statement under a label in plain type
+    (`PLAIN_STATEMENTS`) that names its funder once with its acronym. Its right column's
+    last paragraph goes on onto a third page, whose left column opens on the rest in lower
+    case with a date, "received 3 May 2024. The records were kept.", and later sets a
+    sentence that opens on the amendments' label's words (`AMENDED_NEAR`) with a note set
+    small under it, and one broken after them, its next line in lower case
+    (`AMENDED_BROKEN`). The third page's right column sets a revised version's amendments as
+    F1000 does (`AMENDED`), their label at the text's size and the box under it in two blocks
+    set smaller, the first of them a note G6 reads as revision residue; the text goes on
+    under them at its size. Every example also holds, among the second page's sentences,
+    each of `PUBLISHER_UNDATED`.
+
+    Gives the pages, the head, `blocks` as `pdf_layouts` gives them, and `taken`: each line
+    of the publisher's matter, as pdftotext reads it."""
+    from proof_pdf import ACROSS, BODY, BODY_LEADING, COLUMN, SIDE_GAP, said, width
+
+    words = _in_a_row(_spaced(FILLER), few=2, many=7)
+    blocks: list[tuple] = []
+
+    def text(line: list[str]) -> str:
+        return " ".join(said(word) for word in line)
+
+    def paragraph(words_: list[str], size: float = BODY, measure: float = COLUMN,
+                  ragged: bool = False) -> list[dict]:
+        blocks.append(("paragraph", text(words_)))
+        return _set_lines(words_, size, measure, ragged=ragged)
+
+    def note(words_: list[str]) -> list[dict]:
+        blocks.append(("paragraph", text(words_)))
+        return [{"words": tuple(words_), "size": SIDEBAR_SIZE}]
+
+    def heading(title: str) -> list[dict]:
+        blocks.append(("heading", title))
+        return [{"words": (title,)}]
+
+    def sentences(count: int) -> list[str]:
+        return [word for _ in range(count) for word in _sentence(draw, words)]
+
+    editor = draw(st.sampled_from(SIDEBAR_EDITORS)).split()
+    dates = [{"words": (label, f"{draw(st.integers(1, 28))}", "May", "2024"),
+              "size": SIDEBAR_SIZE} for label in SIDEBAR_DATES]  # fmt: skip
+    side = [{"words": ("OPEN", "ACCESS"), "size": SIDEBAR_SIZE},
+            {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,"),
+             "size": SIDEBAR_SIZE, "gap": SIDEBAR_FAR},
+            {"words": ("a", "table", "was", "added."), "size": SIDEBAR_SIZE},
+            {"words": (*editor, "Bo", "Coan,"), "size": SIDEBAR_SIZE, "gap": SIDEBAR_NEAR},
+            {"words": ("Bhabha", "Centre", "for", "Testing"), "size": SIDEBAR_SIZE},
+            {"words": ("(BCT),", "India"), "size": SIDEBAR_SIZE},
+            {**dates[0], "gap": SIDEBAR_NEAR}, *dates[1:]]
+    widest = max(width(" ".join(line["words"]), SIDEBAR_SIZE) for line in side)
+    beside_measure = ACROSS - SIDE_GAP - widest
+    names = list(draw(st.permutations(SIDEBAR_AUTHORS)))
+    authors = [*(word for name in names[:-1] for word in f"{name},".split()), "and",
+               *f"{names[-1]}.".split()]  # fmt: skip
+    # A label of the article's kind over the right column, above the authors and the title
+    # set across: read as a paragraph of its own, and no part of the column beside the
+    # figure under the sidebar, which the title and the Abstract cut (round 6 of #1091).
+    kind = draw(st.sampled_from(ARTICLE_KINDS)).split()
+    blocks.append(("paragraph", text(kind)))
+    authors_lines = paragraph(authors, BODY, ACROSS)
+    across = [{"words": tuple(kind), "flush": True}, {**authors_lines[0], "gap": 12.0},
+              *authors_lines[1:]]
+    title = draw(st.sampled_from(SIDEBAR_TITLES)).split()
+    # The Abstract two lines at least, so that the note under the first block stands beside
+    # it, and three at most, so that the dates stand beside nothing.
+    abstract = _sentence(draw, words)
+    while len(_wrapped(abstract, BODY, beside_measure)) < 2:
+        abstract += _sentence(draw, words)
+    while True:
+        more = [*abstract, *_sentence(draw, words)]
+        if len(_wrapped(more, BODY, beside_measure)) > 3:
+            break
+        abstract = more
+    beside = [*paragraph(title, 14.0, beside_measure, ragged=True), *heading("Abstract"),
+              *paragraph(abstract, BODY, beside_measure, ragged=True)]
+    # A figure set small at the left column's top, right under the sidebar, the words drawn
+    # in it over its legend beside the right column's text with nothing of the text above
+    # them, as the sidebar stands: a display, read where it stands (round 2 of #1091), its
+    # top words far over its ticks, as a panel's title over a tall plot (round 4), its ticks
+    # beside a blank of the right column (round 5); and the sidebar over it, which stands
+    # beside nothing at its foot, the columns not yet begun, the sidebar's, taken (round 3).
+    highest = draw(st.integers(4, 9))
+    figure = [("HAS", "score"), tuple(str(10 * (highest - at)) for at in range(4)),
+              ("North", "South"), ("Figure", "1.", "Scores", "by", "town.")]
+    # Read with its legend first, the words drawn in it after.
+    blocks.append(("display", tuple(" ".join(line) for line in [figure[-1], *figure[:-1]]),
+                   "figure"))
+    drawn = [{"words": line, "size": SIDEBAR_SIZE,
+              **({"gap": FIGURE_PLOT} if at == 1 else {"gap": 8.0} if at == 3 else {})}
+             for at, line in enumerate(figure)]  # fmt: skip
+    box = ["Key", "points:", *sentences(6)]
+    box_lines = paragraph(box, SIDEBAR_SIZE)
+    box_lines = [{**box_lines[0], "gap": BOX_FAR}, *box_lines[1:]]
+    # A short table set small under the box, beside the right column's text with nothing of
+    # the text above it, as the sidebar stands: a display, read where it stands (round 1 of
+    # #1091). The short form it uses the text defines once: taken as the sidebar's, the
+    # table leaves it unused.
+    cells = [("Town", "HAS", "score", "Falls"),
+             *((town, str(draw(st.integers(10, 30))), str(draw(st.integers(30, 60))))
+               for town in ("North", "South"))]  # fmt: skip
+    table = [("Table", "1.", "Baseline", "scores", "of", "the", "cohort", "by", "town."), *cells]
+    blocks.append(("display", tuple(" ".join(line) for line in table), "table"))
+    shown = [{"words": line, "size": SIDEBAR_SIZE, **({"gap": 12.0} if at == 0 else {})}
+             for at, line in enumerate(table)]  # fmt: skip
+    defined = ["Anxiety", "was", "scored", "on", "the", "Hospital", "Anxiety", "Scale", "(HAS)",
+               "at", "each", "visit."]
+    left = [*drawn, *box_lines, *shown, {**heading("Introduction")[0], "gap": 12.0},
+            *paragraph([*defined, *sentences(2)])]
+    left_more = sentences(3)
+    # The right column opens on a short sentence beside the figure's top words, and its next
+    # paragraph under a blank beside the figure's ticks: a word of the figure beside a blank
+    # of the other column's text, which runs on above it, is the figure's (round 5 of #1091).
+    opening = [*draw(words).split()[:4], "and", "the", "cohort", "was", "kept."]
+    right = sentences(3)
+    right_more = sentences(2)
+    # The right column runs past the box and the table, so that the note at its foot has the
+    # left column's text beside it.
+    while (len(_wrapped(right, BODY)) + len(_wrapped(right_more, BODY))
+           < len(box_lines) + len(table) + len(figure) + 10):
+        right += _sentence(draw, words)
+    foot = draw(st.sampled_from(SIDEBAR_NOTES)).split()
+    # The left column runs lower than the right, so that the note at the right's foot has
+    # the left's text beside it.
+    while (len(_wrapped(left_more, BODY)) + len(left) - 1
+           < len(_wrapped(opening, BODY)) + len(_wrapped(right, BODY))
+           + len(_wrapped(right_more, BODY)) + FIGURE_BLANK // BODY_LEADING + 3):
+        left_more += _sentence(draw, words)
+    left += [*paragraph(left_more),
+             *note(draw(st.sampled_from(SIDEBAR_SHORT_NOTES)).split())]
+    opening_lines = paragraph(opening)
+    right_first = paragraph(right)
+    right_lines = [*opening_lines,
+                   {**right_first[0], "gap": FIGURE_BLANK - BODY_LEADING * len(opening_lines)},
+                   *right_first[1:], *paragraph(right_more), *note(foot)]
+    top = draw(st.sampled_from([one for one in SIDEBAR_NOTES if one.split() != foot])).split()
+    taken = [text(list(line["words"])) for line in side]
+    # The text first, so that the note at the right column's top has it beside it.
+    second_top = paragraph(sentences(3))
+    day = draw(st.integers(1, 28))
+    labelled = []
+    for kind in PUBLISHER_LABELS:
+        said_ = draw(st.sampled_from(PUBLISHER_LABELS[kind])).format(day=day)
+        labelled.append({"words": tuple(said_.split()), "size": SIDEBAR_SIZE, "gap": 10.0})
+        taken.append(said_)
+    for lines in PUBLISHER_DATED:
+        for at, line in enumerate(lines):
+            said_ = line.format(day=day)
+            labelled.append({"words": tuple(said_.split()), "size": SIDEBAR_SIZE,
+                             **({"gap": 10.0} if at == 0 else {})})
+            taken.append(said_)
+    near = [draw(st.sampled_from(PUBLISHER_NEAR[kind])) for kind in PUBLISHER_NEAR]
+    near.append(draw(st.sampled_from(PUBLISHER_COUNTS)))
+    near += [one.format(day=day) for one in PUBLISHER_UNDATED]
+    near_lines = []
+    for one in draw(st.permutations(near)):
+        lines = paragraph(one.split())
+        near_lines += [{**lines[0], "gap": 12.0}, *lines[1:]]
+    statement = paragraph([*draw(st.sampled_from(PLAIN_STATEMENTS)).split(), "This", "work",
+                           "was", "funded", "by", "the", "National", "Fictional", "Agency",
+                           "(NFA)."])
+    second_left = [*second_top, *labelled, *near_lines, {**statement[0], "gap": 12.0},
+                   *statement[1:], *paragraph(sentences(2))]
+    # A paragraph left open at the page's foot, its rest opening the next page in lower case
+    # with a date: the text's, not the publisher's.
+    second_right = [*note(top), *paragraph(sentences(3))]
+    opened = [*sentences(2), "and", "the", "records", "of", "each", "site", "were"]
+    # The date ends its sentence, as a publisher's dates may go on to the next: the small
+    # letter alone keeps it the text's.
+    rest = ["received", str(day), "May", "2024.", "The", "records", "were", "kept."]
+    blocks.append(("paragraph", text([*opened, *rest])))
+    open_lines = _set_lines(opened, BODY, COLUMN)
+    second_right += [*open_lines[:-1], {**open_lines[-1], "justified": False}]
+    third_left = [*_set_lines(rest, BODY, COLUMN), *paragraph(sentences(2))]
+    # On one line, set apart, as `paragraph` would not set a line this long last.
+    blocks.append(("paragraph", text(AMENDED_NEAR.split())))
+    third_left += [{"words": tuple(AMENDED_NEAR.split()), "gap": 12.0}]
+    third_left += [{**note(AMENDED_NEAR_NOTE.split())[0], "gap": 4.0}]
+    third_left += paragraph(sentences(2))
+    blocks.append(("paragraph", text([word for line in AMENDED_BROKEN for word in line])))
+    third_left += [{"words": AMENDED_BROKEN[0], "gap": 12.0}, {"words": AMENDED_BROKEN[1]}]
+    after = paragraph(sentences(1))
+    third_left += [{**after[0], "gap": 12.0}, *after[1:]]
+    amended = draw(st.sampled_from(AMENDED))
+    box = [{"words": tuple(amended.split()), "size": BODY},
+           {"words": ("In", "the", "revised", "version", "of", "the", "manuscript,", "a", "table"),
+            "size": AMENDED_SIZE, "gap": 4.0},
+           {"words": ("was", "added."), "size": AMENDED_SIZE},
+           {"words": ("Any", "further", "responses", "are", "at", "the", "end."),
+            "size": AMENDED_SIZE, "gap": 6.0}]
+    taken += [amended, "In the revised version of the manuscript, a table", "was added.",
+              "Any further responses are at the end."]
+    third_right = [*box, {**heading("Methods")[0], "gap": 12.0}, *paragraph(sentences(3))]
+    pages = [(across, left, right_lines, side, beside), ([], second_left, second_right),
+             ([], third_left, third_right)]
+    # The blocks as they are read: the first page's across and beside the sidebar, then its
+    # columns, the left's and the right's; the later pages' columns.
+    head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
+    return {"pages": pages, "head": head, "blocks": blocks, "taken": taken}
+
+
 def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, Any]:
     """A third page, as Frontiers sets one: the reference list opens at the left column's
     foot, under its heading, after the Conclusion, and the right column's head sets the back
@@ -8371,7 +8723,9 @@ def column_pages(draw: st.DrawFn) -> dict[str, Any]:
 #: where it does not, and None where it quotes nothing, which is unanchored for a model, who
 #: must quote, and in neither list for a person, who may not (D1.2). A quote of paper.yaml's title
 #: or short title is anchored: every reader read them, and no file of the manuscript holds
-#: them (Drug_Japan D41).
+#: them (Drug_Japan D41). Two whole cells of one row of a table are anchored, with their bars
+#: or without, whatever their words; one cell, cells of two rows and part of a cell are not
+#: (an author's panel, 2026-12-15; Basile, "Whole cells count").
 FINDING_QUOTES = {
     "copied": "anchored",
     "typed": "anchored",
@@ -8391,6 +8745,11 @@ FINDING_QUOTES = {
     "lettered heading retyped without its point": "anchored",
     "the title": "anchored",
     "the short title": "anchored",
+    "whole cells of a row": "anchored",
+    "whole cells without their bars": "anchored",
+    "one whole cell": "unanchored",
+    "cells of two rows": "unanchored",
+    "part of a cell": "unanchored",
     "lettered heading without its number": "unanchored",
     "file not read": "unanchored",
     "one word between elisions": "unanchored",
@@ -8479,6 +8838,14 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
     # paper.yaml's, in no file: a quote of either stands only there (Drug_Japan D41).
     titled = [word() for _ in range(draw(st.integers(6, 10)))]
     short = [word() for _ in range(draw(st.integers(4, 5)))]
+    # A table of `main.md`: a header and two rows of three cells, a cell of two words in each
+    # row, at a column drawn, so that two whole cells are fewer than four words.
+    rows = [[word() for _ in range(3)] for _ in range(3)]
+    for row in rows[1:]:
+        at = draw(st.integers(0, 2))
+        row[at] = f"{row[at]} {word()}"
+    table = "\n".join(["| " + " | ".join(rows[0]) + " |", "|---|---|---|",
+                       *("| " + " | ".join(row) + " |" for row in rows[1:])])  # fmt: skip
     paper = {"title": " ".join(titled).capitalize(), "short_title": " ".join(short)}
     for name in ("main.md", "supplementary/S1.md", "other.md"):
         parts, kept, titles = [], [], []
@@ -8493,6 +8860,7 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
                 parts.append(joined(words))
         if name == "main.md":
             parts.append(f"**{label}** " + joined([word() for _ in range(6)]))
+            parts.append(table)
             # A year opens this heading's title: it is no section's number.
             parts += [f"## 2019 {dated}", joined([word() for _ in range(6)]),
                       f"## B12 {lettered}", joined([word() for _ in range(6)])]
@@ -8571,6 +8939,30 @@ def finding_quotes(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[str, str
             return " ".join(titled[start : start + size])
         if kind == "the short title":
             return " ".join(short)
+        if kind in ("whole cells of a row", "whole cells without their bars"):
+            row = draw(st.sampled_from(rows))
+            start = draw(st.integers(0, 1))
+            cells = row[start : start + 2]
+            if kind == "whole cells without their bars":
+                return " ".join(cells)
+            return draw(st.sampled_from(("| {} |", "{}"))).format(" | ".join(cells))
+        if kind == "one whole cell":
+            return draw(st.sampled_from(("| {} |", "{}"))).format(
+                draw(st.sampled_from(rows[1:]))[draw(st.integers(0, 2))])
+        if kind == "cells of two rows":
+            # The last cell of a row and the first of the next, fewer than four words, which
+            # would stand as words of the text.
+            above = draw(st.sampled_from([at for at in (0, 1)
+                                          if len(f"{rows[at][-1]} {rows[at + 1][0]}".split()) < 4]))
+            return f"{rows[above][-1]} | {rows[above + 1][0]}"
+        if kind == "part of a cell":
+            # A cell of two words, its first or its last left out, and the cell beside it.
+            row = draw(st.sampled_from(rows[1:]))
+            at = next(at for at, cell in enumerate(row) if " " in cell)
+            first, last = row[at].split()
+            if at < 2:
+                return f"{last} | {row[at + 1]}"
+            return f"{row[at - 1]} | {first}"
         if kind == "file not read":
             return " ".join(taken("other.md", draw(st.integers(4, 8))))
         if kind == "word changed":
@@ -9186,6 +9578,110 @@ def passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[int, str]
     text = "".join(f"{draw(noise)}\n\n{piece}\n\n" for piece in pieces) + draw(noise)
     entries = draw(st.permutations(entries))
     return {"text": text, "entries": [entry for entry, _n in entries]}, [n for _e, n in entries]
+
+
+# ---------------------------------------------- passages of the works a report cites
+
+#: How a reviewer writes a citing sentence of their report into the report's passages file
+#: and means the same sentence: none is a difference to a reader, and none may be one to the
+#: report's check (`reviewer_report/passages.py`). The numbers in brackets are no words of
+#: the sentence: dropped, spaced, renumbered or after the stop, it is the same sentence.
+REPORT_FOLDED = (
+    "markers dropped", "markers spaced", "markers renumbered", "marker after the stop",
+    "capitals", "wrapped", "no final stop", "typed", "no-break space", "space before a comma",
+)  # fmt: skip
+#: How it is written and means another sentence, or another work, and belongs to none.
+REPORT_UNFOLDED = ("last word changed", "word added", "entry not cited")
+#: The entry each claim may cite beside its own, and an entry no sentence cites.
+_BESIDE, _UNCITED = 4, 5
+#: How a report quotes the paper, whose quoted sentence is not the report's: as the skeleton
+#: quotes a finding's quote, under its item; at the margin; deeper in a list; after a tab;
+#: nested in another quotation; and over two lines, each with its own ">".
+REPORT_QUOTED = ("under an item", "at the margin", "deeper in a list", "after a tab", "nested",
+                 "over two lines")  # fmt: skip
+
+
+def _report_quoted(sentence: str, how: str) -> str:
+    """`sentence` quoted in a report as `how`."""
+    return {
+        "under an item": lambda: f"1. A finding of the panel's.\n\n   > {sentence}",
+        "at the margin": lambda: f"> {sentence}",
+        "deeper in a list": lambda: f"- A finding.\n  - Its quote:\n\n      > {sentence}",
+        "after a tab": lambda: f"\t> {sentence}",
+        "nested": lambda: f"> > {sentence}",
+        "over two lines": lambda: "> " + sentence.replace(" the drug", "\n> the drug", 1),
+    }[how]()
+
+
+def _report_written(sentence: str, marker: str, how: str) -> str:
+    """`sentence`, whose numbers in brackets are `marker`, written into a report's passages
+    file as `how`."""
+    return {
+        "markers dropped": lambda: sentence.replace(f" {marker}", ""),
+        "markers spaced": lambda: sentence.replace(marker, f"[ {marker[1:-1]} ]"),
+        "markers renumbered": lambda: sentence.replace(marker, "[7, 8]"),
+        "marker after the stop": lambda: sentence.replace(f" {marker}.", f".{marker}"),
+        "capitals": sentence.upper,
+        "wrapped": lambda: sentence.replace(" ", "\n    ", 3),
+        "no final stop": lambda: sentence.rstrip("."),
+        "typed": lambda: typed(sentence),
+        "no-break space": lambda: sentence.replace(" ", "\N{NO-BREAK SPACE}", 2),
+        "space before a comma": lambda: sentence.replace(",", " ,", 1),
+        "last word changed": lambda: sentence.replace(" age ", " sex "),
+        "word added": lambda: sentence.replace(" rate ", " rate never "),
+        "entry not cited": lambda: sentence,
+    }[how]()
+
+
+@st.composite
+def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[int, str]]]:
+    """A reviewer's report of claims citing numbered works among drawn sentences, its
+    numbered References, and the entries of its passages file: for each claim, its sentence
+    written each way of `REPORT_FOLDED` and of `REPORT_UNFOLDED`, in an order drawn each
+    time. With each entry, the claim it belongs to and how it was written; a
+    `REPORT_UNFOLDED` one belongs to none.
+
+    Every way in each example, so that a rule broken for one of them fails under any seed. A
+    claim's last word before its numbers is the one changed, so that a rule matching on a
+    sentence's opening words is wrong in every example. A claim cites its own entry alone,
+    beside another or in a range, its own paragraph or after a sentence of its paragraph. One
+    claim drawn is also quoted, in each way of `REPORT_QUOTED`, as the paper's sentence a
+    finding quotes: an entry belongs to the claim alone, never to a quotation of it."""
+
+    def words() -> str:
+        said = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)))
+        return said[0].upper() + said[1:] + "."
+
+    claims = draw(st.integers(1, 3))
+    quoted = draw(st.integers(1, claims))
+    pieces, entries = [], []
+    for n in range(1, claims + 1):
+        verb = draw(st.sampled_from(("rose", "fell", "doubled", "persisted")))
+        marker = draw(st.sampled_from((f"[{n}]", f"[{n}, {_BESIDE}]", f"[{_BESIDE},{n}]",
+                                       f"[{n}{_EN_DASH}{_BESIDE}]")))  # fmt: skip
+        sentence = (
+            f"Claim {n}: in the {_OPEN}older{_CLOSE} cohort, the "
+            f"drug{_EN_DASH}induced injury rate {verb} with age {marker}."
+        )
+        lead = draw(st.sampled_from(("", f"{words()} ")))
+        pieces.append(lead + sentence)
+        if n == quoted:
+            pieces += [_report_quoted(sentence, how) for how in REPORT_QUOTED]
+        for how in REPORT_FOLDED + REPORT_UNFOLDED:
+            entries.append((
+                {"sentence": _report_written(sentence, marker, how),
+                 "cites": _UNCITED if how == "entry not cited" else n},
+                (n, how),
+            ))  # fmt: skip
+    pieces = draw(st.permutations(pieces))
+    body = "".join(f"{' '.join(words() for _ in range(draw(st.integers(1, 3))))}\n\n{piece}\n\n"
+                   for piece in pieces)  # fmt: skip
+    listed = "".join(f"{at}. Fictional A, Imaginary B. Made-up work number {at}. "
+                     f"J Imag Res. 20{10 + at};{at}:1-9.\n" for at in range(1, _UNCITED + 1))
+    text = f"# Report\n\n{body}## References\n\n{listed}"
+    entries = draw(st.permutations(entries))
+    return ({"report": text, "passages": [entry for entry, _n in entries]},
+            [n for _e, n in entries])  # fmt: skip
 
 
 #: Each way a cited sentence may claim against the passage recorded for it, and what G7
@@ -18736,6 +19232,10 @@ BINARY_LABELS = ("Male sex", "Current smoker", "Diabetes", "Employed", "Married"
 SD_ROWS = ("down", "up", "wrong", "se", "alone", "binary right", "binary wrong",
                "binary population", "binary se", "binary count", "binary percent",
                "unnamed")  # fmt: skip
+#: The kinds of row the table of two to four people a column holds one of: an SD of real
+#: answers printed below its true value and one above, one no such numbers give, and one
+#: whose sum of squares rsprite2's GRIMMER allows and no sample of so few has (B2).
+FEW_ROWS = ("down", "up", "wrong", "unreached")
 #: How a row of counts and their shares labels them, and how a row of percentages does.
 COUNT_LABELS = ("{name}", "{name}, n (%)")
 PERCENT_LABELS = ("{name}", "{name}, %")
@@ -18766,18 +19266,47 @@ def _half_about(printed: str) -> tuple[Fraction, Fraction]:
     return max(value - half, Fraction(0)), value + half
 
 
-def _squares_fit(total: int, count: int, printed: str) -> bool:
-    """Whether some sum of squares of `count` whole numbers totalling `total` has an SD
-    within half a unit of `printed`: whole, of the total's parity, and no less than that of
-    the total spread evenly, tried one by one."""
+def _sums_allow(total: int, count: int, printed: str) -> list[int]:
+    """The sums of squares of `count` whole numbers totalling `total` whose SD is within half
+    a unit of `printed` as far as rsprite2's GRIMMER asks: whole, of the total's parity, and
+    no less than that of the total spread evenly, tried one by one."""
     low, high = _half_about(printed)
     mean_square = Fraction(total * total, count)
     whole, over = divmod(total, count)
     least = (count - over) * whole**2 + over * (whole + 1) ** 2
     first = math.ceil((count - 1) * low**2 + mean_square)
     last = math.floor((count - 1) * high**2 + mean_square)
-    return any((square - total) % 2 == 0 and square >= least
-               for square in range(first, last + 1))  # fmt: skip
+    return [square for square in range(first, last + 1)
+            if (square - total) % 2 == 0 and square >= least]  # fmt: skip
+
+
+@cache
+def _sample_squares(total: int, count: int, reach: int) -> frozenset[int]:
+    """The sums of squares of `count` whole numbers totalling `total`, each within `reach`
+    of their mean, tried sample by sample: the numbers in order, the last what the total
+    leaves."""
+    centre = total // count
+    found = set()
+    for sample in itertools.combinations_with_replacement(
+        range(centre - reach, centre + reach + 1), count - 1
+    ):
+        last = total - sum(sample)
+        if last >= sample[-1]:
+            found.add(sum(value * value for value in sample) + last * last)
+    return frozenset(found)
+
+
+def _squares_fit(total: int, count: int, printed: str) -> bool:
+    """Whether some `count` whole numbers totalling `total` have an SD within half a unit of
+    `printed`. From five numbers on, a sum of squares `_sums_allow` is one some have; under
+    five it may not be, so the samples are tried. No number of a sum of squares S is further
+    from the mean than the root of S - total^2 / count; the numbers that far, rounded up to a
+    power of two, are tried once for each total."""
+    allowed = _sums_allow(total, count, printed)
+    if count >= 5 or not allowed:
+        return bool(allowed)
+    spread = math.isqrt(max(allowed) - total * total // count) + 2
+    return not _sample_squares(total, count, 1 << spread.bit_length()).isdisjoint(allowed)
 
 
 def _ones_fit(mean: str, count: int, printed: str) -> bool:
@@ -18829,6 +19358,33 @@ def _whole_spread(draw: st.DrawFn, count: int, kind: str) -> tuple[str, str, boo
     raise AssertionError("no SD rounded that way")  # pragma: no cover
 
 
+@cache
+def _unreached(total: int, count: int) -> tuple[int, ...]:
+    """The sums of squares that rsprite2's GRIMMER allows `count` whole numbers totalling
+    `total` and no sample of them has, up to an SD of 4: none from five numbers on."""
+    whole, over = divmod(total, count)
+    least = (count - over) * whole**2 + over * (whole + 1) ** 2
+    most = math.floor((count - 1) * 16 + Fraction(total * total, count))
+    reached = _sample_squares(total, count, 1 << (math.isqrt(most - least) + 2).bit_length())
+    return tuple(square for square in range(least, most + 1, 2) if square not in reached)
+
+
+def _unreached_spread(draw: st.DrawFn, count: int) -> tuple[str, str, bool]:
+    """A mean of `count` answers from 1 to 7, two to four of them, at two places, and an SD
+    that rsprite2's GRIMMER passes and no sample of so few gives: a sum of squares of the
+    total's parity and no less than the evenest that no numbers have. Three totalling 13
+    can have squares summing to 69 or 73 but not to 71 (B2, scrutiny 1.0.0)."""
+    total = draw(st.sampled_from([total for total in range(count, 7 * count + 1)
+                                  if _unreached(total, count)]))  # fmt: skip
+    square = draw(st.sampled_from(_unreached(total, count)))
+    variance = Fraction(count * square - total * total, count * (count - 1))
+    for places in (2, 3, 4):
+        printed = _root_to(variance, places)
+        if _sums_allow(total, count, printed) and not _squares_fit(total, count, printed):
+            return _a_mean(total, count, 2), printed, False
+    raise AssertionError(f"no SD prints {square} alone")  # pragma: no cover
+
+
 def _binary_spread(draw: st.DrawFn, count: int, kind: str) -> tuple[str, str, bool]:
     """A mean of `count` numbers each 0 or 1 at two places with an SD of `kind`, and whether
     DEBIT passes it: "binary right" the sample SD, "binary population" the SD over n where no
@@ -18854,7 +19410,8 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     """A paper with a table of two arms whose header names each one's n, different, a row of
     each kind of `SD_ROWS` in an order drawn, each cell made for its column's n. Then a
     table whose second column's header names its spread a standard error, and one whose
-    header's first cell does, each with a row of SDs no whole numbers give. With the labels
+    header's first cell does, each with a row of SDs no whole numbers give. Then a table of
+    two arms of two to four people each, a row of each kind of `FEW_ROWS`. With the labels
     an auditor names for --whole-numbers and for --binary, as they would type them, and
     each mean with a spread the reading finds (`Spread`): per table, the rows of whole
     numbers in order, then the rows of numbers each 0 or 1."""
@@ -18874,15 +19431,17 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     def row(label: str, cells: list[str]) -> None:
         lines.append("| " + " | ".join([label, *cells]) + " |")
 
-    def spread_row(label: str, kind: str, test: str, held: list[bool]) -> list[Spread]:
-        """A row of `kind`, one cell a column; what the reading finds in it, where
+    def spread_row(label: str, kind: str, test: str, held: list[bool],
+                   ns: list[int] = sizes) -> list[Spread]:  # fmt: skip
+        """A row of `kind`, one cell a column of `ns`; what the reading finds in it, where
         `held[column]` says whether the cell is held to anything."""
-        made = [(_binary_spread if test == "binary" else _whole_spread)(draw, n, kind)
-                for n in sizes]  # fmt: skip
+        made = [_unreached_spread(draw, n) if kind == "unreached" else
+                (_binary_spread if test == "binary" else _whole_spread)(draw, n, kind)
+                for n in ns]  # fmt: skip
         row(label, [draw(st.sampled_from(SPREAD_CELLS)).format(m=mean, s=sd)
                     for mean, sd, _fits in made])  # fmt: skip
         return [(test, len(lines), mean, sd, n, fits if keep else None)
-                for (mean, sd, fits), n, keep in zip(made, sizes, held, strict=True)]
+                for (mean, sd, fits), n, keep in zip(made, ns, held, strict=True)]
 
     first = draw(st.sampled_from(("Characteristic", "Characteristic, mean (SD)")))
     table(first, [draw(st.sampled_from(HEADED)).format(arm=arm, n=n)
@@ -18925,6 +19484,13 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     # The header's first cell names a standard error over every column.
     table("Characteristic, mean (SE)", [f"First (n = {sizes[0]})", f"Second (n = {sizes[1]})"])
     expected += spread_row(whole[5], "wrong", "whole", [False, False])
+    # Two to four people a column, a row of each kind of `FEW_ROWS` in an order drawn.
+    few = [draw(st.integers(2, 4)), draw(st.integers(2, 4))]
+    table(first, [draw(st.sampled_from(HEADED)).format(arm=arm, n=n)
+                  for arm, n in zip(("Pilot", "Comparison"), few, strict=True)])  # fmt: skip
+    for kind in draw(st.permutations(FEW_ROWS)):
+        label = draw(st.sampled_from(SD_LABELS)).format(name=whole[FEW_ROWS.index(kind)])
+        expected += spread_row(label, kind, "whole", [True, True], few)
     lines += ["", draw(sentence).capitalize() + ".", ""]
     return ("\n".join(lines), [label.lower() for label in whole],
             [label.lower() for label in binary], expected)  # fmt: skip
@@ -29024,6 +29590,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),
     "pdf paragraphs": pdf_layouts().map(lambda drawn: {"pages": drawn["pages"],
                                                        "head": drawn["head"]}),
+    "pdf sidebars": pdf_sidebars().map(lambda drawn: {"pages": drawn["pages"],
+                                                      "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
     "hard-broken glossaries": hard_broken_glossaries(),
     "pdf headings": st.one_of(
@@ -29042,6 +29610,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "checker methods": method_claims().flatmap(lambda drawn: st.sampled_from(drawn[:3])),
     "prose quotations": texts(QUOTED),
     "passages": passage_files().map(lambda drawn: drawn[0]),
+    "report passages": report_passage_files().map(lambda drawn: drawn[0]),
     "table rows": table_rows(),
     "passage claims": passage_claims().map(lambda drawn: drawn[0]),
     "finding quotes": finding_quotes().map(lambda drawn: drawn[0]),
@@ -30005,9 +30574,11 @@ ORACLE_GRIM = ("from a total", "between totals", "tie rounded down", "not assess
                "every mean fits", "several items", "trailing nought", "negative")  # fmt: skip
 #: For GRIMMER: an SD of answers drawn, one a unit off it, one no whole numbers give, an SD
 #: of two to four answers a few units off theirs, one of a mean that several totals print,
-#: one of means of several items, one beside a mean GRIM rules out, and an SD of nought.
+#: one of means of several items, one beside a mean GRIM rules out, an SD of nought, and an
+#: SD of two to four numbers whose sum of squares rsprite2's GRIMMER allows and no sample of
+#: so few has.
 ORACLE_GRIMMER = ("from data", "a unit off", "no such SD", "small sample", "many sums",
-                  "several items", "mean impossible", "all the same")  # fmt: skip
+                  "several items", "mean impossible", "all the same", "unreached")  # fmt: skip
 #: For DEBIT: the sample SD of a count of ones, the population SD, a unit off the sample's,
 #: one no count gives, all noughts, all ones, a mean and an SD to three places, and a mean
 #: that no count of ones gives.
@@ -30051,9 +30622,12 @@ def _oracle_grim(draw: st.DrawFn, kind: str) -> dict[str, Any]:
 
 def _oracle_grimmer(draw: st.DrawFn, kind: str) -> dict[str, Any]:
     items = draw(st.integers(2, 3)) if kind == "several items" else 1
-    n = {"small sample": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
+    n = {"small sample": (2, 4), "unreached": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
     n = draw(st.integers(*n))
     places = 1 if kind == "many sums" else 2
+    if kind == "unreached":
+        mean, sd, _fits = _unreached_spread(draw, n)
+        return {"x": mean, "sd": sd, "n": n, "items": 1}
     if kind == "all the same":
         value = draw(st.integers(1, 7))
         return {"x": f"{value}.00", "sd": draw(st.sampled_from(("0.00", "0.0", "0"))), "n": n,

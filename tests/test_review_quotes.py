@@ -98,7 +98,10 @@ def test_the_whole_title_of_a_heading_stands_for_something_missing(quote: str) -
     "quote, why",
     [
         ("analysed a synthetic", "three words, and no heading"),
-        ("Exposed | 412", "two words of a table"),
+        ("| Exposed |", "one cell of a table"),
+        ("Expo | 412", "part of a cell"),
+        ("Reports | Exposed", "cells of two rows"),
+        ("412 | Exposed", "cells out of their row's order"),
         ("Group Reports Exposed 412", "across a table's rule"),
         ("Results.", "a bold label in a paragraph is no heading"),
         ("Statistical", "part of a heading's title"),
@@ -113,6 +116,26 @@ def test_the_whole_title_of_a_heading_stands_for_something_missing(quote: str) -
 )
 def test_a_quote_not_in_the_text_does_not_stand(quote: str, why: str) -> None:
     assert not stands(quote), why
+
+
+@pytest.mark.parametrize(
+    "quote", ["| Exposed | 412 |", "Exposed | 412", "Exposed 412", "| Group | Reports |"]
+)
+def test_two_whole_cells_of_one_row_stand_whatever_their_words(quote: str) -> None:
+    """An author's panel, 2026-12-15: a reading quoted a table's row with its bars, three
+    words of two whole cells, and the seal said the quote was not found. Two whole cells of
+    one row or more stand, with the bars between them or without (Basile, "Whole cells
+    count")."""
+    assert stands(quote)
+
+
+def test_two_whole_cells_of_a_latex_row_stand() -> None:
+    text = ("\\begin{tabular}{ll}\n\\hline\nGroup & Reports \\\\\n"
+            "\\midrule Exposed & 412 \\\\\n\\end{tabular}\n")
+    read = anchoring.read_of([text], latex=True)
+    assert anchoring.stands("Exposed & 412", read) and anchoring.stands("Exposed 412", read)
+    assert not anchoring.stands("Reports & Exposed", read)
+    assert not anchoring.stands("Exposed", read)
 
 
 def test_only_pieces_of_two_words_or_more_count_towards_the_four() -> None:
@@ -484,6 +507,36 @@ def test_a_hand_filed_reading_s_quotes_are_looked_for_when_it_is_sealed(
     assert note.path == path and "1 of 6 findings" in note.message
 
 
+def test_a_quote_too_short_to_be_looked_for_is_told_so_apart_from_one_not_found(
+    project: Path, capsys
+) -> None:
+    """An author's panel, 2026-12-15: a quote of three words was said "not found", where it
+    was too short to be looked for. The seal and `check` say which (Basile, "Whole cells
+    count")."""
+    path = file_by_hand(project, dumped(quoting_only(
+        "Duplicate reports were removed", "The reporting odds", "duplicates")))
+    capsys.readouterr()
+    assert seal(project) == 0
+    said = " ".join(capsys.readouterr().out.split())
+    assert ("quotes: 0 found in what the reading read, 1 not (h1), 2 too short (h2: 3 words, "
+            "h3: 1 word, 4 needed)") in said
+    assert read_structured(path)["quotes"]["unanchored"] == ["h1", "h2", "h3"]
+    note = next(f for f in check_review(loaded(project)).findings
+                if f.code == "finding-unanchored" and f.path == path)
+    assert "3 of 3 findings" in note.message and note.message.endswith(
+        "quote nothing found in what it read (h1); 2 too short (h2: 3 words, h3: 1 word, 4 "
+        "needed)")
+
+
+def test_a_reading_whose_quotes_are_all_too_short_is_told_so(project: Path) -> None:
+    path = file_by_hand(project, dumped(quoting_only("The reporting odds")))
+    assert seal(project) == 0
+    note = next(f for f in check_review(loaded(project)).findings
+                if f.code == "finding-unanchored" and f.path == path)
+    assert "1 of 1 finding" in note.message and note.message.endswith(
+        "quote too few words to be looked for; 1 too short (h1: 3 words, 4 needed)")
+
+
 def test_a_reading_that_read_only_the_main_text_does_not_anchor_a_quote_of_the_supplement(
     project: Path,
 ) -> None:
@@ -675,7 +728,10 @@ def test_a_reading_none_of_whose_findings_quotes_is_sealed_with_one_line(
     before = path.read_bytes()
     assert seal(project) == 0
     assert re.fullmatch(rb"reading_sha256: [0-9a-f]{64}\n", path.read_bytes()[len(before) :])
-    assert "quotes" not in capsys.readouterr().out
+    # What the seal found of the quotes is a line of its own that opens on "quotes". The word
+    # elsewhere is the project's path, which the seal prints and pytest names after the test.
+    said = capsys.readouterr().out.splitlines()
+    assert not [line for line in said if line.lstrip().startswith("quotes")], said
 
 
 def test_quotes_written_by_hand_are_refused_at_the_seal(project: Path, capsys) -> None:

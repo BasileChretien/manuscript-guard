@@ -78,6 +78,12 @@ terms: []
 # was stored, is committed, and a recorded copy missing in CI is noted, not failed. In a
 # private repository that commits them, take that line out of .gitignore and say so here:
 # literature: {{sources_in_git: true}}
+
+# Whether the Word documents built, submitted or deposited as a preprint follow each table
+# and figure with a link to the script that made it, at a commit on a branch of origin, with
+# build/code-links.html listing every number and its script; never where the journal reviews
+# blind. Off until set here.
+# code_links: true
 """
 
 AUTHORS = """\

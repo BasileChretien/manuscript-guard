@@ -20,23 +20,22 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
 
 from manuscript_guard import running
-from manuscript_guard.build.document import (
-    ANNOTATED,
-    LIVE,
-    OFFLINE,
-    BuildError,
-    DocumentHeldOpen,
-    MisreadError,
-    ZoteroNotReady,
-)
 from manuscript_guard.classify import Classifier
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.policy import STAGES, apply_stage, resolve_stage
 from manuscript_guard.text.placeholders import substitute
 from manuscript_guard.text.reader import LATEX, manuscript_format
+
+if TYPE_CHECKING:
+    from manuscript_guard.build.document import BuildError
+
+# What these commands take of `build.document`, its errors and the names of its modes, each
+# imports where it runs. The module imports the build, which is most of what starting the
+# command line would import, and `cli.build_parser` imports this one to add these commands.
 
 
 def _cli() -> ModuleType:
@@ -326,7 +325,7 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
         styled_reference,
     )
     from manuscript_guard.build.assemble import Assembled
-    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.build.document import ANNOTATED, LIVE, OFFLINE, pandoc
     from manuscript_guard.gates.pointers import display_numbers
 
     classifier = Classifier.load(project.extra_conventions, project.extra_terms)
@@ -513,6 +512,7 @@ def _build_latex(project, report, args: argparse.Namespace) -> int:
     """`build` for a LaTeX manuscript: its PDF, and its supplement's, compiled in a copy in
     `build/latex/` and given as `build/manuscript.pdf` and `build/supplementary.pdf`, an
     unchecked one named so, as the Word build names its documents (step 9)."""
+    from manuscript_guard.build.document import BuildError
     from manuscript_guard.build.latex import LatexMissing, build_latex
 
     if getattr(args, "marked_up", False) or getattr(args, "annotated", False):
@@ -547,6 +547,8 @@ def _without_stale_document(report, project, args: argparse.Namespace):
     `document-stale` was set aside, so a stale `build/x.docx`, which no build rewrites, was
     passed without a word (round 1 of #452)."""
     from dataclasses import replace
+
+    from manuscript_guard.build.document import ANNOTATED
 
     if getattr(args, "annotated", False):
         rewritten = {ANNOTATED}
@@ -595,6 +597,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     document, not a list of unfinished bindings. It is a flag rather than the default,
     so that the version you send anyone has passed.
     """
+    from manuscript_guard.build.document import LIVE, OFFLINE, BuildError, MisreadError
+
     marked_up = getattr(args, "marked_up", False)
     if marked_up and getattr(args, "annotated", False):
         print("manuscript-guard: --marked-up and --annotated make different copies; ask for "
@@ -609,8 +613,10 @@ def cmd_build(args: argparse.Namespace) -> int:
         args.path, submission=args.submission, stage=getattr(args, "stage", None)
     )
     if manuscript_format(project.path("manuscript")) == LATEX:
+        _no_page_where_blind(project)
         return _build_latex(project, report, args)
     if getattr(args, "latex", False):
+        _no_page_where_blind(project)
         done = _cli()._build_markdown_latex(project, report, args)
         if done == 0 and report.ok and _cli()._round_begun(project, stage):
             _cli()._round_pages(project)
@@ -634,13 +640,19 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 1
 
     namespace, results, _literature, _ = load_namespace(project)
-    assembled, assemble_report = _cli().assemble(project, namespace, results)
+    from manuscript_guard.build.code_links import code_links
+
+    # The links to each display's script, where `code_links` is on: in the document and the
+    # page the ordinary build writes, and not in the annotated copy.
+    links = None if getattr(args, "annotated", False) else code_links(project, results)
+    assembled, assemble_report = _cli().assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
         print(assemble_report.render(project.root))
         return 1
     _cli()._print_assembly_warnings(assemble_report, project)
 
     if getattr(args, "annotated", False):
+        _no_page_where_blind(project)
         # Wrapped like the ordinary build. Without this a pandoc failure - Zotero down
         # being the common one - came out of the annotated path as a Python traceback
         # instead of the message that names `--offline`.
@@ -693,6 +705,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 1
     if supplement is not None:
         print(f"built {supplement} (supplementary material, its own document)")
+    _said_code_links(project, links)
     for box in result.boxes:
         print(f"built {box} (a box the journal takes as a file of its own, left out of "
               "the manuscript)")  # fmt: skip
@@ -761,6 +774,43 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0 if sendable else 1
 
 
+def _no_page_where_blind(project) -> None:
+    """Where the journal's review is blind, the page an earlier build wrote is removed by a
+    build that writes none, the LaTeX output, the annotated build and `submit --document`: it
+    names the repository (rounds 1 and 2 of #1116)."""
+    from manuscript_guard.build.code_links import blind
+
+    if blind(project):
+        _said_code_links(project, None)
+
+
+def _said_code_links(project, links) -> None:
+    """The page of code links written and said, where they are on; and a page an earlier
+    build wrote removed where they are not, since a journal's review may have become blind
+    since, and the page names the repository."""
+    from manuscript_guard.build.code_links import SETTING, blind
+    from manuscript_guard.build.code_links_page import NAME, write
+
+    build = project.path("build")
+    if links is None:
+        stale = build / NAME
+        if stale.is_file():
+            stale.unlink()
+            print(f"removed {stale} (code links are not written for this build)")
+        if project.setting(SETTING) is True and blind(project):
+            print("no code links: the journal's review is blind, and a link names the "
+                  "repository and so its owner")  # fmt: skip
+        return
+    title = project.setting("title")
+    written = write(links, build, title if isinstance(title, str) else None)
+    print(f"wrote {written} ({links.linked()} of {len(links.items)} items linked to their "
+          "script at a commit)")  # fmt: skip
+    if links.linked() and links.linker.repository is not None:
+        # Asking the host would make an offline build link differently from a connected one.
+        print(f"  A reader can follow the links only once {links.linker.repository.address} "
+              "is public.")  # fmt: skip
+
+
 def _of_blind_check(finding) -> bool:
     """Whether a `docx-unreadable` is the blind check's, which says what it was reading
     for; the live-field check's says it could not inspect the built document."""
@@ -786,6 +836,8 @@ def _said_build_error(exc: BuildError, offline: bool) -> None:
     """A build that could not run, said. A live build Zotero could not have made says its
     own reason (`ZoteroNotReady`), and so does a document held open in Word
     (`DocumentHeldOpen`); any other names `--offline` in case Zotero was the cause."""
+    from manuscript_guard.build.document import DocumentHeldOpen, ZoteroNotReady
+
     print(f"manuscript-guard: {exc}", file=sys.stderr)
     if not offline and not isinstance(exc, (ZoteroNotReady, DocumentHeldOpen)):
         print(
@@ -798,6 +850,7 @@ def _said_build_error(exc: BuildError, offline: bool) -> None:
 def cmd_submit(args: argparse.Namespace) -> int:
     """Assemble everything a journal asks for, once the submission check passes."""
     from manuscript_guard.build import SubmissionError, assemble_pack
+    from manuscript_guard.build.document import LIVE, OFFLINE, BuildError, MisreadError
 
     report, project, _stage, _deferred = running.run_all(args.path, submission=True)
     from manuscript_guard.gates.revision import rounds
@@ -824,9 +877,16 @@ def cmd_submit(args: argparse.Namespace) -> int:
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     if manuscript_format(project.path("manuscript")) == LATEX or getattr(args, "latex", False):
+        _no_page_where_blind(project)
         return _submit_latex(project, report, args)
     namespace, results, _literature, _ = load_namespace(project)
-    assembled, assemble_report = _cli().assemble(project, namespace, results)
+    from manuscript_guard.build.code_links import code_links
+
+    # A document a co-author edited is packed as it came back: none is built here.
+    links = code_links(project, results) if args.document is None else None
+    if args.document is not None:
+        _no_page_where_blind(project)
+    assembled, assemble_report = _cli().assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
         print(assemble_report.render(project.root))
         return 1
@@ -865,6 +925,7 @@ def cmd_submit(args: argparse.Namespace) -> int:
             print(f"manuscript-guard: the supplement is not built: {exc}", file=sys.stderr)
             print("\nThe pack is not assembled.")
             return 1
+        _said_code_links(project, links)
 
     # A build refused as a misread removes its document and its supplement, and a pack was
     # then assembled without either, and reported as made.
@@ -940,6 +1001,7 @@ def _submit_latex(project, report, args: argparse.Namespace) -> int:
     and 11)."""
     from manuscript_guard.build import SubmissionError, assemble_pack
     from manuscript_guard.build.blinding import check_blinded_latex
+    from manuscript_guard.build.document import BuildError
     from manuscript_guard.build.latex import LatexMissing
     from manuscript_guard.build.latex_pack import pack_latex
     from manuscript_guard.gates.revision import rounds

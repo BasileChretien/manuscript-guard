@@ -38,6 +38,8 @@ TOTALS = (
      "abstract_said"),
     ("Words passed over as a maths font read wrongly that the XML's text holds",
      "garbled_held", "garbled_words"),
+    ("Words taken out as the publisher's matter that the XML's text holds", "publisher_held",
+     "publisher_words"),
 )
 FLAGS = frozenset({"list_found", "list_whole", "told"})
 #: The columns of the tables by style, by publisher and by journal.

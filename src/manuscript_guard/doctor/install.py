@@ -136,7 +136,9 @@ def _ran(argv, run: Callable, limit: int, out: Callable) -> bool:
         out(f"  stopped: {argv[0]} did not finish in {limit // 60} minutes{said}")
         return False
     except OSError as exc:
-        out(f"  {argv[0]} could not be run: {exc.strerror or exc}{said}")
+        # Under Codex's Windows sandbox winget would not start (2026-12-16).
+        out(f"  {argv[0]} could not be run: {exc.strerror or exc}{said}. An agent's sandbox "
+            "may not start it: run it in a terminal of your own")
         return False
     if done.returncode != 0:
         out(f"  {argv[0]} exited {done.returncode}{said}")

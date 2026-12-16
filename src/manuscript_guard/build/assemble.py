@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard.build.code_links import ATTRIBUTE, CodeLinks, code_paragraph
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results, Table
@@ -356,12 +357,17 @@ def check_shapes(project: Project) -> Report:
 
 
 def assemble(
-    project: Project, namespace: dict[str, Value], results: Results, *, mark: bool = False
+    project: Project, namespace: dict[str, Value], results: Results, *, mark: bool = False,
+    links: CodeLinks | None = None,
 ) -> tuple[list[Assembled], Report]:
     """Substitute every binding in every source file. Nothing is written to disk here.
 
     `mark` wraps each binding and citation in a bookmark of its own, for the build `import`
     compares with and for nothing else; see `roundtrip.tag`.
+
+    `links`, where `code_links` is on, is given each table, figure and value as it is placed:
+    a table it links is followed by a paragraph holding the link, and a figure's image
+    carries the address for `figure_caption.lua` to place (`build/code_links.py`).
     """
     from manuscript_guard.crossref import Refused
     from manuscript_guard.gates.pointers import caption_label, display_numbers
@@ -393,6 +399,9 @@ def assemble(
             report = report.with_findings(abstract_in_header(path, *abstract, GATE))
         report = report.with_findings(*title_findings(project, path, source))
         raw, _declared = strip_front_matter(source)
+        # The lines the front matter took, so that a binding's line is the file's.
+        offset = source[: len(source) - len(raw)].count("\n")
+        supplementary = is_supplementary(project.path("manuscript"), path)
         text = tag(raw, relative, mark=mark)
         placeholders, _ = parse(text)
         rendered = text
@@ -404,6 +413,9 @@ def assemble(
                 value = namespace.get(placeholder.ref)
                 if value is not None:
                     replacement = value.display
+                    if links is not None and placeholder.namespace == "results":
+                        links.value(placeholder.key, relative, placeholder.line + offset,
+                                    supplementary)  # fmt: skip
             elif placeholder.is_anchor:
                 replacement = ""
             elif placeholder.is_ref:
@@ -439,6 +451,11 @@ def assemble(
                     continue
                 label = caption_label(numbers, placeholder.key, table.caption)
                 replacement = render_table(table, label)
+                if links is not None:
+                    link = links.table(placeholder.key, relative, placeholder.line + offset,
+                                       supplementary)  # fmt: skip
+                    if link is not None:
+                        replacement += code_paragraph(link)
             elif placeholder.namespace == "figure":
                 figure = find_figure(project, placeholder.key)
                 if figure is None:
@@ -461,12 +478,19 @@ def assemble(
 
                 image = relative_to_root(project, figure)
                 alt = alt_markdown(project, placeholder.key, namespace)
+                link = None if links is None else links.figure(
+                    placeholder.key, figure, relative, placeholder.line + offset, supplementary)
+                # The address of the script that drew it, for `figure_caption.lua` to place
+                # after the caption: on the image, which every figure has, since only one
+                # with alternative text is placed in a span.
+                code = "" if link is None else f'{{{ATTRIBUTE}="{link.url}"}}'
                 # Pandoc writes an image's description as its alternative text in Word, and
                 # makes an image alone in its paragraph a figure whose caption is that
                 # description. In a span it is not alone, and no caption is printed; the
                 # class is how `figure_caption.lua` still knows the paragraph for a figure.
                 replacement = (
-                    f"[![{alt}]({image})]{{.{FIGURE_SPAN}}}" if alt else f"![]({image})"
+                    f"[![{alt}]({image}){code}]{{.{FIGURE_SPAN}}}" if alt
+                    else f"![]({image}){code}"
                 )
 
             if replacement is not None:

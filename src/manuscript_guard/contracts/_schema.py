@@ -14,12 +14,19 @@ from collections import OrderedDict
 from datetime import date, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
-from jsonschema import Draft202012Validator
 
+from manuscript_guard import _lazy
 from manuscript_guard.findings import Finding, Report
+
+if TYPE_CHECKING:
+    from jsonschema import Draft202012Validator
+else:
+    # jsonschema is a sixth of what starting the command line would import, and `--version`,
+    # `--help` and the small commands validate nothing. It is imported at its first call.
+    _lazy.bind(globals(), {"jsonschema": ("Draft202012Validator",)})
 
 SCHEMA_DIR = Path(__file__).parent / "schemas"
 

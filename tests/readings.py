@@ -2852,6 +2852,37 @@ def _pdf_paragraphs() -> Reading:
     return read
 
 
+@reading("pdf sidebars")
+def _pdf_sidebars() -> Reading:
+    """A PDF whose first page sets the publisher's sidebar (`generated.pdf_sidebars`) read
+    for G6 and G14 (`auditing.gates._staged_pdf`): the Markdown they read, each block taken
+    out of it as the publisher's matter (`PdfText.taken`, none where the source takes none
+    out), and the codes G6 and G14 report on it. Needs poppler's pdftotext."""
+    import tempfile
+
+    from proof_pdf import knows_word_places, laid_out
+
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing import pdf as pdf_module
+
+    if not knows_word_places():
+        raise Unavailable("the pdftotext found gives no word's place (poppler's does)")
+
+    def read(given: dict[str, Any]) -> dict[str, Any]:
+        data, _places = laid_out(given["pages"], head=given["head"])
+        pdf_module._REBUILT.clear()
+        with tempfile.TemporaryDirectory(prefix="mg-reading-") as folder:
+            paper = Path(folder) / "paper.pdf"
+            paper.write_bytes(data)
+            staged = gates._staged_pdf(paper, True)
+            run = gates.run_gates(paper, paragraphs=True)
+        return {"g14": staged.files["main.md"],
+                "taken": list(getattr(staged.placer, "taken", ())),
+                "found": sorted(found.code for found in [*run.writing, *run.language])}
+
+    return read
+
+
 @reading("word paragraphs")
 def _word_paragraphs() -> Reading:
     """Where each line of the Markdown a .docx converts to stands, as the audit names a
@@ -3518,6 +3549,36 @@ def _passages() -> Reading:
             [[[cited.line, cited.text] for cited in one.sentences], one.stale]
             for one in found.passages
         ]
+
+    return passages
+
+
+@reading("report passages")
+def _report_passages() -> Reading:
+    """The sentences of a reviewer's report that cite a numbered work, each held to a
+    passage, and those each entry of its passages file belongs to, each with its line, as
+    `review --report-check` holds them: the report read as the audit reads a Markdown paper,
+    its quoted lines left out (`check.read_report`), and each sentence and the numbered work
+    it cites held to the entries (`reviewer_report/passages.py`). No work is looked up, and
+    no source read."""
+    from manuscript_guard.reviewer_report.check import _citing, read_report
+    from manuscript_guard.reviewer_report.passages import RECORD, Passage, belonging
+
+    def shown(one: Any) -> list[Any]:
+        return [one.line, " ".join(one.sentence.split())]
+
+    def passages(given: dict[str, Any]) -> dict[str, list[Any]]:
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.md"
+            report.write_text(given["report"], encoding="utf-8", newline="")
+            with read_report(report) as read:
+                rows = read.cited.rows
+        entries = [Passage(entry["sentence"], int(entry["cites"]), RECORD, why="a record",
+                           index=at) for at, entry in enumerate(given["passages"])]  # fmt: skip
+        citing = _citing(rows, [], False)
+        return {"citing": [shown(one) for one in citing],
+                "belongs": [[shown(one) for one in found]
+                            for found in belonging(citing, entries)]}  # fmt: skip
 
     return passages
 

@@ -848,6 +848,147 @@ def test_the_toolkit_sees_the_list_items_pandoc_renders(name: str) -> None:
     )
 
 
+# ---------------------------------------------------------------- a sentence at a block's mark
+
+#: A line opening on a quotation's ">", a heading's "#", a list's marker or a table's "|", under
+#: a line of words: where pandoc opens a block there and where it reads the line as the text
+#: above it. Each `W` is a word of its own, `w1`, `w2` and on.
+MARKED_LINES = {
+    "a quotation's mark under a paragraph": "Prose W\n> W more",
+    "a heading's hashes under a paragraph": "Prose W\n# W more",
+    "hashes with no space": "Prose W\n#W more",
+    "a bullet under a paragraph": "Prose W\n- W more",
+    "a star under a paragraph": "Prose W\n* W more",
+    "a plus under a paragraph": "Prose W\n+ W more",
+    "a number and a stop under a paragraph": "Prose W\n2019. W more",
+    "a number and a bracket under a paragraph": "Prose W\n1) W more",
+    "a pipe under a paragraph": "Prose W\n|W| more",
+    "a pipe table under a paragraph": "Prose W\n| W | W |\n|---|---|\n| W | W |",
+    "a mark indented three spaces": "Prose W\n   > W more",
+    "a mark indented four spaces": "Prose W\n    > W more",
+    "a quotation's second line": "> W one\n> W two",
+    "a quotation's lazy line": "> W one\n- W two",
+    "a nested quotation's second line": "> > W one\n> > W two",
+    "a nested quotation's line one mark short": "> > W one\n> W two",
+    "a deeper mark in a quotation": "> W one\n> > W two",
+    "a list item's line": "- W one\n> W two",
+    "a numbered item's indented mark": "1. W one\n   > W two",
+    "a line under a list's item, in a quotation": "> - W one\n> # W two",
+    "a quotation under a heading": "# W head\n> W more",
+    "a heading under a heading": "# W head\n# W two",
+    "a list under a heading": "# W head\n- W item",
+    "a list's next item": "- W one\n- W two",
+    "a nested item": "- W one\n  - W two",
+    "another kind of list": "1. W one\n- W two",
+    "a table's rows": "| W | W |\n|---|---|\n| W | W |",
+    "a line block's lines": "| W one\n| W two",
+    "a quotation's paragraphs": "> W one\n>\n> W two",
+    "a list in a quotation": "> - W one\n> - W two",
+    "a heading in a quotation": "> # W head\n> - W item",
+    "a quotation in a quotation's second paragraph": "> W one\n>\n> > W two",
+    "a quotation under a setext heading": "W head\n====\n> W more",
+    "a quotation under a table": "| W | W |\n|---|---|\n| W | W |\n> W more",
+    "a quotation under a comment under a heading": "# W head\n<!-- c -->\n> W more",
+    "a quotation under a fenced div's close": "::: note\nW text\n:::\n> W more",
+    "a quotation under a line block": "| W line\n> W more",
+    "a quotation's line opening on a list's marker": "> W one\n- W two\n> W three",
+}
+#: Where pandoc reads the line as the text above it and the walk does not look inside the block,
+#: so the sentence is still cut there (Known gaps).
+CUT_WHERE_PANDOC_GOES_ON = {
+    "a footnote's line": "Prose W[^1]\n\n[^1]: W note\n> W more",
+    "a quotation's line in a list item": "1. W one\n\n   > W two\n   > W three",
+    "a quotation's line on an item's marker": "- > W one\n  > W two",
+}
+#: A line opening on a mark, as `claims._BLOCK` finds one.
+_MARKED = re.compile(r"[ \t]*(?:#|>|[-*+][ \t]|\d+[.)][ \t]|\|)")
+
+
+def _worded(markdown: str) -> str:
+    """`markdown` with each `W` made a word of its own, `w1` and on."""
+    count = iter(range(1, 1000))
+    return re.sub("W", lambda _found: f"w{next(count)}", markdown)
+
+
+def pandoc_units(markdown: str) -> dict[str, int]:
+    """Which paragraph, item text, heading, table cell or line of a line block each word `wN`
+    of `markdown` stands in, as pandoc reads it, by a number of its own."""
+    units: dict[str, int] = {}
+    count = iter(range(10**6))
+
+    def walk(node, unit: int) -> None:
+        if isinstance(node, list):
+            for item in node:
+                walk(item, unit)
+        elif isinstance(node, dict):
+            kind, content = node.get("t"), node.get("c")
+            if kind in ("Para", "Plain"):
+                walk(content, next(count))
+            elif kind == "Header":
+                walk(content[2], next(count))
+            elif kind == "LineBlock":
+                for line in content:
+                    walk(line, next(count))
+            elif kind == "Str":
+                units.update((word, unit) for word in re.findall(r"w\d+", content))
+            else:
+                walk(content, unit)
+
+    walk(pandoc_ast(markdown), -1)
+    return units
+
+
+def _marked_lines(text: str) -> list[tuple[str, str, int, int]]:
+    """Each line of `text` opening on a mark under a line of words with no blank line
+    between: its first word, the last word above it, its number and the number above."""
+    lines = text.split("\n")
+    found, above = [], None
+    for number, line in enumerate(lines):
+        if not line.strip():
+            above = None
+            continue
+        words = re.findall(r"w\d+", line)
+        if not words:
+            continue
+        if above is not None and _MARKED.match(line):
+            found.append((words[0], re.findall(r"w\d+", lines[above])[-1], number, above))
+        above = number
+    return found
+
+
+def _apart(text: str) -> dict[int, tuple[bool, bool]]:
+    """For each marked line of `text`, whether pandoc and the toolkit part it from the words
+    above it: pandoc by putting them in two blocks, the toolkit by cutting a sentence on a
+    line between."""
+    from manuscript_guard.claims import block_cuts, readable
+
+    cuts = block_cuts(text, readable(text))
+    starts = [0]
+    for line in text.split("\n"):
+        starts.append(starts[-1] + len(line) + 1)
+    units = pandoc_units(text)
+    return {number: (units.get(first) != units.get(last),
+                     any(starts[n] in cuts for n in range(above + 1, number + 1)))
+            for first, last, number, above in _marked_lines(text)}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(MARKED_LINES))
+def test_a_sentence_is_cut_at_a_marked_line_exactly_where_pandoc_opens_a_block(name: str) -> None:
+    """Pandoc lets no quotation, heading, list or table interrupt a paragraph, and reads a
+    quotation's lines as a document of their own: cut at every such line, the audit quoted a
+    hard wrap's "> 0.05 in the cohort" as a sentence (round 2 of #1114)."""
+    found = _apart(_worded(MARKED_LINES[name]))
+    assert found, name
+    assert all(pandoc == toolkit for pandoc, toolkit in found.values()), found
+
+
+@pytest.mark.parametrize("name", sorted(CUT_WHERE_PANDOC_GOES_ON))
+def test_a_marked_line_in_a_footnote_or_a_list_item_s_quotation_is_still_cut(name: str) -> None:
+    found = _apart(_worded(CUT_WHERE_PANDOC_GOES_ON[name]))
+    last = max(found)
+    assert found[last] == (False, True), found
+
+
 # ---------------------------------------------------------------- fences
 
 FENCE_CASES = {

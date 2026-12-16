@@ -851,6 +851,21 @@ def test_a_citation_after_an_abbreviation_s_stop_stays_in_its_sentence(
     ]
 
 
+@pytest.mark.parametrize("mark", ["> 0.05", "# 3", "- 3", "* 3", "+ 3", "2019.", "1)", "|d|"])
+def test_a_line_opening_on_a_block_s_mark_under_a_paragraph_s_line_goes_on_its_sentence(
+    tmp_path: Path, capsys, mark: str
+) -> None:
+    """Pandoc lets no quotation, heading, list or table interrupt a paragraph, so a hard wrap
+    that puts one of their marks at a line's start leaves the line in the sentence above it
+    (round 2 of #1114): the row is the paragraph's sentence, on its first line."""
+    text = (f"## Results\n\nThe effect held at\n{mark} in the cohort of [2].\n\n"
+            + REFERENCES)  # fmt: skip
+    rows = _rows(capsys, tmp_path, paper_md(tmp_path, text))
+    assert [row.split(" | ")[1:4] for row in rows] == [
+        ["paper.md:3", "Results",
+         f"The effect held at {mark} in the cohort of [2].".replace("|", "\\|")]]
+
+
 @pytest.mark.parametrize(
     ("sentence", "warned"),
     [

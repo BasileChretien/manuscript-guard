@@ -46,6 +46,7 @@ from pathlib import Path
 import yaml
 
 from manuscript_guard.findings import WARN, Finding
+from manuscript_guard.text.blocks import lines_going_on
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import NUL, front_matter_end, mask
 
@@ -74,9 +75,10 @@ _STOP = re.compile(
     r"[.!?][)\]\"'*_\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]*"
     r"\s+(?![\sa-z])"
 )
-#: A line that opens a block opens a sentence too: a blank line, a heading, a quotation, an
-#: item of a list, a table's row. A line of blanked text alone is a blank line.
-_BLOCK = re.compile(r"\n[ \t\x00]*(?:\n|#|>|[-*+][ \t]|\d+[.)][ \t]|\|)")
+#: A line that opens a block opens a sentence too: a blank line, and a line opening on a
+#: heading's `#`, a quotation's `>`, a list's marker or a table's `|` where pandoc opens a block
+#: there (`block_cuts`). A line of blanked text alone is a blank line.
+_BLOCK = re.compile(r"\n[ \t\x00]*(?:(?P<blank>\n)|#|>|[-*+][ \t]|\d+[.)][ \t]|\|)")
 _LETTER = re.compile(r"[^\W_]")
 _SPACES = re.compile(r"[\s\x00]+")
 #: "a", "an" or "the" directly before what follows.
@@ -211,7 +213,7 @@ def _pieces(
     ends, where a LaTeX heading's command starts and its title ends."""
     cuts = {0, len(read), *(at for at in cuts if 0 < at < len(read))}
     cuts.update(found.end() for found in _STOP.finditer(read))
-    cuts.update(found.start() + 1 for found in _BLOCK.finditer(read))
+    cuts.update(block_cuts(text, read))
     if lines:
         cuts.update(found.end() for found in re.finditer("\n", read))
     # Each value of the front matter is read apart, and is on its own line. The mask blanks
@@ -226,6 +228,22 @@ def _pieces(
             continue
         found.append((start, start + len(piece) - len(piece.lstrip(" \t\n\x00")), end))
     return found
+
+
+def block_cuts(text: str, read: str) -> set[int]:
+    """Where a block opens a sentence in `text`, `read` its reading at the same offsets: at
+    each blank line, and at each line opening on a heading's `#`, a quotation's `>`, a list's
+    marker or a table's `|`, unless pandoc reads that line as going on the text above it
+    (`text.blocks.lines_going_on`). No quotation, heading, list or table interrupts a
+    paragraph, so a hard wrap's "p" over "> 0.05", "enrolled in" over "2019. by", or "> one"
+    over "> two" in a quotation is one sentence (round 2 of #1114)."""
+    cuts, marked = set(), []
+    for found in _BLOCK.finditer(read):
+        (cuts.add if found.group("blank") else marked.append)(found.start() + 1)
+    if marked:
+        going_on = lines_going_on(text)
+        cuts.update(at for at in marked if at not in going_on)
+    return cuts
 
 
 def sentence_spans(text: str) -> list[tuple[int, int, int]]:

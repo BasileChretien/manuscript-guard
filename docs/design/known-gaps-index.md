@@ -16,6 +16,7 @@ fix changes the test that pins it and moves the item to the closed page.
 ## From the start
 
 - `pip install manuscript-guard` takes the newest release, not the named one
+- `review --report-check` holds a reviewer's report to the works it cites, within limits
 - `journal-format-not-in-quote` reads a format's name, not the sentence around it
 - The corpus tool finds a judged finding again only by its gate and code, by its line in the same file, or for G14 by its short form
 - G14 finds a table's or a figure's own text by its shape.

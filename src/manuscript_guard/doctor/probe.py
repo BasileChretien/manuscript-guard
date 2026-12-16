@@ -239,15 +239,20 @@ def _poppler(machine: Machine, quick: bool) -> Seen:
     """The pdftotext the tool asks for each word's place here, chosen as
     `pdf_program.placing` chooses it, each candidate asked to read a one-page PDF, the only one
     too: a program can be on PATH and not run, as MiKTeX's and Git's did not under Codex's
-    Windows sandbox, which runs commands as another Windows user. Where none reads a PDF, the
-    lines of none are read either. `quick` runs nothing."""
+    Windows sandbox, which runs commands as another Windows user. One where winget or Homebrew
+    put poppler is a candidate too, after PATH's (`pdf_program.install_folders`). Where none
+    reads a PDF, the lines of none are read either. `quick` runs nothing."""
     named = machine.env.get(POPPLER, "").strip()
     if named and not _runs(machine, named):
         return _named_nothing(machine, named)
-    found = pdf_program.candidates(machine.env, machine.which, machine.exists,
-                                   machine.system == WINDOWS)  # fmt: skip
+    windows, mac = machine.system == WINDOWS, machine.system == MACOS
+    found = pdf_program.candidates(machine.env, machine.which, machine.exists, windows,
+                                   installed=pdf_program.install_folders(machine.env, windows,
+                                                                         mac))  # fmt: skip
     if not found:
-        return Seen("poppler", MISSING, "no pdftotext is on PATH")
+        where = ", nor where winget puts poppler" if windows else (
+            ", nor where Homebrew puts poppler" if mac else "")  # fmt: skip
+        return Seen("poppler", MISSING, f"no pdftotext is on PATH{where}")
     if quick:
         others = (f", and {len(found) - 1} more; which reads PDFs is asked of each when one "
                   "is read" if len(found) > 1 else "")  # fmt: skip

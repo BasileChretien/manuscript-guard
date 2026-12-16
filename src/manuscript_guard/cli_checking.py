@@ -479,7 +479,7 @@ def _write_cited(report, args: argparse.Namespace, watch) -> bool:
     # The abstracts share the registries' watch: where no registry was reached, the abstracts
     # the lookup cache holds are read and nothing more is asked. Where that is first found at
     # the abstracts, the registries were asked as ever, and only the abstracts are said as
-    # not looked up (round 2 of #1110).
+    # not obtained (rounds 2 and 3 of #1110).
     before, unfetched = watch.offline if watch else "", ""
     if args.lookup and not report.unreached:
         read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run, cache=args.lookup_cache,
@@ -489,7 +489,7 @@ def _write_cited(report, args: argparse.Namespace, watch) -> bool:
             held = any(one.came == "kept" for one in read.fetched)
             unfetched = (", other than those the lookup cache held" if held else ""
                          ) + f": {watch.offline}"  # fmt: skip
-            print(f"manuscript-guard audit: --cited looked up no abstract{unfetched}",
+            print(f"manuscript-guard audit: --cited obtained no abstract{unfetched}",
                   file=sys.stderr)  # fmt: skip
     if report.unreached:
         said = f"Nothing was looked up: {report.unreached}."
@@ -506,7 +506,7 @@ def _write_cited(report, args: argparse.Namespace, watch) -> bool:
     elif unfetched:
         said = ("The title, the year and the standing are what the registries answered "
                 "(Crossref, OpenAlex, DataCite, doi.org, PubMed). A registry can be wrong. No "
-                f"abstract was looked up{unfetched}.")  # fmt: skip
+                f"abstract was obtained{unfetched}.")  # fmt: skip
     else:
         said = ("The title, the year and the standing are what the registries answered "
                 "(Crossref, OpenAlex, DataCite, doi.org, PubMed); each abstract is Europe "

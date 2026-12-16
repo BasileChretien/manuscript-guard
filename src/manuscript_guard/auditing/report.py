@@ -508,9 +508,19 @@ def _cited_said(read) -> str:
         said += f"; written to {read.written}"
     fetched = read.fetched
     if fetched and not read.dry_run:
+        from manuscript_guard.lookup.http import NOT_ASKED
+
+        # A work not sent, no registry having been reached, is not said as asked (round 3
+        # of #1110).
+        unsent = sum(1 for one in fetched if one.answer.get("why") == NOT_ASKED)
+        asked = len(fetched) - unsent
         found = sum(1 for one in fetched if one.answer.get("abstract"))
-        said += (f"; Europe PMC asked of {len(fetched)} work"
-                 f"{'s' if len(fetched) != 1 else ''}, {found} with an abstract")  # fmt: skip
+        if asked:
+            said += (f"; Europe PMC asked of {asked} work{'s' if asked != 1 else ''}, {found} "
+                     "with an abstract")  # fmt: skip
+        if unsent:
+            said += (f"; {unsent} work{'s' if unsent != 1 else ''} not asked of Europe PMC, "
+                     f"{NOT_ASKED.removeprefix('not asked, ')}")  # fmt: skip
     if read.author_year or read.pandoc:
         said += (f"; not listed: {read.author_year} citation(s) by author and year, "
                  f"{read.pandoc} pandoc citation(s) by key")  # fmt: skip

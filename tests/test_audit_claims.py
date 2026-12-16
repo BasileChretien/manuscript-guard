@@ -721,11 +721,11 @@ def test_with_no_network_the_abstracts_kept_are_read_and_no_other_is_asked(
     assert main([*argv, "--cited", str(tmp_path / "two.md")]) == 0
     err = capsys.readouterr().err
     assert len(sent) == 1, sent
-    held = "looked up no abstract, other than those the lookup cache held: no connection to"
+    held = "obtained no abstract, other than those the lookup cache held: no connection to"
     assert err.count(held) == 1, err
     assert "--lookup read only" not in err and "--lookup looked nothing up" not in err
     written = (tmp_path / "two.md").read_text(encoding="utf-8")
-    assert ("No abstract was looked up, other than those the lookup cache held: no connection "
+    assert ("No abstract was obtained, other than those the lookup cache held: no connection "
             "to 127.0.0.1") in written  # fmt: skip
     assert "It rose & fell." in written
     assert "| A cohort | 2019 | no registry said it was retracted" in written
@@ -735,8 +735,8 @@ def test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up(
     tmp_path: Path, registries, capsys, monkeypatch
 ) -> None:
     """Round 2 of #1110: where the run first reaches nothing at the abstracts, with no lookup
-    cache, the table and stderr said that only the cache was read. No abstract was looked up,
-    and no cache is named."""
+    cache, the table and stderr said that only the cache was read. No abstract was obtained,
+    and no cache is named; the work not sent is not said as asked (round 3)."""
     monkeypatch.delenv(http.NETWORK_OFF, raising=False)
     sent: list[str] = []
 
@@ -750,11 +750,14 @@ def test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up(
     text = PAPER.replace("doi:10.5555/fictional.1", "PMID: 31000002")
     table = tmp_path / "cited.md"
     assert main(["audit", str(paper_md(tmp_path, text)), "--lookup", "--cited", str(table)]) == 0
-    err = capsys.readouterr().err
+    out, err = capsys.readouterr()
     assert sent == ["pubmed", "pubmed", "europepmc"], sent
-    assert err.count("--cited looked up no abstract: no connection to pubmed or europepmc") == 1
+    # Round 3: the work not sent is not said as asked of Europe PMC.
+    assert ("Europe PMC asked of 1 work, 0 with an abstract; 1 work not asked of Europe PMC, "
+            "no registry having been reached") in out  # fmt: skip
+    assert err.count("--cited obtained no abstract: no connection to pubmed or europepmc") == 1
     written = table.read_text(encoding="utf-8")
-    assert "No abstract was looked up: no connection to pubmed or europepmc" in written
+    assert "No abstract was obtained: no connection to pubmed or europepmc" in written
     assert "lookup cache" not in written and "lookup cache" not in err
 
 

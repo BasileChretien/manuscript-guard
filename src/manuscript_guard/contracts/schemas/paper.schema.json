@@ -257,6 +257,12 @@
             }
           }
         },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 600,
+          "description": "How long each call of `manuscript-guard review --run` is waited for, in seconds, before it is given up and not sent again. Ten minutes unset; a model this machine runs may need longer for a whole manuscript."
+        },
         "max_output_tokens": {
           "type": "integer",
           "minimum": 256,

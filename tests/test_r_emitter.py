@@ -3306,14 +3306,21 @@ def test_r_records_a_render_as_python_does_byte_for_byte(tmp_path: Path, stem: s
     assert same_render(outputs[0], outputs[1])
 
 
-@pytest.mark.parametrize("stem", ["forest", "for\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}t's.plot"])
+@pytest.mark.parametrize(
+    ("stem", "committed"),
+    [("forest", True), ("for\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}t's.plot", True),
+     ("forest", False)],
+)  # fmt: skip
 def test_r_records_the_script_s_path_and_commit_as_python_does_byte_for_byte(
-    tmp_path: Path, stem: str
+    tmp_path: Path, stem: str, committed: bool
 ) -> None:
     """In a project that is a repository, `mg_record()` names the script by its path from the
     root and the commit checked out, as Python's `render.record` does, byte for byte, so
     that a build links a figure drawn from R to its script at that commit as it links one
-    drawn from Python. The script is under analysis/, not beside the figure."""
+    drawn from Python. The script is under analysis/, not beside the figure.
+
+    In a repository with no commit yet, git prints `HEAD` and fails, and R named that as the
+    commit (round 1 of #1103): neither names one there."""
     if shutil.which("git") is None:
         pytest.skip("git is not installed")
     from manuscript_guard.render import manifest_path, record
@@ -3337,8 +3344,9 @@ def test_r_records_the_script_s_path_and_commit_as_python_does_byte_for_byte(
         ).stdout.strip()  # fmt: skip
 
     git("init", "-q")
-    git("add", "-A")
-    git("commit", "-q", "-m", "first")
+    if committed:
+        git("add", "-A")
+        git("commit", "-q", "-m", "first")
     arguments = ", ".join(f'"{p.relative_to(root).as_posix()}"' for p in [script, *outputs])
     out = _recorded_by_r(tmp_path, root, arguments)
     assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
@@ -3349,6 +3357,9 @@ def test_r_records_the_script_s_path_and_commit_as_python_does_byte_for_byte(
     assert written_by_r == manifest.read_bytes()
     document = json.loads(written_by_r.decode("utf-8"))
     assert document["rendered_by_path"] == f"analysis/{stem}.R"
+    if not committed:
+        assert "vcs" not in document
+        return
     assert document["vcs"]["sha"] == git("rev-parse", "HEAD")
     assert document["vcs"]["dirty"] is False
 

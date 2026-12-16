@@ -352,7 +352,7 @@ reader, R's `jsonlite::fromJSON` or a browser's `JSON.parse`, refuses the file.
 
 A figure script records what it drew, so that `check` reads a PNG through the vector figure
 drawn with it, as Python's `render.record` does. In a project, the record also names the
-script by its path from the project's root and the commit checked out:
+script by its path from the project's root, and in a repository the commit checked out:
 
 ```r
 pdf("figures/forest.pdf"); print(plot); dev.off()

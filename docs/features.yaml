@@ -487,8 +487,8 @@ features:
     says: >-
       The numbers a figure draws, in its file and in the script that drew it, come from the
       results. A raster beside a vector figure is let through on its strength only where the
-      script, in Python or R, recorded that it drew both in one run. The record names the
-      script by its path in the project and the commit it ran at.
+      script, in Python or R, recorded that it drew both in one run. In a project the record
+      names the script by its path there, and in a repository the commit it ran at.
     status: works
     gates: [G3]
     tests:

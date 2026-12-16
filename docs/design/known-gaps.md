@@ -46,10 +46,18 @@ a fix".
     `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
   - The skeleton is drafted from one round, and an earlier round's findings are not in it.
     Accepted.
-  - A line that opens on `>`, after any spaces, is a quotation of the paper and is not read
-    (round 1 of #1114). A quotation's line that goes on without its own `>`, or one after a
+  - A line that opens on `>`, after any spaces, where a block opens is a quotation of the
+    paper and is not read (round 1 of #1114), and one under a line of a paragraph is the
+    paragraph's (round 2). A quotation's line that goes on without its own `>`, or one after a
     list's marker on the same line (`- > ...`), is read as the report's, and its numbers in
     brackets are held to the References. Accepted.
+  - A line that opens on `>` under an HTML comment, a table, a fenced div or a line block is
+    read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
+    to the References. Pinned by
+    `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
+  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
+    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
+    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.

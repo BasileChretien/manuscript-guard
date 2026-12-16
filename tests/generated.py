@@ -9598,7 +9598,11 @@ _BESIDE, _UNCITED = 4, 5
 #: quotes a finding's quote, under its item; at the margin; deeper in a list; after a tab;
 #: nested in another quotation; and over two lines, each with its own ">".
 REPORT_QUOTED = ("under an item", "at the margin", "deeper in a list", "after a tab", "nested",
-                 "over two lines")  # fmt: skip
+                 "over two lines", "under a heading", "past a line without its mark")  # fmt: skip
+#: How a line of a reviewer's own that opens on ">" goes on with the paragraph above it, as
+#: pandoc reads it: a hard wrap's "> 0.05", or a quotation typed with no blank line above.
+REPORT_RUN_ON = ("a hard wrap", "two hard wraps", "indented", "under a lead-in",
+                 "under a list item's line", "under an item at the margin")  # fmt: skip
 
 
 def _report_quoted(sentence: str, how: str) -> str:
@@ -9610,7 +9614,26 @@ def _report_quoted(sentence: str, how: str) -> str:
         "after a tab": lambda: f"\t> {sentence}",
         "nested": lambda: f"> > {sentence}",
         "over two lines": lambda: "> " + sentence.replace(" the drug", "\n> the drug", 1),
+        "under a heading": lambda: f"### Quoted\n> {sentence}",
+        "past a line without its mark": lambda: "> " + sentence.replace(
+            " the drug", "\nthe drug", 1).replace(" rate ", " rate\n> ", 1),
     }[how]()
+
+
+def _report_run_on(at: int, how: str) -> str:
+    """A paragraph of a report's own whose line opening on ">" cites work 4 in "wrapped
+    cohort `at`", written as `how`."""
+    said = f"wrapped cohort {at}"
+    return {
+        "a hard wrap": f"The rate held at p\n> 0.05 in {said} [{_BESIDE}].",
+        "two hard wraps": f"The rate held at p\n> 0.05 and p\n> 0.01 in {said} [{_BESIDE}].",
+        "indented": f"The rate held at p\n\t> 0.05 in {said} [{_BESIDE}].",
+        "under a lead-in": f"The authors write:\n> In {said}, rates rose [{_BESIDE}].",
+        "under a list item's line": f"1. The panel found that\n   > in {said}, rates rose "
+                                    f"[{_BESIDE}].",
+        "under an item at the margin": f"- The panel found that\n> in {said}, rates rose "
+                                       f"[{_BESIDE}].",
+    }[how]  # fmt: skip
 
 
 def _report_written(sentence: str, marker: str, how: str) -> str:
@@ -9646,7 +9669,9 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
     sentence's opening words is wrong in every example. A claim cites its own entry alone,
     beside another or in a range, its own paragraph or after a sentence of its paragraph. One
     claim drawn is also quoted, in each way of `REPORT_QUOTED`, as the paper's sentence a
-    finding quotes: an entry belongs to the claim alone, never to a quotation of it."""
+    finding quotes: an entry belongs to the claim alone, never to a quotation of it. And a
+    paragraph of the report's own in each way of `REPORT_RUN_ON`, a line of it opening on ">"
+    under one of its lines, cites work 4 there: it is the report's, as pandoc reads it."""
 
     def words() -> str:
         said = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)))
@@ -9673,6 +9698,7 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
                  "cites": _UNCITED if how == "entry not cited" else n},
                 (n, how),
             ))  # fmt: skip
+    pieces += [_report_run_on(at, how) for at, how in enumerate(REPORT_RUN_ON, 1)]
     pieces = draw(st.permutations(pieces))
     body = "".join(f"{' '.join(words() for _ in range(draw(st.integers(1, 3))))}\n\n{piece}\n\n"
                    for piece in pieces)  # fmt: skip

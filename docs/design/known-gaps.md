@@ -13035,20 +13035,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     block over a figure's legend, however far over it, with no paragraph of the text between
     them and no top of the figure (`_figure_stops`), the words drawn in a figure (round 2),
     its top words far over a tall plot among them (round 4). A top is a block over the
-    legend with no block not set small beside it (`_beside_text`) over which the column of
-    the text beside the figure under it does not run on (`_figure_tops`): no block that
-    crosses no page's middle and shares any of the width of a block beside the legend or
-    beside a word of the figure under it stands above it (`_text_column_top`). A word of
-    the figure beside a blank between two paragraphs of the other column is inside the
-    figure (round 5). A sidebar over a figure in its strip stays the sidebar where its foot
-    stands beside nothing, under the title and the Abstract set from the sidebar to the
-    page's edge, across its middle, with the columns not yet begun (round 3).
+    legend with no block not set small beside it (`_beside_text`) past which the text of
+    the other column does not run on (`_figure_tops`, `_runs_on`): no block not set small
+    that shares none of the legend's width, whose top is higher than the block's and lower
+    than the foot of the lowest block not set small that crosses the page's middle over it
+    (`_cut`, `_crosses`), shares any of its width with a block not set small, sharing none
+    of the legend's width, whose top is under the block's foot. A word of the figure beside
+    a blank of the other column, with that column's text above the blank and under it, is
+    inside the figure, however far past the legend the blank runs (rounds 5 and 6). A
+    sidebar over a figure in its strip stays the sidebar where its foot stands beside
+    nothing, under the title and the Abstract set from the sidebar to the page's edge,
+    across its middle, with the columns not yet begun (round 3), a label of the article's
+    kind set over the title or not (round 6).
     Pinned by `tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands`,
     `tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read`,
     `tests/test_audit_pdf.py::test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar`,
     `tests/test_audit_pdf.py::test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar`,
     `tests/test_audit_pdf.py::test_a_figure_s_words_far_apart_at_a_first_page_s_column_top_are_no_sidebar`,
     `tests/test_audit_pdf.py::test_a_figure_s_word_beside_a_blank_of_the_other_column_is_no_sidebar`,
+    `tests/test_audit_pdf.py::test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words`,
     `tests/test_audit_pdf.py::test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken`
     and `tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s`.
   - A block of the sidebar that has the title, the Abstract or the text beside it and stands
@@ -13059,17 +13064,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the figure's width are the figure's where its foot has a line of the other column beside
     it, or where the title and the Abstract beside it cross no page's middle. A figure's
     words over one of its tops are not held to be the figure's: for instance, its words
-    beside nothing that stand higher than the other column's first line and those over them,
-    and the words of a figure with nothing set larger than small beside it, set across both
-    columns or beside another figure. On a first page those of them set small and narrow,
-    with the text beside them on one side and no paragraph of the text above them, are taken
-    as a sidebar by themselves, a sidebar on the page or not; and those beside nothing are
-    taken as the sidebar's where they stand within three line heights of one of its blocks
-    on its side. A display is known by its legend: a block of a box or a table with no
-    legend over it, set small and narrow at a column's top, is taken as the sidebar's. The
-    sidebar is not held to stand beside the title and the Abstract: MDPI sets its own beside
-    the Introduction, and on the reading measure's 200 papers a sidebar held to start above
-    the Abstract's foot loses 147 of its blocks. Accepted.
+    beside nothing that stand higher than the other column's first line, or beside a blank
+    of the other column with nothing of that column under it, and those over them, and the
+    words of a figure with nothing set larger than small beside it, set across both columns
+    or beside another figure. On a first page those of them set small and narrow, with the
+    text beside them on one side and no paragraph of the text above them, are taken as a
+    sidebar by themselves, a sidebar on the page or not; and those beside nothing are taken
+    as the sidebar's where they stand within three line heights of one of its blocks on its
+    side. A display is known by its legend: a block of a box or a table with no legend over
+    it, set small and narrow at a column's top, is taken as the sidebar's. The sidebar is
+    not held to stand beside the title and the Abstract: MDPI sets its own beside the
+    Introduction, and on the reading measure's 200 papers a sidebar held to start above the
+    Abstract's foot loses 147 of its blocks. Accepted.
   - The sidebar is found by where its blocks stand and how they are set, not by what they
     say. On the 200 papers of the reading measure it takes 7,626 words in 109 papers, 4,718 of
     them words the XML's front matter holds and 957 words its text holds: how-to-cite lines

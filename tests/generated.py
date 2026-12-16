@@ -3902,9 +3902,13 @@ BOX_FAR = 40.0
 FIGURE_PLOT = 40.0
 #: How far under the right column's top on a PDF's first page in `pdf_sidebars` its second
 #: paragraph opens: the first, a sentence of three lines at most, beside the figure's top
-#: words, and the blank under it beside the figure's ticks and the words under them, its
-#: legend beside the second (round 5 of #1091).
-FIGURE_BLANK = FIGURE_PLOT + 30.0
+#: words, and the blank under it beside the figure's ticks, the words under them and its
+#: legend, the second under the legend (rounds 5 and 6 of #1091).
+FIGURE_BLANK = FIGURE_PLOT + 50.0
+#: The labels of an article's kind a journal sets at the top right of its first page, over
+#: the title, as Frontiers does: in `pdf_sidebars`, over the right column, above the title
+#: and the Abstract set across (round 6 of #1091).
+ARTICLE_KINDS = ("Original Research", "Brief Research Report", "Research Article")
 #: A sentence of the text that opens on the words of F1000's amendments' label and goes on on
 #: its one line, and the note set small under it: the text's, read where they stand (round 1
 #: of #1091).
@@ -3956,8 +3960,9 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     the top of the second page's right column, where no sidebar stands. A figure set small
     opens the left column right under the sidebar, the words drawn in it over its legend,
     its top words far over its ticks, the right column's text beside them but for a blank
-    beside its ticks, and nothing of the text above them: a display, read where it stands,
-    and the sidebar over it the sidebar's.
+    that runs from beside its ticks past its legend, and nothing of the text above them: a
+    display, read where it stands, and the sidebar over it the sidebar's, though a label of
+    the article's kind stands over the right column above the authors set across.
     Under the box, a short table set small, the right column's text beside it and nothing of
     the text above it, uses a short form the text defines once: a display, read where it
     stands.
@@ -4022,7 +4027,14 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     names = list(draw(st.permutations(SIDEBAR_AUTHORS)))
     authors = [*(word for name in names[:-1] for word in f"{name},".split()), "and",
                *f"{names[-1]}.".split()]  # fmt: skip
-    across = paragraph(authors, BODY, ACROSS)
+    # A label of the article's kind over the right column, above the authors and the title
+    # set across: read as a paragraph of its own, and no part of the column beside the
+    # figure under the sidebar, which the title and the Abstract cut (round 6 of #1091).
+    kind = draw(st.sampled_from(ARTICLE_KINDS)).split()
+    blocks.append(("paragraph", text(kind)))
+    authors_lines = paragraph(authors, BODY, ACROSS)
+    across = [{"words": tuple(kind), "flush": True}, {**authors_lines[0], "gap": 12.0},
+              *authors_lines[1:]]
     title = draw(st.sampled_from(SIDEBAR_TITLES)).split()
     # The Abstract two lines at least, so that the note under the first block stands beside
     # it, and three at most, so that the dates stand beside nothing.

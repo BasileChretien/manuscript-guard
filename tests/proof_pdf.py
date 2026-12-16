@@ -270,7 +270,9 @@ class Set:
     """A line `laid_out` sets: its words, at `size`, justified to `width` where `justified`
     (a paragraph's last line is not), each superscript `(after, text)` set raised after the
     word at index `after`; a table's row of cells, set a gap apart, where `cells`; drawn
-    twice over itself where `twice`; `gap` points above it, a display's own space."""
+    twice over itself where `twice`; `gap` points above it, a display's own space; and, set
+    across a page's top, ending at the right column's edge where `flush`, as a journal sets
+    a label of the article's kind."""
 
     words: tuple[str, ...]
     size: float = BODY
@@ -280,6 +282,7 @@ class Set:
     cells: bool = False
     twice: bool = False
     gap: float = 0.0
+    flush: bool = False
 
     @property
     def text(self) -> str:
@@ -346,7 +349,8 @@ def laid_out(
         y = TOP
         for line in map(_as_set, across):
             y -= line.gap
-            page += _set(line, LEFT, y)
+            at = RIGHT + COLUMN - width(" ".join(line.words), line.size) if line.flush else LEFT
+            page += _set(line, at, y)
             counted += 1
             places.append((index + 1, counted, line.text, None))
             y -= line.size * 1.22

@@ -5657,12 +5657,34 @@ def _a_figure_s_word_beside_a_blank_ends_its_words(patch: pytest.MonkeyPatch) ->
     patch.setattr(pdf_layout, "_figure_tops", alone)
 
 
-def _a_block_set_across_is_the_column_beside_a_figure(patch: pytest.MonkeyPatch) -> None:
+def _a_block_set_across_cuts_no_column_beside_a_figure(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_text_column_top", lambda blocks, larger: [
-        (one, min(other.y0 for other in larger if pdf_layout._shares_width(other, one)))
-        for one in larger])
+    patch.setattr(pdf_layout, "_cut", lambda block, across: -math.inf)
+
+
+def _a_figure_s_column_runs_on_only_beside_its_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def beside_only(legend, over, blocks, height):
+        # Round 5's rule: the column runs on only through the text beside the figure's
+        # words under a block, so a blank that runs past the legend ends the figure.
+        larger = [one for one in blocks if layout._size(one) >= layout.SMALL * height]
+        middle = (min(one.x0 for one in blocks) + max(one.x1 for one in blocks)) / 2
+        across = [one for one in larger if layout._crosses(one, middle)]
+        tops = []
+        for block in (one for one in over if not layout._beside_text(one, larger)):
+            cut = layout._cut(block, across)
+            under = [one for one in (legend, *over) if one.y0 >= block.y1 - layout.BASELINE]
+            beside = [one for one in larger if not layout._shares_width(one, legend)
+                      and any(one.y0 < word.y1 and word.y0 < one.y1 for word in under)]
+            if not any(cut - layout.BASELINE <= other.y0 < block.y0
+                       and layout._shares_width(other, one)
+                       for one in beside for other in larger):
+                tops.append(block)
+        return tops
+
+    patch.setattr(layout, "_figure_tops", beside_only)
 
 
 def _a_block_beside_nothing_may_be_a_figure_s_words(patch: pytest.MonkeyPatch) -> None:
@@ -37013,8 +37035,12 @@ BROKEN = {
         _a_figure_s_word_beside_a_blank_ends_its_words,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
-    "a block set across is the column beside a PDF's figure": (
-        _a_block_set_across_is_the_column_beside_a_figure,
+    "a block set across cuts no column beside a PDF's figure": (
+        _a_block_set_across_cuts_no_column_beside_a_figure,
+        test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
+    ),
+    "a PDF figure's column runs on only beside its words": (
+        _a_figure_s_column_runs_on_only_beside_its_words,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
     "a block beside nothing on a PDF's first page may be a figure's drawn words": (

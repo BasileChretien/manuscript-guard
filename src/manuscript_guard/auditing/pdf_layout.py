@@ -697,39 +697,47 @@ def _figure_stops(texts: list[Block], tops: list[Block]) -> list[Block]:
 def _figure_tops(legend: Block, over: list[Block], blocks: list[Block],
                  height: float) -> list[Block]:
     """The blocks over a figure's legend (`over`) above which the figure does not reach:
-    each has no block not set small beside it (`_beside_text`), and the column of the text
-    set beside the figure under it does not run on above it (`_text_column_top`). A block
-    beside a blank of that column, between two of its paragraphs, is inside the figure."""
+    each has no block not set small beside it (`_beside_text`), and the text of the other
+    column does not run on past it (`_runs_on`), as a sidebar's foot stands where the
+    columns have not yet begun. A block beside a blank of the other column, with that
+    column's text above the blank and under it, is inside the figure, however far down the
+    blank runs."""
     larger = [one for one in blocks if _size(one) >= SMALL * height]
     alone = [one for one in over if not _beside_text(one, larger)]
     if not alone:
         return []
-    column_top = _text_column_top(blocks, larger)
-    under = sorted([legend, *over], key=lambda one: -one.y0)
-    tops: list[Block] = []
-    top, at = math.inf, 0
-    for block in sorted(alone, key=lambda one: -one.y1):
-        while at < len(under) and under[at].y0 >= block.y1 - BASELINE:
-            word = under[at]
-            for one, highest in column_top:
-                if one.y0 < word.y1 and word.y0 < one.y1:
-                    top = min(top, highest)
-            at += 1
-        if not top < block.y0:
-            tops.append(block)
-    return tops
-
-
-def _text_column_top(blocks: list[Block], larger: list[Block]) -> list[tuple[Block, float]]:
-    """Each block not set small (`larger`) that stands in a column, crossing no page's
-    middle as `ordered` reads one (`CROSSING`), with the highest top of the column's blocks
-    that share any of its width: how far up the text beside a figure runs on. A title or an
-    Abstract set across, or beside a sidebar from its edge to the page's, is in none."""
     middle = (min(one.x0 for one in blocks) + max(one.x1 for one in blocks)) / 2
-    columns = [one for one in larger
-               if not (one.x0 < middle - CROSSING and one.x1 > middle + CROSSING)]  # fmt: skip
-    return [(one, min(other.y0 for other in columns if _shares_width(other, one)))
-            for one in columns]
+    across = [one for one in larger if _crosses(one, middle)]
+    column = [one for one in larger if not _shares_width(one, legend)]
+    lowest = [(one, max((other.y0 for other in column if _shares_width(other, one)),
+                        default=one.y0))
+              for one in column]  # fmt: skip
+    return [block for block in alone if not _runs_on(block, lowest, across)]
+
+
+def _runs_on(block: Block, lowest: list[tuple[Block, float]], across: list[Block]) -> bool:
+    """Whether the text of the column beside a figure runs on past `block`: a block of it
+    whose top is higher than `block`'s, under the lowest block set across the page over
+    `block` (`_cut`), shares any of its width with one whose top is under `block`'s foot
+    (`lowest`, each of the column's blocks with the lowest top of those that share any of
+    its width)."""
+    cut = _cut(block, across)
+    return any(cut - BASELINE <= one.y0 < block.y0 and low >= block.y1 - BASELINE
+               for one, low in lowest)  # fmt: skip
+
+
+def _cut(block: Block, across: list[Block]) -> float:
+    """The foot of the lowest of the blocks set across the page's middle (`across`) that
+    stands over `block`: a title or an Abstract set across, or beside a sidebar from its edge
+    to the page's. The text above it is not the column beside `block`, as a label of the
+    article's kind over the title is not."""
+    return max((one.y1 for one in across if one.y1 <= block.y0 + BASELINE), default=-math.inf)
+
+
+def _crosses(block: Block, middle: float) -> bool:
+    """Whether `block` reaches past the page's `middle` by `CROSSING` on each side, as
+    `ordered` reads a block set across."""
+    return block.x0 < middle - CROSSING and block.x1 > middle + CROSSING
 
 
 def _beside_text(block: Block, larger: list[Block]) -> bool:

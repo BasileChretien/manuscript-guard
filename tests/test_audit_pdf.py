@@ -1977,10 +1977,24 @@ def test_a_figure_s_word_beside_a_blank_of_the_other_column_is_no_sidebar(
         ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 44.0), ("North South", 6.0, 6.0),
         ("Figure 1. Scores by town.", 7.0, 8.0)])
 
+def test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 6 of #1091: a figure at the top of the first page's right column whose tick
+    line, the words under it and its legend all stand beside the blank between the left
+    column's Abstract and its Methods: that column's text runs on under the blank, past the
+    legend, so the figure's words over the ticks are still the figure's, none the
+    publisher's sidebar."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 44.0), ("North South", 6.0, 6.0),
+        ("Figure 1. Scores by town.", 7.0, 8.0)], blank=60.0)
+
 def _no_sidebar_at_a_column_s_top(tmp_path: Path, capsys,
-                                  display: list[tuple[str, float, float]]) -> None:
+                                  display: list[tuple[str, float, float]],
+                                  blank: float = 12.0) -> None:
     """A first page whose right column opens on `display`, its lines `(said, size, gap)`,
-    over the text: the short form it uses, which the left column defines, is not called
+    over the text, and whose left column opens on the Abstract and then, `blank` points
+    under it, Methods: the short form the display uses, which Methods defines, is not called
     unused, and the report leaves nothing out as the publisher's."""
     from generated import _set_lines
     from proof_pdf import BODY, COLUMN, knows_word_places, laid_out
@@ -1996,7 +2010,7 @@ def _no_sidebar_at_a_column_s_top(tmp_path: Path, capsys,
         return _set_lines(said.split() * times, BODY, COLUMN)
 
     across = [text("Walking speed and falls in three towns", 14.0), text("Ann Adam and Bo Coan")]
-    left = [text("Abstract"), *paragraph(2), text("Methods", gap=12.0),
+    left = [text("Abstract"), *paragraph(2), text("Methods", gap=blank),
             text("Anxiety was scored on the Hospital"), text("Anxiety Scale (HAS) at each visit."),
             *paragraph(5)]
     right = [*(text(said, size, gap) for said, size, gap in display),
@@ -2045,7 +2059,7 @@ def test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s(tmp_path: Path) -
 
 
 
-@pytest.mark.parametrize("foot", ["dates", "note", "far"])
+@pytest.mark.parametrize("foot", ["dates", "note", "far", "label"])
 def test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken(
     tmp_path: Path, capsys, foot: str
 ) -> None:
@@ -2053,7 +2067,9 @@ def test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken(
     Frontiers sets one, and a figure set small opening the left column under it, nothing of
     the text between: the sidebar is taken whole, so that G6 reads no revision note in it
     and G14 no short form, and the words drawn in the figure are read. The sidebar's foot is
-    its dates, a note beside nothing, or that note far over the figure."""
+    its dates, a note beside nothing, or that note far over the figure; or its dates, with a
+    label of the article's kind over the right column above the authors (round 6), which the
+    title and the Abstract set across cut from the column beside the figure."""
     from proof_pdf import knows_word_places, laid_out
 
     from manuscript_guard.auditing.gates import _staged_pdf
@@ -2071,7 +2087,7 @@ def test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken(
             text("a table was added.", small),
             text("Edited by Eva Fox, Bo Coan,", small, gap=14.0),
             text("Bhabha Centre for Testing", small), text("(BCT), India", small)]
-    if foot == "dates":
+    if foot in ("dates", "label"):
         side += [text("Received 3 May 2024", small, gap=14.0), text("Accepted 9 June 2024", small)]
     beside = [text("Walking speed and falls", 14.0), text("Abstract"),
               text("We followed the cohort of the three towns for a year"),
@@ -2080,7 +2096,8 @@ def test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken(
     left = [text("Score", small, gap=40.0 if foot == "far" else 0.0), text("40 30 20 10", small),
             text("North South", small), text("Figure 1. Scores by town.", 7.0, gap=8.0),
             text("Introduction", gap=14.0), *(text(body) for _ in range(10))]
-    data, _places = laid_out([([text("Ann Adam, Bo Coan and Cy Dunn.")], left,
+    label = [{**text("Original Research"), "flush": True}] if foot == "label" else []
+    data, _places = laid_out([([*label, text("Ann Adam, Bo Coan and Cy Dunn.")], left,
                                [text(body) for _ in range(14)], side, beside)])
     paper = tmp_path / "paper.pdf"
     paper.write_bytes(data)

@@ -79,11 +79,10 @@ terms: []
 # private repository that commits them, take that line out of .gitignore and say so here:
 # literature: {{sources_in_git: true}}
 
-# Whether the documents built, submitted or deposited as a preprint, in Word or in LaTeX,
-# follow each table and figure with a link to the script that made it, at a commit on a
-# branch of origin, with build/code-links.html listing every number and its script; a
-# manuscript written in LaTeX gets that page alone. Never where the journal reviews blind.
-# Off until set here.
+# Whether the documents built, submitted or deposited as a preprint, in Word or LaTeX, link
+# each table and figure to the script that made it, at a commit on a branch of origin, and
+# build/code-links.html lists every number and its script (only the page for a manuscript
+# in LaTeX); never where the journal reviews blind. Off until set here.
 # code_links: true
 """
 

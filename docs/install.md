@@ -305,16 +305,23 @@ PDF. So in Git Bash, where Git for Windows puts Xpdf's `pdftotext` first, the li
 by Xpdf's and the paragraphs by a poppler later on `PATH` (MiKTeX ships one). A program can be
 on `PATH` and not run: an agent's sandbox may run commands as another user, for whom MiKTeX,
 installed for one user, has no setup, or for whom Windows will not start Git's. Such a program
-is passed over, and where none reads a PDF the audit says what each did and what to install.
-The variable picks one poppler over the others:
+is passed over, and where none reads a PDF the audit says what each did and gives the command
+that installs poppler here. An agent's sandbox may not be able to run that command, for want
+of the network or of the right to start winget, as under Codex's on Windows: you run it, in a
+terminal of your own. The variable picks one poppler over the others:
 
 ```bash
 export MANUSCRIPT_GUARD_POPPLER="/path/to/poppler/bin/pdftotext"
 ```
 
 `pdfinfo` and `pdftoppm` are taken from the folder of the `pdftotext` asked for each word's
-place, else from `PATH`. A `pdftotext` neither on `PATH` nor named by the variable is not
-looked for. Where no poppler reads a PDF here, the report says that G6 and G14 read the PDF's
+place, else from `PATH`. After those on `PATH` and the variable's, a `pdftotext` is looked for
+where winget (`oschwartz10612.Poppler`, for you or for the machine) or Homebrew
+(`/opt/homebrew/bin`, `/usr/local/bin`) puts it. A program started before poppler was
+installed, an agent's app among them, keeps the `PATH` it started with, and on a Mac an app
+opened from the Dock has none of Homebrew's folders on it; both find it there with nothing
+restarted. One installed anywhere else, by Scoop, conda or by hand, is found only on `PATH` or
+through the variable. Where no poppler reads a PDF here, the report says that G6 and G14 read the PDF's
 lines as `pdftotext` gives them, and why.
 
 ## The R emitter (only if your analysis is in R)

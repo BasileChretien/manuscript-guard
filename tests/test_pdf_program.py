@@ -520,6 +520,160 @@ def test_a_traced_page_is_read_by_the_program_that_reads_a_pdf_s_lines(
     assert len(read_with) == 1 and _same(xpdf, read_with[0]), read_with
 
 
+# ------------------------------------------- where its installer put it (Codex, 2026-12-16)
+#
+# Under Codex's Windows sandbox the only pdftotext on PATH was MiKTeX's, which found no setup
+# for the sandbox's user, and the agent could not install poppler: winget would not start and
+# no address resolved. Installed by the person, poppler went where winget puts it, which an
+# app started before has not on its PATH.
+
+
+def _winget(root: Path, *versions: str) -> list[Path]:
+    """winget's folder of each version of poppler, under the package root `root`."""
+    folders = [root / f"{pdf_program.WINGET_ID}_Microsoft.Winget.Source_8wekyb3d8bbwe"
+               / f"poppler-{version}" / "Library" / "bin" for version in versions]  # fmt: skip
+    for folder in folders:
+        folder.mkdir(parents=True)
+    return folders
+
+
+def test_winget_s_poppler_is_looked_for_where_winget_puts_it_newest_first(tmp_path: Path) -> None:
+    """As `winget --info` names them: for the user, then the machine, the links folder and
+    the packages folder, then the machine's 32-bit packages folder (which has no links)."""
+    user, machine, x86 = tmp_path / "local", tmp_path / "pf", tmp_path / "pf86"
+    old, new = _winget(user / "Microsoft" / "WinGet" / "Packages", "24.08.0", "26.09.0")
+    (other,) = _winget(machine / "WinGet" / "Packages", "25.12.0")
+    (bits,) = _winget(x86 / "WinGet" / "Packages", "25.07.0")
+    (user / "Microsoft" / "WinGet" / "Packages" / "Other.Tool_x" / "poppler-1" / "Library"
+     / "bin").mkdir(parents=True)  # fmt: skip
+    env = {"LOCALAPPDATA": str(user), "PROGRAMFILES": str(machine),
+           "PROGRAMFILES(X86)": str(x86)}  # fmt: skip
+    assert pdf_program.install_folders(env, windows=True, mac=False) == [
+        user / "Microsoft" / "WinGet" / "Links", new, old,
+        machine / "WinGet" / "Links", other, bits]  # fmt: skip
+    assert pdf_program.install_folders({}, windows=True, mac=False) == []
+
+
+def test_homebrew_s_folders_are_looked_in_on_a_mac_and_none_on_linux() -> None:
+    """An app opened from the Dock has no /opt/homebrew/bin on its PATH."""
+    assert pdf_program.install_folders({}, windows=False, mac=True) == [
+        Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+    assert pdf_program.install_folders({}, windows=False, mac=False) == []
+
+
+def test_a_pdftotext_off_path_comes_after_path_s_and_the_variable_s_each_once(
+    tmp_path: Path,
+) -> None:
+    """The readings of a terminal opened after the install are kept: the folder winget adds
+    to PATH comes last on it, so what is found there comes after PATH's and the variable's.
+    One reached both ways is counted once, where it comes first."""
+    files = {tmp_path / name / "pdftotext" for name in ("named", "a", "winget", "brew")}
+    env = {pdf_program.POPPLER: str(tmp_path / "named" / "pdftotext"),
+           "PATH": str(tmp_path / "a")}  # fmt: skip
+    installed = [tmp_path / "none", tmp_path / "winget", tmp_path / "a", tmp_path / "brew"]
+
+    def found(named_first: bool) -> list[str]:
+        return pdf_program.candidates(env, lambda _name: str(tmp_path / "a" / "pdftotext"),
+                                      lambda file: file in files, windows=False,
+                                      named_first=named_first, installed=installed)  # fmt: skip
+
+    assert found(True) == [str(tmp_path / name / "pdftotext")
+                           for name in ("named", "a", "winget", "brew")]  # fmt: skip
+    assert found(False) == [str(tmp_path / name / "pdftotext")
+                            for name in ("a", "named", "winget", "brew")]  # fmt: skip
+    # With none on PATH, those where it was installed are still candidates.
+    assert pdf_program.candidates({"PATH": ""}, lambda _name: None, lambda file: file in files,
+                                  windows=False, installed=installed) == [  # fmt: skip
+        str(tmp_path / name / "pdftotext") for name in ("winget", "a", "brew")]
+
+
+def test_on_windows_what_winget_put_is_found_as_windows_runs_it(tmp_path: Path) -> None:
+    (folder,) = _winget(tmp_path, "26.09.0")
+    exe = folder / "pdftotext.exe"
+    env = {"PATH": "", "PATHEXT": os.pathsep.join([".COM", ".EXE"])}
+    found = pdf_program.candidates(env, lambda _name: None,
+                                   lambda file: file == exe, windows=True,
+                                   installed=[folder])  # fmt: skip
+    assert found == [str(exe)]
+
+
+def test_the_suite_looks_nowhere_past_path_and_the_variable() -> None:
+    """A test that empties PATH means that no pdftotext is here: the machine running the
+    suite may have poppler where winget or Homebrew put it (tests/conftest.py)."""
+    assert pdf_program.installed_here() == []
+
+
+@needs_pdftotext
+def test_a_pdf_is_audited_where_path_has_none_that_runs_and_poppler_is_where_it_was_installed(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """End to end, the case of Codex's sandbox after the person installed poppler: PATH holds
+    only a pdftotext that does not run, and the one that does is where its installer put it."""
+    real = _real()
+    assert real is not None
+    broken = _broken(tmp_path / "broken")
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", str(broken.parent))
+    monkeypatch.setattr(pdf_program, "installed_here", lambda: [Path(real).parent])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(["Results", "Of 412 patients, 77 (18.7%) had the event."],
+                              columns=1))  # fmt: skip
+    assert _same(real, pdf_program.program() or "")
+    assert main(["audit", str(paper), "--json"]) != 2, capsys.readouterr().err
+    assert "findings" in json.loads(capsys.readouterr().out)
+    assert _same(broken, pdf_program.choice().passed_over[0].program)
+
+
+@pytest.mark.parametrize("system", ["windows", "macos", "linux"])
+def test_where_none_reads_the_person_is_given_the_command_to_run_in_a_terminal_of_their_own(
+    system: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The agent tried winget and a download from its sandbox, and both failed; it then asked
+    the person to make pdftotext "available to this environment". The refusal names the
+    command doctor gives for this system, for the person to run."""
+    from manuscript_guard.doctor import pieces, planning
+
+    command = planning.alone(pieces.BY_KEY["poppler"], system)
+    assert command and pieces.BY_KEY["poppler"].winget[0] == pdf_program.WINGET_ID
+    monkeypatch.setattr(pdf_program, "_system", lambda: system)
+    monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    run = Programs(miktex=(POPPLER_SAYS, 1), git=(XPDF_SAYS, OSError("Access is denied")))
+    for said in (pdf_program.unusable(pdf_program.choose(["miktex", "git"], run=run)),
+                 pdf_program.unusable(pdf_program.Choice(None))):  # fmt: skip
+        said = " ".join(said.split())
+        assert f"the person runs `{command}` in a terminal of their own" in said, said
+        assert "an agent's sandbox may not run an installer or reach the network" in said, said
+        assert "manuscript-guard doctor" in said, said
+
+
+def test_where_no_package_manager_is_here_no_command_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Fedora with no apt-get, or a Mac with no Homebrew: doctor checks for the manager
+    first, and so does the refusal (round 1 of #1105's review)."""
+    monkeypatch.setattr(pdf_program, "_system", lambda: "linux")
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    said = pdf_program.fix()
+    assert "apt-get" not in said and "the person runs" not in said, said
+    assert said.startswith("install poppler's pdftotext: `manuscript-guard doctor` says how;")
+
+
+def test_a_pdf_with_no_pdftotext_anywhere_is_refused_with_what_to_run(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """None on PATH, none named, none where it is installed: the audit's refusal ends with
+    what to do, the command among it (round 1 of #1105's review)."""
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(["Results", "Of 412 patients."], columns=1))
+    assert main(["audit", str(paper)]) == 2
+    err = " ".join(capsys.readouterr().err.split())
+    assert "paper.pdf is a PDF, and a PDF is read by pdftotext, which is not installed here: " \
+        f"{' '.join(pdf_program.fix().split())}" in err, err
+
+
 # ------------------------------------------------------------- round 2 of #1093's review
 
 

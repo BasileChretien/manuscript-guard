@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import functools
 import re
-import shutil
 import subprocess
 import unicodedata
 from collections.abc import Callable, Sequence
@@ -158,11 +157,14 @@ def later_of(path: Path) -> Callable[[], str | None]:
 def _pages_text(path: Path, first: int, last: int | None) -> str | None:
     """The text of pages `first` to `last` (to the end where None), each ended by a form feed:
     `pdftotext` first, then pypdf."""
-    if shutil.which("pdftotext"):
+    from manuscript_guard import pdf_program
+
+    program = pdf_program.program()
+    if program:
         upto = ["-l", str(last)] if last is not None else []
         try:
             finished = subprocess.run(
-                ["pdftotext", "-layout", "-f", str(first), *upto, "-enc", "UTF-8",
+                [program, "-layout", "-f", str(first), *upto, "-enc", "UTF-8",
                  str(path), "-"],
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=60, check=False,

@@ -33,7 +33,6 @@ import email
 import html
 import quopri
 import re
-import shutil
 import subprocess
 import threading
 from bisect import bisect_right
@@ -223,9 +222,14 @@ def _pdf(path: Path) -> Reading:
     text, cut = _pdf_text(path)
     if not text.strip():
         # A page scanned as a picture gives no text, and a damaged one none either: neither
-        # is a PDF that hides nothing (round 2 of #576).
-        raise UnsafeDocument(f"{path.name} gives no text to read (a scanned page, or a "
-                             "damaged or encrypted file)")  # fmt: skip
+        # is a PDF that hides nothing (round 2 of #576). The only pdftotext, taken untried,
+        # may give none for any PDF: then it is said to be at fault (`pdf_program.failing`).
+        from manuscript_guard import pdf_program
+
+        scanned = "gives no text to read (a scanned page, or a damaged or encrypted file)"
+        said = pdf_program.failing(scanned)
+        raise UnsafeDocument(f"{path.name} {scanned}" if said == scanned
+                             else f"{path.name} could not be read: {said}")  # fmt: skip
     unread = (f"the PDF's text past the {_size(MAX_TEXT_BYTES)} read",) if cut else ()
     return Reading(path, tuple(text_items(text, path.name, "the PDF's text")), unread)
 
@@ -238,7 +242,9 @@ def _pdf_text(path: Path) -> tuple[str, bool]:
     """The PDF's text and whether it was cut: from `pdftotext` read as far as the
     limit and stopped there, in `PDF_SECONDS`; else as `literature.sources` reads one.
     The path is given whole, so that a file named like an option is read as a file."""
-    exe = shutil.which("pdftotext")
+    from manuscript_guard import pdf_program
+
+    exe = pdf_program.program()
     if exe is None:
         return _pdf_text_without(path)
     stopped = threading.Event()

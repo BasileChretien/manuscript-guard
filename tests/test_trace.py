@@ -17,8 +17,7 @@ from pathlib import Path
 import pytest
 from trace_files import DISPLAY, ELSEWHERE, HOLDS, VALUE, bind, emit, write_sources
 
-from manuscript_guard import tracing
-from manuscript_guard.auditing import pdf_layout
+from manuscript_guard import pdf_program, tracing
 from manuscript_guard.cli import main
 from manuscript_guard.contracts import load_project
 from manuscript_guard.xlsx import WorkbookError, cell_texts, write_workbook
@@ -138,7 +137,7 @@ def test_a_page_with_no_pdftotext_is_not_checked(project: Path, capsys, monkeypa
     write_sources(project)
     emit(project, [("n.page", VALUE, {"display": DISPLAY, "at": HOLDS["page"]})])
     bind(project, ["n.page"])
-    monkeypatch.setattr(pdf_layout, "program", lambda: None)
+    monkeypatch.setattr(pdf_program, "program", lambda: None)
     code, rows = _traced(project, capsys)
     assert code == 0
     assert _row(rows, "n.page")["state"] == tracing.NO_PDFTOTEXT
@@ -157,7 +156,7 @@ def test_a_place_that_cannot_be_read_as_it_is_named_is_a_mismatch(tmp_path: Path
         "Counts!Z9 is empty": {"path": "data/book.xlsx", "cell": "Counts!Z9"},
         "there is no file data/gone.csv": {"path": "data/gone.csv", "row": 1},
     }
-    if pdf_layout.program() is not None:
+    if pdf_program.program() is not None:
         # Poppler refuses the page; Xpdf gives nothing, and the pages are counted.
         cases["data/report.pdf page 7: "] = {"path": "data/report.pdf", "page": 7}
     for said, place in cases.items():

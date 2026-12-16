@@ -53,9 +53,12 @@ order, a paragraph followed across a column, a page or a table, each table and f
 legend read as a display, as in a Word paper, so that a legend that gives a short form the
 text's meaning says nothing and one that gives it another is asked about, and a citation set
 as a superscript read as one. Their places are still a page and a line, counted down the page
-in reading order, left column first. Where the `pdftotext` found is Xpdf's, which gives no
-word's place, those checks read the PDF's lines as before, and the report says so; a poppler
-installed beside it is named by `MANUSCRIPT_GUARD_POPPLER` ([install](install.md)).
+in reading order, left column first. Where no poppler's `pdftotext` reads a PDF here, Xpdf's
+giving no word's place, those checks read the PDF's lines as before, and the report says so.
+The PDF's lines are read by the first `pdftotext` on `PATH` that reads a one-page PDF, else
+by the one `MANUSCRIPT_GUARD_POPPLER` names, and each word's place is asked of the variable's
+where it reads one, else of the first poppler that does, so that a program that does not run
+here is passed over ([install](install.md)).
 
 `--pdf FILE.pdf` also writes the report as a PDF, every place and every section in it, as
 `--details` prints them: its sections and each kind of finding on the words are bookmarks,

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from manuscript_guard import pdf_program
 from manuscript_guard.cli import main
 from manuscript_guard.proof import reading as proof_reading
 from manuscript_guard.proof.compare import ADDED, COPY_EDIT, CORRECTION, MOVED, compare
@@ -836,7 +837,7 @@ def test_a_pdf_is_read_by_pypdf_where_pdftotext_is_absent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pytest.importorskip("pypdf")
-    monkeypatch.setattr(proof_reading.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(pdf_program, "program", lambda: None)
     proof = tmp_path / "proof.pdf"
     lines = wrapped(edited(unwrapped(), ("ratio was 3.84", "ratio was 3.48")))
     proof.write_bytes(typeset(lines, per_column=12, head="Example et al. J Imag Pharm 2026",
@@ -884,7 +885,7 @@ def test_pdftotext_is_given_a_limit(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         seen.append(options)
         raise proof_reading.subprocess.TimeoutExpired(command, options["timeout"])
 
-    monkeypatch.setattr(proof_reading.shutil, "which", lambda name: name)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
     monkeypatch.setattr(proof_reading.subprocess, "run", run)
     monkeypatch.setitem(sys.modules, "pypdf", None)
     proof = tmp_path / "proof.pdf"

@@ -23,12 +23,12 @@ from __future__ import annotations
 import html
 import math
 import re
-import shutil
 import subprocess
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard import pdf_program
 from manuscript_guard.audit import UnreadableText, read_text
 
 PDF_SUFFIXES = frozenset({".pdf"})
@@ -90,10 +90,13 @@ def readings(path: Path) -> list[Reading]:
             found = [Reading("the text of its markup", lines, 0)]
     found = [reading for reading in found if reading.lines]
     if not found:
-        raise UnreadableProof(
-            f"{path.name} holds no text that can be read: a proof that is a scanned image "
-            "has to be checked by eye"
-        )
+        # The only pdftotext, taken untried, may give no text for any PDF: then it is said
+        # to be at fault rather than the proof (`pdf_program.failing`).
+        scanned = ("holds no text that can be read: a proof that is a scanned image has to be "
+                   "checked by eye")
+        said = pdf_program.failing(scanned) if suffix in PDF_SUFFIXES else scanned
+        raise UnreadableProof(f"{path.name} {scanned}" if said == scanned
+                              else f"{path.name} could not be read: {said}")  # fmt: skip
     return found
 
 
@@ -105,7 +108,7 @@ def _lines(text: str) -> list[str]:
 
 
 def _pdf_pages(path: Path) -> list[tuple[str, list[str]]]:
-    if shutil.which("pdftotext"):
+    if pdf_program.program():
         name = _pdftotext_name()
         found = []
         for order, extra in (("layout order", []), ("drawing order", ["-raw"])):
@@ -117,7 +120,11 @@ def _pdf_pages(path: Path) -> list[tuple[str, list[str]]]:
     try:
         import pypdf
     except ImportError as exc:
+        # A pdftotext that gave nothing may give nothing for any PDF: the only one, taken
+        # untried, is then said to be at fault (`pdf_program.failing`).
+        at_fault = pdf_program.failing("") if pdf_program.program() else ""
         raise UnreadableProof(
+            f"{path.name} could not be read: {at_fault}" if at_fault else
             f"{path.name}: cannot read a PDF here. Install poppler's pdftotext, or "
             "`pip install pypdf`, or save the proof's text as .txt"
         ) from exc
@@ -134,7 +141,7 @@ def _pdftotext(path: Path, extra: list[str]) -> str | None:
     or None where it failed or read nothing."""
     try:
         done = subprocess.run(
-            ["pdftotext", *extra, "-enc", "UTF-8", str(path), "-"],
+            [pdf_program.program() or pdf_program.NAME, *extra, "-enc", "UTF-8", str(path), "-"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=PDFTOTEXT_SECONDS, check=False,
         )  # fmt: skip
@@ -145,22 +152,11 @@ def _pdftotext(path: Path, extra: list[str]) -> str | None:
     return done.stdout
 
 
-def _pdftotext_name(program: str = "pdftotext") -> str:
-    """Which pdftotext it is, the one on PATH or `program`: poppler's and Xpdf's read a page
-    differently."""
-    try:
-        done = subprocess.run(
-            [program, "-v"], capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=30, check=False,
-        )  # fmt: skip
-    except (OSError, subprocess.SubprocessError):
-        return "pdftotext"
-    said = f"{done.stdout}\n{done.stderr}"
-    version = re.search(r"pdftotext version (\S+)", said)
-    # Poppler's says Glyph & Cog's copyright too, under its own.
-    family = "poppler" if "oppler" in said else "Xpdf" if "Glyph & Cog" in said else ""
-    name = f"pdftotext {version.group(1)}" if version else "pdftotext"
-    return f"{name} ({family})" if family else name
+def _pdftotext_name(program: str | None = None) -> str:
+    """Which pdftotext it is, `program` or the one every reading of a PDF uses
+    (`pdf_program`): poppler's and Xpdf's read a page differently."""
+    family, version = pdf_program.identify(program or pdf_program.program() or pdf_program.NAME)
+    return pdf_program.Tried("", family, version, "").name
 
 
 # ---------------------------------------------------------------- what pages repeat

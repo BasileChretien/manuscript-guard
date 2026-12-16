@@ -92,7 +92,9 @@ def _displays(staged: Any, path: Path) -> dict:
 
 def _prose(staged: Any) -> list[list[str]]:
     """The text as G14 reads it where `audit` stages a PDF for it, in stretches of one
-    paragraph each, each with the part G14 places it in (`_part`)."""
+    paragraph each, each with the part G14 places it in (`_part`); then each block the audit
+    took out as the "publisher"'s matter, which neither G6 nor G14 reads (`PdfText.taken`,
+    none in a build that takes none out)."""
     from manuscript_guard.auditing import gates
     from manuscript_guard.gates import language
 
@@ -111,6 +113,7 @@ def _prose(staged: Any) -> list[list[str]]:
                 stretches.append([part, line])
             last = part
             offset += len(line) + 1
+    stretches += [["publisher", said] for said in getattr(staged.placer, "taken", ())]
     return stretches
 
 

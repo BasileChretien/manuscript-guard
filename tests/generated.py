@@ -9560,6 +9560,110 @@ def passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[int, str]
     return {"text": text, "entries": [entry for entry, _n in entries]}, [n for _e, n in entries]
 
 
+# ---------------------------------------------- passages of the works a report cites
+
+#: How a reviewer writes a citing sentence of their report into the report's passages file
+#: and means the same sentence: none is a difference to a reader, and none may be one to the
+#: report's check (`reviewer_report/passages.py`). The numbers in brackets are no words of
+#: the sentence: dropped, spaced, renumbered or after the stop, it is the same sentence.
+REPORT_FOLDED = (
+    "markers dropped", "markers spaced", "markers renumbered", "marker after the stop",
+    "capitals", "wrapped", "no final stop", "typed", "no-break space", "space before a comma",
+)  # fmt: skip
+#: How it is written and means another sentence, or another work, and belongs to none.
+REPORT_UNFOLDED = ("last word changed", "word added", "entry not cited")
+#: The entry each claim may cite beside its own, and an entry no sentence cites.
+_BESIDE, _UNCITED = 4, 5
+#: How a report quotes the paper, whose quoted sentence is not the report's: as the skeleton
+#: quotes a finding's quote, under its item; at the margin; deeper in a list; after a tab;
+#: nested in another quotation; and over two lines, each with its own ">".
+REPORT_QUOTED = ("under an item", "at the margin", "deeper in a list", "after a tab", "nested",
+                 "over two lines")  # fmt: skip
+
+
+def _report_quoted(sentence: str, how: str) -> str:
+    """`sentence` quoted in a report as `how`."""
+    return {
+        "under an item": lambda: f"1. A finding of the panel's.\n\n   > {sentence}",
+        "at the margin": lambda: f"> {sentence}",
+        "deeper in a list": lambda: f"- A finding.\n  - Its quote:\n\n      > {sentence}",
+        "after a tab": lambda: f"\t> {sentence}",
+        "nested": lambda: f"> > {sentence}",
+        "over two lines": lambda: "> " + sentence.replace(" the drug", "\n> the drug", 1),
+    }[how]()
+
+
+def _report_written(sentence: str, marker: str, how: str) -> str:
+    """`sentence`, whose numbers in brackets are `marker`, written into a report's passages
+    file as `how`."""
+    return {
+        "markers dropped": lambda: sentence.replace(f" {marker}", ""),
+        "markers spaced": lambda: sentence.replace(marker, f"[ {marker[1:-1]} ]"),
+        "markers renumbered": lambda: sentence.replace(marker, "[7, 8]"),
+        "marker after the stop": lambda: sentence.replace(f" {marker}.", f".{marker}"),
+        "capitals": sentence.upper,
+        "wrapped": lambda: sentence.replace(" ", "\n    ", 3),
+        "no final stop": lambda: sentence.rstrip("."),
+        "typed": lambda: typed(sentence),
+        "no-break space": lambda: sentence.replace(" ", "\N{NO-BREAK SPACE}", 2),
+        "space before a comma": lambda: sentence.replace(",", " ,", 1),
+        "last word changed": lambda: sentence.replace(" age ", " sex "),
+        "word added": lambda: sentence.replace(" rate ", " rate never "),
+        "entry not cited": lambda: sentence,
+    }[how]()
+
+
+@st.composite
+def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[int, str]]]:
+    """A reviewer's report of claims citing numbered works among drawn sentences, its
+    numbered References, and the entries of its passages file: for each claim, its sentence
+    written each way of `REPORT_FOLDED` and of `REPORT_UNFOLDED`, in an order drawn each
+    time. With each entry, the claim it belongs to and how it was written; a
+    `REPORT_UNFOLDED` one belongs to none.
+
+    Every way in each example, so that a rule broken for one of them fails under any seed. A
+    claim's last word before its numbers is the one changed, so that a rule matching on a
+    sentence's opening words is wrong in every example. A claim cites its own entry alone,
+    beside another or in a range, its own paragraph or after a sentence of its paragraph. One
+    claim drawn is also quoted, in each way of `REPORT_QUOTED`, as the paper's sentence a
+    finding quotes: an entry belongs to the claim alone, never to a quotation of it."""
+
+    def words() -> str:
+        said = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)))
+        return said[0].upper() + said[1:] + "."
+
+    claims = draw(st.integers(1, 3))
+    quoted = draw(st.integers(1, claims))
+    pieces, entries = [], []
+    for n in range(1, claims + 1):
+        verb = draw(st.sampled_from(("rose", "fell", "doubled", "persisted")))
+        marker = draw(st.sampled_from((f"[{n}]", f"[{n}, {_BESIDE}]", f"[{_BESIDE},{n}]",
+                                       f"[{n}{_EN_DASH}{_BESIDE}]")))  # fmt: skip
+        sentence = (
+            f"Claim {n}: in the {_OPEN}older{_CLOSE} cohort, the "
+            f"drug{_EN_DASH}induced injury rate {verb} with age {marker}."
+        )
+        lead = draw(st.sampled_from(("", f"{words()} ")))
+        pieces.append(lead + sentence)
+        if n == quoted:
+            pieces += [_report_quoted(sentence, how) for how in REPORT_QUOTED]
+        for how in REPORT_FOLDED + REPORT_UNFOLDED:
+            entries.append((
+                {"sentence": _report_written(sentence, marker, how),
+                 "cites": _UNCITED if how == "entry not cited" else n},
+                (n, how),
+            ))  # fmt: skip
+    pieces = draw(st.permutations(pieces))
+    body = "".join(f"{' '.join(words() for _ in range(draw(st.integers(1, 3))))}\n\n{piece}\n\n"
+                   for piece in pieces)  # fmt: skip
+    listed = "".join(f"{at}. Fictional A, Imaginary B. Made-up work number {at}. "
+                     f"J Imag Res. 20{10 + at};{at}:1-9.\n" for at in range(1, _UNCITED + 1))
+    text = f"# Report\n\n{body}## References\n\n{listed}"
+    entries = draw(st.permutations(entries))
+    return ({"report": text, "passages": [entry for entry, _n in entries]},
+            [n for _e, n in entries])  # fmt: skip
+
+
 #: Each way a cited sentence may claim against the passage recorded for it, and what G7
 #: tells of it (item 2 of the plan of 2026-11-06): more, a negation gone or new among it, a
 #: move both ways, or nothing. Two are of passages not compared, each with its sentence
@@ -29401,6 +29505,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "checker methods": method_claims().flatmap(lambda drawn: st.sampled_from(drawn[:3])),
     "prose quotations": texts(QUOTED),
     "passages": passage_files().map(lambda drawn: drawn[0]),
+    "report passages": report_passage_files().map(lambda drawn: drawn[0]),
     "table rows": table_rows(),
     "passage claims": passage_claims().map(lambda drawn: drawn[0]),
     "finding quotes": finding_quotes().map(lambda drawn: drawn[0]),

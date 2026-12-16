@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_audit_claims import registries  # noqa: F401 - loopback registries, for a report
 
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.digests import write_digest
@@ -53012,3 +53013,45 @@ def test_a_pdf_table_note_of_comma_pairs_defines_its_short_forms(tmp_path: Path)
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked, asked
     assert not {"HCQ", "ICU", "BMI"} & set(re.findall(r"\b[A-Z]{2,}\b", asked)), asked
+
+
+# ------------------------------------------------------------- a reviewer's report's passages
+
+
+@pytest.fixture
+def report_registries(registries):  # noqa: F811 - the fixture imported above
+    """The loopback registries of `test_audit_claims`, with an abstract for the report's
+    first work (`test_reviewer_report`)."""
+    from test_reviewer_report import europepmc
+
+    registries.answers["europepmc"] = europepmc
+    return registries
+
+
+def test_a_report_s_passage_retyped_from_memory_fails_its_check(
+    tmp_path: Path, report_registries, capsys
+) -> None:
+    """DESIGN.md, "A reviewer's report is drafted from its round, and the works it cites are
+    checked": a passage copied from the cited work's abstract passes `review --report-check`;
+    the same passage retyped from memory, close to the abstract's words and not them, fails,
+    and so does a citation of an entry the report's References do not hold."""
+    from test_reviewer_report import GOOD_PASSAGES, REPORT, checked, written
+
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    code, out = checked(clean, written(clean, passages=GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 0, out
+    retyped = tmp_path / "retyped"
+    retyped.mkdir()
+    remembered = [{**GOOD_PASSAGES[0], "passage": "higher doses were linked to fewer falls"},
+                  GOOD_PASSAGES[1]]  # fmt: skip
+    code, out = checked(retyped, written(retyped, passages=remembered), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1 and "report-passage-not-in-source" in out, out
+    unlisted = tmp_path / "unlisted"
+    unlisted.mkdir()
+    text = REPORT.replace("named in the protocol [2]", "named in the protocol [4]")
+    code, out = checked(unlisted, written(unlisted, text, GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1 and "report-citation-no-entry" in out, out

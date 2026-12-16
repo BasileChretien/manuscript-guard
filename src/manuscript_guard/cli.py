@@ -31,10 +31,6 @@ from manuscript_guard import (
     cli_review,
     cli_setup,
 )
-from manuscript_guard.build.document import (
-    BuildError,
-    MisreadError,
-)
 
 # The parser takes each of these from this module by name (`cli_build`'s `add_...`), so
 # they are imported here though nothing below names them.
@@ -356,6 +352,7 @@ def _pdfs_built(project, report, args: argparse.Namespace, compiled) -> int:
 def _latex_from_markdown(project, args: argparse.Namespace):
     """The LaTeX folder and PDFs of a Markdown manuscript, as `latex_pack.LatexPack`, or the
     exit status where it could not be made, said (step 11)."""
+    from manuscript_guard.build.document import BuildError
     from manuscript_guard.build.latex import LatexMissing
     from manuscript_guard.build.latex_out import build_from_markdown
 
@@ -458,6 +455,7 @@ def _build_supplement(project, assembled, *, mode: str, csl: Path | None,
     was making. A refusal does (`MisreadError`, raised): pandoc reads the supplement
     otherwise than the gates did, and the one from the last build is removed with it.
     """
+    from manuscript_guard.build.document import BuildError, MisreadError
     from manuscript_guard.gates.numbers import is_supplementary
 
     manuscript_dir = project.path("manuscript")
@@ -1491,9 +1489,21 @@ def _start_daily_update(args: argparse.Namespace, named: object) -> None:
     daily.start(getattr(args, "command", None), args, root)
 
 
+def _said_errors() -> tuple[type[Exception], ...]:
+    """The errors a command raises on purpose, each a sentence `main` prints as it is.
+
+    Python reads an `except` clause only when an exception reaches it, so these are imported
+    then: the build's and Word's modules would otherwise be most of what `--version`, `--help`
+    and the small commands import (`_lazy`).
+    """
+    from manuscript_guard.build.document import BuildError
+    from manuscript_guard.roundtrip import RoundTripError
+
+    return (ContractError, BuildError, RoundTripError)
+
+
 def main(argv: list[str] | None = None) -> int:
     from manuscript_guard.diagnostics import crashes
-    from manuscript_guard.roundtrip import RoundTripError
     from manuscript_guard.streams import utf8_when_piped
 
     utf8_when_piped()
@@ -1512,7 +1522,7 @@ def main(argv: list[str] | None = None) -> int:
     # file that is not a .docx, ended in a traceback instead of that sentence.
     try:
         return int(args.func(args))
-    except (ContractError, BuildError, RoundTripError) as exc:
+    except _said_errors() as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
     except BrokenPipeError:

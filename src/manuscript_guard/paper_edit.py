@@ -28,13 +28,21 @@ import shutil
 import stat
 import tempfile
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
-from jsonschema import Draft202012Validator
 
+from manuscript_guard import _lazy
 from manuscript_guard.contracts._schema import _not_utf8, _plain, load_schema
+
+if TYPE_CHECKING:
+    from jsonschema import Draft202012Validator
+else:
+    # `cli_setup` imports this module for `KEYS` at every start of the command line, which
+    # validates nothing: jsonschema is imported at its first call (`contracts._schema`).
+    _lazy.bind(globals(), {"jsonschema": ("Draft202012Validator",)})
 
 #: The keys `set` writes, and of them the one that holds a list.
 KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type")
@@ -261,13 +269,16 @@ def _appended(text: str, key: str, new: Any) -> str:
     return f"{body}{key}: {written(new)}{end}"
 
 
-_VALIDATOR = Draft202012Validator(load_schema("paper"))
+@cache
+def _validator() -> Draft202012Validator:
+    """The paper's schema, made into a validator at the first edit and not at import."""
+    return Draft202012Validator(load_schema("paper"))
 
 
 def _errors(document: dict) -> set[tuple[str, str]]:
     return {
         ("/".join(str(part) for part in error.absolute_path), error.message)
-        for error in _VALIDATOR.iter_errors(document)
+        for error in _validator().iter_errors(document)
     }
 
 

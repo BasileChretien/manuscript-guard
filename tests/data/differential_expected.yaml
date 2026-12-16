@@ -763,3 +763,18 @@ expected:
       cells too short (an author's panel, 2026-12-15; Basile, "Whole cells count"); the
       inputs now hold a table, quoted by two whole cells, one cell, cells of two rows and part
       of a cell, the last three still unanchored
+  - reading: pdf sidebars
+    why: >-
+      a PDF's first-page sidebar, set small and narrow beside the title and the Abstract, with
+      the blocks under it beside nothing, is taken out of what G6 and G14 read, as a running
+      head is (Basile's go-ahead of 2026-12-14, the publisher-boxes fix): the base reads its
+      lines as text, so that G6 reports "In the revised version of the manuscript" as
+      revision residue and G14 may call the reviewer's institution's short form undefined,
+      and the working tree leaves the sidebar out, keeps its lines apart, and reports
+      neither; every other block set small is read by both where it stands. On any page the
+      working tree also leaves out each block that opens on a publisher's label, a licence,
+      how to cite the paper, its editors, its dates, and a revised version's amendments as
+      F1000 sets them (Basile, 2026-12-15, "Place and label", "Add both labels"), which the
+      base reads as text, the amendments' "In the revised version" a revision's residue;
+      and a funding statement under a plain label, whose funder named once with its acronym
+      the base reports unused, is quiet (Basile, 2026-12-15, "Make it quiet")

@@ -11745,23 +11745,33 @@ Open, recorded as each change landed:
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
 
 - **A lookup takes a start that reaches no registry for a computer with no network.** Where
-  its first three requests, to two hosts or more, reach none and nothing has answered, or its
-  first under Codex with the network off (`CODEX_SANDBOX_NETWORK_DISABLED=1`), nothing more is
-  sent. `lookup` stops and says so once; `audit --lookup` keeps what `--lookup-cache` holds
-  and says each request it did not send was not asked (#1110, 2026-12-16). Pinned by
-  `tests/test_lookup.py::test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two`
+  no host has yet been reached and three requests or more, to two hosts or more, have reached
+  none, or from the first such request under Codex with the network off
+  (`CODEX_SANDBOX_NETWORK_DISABLED=1`), nothing more is sent. `lookup` stops and says so once; `audit --lookup` keeps what
+  `--lookup-cache` holds and says each request it did not send was not asked (#1110,
+  2026-12-16). Pinned by
+  `tests/test_lookup.py::test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two`,
+  `tests/test_lookup.py::test_lookup_with_no_network_stops_says_why_once_and_writes_nothing`
   and
   `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`.
   - A host that takes the connection and does not answer in time is counted as not reached,
-    like one that could not be connected to, so it counts toward the stop; the message says
-    "no answer within" the time allowed (round 1 of the review of #1110). Pinned by
+    like one that could not be connected to, so it counts toward the stop, and the stop's
+    message says there was no connection to it (round 1 of the review of #1110, round 1 of
+    #1129). Pinned by
     `tests/test_lookup.py::test_a_host_that_takes_the_connection_and_never_answers_counts_as_unreached`.
-  - Codex's variable is read as Codex's program has it, and was never seen set in a session.
-    Under it the first request that reaches no host stops the run, with the advice to give
-    Codex network access for the turn. Were Codex to leave it set in a turn given the network,
-    a first registry that is down or slow would stop the run with that advice (round 1 of the
+  - Requests to one host alone never stop a run, however many reach it not. With no network,
+    a reference list that gives only PMIDs, for instance, asks PubMed alone, and each
+    reference says PubMed did not answer, as before #1110 (round 1 of #1129). Pinned by
+    `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
+  - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
+    advice to give Codex network access for the turn, and leaves the rest of an audit
+    unasked. What the variable means is taken from Codex's program, where it was found; it was
+    never seen set in a session. Were Codex to leave it set in a turn given the network, a
+    first registry that is down or slow would do the same, with that advice (round 1 of the
     review of #1110). Pinned by
-    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`.
+    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`
+    and
+    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`.
   - A network that lets some registries through and not others is taken for one that lets
     none through once the start has reached none: a registry asked after that is not asked,
     though it would have answered. A firewall that blocks Crossref, OpenAlex and DataCite and

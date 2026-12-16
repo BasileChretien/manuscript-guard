@@ -2033,7 +2033,8 @@ def test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up(
     """Codex's agent ran `audit --lookup` with the network off, read "did not answer" once
     for each registry and each reference, and took it for the registries' answer
     (2026-12-16). The audit now stops asking at once, takes nothing as looked up, and says
-    why and what to do, in the report, its draft, its JSON and on stderr."""
+    why and what to do, in the report, its draft, its JSON and on stderr. Known gaps, "A
+    lookup takes a start that reaches no registry for a computer with no network"."""
     if codex:
         monkeypatch.setenv(http.NETWORK_OFF, "1")
     else:

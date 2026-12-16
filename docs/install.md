@@ -230,7 +230,7 @@ on macOS, and `$XDG_STATE_HOME` or `~/.local/state` elsewhere.
 It never starts on a CI runner, where `CI` is set to anything but `0`, `false`, `no` or `off`,
 or where Azure Pipelines' `TF_BUILD`, Jenkins' `JENKINS_URL`, AWS CodeBuild's
 `CODEBUILD_BUILD_ID`, TeamCity's `TEAMCITY_VERSION` or Bamboo's `bamboo_planKey` is set. Nor
-does it start under `--offline`, from a hook, or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
+does it start under `--offline`, from a hook, from [pre-commit](github-actions.md#before-each-commit-with-pre-commit), or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
 
 On Windows R is often there but not found: CRAN's installer adds nothing to PATH. doctor
 finds it where it is and gives the `setx` line that names it, `MANUSCRIPT_GUARD_RSCRIPT`; a
@@ -351,7 +351,8 @@ as a bare `Infinity`, as the Python emitter writes it: `check` reads it, and a s
 reader, R's `jsonlite::fromJSON` or a browser's `JSON.parse`, refuses the file.
 
 A figure script records what it drew, so that `check` reads a PNG through the vector figure
-drawn with it, as Python's `render.record` does:
+drawn with it, as Python's `render.record` does. In a project, the record also names the
+script by its path from the project's root, and in a repository the commit checked out:
 
 ```r
 pdf("figures/forest.pdf"); print(plot); dev.off()

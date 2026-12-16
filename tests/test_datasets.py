@@ -739,13 +739,13 @@ def test_the_words_around_a_citation_s_key_are_the_sentence_s() -> None:
     ]
 
 
-def test_a_braced_citation_key_is_read_as_words() -> None:
-    """A known gap (DESIGN.md): a braced key, Pandoc's `@{...}`, is not blanked, so its words
-    are read as the sentence's, and a typed date beside one is warned of. No other rule in
-    the project reads a braced key either."""
-    assert _said("Approval came on {{results.old.extracted}} [@{who-extraction:2020}].") == [
-        "{{results.old.extracted}}"
-    ]
+def test_a_braced_citation_key_is_passed_over_as_a_plain_one_is() -> None:
+    """A braced key, pandoc's `@{...}`, is a name and not the sentence's words, as a plain
+    key is: its "extraction" dated the data, and a typed date beside it was warned of (a
+    Known gap until the reading of identifier keys)."""
+    for cited in ("[@{who-extraction:2020}]", "@{who-extraction:2020}",
+                  "[@who-extraction:2020]"):  # fmt: skip
+        assert _said(f"Approval came on {{{{results.old.extracted}}}} {cited}.") == [], cited
 
 
 @pytest.mark.parametrize(

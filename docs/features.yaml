@@ -159,6 +159,19 @@ features:
     tests: [tests/test_github_action.py]
     docs: docs/github-actions.md
 
+  - id: pre-commit-hook
+    stage: start
+    title: Checks before each commit
+    says: >-
+      A pre-commit hook runs the checks before each commit of the paper's repository, and
+      refuses the commit while a finding due at the paper's stage is open.
+    status: works
+    commands: [check]
+    tests:
+      - tests/test_pre_commit.py
+      - tests/test_doctor_daily.py::test_a_check_pre_commit_runs_does_not_start_it
+    docs: docs/github-actions.md#before-each-commit-with-pre-commit
+
   - id: report-issue
     stage: start
     title: Report a problem
@@ -487,13 +500,15 @@ features:
     says: >-
       The numbers a figure draws, in its file and in the script that drew it, come from the
       results. A raster beside a vector figure is let through on its strength only where the
-      script, in Python or R, recorded that it drew both in one run.
+      script, in Python or R, recorded that it drew both in one run. In a project the record
+      names the script by its path there, and in a repository the commit it ran at.
     status: works
     gates: [G3]
     tests:
       - tests/test_figures.py
       - tests/test_placed_figures.py
       - tests/test_r_emitter.py::test_r_records_a_render_as_python_does_byte_for_byte
+      - tests/test_r_emitter.py::test_r_records_the_script_s_path_and_commit_as_python_does_byte_for_byte
 
   - id: figure-access
     stage: write
@@ -591,6 +606,27 @@ features:
       - tests/test_latex_cite.py::test_sync_bib_refuses_a_manuscript_its_reader_refuses
       - tests/test_sync_sources.py
       - tests/test_fetch_sources.py
+
+  - id: identifier-keys
+    stage: cite
+    title: A work cited by its identifier
+    says: >-
+      Reads a work cited by its identifier, as `@doi:10.1038/nature12373` or in pandoc's
+      braces, and says where the identifier is malformed or a DOI written without braces is
+      cut short at a bracket.
+    status: partial
+    gates: [G7]
+    tests:
+      - tests/test_corruption.py::test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught
+      - tests/test_corruption.py::test_an_identifier_key_whose_identifier_is_malformed_is_caught
+      - tests/test_properties.py::test_an_identifier_key_is_read_as_pandoc_reads_it
+      - tests/test_properties.py::test_a_doi_key_cut_short_is_told_with_its_whole_key
+      - tests/test_properties.py::test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript
+      - tests/test_pandoc_agreement.py::test_the_toolkit_reads_the_citations_pandoc_reads
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      The work is not looked up yet, and no entry is written from the answer: until then an
+      identifier key needs an entry in references.bib, as any other key does.
 
   - id: sources-gathered
     stage: cite
@@ -857,6 +893,7 @@ features:
       - tests/test_relations.py
       - tests/test_stats.py
       - tests/test_one_sided.py
+      - tests/test_oracles.py::test_a_p_is_worked_out_from_its_statistic_as_statcheck_works_it_out
       - tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning
 
   - id: reworded
@@ -1108,6 +1145,7 @@ features:
     tests:
       - tests/test_audit.py
       - tests/test_audit_roundings.py
+      - tests/test_oracles.py::test_grim_grimmer_and_debit_say_what_scrutiny_says
       - tests/test_audit_percentages.py
       - tests/test_audit_sections.py
       - tests/test_audit_pdf.py
@@ -1133,23 +1171,36 @@ features:
     says: >-
       Reads a PDF paper's words where each is set on its page, so that the writing and
       language checks read its paragraphs across columns and pages, its tables and legends
-      as tables and legends, and not its running heads or line numbers; the language
+      as tables and legends, and not its running heads, its line numbers or the publisher's
+      matter, the sidebar beside its first page's text and the blocks that open on a
+      publisher's label, a licence, how to cite it, its editors, its dates; the language
       checks ask nothing of a line that a maths font read wrongly, where a short form's
       definition and use still count.
     status: partial
     commands: [audit]
     tests:
       - tests/test_properties.py::test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset
+      - tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands
       - tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over
       - tests/test_corruption.py::test_a_definition_a_pdf_s_column_and_a_legend_break_is_one
       - tests/test_audit_pdf.py::test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines
       - tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before
+      - tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read
+      - tests/test_audit_pdf.py::test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_and_g14_read
+      - tests/test_audit_pdf.py::test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar
+      - tests/test_audit_pdf.py::test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar
+      - tests/test_audit_pdf.py::test_a_figure_s_words_far_apart_at_a_first_page_s_column_top_are_no_sidebar
+      - tests/test_audit_pdf.py::test_a_figure_s_word_beside_a_blank_of_the_other_column_is_no_sidebar
+      - tests/test_audit_pdf.py::test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words
+      - tests/test_audit_pdf.py::test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken
+      - tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s
     docs: docs/install.md
     limits: >-
       Needs poppler's pdftotext, Xpdf's giving no word's place; only the writing and
       language checks read the paragraphs, the numbers, the Abstract, the references and
-      compare reading the PDF's lines as before; front matter and side boxes are read as
-      prose (DESIGN.md, Known gaps).
+      compare reading the PDF's lines as before; the sidebar is found by where it stands and
+      the rest of the publisher's matter by its labels, in English; other front matter and
+      side boxes are read as prose (DESIGN.md, Known gaps).
 
   - id: audit-displays
     stage: others

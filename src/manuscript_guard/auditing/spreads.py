@@ -30,6 +30,7 @@ from manuscript_guard.stats.granularity import (
     possible,
     sd_described,
     sd_possible,
+    sd_unassessed,
     table_binary,
 )
 from manuscript_guard.text.tables import Table
@@ -42,7 +43,6 @@ UNFOUND_CODE = "binary-unfound"
 
 #: Why a spread is held to nothing, where it is for no reason the table gives.
 _N_UNDER_ONE = "its column's n is under 1"
-_TOO_MANY_TOTALS = "more than 100,000 totals would be tried"
 _TOO_MANY_ONES = "more than 100,000 counts of ones would be tried"
 
 
@@ -55,8 +55,8 @@ def held_sd(mean: Mean) -> bool | None:
 def sd_held(mean: Mean) -> tuple[bool | None, str | None]:
     """GRIMMER's verdict on the SD printed with a mean of whole numbers, and why it is held
     to nothing where it is: a label or a header names it as no SD, its n is under 1, or too
-    many totals would be tried. No spread printed, or a mean GRIM rules out, which is said
-    as a mean, is held to nothing for no reason to give."""
+    many totals or samples would be tried (`sd_unassessed`). No spread printed, or a mean
+    GRIM rules out, which is said as a mean, is held to nothing for no reason to give."""
     if mean.spread is None or possible(mean.mean, mean.n) is False:
         return None, None
     if mean.not_an_sd is not None:
@@ -64,7 +64,7 @@ def sd_held(mean: Mean) -> tuple[bool | None, str | None]:
     if mean.n < 1:
         return None, _N_UNDER_ONE
     verdict = sd_possible(mean.mean, mean.spread, mean.n)
-    return verdict, _TOO_MANY_TOTALS if verdict is None else None
+    return verdict, sd_unassessed(mean.mean, mean.n) if verdict is None else None
 
 
 def held_binary(mean: Mean) -> bool | None:

@@ -46,10 +46,18 @@ a fix".
     `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
   - The skeleton is drafted from one round, and an earlier round's findings are not in it.
     Accepted.
-  - A line that opens on `>`, after any spaces, is a quotation of the paper and is not read
-    (round 1 of #1114). A quotation's line that goes on without its own `>`, or one after a
+  - A line that opens on `>`, after any spaces, where a block opens is a quotation of the
+    paper and is not read (round 1 of #1114), and one under a line of a paragraph is the
+    paragraph's (round 2). A quotation's line that goes on without its own `>`, or one after a
     list's marker on the same line (`- > ...`), is read as the report's, and its numbers in
     brackets are held to the References. Accepted.
+  - A line that opens on `>` under an HTML comment, a table, a fenced div or a line block is
+    read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
+    to the References. Pinned by
+    `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
+  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
+    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
+    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.
@@ -14081,7 +14089,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     place. The text each reads can differ, and with it the report: on 20 papers of the
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
-    14, the version named aside. Each report names the `pdftotext` that read it. CI's
+    14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
+    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
+    poppler read, and how often that changes the findings is not measured. Each report names
+    the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text
     needs poppler-data's character maps (a CJK font with no map of its own to Unicode) gives
@@ -15082,11 +15093,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
   - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
-    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
-    are kept by the words they share with it, so a title over a third of whose words are cut finds
-    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
-    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    registry's title and in what Crossref is asked, where the words of both readings are sent and
+    its answers kept by those they share with either (Basile, 2026-12-15); a cut before a capital
+    ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft hyphen inside a line; and a
+    first author's name that is cut is not joined. Pinned by
     `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
+  - A report names each place in a title a line's end may have cut, and shows the title as
+    printed: a hyphen hung inside a line, "Short- and long-term", is named too, since nothing in
+    the text tells it from a cut (round 1 of #1107's review). Pinned by
+    `tests/test_audit_by_title.py::test_a_hung_hyphen_is_shown_as_printed_and_named_only_as_a_place_that_may_be_a_cut`.
+  - Initials in capitals that spell a short word, "P.", "ST." or "ED.", end the authors only
+    after a surname written first: after an author whose undotted initials end before a comma,
+    a semicolon or "and", "Smith J, Lee P."; after the name's own comma, "Lee, P."; or where the
+    name opens the entry and the next word opens a title rather than ends a name (round 1 of
+    #1107's review). Elsewhere the stop is read as a short word's, as before, the authors run
+    on and the journal's name is read as the title: dotted initials, "Smith J.K., Lee P.", a
+    surname of two words with no particle, "Smith J, Garcia Lopez P.", and a lone author before
+    a title of one word or one whose capitalised words are joined by "and", "Okafor P. Kites.",
+    "Okafor P. Kites and Winds over Towns.". Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_initials_that_spell_a_short_word_are_as_known_gaps_says`.
     - An article by its volume, a comma and its pages is known only where its year stands in brackets
     after its authors, every one read, and both its pages are given. Not read are, for instance, one
     page alone ("Cell 4, 105."), two pages that read as years, 1500 to 2099, which may be an

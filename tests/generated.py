@@ -9598,7 +9598,11 @@ _BESIDE, _UNCITED = 4, 5
 #: quotes a finding's quote, under its item; at the margin; deeper in a list; after a tab;
 #: nested in another quotation; and over two lines, each with its own ">".
 REPORT_QUOTED = ("under an item", "at the margin", "deeper in a list", "after a tab", "nested",
-                 "over two lines")  # fmt: skip
+                 "over two lines", "under a heading", "past a line without its mark")  # fmt: skip
+#: How a line of a reviewer's own that opens on ">" goes on with the paragraph above it, as
+#: pandoc reads it: a hard wrap's "> 0.05", or a quotation typed with no blank line above.
+REPORT_RUN_ON = ("a hard wrap", "two hard wraps", "indented", "under a lead-in",
+                 "under a list item's line", "under an item at the margin")  # fmt: skip
 
 
 def _report_quoted(sentence: str, how: str) -> str:
@@ -9610,7 +9614,26 @@ def _report_quoted(sentence: str, how: str) -> str:
         "after a tab": lambda: f"\t> {sentence}",
         "nested": lambda: f"> > {sentence}",
         "over two lines": lambda: "> " + sentence.replace(" the drug", "\n> the drug", 1),
+        "under a heading": lambda: f"### Quoted\n> {sentence}",
+        "past a line without its mark": lambda: "> " + sentence.replace(
+            " the drug", "\nthe drug", 1).replace(" rate ", " rate\n> ", 1),
     }[how]()
+
+
+def _report_run_on(at: int, how: str) -> str:
+    """A paragraph of a report's own whose line opening on ">" cites work 4 in "wrapped
+    cohort `at`", written as `how`."""
+    said = f"wrapped cohort {at}"
+    return {
+        "a hard wrap": f"The rate held at p\n> 0.05 in {said} [{_BESIDE}].",
+        "two hard wraps": f"The rate held at p\n> 0.05 and p\n> 0.01 in {said} [{_BESIDE}].",
+        "indented": f"The rate held at p\n\t> 0.05 in {said} [{_BESIDE}].",
+        "under a lead-in": f"The authors write:\n> In {said}, rates rose [{_BESIDE}].",
+        "under a list item's line": f"1. The panel found that\n   > in {said}, rates rose "
+                                    f"[{_BESIDE}].",
+        "under an item at the margin": f"- The panel found that\n> in {said}, rates rose "
+                                       f"[{_BESIDE}].",
+    }[how]  # fmt: skip
 
 
 def _report_written(sentence: str, marker: str, how: str) -> str:
@@ -9646,7 +9669,9 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
     sentence's opening words is wrong in every example. A claim cites its own entry alone,
     beside another or in a range, its own paragraph or after a sentence of its paragraph. One
     claim drawn is also quoted, in each way of `REPORT_QUOTED`, as the paper's sentence a
-    finding quotes: an entry belongs to the claim alone, never to a quotation of it."""
+    finding quotes: an entry belongs to the claim alone, never to a quotation of it. And a
+    paragraph of the report's own in each way of `REPORT_RUN_ON`, a line of it opening on ">"
+    under one of its lines, cites work 4 there: it is the report's, as pandoc reads it."""
 
     def words() -> str:
         said = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)))
@@ -9673,6 +9698,7 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
                  "cites": _UNCITED if how == "entry not cited" else n},
                 (n, how),
             ))  # fmt: skip
+    pieces += [_report_run_on(at, how) for at, how in enumerate(REPORT_RUN_ON, 1)]
     pieces = draw(st.permutations(pieces))
     body = "".join(f"{' '.join(words() for _ in range(draw(st.integers(1, 3))))}\n\n{piece}\n\n"
                    for piece in pieces)  # fmt: skip
@@ -18692,6 +18718,52 @@ def printed_reference_lists(
     return "\n".join(lines) + "\n", spans, expected
 
 
+#: How an entry of a PDF's numbered list gives its identifier, each by its name: the lines it
+#: ends with, and the DOI and the PMID read of it and whether it is held back as one that may
+#: run on (an author's paper, 2026-12-15). `{doi}` is a DOI's prefix and the first part of its
+#: suffix, which ends on a hyphen; `{rest}` the rest; `{pmid}` a PMID.
+IDENTIFIED_BY = {
+    "a DOI on one line": (["doi:{doi}{rest}"], "{doi}{rest}", None, False),
+    "a DOI cut at its hyphen": (["doi:{doi}", "{rest}"], "{doi}{rest}", None, False),
+    "a DOI's link cut at its hyphen": (["https://doi.org/{doi}", "{rest}."], "{doi}{rest}", None,
+                                       False),
+    "a DOI cut at its hyphen, a word after it": (["doi:{doi}", "Epub ahead of print."], None,
+                                                 None, True),
+    "a PubMed link": (["https://pubmed.ncbi.nlm.nih.gov/{pmid}/"], None, "{pmid}", False),
+    "NCBI's older PubMed link": (["http://www.ncbi.nlm.nih.gov/pubmed/{pmid}"], None, "{pmid}",
+                                 False),
+    "a PubMed link cut after its prefix": (["https://pubmed.ncbi.nlm.nih.gov/", "{pmid}/"], None,
+                                           "{pmid}", False),
+    "a PMID typed": (["PMID: {pmid}."], None, "{pmid}", False),
+    "a link to another site's pubmed": (["https://example.org/pubmed/{pmid}"], None, None,
+                                        False),
+}
+#: The rests of a DOI cut at its hyphen, as Elsevier's, an AACR journal's and a society's are.
+_DOI_RESTS = ("{n}({yy})00{m}-{d}", "{n}.ABC-{yy}-{m}", "20{yy}-0{d}-{m}")
+
+
+@st.composite
+def identified_entries(draw: st.DrawFn) -> tuple[str, list[tuple[str, str | None, str | None,
+                                                                 bool]]]:  # fmt: skip
+    """A PDF's numbered list whose entries give their identifier each way of `IDENTIFIED_BY`,
+    in an order drawn, every way in every example; with each entry's way, its DOI and its PMID
+    as they are to be read, and whether it is held back as one that may run on."""
+    lines = ["References"]
+    expected = []
+    for number, how in enumerate(draw(st.permutations(tuple(IDENTIFIED_BY))), start=1):
+        shown, doi, pmid, held = IDENTIFIED_BY[how]
+        parts = {"n": draw(st.integers(1000, 9999)), "m": draw(st.integers(100, 9999)),
+                 "yy": draw(st.integers(10, 99)), "d": draw(st.integers(1, 9))}  # fmt: skip
+        fill = {"doi": f"10.{draw(st.integers(1000, 99999))}/s{draw(st.integers(100, 9999))}-",
+                "rest": draw(st.sampled_from(_DOI_RESTS)).format(**parts),
+                "pmid": str(draw(st.integers(10_000, 39_999_999)))}  # fmt: skip
+        lines.append(f"{number}. {draw(word_names())} A. A study of things. J Ex. 2019;1:1-2.")
+        lines += [line.format(**fill) for line in shown]
+        expected.append((how, doi.format(**fill).lower() if doi else None,
+                         pmid.format(**fill) if pmid else None, held))  # fmt: skip
+    return "\n".join(lines) + "\n", expected
+
+
 #: The first authors a generated list by author is sorted by, in order: a particle, a
 #: capital with an accent, which sorts as its letter does, and one with a stroke, which
 #: Unicode gives no letter and accent for and a list files under L, among them.
@@ -22140,6 +22212,23 @@ UNIDENTIFIED_ENTRIES = {
         "{a} {i}. {t}. Proceedings of the Example Academy. {year};{vol}:{page}-{end}.",
         "article",
     ),
+    # An author's paper, 2026-12-15: a last author's initials that spell a short word, "P." or
+    # "ST.", end the authors as any initials do; editors named as the authors end at "eds.".
+    "an article whose last author's initials spell a short word": (
+        "{a} {i}, {b} {short}. {t}. {journal}. {year};{vol}({issue}):{page}-{end}.", "article"),
+    "a chapter by its editors": (
+        "{a} {i}, {b} {j}, eds. {t}. In: {b} {j}, eds. Handbook of reports. {place}: "
+        "{publisher}; {year}.", "chapter"),
+    "a book by its editors": ("{a} {i}, {b} {j}, eds. {t}. {place}: {publisher}; {year}.",
+                              "book"),
+    # Round 1 of #1107's review: a given name's middle initial that spells a short word, "Kim P.
+    # Lee", ends no authors; only a surname written first, "Lee P.", does.
+    "an article in Chicago's style, a middle initial that spells a short word": (
+        "{a}, Ann {d}., and Kim {short}. {b}. \u201c{t}.\u201d {long} {vol}, no. {issue} ({year}): "
+        "{page}-{end}.", "article"),
+    "a conference paper in ACL's style, a middle initial that spells a short word": (
+        "Ann {a} and Kim {short}. {b}. {year}. {t}. In Proceedings of the {day}th {meeting} on "
+        "Records, pages {page}-{end}.", "conference paper"),
 }
 #: Titles an article or a book is cited by: one with a colon, one with accents, one with a
 #: question mark, one with "U.S.", whose stop ends no title, and one with an apostrophe.
@@ -22192,6 +22281,7 @@ _UNIDENTIFIED_PARTS = {
     "meeting": st.sampled_from(("Conference", "Symposium", "Workshop", "Congress", "Meeting")),
     "venue": st.sampled_from(("SIGIR", "RecSys", "NeurIPS", "EMNLP-IJCNLP")),
     "its": st.sampled_from(("2018 IEEE", "3rd", "International", "24th Annual")),
+    "short": st.sampled_from(("P", "PP", "ST", "ED", "DR", "VS", "NO")),
 }  # fmt: skip
 
 
@@ -30031,6 +30121,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "word lists marked": marked_word_lists().map(lambda drawn: drawn[0]),
     "word lists marked converted": st.one_of(marked_word_lists(), marked_word_lists(
         headings=False)).map(lambda drawn: drawn[0]),
+    "printed identifiers": identified_entries().map(lambda drawn: drawn[0]),
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),

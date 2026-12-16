@@ -712,14 +712,13 @@ def nocite_lines(nocite: tuple[str, ...], *, one_string: bool = False) -> list[s
 def _unread_keys():
     """The keys pandoc 3.9 reads that `zotero.find_citations` does not, measured with
     `-f markdown -t native`: one that opens with a digit or `_`, `@2019who` or `@_x`, its
-    punctuation inside it only, and a braced one, `@{zeta.2001}`, a brace inside it at one
-    depth. A braced key that holds a space, `@{a b}`, pandoc reads as text. The `@` is not
-    glued to a word, as `find_citations` reads it."""
+    punctuation inside it only. A braced one, `@{zeta.2001}`, `find_citations` reads since
+    the reading of identifier keys (`text/citekeys.py`). The `@` is not glued to a word, as
+    `find_citations` reads it."""
     from manuscript_guard.zotero.citations import _NOT_GLUED
 
     return re.compile(
-        rf"(?=-?@){_NOT_GLUED}-?@(?:\{{(?P<braced>(?:[^\s{{}}]|\{{[^\s{{}}]*\}})+)\}}"
-        r"|(?P<key>[0-9_](?:\w|[:.#$%&\-+?<>~/](?=\w))*))"
+        rf"(?=-?@){_NOT_GLUED}-?@(?P<key>[0-9_](?:\w|[:.#$%&\-+?<>~/](?=\w))*)"
     )
 
 
@@ -737,8 +736,7 @@ def nocite_asks(nocite, path: Path | None = None) -> tuple[bool, frozenset[str]]
     every = any(asks_every(said) for said in nocite)
     read = [outside_code(said) for said in nocite]
     keys = {use.citekey for text in read for use in find_citations(text, where)}
-    keys |= {found["braced"] or found["key"] for text in read
-             for found in _unread_keys().finditer(text)}  # fmt: skip
+    keys |= {found["key"] for text in read for found in _unread_keys().finditer(text)}
     return every, frozenset(keys)
 
 

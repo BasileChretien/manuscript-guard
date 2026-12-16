@@ -17,6 +17,7 @@ import re
 from bisect import bisect_right
 from functools import lru_cache
 
+from manuscript_guard.text.citekeys import KEY
 from manuscript_guard.text.comments import comment_spans
 from manuscript_guard.text.fences import Fence, fenced_spans
 
@@ -584,7 +585,9 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     # checked. Ordinary pandoc usage, too — `[@key, p. 33]` is how anyone writes a locator —
     # so an honest author got no warning either way. The prefix form `[see 42; @key]` was
     # already read, because the old pattern was anchored at `[@`; the asymmetry was accidental.
-    ("citation-bare", re.compile(r"(?<![\w`])-?@[A-Za-z][\w:.#$%&+?<>~/-]*")),
+    # A key plain or braced (`text/citekeys.py`): `@{doi:10.1016/S0140-6736(20)30183-5}` was
+    # read as words, and the digits in it as the manuscript's numbers.
+    ("citation-bare", re.compile(rf"(?<![\w`])-?@{KEY}")),
     ("pandoc-attr", re.compile(r"\{[.#][^}\n]*\}")),
 )
 

@@ -1951,7 +1951,10 @@ Added by the adversarial review, verified and **not** fixed:
     `tests/test_corruption.py::test_a_section_row_naming_its_spread_is_not_carried_down`.
   - GRIMMER is a necessary condition only, as rsprite2 says of it: an SD it passes may still
     be impossible for the scale's range, which a table does not give, so rsprite2's
-    `boundary_test` is not run. Accepted.
+    `boundary_test` is not run. Of whole numbers with no range it is exact: for two to four
+    of them, where a sum of squares of the total's parity and no less than the evenest's can
+    be one no sample has, the samples are tried (B2, where rsprite2's test passed SDs that
+    scrutiny 1.0.0 and the samples refuse). Accepted.
   - In `audit` a mean of several items per person is read as one number each, as for GRIM, so
     an SD that is right for its items can be listed; the ledger takes `items`. Accepted.
   - DEBIT takes both ends of each half unit, where the paper takes an SD of 0.37 for 0.365 to
@@ -1970,6 +1973,19 @@ Added by the adversarial review, verified and **not** fixed:
     rsprite2 stops at a million (round 1 of #665: G7 took seconds over a million): in
     `audit` the spread is counted as passed over, in the ledger it is
     `quote-sd-not-assessable`. Accepted.
+  - So does GRIMMER for two to four numbers where the samples to try are more than 100,000,
+    as for four with an SD of 400.003; three with one of 30000.0 are fewer, and passed as
+    soon as a sample is found. An SD that rsprite2's sums of squares rule out is ruled out
+    before any sample is tried. Pinned by
+    `tests/test_corruption.py::test_grimmer_of_few_numbers_past_100_000_samples_is_not_assessable`.
+  - For two to four numbers, the searches for the nearest SD below and above each have
+    their own 100,000 samples, besides the 100,000 of the test itself. So an SD the test
+    rules out can take three such searches, and where those for the nearest SDs run out
+    the finding names none: four numbers with a mean of 4 and an SD of 151.750 are ruled
+    out after about 39,000 samples, both searches then run past 100,000, and the finding
+    took about a second to write (round 1 of #1109). Where only one ran out, the finding
+    would call the other side's SD the nearest, though one as near may lie on the side
+    not searched. Accepted.
   - The ledger's SD is held to be printed in the quote as a number, anywhere in it, not to
     stand beside the mean. Accepted.
 - **A name or a unit typed with pandoc's subscript and superscript signs was an unbound
@@ -10982,11 +10998,27 @@ Open, recorded as each change landed:
   `tests/test_corruption.py::test_a_full_date_of_the_data_emitted_as_a_string_is_told_what_a_year_does`,
   `tests/test_corruption.py::test_a_date_not_declared_an_event_s_is_warned_of_with_the_word_that_dated_the_data`
   and `tests/test_corruption.py::test_a_date_of_an_event_declared_so_is_not_taken_for_the_data_s`.
-- **A braced citation key is read as words.** Pandoc's `[@{who-extraction:2020}]` is not
-  blanked as a key is, so its "extraction" dates the data, and a typed date beside it is
-  warned of (`test_a_braced_citation_key_is_read_as_words`). No rule in the project reads a
-  braced key.
-  Pinned by `tests/test_datasets.py::test_a_braced_citation_key_is_read_as_words`.
+- **A braced key holding a closing bracket in a group, or braces two deep, is not read.**
+  Pandoc reads a braced key to its closing brace: `[@{doi:10.1/a]b}]` cites `doi:10.1/a]b`,
+  and `@{a{b{c}}}` cites `a{b{c}}`. The toolkit ends a group at its first `]`, as it ends one
+  whose key is plain, and reads braces inside a key one deep, `@{a{b}c}`, so it reads no key
+  in either.
+  Pinned by `tests/test_pandoc_agreement.py::test_a_braced_key_holding_a_closing_bracket_or_braces_two_deep_is_not_read`.
+- **A plain key ends after a mark pandoc leaves out.** Pandoc takes a mark other than a
+  letter, a digit or `_` into a plain key only where one of those follows it, so it reads
+  `@smith2020?` as `smith2020`, `@smith-` as `smith` and `[@doi:10.1002/(SICI)1]` as
+  `doi:10.1002`. The toolkit takes every mark a key may hold into it but a full stop, a
+  comma, a semicolon and a colon at its end, and reads `smith2020?`, `smith-` and
+  `doi:10.1002/`, which then match nothing in the library. G7's `identifier-key-cut` names
+  such a DOI key as the toolkit reads it, and gives the braced form whole.
+  Pinned by `tests/test_pandoc_agreement.py::test_a_plain_key_ends_after_a_mark_pandoc_leaves_out`.
+- **A DOI holding a square bracket, cited plain, is not told cut.** What follows a plain key
+  with no space is read up to a square bracket, because a locator or a footnote's mark glued
+  to a narrative key, `@doi:10.1038/x[p. 4]` or `@doi:10.1038/x[^2]`, is no part of the key
+  to pandoc (round 1 of #1108). So `[@doi:10.1234/y[1]2]`, which pandoc reads as
+  `doi:10.1234/y` with the rest as text, matches nothing in the library and G7 does not say
+  it is cut short or give its braced form.
+  Pinned by `tests/test_corruption.py::test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut`.
 - **A narrative key after an underscore or a backquote is not read.** Pandoc cites `@key` in
   `x_@key` and in `` `x`@key ``; the reader takes the underscore for part of a word and the
   backquote for code, and reads no citation in either. An `@` after a letter, a digit or

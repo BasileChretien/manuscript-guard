@@ -398,11 +398,13 @@ def latex_code_links(project, results) -> CodeLinks | None:
 
 def _printed_bindings(project, supplementary: bool) -> list:
     """Each binding of one LaTeX document that TeX prints, with its file, in the order TeX
-    reads them: each file from its start to the `\\endinput` it stops at, a file it inputs
-    read where the `\\input` stands, as often as TeX reads one, and the author's package
-    where TeX first loads it; not one in what TeX prints as written (a `verbatim` block)
-    (rounds 1 to 3 of #1121: worked out from where each file is first named, a file reached
-    by a later input kept the place of an earlier one TeX never read)."""
+    reads them: each file from its start to the `\\endinput` it stops at, and a file it inputs
+    or the author's package it loads read once, where TeX first reads it; not one in what TeX
+    prints as written (a `verbatim` block). Once, because a file input twice may stop at a
+    guard the second time, which is not evaluated here, and a file read each time would make
+    the walk grow with every level that inputs one twice (rounds 1 to 4 of #1121: worked out
+    from where each file is first named, a file reached by a later input kept the place of an
+    earlier one TeX never read)."""
     from manuscript_guard.text.latex.structure import as_text, endinput, read_document
     from manuscript_guard.text.latex.views import bindings
 
@@ -412,9 +414,9 @@ def _printed_bindings(project, supplementary: bool) -> list:
         return []
     entry = next(iter(read))
     printed: list = []
-    loaded: set[str] = set()
+    walked = {entry}
 
-    def walk(path: str, inside: frozenset[str]) -> None:
+    def walk(path: str) -> None:
         source = read[path]
         stop = endinput(source)
         read_to = len(source.text) if stop is None else stop[2]
@@ -431,13 +433,11 @@ def _printed_bindings(project, supplementary: bool) -> list:
             if kind == "binding":
                 if not any(start <= at < end for start, end in unread):
                     printed.append((path, what))
-            elif what in read and what not in inside and not (kind == "package"
-                                                              and what in loaded):  # fmt: skip
-                if kind == "package":
-                    loaded.add(what)
-                walk(what, inside | {what})
+            elif what in read and what not in walked:
+                walked.add(what)
+                walk(what)
 
-    walk(entry, frozenset({entry}))
+    walk(entry)
     return printed
 
 

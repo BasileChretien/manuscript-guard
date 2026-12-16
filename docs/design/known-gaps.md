@@ -16217,7 +16217,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A manuscript written in LaTeX, whose figures are placed by `\mg{figure.key}`, gets the
     page but no link in its document. Pinned by
     `tests/test_code_links.py::test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order`.
-  - On the page of a manuscript written in LaTeX, a binding in a command's definition gives
+  - On the page of a manuscript written in LaTeX, a file TeX inputs twice gives each of its
+    bindings one row, where TeX first reads it, and a binding in a command's definition gives
     one row, however often the command is used: at the definition, or where TeX first loads
     the author's package that holds it. A package that only another package loads is not
     read, and gives none. Accepted.

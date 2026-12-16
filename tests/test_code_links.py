@@ -582,11 +582,11 @@ def _latex_manuscript(project: Path) -> None:
 
 def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(project: Path) -> None:
     """A manuscript written in LaTeX gets the page, its rows in the order TeX prints them: a
-    file it inputs between the lines before the `\\input` and those after, a file a later
-    `\\input` reaches where that one stands, the author's package where it is loaded, in the
-    supplement too, and nothing in a comment, in a `verbatim` block, which TeX prints as it is
-    written, after the `\\endinput` a file stops at, or in a file only an `\\input` past it
-    reaches (rounds 1 to 3 of #1121). Its documents carry no link (Known gaps)."""
+    file it inputs between the lines before the `\\input` and those after, once, where TeX
+    first reads it, as a later `\\input` may reach it, the author's package where it is loaded,
+    in the supplement too, and nothing in a comment, in a `verbatim` block, which TeX prints as
+    it is written, after the `\\endinput` a file stops at, or in a file only an `\\input` past
+    it reaches (rounds 1 to 4 of #1121). Its documents carry no link (Known gaps)."""
     from manuscript_guard.build.code_links import latex_code_links
     from manuscript_guard.contracts import load_namespace, load_project
 
@@ -594,7 +594,7 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
     main_tex = project / "manuscript" / "main.tex"
     text = main_tex.read_text(encoding="utf-8")
     at = text.index("The reporting odds ratio was")
-    unprinted = ("\\input{between}\n\\mg{results.case.n_cases}\n\\input{late}\n"
+    unprinted = ("\\input{between}\n\\mg{results.case.n_cases}\n\\input{late}\n\\input{twice}\n"
                  "% \\mg{results.ror.ci_low}\n"
                  "\\begin{verbatim}\n\\mg{results.ror.ci_low}\n\\end{verbatim}\n")
     main_tex.write_text(text[:at] + unprinted + text[at:], encoding="utf-8", newline="")
@@ -636,7 +636,8 @@ def test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order(proje
     assert ("figure", "forest", "main.tex") in main
     files = {file for _kind, _key, file in main}
     assert "past.tex" not in files and "unused.sty" not in files
-    # Where `late.tex` inputs it, after what stands between the two inputs, and once.
+    # Where `late.tex` inputs it, after what stands between the two inputs, and once, though
+    # main.tex inputs it again.
     rows = [(item.key, item.file, item.line) for item in links.items if not item.supplementary]
     twice = rows.index(("case.n_cases", "twice.tex", 1))
     assert rows[twice - 2 : twice] == [("cohort.n_years", "between.tex", 1),

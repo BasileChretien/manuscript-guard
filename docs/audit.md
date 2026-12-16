@@ -541,6 +541,12 @@ knows under "Look at before you decide".
 each answer in `DIR` and reads it from there the next time. Without `--lookup-cache` nothing
 is kept.
 
+Where the first requests reach no registry and none answers, as on a computer with no network
+or in an agent's sandbox with the network off, the lookups stop there: the report takes
+nothing as looked up, says why under "Not audited" and in its draft, and the command says it
+once on stderr, with what to do. A registry that is down while the others answer is said at
+each reference, as before ([agent-tools.md](agent-tools.md#codex)).
+
 It reads the .docx with **tracked changes accepted** and **table cells kept apart** (Word
 stores a row with no separator, so a naive read turns `39 | 20 | 26 | 16` into the single
 number 39,202,616 and silently skips every table), drops the bibliography, classifies

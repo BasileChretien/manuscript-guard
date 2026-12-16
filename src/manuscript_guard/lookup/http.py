@@ -13,11 +13,17 @@ What this is careful about:
 
 The transport is an argument, so a test can answer from a table or from a server on a
 loopback port.
+
+A computer with no network, or an agent's sandbox with the network off, reaches no host at
+all. `watched` stops a run then, before anything has been answered, with one sentence that
+says so and what to do (`OfflineError`), rather than one "no connection" for each registry
+and each reference, which an agent read as the registries' answer and went on without them.
 """
 
 from __future__ import annotations
 
 import http.client
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -30,6 +36,12 @@ from manuscript_guard import __version__
 TIMEOUT_SECONDS = 30.0
 MAX_BYTES = 4 * 1024 * 1024
 LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1"})
+#: What Codex sets to "1" in each command it runs with the network off (codex-rs,
+#: `core/src/sandboxing`). A grant of network access lasts one turn there, and a person's
+#: yes to what a command sends is not one.
+NETWORK_OFF = "CODEX_SANDBOX_NETWORK_DISABLED"
+#: How many requests at the start of a run may reach no host, none answered, before it stops.
+UNREACHED_AT_THE_START = 3
 
 
 @dataclass(frozen=True)
@@ -64,7 +76,71 @@ class NoAnswer(Exception):
     """No answer came back. The message is ours, and quotes no URL."""
 
 
+class NotReached(NoAnswer):
+    """No connection was made to `host`, or none answered in the time allowed: what every
+    host gives a computer with no network."""
+
+    def __init__(self, message: str, host: str) -> None:
+        super().__init__(message)
+        self.host = host
+
+
+class OfflineError(Exception):
+    """A run stopped before anything was answered, every request it had sent having reached
+    no host: one sentence, with what to do. `main` says it and exits 2."""
+
+
 Transport = Callable[[Request, float], Response]
+
+
+def network_off() -> bool:
+    """Whether Codex runs this command with its network off, as it says in the environment."""
+    return os.environ.get(NETWORK_OFF, "").strip() == "1"
+
+
+def offline_said(hosts: list[str]) -> str:
+    """Why a run stopped (`watched`), and what to do: under Codex's sandbox, give it network
+    access; elsewhere, run it again once this computer reaches the network."""
+    named = list(dict.fromkeys(hosts))
+    listed = named[0] if len(named) == 1 else ", ".join(named[:-1]) + " or " + named[-1]
+    said = f"no connection to {listed}, and nothing was answered. "
+    if network_off():
+        return said + (
+            f"Codex runs this command with its network off ({NETWORK_OFF}=1): give it "
+            "network access for this turn and run the command again, or run it in a terminal "
+            "of your own"
+        )
+    return said + "This computer reached none of them: run the command again once it does"
+
+
+def watched(transport: Transport, at_the_start: int = UNREACHED_AT_THE_START) -> Transport:
+    """`transport`, stopped with `OfflineError` where the first requests reach no host and
+    none is answered: `at_the_start` of them, to two hosts or more, or the first one under
+    Codex's sandbox with the network off (`network_off`). Once anything has been answered, or
+    a host reached, the run is never stopped: a registry that is down is said where it is
+    asked, as before."""
+    unreached: list[str] = []
+    reached = False
+
+    def send(request: Request, timeout: float) -> Response:
+        nonlocal reached
+        if reached:
+            return transport(request, timeout)
+        try:
+            response = transport(request, timeout)
+        except NotReached as exc:
+            unreached.append(exc.host)
+            if network_off() or (len(unreached) >= at_the_start
+                                 and len(set(unreached)) > 1):  # fmt: skip
+                raise OfflineError(offline_said(unreached)) from None
+            raise
+        except NoAnswer:
+            reached = True  # a connection was made, and the answer was cut off or unreadable
+            raise
+        reached = True
+        return response
+
+    return send
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -114,9 +190,23 @@ def default_transport(request: Request, timeout: float) -> Response:
         raise NoAnswer("the request could not be made as written") from None
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
+        host = parts.hostname or ""
         if isinstance(reason, TimeoutError) or "timed out" in str(reason):
-            raise NoAnswer(f"no answer within {timeout:g} s") from None
-        raise NoAnswer(f"no connection to {parts.hostname}") from None
+            raise NotReached(f"no answer within {timeout:g} s", host) from None
+        raise NotReached(f"no connection to {host}", host) from None
 
 
-__all__ = ["NoAnswer", "Request", "Response", "Transport", "default_transport", "user_agent"]
+__all__ = [
+    "NETWORK_OFF",
+    "NoAnswer",
+    "NotReached",
+    "OfflineError",
+    "Request",
+    "Response",
+    "Transport",
+    "default_transport",
+    "network_off",
+    "offline_said",
+    "user_agent",
+    "watched",
+]

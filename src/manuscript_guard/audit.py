@@ -249,6 +249,9 @@ class AuditReport:
     #: Each entry with no DOI and no PMID, sorted, and what Crossref's search by its title
     #: found (`auditing.by_title.Searched`), with --lookup; None without it.
     titles: list | None = None
+    #: Why --lookup looked nothing up, where it stopped before any registry answered
+    #: (`lookup.http.OfflineError`); "" where it ran, or was not asked for.
+    unreached: str = ""
     #: G6 and G14 on each paper (`auditing.gates.GateRun`).
     gates: list = field(default_factory=list)
     #: Each LaTeX entry's tree as it was read (`auditing.latex.Tree`).

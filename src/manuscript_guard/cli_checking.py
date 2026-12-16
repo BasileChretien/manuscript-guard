@@ -417,21 +417,69 @@ def _write_pdf(report, discrimination, args: argparse.Namespace) -> bool:
     return True
 
 
+def _look_up(report, args: argparse.Namespace) -> None:
+    """--lookup: the references and the registration numbers asked of their registries. Where
+    the run stops before any registry answers (`lookup.http.OfflineError`), nothing is taken
+    as looked up, and the report and stderr say why, once: Codex runs a command with the
+    network off unless it is given network access for the turn, and its agent took the
+    report's "did not answer", once for each registry and each reference, as their answer."""
+    from manuscript_guard.auditing.by_title import look_up_all
+    from manuscript_guard.lookup.http import OfflineError
+
+    try:
+        report.lookups, report.titles = look_up_all(report.references, dry_run=args.dry_run,
+                                                    cache=args.lookup_cache)  # fmt: skip
+        if report.registered:
+            from manuscript_guard.auditing.registration import look_up as registration
+
+            report.registration = registration(report.registered, dry_run=args.dry_run,
+                                               cache=args.lookup_cache)  # fmt: skip
+    except OfflineError as exc:
+        _unreached(report, str(exc))
+
+
+def _unreached(report, why: str) -> None:
+    """Nothing taken as looked up, and why said in the report and on stderr."""
+    from manuscript_guard.keys import Notice
+
+    report.lookups = report.titles = report.registration = None
+    report.unreached = why
+    report.not_audited.append(Notice(f"The registries: nothing was looked up: {why}.",
+                                     "registries"))  # fmt: skip
+    print(f"manuscript-guard audit: --lookup looked nothing up: {why}", file=sys.stderr)
+
+
 def _write_cited(report, args: argparse.Namespace) -> bool:
     """The cited sentences, with their abstracts where --lookup asks for them, written to
     the file `--cited` names; False, said on stderr, where it could not be written."""
     from manuscript_guard.auditing import cited
     from manuscript_guard.auditing.report import _shown
+    from manuscript_guard.lookup.http import OfflineError
 
     read = report.cited
-    if args.lookup:
-        read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run, cache=args.lookup_cache)
+    # Where the registries were reached and Europe PMC was not, their answers stand, and only
+    # the abstracts are said as not looked up.
+    unfetched = ""
+    if args.lookup and not report.unreached:
+        try:
+            read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run,
+                                           cache=args.lookup_cache)  # fmt: skip
+        except OfflineError as exc:
+            unfetched = str(exc)
+            print(f"manuscript-guard audit: --cited looked up no abstract: {exc}",
+                  file=sys.stderr)  # fmt: skip
         read.dry_run = args.dry_run
-    if not args.lookup:
+    if report.unreached:
+        said = f"Nothing was looked up: {report.unreached}."
+    elif not args.lookup:
         said = ("Nothing was looked up: with --lookup, each entry with a DOI or a PMID gains the "
                 "registries' title, year and standing, and Europe PMC's abstract.")
     elif args.dry_run:
         said = "--dry-run: nothing was sent; the audit's report lists what would be."
+    elif unfetched:
+        said = ("The title, the year and the standing are what the registries answered "
+                "(Crossref, OpenAlex, DataCite, doi.org, PubMed). A registry can be wrong. No "
+                f"abstract was looked up: {unfetched}.")  # fmt: skip
     else:
         said = ("The title, the year and the standing are what the registries answered "
                 "(Crossref, OpenAlex, DataCite, doi.org, PubMed); each abstract is Europe "
@@ -440,7 +488,7 @@ def _write_cited(report, args: argparse.Namespace) -> bool:
     try:
         cited.write(args.cited, read, [path.name for path in report.papers],
                     report.lookups if args.lookup and not args.dry_run else None,
-                    read.fetched if not args.dry_run else None, said,
+                    read.fetched if not args.dry_run and not unfetched else None, said,
                     _shown(Path.cwd(), report.placers))  # fmt: skip
     except FileExistsError:
         # Made while the audit ran: written over, it would lose what it holds.
@@ -664,7 +712,6 @@ def _audit(args: argparse.Namespace, package) -> int:
     )
     from manuscript_guard.auditing import report as sections
     from manuscript_guard.auditing.abstract import Answers
-    from manuscript_guard.auditing.by_title import look_up_all
     from manuscript_guard.auditing.gates import run_gates
     from manuscript_guard.auditing.latex import is_entry, set_aside
     from manuscript_guard.auditing.pdf import can_read as can_read_pdf
@@ -818,13 +865,7 @@ def _audit(args: argparse.Namespace, package) -> int:
     report.not_audited += [Notice(run.read, f"{Path(run.paper).name} paragraphs")
                            for run in report.gates if run.read]  # fmt: skip
     if args.lookup:
-        report.lookups, report.titles = look_up_all(report.references, dry_run=args.dry_run,
-                                                    cache=args.lookup_cache)  # fmt: skip
-        if report.registered:
-            from manuscript_guard.auditing.registration import look_up as registration
-
-            report.registration = registration(report.registered, dry_run=args.dry_run,
-                                               cache=args.lookup_cache)  # fmt: skip
+        _look_up(report, args)
     if reader is not None:
         _read_as_reader(report, reader, args.paper[0], papers, english)
         if reader.authors is not None or args.lookup:
@@ -834,6 +875,7 @@ def _audit(args: argparse.Namespace, package) -> int:
                 report.lookups if args.lookup else None,
                 sum(len(census.entries) for census in report.references), reader.authors,
                 str(reader.profile.get("name") or "") or None, args.dry_run,
+                unreached=bool(report.unreached),
             )  # fmt: skip
     step("report")
     if args.cited is not None and not _write_cited(report, args):

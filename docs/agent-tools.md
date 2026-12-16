@@ -240,6 +240,17 @@ What Codex does not enforce. `check`, `build` and `submit` hold whatever the hoo
 - Codex's own documentation calls tool hooks "a useful guardrail, not a complete enforcement
   boundary", and says some tool paths can opt out of them.
 
+**Codex runs commands with the network off.** A command that sends something (`lookup`,
+`audit --lookup`, `search`, `references --search`, `fetch`, `style`) needs network access,
+which Codex's agent asks you for and which lasts one turn; your yes to what the command sends
+is not that access. Where a lookup reaches no host before anything is answered, it stops and
+says so once, and, under Codex, that the agent needs network access for the turn: give it,
+then have it run the command again, or run the command in a terminal of your own. Codex says
+its network is off by setting `CODEX_SANDBOX_NETWORK_DISABLED=1` in the command's environment,
+which the message reads. Seen in a Codex session on Windows (2026-12-16): network granted for
+one turn, gone at the next, and every registry unreached. Read from Codex's program, not seen:
+that it sets the variable.
+
 How far this has been checked. Seen: the install, from GitHub by hand and from a checkout on
 every pull request; the upgrade taking an installed copy from one release to the next; and
 the hooks answering input shaped as Codex's source builds it. Not seen, because it needs a

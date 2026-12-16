@@ -633,7 +633,8 @@ features:
     says: >-
       Looks up each cited DOI and PMID once, searches PubMed, Crossref and OpenAlex by title
       for a reference with neither, and flags a retraction, a later version or authors who
-      do not match.
+      do not match. Where it reaches no registry before any answers, as in Codex with the
+      network off, it stops and says so once, with what to do.
     status: works
     commands: [lookup]
     gates: [G7]

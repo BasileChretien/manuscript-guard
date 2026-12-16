@@ -34,11 +34,13 @@ from manuscript_guard.lookup import run as lookup
 from manuscript_guard.lookup import sources
 from manuscript_guard.lookup.http import (
     NETWORK_OFF,
+    NOT_ASKED,
     NoAnswer,
     NotReached,
     OfflineError,
     Request,
     Response,
+    Watch,
     default_transport,
     watched,
 )
@@ -696,6 +698,8 @@ def _to(host: str) -> Request:
 
 
 def test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two(monkeypatch) -> None:
+    """Known gaps, "A lookup takes a start that reaches no registry for a computer with no
+    network"."""
     monkeypatch.delenv(NETWORK_OFF, raising=False)
     send = watched(_Offline())
     for host in ("api.crossref.org", "api.openalex.org"):
@@ -738,6 +742,8 @@ def test_a_registry_down_or_a_run_once_answered_is_never_stopped(monkeypatch) ->
 
 
 def test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask(monkeypatch):
+    """Known gaps, "A lookup takes a start that reaches no registry for a computer with no
+    network": the variable is read as Codex's program has it, never seen set in a session."""
     monkeypatch.setenv(NETWORK_OFF, "1")
     with pytest.raises(OfflineError) as stopped:
         watched(_Offline())(_to("api.crossref.org"), 1.0)
@@ -759,6 +765,44 @@ def test_the_real_transport_names_the_host_it_did_not_reach() -> None:
         default_transport(Request(f"http://127.0.0.1:{port}/works"), 2.0)
     assert raised.value.host == "127.0.0.1"
     assert str(raised.value) in {"no connection to 127.0.0.1", "no answer within 2 s"}
+
+
+def test_a_host_that_takes_the_connection_and_never_answers_counts_as_unreached() -> None:
+    """Known gaps, "A lookup takes a start that reaches no registry for a computer with no
+    network": a host that was reached and did not answer in time is `NotReached`, as one that
+    could not be connected to, and so counts toward the stop (round 1 of #1110)."""
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        listening.listen(1)
+        port = listening.getsockname()[1]
+        with pytest.raises(NotReached) as raised:
+            default_transport(Request(f"http://127.0.0.1:{port}/works"), 0.5)
+    assert str(raised.value) == "no answer within 0.5 s"
+    assert raised.value.host == "127.0.0.1"
+
+
+def test_once_the_start_reached_no_host_a_host_that_would_answer_is_not_asked(monkeypatch):
+    """Known gaps, "A lookup takes a start that reaches no registry for a computer with no
+    network": a network that lets some registries through is taken for one that lets none
+    through, once the start reached none (round 2 of #1110)."""
+    monkeypatch.delenv(NETWORK_OFF, raising=False)
+    sent: list[str] = []
+
+    def blocked(request: Request, timeout: float) -> Response:  # noqa: ARG001
+        host = urlsplit(request.base).hostname or ""
+        sent.append(host)
+        if host == "eutils.ncbi.nlm.nih.gov":
+            return Response(200, {}, b"{}")
+        raise NotReached(f"no connection to {host}", host)
+
+    watch = Watch(blocked, stop=False)
+    for host in ("api.crossref.org", "api.openalex.org", "api.datacite.org"):
+        with pytest.raises(NotReached):
+            watch(_to(host), 1.0)
+    with pytest.raises(NotReached) as unsent:
+        watch(_to("eutils.ncbi.nlm.nih.gov"), 1.0)
+    assert str(unsent.value) == NOT_ASKED
+    assert sent == ["api.crossref.org", "api.openalex.org", "api.datacite.org"]
 
 
 @pytest.mark.parametrize("codex", [False, True])

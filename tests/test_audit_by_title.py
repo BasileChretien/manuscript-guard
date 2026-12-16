@@ -2080,7 +2080,8 @@ def test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached(
     """Round 1 of #1110: an audit that reached no registry took nothing as looked up, the
     answers `--lookup-cache` held among them, and entry 8's retraction was lost. What the
     cache holds stays; what it does not is asked of nobody once no registry is reached, and
-    said once."""
+    said once. Known gaps, "A lookup takes a start that reaches no registry for a computer with
+    no network": a request not sent "did not answer (not asked, ...)"."""
     kept = tmp_path / "kept"
     registries.retracted = ("10.5555/fictional.1",)
     assert main(["audit", str(_paper(tmp_path)), "--lookup", "--lookup-cache", str(kept)]) == 0

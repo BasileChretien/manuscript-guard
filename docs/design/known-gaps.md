@@ -11744,6 +11744,37 @@ Open, recorded as each change landed:
   which asks the person's yes. Pinned by
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
 
+- **A lookup takes a start that reaches no registry for a computer with no network.** Where
+  its first three requests, to two hosts or more, reach none and nothing has answered, or its
+  first under Codex with the network off (`CODEX_SANDBOX_NETWORK_DISABLED=1`), nothing more is
+  sent. `lookup` stops and says so once; `audit --lookup` keeps what `--lookup-cache` holds
+  and says each request it did not send was not asked (#1110, 2026-12-16). Pinned by
+  `tests/test_lookup.py::test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two`
+  and
+  `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`.
+  - A host that takes the connection and does not answer in time is counted as not reached,
+    like one that could not be connected to, so it counts toward the stop; the message says
+    "no answer within" the time allowed (round 1 of the review of #1110). Pinned by
+    `tests/test_lookup.py::test_a_host_that_takes_the_connection_and_never_answers_counts_as_unreached`.
+  - Codex's variable is read as Codex's program has it, and was never seen set in a session.
+    Under it the first request that reaches no host stops the run, with the advice to give
+    Codex network access for the turn. Were Codex to leave it set in a turn given the network,
+    a first registry that is down or slow would stop the run with that advice (round 1 of the
+    review of #1110). Pinned by
+    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`.
+  - A network that lets some registries through and not others is taken for one that lets
+    none through once the start has reached none: a registry asked after that is not asked,
+    though it would have answered. A firewall that blocks Crossref, OpenAlex and DataCite and
+    lets PubMed through, for instance, would do it (round 2 of the review of #1110). Pinned by
+    `tests/test_lookup.py::test_once_the_start_reached_no_host_a_host_that_would_answer_is_not_asked`.
+  - A request not sent is said in the words of one that went unanswered: "did not answer (not
+    asked, no registry having been reached)", in the audit's References and in the `--cited`
+    table's abstract cell, beside a report line that counts the work as not asked of Europe
+    PMC (round 4 of the review of #1110). Pinned by
+    `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`
+    and
+    `tests/test_audit_claims.py::test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up`.
+
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
 - **A reference list is known by its title in eight languages.** English, and Spanish,

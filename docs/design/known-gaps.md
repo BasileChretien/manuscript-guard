@@ -13401,6 +13401,35 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_pdf.py::test_a_table_s_column_headed_result_is_no_heading`,
     `tests/test_audit_pdf.py::test_a_numbered_result_beside_a_column_headed_result_is_placed`,
     `tests/test_audit_pdf.py::test_a_column_headed_result_in_the_discussion_opens_no_results`.
+  - Where no line names the reference list alone, the first line that opens on the list's
+    name and goes on, "References for the supplementary tables", is its heading, where the
+    line after it opens an entry; repeated at the next page's top, it is text of the list (a
+    paper reviewed on 2026-12-16).
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_under_a_title_that_goes_on_is_read_as_its_list`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it`.
+    - Such a title is read only with eight words at most, a capital first, a word after the
+      name and no stop, colon, semicolon or comma at its end: a longer one, one in small
+      letters, one that leads on with a colon, and a name with the first entry run in after
+      it, "References 1. Smith A", are text, and the list under them is read as the paper's
+      text, as before. Accepted.
+    - Beside a line that names a list alone, such a title is text: a supplement's list under
+      one, after a main text's list under "References", is read as more of the first list,
+      as before. Accepted.
+  - A PDF's reference list ends at the first line of the first page after the last one on
+    which a line of it opens an entry, on an entry's number and a capital, on an author list
+    ("Smith AB," "Smith, A. B."), or with an entry's shape: a figure's page after the list is
+    the paper's, its legend too where `pdftotext` reads a label in front of the legend's first
+    line (a paper reviewed on 2026-12-16). A figure set amid the list, between pages of
+    entries, stays in it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_ends_before_the_figure_s_page_after_it`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s`.
+    - What follows the last entry on its own page is still the list's, up to a caption or
+      the next heading; and the end of the last entry, where it runs on to the next page's
+      top with no entry after it there, is read as the paper's text. Accepted.
+    - A page after the list that holds a line of an author list's shape, a table's row "Group
+      A, B and C" among them, keeps the list running over it, as before; a page of entries
+      none of which opens in one of those ways, a corporate author's with no year on its
+      first two lines, ends it. Accepted.
   - A reference list whose entries are not told apart is counted by its identifiers, and its
     citations are held to nothing; one numbered entry that holds two DOIs (an article and its
     data, say) makes the whole list so. A wrapped line inside an entry that starts with the

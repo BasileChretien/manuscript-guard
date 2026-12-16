@@ -48,6 +48,15 @@ number and a colon, "Experiment 1: Modulating prior knowledge", "Study II: A rep
 the sections each study repeats, one level above the names after it, up to the next such
 line or to the end of the paper.
 
+Where no line names the reference list alone, the first line that opens on its name with a
+capital and goes on, "References for the supplementary tables", with no stop, colon,
+semicolon or comma at its end and eight words at most, and whose next line opens an entry, is
+the list's heading, under the name it opens on (`_list_named`; a paper reviewed on
+2026-12-16). The same line repeated at the next page's top is no second heading, and so text
+of the list. A PDF's list ends before the first page after the last one on which a line of
+it opens an entry (`audit.pdf_spans`): a figure set alone on the page after the list is the
+paper's, not the list's.
+
 A PDF's tables are lines of text, not rows of cells: their numbers are read as the text's,
 and no table is read as one. What a PDF keeps besides its text is not a Word file's: the
 Author field of its Info dictionary is read through `pdfinfo` where it is installed
@@ -325,7 +334,9 @@ def headings_of(texts: Sequence[str]) -> tuple[tuple[tuple[int, str], ...], froz
     those that are a run-in label: each line that holds a section's name alone
     (`heading_title`); the Abstract's run-in label, where none of them names the Abstract
     (`_run_in`); the keywords' run-in label that ends the Abstract's words (`_keywords`);
-    and the studies' own headings, where the paper's names cannot be placed without them
+    the reference list's heading where a line opens on the list's name and goes on, and none
+    names it alone (`_list_named`); and the studies' own headings, where the paper's names
+    cannot be placed without them
     (`_studies`). Each new shape is read only where the names read nothing, as a Word
     paper's run-in label is read where no heading names the Abstract (Basile, 2026-11-15,
     decisions 22 and 23, after the real-paper corpus; round 1 of #686)."""
@@ -338,6 +349,9 @@ def headings_of(texts: Sequence[str]) -> tuple[tuple[tuple[int, str], ...], froz
     keywords = _keywords(texts, named, run_in)
     if keywords is not None:
         named, run_in = sorted([*named, keywords]), run_in | {keywords[0]}
+    listed = _list_named(texts, named)
+    if listed is not None:
+        named = sorted([*named, listed])
     return tuple(_studies(texts, named, run_in)), run_in
 
 
@@ -406,6 +420,69 @@ def _run_in(texts: Sequence[str], named: list[tuple[int, str]]) -> tuple[int, st
         if label is not None and _opens_on_a_word(after_label(text)):
             return at, label.rstrip(" :.")
     return None
+
+
+#: The most words of a line read as a reference list's heading that goes on after the list's
+#: name, "References for the supplementary tables" (`_list_named`).
+LIST_TITLE_WORDS = 8
+#: The word a reference list's heading goes on with after the list's name: one that opens on
+#: a letter, "for", or a letter in brackets, "(continued)"; not an entry's number, "1.",
+#: "[1]", which is the list's first entry run in after its name.
+_GOES_ON = re.compile(r"\(?[^\W\d_]")
+
+
+def _list_named(texts: Sequence[str],
+                named: list[tuple[int, str]]) -> tuple[int, str] | None:  # fmt: skip
+    """The heading of a reference list whose name a line opens on and goes on after,
+    "References for the supplementary tables", as `(line, name)`, the name its title, as a
+    heading that holds it alone has it (a paper reviewed on 2026-12-16: its supplement's list
+    under such a heading was read as its text, some 38 authors' initials asked as short forms,
+    and no list was found). Only where no heading names a reference list, as the Abstract's
+    run-in label is read only where none names the Abstract (`_run_in`): the first line that
+    is such a title (`list_title`) and whose next line opens an entry (`_entry_follows`).
+    None where no line is."""
+    from manuscript_guard.text.sections import Section
+
+    if any(Section(title, 1, "", 0).is_references for _at, title in named):
+        return None
+    return next(((at, name) for at, text in enumerate(texts, 1)
+                 if (name := list_title(text)) is not None and _entry_follows(texts, at)),
+                None)  # fmt: skip
+
+
+#: What a line that leads into what follows ends with, and a title does not.
+_LEADS_ON = (".", ":", ";", ",")
+
+
+def list_title(text: str) -> str | None:
+    """The reference list's name a line opens on as a title that goes on after it,
+    "References for the supplementary tables" → "References": a line of `LIST_TITLE_WORDS`
+    words or fewer, with no stop, colon, semicolon or comma at its end (`_LEADS_ON`), that
+    opens on a reference list's name with a capital (`heading_title`,
+    `text.sections.Section.is_references`) and goes on with a word (`_GOES_ON`). None where
+    the line is no such title."""
+    from manuscript_guard.text.sections import Section
+
+    words = text.split()
+    if not 1 < len(words) <= LIST_TITLE_WORDS or words[-1].endswith(_LEADS_ON):
+        return None
+    return next((title for size in (3, 2, 1) if size < len(words)
+                 and _GOES_ON.match(words[size])
+                 and (title := heading_title(" ".join(words[:size]))) is not None
+                 and Section(title, 1, "", 0).is_references), None)  # fmt: skip
+
+
+def _entry_follows(texts: Sequence[str], at: int) -> bool:
+    """Whether the line after line `at`, from 1, opens a reference list's entry: on an
+    entry's number and a capital (`_NUMBERED_ENTRY`), or with an entry's shape
+    (`audit.looks_like_reference`), alone or with the line after it."""
+    from manuscript_guard.audit import looks_like_reference
+
+    after = list(texts[at : at + 2])
+    if not after:
+        return False
+    return bool(_NUMBERED_ENTRY.match(after[0]) or looks_like_reference(after[0])
+                or looks_like_reference(" ".join(after)))  # fmt: skip
 
 
 def _studies(texts: Sequence[str], named: list[tuple[int, str]],

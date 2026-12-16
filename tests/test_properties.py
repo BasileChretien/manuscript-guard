@@ -32966,6 +32966,170 @@ def _a_pdf_s_keywords_end_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(pdf, "_ended", lambda lines, headings, run_in: [False] * len(headings))
 
 
+from generated import pdf_list_end_papers, pdf_list_title_papers  # noqa: E402
+
+
+def _pdf_text_of(lines: list[tuple[int, str]]) -> Any:
+    """The text a PDF of `lines`, each `(page, text)`, is read as (`auditing.pdf._text_of`),
+    the lines as `pdftotext` would read them, none numbered."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.auditing.pdf import _text_of
+
+    pages = max(page for page, _text in lines)
+    kept = SimpleNamespace(lines=[SimpleNamespace(page=page, text=text, number=None)
+                                  for page, text in lines],
+                           numbered=False, furniture=(), reader="test", pages=pages)  # fmt: skip
+    raw = "\f".join("\n".join(text for at, text in lines if at == page)
+                    for page in range(1, pages + 1))  # fmt: skip
+    return _text_of(Path("paper.pdf"), kept, raw)
+
+
+@holds(30, pdf_list_title_papers())
+def test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it(
+    drawn: list[tuple[list[str], list[tuple[int, str]]]],
+) -> None:
+    """Where no line names a PDF's reference list alone, the first line that opens on the
+    list's name and goes on, "References for the supplementary tables", is its heading under
+    that name, and the list runs from it; repeated, it is text of the list. A line that ends
+    on a stop or a colon, has no entry after it, is in small letters, is a sentence or runs
+    the first entry in after the name is no heading, nor is one beside a line that names the
+    list alone (a paper reviewed on 2026-12-16; `auditing.pdf._list_named`,
+    `audit.pdf_spans`)."""
+    from manuscript_guard.audit import pdf_spans
+    from manuscript_guard.auditing.pdf import headings_of
+    from manuscript_guard.text.sections import Section
+
+    for printed, headings in drawn:
+        assert list(headings_of(printed)[0]) == headings, printed
+        listed = [line for line, title in headings if Section(title, 1, "", 0).is_references]
+        spans = pdf_spans(_pdf_text_of([(1, text) for text in printed]))
+        assert spans == [(line - 1, len(printed)) for line in listed[:1]], printed
+
+
+@holds(30, pdf_list_end_papers())
+def test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s(
+    drawn: list[tuple[list[tuple[int, str]], int, int]],
+) -> None:
+    """A PDF's reference list ends at the first line of the first page after the last one
+    on which a line opens an entry: a figure's page after it, its words over its legend or
+    with none, or a page of words, is the paper's (a paper reviewed on 2026-12-16). A figure
+    set amid the list stays in it; an entry is read by its number, by its author list in a
+    style no shape reads whole, or by its shape, one an organisation wrote
+    (`audit._end_at_a_page_with_no_entry`)."""
+    from manuscript_guard.audit import pdf_spans
+
+    for printed, start, end in drawn:
+        assert pdf_spans(_pdf_text_of(printed)) == [(start, end)], printed
+
+
+def _a_pdf_s_list_title_that_goes_on_is_no_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_list_named", lambda texts, named: None)
+
+
+def _a_pdf_s_list_title_is_read_beside_one_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+    from manuscript_guard.text.sections import Section
+
+    real = pdf._list_named
+    patch.setattr(pdf, "_list_named", lambda texts, named: real(texts, [
+        one for one in named if not Section(one[1], 1, "", 0).is_references]))
+
+
+def _a_pdf_s_list_title_is_its_last(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._list_named
+
+    def named(texts: list[str], heads: list[tuple[int, str]]) -> tuple[int, str] | None:
+        if real(texts, heads) is None:
+            return None
+        return [(at, name) for at, text in enumerate(texts, 1)
+                if (name := pdf.list_title(text)) is not None
+                and pdf._entry_follows(texts, at)][-1]  # fmt: skip
+
+    patch.setattr(pdf, "_list_named", named)
+
+
+def _a_pdf_s_list_title_that_leads_on_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_LEADS_ON", ())
+
+
+def _a_pdf_s_list_title_with_no_entry_after_it_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_entry_follows", lambda texts, at: True)
+
+
+def _a_pdf_s_list_title_in_small_letters_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf.heading_title
+    patch.setattr(pdf, "heading_title", lambda text: real(text[:1].upper() + text[1:]))
+
+
+def _a_sentence_on_a_pdf_s_list_s_name_is_its_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "LIST_TITLE_WORDS", 100)
+
+
+def _a_pdf_s_first_entry_run_in_is_its_list_s_title(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_GOES_ON", re.compile(""))
+
+
+def _a_pdf_s_list_is_read_from_its_heading_s_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_titled", lambda pdf: pdf.text)
+
+
+def _a_pdf_s_list_runs_on_over_the_pages_after_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_end_at_a_page_with_no_entry", lambda pdf, lines, start, end: end)
+
+
+def _a_pdf_s_list_ends_at_its_first_page_with_no_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    def ends(pdf: Any, lines: list[str], start: int, end: int) -> int:
+        pages: dict[int, list[int]] = {}
+        for at in range(start + 1, end):
+            pages.setdefault(pdf.places[at].page, []).append(at)
+        held = False
+        for page in sorted(pages):
+            opened = any(audit._opens_an_entry(lines, one) for one in pages[page])
+            if held and not opened:
+                return pages[page][0]
+            held = held or opened
+        return end
+
+    patch.setattr(audit, "_end_at_a_page_with_no_entry", ends)
+
+
+def _a_pdf_s_entry_is_not_read_by_its_authors(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_AUTHOR_OPENING", re.compile(r"(?!)"))
+
+
+def _a_pdf_s_entry_is_not_read_by_its_shape(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "looks_like_reference", lambda line: False)
+
+
 from generated import keywords_sections  # noqa: E402
 
 
@@ -37341,6 +37505,58 @@ BROKEN = {
     "a run-in Keywords: ends no PDF's Abstract": (
         _a_pdf_s_keywords_end_nothing,
         test_a_run_in_keywords_ends_a_pdf_s_abstract_as_a_word_paper_s,
+    ),
+    "a PDF's list title that goes on is no heading": (
+        _a_pdf_s_list_title_that_goes_on_is_no_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title is read beside one that names the list alone": (
+        _a_pdf_s_list_title_is_read_beside_one_alone,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title is its last line that opens on the list's name": (
+        _a_pdf_s_list_title_is_its_last,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title that ends on a stop or a colon is a heading": (
+        _a_pdf_s_list_title_that_leads_on_is_a_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title with no entry after it is a heading": (
+        _a_pdf_s_list_title_with_no_entry_after_it_is_a_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title in small letters is a heading": (
+        _a_pdf_s_list_title_in_small_letters_is_a_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a sentence that opens on a PDF's list's name is its heading": (
+        _a_sentence_on_a_pdf_s_list_s_name_is_its_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's first entry run in after the list's name is its title": (
+        _a_pdf_s_first_entry_run_in_is_its_list_s_title,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list is read from its heading's own words": (
+        _a_pdf_s_list_is_read_from_its_heading_s_words,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list runs on over the pages after its last entry": (
+        _a_pdf_s_list_runs_on_over_the_pages_after_it,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's list ends at its first page with no entry": (
+        _a_pdf_s_list_ends_at_its_first_page_with_no_entry,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is not read by its author list": (
+        _a_pdf_s_entry_is_not_read_by_its_authors,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is not read by its shape": (
+        _a_pdf_s_entry_is_not_read_by_its_shape,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
     ),
     "the PDF entry holds for every format": (
         _the_pdf_entry_holds_for_every_format,

@@ -24,6 +24,16 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: pdf headings
+    why: >-
+      where no line of a PDF names its reference list alone, the first line that opens on the
+      list's name and goes on, "References for the supplementary tables", eight words at most
+      with no stop, colon, semicolon or comma at its end, a word after the name and an entry
+      on the line after it, is the list's heading under that name (a paper reviewed on
+      2026-12-16, whose supplement's list was read as its text). The inputs now hold such
+      lines, repeated, beside a name alone, and as text in each way the rule refuses; the
+      entry it replaces, for a run-in "Keywords:" (window C of the real-paper corpus, row 8),
+      is spent
   - reading: spreads of named means
     why: >-
       GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused
@@ -215,16 +225,6 @@ expected:
       comparison, and "Comparison versus the literature", "Comparison and benchmarking"
       and "Historical group", which main refused, are. The reading is new: what "plan
       sections asked" says, of a case series' plan of one heading of `COMPARISON_HEADINGS`
-  - reading: pdf headings
-    why: >-
-      a run-in "Keywords:" after the words under a PDF's Abstract heading ends the Abstract,
-      as it ends a Word paper's (`section_names.keywords_end`; Basile, 2026-11-15): where
-      words stand after it before the next heading it is a heading of its own, "Keywords", a
-      run-in label like the Abstract's, and in either case the headings after it are the
-      main text's, not the Abstract's parts (window C of the real-paper corpus, row 8). The
-      inputs now hold the Word papers' kinds as a PDF's lines, all but a label in a table's
-      cell, which a PDF does not have; the entry it replaces, for a run-in "Abstract:" and
-      a study's heading (decisions 22 and 23), is spent
   - reading: latex documents
     why: >-
       a heading defined as the CVPR and ICCV author kit defines it, `\@ifstar` between two

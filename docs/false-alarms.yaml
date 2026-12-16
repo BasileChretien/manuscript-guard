@@ -11,10 +11,10 @@
 #          each row is one report and code of one paper, [paper, report, warnings, judged
 #          true, judged false], the code unnamed
 tuning:
-  run: main-028846c01
-  commit: 028846c0176eea27dfb4534a72d88c73ee1b6339
-  version: 0.2.549
-  date: '2026-12-13'
+  run: main-8b88e96ea
+  commit: 8b88e96ea0a617b70e81f78ed1382b9fc1584127
+  version: 0.2.552
+  date: '2026-12-15'
   verdicts:
     first: 2547
     batches: 1899
@@ -172,14 +172,14 @@ tuning:
   given:
     audit:
       G14/abbreviation-redefined: 307
-      G14/abbreviation-unused: 359
+      G14/abbreviation-unused: 358
       G14/abbreviation-used-before-defined: 83
       G14/notation-interval: 1
       G14/notation-p-symbol: 12
       G14/notation-percent: 8
       G14/notation-sign-spacing: 29
       G14/notation-space-missing: 4
-      G14/notation-unit: 22
+      G14/notation-unit: 21
       G14/spelling-mixed: 14
       G14/spelling-variant: 97
       G2/cited-out-of-order: 11
@@ -690,9 +690,7 @@ tuning:
   - [pdf-med-C7, audit, G6/ai-phrasing, 1, 0, 1]
   - [pdf-med-C8, audit, G14/abbreviation-unused, 1, 0, 1]
   - [pdf-med-C8, audit, G14/notation-space-missing, 1, 0, 1]
-  - [pdf-multi-1, audit, G14/abbreviation-unused, 1, 0, 1]
   - [pdf-multi-1, audit, G14/notation-space-missing, 1, 0, 1]
-  - [pdf-multi-1, audit, G14/notation-unit, 1, 0, 1]
   - [pdf-multi-1, audit, G14/spelling-variant, 1, 0, 1]
   - [pdf-multi-2, audit, G14/abbreviation-redefined, 8, 3, 4]
   - [pdf-multi-2, audit, G14/abbreviation-unused, 5, 4, 1]

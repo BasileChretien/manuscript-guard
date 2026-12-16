@@ -41,9 +41,11 @@ Each line that is kept stays a line, placed by its page and its line counted dow
 in reading order, left column first, with the number the PDF prints beside it where it
 prints one (answer 5). Only poppler's pdftotext gives the place of each word: Xpdf's has no
 `-bbox-layout` (`reporting.rows.knows_no_bbox`), and where it is the one found the audit
-reads the PDF's lines as before and says why (answer 1). The program is the one
-`MANUSCRIPT_GUARD_POPPLER` names, else the `pdftotext` on PATH (docs/install.md). Every
-other reader of a PDF's text keeps `auditing.pdf`'s reading (answer 4).
+reads the PDF's lines as before and says why (answer 1). The program is the one asked for
+each word's place (`pdf_program.places_program`): the one `MANUSCRIPT_GUARD_POPPLER` names,
+else the first poppler on PATH, else the first pdftotext there, each where it runs
+(docs/install.md). Every other reader of a PDF's text keeps `auditing.pdf`'s reading, by the
+first pdftotext on PATH that runs (answer 4).
 
 The markup is read by pattern, as `proof.reading` reads markup, never by an XML parser.
 """
@@ -53,16 +55,17 @@ from __future__ import annotations
 import collections
 import html
 import math
-import os
 import re
-import shutil
 import subprocess
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-#: The variable that names poppler's pdftotext, where the one on PATH is another.
-POPPLER = "MANUSCRIPT_GUARD_POPPLER"
+from manuscript_guard import pdf_program
+
+#: The variable that names a pdftotext, asked before PATH for each word's place
+#: (`pdf_program`).
+POPPLER = pdf_program.POPPLER
 
 #: Two words poppler sets apart are one where the gap between them is under this share of
 #: the line's words' height: a word kerned in two, "T" and "U1_effect", touching. A thin
@@ -363,10 +366,10 @@ class Layout:
 
 
 def program() -> str | None:
-    """The pdftotext that gives each word's place: the one `POPPLER` names, else the one on
-    PATH; None where there is neither."""
-    named = os.environ.get(POPPLER, "").strip()
-    return named or shutil.which("pdftotext")
+    """The pdftotext asked for each word's place (`pdf_program.places_program`): the one
+    `POPPLER` names, else the first poppler on PATH, else the first pdftotext there, each
+    where it runs; None where none is there or none reads a PDF."""
+    return pdf_program.places_program()
 
 
 def markup(path: Path, found: str | None = None) -> tuple[str, str]:
@@ -390,7 +393,8 @@ def markup(path: Path, found: str | None = None) -> tuple[str, str]:
     said = done.stderr.decode("utf-8", errors="replace")
     if done.returncode != 0 and knows_no_bbox(said):
         raise NotRebuilt(f"{name} gives no word's place (-bbox-layout), which only poppler's "
-                         f"pdftotext gives; name one in {POPPLER} (docs/install.md)")
+                         f"pdftotext gives; install poppler, which is then used wherever it "
+                         f"is on PATH, or name one in {POPPLER} (docs/install.md)")
     if done.returncode != 0:
         brief = " ".join(said.split())[:200]
         raise NotRebuilt(f"{name} failed on it (exit {done.returncode}"

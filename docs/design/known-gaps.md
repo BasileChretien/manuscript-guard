@@ -12983,9 +12983,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   (`auditing/pdf_layout.py`; the design of 2026-11-26 and the author's answers to it). Each
   step is a rule of position with its constant named, and where a page is laid out otherwise
   than the rules expect, its lines are read in another order or another paragraph. Accepted.
-  - Only poppler's `pdftotext` gives each word's place. With Xpdf's, the one Git for Windows
-    puts on `PATH`, and no other named by `MANUSCRIPT_GUARD_POPPLER`, G6 and G14 read the
-    PDF's lines as before, and the report says so and why.
+  - Only poppler's `pdftotext` gives each word's place. With Xpdf's (Git for Windows puts it
+    on `PATH`), the one asked for it where `MANUSCRIPT_GUARD_POPPLER` names it or where no
+    poppler reads a PDF, G6 and G14 read the PDF's lines as before, and the report says so
+    and why.
     Pinned by `tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before`
     and `tests/test_audit_pdf.py::test_xpdf_s_pdftotext_found_leaves_a_pdf_s_lines_as_they_were`.
   - Every other reader of a PDF's text keeps the lines `pdftotext` reads: its numbers, the
@@ -13219,6 +13220,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     other line breaks, a column of line numbers kept or dropped), so a place, a heading found
     or a number split can differ between machines; the report names the build that read it.
     Accepted.
+  - Two `pdftotext`s may read one PDF (`pdf_program`). Its lines are read by the first on
+    `PATH` that reads a one-page PDF made for the test, else by the one
+    `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it
+    reads it, else of the first poppler that reads it, else of the first program that does.
+    One neither on `PATH` nor named is not looked for, and the only one found is taken
+    untried: whether the program or the paper is at fault is asked only once it fails on the
+    paper.
+    Pinned by `tests/test_pdf_program.py::test_the_candidates_are_the_variable_s_then_path_s_each_once`,
+    `tests/test_pdf_program.py::test_the_lines_and_each_word_s_place_are_chosen_apart`,
+    `tests/test_pdf_program.py::test_one_program_is_taken_without_being_run`
+    and `tests/test_pdf_program.py::test_the_only_pdftotext_failing_on_a_pdf_is_said_to_be_at_fault_where_it_reads_none`.
+  - A `pdftotext` that reads the one-page PDF and fails on a paper is not passed over for
+    another: the paper is said not to be read, with what that program said.
+    Pinned by `tests/test_audit_pdf.py::test_a_failing_pdftotext_is_said_to_have_failed`.
   - Places count the lines of the text as read, so they can differ from the lines a reader
     counts on the page by the lines `pdftotext` joins or splits; where the PDF numbers its
     lines, that number is given too.

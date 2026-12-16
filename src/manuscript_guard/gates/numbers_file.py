@@ -51,6 +51,34 @@ if TYPE_CHECKING:
 # same rule the AI-writing lint follows for a repeated phrase.
 PER_FILE_CAP = 50
 
+#: The codes the pass gives, each under gate G2: its own, a front matter's (`_markdown_read`),
+#: an interval's (`_interval_order`), a typed choice's (`numbers_typed`) and a listing's
+#: (`_fenced_code` and `_listings`, through `figure_source.judge_code_numbers`). No other check
+#: of G2 gives one of them on a manuscript file: `unclassified-number` is also said of
+#: `paper.yaml`, and two others of a reply to the reviewers. In a document edited since the
+#: last check, the language server takes these out of the check's findings and shows the
+#: pass's over the unsaved text instead. tests/test_lsp_reading.py holds the list to the code
+#: that gives them.
+CODES = frozenset(
+    {
+        "malformed-placeholder",
+        "unresolved-binding",
+        "value-splits-paragraph",
+        "unclassified-number",
+        "hand-authored-table",
+        "front-matter-unreadable",
+        "front-matter-abstract",
+        "interval-reversed",
+        "typed-parameter",
+        "typed-software-version",
+        "typed-dictionary-release",
+        "threshold-undeclared",
+        "raw-block",
+        "code-block-text-number",
+        "code-block-unread",
+    }
+)
+
 
 @dataclass(frozen=True)
 class Reading:

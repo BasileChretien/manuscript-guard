@@ -1,0 +1,136 @@
+"""`manuscript-guard lsp` as an editor meets it: started as a process and spoken to over its
+standard input and output (tests/lsp_client.py), on a copy of the example (design page of the
+language server, "Tests of the server").
+
+A check run of the example takes some twenty seconds, so one session goes through the faults in
+a few runs. tests/test_lsp_reading.py holds the parts that need no editor.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("pygls")
+
+from lsp_client import Client  # noqa: E402
+
+ERROR, WARNING, INFORMATION = 1, 2, 3
+
+
+def _at(text: str, needle: str) -> tuple[int, int]:
+    """Where `needle` first stands in `text`, as LSP counts: line and UTF-16 column from 0."""
+    before = text[: text.index(needle)]
+    line = before.count("\n")
+    column = before[before.rfind("\n") + 1 :]
+    return line, len(column.encode("utf-16-le")) // 2
+
+
+def _starts(diagnostics: list[dict], code: str) -> list[tuple[int, int]]:
+    return [(d["range"]["start"]["line"], d["range"]["start"]["character"])
+            for d in diagnostics if d["code"] == code]  # fmt: skip
+
+
+def _mentions(client: Client, path: Path, words: str) -> list[dict]:
+    return [d for d in client.of(path) if words in d["message"]]
+
+
+def test_an_editor_is_shown_the_check_on_save_and_g2_s_reading_as_the_author_types(
+    project: Path,
+) -> None:
+    main = project / "manuscript" / "main.md"
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    client = Client(project)
+    try:
+        client.open(main)
+        client.wait_run(0)
+        # The example passes `check` at its stage.
+        assert not [d for d in client.of(main) if d["severity"] == ERROR]
+        assert client.registered, "the server asks to be told when paper.yaml or a result changes"
+
+        # A binding replaced with its value, in the main text and in the supplement, and a table
+        # row written by hand; the two later saves come during the run the first started.
+        inlined = main.read_text(encoding="utf-8").replace(
+            "\n{{results.case.n_cases}} of", "\n47 of", 1)  # fmt: skip
+        client.save(main, inlined)
+        client.until(lambda: client.runs_begun() >= 2, 120, "a run started by the save")
+        client.open(supplement)
+        text = supplement.read_text(encoding="utf-8")
+        supplemented = text.replace("{{results.control.simulated.point}}", "1.42", 1)
+        client.save(supplement, supplemented)
+        tabled = inlined + "\n| Arm | n |\n|---|---|\n| A | 12 |\n"
+        client.save(main, tabled)
+        client.wait_run(2)
+        time.sleep(3)
+        # One run queued by the two saves during the second, and none stopped.
+        assert client.runs_begun() == 3
+        assert not [v for v in client.progress if "stopped" in str(v.get("message"))]
+        assert _at(tabled, "47 of") in _starts(client.of(main), "unclassified-number")
+        assert _starts(client.of(main), "hand-authored-table")
+        assert _at(supplemented, "1.42") in _starts(client.of(supplement), "unclassified-number")
+
+        # A number typed is shown before any save, at its place; a reading of a version
+        # replaced before it was published is never published.
+        typing = tabled.replace("# Results\n", "# Results\n\nWe saw 7.77 of them.\n", 1)
+        client.change(main, typing)
+        typed = tabled.replace("# Results\n", "# Results\n\nWe saw 8.88 of them.\n", 1)
+        client.change(main, typed)
+        client.until(lambda: _mentions(client, main, "'8.88'"), 60, "the reading while typing")
+        found = _mentions(client, main, "'8.88'")
+        assert [d["severity"] for d in found] == [ERROR]
+        assert _starts(found, "unclassified-number") == [_at(typed, "8.88")]
+        assert not [d for _path, _version, ds in client.published for d in ds
+                    if "'7.77'" in d["message"]]  # fmt: skip
+        # The check's findings below the typed line moved down with it.
+        assert _at(typed, "47 of") in _starts(client.of(main), "unclassified-number")
+
+        # With the reading while typing off, a number typed waits for the save.
+        client.notify("workspace/didChangeConfiguration",
+                      {"settings": {"manuscriptGuard": {"checkWhileTyping": False}}})  # fmt: skip
+        later = typed.replace("We saw 8.88", "We saw 8.88 and 9.99", 1)
+        client.change(main, later)
+        time.sleep(3)
+        assert not _mentions(client, main, "'9.99'")
+        ended = client.runs_ended()
+        client.save(main, later)
+        client.wait_run(ended)
+        assert _mentions(client, main, "'9.99'")
+
+        # A results file edited by hand, and a journal with no profile, with no save in the
+        # editor: the watched files start the run.
+        results = project / "results" / "01_disproportionality.json"
+        document = json.loads(results.read_text(encoding="utf-8"))
+        document["values"]["ror.point"]["display"] = "9.99"  # as tests/test_corruption.py edits it
+        results.write_text(json.dumps(document, indent=2), encoding="utf-8")
+        paper = project / "paper.yaml"
+        paper.write_text(paper.read_text(encoding="utf-8").replace(
+            "target_journal: demo-journal", "target_journal: no-such-journal"), encoding="utf-8")
+        client.changed_on_disk(results)
+        client.changed_on_disk(paper)
+
+        def found(path: Path, code: str) -> list[dict]:
+            return [d for d in client.of(path) if d["code"] == code]
+
+        client.until(lambda: found(results, "results-edited") and found(
+            paper, "journal-profile-missing"), 1200, "the run the watched files started")
+        # A finding of no file is placed on the first line of paper.yaml.
+        assert found(paper, "journal-profile-missing")[0]["range"]["start"]["line"] == 0
+    finally:
+        client.close()
+
+
+def test_without_pygls_lsp_says_which_command_installs_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from manuscript_guard.cli import main
+    from manuscript_guard.cli_editor import INSTALL_WITH
+
+    monkeypatch.setitem(sys.modules, "pygls", None)
+    assert main(["lsp", "--stdio"]) == 2
+    said = capsys.readouterr().err.splitlines()
+    assert len(said) == 2 and "editor extra" in said[0]
+    assert said[1].startswith(INSTALL_WITH) and ("pygls" in said[1] or "[editor]" in said[1])

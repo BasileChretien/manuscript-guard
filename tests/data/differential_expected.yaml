@@ -817,6 +817,7 @@ expected:
       paragraph, a list item or a quotation's paragraph goes on in the sentence above it
   - reading: communicate anchors
     why: >-
-      a line opening on a block's mark under a paragraph's line, "ALT was" over "> 3 times
-      its upper bound.", is the paragraph's, as pandoc reads it (round 2 of #1114), so the
-      two lines are one claiming sentence where the base read two
+      a line opening on a block's mark under a paragraph's or a list item's line, "ALT was"
+      over "> 3 times its upper bound.", or "|-1.0" under an item's "___", is that text's, as
+      pandoc reads it (round 2 of #1114), so the lines are one claiming sentence where the
+      base read two

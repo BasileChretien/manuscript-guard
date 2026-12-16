@@ -176,6 +176,7 @@ def pytest_configure(config: pytest.Config) -> None:
     except (AttributeError, OSError, ValueError):
         _TERMINAL = None
     _require_latex()
+    _look_nowhere_past_path()
     _require_poppler()
     wanted = os.environ.get(REQUIRE_PANDOC, "").strip()
     if not wanted:
@@ -246,6 +247,16 @@ def _require_latex() -> None:
     first = printed.splitlines()[0] if printed else "nothing"
     if wanted not in first:
         raise pytest.UsageError(f"{REQUIRE_LATEX}={wanted}, but pdflatex on PATH is {first}")
+
+
+def _look_nowhere_past_path() -> None:
+    """A test that empties PATH means that no pdftotext is here, but the machine running the
+    suite may have poppler where winget or Homebrew put it, which the tool looks in past PATH
+    (`pdf_program.installed_here`). The suite looks nowhere past PATH and the variable, in
+    this process and in a pytest a test starts; a test of those folders hands in its own."""
+    from manuscript_guard import pdf_program
+
+    pdf_program.installed_here = list
 
 
 def _require_poppler() -> None:

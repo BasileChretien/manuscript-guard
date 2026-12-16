@@ -2187,6 +2187,26 @@ CITATION_CASES = {
     "a key after a space": "[see @smith2020, p. 4] and @jones2019 said\n",
     "a suppressed key": "[-@smith2020]\n",
     "a key after an underscore in a group": "[see_@smith2020]\n",
+    # Identifier keys (DESIGN.md, "A work cited by its identifier is looked up, and its entry
+    # written from the answer"), plain and in pandoc's braces.
+    "a DOI key": "[@doi:10.1038/nature12373] and @doi:10.1038/nature12373.\n",
+    "a key of each identifier": "[@pmid:15317031; @arxiv:1706.03762v1; "
+    "@isbn:978-0-262-03384-8; -@DOI:10.1/X] and @arxiv:hep-th/9901001, said\n",
+    "a DOI key cut at a bracket": "[@doi:10.1016/S0140-6736(20)30183-5] and "
+    "@doi:10.1016/S0140-6736(20)30183-5 said (see @doi:10.1/x(1)2).\n",
+    "a braced DOI key": "[@{doi:10.1016/S0140-6736(20)30183-5}] and "
+    "@{doi:10.1016/S0140-6736(20)30183-5} said\n",
+    "a braced SICI DOI key": "[see @{doi:10.1002/(SICI)1097-0258(19980430)17:8<857::"
+    "AID-SIM777>3.0.CO;2-E}, p. 4]\n",
+    "a braced key with a stop in it": "[-@{doi:10.1/x.}] and @{doi:10.1/y}.\n",
+    "a braced key with a brace in it": "[@{a{b}c}] and @{d{e}}\n",
+    "a braced key with a space in it": "[@{a b}] and @{c d}\n",
+    "a braced key glued to a word": "name@{x} and [name@{y}]\n",
+    "a braced key and a suffix": "[@{doi:10.1/x}x] and [@{doi:10.1/y}, p. 4]\n",
+    "a DOI key cut at a semicolon": "[@doi:10.1002/x.CO;2-E] and @doi:10.1002/x.CO;2-E said\n",
+    "a DOI key and a locator glued to it": "As @doi:10.1038/x[p. 4] and @doi:10.1/x(1)2[p. 4]\n",
+    "a DOI key and a footnote glued to it": "As @doi:10.1038/x[^2] showed.\n\n[^2]: A note.\n",
+    "a DOI key holding a square bracket": "A claim [@doi:10.1234/y[1]2].\n",
 }
 
 
@@ -2232,6 +2252,54 @@ def test_a_narrative_key_after_an_underscore_or_a_backquote_is_not_read(
     backquote is not read"): pandoc cites `@key` in `x_@key` and in `` `x`@key `` and the
     toolkit reads neither; and a run of more than fourteen dots is read as ellipses whatever
     its length, where pandoc reads a key after it only when the dots are whole ellipses."""
+    from manuscript_guard.zotero.citations import find_citations
+
+    pandoc: list[str] = []
+    _cited(pandoc_ast(text), pandoc)
+    assert [use.citekey for use in find_citations(text, Path("main.md"))] == ours
+    assert pandoc == theirs
+
+
+@pytest.mark.parametrize(
+    ("text", "ours", "theirs"),
+    [
+        ("[@{doi:10.1/a]b}]\n", [], ["doi:10.1/a]b"]),
+        ("[@{a{b{c}}}] and @{d{e{f}}}\n", [], ["a{b{c}}", "d{e{f}}"]),
+    ],
+    ids=["closing-bracket", "braces-two-deep"],
+)  # fmt: skip
+def test_a_braced_key_holding_a_closing_bracket_or_braces_two_deep_is_not_read(
+    text: str, ours: list[str], theirs: list[str]
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A braced key holding a closing bracket in a group,
+    or braces two deep, is not read"): pandoc reads a braced key to its closing brace, a `]`
+    in a group and braces inside braces included, and the toolkit ends a group at its first
+    `]` and reads braces one deep."""
+    from manuscript_guard.zotero.citations import find_citations
+
+    pandoc: list[str] = []
+    _cited(pandoc_ast(text), pandoc)
+    assert [use.citekey for use in find_citations(text, Path("main.md"))] == ours
+    assert pandoc == theirs
+
+
+@pytest.mark.parametrize(
+    ("text", "ours", "theirs"),
+    [
+        ("Did @smith2020? say\n", ["smith2020?"], ["smith2020"]),
+        ("see @smith- and\n", ["smith-"], ["smith"]),
+        ("as @doi:10.1/x/ said\n", ["doi:10.1/x/"], ["doi:10.1/x"]),
+        ("[@doi:10.1002/(SICI)1]\n", ["doi:10.1002/"], ["doi:10.1002"]),
+    ],
+    ids=["question-mark", "hyphen", "slash", "slash-before-a-bracket"],
+)  # fmt: skip
+def test_a_plain_key_ends_after_a_mark_pandoc_leaves_out(
+    text: str, ours: list[str], theirs: list[str]
+) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A plain key ends after a mark pandoc leaves
+    out"): pandoc takes a mark other than a letter, a digit or `_` into a plain key only
+    before one of those, and the toolkit takes any mark a key may hold but a stop, a comma,
+    a semicolon or a colon, so it reads `@smith2020?` as the key `smith2020?`."""
     from manuscript_guard.zotero.citations import find_citations
 
     pandoc: list[str] = []

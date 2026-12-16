@@ -64,17 +64,21 @@ unsaved text. The pass also adds to what `check_numbers` gathers across files:
 - the keys each file binds (`referenced`), which `_prose_as_value` and `_coverage` read;
 - each binding with its sentence (`sentenced`), which `quoted_whole`, `labelled` and
   `data_dates` read;
-- the counts behind `project-exemption` (`totals`, `by_project`).
+- the counts in `totals`, which give the counts `check` reports and decide `manuscript-empty`,
+  and which make `project-exemption` together with `by_project`.
 
 The split returns these to `check_numbers` with the file's findings. The split must change
 nothing `check` reports, which the `check` reading of `tests/test_differential.py` and the
 corruption harness hold. The server loads the namespace and the reference list this pass reads
-when it starts, again when a check run ends, and when a watched results file changes.
+when it starts, when a check run ends, and when a watched file changes (`paper.yaml` or a
+results file).
 
 The reading's findings go through the stage policy as `check`'s do (`policy.apply_stage`), at
 the stage `check` resolves from `paper.yaml`. Without it, a number typed in a project at
 `design` or `analysis` would be an Error while typing and Information after the save, since
-`unclassified-number` binds from `drafting`. A setting, `checkWhileTyping`, on by default, turns
+`unclassified-number` binds from `drafting`. The server reads the stage at the same moments as
+the namespace. Because `paper.yaml` is watched, a stage written with `manuscript-guard set
+stage` counts at once, before the check run it starts has ended. A setting, `checkWhileTyping`, on by default, turns
 this reading off. A LaTeX file is read on save only.
 
 **Where a finding is shown.** Each finding of `check --json` becomes one diagnostic:
@@ -90,7 +94,9 @@ this reading off. A LaTeX file is read on save only.
   outside the Basic Multilingual Plane counts as two units. `check` reads a file as plain UTF-8
   (`read_text`), so a byte-order mark at its start is the first character of its first line,
   while VS Code leaves it out of the document. On the first line of such a file, the server
-  therefore takes one off each column.
+  therefore takes one off the column of each finding from `check --json`, and never goes below
+  the first character. The reading while typing reads the editor's text, which has no mark, so
+  its columns stay as they are.
 - A finding has no end column. The underline runs from its column to the end of the word
   there: it stops at white space, and a trailing comma, semicolon, colon, full stop or closing
   bracket is left out. Some findings have no column: the underline then covers the line's
@@ -182,7 +188,7 @@ a copy of the example:
 - A save during a run queues exactly one more run and stops none.
 - A character outside the Basic Multilingual Plane before a number moves its column by two
   UTF-16 units. A file saved with a byte-order mark has the diagnostics of its first line at
-  the columns the editor shows.
+  the columns the editor shows, and a finding at the mark itself lands on the first character.
 - Without pygls, `lsp` exits 2 and names the install command. `cli` imports neither pygls nor
   lsprotocol at start.
 - `tests/test_policy.py` holds the reading while typing to the stage. At `analysis`, a number
@@ -222,7 +228,10 @@ A workflow that publishes a release could come later, with his tokens as secrets
 - While the author types, only G2's pass over the file runs. Other findings for that file move by
   lines and wait for the save.
 - The pass while typing reads the namespace loaded when the last check ended, or when a watched
-  results file last changed.
+  file last changed.
+- On the first line of a file saved with a byte-order mark, `check` reads the mark as a
+  character, in front of a `---` or a `#` for instance. Its reading of that line may therefore
+  differ from the reading while typing, which never sees the mark.
 - An input changed outside the editor and outside the watched folders is read at the next run.
 - After the daily update, the reading while typing keeps the old version until the editor starts
   the server again, while each check run uses the new one.

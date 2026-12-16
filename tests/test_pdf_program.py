@@ -585,7 +585,8 @@ def test_a_pdftotext_off_path_comes_after_path_s_and_the_variable_s_each_once(
 def test_on_windows_what_winget_put_is_found_as_windows_runs_it(tmp_path: Path) -> None:
     (folder,) = _winget(tmp_path, "26.09.0")
     exe = folder / "pdftotext.exe"
-    found = pdf_program.candidates({"PATH": "", "PATHEXT": ".COM;.EXE"}, lambda _name: None,
+    env = {"PATH": "", "PATHEXT": os.pathsep.join([".COM", ".EXE"])}
+    found = pdf_program.candidates(env, lambda _name: None,
                                    lambda file: file == exe, windows=True,
                                    installed=[folder])  # fmt: skip
     assert found == [str(exe)]

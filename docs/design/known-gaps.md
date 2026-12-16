@@ -55,9 +55,6 @@ a fix".
     read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
     to the References. Pinned by
     `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
-  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
-    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
-    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.

@@ -345,10 +345,13 @@ def test_an_unplaced_table_is_told_how_to_be_working_output_by_where_it_came_fro
     found = {f.message: f for f in _g2(project).findings if f.code == "unplaced-table"}
     harvested = found["table 'est' is emitted but no source file places it"]
     emitted = found["table 'outcome_codes' is emitted but no source file places it"]
-    assert "harvest.yaml" in harvested.hint and "quoted=False" not in harvested.hint
-    assert "quoted=False" in emitted.hint and "harvest.yaml" not in emitted.hint
+    assert harvested.hint == ("write {{table.est}} where it belongs, or give its entry of "
+                              "harvest.yaml `quoted: false` if it is working output")
+    assert emitted.hint == ("write {{table.outcome_codes}} where it belongs, or emit it with "
+                            "quoted=False if it is working output")
     assert emitted.gate == harvested.gate == "G2"
     assert emitted.path.suffix == ".json" and emitted.path != harvested.path
+    assert _g2(project).counts["tables_unplaced"] == 2
 
 
 def test_ledger_entries_quoted_nowhere_point_at_the_ledger(project: Path) -> None:
@@ -360,6 +363,54 @@ def test_ledger_entries_quoted_nowhere_point_at_the_ledger(project: Path) -> Non
     unused = _one(report, "unused-literature")
     assert (read.gate, read.severity, read.path) == ("G2", INFO, ledger)
     assert (unused.gate, unused.severity, unused.path) == ("G2", WARN, ledger)
+    key = "background.class_ror_high"
+    assert unused.message == f"literature key {key!r} is never quoted"
+    assert unused.hint == ("remove the entry, or quote it; where the analysis reads it, read it "
+                           f'with em.literature("{key}") in Python or em$literature("{key}") in '
+                           "R, which counts it as in use")
+    assert (report.counts["literature_unused"], report.counts["literature_read_by_analysis"]) \
+        == (1, 1)
+
+
+def _add_value(root: Path, key: str, display: str, *, quoted: bool) -> Path:
+    fragment = _fragment(root)
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    document["values"][key] = {"value": display, "display": display, "quoted": quoted}
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+    return fragment
+
+
+def test_a_quoted_result_nothing_references_points_at_its_results_file(project: Path) -> None:
+    before = _g2(project).counts
+    fragment = _add_value(project, "extra.count", "7", quoted=True)
+    report = _g2(project)
+    found = _one(report, "unquoted-result")
+    assert (found.gate, found.path) == ("G2", fragment)
+    assert found.message == ("results key 'extra.count' is declared as quoted but nothing "
+                             "references it")
+    assert found.hint == ("reference it as {{results.extra.count}}, or mark it quoted=false in "
+                          "the analysis to declare it an intermediate")
+    assert (report.counts["results_quoted"], report.counts["results_uncovered"]) == (
+        before["results_quoted"] + 1, before["results_uncovered"] + 1)
+
+
+@pytest.mark.parametrize(("cell", "said"), [("1234", False), ("1235", True)])
+def test_a_table_cell_may_drop_the_thousands_separator_of_a_published_value(
+    project: Path, cell: str, said: bool,
+) -> None:
+    fragment = _add_value(project, "extra.total", "1,234", quoted=False)
+    document = json.loads(fragment.read_text(encoding="utf-8"))
+    key = next(iter(document["tables"]))
+    document["tables"][key]["rows"][0][2] = cell
+    document["tables"][key]["composed"] = [
+        entry for entry in document["tables"][key].get("composed", [])
+        if not (entry.get("row") == 0 and entry.get("column") == 2)
+    ]  # fmt: skip
+    fragment.write_text(json.dumps(document, indent=2), encoding="utf-8")
+    write_digest(fragment)
+    codes = [f.code for f in _g2(project).findings]
+    assert ("unemitted-table-number" in codes) is said
 
 
 def test_a_path_outside_the_manuscript_folder_is_no_supplement(tmp_path: Path) -> None:

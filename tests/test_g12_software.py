@@ -24,6 +24,7 @@ from manuscript_guard.gates.software import (
     R,
     check_software,
     code_of,
+    deviation_names,
     judge_software,
     own_modules,
     planned_packages,
@@ -83,7 +84,12 @@ def test_what_an_r_line_loads(code: str, loaded: list[str]) -> None:
     ('loader.import_module("pandas")', []),
     ("import importlib\nimportlib.import_module()", ["importlib"]),
     ("import importlib\nimportlib.import_module(5)", ["importlib"]),
+    ('import importlib\nimportlib.import_module("")', ["importlib"]),
+    ('import importlib\nimportlib.import_module(".sub")', ["importlib"]),
+    ('loaders[0]("pandas")', []),
     ("import a.b", ["a"]),
+    # A function's import, before the module's own, comes in the order of the lines.
+    ("def f():\n    import numpy\nimport pandas\n", ["numpy", "pandas"]),
 ])  # fmt: skip
 def test_what_python_loads(code: str, loaded: list[str]) -> None:
     assert [load.name for load in python_loads(code)] == loaded
@@ -127,6 +133,11 @@ def test_the_code_of_a_notebook(text: str, code: dict) -> None:
     assert code_of("analysis/notes.ipynb", text) == code
 
 
+def test_a_scripts_line_endings_are_read_as_newlines() -> None:
+    assert code_of("analysis/a.R", "library(dplyr)\r\nlibrary(tidyr)\rx") == {
+        R: "library(dplyr)\nlibrary(tidyr)\nx"}
+
+
 # ------------------------------------------------------------------ which files are scripts
 
 
@@ -141,6 +152,55 @@ def test_hidden_files_and_installed_libraries_are_not_scripts(tmp_path: Path) ->
     assert sorted(found) == ["figures/a.R", "figures/b.R", "figures/own/plot.R"]
 
 
+def test_a_script_is_read_past_its_byte_order_mark_and_bytes_that_are_not_utf8(
+    tmp_path: Path,
+) -> None:
+    analysis = tmp_path / "analysis"
+    analysis.mkdir()
+    (analysis / "a.R").write_bytes(b"\xef\xbb\xbflibrary(dplyr)\n")
+    (analysis / "b.R").write_bytes(b"# \xff\nlibrary(tidyr)\n")
+    found = scripts(SimpleNamespace(root=tmp_path))
+    assert found == {"analysis/a.R": "library(dplyr)\n",
+                     "analysis/b.R": "# \ufffd\nlibrary(tidyr)\n"}  # fmt: skip
+
+
+def _first_call_fails(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """The first call of Path.<name> raises OSError, whichever path it is for."""
+    real, calls = getattr(Path, name), []
+
+    def failing(self, *args, **kwargs):
+        calls.append(self)
+        if len(calls) == 1:
+            raise OSError("unreadable")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, name, failing)
+
+
+def test_a_script_that_cannot_be_read_leaves_the_others_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    analysis = tmp_path / "analysis"
+    analysis.mkdir()
+    for name in ("a.R", "b.R", "c.R"):
+        (analysis / name).write_text("library(dplyr)\n", encoding="utf-8")
+    _first_call_fails(monkeypatch, "read_bytes")
+    assert len(scripts(SimpleNamespace(root=tmp_path))) == 2
+
+
+def test_a_folder_that_cannot_be_listed_leaves_the_others_listed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each of the three folders listed holds one module, and no folder holding one: the
+    project's, and those of two scripts a level down."""
+    for folder, module in (("analysis/x", "one"), ("figures/y", "two"), (".", "three")):
+        (tmp_path / folder).mkdir(parents=True, exist_ok=True)
+        (tmp_path / folder / f"{module}.py").write_text("", encoding="utf-8")
+    _first_call_fails(monkeypatch, "iterdir")
+    found = own_modules(tmp_path, ["analysis/x/a.py", "figures/y/b.py"])
+    assert len(found) == 2 and found <= {"one", "two", "three"}
+
+
 def test_the_projects_own_modules_are_its_python_files_and_packages(tmp_path: Path) -> None:
     (tmp_path / "helpers.py").write_text("", encoding="utf-8")
     (tmp_path / "notes.txt").write_text("", encoding="utf-8")
@@ -152,6 +212,42 @@ def test_the_projects_own_modules_are_its_python_files_and_packages(tmp_path: Pa
 
 
 # ------------------------------------------------------------------------------ the plan
+
+
+def test_an_item_ends_at_a_blank_line_and_keeps_a_name_that_opens_with_x() -> None:
+    plan = ("# Analysis plan\n\n## Software\n\n- `XML` 3.99\n- `dplyr`\n\n"
+            "Figures use `ggplot2`.\n")
+    assert planned_packages(plan) == [Planned(("XML",), 5, True), Planned(("dplyr",), 6, True)]
+
+
+@pytest.mark.parametrize("plan", [
+    # A heading underlined, its lines ended by CR LF.
+    "# Plan\r\n\r\nDeviations from the plan\r\n------------------------\r\n\r\n"
+    "- `brms` added\r\n",
+    # Lines ended by CR alone.
+    "# Plan\r\r## Deviations from the plan\r\r- `brms` added\r",
+])  # fmt: skip
+def test_the_deviations_are_read_whatever_ends_the_plans_lines(plan: str) -> None:
+    assert deviation_names(plan) == {"brms"}
+
+
+@pytest.mark.parametrize("plan", [
+    "# Analysis plan\r\n\r\nSoftware\r\n--------\r\n\r\n- `dplyr` 1.1\r\n",
+    "# Analysis plan\r\rSoftware\r--------\r\r- `dplyr` 1.1\r",
+])  # fmt: skip
+def test_the_software_section_is_read_whatever_ends_the_plans_lines(plan: str) -> None:
+    assert planned_packages(plan) == [Planned(("dplyr",), 6, True)]
+
+
+def test_a_software_heading_under_the_software_section_is_read_once() -> None:
+    plan = "# Analysis plan\n\n## Software\n\n### R packages\n\n- `dplyr` 1.1\n"
+    assert planned_packages(plan) == [Planned(("dplyr",), 7, True)]
+
+
+def test_a_heading_after_the_packages_not_used_is_used_again() -> None:
+    plan = ("# Analysis plan\n\n## Software\n\n### Considered and not used\n\n- `brms` 2.0\n\n"
+            "### Modelling\n\n- `lme4` 1.1\n")
+    assert planned_packages(plan) == [Planned(("brms",), 7, False), Planned(("lme4",), 11, True)]
 
 
 def test_a_heading_under_the_packages_not_used_is_not_used_too() -> None:
@@ -170,6 +266,36 @@ def test_the_two_findings_of_the_software_section_are_g12s(tmp_path: Path) -> No
     found = judge_software(tmp_path, plan, read, [], frozenset(), "drafting").findings
     assert [(f.gate, f.code) for f in found] == [("G12", "planned-package-unloaded"),
                                                  ("G12", "plan-package-unnamed")]  # fmt: skip
+    unloaded, unnamed = found
+    assert unloaded.message == ("the plan's Software section names vigicaen, and no script in "
+                                "analysis/ or figures/ loads it")
+    assert unloaded.hint == (
+        "load it in the script that does the step it was chosen for; or, if the analysis does "
+        "not use it, say why under Deviations from the plan, naming it in backticks, "
+        "`vigicaen`. A package scripts import by another name takes that name in its item too: "
+        "`scikit-learn`, `sklearn`")
+    assert unnamed.message == ("analysis/a.R loads dplyr, and the plan's Software section does "
+                               "not name it")
+    assert unnamed.hint == (
+        "give it an item in the plan's Software section that opens with `dplyr`: its version, "
+        "which of its functions does which step, and why it was chosen over what was "
+        "considered; if it was taken up after the plan was agreed, say so under Deviations "
+        "from the plan, naming it in backticks")
+
+
+@pytest.mark.parametrize(("plan", "read", "emitted"), [
+    # The emitter records data.table as software.data_table.
+    ("- `data.table` 1.15: reads the cases\n", {"analysis/a.R": "x <- 1\n"}, ["data_table"]),
+    # A module of the standard library, and the emitter, which no item needs but may name.
+    ("- `json`: reads the settings\n- `manuscript_guard` 0.1: publishes the results\n",
+     {"analysis/a.py": "import json\nimport manuscript_guard\n"}, []),
+])  # fmt: skip
+def test_an_item_is_loaded_by_any_spelling_of_its_name_and_by_any_load(
+    tmp_path: Path, plan: str, read: dict, emitted: list,
+) -> None:
+    text = "# Analysis plan\n\n## Software\n\n" + plan
+    found = judge_software(tmp_path, text, read, emitted, frozenset(), "drafting").findings
+    assert found == ()
 
 
 def test_a_package_recorded_by_the_emitter_is_read_back() -> None:

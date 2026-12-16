@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -289,6 +290,16 @@ def test_a_run_past_its_limit_is_stopped(project: Path) -> None:
     outcome = asyncio.run(runs.run_check(project, limit=0.5))
     assert outcome.report is None
     assert outcome.said.endswith("it had not ended after 0.5 seconds")
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="3.10 has no PYTHONSAFEPATH (Known gaps)")
+def test_a_module_at_the_project_s_root_is_not_imported_by_the_check(project: Path) -> None:
+    """The check runs with the project's root as its folder, under `python -m`, which would put
+    that folder first on the module path."""
+    (project / "yaml.py").write_text("raise SystemExit('the project folder was read')\n",
+                                     encoding="utf-8")  # fmt: skip
+    outcome = asyncio.run(runs.run_check(project))
+    assert outcome.report is not None, outcome.said
 
 
 def test_the_summary_is_what_check_prints_last() -> None:

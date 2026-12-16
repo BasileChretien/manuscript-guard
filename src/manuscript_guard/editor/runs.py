@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Awaitable, Callable
@@ -70,6 +71,10 @@ async def run_check(root: Path, *, python: str = sys.executable, limit: float = 
     child = await asyncio.create_subprocess_exec(
         *command(python, root),
         cwd=root,
+        # `-m` puts the folder it runs in first on the module path, and a `yaml.py` at the
+        # project's root would then be imported for PyYAML. Python 3.11 and later leave the
+        # folder out with this set (Known gaps: 3.10 does not).
+        env={**os.environ, "PYTHONSAFEPATH": "1"},
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

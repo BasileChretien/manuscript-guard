@@ -16280,6 +16280,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     differ from the pass as the author types, which never sees the mark. The columns of
     that line's findings are moved back by one. Accepted.
   - There is no quick fix and no hover. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
+    first on its module path, so a `.py` file there named like a module the tool imports
+    is imported in its place. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

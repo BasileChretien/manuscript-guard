@@ -1294,11 +1294,13 @@ def _end_at_a_page_with_no_entry(pdf, lines: list[str], start: int, end: int) ->
 
 
 #: A line that opens on an author list as a reference list's entry does: a surname, then
-#: initials and a comma or a stop, "Smith AB," "Smith, A. B.", in whichever style the rest
-#: is set, "Smith AB, Lee CD (2019) Falls. J Things 12:345-56" among them, which no shape
-#: `looks_like_reference` knows reads whole.
+#: initials and a comma or a stop, "Smith AB,", or a comma and initials, each with its stop,
+#: set close or apart, "Smith, A. B.", "Menzel, D.W.,", "Graham, W.,", in whichever style
+#: the rest is set, "Smith AB, Lee CD (2019) Falls. J Things 12:345-56" among them, which no
+#: shape `looks_like_reference` knows reads whole (pdf-multi-C3 of the real-paper corpus).
 _AUTHOR_OPENING = re.compile(
-    rf"\s*[{_CAPITAL}][\w'’-]+(?:\s+[{_CAPITAL}]{{1,4}}[,.]|,\s+[{_CAPITAL}]\.)(?:\s|$)"
+    rf"\s*[{_CAPITAL}][\w'’-]+(?:\s+[{_CAPITAL}]{{1,4}}[,.]"
+    rf"|,\s+[{_CAPITAL}]\.(?:[\s-]?[{_CAPITAL}]\.){{0,3}})(?:[\s,;]|$)"
 )
 
 

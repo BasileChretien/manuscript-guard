@@ -26958,7 +26958,10 @@ def pdf_list_title_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[i
 #: each page the kinds of its lines, `END` where the list ends, if before the paper's end. A
 #: list ends before the first page after its last entry's: a figure's page, its words over
 #: its legend or with none, or a page of words. A figure set amid the list, between two pages
-#: of entries, stays in it; so does an entry in a style no shape reads whole, by its authors.
+#: of entries, stays in it; so does an entry in a style no shape reads whole, by its authors,
+#: their initials after a space or after a comma, set close or apart, "Menzel, D.W., Case,
+#: J., 1977." (pdf-multi-C3 of the real-paper corpus, whose list's last two pages were read
+#: as its text).
 PDF_LIST_ENDS = {
     "a figure's page after it": (("entry", "entry", "entry"),
                                  ("END", "label", "label", "number", "legend")),
@@ -26972,23 +26975,32 @@ PDF_LIST_ENDS = {
     "a page of words after it": (("entry", "entry"), ("END", "words", "words")),
     "entries read by their authors": (("authors", "authors"), ("authors",),
                                       ("END", "label", "number", "legend")),
+    "entries read by their authors' initials after a comma": (
+        ("initials", "initials"), ("initials",), ("END", "label", "number", "legend")),
     "entries an organisation wrote": (("web", "web"), ("web",),
                                       ("END", "label", "number", "legend")),
 }  # fmt: skip
 #: Each kind of line of `PDF_LIST_ENDS`: `{n}` the entry's number, `{author}` a surname,
 #: `{w}` words. "authors" an entry in a style no shape reads whole, "Smith AB, Lee CD (2019)
-#: Falls. J Things 12:345-56"; "web" one an organisation wrote, unnumbered, which only its
-#: shape as a whole reads (`audit.looks_like_reference`).
+#: Falls. J Things 12:345-56"; "initials" the first line of one whose initials follow a comma,
+#: `{i}`, as Elsevier sets it, "Menzel, D.W., Case, J., 1977. Concept and design: controlled";
+#: "web" one an organisation wrote, unnumbered, which only its shape as a whole reads
+#: (`audit.looks_like_reference`).
 PDF_LIST_LINES = {
     "web": "{W} Health Agency. Falls in {w}. Geneva: FHA; 2019. Available from: "
            "https://www.example.org/falls",
     "entry": "{n}. {author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
     "authors": "{author} AB, Lee CD (2019) Falls in {w}. J Things 12:345-56",
+    "initials": "{author}, {i}, Lee, C., 2019. Falls in {w} among the older",
     "label": "{W} by month",
     "number": "{n}0",
     "legend": "Figure 1. Falls by month among the 412 patients, 2019.",
     "words": "We thank the {w} for their help with the {w}.",
 }
+
+
+#: The initials of `PDF_LIST_LINES`' "initials", after the surname's comma.
+PDF_LIST_INITIALS = ("D.W.", "W.", "D.-W.", "A.B.C.", "A. B.")
 
 
 @st.composite
@@ -27013,8 +27025,8 @@ def pdf_list_end_papers(draw: st.DrawFn) -> list[tuple[list[tuple[int, str]], in
                                                max_size=3)))  # fmt: skip
                 author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
                 lines.append((page, PDF_LIST_LINES[one].format(
-                    n=number, author=author, w=words, W=draw(st.sampled_from(("Cases", "Falls",
-                                                                              "Controls"))))))
+                    n=number, author=author, w=words, i=draw(st.sampled_from(PDF_LIST_INITIALS)),
+                    W=draw(st.sampled_from(("Cases", "Falls", "Controls"))))))
         out.append((lines, start, len(lines) if end is None else end))
     return out
 

@@ -13425,7 +13425,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
       as before. Accepted.
   - A PDF's reference list ends at the first line of the first page after the last one on
     which a line of it opens an entry, on an entry's number and a capital, on an author list
-    ("Smith AB," "Smith, A. B."), or with an entry's shape: a figure's page after the list is
+    ("Smith AB," "Smith, A. B.", "Menzel, D.W.," as pdf-multi-C3 of the real-paper corpus
+    sets its entries), or with an entry's shape: a figure's page after the list is
     the paper's, its legend too where `pdftotext` reads a label in front of the legend's first
     line (a paper reviewed on 2026-12-16). A figure set amid the list, between pages of
     entries, stays in it.
@@ -13435,7 +13436,8 @@ What papers converted from Word showed (see "What papers converted from Word sho
       the next heading; and the end of the last entry, where it runs on to the next page's
       top with no entry after it there, is read as the paper's text. Accepted.
     - A page after the list that holds a line of an author list's shape, a table's row "Group
-      A, B and C" among them, keeps the list running over it, as before; a page of entries
+      A, B and C" or a line "Overall, A.B. was" among them, keeps the list running over it,
+      as before; a page of entries
       none of which opens in one of those ways, a corporate author's with no year on its
       first two lines, ends it. Accepted.
   - A reference list whose entries are not told apart is counted by its identifiers, and its

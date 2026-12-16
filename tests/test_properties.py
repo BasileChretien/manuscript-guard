@@ -33269,6 +33269,18 @@ def _a_pdf_s_entry_is_not_read_by_its_authors(patch: pytest.MonkeyPatch) -> None
     patch.setattr(audit, "_AUTHOR_OPENING", re.compile(r"(?!)"))
 
 
+def _a_pdf_s_entry_is_read_by_initials_after_its_surname_only(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    # The author list as it was read before pdf-multi-C3: initials after a comma had to be
+    # one letter and its stop, then a space, so "Menzel, D.W.," opened no entry.
+    capital = audit._CAPITAL
+    patch.setattr(audit, "_AUTHOR_OPENING", re.compile(
+        rf"\s*[{capital}][\w'’-]+(?:\s+[{capital}]{{1,4}}[,.]|,\s+[{capital}]\.)(?:\s|$)"))
+
+
 def _a_pdf_s_entry_is_not_read_by_its_shape(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import audit
 
@@ -37697,6 +37709,10 @@ BROKEN = {
     ),
     "a PDF's entry is not read by its author list": (
         _a_pdf_s_entry_is_not_read_by_its_authors,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is read by its authors only where one initial follows the comma": (
+        _a_pdf_s_entry_is_read_by_initials_after_its_surname_only,
         test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
     ),
     "a PDF's entry is not read by its shape": (

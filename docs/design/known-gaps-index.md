@@ -717,6 +717,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The daily update runs only when a manuscript-guard command does.
 - The daily update knows a CI runner by its variables.
 - The daily update leaves what needs an administrator's rights.
+- A lookup takes a start that reaches no registry for a computer with no network.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

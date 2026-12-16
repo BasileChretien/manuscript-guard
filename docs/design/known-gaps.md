@@ -18,6 +18,26 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own
+  hyphens aside** (`auditing/gates.py`, `_word_cut` and `_hyphens_put_back`; docs/audit.md;
+  2026-12-16): G6 and G14 read a word cut at a line's end as Xpdf gives it, except where the
+  paper prints the word with its hyphen inside a line (Basile, 2026-12-15, "Hyphen-dropped
+  only", and 2026-12-16, "As Xpdf, paper's own"). Accepted.
+  - A compound the paper prints only where a line cuts it, "well-" then "known" and never
+    "well-known" inside a line, is joined without its hyphen, "wellknown"; and a hyphen a
+    line ends on before "and", "first-" then "and second-order", is read as a cut word's and
+    joined. Pinned by
+    `tests/test_audit_cut_words.py::test_a_compound_the_paper_never_prints_with_its_hyphen_is_joined_as_xpdf_joins_it`
+    and `tests/test_audit_cut_words.py::test_a_suspended_hyphen_at_a_line_s_end_is_joined_as_xpdf_joins_it`.
+  - Only a hyphen-minus at a line's end cuts a word: after a hyphen proper (U+2010) or a soft
+    hyphen the word stays in two parts. A rest that opens on a capital, "anti-" then
+    "Inflammatory", is not joined either, though Xpdf joins it. Pinned by
+    `tests/test_audit_cut_words.py::test_no_other_line_s_end_is_joined`.
+  - Where the lines are not rebuilt, a short form the paper itself types without the hyphen
+    it prints elsewhere, "GPSRT" beside "GPS-RT", is read with the hyphen too, so its two
+    spellings are not told apart. Pinned by
+    `tests/test_audit_cut_words.py::test_a_short_form_printed_without_its_hyphen_is_read_with_it`.
+
 - **`pip install manuscript-guard` takes the newest release, not the named one**
   (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
   the releases of every day are plain numbers there, so only a number typed after `==` gives

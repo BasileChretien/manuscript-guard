@@ -4460,6 +4460,56 @@ def test_a_short_form_a_pdf_breaks_at_a_line_s_end_is_one(tmp_path: Path) -> Non
     assert not [f for f in run.language if "AIM" in f.message], run.language
 
 
+def test_a_lower_case_word_a_pdf_cuts_at_a_line_s_end_is_one(tmp_path: Path) -> None:
+    """Item 11(a) of an audited paper: under poppler, whose lines are rebuilt, a word cut at a
+    line's end, "com-" then "prises", stayed two words, and G14 read "prises" as the British
+    spelling of "prizes" in a paper written in American. Rebuilt, it is joined as Xpdf's
+    pdftotext joins it, its hyphen dropped, and a compound the paper prints with its hyphen,
+    "log-linear", keeps it (Basile, 2026-12-16, "As Xpdf, paper's own")."""
+    left = _set_lines("Methods", *_UNSAID, "The color of each kite was noted in the center",
+                      "of the field. The sample com-", "prises forty kites flown in a log-",
+                      "linear trend. A log-linear model was fitted.",
+                      "The behavior of the flyers was analyzed.")
+    from manuscript_guard.auditing.gates import _staged_pdf
+
+    run = _rebuilt_run(tmp_path, [([], left, _set_lines(*_UNSAID))])
+    assert not [f for f in run.language if f.code.startswith("spelling")], run.language
+    staged = _staged_pdf(tmp_path / "paper.pdf", True).files["main.md"]
+    assert "sample comprises" in staged and "a log-linear" in staged, staged
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_short_form_xpdf_joins_without_its_hyphen_is_the_form_with_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 10 of an audited paper: Xpdf's pdftotext, which gives no word's place, joins a
+    short form cut at its hyphen across a line's end without the hyphen, "GPS-" and "RT"
+    becoming "GPSRT", and G14 read "GPSRT" as a short form used and never defined. Where the
+    paper prints the form with its hyphen, the form without it is read as that one (Basile,
+    2026-12-15, "Hyphen-dropped only"); a form it never prints with one is still said."""
+    import sys
+
+    from manuscript_guard.auditing import pdf as pdf_module
+    from manuscript_guard.auditing.gates import run_gates
+    from manuscript_guard.auditing.pdf_layout import NotRebuilt
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    def xpdf(_path: Path) -> None:
+        raise NotRebuilt("pdftotext 4.00 (Xpdf) gives no word's place (-bbox-layout)")
+
+    monkeypatch.setattr(pdf_module, "read_paragraphs", xpdf)
+    lines = ["Methods", "Real-time GPS (GPS-RT) was read in each site.",
+             "The GPSRT cases rose in the second year.", "The QPRS cases fell."]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    run = run_gates(paper, paragraphs=True)
+    said = [f.message for f in run.language if f.code.startswith("abbreviation")]
+    assert not [message for message in said if "GPSRT" in message], said
+    assert [message for message in said if "QPRS" in message], said
+
+
 def test_a_pdf_s_heading_with_a_format_character_ends_its_abstract(tmp_path: Path) -> None:
     """pdf-multi-C4 of the real-paper corpus: a zero-width non-joiner after "1." hid its
     heading "1. Introduction", so the Abstract ran on, and a form defined there and again in

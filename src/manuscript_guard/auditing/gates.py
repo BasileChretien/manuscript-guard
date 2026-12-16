@@ -193,7 +193,9 @@ def _staged_pdf(paper: Path, paragraphs: bool = False) -> _Staged:
     With `paragraphs`, for G6 and G14 alone, the lines are those rebuilt from where each word
     is set (`auditing.pdf.read_paragraphs`, `_staged_paragraphs`). Where they cannot be
     rebuilt, Xpdf's pdftotext being the one found among the reasons, the lines are staged as
-    without it, and `read` says why (the author, 2026-11-26, answer 1)."""
+    without it, and `read` says why (the author, 2026-11-26, answer 1), each short form the
+    paper prints with a hyphen read with it where a line prints it without
+    (`_hyphens_put_back`)."""
     from manuscript_guard.auditing.pdf import UnreadablePdf, after_label, read_paragraphs, read_pdf
     from manuscript_guard.auditing.pdf_layout import NotRebuilt
     from manuscript_guard.text.section_names import names_keywords
@@ -215,7 +217,8 @@ def _staged_pdf(paper: Path, paragraphs: bool = False) -> _Staged:
     lines: list[int] = []
     repeated = pdf.repeated
     running: list[int] = []
-    for at, text in enumerate(pdf.text.split("\n"), 1):
+    texts = pdf.text.split("\n")
+    for at, text in enumerate(_hyphens_put_back(texts) if paragraphs else texts, 1):
         said = ["", f"{'#' * levels[at][1]} {levels[at][0]}", ""] if at in levels else [text]
         if at in repeated and at not in levels:
             running.append(len(staged) + 1)
@@ -237,8 +240,9 @@ def _staged_paragraphs(paper: Path, pdf) -> _Staged:
     """A PDF's lines rebuilt into paragraphs (`auditing.pdf.read_paragraphs`) staged as
     `_staged_pdf` stages its lines, with a blank line between two paragraphs, each display
     one block that opens with its legend, whose lines G14 is given (`_Staged.displays`); a
-    short form broken at a line's end, "RE-" then "AIM", joined on its first line
-    (`_joined`); and G6's copy of the text with each superscript citation bracketed. Each
+    word broken at a line's end, a short form, "RE-" then "AIM", or a word in lower case,
+    "com-" then "prises", joined on its first line (`_joined`); and G6's copy of the text with
+    each superscript citation bracketed. Each
     staged line is still one line of the text, and the text places their findings."""
     from manuscript_guard.auditing.pdf import after_label
     from manuscript_guard.text.section_names import names_keywords
@@ -267,7 +271,7 @@ def _staged_paragraphs(paper: Path, pdf) -> _Staged:
             previous = None
             continue
         if not text:
-            # The rest of a short form joined on the line before it.
+            # The rest of a word joined on the line before it.
             continue
         gap = [""] if previous is not None and pdf.paragraphs[at - 1] != previous else []
         previous = pdf.paragraphs[at - 1]
@@ -305,31 +309,119 @@ def _blocks(count: int) -> str:
 #: and the hyphen; and its rest at the next line's start, a capital or a digit first.
 _BROKEN_FORM = re.compile(r"(\S*[A-Z0-9])-$")
 _FORM_REST = re.compile(r"[A-Z0-9][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*(?=[^\w-]|$)")
+#: A word cut at a line's end: its first part, letters and the hyphens between them, at the
+#: line's start or after a space, a bracket, a quote or a dash, and the hyphen; and its rest
+#: at the next line's start, letters and the hyphens between them. A web address cut at one of
+#: its hyphens, "kites-and-", follows none of these and is not joined.
+_CUT_WORD = re.compile(
+    r"(?:^|(?<=[\s(\[{\"'\u2018\u201c\u2013\u2014]))([^\W\d_]+(?:-[^\W\d_]+)*)-$")
+_WORD_REST = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*(?=[^\w-]|$)")
+#: Words a line prints joined by hyphens, "well-known".
+_HYPHENED_WORDS = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)+")
 
 
 def _joined(texts: list[str], cited: list[str], paragraphs: tuple[int, ...],
             headings: dict) -> tuple[list[str], list[str]]:  # fmt: skip
-    """The lines, and G6's copy of them, with each short form broken at a line's end, "RE-"
-    then "AIM", joined on the first of two lines of one paragraph, where its two parts hold
-    two capitals or more between them and neither line is a heading (`headings`, by line
-    from 1). A long form keeps G14's way of being joined (`gates.language._rejoined`, #784).
-    The second line keeps the rest of its words; it is empty where it held the rest alone."""
+    """The lines, and G6's copy of them, with each word broken at a line's end joined on the
+    first of two lines of one paragraph where neither line is a heading (`headings`, by line
+    from 1), as `_word_cut` joins it: a short form, "RE-" then "AIM", with its hyphen, and a word
+    in lower case, "com-" then "prises", as Xpdf's pdftotext joins it. A long form G14 reads
+    is joined so before G14 reads it, and G14's own way of joining a word of it a line cut
+    (`gates.language._rejoined`, #784) finds nothing left to join. The second line keeps the
+    rest of its words; it is empty where it held the rest alone."""
     texts, cited = list(texts), list(cited)
+    printed = _printed_pairs(texts)
     for at in range(len(texts) - 1):
         if paragraphs[at] != paragraphs[at + 1] or at + 1 in headings or at + 2 in headings:
             continue
-        first, rest = _BROKEN_FORM.search(texts[at]), _FORM_REST.match(texts[at + 1])
-        if first is None or rest is None:
+        cut = _word_cut(texts[at], texts[at + 1], printed)
+        if cut is None:
             continue
-        if sum(char.isupper() for char in first.group(1) + rest.group()) < 2:
-            continue
-        word = rest.group()
-        texts[at] += word
-        texts[at + 1] = texts[at + 1][rest.end():].lstrip()
+        word, kept = cut
+        texts[at] = (texts[at] if kept else texts[at][:-1]) + word
+        texts[at + 1] = texts[at + 1][len(word):].lstrip()
         if cited[at].endswith("-") and cited[at + 1].startswith(word):
-            cited[at] += word
+            cited[at] = (cited[at] if kept else cited[at][:-1]) + word
             cited[at + 1] = cited[at + 1][len(word):].lstrip()
     return texts, cited
+
+
+def _word_cut(first: str, second: str, printed: frozenset[str]) -> tuple[str, bool] | None:
+    """The rest of a word `first` breaks at its end and `second` opens on, and whether the
+    hyphen between stays; None where `first` breaks no word or `second` holds no rest of one.
+    A short form's two parts hold two capitals or more between them and its hyphen stays. A
+    word in lower case, its first part ending and its rest opening on a lower-case letter, is
+    joined as Xpdf's pdftotext joins it, the hyphen dropped, unless the paper prints the word
+    on each side of it joined by a hyphen inside a line (`printed`, `_printed_pairs`): a
+    compound, "well-known", keeps it (Basile, 2026-12-16, "As Xpdf, paper's own")."""
+    form, rest = _BROKEN_FORM.search(first), _FORM_REST.match(second)
+    if form is not None and rest is not None:
+        if sum(char.isupper() for char in form.group(1) + rest.group()) < 2:
+            return None
+        return rest.group(), True
+    word, rest = _CUT_WORD.search(first), _WORD_REST.match(second)
+    if word is None or rest is None:
+        return None
+    left, right = word.group(1), rest.group()
+    if not _in_lower_case(left, right):
+        return None
+    pair = f"{left.rsplit('-', 1)[-1]}-{right.split('-', 1)[0]}".casefold()
+    return right, pair in printed
+
+
+def _in_lower_case(left: str, right: str) -> bool:
+    """Whether a word cut into `left` and `right` is cut in lower case: `left` ends and
+    `right` opens on a lower-case letter. A rest that opens on a capital, "anti-" then
+    "Inflammatory", is no word's."""
+    return left[-1].islower() and right[0].islower()
+
+
+def _printed_pairs(texts: list[str]) -> frozenset[str]:
+    """Each two words a line prints joined by a hyphen, "well-known", case folded: a word
+    that runs on from one line to the next is in neither line whole, and is in none."""
+    pairs: set[str] = set()
+    for text in texts:
+        for match in _HYPHENED_WORDS.finditer(text):
+            parts = match.group().casefold().split("-")
+            pairs.update(f"{one}-{other}" for one, other in zip(parts, parts[1:], strict=False))
+    return frozenset(pairs)
+
+
+#: A short form printed with a hyphen, "GPS-RT", "SARS-CoV-2": its first part, two capitals
+#: or digits or more with a capital among them, and each other part after a hyphen.
+_HYPHENED_FORM = re.compile(r"(?<![\w-])[A-Z0-9]*[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+(?![\w-])")
+
+
+def _hyphens_put_back(texts: list[str]) -> list[str]:
+    """The lines with each word that is a short form the paper prints with hyphens, its
+    hyphens taken out, read with them: Xpdf's pdftotext joins a short form cut at its hyphen
+    across a line's end without the hyphen, "GPS-" and "RT" becoming "GPSRT", which is read
+    as "GPS-RT" where the paper prints that (Basile, 2026-12-15, "Hyphen-dropped only"). A
+    word two printed forms both give, "AB-C" and "A-BC", is left as it stands, and so is a
+    word inside a longer one or a hyphened one."""
+    found: dict[str, set[str]] = {}
+    for text in texts:
+        for match in _HYPHENED_FORM.finditer(text):
+            found.setdefault(match.group().replace("-", ""), set()).add(match.group())
+    forms = {bare: form for bare, printed in found.items()
+             if (form := _the_one(printed)) and len(form.split("-", 1)[0]) >= _FORM_LETTERS}
+    if not forms:
+        return list(texts)
+    alone = re.compile(_ALONE.format("|".join(map(re.escape, sorted(forms, key=len,
+                                                                    reverse=True)))))
+    return [alone.sub(lambda match: forms[match.group(1)], text) for text in texts]
+
+
+def _the_one(printed: set[str]) -> str | None:
+    """The one form of `printed`, the hyphened forms of a word; None where there are two."""
+    return next(iter(printed)) if len(printed) == 1 else None
+
+
+#: The fewest capitals and digits a short form's first part holds, "GPS" or "IL": a part of
+#: one letter, "T-cell", is a word's.
+_FORM_LETTERS = 2
+#: A word standing alone, `{}` the words: not inside a longer word or a hyphened one.
+_ALONE = r"(?<![\w-])({})(?![\w-])"
 
 
 def _stage(paper: Path, tree=None, paragraphs: bool = False) -> _Staged:

@@ -52,9 +52,14 @@ paragraphs from where poppler's `pdftotext` sets each word on its page: its colu
 order, a paragraph followed across a column, a page or a table, each table and figure
 legend read as a display, as in a Word paper, so that a legend that gives a short form the
 text's meaning says nothing and one that gives it another is asked about, and a citation set
-as a superscript read as one. Their places are still a page and a line, counted down the page
-in reading order, left column first. Where no poppler's `pdftotext` reads a PDF here, Xpdf's
-giving no word's place, those checks read the PDF's lines as before, and the report says so.
+as a superscript read as one. A word a line cuts with a hyphen is joined on that line: a short
+form keeps the hyphen, "RE-" then "AIM", and a word in lower case, "com-" then "prises", is
+joined as Xpdf's `pdftotext` joins it, the hyphen dropped, unless the paper prints its two
+words joined by a hyphen inside a line, "well-known", where the hyphen stays. Their places are
+still a page and a line, counted down the page in reading order, left column first. Where no
+poppler's `pdftotext` reads a PDF here, Xpdf's giving no word's place, those checks read the
+PDF's lines as before, and the report says so; a short form Xpdf joined across a line's end
+without its hyphen, "GPSRT", is read as the paper prints it elsewhere, "GPS-RT".
 The PDF's lines are read by the first `pdftotext` on `PATH` that reads a one-page PDF, else
 by the one `MANUSCRIPT_GUARD_POPPLER` names, and each word's place is asked of the variable's
 where it reads one, else of the first poppler that does, so that a program that does not run

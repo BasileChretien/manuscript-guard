@@ -36225,7 +36225,173 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
         sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
 
 
+from generated import hyphen_dropped, line_cuts  # noqa: E402
+
+
+@holds(200, line_cuts())
+def test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it(
+    drawn: dict[str, Any],
+) -> None:
+    """Item 11(a) of an audited paper: under poppler, whose lines the audit rebuilds, a word
+    cut at a line's end stayed two words, and G14 read the rest, "prises", as a British
+    spelling. A word in lower case cut at a line's end is joined on its first line as Xpdf's
+    pdftotext joins it, the hyphen dropped, unless the paper prints its two words joined by a
+    hyphen inside a line, in any case, where the hyphen stays (Basile, 2026-12-16, "As Xpdf,
+    paper's own"); its rest is taken with the hyphens of its own; a short form keeps its
+    hyphen; and a web address, a rest in capitals or digits, a rest in the next paragraph and
+    a rest that is a heading are not joined. G6's copy is joined as the lines are."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, cited = gates_module._joined(list(drawn["texts"]), list(drawn["cited"]),
+                                        drawn["paragraphs"], drawn["headings"])
+    assert texts == drawn["joined"], (drawn["texts"], texts)
+    assert cited == drawn["joined_cited"], (drawn["cited"], cited)
+
+
+@holds(200, hyphen_dropped())
+def test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them(
+    drawn: tuple[list[str], list[str]],
+) -> None:
+    """Item 10 of an audited paper: Xpdf's pdftotext joins a short form cut at its hyphen
+    across a line's end without the hyphen, "GPSRT", and G14 read it as a form never defined.
+    Where the audit does not rebuild a PDF's lines, a word that is a short form the paper
+    prints with hyphens, its hyphens taken out, is read with them (Basile, 2026-12-15,
+    "Hyphen-dropped only"); a word two printed forms give, one whose first part is one
+    letter, a compound in lower case, a name, and a form inside a longer word or after a
+    hyphen keep what they print."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, wanted = drawn
+    assert gates_module._hyphens_put_back(list(texts)) == wanted, texts
+
+
+def _a_cut_word_keeps_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    real = gates_module._word_cut
+
+    def kept(first: str, second: str, printed: frozenset[str]):
+        cut = real(first, second, printed)
+        return None if cut is None else (cut[0], True)
+
+    patch.setattr(gates_module, "_word_cut", kept)
+
+
+def _a_compound_s_hyphen_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_printed_pairs", lambda texts: frozenset())
+
+
+def _the_pairs_are_compared_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    def typed(texts: list[str]) -> frozenset[str]:
+        pairs: set[str] = set()
+        for text in texts:
+            for match in gates_module._HYPHENED_WORDS.finditer(text):
+                parts = match.group().split("-")
+                pairs.update(f"{one}-{other}" for one, other in zip(parts, parts[1:],
+                                                                    strict=False))
+        return frozenset(pairs)
+
+    patch.setattr(gates_module, "_printed_pairs", typed)
+
+
+def _a_web_address_cut_at_a_hyphen_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_CUT_WORD", re.compile(r"([^\W\d_]+(?:-[^\W\d_]+)*)-$"))
+
+
+def _a_rest_in_capitals_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_in_lower_case", lambda left, right: left[-1].islower())
+
+
+def _a_cut_word_s_rest_stops_at_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_WORD_REST", re.compile(r"[^\W\d_]+"))
+
+
+def _a_word_two_forms_give_takes_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_the_one", lambda printed: sorted(printed)[0])
+
+
+def _a_part_of_one_letter_is_a_short_form_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 1)
+
+
+def _a_hyphen_is_put_back_inside_a_longer_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_ALONE", r"({})")
+
+
+def _a_lower_case_compound_takes_its_hyphen_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_HYPHENED_FORM",
+                  re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![\w-])"))
+
+
+def _no_hyphen_is_put_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 99)
+
+
 BROKEN = {
+    "a cut word keeps its hyphen": (
+        _a_cut_word_keeps_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a compound's hyphen is dropped": (
+        _a_compound_s_hyphen_is_dropped,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "the pairs are compared as typed": (
+        _the_pairs_are_compared_as_typed,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a web address cut at a hyphen is joined": (
+        _a_web_address_cut_at_a_hyphen_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a rest in capitals is joined": (
+        _a_rest_in_capitals_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a cut word's rest stops at its hyphen": (
+        _a_cut_word_s_rest_stops_at_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a word two forms give takes a hyphen": (
+        _a_word_two_forms_give_takes_a_hyphen,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a part of one letter is a short form's": (
+        _a_part_of_one_letter_is_a_short_form_s,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a hyphen is put back inside a longer word": (
+        _a_hyphen_is_put_back_inside_a_longer_word,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a lower-case compound takes its hyphen back": (
+        _a_lower_case_compound_takes_its_hyphen_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "no hyphen is put back": (
+        _no_hyphen_is_put_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
     "every chart is a figure": (
         _every_chart_is_a_figure,
         test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,

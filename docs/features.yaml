@@ -1152,9 +1152,10 @@ features:
       language checks read its paragraphs across columns and pages, its tables and legends
       as tables and legends, and not its running heads, its line numbers or the publisher's
       matter, the sidebar beside its first page's text and the blocks that open on a
-      publisher's label, a licence, how to cite it, its editors, its dates; the language
-      checks ask nothing of a line that a maths font read wrongly, where a short form's
-      definition and use still count.
+      publisher's label, a licence, how to cite it, its editors, its dates; a word a line
+      cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; the
+      language checks ask nothing of a line that a maths font read wrongly, where a short
+      form's definition and use still count.
     status: partial
     commands: [audit]
     tests:
@@ -1162,6 +1163,10 @@ features:
       - tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands
       - tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over
       - tests/test_corruption.py::test_a_definition_a_pdf_s_column_and_a_legend_break_is_one
+      - tests/test_corruption.py::test_a_lower_case_word_a_pdf_cuts_at_a_line_s_end_is_one
+      - tests/test_corruption.py::test_a_short_form_xpdf_joins_without_its_hyphen_is_the_form_with_it
+      - tests/test_properties.py::test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it
+      - tests/test_properties.py::test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them
       - tests/test_audit_pdf.py::test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines
       - tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before
       - tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read

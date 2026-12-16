@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1300" width="880" height="1300" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 83 work, 4 work in part and 2 are planned.</title>
-  <rect width="880" height="1300" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1326" width="880" height="1326" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 84 work, 4 work in part and 2 are planned.</title>
+  <rect width="880" height="1326" fill="#ffffff"/>
   <circle cx="25" cy="22" r="4.5" fill="#1a7f37"/>
-  <text x="36" y="26" font-size="12.5" fill="#59636e">works (83)</text>
+  <text x="36" y="26" font-size="12.5" fill="#59636e">works (84)</text>
   <circle cx="125" cy="22" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 125 17.5 A 4.5 4.5 0 0 0 125 26.5 Z" fill="#9a6700"/>
   <text x="136" y="26" font-size="12.5" fill="#59636e">works in part (4)</text>
   <circle cx="274" cy="22" r="4.5" fill="#ffffff" stroke="#59636e" stroke-width="1.5"/>
@@ -217,7 +217,7 @@
   <rect x="600" y="734" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="744.5" r="4.5" fill="#1a7f37"/>
   <text x="624" y="749" font-size="12" fill="#1f2328">What a change reaches</text>
-  <rect x="20" y="864" width="266" height="416" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="20" y="864" width="266" height="442" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
   <text x="32" y="888" font-size="15" font-weight="600" fill="#1f2328">7 &#183; Review</text>
   <text x="32" y="906" font-size="11.5" fill="#59636e">Have the paper read by co-authors, a panel</text>
   <text x="32" y="921" font-size="11.5" fill="#59636e">and the people who sign.</text>
@@ -239,7 +239,7 @@
   <rect x="28" y="1066" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="1076.5" r="4.5" fill="#1a7f37"/>
   <text x="52" y="1081" font-size="12" fill="#1f2328">Text hidden in a file</text>
-  <rect x="306" y="864" width="266" height="416" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="306" y="864" width="266" height="442" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
   <text x="318" y="888" font-size="15" font-weight="600" fill="#1f2328">8 &#183; Submit</text>
   <text x="318" y="906" font-size="11.5" fill="#59636e">Send the paper, answer the reviewers, and</text>
   <text x="318" y="921" font-size="11.5" fill="#59636e">publish what it rests on.</text>
@@ -267,7 +267,7 @@
   <rect x="314" y="1118" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="1128.5" r="4.5" fill="#1a7f37"/>
   <text x="338" y="1133" font-size="12" fill="#1f2328">Posts and summaries</text>
-  <rect x="592" y="864" width="266" height="416" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <rect x="592" y="864" width="266" height="442" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
   <text x="604" y="888" font-size="15" font-weight="600" fill="#1f2328">Other people&#x27;s papers</text>
   <text x="604" y="906" font-size="11.5" fill="#59636e">Read a paper written some other way, as</text>
   <text x="604" y="921" font-size="11.5" fill="#59636e">its author, an editor or a referee.</text>
@@ -298,16 +298,19 @@
   <rect x="600" y="1144" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1154.5" r="4.5" fill="#1a7f37"/>
   <text x="624" y="1159" font-size="12" fill="#1f2328">Start a referee&#x27;s report</text>
-  <rect x="600" y="1170" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="612" cy="1180.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 1176.0 A 4.5 4.5 0 0 0 612 1185.0 Z" fill="#9a6700"/>
-  <text x="624" y="1185" font-size="12" fill="#1f2328">An editor&#x27;s report</text>
-  <rect x="600" y="1196" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
-  <circle cx="612" cy="1206.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1211" font-size="12" fill="#1f2328">The trial&#x27;s registration</text>
+  <rect x="600" y="1170" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="612" cy="1180.5" r="4.5" fill="#1a7f37"/>
+  <text x="624" y="1185" font-size="12" fill="#1f2328">A reviewer&#x27;s report</text>
+  <rect x="600" y="1196" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
+  <circle cx="612" cy="1206.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 612 1202.0 A 4.5 4.5 0 0 0 612 1211.0 Z" fill="#9a6700"/>
+  <text x="624" y="1211" font-size="12" fill="#1f2328">An editor&#x27;s report</text>
   <rect x="600" y="1222" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1232.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1237" font-size="12" fill="#1f2328">A DOI of another work</text>
+  <text x="624" y="1237" font-size="12" fill="#1f2328">The trial&#x27;s registration</text>
   <rect x="600" y="1248" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="612" cy="1258.5" r="4.5" fill="#1a7f37"/>
-  <text x="624" y="1263" font-size="12" fill="#1f2328">A letter to the authors</text>
+  <text x="624" y="1263" font-size="12" fill="#1f2328">A DOI of another work</text>
+  <rect x="600" y="1274" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="612" cy="1284.5" r="4.5" fill="#1a7f37"/>
+  <text x="624" y="1289" font-size="12" fill="#1f2328">A letter to the authors</text>
 </svg>

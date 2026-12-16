@@ -27,6 +27,26 @@ a fix".
   would close it, and was set aside (Basile, 2026-12-08): it changes the form of the number
   in every place that reads it, and a number on PyPI is never taken back. Accepted.
 
+- **`review --report-check` holds a reviewer's report to the works it cites, within limits**
+  (DESIGN.md, "A reviewer's report is drafted from its round, and the works it cites are
+  checked"; `reviewer_report/`). What it holds a report to is a work's record and abstract, a
+  stored copy where one is named, and the claim words of one list. Accepted.
+  - A citation by author and year, or by a pandoc key, is not held to the References: it
+    fails as unread, and the report numbers its works instead. Pinned by
+    `tests/test_reviewer_report.py::test_a_report_that_cites_by_author_and_year_is_said_unread`.
+  - An abstract shows only a passage that is in it: a passage from a work's body needs a
+    stored copy named in `from`, and `from: abstract` for words of the body fails as not in
+    its source. Pinned by
+    `tests/test_reviewer_report.py::test_a_passage_retyped_and_not_in_the_abstract_fails`.
+  - `from: record` with a reason passes a citing sentence on the reviewer's word that only
+    the bibliographic record could be checked: nothing checks the reason. Pinned by
+    `tests/test_reviewer_report.py::test_a_clean_report_passes_with_every_work_looked_up_and_each_passage_found`.
+  - A sentence that claims more than its passage is a warning, never a failure (D2.1), and
+    only the words of `data/claim_strength.yaml` are compared. Pinned by
+    `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
+  - The skeleton is drafted from one round, and an earlier round's findings are not in it.
+    Accepted.
+
 - **`journal-format-not-in-quote` reads a format's name, not the sentence around it**
   (`gates/journal_quotes.py`, `_FORMAT_WORDS`). It proves a format is named in the quote, not
   that it is the one taken, and some wordings slip past it: "a 250 word abstract", "an

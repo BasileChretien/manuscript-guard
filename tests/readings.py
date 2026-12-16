@@ -3502,6 +3502,29 @@ def _passages() -> Reading:
     return passages
 
 
+@reading("report passages")
+def _report_passages() -> Reading:
+    """The sentences of a reviewer's report each entry of its passages file belongs to, with
+    the line of each, as `review --report-check` holds them: the report read as the audit
+    reads a Markdown paper, and each sentence and the numbered work it cites held to the
+    entries (`reviewer_report/passages.py`). No work is looked up, and no source read."""
+    from manuscript_guard.audit import audit
+    from manuscript_guard.reviewer_report.check import _citing
+    from manuscript_guard.reviewer_report.passages import RECORD, Passage, belonging
+
+    def passages(given: dict[str, Any]) -> list[list[list[Any]]]:
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "report.md"
+            report.write_text(given["report"], encoding="utf-8", newline="")
+            rows = audit([report], None, cited=True).cited.rows
+        entries = [Passage(entry["sentence"], int(entry["cites"]), RECORD, why="a record",
+                           index=at) for at, entry in enumerate(given["passages"])]  # fmt: skip
+        return [[[one.line, " ".join(one.sentence.split())] for one in found]
+                for found in belonging(_citing(rows, [], False), entries)]  # fmt: skip
+
+    return passages
+
+
 @reading("guideline claims")
 def _guideline_claims() -> Reading:
     """The guidelines a Markdown file says it followed, each by the name G5 reads it under,

@@ -82,10 +82,15 @@ missing. A number in the
 prose gets no link in the document, since one for every number would bury the text; numbers
 are on the page. A table or figure with no link gets no paragraph, and the page says why.
 
-`import` compares a returned document with the one sent, built again, and both carry the link
-paragraphs. A paragraph in the `Code Link` style is the build's: it is left out of what
-`import` compares and of the record of what each paragraph printed, so a co-author who
-deletes one changes nothing, and the next build writes it again.
+`import` compares a returned document with the one sent, built again. A paragraph in the
+`Code Link` style that holds the one word of the link is the build's: it is left out of both
+documents `import` compares, of the record of what each paragraph printed and of what the
+proof reads, so a co-author who deletes one changes nothing, and the next build writes it
+again. One whose text a co-author changed is text of theirs, and `import` reports it.
+
+The same links and page are written by `submit`, for the journal's pack, and by the preprint
+`deposit` builds (Basile, 2026-12-16). `submit --document`, which packs a copy a co-author
+edited, builds no document and so writes none.
 
 **The page.** `build/code-links.html` is written beside the document. It is self-contained,
 as the package's companion page is, with its style in it, and it holds no script of any kind.

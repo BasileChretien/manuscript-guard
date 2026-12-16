@@ -172,11 +172,14 @@ def built_from(packed, engine: str) -> str:
 
 def _word(project: Project) -> list[tuple[Path, str]]:
     from manuscript_guard.build import OFFLINE, BuildError, MisreadError, assemble, build_document
+    from manuscript_guard.build.code_links import code_links
     from manuscript_guard.cli import _build_supplement, _journal_style, _print_assembly_warnings
+    from manuscript_guard.cli_build import _said_code_links
     from manuscript_guard.contracts import load_namespace
 
     namespace, results, _literature, _ = load_namespace(project)
-    assembled, report = assemble(project, namespace, results)
+    links = code_links(project, results)
+    assembled, report = assemble(project, namespace, results, links=links)
     if not report.ok:
         print(report.render(project.root))
         raise DepositError("", 1)
@@ -193,6 +196,7 @@ def _word(project: Project) -> list[tuple[Path, str]]:
 
         if supplement is not None and hides(check_hidden_text(supplement)):
             raise DepositError("the supplement holds text its reader does not see")
+        _said_code_links(project, links)
     except MisreadError as exc:
         raise DepositError(str(exc)) from None
     except BuildError as exc:

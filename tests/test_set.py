@@ -27,6 +27,7 @@ VALUES = {
     "english_variant": ("en-US", "en-GB"),
     "reporting_guideline": (["STROBE", "RECORD"], ["CONSORT"]),
     "study_type": ("cohort", "trial"),
+    "code_links": (True, False),
 }
 
 #: A paper.yaml with comments everywhere, holding each key in no form yet.
@@ -50,6 +51,8 @@ lookup:
 
 
 def _written(key: str, value) -> str:
+    if isinstance(value, bool):
+        return f"{key}: {'true' if value else 'false'}"
     if isinstance(value, list):
         return f"{key}: [{', '.join(value)}]"
     return f"{key}: {value}"
@@ -79,6 +82,8 @@ def _set(paper: Path, key: str, *words: str) -> int:
 
 
 def _words(value) -> list[str]:
+    if isinstance(value, bool):
+        return ["true" if value else "false"]
     return list(value) if isinstance(value, list) else [value]
 
 

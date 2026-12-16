@@ -482,13 +482,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      an unbound atom that opens with a letter, holds a digit and is written in letters,
-      digits and `+./-_` alone, "R_0" or a trial's name, "MA.17R", no subscript,
-      superscript or typed citation, is told first that a name, a trial's or a gene's, is
-      declared as written, `terms: [R_0]`, and then what the base told it: to bind it or add
-      a writing convention, or beside a date that a date is one placeholder, beside a
-      duration that a follow-up window is a design parameter (HTA B6; review round 9 of
-      #1046). Only the hint changes. The entry it replaces, of Drug_Japan D36, is spent
+      the paper.yaml that `init` scaffolds holds the commented `code_links` setting and what
+      it does (A2), six lines more above the settings a project appends, so a setting it
+      cannot parse is reported six lines further down, line 51 where it was line 45; every
+      other finding is the same. The entry it replaces, of HTA B6, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

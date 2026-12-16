@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 91 entries, 84 work, 5 work in part, and 2 are planned.
+Of the 92 entries, 85 work, 5 work in part, and 2 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 84 work, 5 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 85 work, 5 work in part and 2 are planned.">
 </picture>
 
 ## Start
@@ -76,6 +76,7 @@ Write the paper with every number tied to its source.
 | **Numbers tied to results** | Every number in the text and the title is tied to a result, to a quoted source or to a convention of writing; a number tied to nothing fails. | works | [`bind`](commands.md#checking--audit), [`explain`](commands.md#checking--audit), [G2](gates.md), skill [`results-binding`](agent-tools.md) | [`test_binding.py`](../tests/test_binding.py)<br>[`test_rules.py`](../tests/test_rules.py)<br>[`test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values`](../tests/test_corruption.py) |
 | **Numbers filled in** | Puts each result's number where the text names it, in Markdown, or through a values file in LaTeX. | works | [`render`](commands.md#build-release--communicate), [`values`](commands.md#analysis--data) | [`test_build.py`](../tests/test_build.py)<br>[`test_latex_values.py`](../tests/test_latex_values.py) |
 | **Word documents** | Builds the manuscript and its supplement as Word documents, with live Zotero citations, says why when a citation could not be one, puts the reference list under its heading, and on request every number coloured by what backs it. | works | [`build`](commands.md#build-release--communicate) | [`test_build.py`](../tests/test_build.py)<br>[`test_annotate.py`](../tests/test_annotate.py)<br>[`test_zotero_word.py`](../tests/test_zotero_word.py)<br>[`test_references_heading.py`](../tests/test_references_heading.py)<br>[`test_cli.py::test_an_offline_build_says_its_citations_are_text_and_check_notes_it`](../tests/test_cli.py)<br>[`test_cli.py::test_a_live_build_says_its_citations_show_only_once_zotero_refreshes_them`](../tests/test_cli.py)<br>[`test_corruption.py::test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone`](../tests/test_corruption.py)<br>[`test_cli.py::test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it`](../tests/test_cli.py) |
+| **The code behind each display** | With `code_links` on, the Word document built, submitted or deposited as a preprint follows each table and figure with a link to the script that made it, at a commit that holds that script as it ran and is on a branch of origin, and a page lists every bound number, table and figure with its script, its commit and its inputs. Nothing is linked where the journal reviews blind. | works | [`build`](commands.md#build-release--communicate), [`submit`](commands.md#build-release--communicate), [`deposit`](commands.md#build-release--communicate), [`set`](commands.md#setup--guide) | [`test_code_links.py`](../tests/test_code_links.py) |
 | **A manuscript it can read** | Each source file is UTF-8, and the manuscript is written in one format, Markdown or LaTeX. | works | [G0](gates.md) | [`test_corruption.py::test_a_number_typed_into_a_file_that_is_not_utf8_is_not_a_pass`](../tests/test_corruption.py)<br>[`test_reader.py`](../tests/test_reader.py) |
 | **[LaTeX manuscripts](latex.md)** | Writes and checks the manuscript in LaTeX, compiled to a PDF, or writes LaTeX out of a Markdown manuscript for a journal that asks for it. *A gate not yet taught LaTeX says it read nothing, a note that fails at submission.* | works in part | [G0](gates.md) | [`test_latex_build.py`](../tests/test_latex_build.py)<br>[`test_latex_twin.py`](../tests/test_latex_twin.py)<br>[`test_latex_from_markdown.py`](../tests/test_latex_from_markdown.py) |
 | **Tables and figures by key** | Places tables and figures by key, numbers them in the build, and checks that each "Table 2" in the text names one that is there. | works | [G2](gates.md) | [`test_corruption.py::test_a_pointer_to_what_the_document_does_not_carry_is_said`](../tests/test_corruption.py)<br>[`test_latex_pointers.py`](../tests/test_latex_pointers.py) |

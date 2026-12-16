@@ -16208,6 +16208,29 @@ What papers converted from Word showed (see "What papers converted from Word sho
     The audit still finds a reference list under a heading so written; the Markdown carries
     the links until they are taken out by hand. Accepted.
 
+- **Links to the code are written in the Word documents of a Markdown manuscript, for a
+  repository on github.com, gitlab.com or codeberg.org**
+  ([each-figure-table-and-number-links-to-the-script-that-made.md](each-figure-table-and-number-links-to-the-script-that-made.md)).
+  The address is origin's, and a repository anywhere else, or a remote the build cannot
+  read, gets no link; the page says so of each item. Pinned by
+  `tests/test_code_links.py::test_a_remote_the_build_cannot_read_gives_no_repository`.
+  - The LaTeX output of a Markdown manuscript, `build --latex` and `submit --latex`, holds
+    no link, and the build writes no page; nor does the build of a manuscript written in
+    LaTeX. To fix.
+    Pinned by
+    `tests/test_code_links.py::test_the_latex_output_of_a_markdown_manuscript_has_no_link_yet`
+    and `tests/test_code_links.py::test_the_build_of_a_latex_manuscript_writes_no_page_yet`.
+  - A manuscript written in LaTeX, whose figures are placed by `\mgvalue{figure.key}`, gets
+    no link in its document. Accepted.
+  - A figure with no record of drawing (`render.record` in Python, `mg_record` in R) gets no
+    link, since nothing says which script drew it. Pinned by
+    `tests/test_code_links.py::test_a_figure_with_no_record_of_drawing_gets_no_link`.
+  - A number bound in the prose is linked on the page only, and a value quoted from the
+    literature (`{{lit.key}}`) is on neither. Accepted.
+  - A link shows the code that made an item, at a commit that holds it as it ran. It does
+    not show that the code is right, nor that the reader can open it: a private
+    repository's links are written all the same (Basile, 2026-12-15). Accepted.
+
 Closed since, and why each mattered (an open gap goes above this line):
 
 The entries closed since are in [known-gaps-closed.md](known-gaps-closed.md).

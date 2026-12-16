@@ -954,7 +954,7 @@ def add_guide(sub: argparse._SubParsersAction) -> None:
     set_ = sub.add_parser(
         "set",
         help="write one setting of paper.yaml (stage, target journal, English, reporting "
-        "guidelines, study type), keeping its comments",
+        "guidelines, study type, code links), keeping its comments",
         description="Writes one key of paper.yaml and leaves every comment and every other "
         "line as it was: it replaces the value, or makes the commented example `# key: ...` "
         "the setting, or adds the key at the end. The file is read back before it is "

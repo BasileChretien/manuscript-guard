@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_audit_claims import registries  # noqa: F401 - loopback registries, for a report
 
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.digests import write_digest
@@ -24076,6 +24077,90 @@ def test_an_e_mail_address_is_no_citation_and_a_key_beside_one_still_is(project:
     assert unresolved == ["@ghostKey2020 matches nothing in the library"]
 
 
+# A DOI with a bracket in it, as the Lancet's and SICI DOIs hold, cited as a plain key: pandoc
+# 3.9.0.2 reads the key to the bracket and prints the rest as text (2026-12-15).
+_CUT_LANCET = "doi:10.1016/S0140-6736(20)30183-5"
+_CUT_SICI = "doi:10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
+
+
+def test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught(project: Path) -> None:
+    """A plain DOI key that runs on into a bracket is cut there by pandoc, which then finds
+    no entry under the part it read and prints the rest of the DOI in the sentence. G7 says
+    so, gives the braced form, and does not also say the part matches nothing. In braces,
+    in a group or narrative, the key is read whole."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + (
+        f"\nA claim [@{_CUT_LANCET}].\n\nAs @{_CUT_LANCET} found.\n\n"
+        f"(see @{_CUT_LANCET}).\n\nA model [see @{_CUT_SICI}, p. 4].\n\n"
+        f"In braces [@{{{_CUT_LANCET}}}] and @{{{_CUT_SICI}}}.\n"), encoding="utf-8")  # fmt: skip
+    report = _g7(project)
+    cut = [f for f in report.failures if f.code == "identifier-key-cut"]
+    told = (_CUT_LANCET, _CUT_SICI, _CUT_LANCET, _CUT_LANCET)
+    assert [f.hint for f in cut] == [f"cite it in braces, @{{{key}}}, which pandoc reads to the "
+                                     "closing brace" for key in told], cut
+    assert cut[0].message == ("@doi:10.1016/S0140-6736 is cut short: pandoc ends a key at "
+                              '"(", and prints the rest of the DOI as text'), cut[0].message
+    unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
+    assert unresolved == [f"@{{{_CUT_LANCET}}} matches nothing in the library",
+                          f"@{{{_CUT_SICI}}} matches nothing in the library"], unresolved
+
+
+def test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut(project: Path) -> None:
+    """Round 1 of #1108: a locator or a footnote's mark glued to a narrative DOI key,
+    `@doi:...[p. 4]` or `@doi:...[^2]`, is no part of the key to pandoc, which cites the key
+    whole; G7 tells no cut, and the key resolves. A cut DOI with a locator glued to it is
+    told with its whole key, the locator left out. Known gaps, "A DOI holding a square
+    bracket, cited plain, is not told cut": a square bracket ends what follows a key, so
+    `[@doi:10.1234/y[1]2]`, which pandoc reads as `doi:10.1234/y`, a well-formed DOI,
+    matches nothing and is not told cut (round 2 of #1108)."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + (
+        "\nAs @doi:10.1038/nature12373[^2] showed.\n\n[^2]: A note.\n"
+        "\nAs @doi:10.1038/nature12373[p. 4] showed.\n\nAs @doi:10.1/x(1)2[p. 4] showed.\n"
+        "\nA claim [@doi:10.1234/y[1]2].\n"), encoding="utf-8")  # fmt: skip
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{doi:10.1038/nature12373,\n  title = {A work},\n  author = {Doe, Jane},\n"
+        "  journal = {A journal},\n  year = {2013},\n  doi = {10.1038/nature12373}\n}\n"),
+        encoding="utf-8")  # fmt: skip
+    report = _g7(project)
+    cut = [f.hint for f in report.failures if f.code == "identifier-key-cut"]
+    assert cut == ["cite it in braces, @{doi:10.1/x(1)2}, which pandoc reads to the closing "
+                   "brace"], cut
+    unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
+    assert unresolved == ["@doi:10.1234/y matches nothing in the library"], unresolved
+
+
+def test_an_identifier_key_whose_identifier_is_malformed_is_caught(project: Path) -> None:
+    """A key that names a DOI, PMID, arXiv identifier or ISBN, in any case, whose identifier
+    fails the checks G7 makes of an entry's: said as such rather than as a key the library
+    lacks. A well-formed one with no entry still matches nothing; a key that opens with
+    another word is no identifier key; and a malformed one the author holds an entry under
+    is that entry's."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + (
+        "\nClaims [@pmid:12a4; @isbn:978-0-262-03384-9; @arxiv:17060.3762; @DOI:10.1038].\n"
+        "\nMore [@doi:10.1038/nature12373; @smith:2020; @pmid:99x].\n"), encoding="utf-8")
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{pmid:99x,\n  title = {A work},\n  author = {Doe, Jane},\n"
+        "  journal = {A journal},\n  year = {2020}\n}\n"), encoding="utf-8")
+    report = _g7(project)
+    malformed = [f.message for f in report.failures if f.code == "identifier-key-malformed"]
+    assert malformed == [
+        '@pmid:12a4 is cited by its PMID, and "12a4" is not a number',
+        '@isbn:978-0-262-03384-9 is cited by its ISBN, and "978-0-262-03384-9" is not an '
+        "ISBN-10 or ISBN-13 whose check digit adds up",
+        '@arxiv:17060.3762 is cited by its arXiv identifier, and "17060.3762" has neither of '
+        'its forms, "2101.01234" or "hep-th/9901001"',
+        '@DOI:10.1038 is cited by its DOI, and "10.1038" has not the shape of a DOI, "10.", a '
+        'registrant\'s number, "/" and a suffix',
+    ], malformed
+    unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
+    assert unresolved == ["@doi:10.1038/nature12373 matches nothing in the library",
+                          "@smith:2020 matches nothing in the library"], unresolved
+
+
 # An entry of `references.bib` a Word paper cites only as typed text. `init --from` makes a
 # group a key only if each of its parts names an entry, so one unknown author leaves the
 # rest typed, and G7 said of them that nothing cites them (the real-paper corpus, window C:
@@ -27068,6 +27153,61 @@ def test_grimmer_says_the_sds_nearest_one_that_cannot_be() -> None:
         "that such numbers can have print as 2.45 and 2.48"
     )
     assert sd_described("2", "1", 1).endswith("one number has no SD")
+
+
+# SDs of two to four whole numbers that rsprite2's sums of squares allow and no sample has,
+# found against scrutiny 1.0.0 by tests/test_oracles.py: the mean, the SD, n, the items, and
+# the SDs nearest it that samples have. rsprite2's nearest are put beside them where they
+# differ: 2.9 and 3.1 for 4.000 of 2 people answering 2 items, 2.6 and 2.8 for 3.75.
+_FEW_NUMBERS = [
+    ("4.3", "2.7", 3, 1, "2.5", "2.9"), ("4.000", "3.0", 2, 2, "2.8", "3.5"),
+    ("3.50", "2.2", 4, 1, "2.1", "2.4"), ("4.17", "0.9", 3, 2, "0.8", "1.0"),
+    ("3.75", "2.7", 2, 2, "2.5", "3.2"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("mean", "sd", "n", "items", "below", "above"), _FEW_NUMBERS)
+def test_grimmer_tries_the_samples_of_two_to_four_numbers(
+    mean: str, sd: str, n: int, items: int, below: str, above: str
+) -> None:
+    """Three whole numbers totalling 13, a mean of 4.3, have squares summing to 61, 65, 67,
+    69, 73 or 75 near it, never the 71 an SD of 2.7 needs. rsprite2's test asks only that
+    the sum be whole, of the total's parity and no less than the evenest numbers', which is
+    enough from five numbers on, and passed it. The SDs said to be nearest are ones that
+    samples have, and none printed between them does."""
+    from decimal import Decimal
+
+    from manuscript_guard.stats.granularity import sd_described, sd_possible
+
+    assert sd_possible(mean, sd, n, items) is False
+    assert sd_described(mean, sd, n, items).endswith(
+        f": the SDs nearest it that such numbers can have print as {below} and {above}"
+    )
+    assert sd_possible(mean, below, n, items) is True
+    assert sd_possible(mean, above, n, items) is True
+    unit = Decimal(1).scaleb(-len(sd.partition(".")[2]))
+    between = Decimal(below) + unit
+    while between < Decimal(above):
+        assert sd_possible(mean, str(between), n, items) is False, between
+        between += unit
+
+
+def test_grimmer_of_few_numbers_past_100_000_samples_is_not_assessable() -> None:
+    """Four numbers with an SD of 400.003 leave over 100,000 samples to try, and the SD is
+    not assessable rather than passed on rsprite2's sums of squares alone; three with an
+    SD of 30000.0 leave fewer, and are passed as soon as a sample is found, as is 400.000
+    of four; and an SD that no sum of squares of the total's parity gives is ruled out
+    before any sample is tried. Where it says nothing, it says which limit: of 10,000,000
+    numbers the totals are too many."""
+    from manuscript_guard.stats.granularity import sd_possible, sd_unassessed
+
+    assert sd_possible("3.50", "400.003", 4) is None
+    assert sd_unassessed("3.50", 4) == "more than 100,000 samples would be tried"
+    assert sd_possible("3.50", "400.000", 4) is True
+    assert sd_possible("3.3", "30000.0", 3) is True
+    assert sd_possible("3.50", "10.00", 4) is False
+    assert sd_possible("3.4", "0.0", 10_000_000) is None
+    assert sd_unassessed("3.4", 10_000_000) == "more than 100,000 totals would be tried"
 
 
 # Heathers and Brown's DEBIT (2019, osf.io/5vb3u, read 2026-11-12): their Table 1, of 163,
@@ -52897,3 +53037,45 @@ def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_i
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked, asked
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
+
+
+# ------------------------------------------------------------- a reviewer's report's passages
+
+
+@pytest.fixture
+def report_registries(registries):  # noqa: F811 - the fixture imported above
+    """The loopback registries of `test_audit_claims`, with an abstract for the report's
+    first work (`test_reviewer_report`)."""
+    from test_reviewer_report import europepmc
+
+    registries.answers["europepmc"] = europepmc
+    return registries
+
+
+def test_a_report_s_passage_retyped_from_memory_fails_its_check(
+    tmp_path: Path, report_registries, capsys
+) -> None:
+    """DESIGN.md, "A reviewer's report is drafted from its round, and the works it cites are
+    checked": a passage copied from the cited work's abstract passes `review --report-check`;
+    the same passage retyped from memory, close to the abstract's words and not them, fails,
+    and so does a citation of an entry the report's References do not hold."""
+    from test_reviewer_report import GOOD_PASSAGES, REPORT, checked, written
+
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    code, out = checked(clean, written(clean, passages=GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 0, out
+    retyped = tmp_path / "retyped"
+    retyped.mkdir()
+    remembered = [{**GOOD_PASSAGES[0], "passage": "higher doses were linked to fewer falls"},
+                  GOOD_PASSAGES[1]]  # fmt: skip
+    code, out = checked(retyped, written(retyped, passages=remembered), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1 and "report-passage-not-in-source" in out, out
+    unlisted = tmp_path / "unlisted"
+    unlisted.mkdir()
+    text = REPORT.replace("named in the protocol [2]", "named in the protocol [4]")
+    code, out = checked(unlisted, written(unlisted, text, GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1 and "report-citation-no-entry" in out, out

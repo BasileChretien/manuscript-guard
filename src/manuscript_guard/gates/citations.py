@@ -36,6 +36,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
+from manuscript_guard.gates.identifier_keys import key_finding
 from manuscript_guard.gates.identifiers import check_identifiers
 from manuscript_guard.gates.lookups import check_lookups
 from manuscript_guard.gates.printed_entries import prints_every_entry
@@ -153,6 +154,11 @@ def check_citations(project: Project, literature: Literature) -> Report:
         )
     for use in uses:
         if added and use.citekey == software.KEY:
+            continue
+        # A DOI, PMID, arXiv identifier or ISBN cited as the key: what is wrong with it is
+        # said in place of a key that resolves to nothing (`gates/identifier_keys.py`).
+        if (wrong := key_finding(use, known)) is not None:
+            report = report.with_findings(wrong)
             continue
         if checkable and use.citekey not in known and use.citekey not in zotero.ambiguous:
             report = report.with_findings(

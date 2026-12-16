@@ -8,6 +8,7 @@ hand: run it after adding an entry, closing one or changing a title.
 ## From the start
 
 - `pip install manuscript-guard` takes the newest release, not the named one
+- `review --report-check` holds a reviewer's report to the works it cites, within limits
 - `journal-format-not-in-quote` reads a format's name, not the sentence around it
 - The corpus tool finds a judged finding again only by its gate and code, by its line in the same file, or for G14 by its short form
 - G14 finds a table's or a figure's own text by its shape.
@@ -643,7 +644,9 @@ hand: run it after adding an entry, closing one or changing a title.
 - The extraction date is the author's word, pinned to a file.
 - A file derived from the extract is another input.
 - The words that date the data are a list.
-- A braced citation key is read as words.
+- A braced key holding a closing bracket in a group, or braces two deep, is not read.
+- A plain key ends after a mark pandoc leaves out.
+- A DOI holding a square bracket, cited plain, is not told cut.
 - A narrative key after an underscore or a backquote is not read.
 - A display is read in English, in three orders, or in figures.
 - R counts the data's dates from one.

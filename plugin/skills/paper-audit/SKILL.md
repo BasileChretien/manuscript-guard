@@ -38,7 +38,9 @@ a referee's: everything else this skill describes, and the registries asked abou
 reference, which sends their DOIs and PMIDs, the title, first author and year of each that
 gives neither (to Crossref, and its title's words to OpenAlex, as below), and each ClinicalTrials.gov or ISRCTN number the text names to that
 registry, but no sentence of the paper. The fourth sets a
-revision beside the version before it, with the authors' letter. The hook asks the
+revision beside the version before it, with the authors' letter. A panel on such a paper is read
+by local models or by the person, never by you; the review-panel skill says how the report is
+drafted, and what its own lookups send. The hook asks the
 person before an agent runs `audit` with `--journal`, `--authors`, `--design` or
 `--cited`, or `compare`; that question is theirs to answer, not yours. The project's
 documentation, "For editors and reviewers", says what
@@ -125,8 +127,10 @@ there, so no table's arithmetic is checked, and a line is a heading only where i
 section's name alone. Audit the source where the author has it. When `audit` refuses a PDF
 because its `pdftotext` is missing or fails, stop there: never turn the PDF into text with
 another library or program and audit that, which loses the layout the checks read while
-the report reads as a whole audit. Give the author the refusal's words and what `manuscript-guard
-doctor` says to install, or ask for the source, a .docx, .md or .tex.
+the report reads as a whole audit. Give the author the refusal's words and the command it
+names, for them to run in a terminal of their own, or ask for the source, a .docx, .md or .tex.
+Never run that command, `doctor --install` or a download yourself: installing is the
+author's, and a sandbox often cannot. Once they have, `audit` finds poppler where it went.
 `--figures` takes SVG and PDF files with a text layer; one with no text at all,
 such as a matplotlib SVG with its labels drawn as outlines, is listed as unreadable rather
 than audited. `--strict` exits 1 when a number is in no output, a paper, a figure or a

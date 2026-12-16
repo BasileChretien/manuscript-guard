@@ -168,7 +168,8 @@ ROUTES: dict[str, Route] = {
            "judgement-not-human", "attestation-", "source-unreadable", "unused-literature",
            "literature-read-by-analysis",
            "value-from-abstract", "no-reference-source", "zotero-unreadable",
-           "pinning-unchecked", "no-live-citations", "citations-not-live", "citation-"),
+           "pinning-unchecked", "no-live-citations", "citations-not-live", "citation-",
+           "identifier-key-"),
     **_all("literature-verify", ("passages",), "passage-"),
     # A quote recorded as a table's row: its label, its column's heading, its value once.
     **_all("literature-verify", None, "row-not-in-quote", "column-not-in-source",
@@ -240,6 +241,9 @@ ROUTES: dict[str, Route] = {
     **_all("review-panel", ("review", "--design"), "design-"),
     # The sentences are listed by `explain <file>`, and the skill says how a reader is sent them.
     **_all("review-panel", None, "interpretation-sentences", "interpretation-unread"),
+    # What `review --report-check` says of a reviewer's report, never `check`'s: the skill's
+    # page on the report says how each is answered.
+    **_all("review-panel", None, "report-"),
     # A caption that points at a line it never names: the figure's marks are said in it.
     **_all("figure-review", None, "caption-line-unnamed"),
     **_all("reviewer-response", ("respond",), "point-unanswered", "claimed-change-",

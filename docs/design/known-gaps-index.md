@@ -889,3 +889,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - A work that truly has no date cannot pass `reference-undated`.
 - A `.bib` title is read as locked Title Case by its capitals and its braces alone.
 - A Word paper's reference list under no heading is found only by a field, a content control or a style this reads (Basile, 2026-12-14).
+- Links to the code are written in the documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org

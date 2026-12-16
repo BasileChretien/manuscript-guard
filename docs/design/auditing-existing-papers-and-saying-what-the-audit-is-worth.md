@@ -721,7 +721,7 @@ year, one of the work's years that year. A word of the entry's title cut at a li
 letter, a hyphen, a space and a small letter, "nephropa- thy", is compared as the two parts and as
 the word joined, each such place on its own, in text from every format, since nothing in the text
 tells a cut from a compound ("Three- dimensional") or a hyphen hung ("first- and second-trimester")
-and a Word paper holds one too, pasted (Basile, 2026-12-01; `_with_words_joined`). In the tuning
+and a Word paper holds one too, pasted (Basile, 2026-12-01; `_with_words_joined`). Crossref is asked by the words of both readings, and its answers kept by those they share with either (Basile, 2026-12-15, `_joined_title`). In the tuning
 papers 42 of 1,605 titles looked up held such a place, 25 a word cut: Crossref's work was taken for
 none of the 25, and is for 22. The three others are an author's suffix, "Alley WR Jr", a name
 registered with its degrees, and a superscript registered without its brackets. The title sent to

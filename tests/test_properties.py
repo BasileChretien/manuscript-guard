@@ -13884,6 +13884,63 @@ def test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form(
         assert [entry.number for entry in census.entries] == list(range(1, len(entries) + 1))
 
 
+from generated import identified_entries  # noqa: E402
+
+
+@holds(100, identified_entries())
+def test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given(
+    drawn: tuple[str, list[tuple[str, str | None, str | None, bool]]],
+) -> None:
+    """Each entry of a PDF's list gives its DOI or its PMID whichever way it prints it: a DOI
+    cut at its hyphen is joined with its rest at the next line's start and held back where a
+    word stands there; a PubMed link, NCBI's older one and one cut after its prefix are its
+    PMID, and another site's link is none (an author's paper, 2026-12-15;
+    `references._identifiers_of`)."""
+    from manuscript_guard.auditing.references import NUMBERED, census_of_printed
+
+    text, expected = drawn
+    census = census_of_printed(Path("p.pdf"), text, [(0, text.count("\n"))], "As shown.\n", [])
+    assert census.style == NUMBERED, (text, census.untold)
+    read = [(entry.dois[:1] or (None,))[0] for entry in census.entries]
+    assert read == [doi for _how, doi, _pmid, _held in expected], text
+    read = [(entry.pmids[:1] or (None,))[0] for entry in census.entries]
+    assert read == [pmid for _how, _doi, pmid, _held in expected], text
+    held = {at for at, _said in census.unsent}
+    assert [entry.line + 1 in held for entry in census.entries] == [
+        held for *_said, held in expected], text
+
+
+def _a_pubmed_link_gives_no_pmid(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID", re.compile(r"\bPMID\s*:?\s*(\d{1,9})\b", re.IGNORECASE))
+
+
+def _a_pubmed_link_s_prefix_at_a_line_s_end_reads_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID_AT_END", re.compile(r"\bPMID\s*:?\s*$", re.IGNORECASE))
+
+
+def _a_doi_cut_at_its_hyphen_is_never_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_DOI_REST", re.compile("(?!)"))
+
+
+def _a_doi_s_rest_may_be_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_DOI_REST", re.compile(r"\s*(\S+)"))
+
+
+def _any_link_ending_in_digits_is_a_pmid(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID", re.compile(
+        r"(?:\bPMID\s*:?\s*|https?://\S*/)(\d{1,9})\b", re.IGNORECASE))  # fmt: skip
+
+
 @holds(100, lists_by_author())
 def test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order(
     drawn: list[tuple],
@@ -15833,10 +15890,12 @@ def test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_el
     pandoc's dashes, links and scripts as Word prints them, and pieces in order where words
     are left out, and it holds four words or more, in pieces of two or more, or is a
     heading's whole title, its hashes, its number and a closing stop aside, a year being no
-    number (Basile, 2026-11-07; round 1 of #581), or stands in paper.yaml's title or short
-    title, which every reader read (Drug_Japan D41). Words of a file not read, a word changed,
-    three words, one word between elisions, the inside of a word, pieces out of order, part
-    of a heading, a heading without its year and a bold label do not. A finding that
+    number (Basile, 2026-11-07; round 1 of #581), or two whole cells of one row of a table,
+    with their bars or without (an author's panel, 2026-12-15; Basile, "Whole cells count"),
+    or stands in paper.yaml's title or short title, which every reader read (Drug_Japan D41).
+    Words of a file not read, a word changed, three words, one word between elisions, the
+    inside of a word, pieces out of order, part of a heading, a heading without its year, a
+    bold label, one cell, cells of two rows and part of a cell do not. A finding that
     quotes nothing is unanchored for a model, who must quote, and in neither list for a
     person (D1.2)."""
     given, ways = drawn
@@ -18635,6 +18694,29 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
         assert title in said.titles, text
 
 
+def _initials_that_spell_a_short_word_end_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_short_word",
+                  lambda word, after: word.casefold() in by_title_module._SHORT)
+
+
+def _a_given_name_s_initial_ends_the_authors(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_surname_first", lambda names, after: True)
+
+
+def _a_title_is_shown_with_its_cuts_joined(patch: pytest.MonkeyPatch) -> None:
+    def shown(said: Any, kind: str = "article") -> str:
+        joined, cuts = by_title_module._joined_title(said.title)
+        note = (f" ({', '.join(cuts)} cut at a line's end, searched joined and apart)" if cuts
+                else "")  # fmt: skip
+        return f'Crossref for the title "{joined}"{note}, first author {said.family}'
+
+    patch.setattr(by_title_module, "asked_said", shown)
+
+
+def _editors_end_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_EDITORS", re.compile("(?!)"))
+
+
 from generated import entries_by_their_end  # noqa: E402
 
 from manuscript_guard.auditing import closing_year as closing_year_module  # noqa: E402
@@ -18751,11 +18833,25 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
     """A word of a title that a hyphen, a space and a small letter part is compared as the one word
     beside the two, each such place on its own, however many a title holds (`by_title.near_exact`);
     a hyphen inside a word, one after a space, a dash, a space alone, and one by a capital or a
-    digit part nothing that is joined, and the year and the first author are compared as before."""
+    digit part nothing that is joined, and the year and the first author are compared as before.
+    A work taken is one kept from Crossref's answer, which it is asked for by the words of both
+    readings, however many words are cut (Basile, 2026-12-15). The report shows the title as
+    printed, a hyphen hung inside a line too, and names a place a line's end may have cut only
+    as one that may be a cut (round 1 of #1107's review)."""
+    from manuscript_guard.lookup import unidentified
+
     for kind, text, work, taken in drawn:
         said = by_title_module.cited(text)
         assert said is not None, text
         assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        asked = by_title_module.asked_said(said)
+        assert asked.startswith(f'Crossref for the title "{said.title}"'), (kind, asked)
+        cuttable = re.search(r"(?<=[^\W\d_])[-\u2010\u00ad] (?=[a-z\u00e0-\u00ff])", said.title)
+        assert ("where a line's end may have cut a word" in asked) is bool(cuttable), (kind, asked)
+        if taken and kind != "cut after a stop that ends a part":
+            # Crossref is asked by the first part alone, and a work registered with both is not
+            # kept unless that part is long enough (`searched.alike`): no matter of a cut word.
+            assert unidentified._kept(by_title_module._query(said), work["title"]), (kind, text)
         if kind == "a compound":
             # The same title registered again with the word joined is no second work of it.
             joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
@@ -18766,6 +18862,20 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
             first = {**work, "doi": "10.5555/first", "title": said.titles[0]}
             answer = {"candidates": [first, work]}
             assert by_title_module.matches(said, answer) == ("10.5555/first", work["doi"]), text
+
+
+def _crossref_is_asked_by_the_title_as_printed_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import by_title
+
+    patch.setattr(by_title, "_joined_title", lambda title: (title, ()))
+
+
+def _a_work_is_kept_by_the_title_as_printed_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import searched
+    from manuscript_guard.lookup import unidentified
+
+    patch.setattr(unidentified, "_kept", lambda q, *titles: searched.alike(
+        q.title, [t for t in titles if t]) >= searched.KEPT)
 
 
 def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
@@ -32278,6 +32388,37 @@ def _a_quote_of_a_word_or_two_stands(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(anchoring, "QUOTE_WORDS", 1)
 
 
+def _a_row_s_cells_anchor_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "_whole_cells", lambda quote, rows: False)
+
+
+def _a_table_s_rows_are_one_row(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    rows = anchoring._rows
+    patch.setattr(anchoring, "_rows", lambda text, latex: [
+        tuple(cell for row in rows(text, latex) for cell in row)])  # fmt: skip
+
+
+def _each_word_of_a_cell_is_a_cell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    rows, cell = anchoring._rows, anchoring._cell
+    patch.setattr(anchoring, "_rows", lambda text, latex: [
+        tuple(word for part in row for word in part.split()) for row in rows(text, latex)])
+    patch.setattr(anchoring, "_cell", lambda text: " ".join(cell(text).split()[-1:]))
+
+
+def _cells_stand_only_with_their_bars(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    whole = anchoring._whole_cells
+    patch.setattr(anchoring, "_whole_cells", lambda quote, rows: "|" in quote and whole(
+        quote, rows))
+
+
 def _any_word_of_a_heading_is_its_title(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import anchoring
 
@@ -38346,6 +38487,22 @@ BROKEN = {
     ),
     "a quote of a word or two anchors its finding": (
         _a_quote_of_a_word_or_two_stands,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "a row's whole cells anchor nothing": (
+        _a_row_s_cells_anchor_nothing,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "a table's rows are one row": (
+        _a_table_s_rows_are_one_row,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "each word of a cell is a cell": (
+        _each_word_of_a_cell_is_a_cell,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "cells stand only with their bars": (
+        _cells_stand_only_with_their_bars,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
     ),
     "any word of a heading is its whole title": (
@@ -46930,6 +47087,50 @@ BROKEN = {
     "a tracked change deletes the old words whole": (
         _the_old_words_are_deleted_whole,
         test_a_tracked_copy_makes_each_correction_where_it_stands_and_nothing_else,
+    ),
+    "Crossref is asked by the title as printed alone": (
+        _crossref_is_asked_by_the_title_as_printed_alone,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a work is kept by the title as printed alone": (
+        _a_work_is_kept_by_the_title_as_printed_alone,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a PubMed link gives no PMID": (
+        _a_pubmed_link_gives_no_pmid,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a PubMed link's prefix at a line's end reads nothing": (
+        _a_pubmed_link_s_prefix_at_a_line_s_end_reads_nothing,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a DOI cut at its hyphen is never joined": (
+        _a_doi_cut_at_its_hyphen_is_never_joined,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a DOI's rest at the next line may be a word": (
+        _a_doi_s_rest_may_be_a_word,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "any link that ends in digits is a PMID": (
+        _any_link_ending_in_digits_is_a_pmid,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a last author's initials that spell a short word end nothing": (
+        _initials_that_spell_a_short_word_end_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a given name's middle initial ends the authors": (
+        _a_given_name_s_initial_ends_the_authors,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a title is shown with its cuts joined": (
+        _a_title_is_shown_with_its_cuts_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "editors named as the authors end at no eds": (
+        _editors_end_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "an access date makes no web page": (
         _no_access_date_makes_a_web_page,

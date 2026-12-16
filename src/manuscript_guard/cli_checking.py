@@ -417,21 +417,96 @@ def _write_pdf(report, discrimination, args: argparse.Namespace) -> bool:
     return True
 
 
-def _write_cited(report, args: argparse.Namespace) -> bool:
+def _look_up(report, args: argparse.Namespace):
+    """--lookup: the references and the registration numbers asked of their registries,
+    through one `lookup.http.Watch`, returned for the abstracts to share. Where no registry is
+    reached before any answers, nothing more is sent, and the report and stderr say why, once:
+    Codex runs a command with the network off unless it is given network access for the turn,
+    and its agent took the report's "did not answer", once for each registry and each
+    reference, as their answer. What `--lookup-cache` held stays (round 1 of #1110); with
+    nothing from it, nothing is taken as looked up."""
+    from manuscript_guard.auditing.by_title import look_up_all
+    from manuscript_guard.lookup import http
+
+    watch = http.Watch(http.default_transport, stop=False)
+    report.lookups, report.titles = look_up_all(
+        report.references, dry_run=args.dry_run, cache=args.lookup_cache, transport=watch)
+    if report.registered:
+        from manuscript_guard.auditing.registration import look_up as registration
+
+        report.registration = registration(report.registered, dry_run=args.dry_run,
+                                           cache=args.lookup_cache, transport=watch)  # fmt: skip
+    if watch.offline:
+        asked = [*(report.lookups or ()), *(report.titles or ()),
+                 *(report.registration.asked if report.registration else ())]  # fmt: skip
+        if any(one.came == "kept" for one in asked):
+            _kept_only(report, watch.offline)
+        else:
+            _unreached(report, watch.offline)
+    return watch
+
+
+def _unreached(report, why: str) -> None:
+    """Nothing taken as looked up, and why said in the report and on stderr."""
+    from manuscript_guard.keys import Notice
+
+    report.lookups = report.titles = report.registration = None
+    report.unreached = why
+    report.not_audited.append(Notice(f"The registries: nothing was looked up: {why}.",
+                                     "registries"))  # fmt: skip
+    print(f"manuscript-guard audit: --lookup looked nothing up: {why}", file=sys.stderr)
+
+
+def _kept_only(report, why: str) -> None:
+    """The answers the lookup cache held kept, and why nothing else was asked said in the
+    report and on stderr; each entry not held says it was not asked."""
+    from manuscript_guard.keys import Notice
+
+    report.not_audited.append(Notice(
+        f"The registries: only what the lookup cache held was read, and nothing else was "
+        f"looked up: {why}.", "registries"))  # fmt: skip
+    print(f"manuscript-guard audit: --lookup read only what the lookup cache held: {why}",
+          file=sys.stderr)  # fmt: skip
+
+
+def _write_cited(report, args: argparse.Namespace, watch) -> bool:
     """The cited sentences, with their abstracts where --lookup asks for them, written to
     the file `--cited` names; False, said on stderr, where it could not be written."""
     from manuscript_guard.auditing import cited
     from manuscript_guard.auditing.report import _shown
 
     read = report.cited
-    if args.lookup:
-        read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run, cache=args.lookup_cache)
+    # The abstracts share the registries' watch: where no registry was reached, the abstracts
+    # the lookup cache holds are read and nothing more is asked. Where that is first found at
+    # the abstracts, the registries were asked as ever, and only the abstracts are said as
+    # not obtained (rounds 2 and 3 of #1110).
+    before, unfetched = watch.offline if watch else "", ""
+    if args.lookup and not report.unreached:
+        read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run, cache=args.lookup_cache,
+                                       transport=watch)  # fmt: skip
         read.dry_run = args.dry_run
-    if not args.lookup:
+        if watch.offline and not before:
+            held = any(one.came == "kept" for one in read.fetched)
+            unfetched = (", other than those the lookup cache held" if held else ""
+                         ) + f": {watch.offline}"  # fmt: skip
+            print(f"manuscript-guard audit: --cited obtained no abstract{unfetched}",
+                  file=sys.stderr)  # fmt: skip
+    if report.unreached:
+        said = f"Nothing was looked up: {report.unreached}."
+    elif not args.lookup:
         said = ("Nothing was looked up: with --lookup, each entry with a DOI or a PMID gains the "
                 "registries' title, year and standing, and Europe PMC's abstract.")
     elif args.dry_run:
         said = "--dry-run: nothing was sent; the audit's report lists what would be."
+    elif before:
+        said = ("Only what the lookup cache held was read, and nothing else was looked up: "
+                f"{before}. The title, the year and the standing are what the registries "
+                "answered (Crossref, OpenAlex, DataCite, doi.org, PubMed), each abstract Europe "
+                "PMC's. A registry can be wrong, and an abstract is not the paper.")  # fmt: skip
+    elif unfetched:
+        said = ("The title, the year and the standing are what the registries answered "
+                "(Crossref, OpenAlex, DataCite, doi.org, PubMed). A registry can be wrong. No "
+                f"abstract was obtained{unfetched}.")  # fmt: skip
     else:
         said = ("The title, the year and the standing are what the registries answered "
                 "(Crossref, OpenAlex, DataCite, doi.org, PubMed); each abstract is Europe "
@@ -664,7 +739,6 @@ def _audit(args: argparse.Namespace, package) -> int:
     )
     from manuscript_guard.auditing import report as sections
     from manuscript_guard.auditing.abstract import Answers
-    from manuscript_guard.auditing.by_title import look_up_all
     from manuscript_guard.auditing.gates import run_gates
     from manuscript_guard.auditing.latex import is_entry, set_aside
     from manuscript_guard.auditing.pdf import can_read as can_read_pdf
@@ -817,14 +891,7 @@ def _audit(args: argparse.Namespace, package) -> int:
     # What G6 and G14 read of a PDF, its lines rebuilt into paragraphs or not and why.
     report.not_audited += [Notice(run.read, f"{Path(run.paper).name} paragraphs")
                            for run in report.gates if run.read]  # fmt: skip
-    if args.lookup:
-        report.lookups, report.titles = look_up_all(report.references, dry_run=args.dry_run,
-                                                    cache=args.lookup_cache)  # fmt: skip
-        if report.registered:
-            from manuscript_guard.auditing.registration import look_up as registration
-
-            report.registration = registration(report.registered, dry_run=args.dry_run,
-                                               cache=args.lookup_cache)  # fmt: skip
+    watch = _look_up(report, args) if args.lookup else None
     if reader is not None:
         _read_as_reader(report, reader, args.paper[0], papers, english)
         if reader.authors is not None or args.lookup:
@@ -834,9 +901,10 @@ def _audit(args: argparse.Namespace, package) -> int:
                 report.lookups if args.lookup else None,
                 sum(len(census.entries) for census in report.references), reader.authors,
                 str(reader.profile.get("name") or "") or None, args.dry_run,
+                unreached=bool(report.unreached),
             )  # fmt: skip
     step("report")
-    if args.cited is not None and not _write_cited(report, args):
+    if args.cited is not None and not _write_cited(report, args, watch):
         return 2
     if args.commented is not None and not _write_commented(report, args):
         return 2

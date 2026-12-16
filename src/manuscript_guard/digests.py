@@ -330,6 +330,18 @@ def source_digest_matches(path: Path, recorded: str) -> bool:
     return _matches(path, recorded, _SOURCE_SUFFIXES)
 
 
+def source_bytes_match(name: str, data: bytes, recorded: str) -> bool:
+    """Whether `data`, a script's content as git holds it at a commit, is the script
+    `recorded` was taken from: `source_digest_matches` for content that is not on disk, by
+    the same spellings, the bytes as they are and the content with LF, CRLF and CR, where the
+    script's suffix (in `name`) says its line endings are formatting."""
+    if Path(name).suffix.lower() not in _SOURCE_SUFFIXES or _is_utf16(data):
+        return _sha256(data) == recorded
+    as_lf = _as_lf(data)
+    spellings = (as_lf, data, as_lf.replace(b"\n", b"\r\n"), as_lf.replace(b"\n", b"\r"))
+    return any(_sha256(spelling) == recorded for spelling in spellings)
+
+
 def lockfile_digest(path: Path) -> str:
     """The digest of a lockfile, ignoring line endings whatever its suffix.
 

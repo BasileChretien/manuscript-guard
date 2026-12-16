@@ -43,7 +43,7 @@ from manuscript_guard.gates.review import (
     reading_slug,
     round_dir,
 )
-from manuscript_guard.panel.client import ANTHROPIC_DEFAULT_MAX_TOKENS, build_body
+from manuscript_guard.panel.client import ANTHROPIC_DEFAULT_MAX_TOKENS, TIMEOUT_SECONDS, build_body
 from manuscript_guard.panel.prompt import (
     FROM_PAPER,
     NOT_SENT,
@@ -229,6 +229,10 @@ class Plan:
     #: The pairings of a remit and a listed model that the panel's `readers` leave out, as
     #: (reviewer id, reader): never asked (Drug_Japan D44).
     excluded: tuple[tuple[str, str], ...] = ()
+    #: How long each call is waited for, in seconds: `review.timeout_seconds` in paper.yaml,
+    #: or `client.TIMEOUT_SECONDS` (an author's panel, 2026-12-15: a model Ollama runs on the
+    #: author's machine needed longer than the ten minutes no key could change).
+    timeout_seconds: int = TIMEOUT_SECONDS
 
     @property
     def name(self) -> str:
@@ -428,6 +432,13 @@ def make_plan(
             "review.max_output_tokens in paper.yaml is a whole number of tokens; "
             f"{cap!r} is not one"
         )
+    wait = review.get("timeout_seconds", TIMEOUT_SECONDS) if isinstance(review, dict) else (
+        TIMEOUT_SECONDS)  # fmt: skip
+    if isinstance(wait, bool) or not isinstance(wait, int) or wait < 1:
+        raise PlanError(
+            "review.timeout_seconds in paper.yaml is a whole number of seconds; "
+            f"{wait!r} is not one"
+        )
     paired = _pairs(reviewers, models, one_each)
     calls: list[Call] = []
     filed = 0
@@ -453,6 +464,7 @@ def make_plan(
         material=material,
         design=design,
         excluded=tuple(left_out(reviewers, models)),
+        timeout_seconds=wait,
     )
 
 
@@ -617,7 +629,17 @@ def describe(plan: Plan, project: Project, environ: Mapping[str, str] | None = N
             )
         )
         lines += _windows(plan)
+    lines.append(_waited(plan.timeout_seconds))
     return "\n".join(lines)
+
+
+def _waited(seconds: int) -> str:
+    """How long each call is waited for, and the key that sets it (an author's panel,
+    2026-12-15)."""
+    return (
+        f"Each call is waited for up to {seconds:,} s, and not sent again after that "
+        "(review.timeout_seconds in paper.yaml sets how long)."
+    )
 
 
 def _windows(plan: Plan) -> list[str]:

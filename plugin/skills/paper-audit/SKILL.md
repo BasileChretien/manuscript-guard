@@ -163,7 +163,9 @@ Crossref has no record; each PMID to PubMed; the title, first author and year of
 a book or a conference paper with neither to Crossref, and the title's words to OpenAlex where
 it is or may be a conference paper Crossref lacks; each ClinicalTrials.gov or ISRCTN number the paper
 names outside its reference list to that registry), and keep the answers with `--lookup-cache DIR`
-if they will audit again.
+if they will audit again. Their yes is to what is sent, not network access: where your tool runs
+commands in a sandbox, ask it for network access in the turn of the run (a grant may last one
+turn), and where `audit` says it reached no registry, ask, then run it again.
 
 Where no rule can decide, the report asks under "Questions for the author" (`"question":
 true` in `--json`), never counted. Put each question to the author as it is written and

@@ -3080,6 +3080,23 @@ def _reference_census() -> Reading:
     return read
 
 
+@reading("printed identifiers")
+def _printed_identifiers() -> Reading:
+    """What G7's census of a PDF's numbered list reads of each entry's identifiers: its DOIs
+    and PMIDs, and each one held back as one that may run on, with its line
+    (`references._identifiers_of`)."""
+    from manuscript_guard.auditing.references import census_of_printed
+
+    def read(text: str) -> dict[str, Any]:
+        census = census_of_printed(Path("p.pdf"), text, [(0, text.count("\n"))],
+                                   "As shown.\n", [])  # fmt: skip
+        return {"style": census.style,
+                "entries": [[e.line, list(e.dois), list(e.pmids)] for e in census.entries],
+                "unsent": [list(one) for one in census.unsent]}  # fmt: skip
+
+    return read
+
+
 @reading("reference sorting")
 def _reference_sorting() -> Reading:
     """What the audit makes of each entry with no DOI and no PMID: its kind and why, and of

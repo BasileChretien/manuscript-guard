@@ -293,7 +293,9 @@ def _references(report) -> str:
     if not looked_up:
         unsorted = (f"; of the {_n(len(titles), 'entry', 'entries')} with no DOI or PMID, "
                     f"{_listed(reasons)}: see below") if titles else ""  # fmt: skip
-        return said + "; none looked up in the registries (--lookup)" + unsorted
+        why = ", none of which could be reached" if getattr(report, "unreached", "") \
+            else " (--lookup)"  # fmt: skip
+        return said + "; none looked up in the registries" + why + unsorted
     entries = [entry for census in told for entry in census.entries]
     # And those whose identifier was held back, the section's "not looked up: it may
     # continue on the next line" (round 2 of #632).

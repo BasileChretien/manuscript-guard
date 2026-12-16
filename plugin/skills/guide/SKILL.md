@@ -69,7 +69,10 @@ Each action, and each option of a choice, says who runs it in `who`:
   and a yes given before you showed the command is not a yes to it. These are the commands
   that send the paper out (`review --run` sends it to model providers), write into the
   manuscript (`bind --apply`), or change what the author has declared (`set stage`, another
-  journal or English than the one in `paper.yaml`).
+  journal or English than the one in `paper.yaml`). A yes to send is not network access:
+  where your tool runs commands in a sandbox, ask it for network access in the turn you run
+  the command (a grant may last one turn), and where the command says it reached nothing,
+  ask, then run it again.
 - **author**: the author does it, or decides it. Say what it is, why only they can, and
   the command where there is one, for them to run. An attestation, a judgement of a passage,
   a reading of a figure, an approval and a sign-off are each a named person's: never write a

@@ -40,7 +40,7 @@ def page(links: CodeLinks, title: str | None) -> str:
     """The page, as text with LF line endings."""
     heading = "Code behind each number, table and figure"
     named = f": {escape(title)}" if title else ""
-    ordered = _in_printed_order(links.items)
+    ordered = links.items if links.in_order else _in_printed_order(links.items)
     main = [item for item in ordered if not item.supplementary]
     supplement = [item for item in ordered if item.supplementary]
     origin = links.linker.repository

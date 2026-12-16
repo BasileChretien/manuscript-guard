@@ -498,6 +498,146 @@ def test_the_lines_after_a_quote_keep_their_numbers(tmp_path: Path, looked, caps
     assert f"report.md:{line} report-citation-no-entry" in out
 
 
+@pytest.mark.parametrize("typed", [
+    "The effect held at p\n> 0.05 in the cohort of [9].",
+    "The effect held at p\n   > 0.05 and p\n   > 0.01 in the cohort of [9].",
+    "The authors write:\n> Rates rose after the change [9].",
+    "1. The rise is not tested.\n   > Rates rose after the change [9].",
+])  # fmt: skip
+def test_a_line_opening_on_a_mark_under_the_report_s_own_is_the_report_s(
+    tmp_path: Path, looked, capsys, typed: str
+) -> None:
+    """Round 2 of #1114: a hard-wrapped line of the reviewer's own that opened on ">" was
+    left out as a quotation, and its citation of a work with no entry passed. Pandoc reads
+    such a line as the paragraph's (`blank_before_blockquote`), and so does the check, which
+    says why: a quotation needs a blank line above it."""
+    text = REPORT.replace("## References", typed + "\n\n## References")
+    line = text.splitlines().index(typed.splitlines()[-1]) + 1
+    code, out = checked(tmp_path, written(tmp_path, text, GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1, out
+    assert f"report.md:{line} report-citation-no-entry" in out
+    assert f"line {line}: it opens on \">\" under a line of the report's own" in out
+    assert "a quotation of the paper needs a blank line above it" in out
+
+
+def test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark(
+    tmp_path: Path, looked, capsys
+) -> None:
+    """The audit reads a paragraph's line that opens on ">" as the start of a sentence, so
+    the citing sentence is the line's, not the paragraph's (Known gaps)."""
+    text = REPORT.replace("## References", "The effect held at p\n> 0.05 in the cohort of "
+                          "[9].\n\n## References")  # fmt: skip
+    _code, out = checked(tmp_path, written(tmp_path, text, GOOD_PASSAGES), "--lookup",
+                         capsys=capsys)  # fmt: skip
+    assert "> 0.05 in the cohort of [9]." in out
+    assert "The effect held at p > 0.05" not in out
+
+
+#: Where a line opening on ">" opens a quotation and where it goes on with the paragraph
+#: above it, each as pandoc reads it: the last line of each holds "[9]".
+OPENS_A_QUOTATION = {
+    "the first line": "> q [9].",
+    "under a blank line": "Para.\n\n> q [9].",
+    "a quotation's second line": "Para.\n\n> one\n> two [9].",
+    "past a line without its mark": "Para.\n\n> one\nlazy\n> three [9].",
+    "past a line with a list's marker": "> one\n- two\n> three [9].",
+    "nested": "Para.\n\n> > q [9].",
+    "under a heading": "# Head\n> q [9].",
+    "under a heading's underline": "Head\n====\n> q [9].",
+    "under a dash underline": "Prose\n-\n> q [9].",
+    "under a rule": "Para.\n\n---\n> q [9].",
+    "under a heading after a blank line": "Prose\n\n# Head\n> q [9].",
+    "under a fence": "```\ncode\n```\n> q [9].",
+    "under a fence that ends a paragraph's code": "Prose\n```\ncode\n```\n> q [9].",
+    "under a tilde fence": "~~~\ncode\n~~~\n> q [9].",
+    "in a list item under a blank line": "1. A finding.\n\n   > q [9].",
+    "under a heading in a list item": "1. Item\n\n   ## Head\n   > q [9].",
+    "in a list item past a line without its mark": "1. Item\n\n   > one\n   lazy\n   > two [9].",
+    "after an earlier quotation": "> one\n\n> two [9].",
+}
+GOES_ON = {
+    "a hard wrap": "The effect held at p\n> 0.05 in the cohort of [9].",
+    "two hard wraps": "Prose\n> a\n> b [9].",
+    "indented": "Prose\n   > 0.05 [9].",
+    "under a lead-in": "The authors write:\n> q [9].",
+    "under a list item's line": "1. A finding.\n   > q [9].",
+    "under an item at the margin": "- An item.\n> q [9].",
+    "after a quotation and a paragraph": "> quote\n\nProse\n> 0.05 [9].",
+    "under a hash in a paragraph": "Prose\n# of cases\n> 0.05 [9].",
+    "under a hash with no space": "#Head\n> q [9].",
+    "under stars in a paragraph": "Prose\n* * *\n> q [9].",
+    "under underscores in a paragraph": "Prose\n___\n> q [9].",
+    "under dashes under two lines": "One\nTwo\n---\n> q [9].",
+    "under equals after a blank line": "Para.\n\n===\n> q [9].",
+    "under a heading indented too far": "1. Item\n\n      ## Head\n   > q [9].",
+}
+#: Where pandoc opens a quotation and the check reads the line as the report's (Known gaps).
+OPENS_ONLY_FOR_PANDOC = {
+    "under a comment": "<!-- note -->\n> q [9].",
+    "under a table": "| a | b |\n|---|---|\n| 1 | 2 |\n> q [9].",
+    "under a fenced div": "::: note\ntext\n:::\n> q [9].",
+    "under a line block": "| a line\n> q [9].",
+    "on a list item's marker": "- > q [9].",
+}
+
+
+def _last_quoted(typed: str) -> bool:
+    from manuscript_guard.reviewer_report.check import quoted_lines
+
+    return quoted_lines(typed.splitlines(keepends=True))[-1]
+
+
+def _pandoc_quotes(typed: str) -> bool:
+    """Whether pandoc reads the "[9]." of `typed` in a block quote."""
+    import subprocess
+
+    read = json.loads(subprocess.run(
+        ["pandoc", "-f", "markdown", "-t", "json"], input=typed + "\n", capture_output=True,
+        text=True, encoding="utf-8", check=True, timeout=60).stdout)  # fmt: skip
+
+    def holds(node: object, quoted: bool) -> bool | None:
+        if isinstance(node, dict):
+            if node.get("t") == "Str" and node.get("c") == "[9].":
+                return quoted
+            return holds(node.get("c"), quoted or node.get("t") == "BlockQuote")
+        for one in node if isinstance(node, list) else ():
+            found = holds(one, quoted)
+            if found is not None:
+                return found
+        return None
+
+    found = holds(read["blocks"], False)
+    assert found is not None, read
+    return found
+
+
+@pytest.mark.parametrize("typed", [*OPENS_A_QUOTATION.values(), *GOES_ON.values()],
+                         ids=[*OPENS_A_QUOTATION, *GOES_ON])  # fmt: skip
+def test_a_quotation_opens_where_pandoc_opens_one(typed: str) -> None:
+    """Round 2 of #1114: a line opening on ">" is a quotation's where a block opens, as
+    pandoc reads it (`blank_before_blockquote`), and goes on with a paragraph under one of
+    its lines."""
+    assert _last_quoted(typed) == (typed in OPENS_A_QUOTATION.values())
+
+
+@pytest.mark.skipif(__import__("shutil").which("pandoc") is None,
+                    reason="pandoc is not installed")  # fmt: skip
+@pytest.mark.parametrize("typed", [*OPENS_A_QUOTATION.values(), *GOES_ON.values(),
+                                   *OPENS_ONLY_FOR_PANDOC.values()],
+                         ids=[*OPENS_A_QUOTATION, *GOES_ON, *OPENS_ONLY_FOR_PANDOC])  # fmt: skip
+def test_pandoc_reads_each_case_as_written_here(typed: str) -> None:
+    assert _pandoc_quotes(typed) == (typed not in GOES_ON.values())
+
+
+@pytest.mark.parametrize("typed", OPENS_ONLY_FOR_PANDOC.values(), ids=OPENS_ONLY_FOR_PANDOC)
+def test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s(
+    typed: str,
+) -> None:
+    """Known gaps: pandoc opens a quotation there, and the check reads the report's line."""
+    assert not _last_quoted(typed)
+
+
 # ------------------------------------------------------------------------- the passages
 
 

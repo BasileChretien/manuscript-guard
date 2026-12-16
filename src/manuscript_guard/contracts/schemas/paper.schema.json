@@ -15,7 +15,7 @@
     },
     "code_links": {
       "type": "boolean",
-      "description": "Whether the Word document that build, submit and the preprint deposit make links each table and figure it places to the script that made it, at a commit, and the build writes build/code-links.html listing every bound value, table and figure with its script, commit and inputs. Off when absent. A link is written only where the script at that commit is the one that ran and the commit is on a branch of origin, on github.com, gitlab.com or codeberg.org; never where the journal's review is double or triple blind."
+      "description": "Whether the document that build, submit and the preprint deposit make of a Markdown manuscript, in Word or in LaTeX, links each table and figure it places to the script that made it, at a commit, and the build writes build/code-links.html listing every bound value, table and figure with its script, commit and inputs; a manuscript written in LaTeX gets the page alone. Off when absent. A link is written only where the script at that commit is the one that ran and the commit is on a branch of origin, on github.com, gitlab.com or codeberg.org; never where the journal's review is double or triple blind."
     },
     "keywords": { "type": "array", "items": { "type": "string" } },
     "english_variant": {

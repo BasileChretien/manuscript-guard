@@ -535,6 +535,9 @@ def _build_latex(project, report, args: argparse.Namespace) -> int:
     except OSError as exc:
         print(f"manuscript-guard: the PDF is not built: {exc}", file=sys.stderr)
         return 2
+    from manuscript_guard.build.code_links import latex_code_links
+
+    _said_code_links(project, latex_code_links(project, results))
     return _cli()._pdfs_built(project, report, args, compiled)
 
 
@@ -776,8 +779,8 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 def _no_page_where_blind(project) -> None:
     """Where the journal's review is blind, the page an earlier build wrote is removed by a
-    build that writes none, the LaTeX output, the annotated build and `submit --document`: it
-    names the repository (rounds 1 and 2 of #1116)."""
+    build that writes none, the annotated build and `submit --document`, and by one that is
+    refused before it would: it names the repository (rounds 1 and 2 of #1116)."""
     from manuscript_guard.build.code_links import blind
 
     if blind(project):
@@ -1029,6 +1032,9 @@ def _submit_latex(project, report, args: argparse.Namespace) -> int:
         except OSError as exc:
             print(f"manuscript-guard: the pack is not assembled: {exc}", file=sys.stderr)
             return 2
+        from manuscript_guard.build.code_links import latex_code_links
+
+        _said_code_links(project, latex_code_links(project, results))
     if packed.undefined:
         for left in packed.undefined:
             print(f"LaTeX left the {left} undefined")

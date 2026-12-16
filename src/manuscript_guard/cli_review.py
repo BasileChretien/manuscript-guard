@@ -21,7 +21,6 @@ from datetime import date
 from pathlib import Path
 from types import ModuleType
 
-from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
 from manuscript_guard.contracts import ContractError, load_namespace, load_project
 from manuscript_guard.record import FIGURE_VERDICTS
 from manuscript_guard.record import VERDICTS as RECORD_VERDICTS
@@ -660,6 +659,7 @@ def cmd_import(args: argparse.Namespace) -> int:
     import tempfile
     from dataclasses import replace
 
+    from manuscript_guard.build.document import OFFLINE, PLAIN, BuildError, abbreviations
     from manuscript_guard.gates.review import document_digest
     from manuscript_guard.merge import apply_plan, plan_import
     from manuscript_guard.roundtrip import (
@@ -1775,6 +1775,7 @@ def cmd_respond(args: argparse.Namespace) -> int:
 def _keep_submitted(project, number: int) -> Path:
     """Write each manuscript file as it renders now, bindings filled in, beside round
     `number`: the text the journal received, which a quoted revision must not be in."""
+    from manuscript_guard.build.document import BuildError
     from manuscript_guard.contracts._schema import read_text
     from manuscript_guard.gates.numbers import source_files
     from manuscript_guard.gates.revision import REVISION_DIR, SUBMITTED_DIR, displays

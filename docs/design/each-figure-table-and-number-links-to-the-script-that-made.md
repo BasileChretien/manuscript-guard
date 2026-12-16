@@ -73,19 +73,23 @@ a caption paragraph follows the figure (`figure_caption.lua` already finds it), 
 after the figure otherwise. The figure's image carries the address as an attribute, and the
 filter places the paragraph, so the caption stays the author's text. The attribute is on the
 image and not on the span round it, since only a figure with alternative text is placed in a
-span (`assemble.py`). The supplement gets the same. So does `build --latex`, where pandoc writes the link as
-`\href`; that build runs no Lua filter now, so it will run this one, and its check that the
-digits pandoc wrote are the Markdown's will leave the link paragraphs out, since the name of a
-commit holds digits. Its pattern for a figure's alternative text (`_FIGURE`, which LaTeX does
-not print) will take the attribute after the image, or that text's digits would be counted as
-missing. A number in the
+span (`assemble.py`). The supplement gets the same. So does `build --latex`, where pandoc
+writes the link as `\href`: that build runs the same filter. Its check that the digits pandoc
+wrote are the Markdown's reads no link's address, which holds the digits of a commit's name,
+and its pattern for a figure's alternative text (`_FIGURE`, which LaTeX does not print) takes
+the attribute after the image, or that text's digits would be counted as missing. A number in the
 prose gets no link in the document, since one for every number would bury the text; numbers
 are on the page. A table or figure with no link gets no paragraph, and the page says why.
 
-`import` compares a returned document with the one sent, built again, and both carry the link
-paragraphs. A paragraph in the `Code Link` style is the build's: it is left out of what
-`import` compares and of the record of what each paragraph printed, so a co-author who
-deletes one changes nothing, and the next build writes it again.
+`import` compares a returned document with the one sent, built again. A paragraph in the
+`Code Link` style that holds the one word of the link is the build's: it is left out of both
+documents `import` compares, of the record of what each paragraph printed and of what the
+proof reads, so a co-author who deletes one changes nothing, and the next build writes it
+again. One whose text a co-author changed is text of theirs, and `import` reports it.
+
+The same links and page are written by `submit`, for the journal's pack, and by the preprint
+`deposit` builds (Basile, 2026-12-16). `submit --document`, which packs a copy a co-author
+edited, builds no document and so writes none.
 
 **The page.** `build/code-links.html` is written beside the document. It is self-contained,
 as the package's companion page is, with its style in it, and it holds no script of any kind.
@@ -127,7 +131,8 @@ change. A returned document whose link paragraph a co-author deleted imports wit
 finding.
 
 **Limits, for Known gaps with the code.** A manuscript written in LaTeX places a figure with
-`\mgvalue{figure.key}`, and its document gets the page but no links. A figure drawn with no
+`\mg{figure.key}`, and its document gets the page but no links; the page lists its rows in
+the order TeX prints them. A figure drawn with no
 record of drawing gets no link. Hosts other than the three get none. A link proves the
 script, not what it imported or read.
 

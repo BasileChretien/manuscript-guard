@@ -149,7 +149,12 @@ _DOI = re.compile(
 #: `<https://doi.org/...>` among them.
 _DOI_STOPS = ".,;:'*_`"
 _CLOSING = {")": "(", "]": "[", ">": "<"}
-_PMID = re.compile(r"\bPMID\s*:?\s*(\d{1,9})\b", re.IGNORECASE)
+#: A PMID: typed after "PMID", or as a PubMed link's last part, "https://pubmed.ncbi.nlm.nih.gov/
+#: 12000345/" or NCBI's older "https://www.ncbi.nlm.nih.gov/pubmed/12000345" (an author's paper,
+#: 2026-12-15: an entry that gave its work by a PubMed link was said to give no PMID).
+_PUBMED_LINK = r"(?:https?://)?(?:www\.)?(?:pubmed\.ncbi\.nlm\.nih\.gov|ncbi\.nlm\.nih\.gov/pubmed)/"
+_PMID = re.compile(rf"(?:\bPMID\s*:?\s*|(?<![\w./]){_PUBMED_LINK})(\d{{1,9}})\b",
+                   re.IGNORECASE)
 _BIBITEM = re.compile(r"\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}")
 
 
@@ -699,12 +704,20 @@ def _identifiers_of(parts: list[tuple[int, str]]) -> list[tuple[int, str, str, b
         last = at == len(parts) - 1
         for pattern, kind in ((_DOI, "doi"), (_PMID, "pmid")):
             for match in pattern.finditer(line):
-                said = (_trimmed(normal_doi(match.group(0))).lower() if kind == "doi"
+                typed = match.group(0)
+                ends = not last and not line[match.end():].strip(" .,;")
+                rest = _DOI_REST.match(parts[at + 1][1]) if (
+                    kind == "doi" and ends and typed.endswith("-")) else None  # fmt: skip
+                if rest is not None:
+                    # A DOI that ends its line on a hyphen goes on at the next line's start.
+                    typed += rest.group(1)
+                    after = parts[at + 1][1][rest.end():]
+                    ends = at + 1 < len(parts) - 1 and not after.strip(" .,;")
+                said = (_trimmed(normal_doi(typed)).lower() if kind == "doi"
                         else match.group(1))  # fmt: skip
                 if not said or said in seen:
                     continue
                 seen.add(said)
-                ends = not last and not line[match.end():].strip(" .,;")
                 found.append((line_at, said, kind, ends))
         # "PMID:" at a line's end, its digits beginning the next line of the entry.
         if not last and _PMID_AT_END.search(line):
@@ -755,15 +768,21 @@ def _counted_on(lines: list[str], index: int, end: int, expected: int, number: i
 
 #: What a line that ends a page range ends with, which no entry ends with.
 _RANGE_OPEN = ("-", "\N{EN DASH}", "\N{EM DASH}")
-#: A line that ends with "PMID", its PMID on the next.
-_PMID_AT_END = re.compile(r"\bPMID\s*:?\s*$", re.IGNORECASE)
+#: A line that ends with "PMID" or a PubMed link's prefix, its PMID on the next.
+_PMID_AT_END = re.compile(rf"(?:\bPMID\s*:?|(?<![\w./]){_PUBMED_LINK})\s*$", re.IGNORECASE)
+#: The rest of a DOI that ends its line on a hyphen, which no DOI ends on, at the next line's
+#: start: a run of what a DOI holds, a digit among it, "4567(99)00011-2" after "10.5555/s0123-"
+#: (an author's paper, 2026-12-15). TeX's url package breaks a DOI after its hyphen and adds
+#: none, so the hyphen is kept. A word, "Epub", is no rest.
+_DOI_REST = re.compile(r"\s*([^\s\"{}<]*\d[^\s\"{}<]*)")
 #: What begins the next line where an identifier is introduced at a line's end: the DOI after
 #: "doi:" or a DOI link's prefix, the digits after "PMID:".
 _GOES_ON = {"doi": re.compile(r"\s*10\.\d{4,9}"), "pmid": re.compile(r"\s*\d{1,9}\b")}
 #: An identifier cut before it starts: a DOI's prefix and its slash, or "doi:" or "PMID:",
 #: with nothing after it on its line.
 _CUT_SHORT = re.compile(
-    r"(?:\b10\.\d{4,9}(?:\.\d+)*/|https?://(?:dx\.)?doi\.org/|\b(?:doi|pmid)\s*:?)\s*$",
+    r"(?:\b10\.\d{4,9}(?:\.\d+)*/|https?://(?:dx\.)?doi\.org/|\b(?:doi|pmid)\s*:?|"
+    rf"(?<![\w./]){_PUBMED_LINK})\s*$",
     re.IGNORECASE,
 )
 
@@ -780,7 +799,7 @@ def _cut_short(parts: list[tuple[int, str]]) -> list[tuple[int, str]]:
         if found is None:
             continue
         said = found.group(0).strip()
-        kind = "pmid" if said.lower().startswith("pmid") else "doi"
+        kind = "pmid" if said.lower().startswith("pmid") or "pubmed" in said.lower() else "doi"
         after = parts[index + 1][1] if index + 1 < len(parts) else ""
         if not said.startswith("10.") and _goes_on(kind, after):
             continue

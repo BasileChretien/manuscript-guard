@@ -458,6 +458,21 @@ features:
       - tests/test_corruption.py::test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone
       - tests/test_cli.py::test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it
 
+  - id: code-links
+    stage: write
+    title: The code behind each display
+    says: >-
+      With `code_links` on, the document built, submitted or deposited as a preprint from a
+      Markdown manuscript, in Word or in LaTeX, follows each table and figure with a link to
+      the script that made it, at a commit that holds that script as it ran and is on a
+      branch of origin, and a page lists every bound number, table and figure with its
+      script, its commit and its inputs; a manuscript written in LaTeX gets the page alone.
+      Nothing is linked where the journal reviews blind.
+    status: works
+    commands: [build, submit, deposit, set]
+    tests:
+      - tests/test_code_links.py
+
   - id: readable
     stage: write
     title: A manuscript it can read

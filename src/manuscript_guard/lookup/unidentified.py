@@ -69,6 +69,10 @@ class Query:
     words: tuple[str, ...]
     cited: Authors
     year: int | None
+    #: Other titles the printed one may be, which Crossref is asked by too and its works are
+    #: kept by: an audited entry's title with a word cut at a line's end joined (Basile,
+    #: 2026-12-15, `auditing.by_title._joined_title`).
+    readings: tuple[str, ...] = ()
 
     @property
     def family(self) -> str:
@@ -144,8 +148,10 @@ def pubmed_terms(q: Query) -> list[str]:
 
 
 def _kept(q: Query, *titles: str | None) -> bool:
-    """A work alike enough to the cited one to keep (`gates/searched.alike`)."""
-    return searched.alike(q.title, [t for t in titles if t]) >= searched.KEPT
+    """A work alike enough to the cited one, or to another reading of it, to keep
+    (`gates/searched.alike`)."""
+    found = [t for t in titles if t]
+    return max(searched.alike(title, found) for title in (q.title, *q.readings)) >= searched.KEPT
 
 
 def _is_it(q: Query, item: dict[str, Any]) -> bool:
@@ -195,12 +201,16 @@ def pubmed(q: Query, ask: Ask, where: Where) -> dict[str, Any]:
 
 
 def crossref_text(q: Query) -> str:
-    """The whole title's words, the first author's family name and the year: Crossref
+    """The whole title's words, those of its other readings it lacks, the first author's
+    family name and the year: Crossref
     ranks by all of them, and a long title cut to PubMed's twelve words lost the Lancet's
     NOR-SWITCH trial among abstracts of the same words (the measurement of 2026-10-21)."""
     family = plain(searched.first_family(q.cited))
-    words = " ".join(re.findall(r"[^\W_]+", plain(g7._TAGS.sub("", q.title))))
-    return " ".join(p for p in (words, family, str(q.year or "")) if p)
+    words = re.findall(r"[^\W_]+", plain(g7._TAGS.sub("", q.title)))
+    for reading in q.readings:
+        words += [w for w in re.findall(r"[^\W_]+", plain(g7._TAGS.sub("", reading)))
+                  if w not in words]  # fmt: skip
+    return " ".join(p for p in (" ".join(words), family, str(q.year or "")) if p)
 
 
 def crossref(q: Query, ask: Ask, where: Where) -> dict[str, Any]:

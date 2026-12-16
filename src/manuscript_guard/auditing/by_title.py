@@ -532,6 +532,11 @@ _SHORT_CAPITALS = re.compile(
     r"(?P<family>(?:D[AEIO]S?\s+|L[AE]\s+)?[A-Z](?:-?[A-Z]){1,3}),\s?"
     r"(?!(?:U\.\s?S|U\.\s?K|E\.\s?U|U\.\s?N)\.)[A-Z]\."
 )
+#: The mark after editors named as an entry's authors, "Moreau JPT, Tan T, eds." or "Smith J,
+#: ed.", whose stop `_stops` passes over as a short word's: it ends the authors, before the
+#: chapter's or the book's title (an author's paper, 2026-12-15: a chapter's "In: ..." part was
+#: read as its title).
+_EDITORS = re.compile(r",\s*eds?\.(?=\s)")
 #: An entry that opens with a given name's initials, "K. L. Ross", "K.L. Ross" or "K. A. van
 #: der Berg", as BibTeX's plain style, IEEE's and abbrv print it.
 _GIVEN_FIRST = re.compile(
@@ -561,13 +566,66 @@ def _stops(text: str) -> list[int]:
         at = stop.start()
         before = text[:at]
         word = before.split()[-1] if before.split() else ""
-        if text[at] == "." and (_abbreviated(before) or word.casefold() in _SHORT):
-            continue
         after = text[stop.end():].lstrip()
+        if text[at] == "." and (_abbreviated(before) or _takes_a_stop(word, before, after)):
+            continue
         if text[at] == "." and _INITIAL.fullmatch(word) and re.match(r"[A-Z]\.", after):
             continue
         ends.append(stop.end())
     return ends
+
+
+def _takes_a_stop(word: str, before: str, after: str) -> bool:
+    """Whether `word`, the last of `before`, takes the stop after it, which then ends no part:
+    a short word (`_short_word`), or initials that spell one, "P." of "Mary P. Jones", where
+    the name before them is a given name's rather than a surname written first
+    (`_surname_first`)."""
+    return _short_word(word, after) or (
+        word.casefold() in _SHORT and not _surname_first(before.split()[:-1], after))
+
+
+#: A name's last word and what ends it: a stop, a comma or a semicolon, or "and" or "&" before
+#: the next name, "Jones." or "Jones and Kim", where a title's first word runs on, "Kites and
+#: winds".
+_NAME_ENDS = re.compile(r"[A-Z][\w'’-]*(?:[.,;]|\s+(?:and|&)\s+[A-Z])")
+#: Initials with no stops, "J", "JK" or "J-P", as a list that writes its surnames first prints
+#: them, "Smith JK, Lee P."; a given name's are dotted, "O'Brien, Ann J., and Kim P. Smith".
+_UNDOTTED = re.compile(r"[A-Z](?:-?[A-Z]){0,3}")
+
+
+def _surname_first(names: list[str], after: str) -> bool:
+    """Whether the name `names` end with, before initials that spell a short word and their
+    stop, is a surname written first, so that the stop ends the authors: "Lee," of "Lee, P.";
+    "Lee" after an author whose initials, undotted (`_UNDOTTED`), end before a comma, a
+    semicolon or "and", "Smith J, Lee P." or "Smith J and van der Berg P."; and a name that
+    opens the entry where `after` opens a title rather than ends the name, "Okafor P. Kite
+    flying" beside "Mary P. Jones."
+    A given name, "Mary" of "Smith, John, and Mary P. Jones", an initial, "K." of "K. P.
+    Jones", and a word in capitals, "CABG VS.", are none (round 1 of #1107's review)."""
+    if not names:
+        return False
+    name, rest = names[-1], names[:-1]
+    if name.endswith((",", ";")):
+        return True
+    if _INITIAL.fullmatch(name):
+        return False
+    joined = False
+    while rest and rest[-1].casefold() in _PARTICLES:
+        joined = joined or rest[-1] in ("and", "&")
+        rest = rest[:-1]
+    if not rest:
+        return _NAME_ENDS.match(after) is None
+    last = rest[-1]
+    return (last.endswith((",", ";")) or joined) and bool(_UNDOTTED.fullmatch(last.rstrip(",;")))
+
+
+def _short_word(word: str, after: str) -> bool:
+    """Whether `word`, before a stop and `after` it, is a short word that takes one (`_SHORT`),
+    "vs", "Vol", "eds": not where it is all in capitals and a capital follows the stop. "P" of
+    "Okafor P. Factors" is a person's initial, and so are "PP", "ST" and "ED", whose stop ends
+    the authors (an author's paper, 2026-12-15: the journal was read as the title); "P.
+    madidus" is read as before."""
+    return word.casefold() in _SHORT and not (word.isupper() and after[:1].isupper())
 
 
 def _abbreviated(before: str) -> bool:
@@ -612,6 +670,9 @@ def _authors_stop(text: str) -> tuple[int | None, int | None]:
     stops = _stops(text)
     if not stops:
         return None, None
+    editors = _EDITORS.search(text, 0, stops[0])
+    if editors is not None and _names(text[:editors.start()]):
+        return _continued(text, editors.end())
     if _GIVEN_FIRST.match(text):
         for end in stops:
             words = text[:end].rstrip(".?! ").split()
@@ -1480,7 +1541,26 @@ def unasked(census: Any) -> list[Searched]:
 
 
 def _wanted(said: Cited) -> dict[str, Any]:
-    return {"title": said.title, "family": said.family, "year": said.year}
+    joined, _cuts = _joined_title(said.title)
+    return {"title": said.title, "family": said.family, "year": said.year,
+            **({"joined": joined} if joined != said.title else {})}  # fmt: skip
+
+
+def _joined_title(title: str) -> tuple[str, tuple[str, ...]]:
+    """`title` with each word cut at a line's end before a small letter joined (`_CUT`),
+    "nephropa- thy" as "nephropathy", and each such cut as printed; `title` and none where it
+    holds none. Crossref is asked by the words of both readings, since nothing in the text tells
+    a cut from a compound broken at its own hyphen (Basile, 2026-12-15)."""
+    pieces, cuts, start = [], [], 0
+    for cut in _CUT.finditer(title):
+        if not title[cut.end()].islower():
+            continue
+        before = re.search(r"\S*$", title[:cut.start()]).group(0)
+        after = re.match(r"\S*", title[cut.end():]).group(0)
+        cuts.append(f"{before}{title[cut.start():cut.end()]}{after}")
+        pieces.append(title[start:cut.start()])
+        start = cut.end()
+    return "".join([*pieces, title[start:]]), tuple(cuts)
 
 
 def _kept_name(said: Cited) -> str:
@@ -1492,7 +1572,11 @@ def asked_said(said: Cited, kind: str = ARTICLE) -> str:
     """What is asked of Crossref for an entry, and of OpenAlex for what is or may be a conference
     paper (`CONFERENCES`), as the report says it."""
     by = f", first author {said.family}" if said.family else ""
-    return (f'Crossref for the title "{said.title}"{by}' + (f", {said.year}" if said.year else "")
+    _joined, cuts = _joined_title(said.title)
+    places = ", ".join(f'"{cut}"' for cut in cuts)
+    shown = f'"{said.title}"' + (f" (searched as printed and with {places} joined, where a "
+                                 "line's end may have cut a word)" if cuts else "")  # fmt: skip
+    return (f"Crossref for the title {shown}{by}" + (f", {said.year}" if said.year else "")
             + (", and OpenAlex for the title where Crossref has none" if kind in CONFERENCES
                else ""))  # fmt: skip
 
@@ -1547,9 +1631,11 @@ def _query(said: Cited) -> Any:
     from manuscript_guard.literature.names import Authors, Name
     from manuscript_guard.lookup import unidentified
 
+    joined, _cuts = _joined_title(said.title)
     return unidentified.Query(
         said.title, tuple(search_words(said.title)),
         Authors((Name(family=said.family),) if said.family else ()), said.year,
+        readings=(joined,) if joined != said.title else (),
     )  # fmt: skip
 
 

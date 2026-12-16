@@ -547,8 +547,12 @@ def write_printed(
         cites.setdefault(found.identity, set()).add(found.formatted)
         return found.formatted
 
+    from manuscript_guard.build.code_links import made_by_the_build
+
     kept = []
     for block in blocks(document, fields=own if cited == LIVE_CITATIONS else None):
+        if made_by_the_build(block):
+            continue  # as `read_blocks` leaves it out of what comes back
         entry = {"id": block.names[0]} if block.names else {}
         entry |= {name: getattr(block, name) for name in _PRINTED_FIELDS if getattr(block, name)}
         if block.unread:
@@ -2356,12 +2360,16 @@ def marked_blocks(raw: str) -> list[tuple[int, str, int]]:
 def read_blocks(document: Path, fields=None):
     """The body of a document as a reader sees it; see `docxtext.blocks`, and for `fields`,
     `recorded_citations`."""
+    from manuscript_guard.build.code_links import made_by_the_build
     from manuscript_guard.docxtext import DocumentUnreadable, blocks
 
     try:
-        return blocks(document, fields=fields)
+        read = blocks(document, fields=fields)
     except DocumentUnreadable as exc:
         raise RoundTripError(f"{document.name} is not a readable .docx: {exc}") from exc
+    # A display's link to its script is the build's, written after the table or the figure
+    # where `code_links` is on, and no edit of the author's (`build/code_links.py`).
+    return [block for block in read if not made_by_the_build(block)]
 
 
 def paragraph_order(document: Path) -> list[str]:

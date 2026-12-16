@@ -39,6 +39,16 @@ Two tests go further, each on an SD printed with its mean.
   numbers and fractions, so the tolerance has nothing to do and is not kept. rsprite2 stops
   past a million totals to try; this says the SD is not assessable past 100,000, since G7
   runs inside `check`. ATTRIBUTION.md has its notice.
+
+  For five numbers or more, a sum of squares of the total's parity and no less than the
+  evenest is one some sample has. For two to four it is not: three whole numbers totalling
+  13 have squares summing to 61, 65, 67, 69, 73 or 75, never 71, which a mean of 4.3 with
+  an SD of 2.7 needs, and rsprite2 passed it (scrutiny 1.0.0 does not; its NEWS: "For n <
+  5, GRIMMER also rejects sums of squares that are large enough but unattainable"). So for
+  two to four, the samples are tried (`_samples`): the greatest number, and for four the
+  next, one value after another, the last two worked out, since two numbers totalling T
+  have squares summing to (T^2 + k^2) / 2 for each k of T's parity. The SDs said to be
+  nearest are those of samples too. Past 100,000 samples the SD is not assessable.
 * **DEBIT** (Heathers and Brown, "DEBIT: A Simple Consistency Test For Binary Data", 2019,
   <https://osf.io/5vb3u>, read 2026-11-12; no DOI) holds the mean and SD of n numbers
   each 0 or 1 to each other: k ones among n have the mean k/n and the sample SD
@@ -87,6 +97,12 @@ _OTHER_NAMED = re.compile(
 #: The most totals, or counts of ones, a test tries: a tenth of rsprite2's limit on what it
 #: enumerates, since G7 runs inside `check` (round 1 of #665: a million took seconds).
 _MOST_TOTALS = 100_000
+#: How many numbers GRIMMER needs before a sum of squares of the total's parity and no less
+#: than the evenest is always one some sample has; under it, the samples are tried.
+_FEW = 5
+#: The most samples GRIMMER tries for fewer numbers than `_FEW`, past which the SD is not
+#: assessable: four numbers with an SD of 100 take about 17,000, a few tenths of a second.
+_MOST_SAMPLES = 100_000
 #: What names a percentage in a label or a header.
 _PERCENT = "%"
 #: How much of a row the context shows.
@@ -233,9 +249,9 @@ def as_spread(text: str) -> str | None:
 def sd_possible(mean: str, sd: str, n: int, items: int = 1) -> bool | None:
     """Whether `sd` can be the SD of `n` people's means of `items` whole numbers each, whose
     mean is `mean`, each rounded to the places printed: rsprite2's `GRIMMER_test` (see the
-    module's docstring). False for one person, and where `mean` is no whole total over
-    them; None where `n` or `items` is not a count, or more than 100,000 totals would be
-    tried."""
+    module's docstring), and for two to four people, a sample tried that has them. False
+    for one person, and where `mean` is no whole total over them; None where `n` or `items`
+    is not a count, or more than 100,000 totals or samples would be tried."""
     if n < 1 or items < 1:
         return None
     if n == 1:
@@ -244,7 +260,29 @@ def sd_possible(mean: str, sd: str, n: int, items: int = 1) -> bool | None:
     if totals is None:
         return None
     bounds = _SquareBounds.of(sd, n, items)
-    return any(_square_sums(total, bounds) is not None for total in bounds.tried(totals))
+    if n >= _FEW:
+        return any(_square_sums(total, bounds) is not None for total in bounds.tried(totals))
+    budget, tried = _Budget(), set()
+    try:
+        for total in bounds.tried(totals):
+            found = _square_sums(total, bounds)
+            # Totals n apart have the same samples, each number one more or less.
+            if found is None or total % n in tried:
+                continue
+            tried.add(total % n)
+            if next(_samples(n, total, *found, budget), None) is not None:
+                return True
+    except _Spent:
+        return None
+    return False
+
+
+def sd_unassessed(mean: str, n: int, items: int = 1) -> str:
+    """Why `sd_possible` said nothing of a count: more than 100,000 totals to try, or, for
+    two to four numbers, more than 100,000 samples."""
+    if _centred_totals(mean, n * items) is None:
+        return f"more than {_MOST_TOTALS:,} totals would be tried"
+    return f"more than {_MOST_SAMPLES:,} samples would be tried"
 
 
 def sd_described(mean: str, sd: str, n: int, items: int = 1) -> str:
@@ -363,14 +401,102 @@ def _square_sums(total: int, bounds: _SquareBounds) -> tuple[int, int] | None:
     return (least, most) if least <= most else None
 
 
+class _Spent(Exception):
+    """More samples than `_MOST_SAMPLES` would be tried."""
+
+
+class _Budget:
+    """How many more samples a search may try."""
+
+    __slots__ = ("left",)
+
+    def __init__(self) -> None:
+        self.left = _MOST_SAMPLES
+
+    def spend(self, tries: int) -> None:
+        self.left -= tries
+        if self.left < 0:
+            raise _Spent
+
+
+def _samples(count: int, total: int, low: int, high: int,
+             budget: _Budget) -> Iterator[tuple[int, int]]:  # fmt: skip
+    """The least and the greatest sum of squares from `low` to `high` that `count` whole
+    numbers totalling `total` have, for each value of the greatest of them, and for four
+    numbers of the next, that some have: tried one after another, the values of each
+    costing `budget` as many before they are tried. The greatest is at least the mean, and
+    no more than leaves the others a sum of squares within `high`: they total `total - x`
+    and have squares summing to at least (total - x)^2 / (count - 1), so count x^2 -
+    2 total x + total^2 is at most (count - 1) high. Two numbers are worked out
+    (`_pair_squares`)."""
+    if count == 2:
+        budget.spend(1)
+        pair = _pair_squares(total, low, high)
+        if pair is not None:
+            yield pair
+        return
+    spare = (count - 1) * (count * high - total * total)
+    if spare < 0:
+        return
+    greatest = range(-(-total // count), (total + math.isqrt(spare) + 1) // count + 1)
+    budget.spend(len(greatest))
+    for value in greatest:
+        square = value * value
+        if count == 3:
+            pair = _pair_squares(total - value, low - square, high - square)
+            if pair is not None:
+                yield pair[0] + square, pair[1] + square
+            continue
+        for least, most in _samples(count - 1, total - value, low - square, high - square,
+                                    budget):  # fmt: skip
+            yield least + square, most + square
+
+
+def _pair_squares(total: int, low: int, high: int) -> tuple[int, int] | None:
+    """The least and the greatest sum of squares from `low` to `high` that two whole numbers
+    totalling `total` have; None where they have none. Two numbers a and total - a have
+    squares summing to (total^2 + k^2) / 2 for k = 2a - total, of `total`'s parity, so the
+    least and the greatest such k whose square is within 2 low - total^2 and 2 high - total^2
+    give them."""
+    top = 2 * high - total * total
+    if top < 0:
+        return None
+    most = math.isqrt(top)
+    most -= (most - total) % 2
+    bottom = 2 * low - total * total
+    least = 0 if bottom <= 0 else math.isqrt(bottom - 1) + 1
+    least += (least - total) % 2
+    if least > most:
+        return None
+    return (total * total + least * least) // 2, (total * total + most * most) // 2
+
+
 def _nearest_sds(mean: str, sd: str, n: int, items: int) -> tuple[str | None, str | None]:
     """The SDs printed to `sd`'s places nearest below and above it that `n` whole sums of
     `items` numbers with `mean` can have: the sums of squares either side of its interval
-    for each total, of the total's parity and no less than its least. Each SD's square is
+    for each total, of the total's parity and no less than its least, and for two to four
+    numbers those a sample tried has (`_sampled_nearest`). Each SD's square is
     (sum * n - total^2) / (n(n - 1) items^2), whose denominator is one for every total, so
-    the numerators are compared as whole numbers."""
+    the numerators are compared as whole numbers. An SD half a unit from two printed values
+    is printed as the one nearer `sd`, since both ends are taken: four people answering two
+    items each can have an SD of exactly 0.25, which an SD printed 0.2 allows."""
     totals = _centred_totals(mean, n * items) or range(0)
     bounds = _SquareBounds.of(sd, n, items)
+    shown, over = places(sd), n * (n - 1) * items * items
+    if n < _FEW:
+        below, above = _sampled_nearest(totals, bounds)
+    else:
+        below, above = _rsprite2_nearest(totals, bounds)
+    return (None if below is None else _printed_root(Fraction(below, over), shown),
+            None if above is None else _printed_root(Fraction(above, over), shown,
+                                                     half_down=True))  # fmt: skip
+
+
+def _rsprite2_nearest(totals: range, bounds: _SquareBounds) -> tuple[int | None, int | None]:
+    """The greatest n * sum - total^2 below the interval `bounds` was made from and the
+    least above it, of sums of squares of the total's parity and no less than its least:
+    each one some sample of five numbers or more has."""
+    n = bounds.n
     below: int | None = None
     above: int | None = None
     for total in bounds.tried(totals):
@@ -385,9 +511,42 @@ def _nearest_sds(mean: str, sd: str, n: int, items: int) -> tuple[str | None, st
             below = spread if below is None else max(below, spread)
         spread = beyond * n - total * total
         above = spread if above is None else min(above, spread)
-    shown, over = places(sd), n * (n - 1) * items * items
-    return (None if below is None else _printed_root(Fraction(below, over), shown),
-            None if above is None else _printed_root(Fraction(above, over), shown))  # fmt: skip
+    return below, above
+
+
+def _sampled_nearest(totals: range, bounds: _SquareBounds) -> tuple[int | None, int | None]:
+    """As `_rsprite2_nearest`, for two to four numbers: of the sums of squares that samples
+    tried have, the greatest below the interval and the least above it, for one total of each
+    remainder over n, since totals n apart have the same samples. The evenest sample is
+    below where any is; above, the search reaches twice as far each time until it finds one.
+    Either side is None past 100,000 samples."""
+    n = bounds.n
+    each = totals[:n]
+    above_budget, below_budget = _Budget(), _Budget()
+
+    def above(total: int) -> int:
+        beyond, reach = bounds.most(total) + 1, 2 * n
+        while True:
+            sums = _samples(n, total, beyond, beyond + reach, above_budget)
+            found = min((least for least, _most in sums), default=None)
+            if found is not None:
+                return found * n - total * total
+            reach *= 2
+
+    try:
+        least = min(map(above, each), default=None)
+    except _Spent:
+        least = None
+    if bounds.from_nought:
+        return None, least
+    try:
+        greatest = max((most * n - total * total for total in each
+                        for _least, most in _samples(n, total, _evenest(total, n),
+                                                     bounds.least(total) - 1, below_budget)),
+                       default=None)  # fmt: skip
+    except _Spent:
+        greatest = None
+    return greatest, least
 
 
 # ---------------------------------------------------------------------- binary data: DEBIT
@@ -643,13 +802,16 @@ def _interval(printed: str) -> tuple[Fraction, Fraction]:
     return value - half, value + half
 
 
-def _printed_root(square: Fraction, places_: int) -> str:
-    """The square root of `square`, rounded half up to `places_`, worked out exactly: the
-    whole part of twice the root over the unit is that of the root of four times the square
-    over the unit squared, and halving it, a half up, is the rounding."""
+def _printed_root(square: Fraction, places_: int, half_down: bool = False) -> str:
+    """The square root of `square`, rounded half up to `places_`, or half down, worked out
+    exactly: the whole part of twice the root over the unit is that of the root of four
+    times the square over the unit squared, and halving it, a half up, is the rounding. A
+    root half a unit from two printed values is exactly that whole part, odd."""
     scaled = square * 4 * 10 ** (2 * places_)
     twice = math.isqrt(scaled.numerator * scaled.denominator) // scaled.denominator
-    return f"{Decimal((twice + 1) // 2).scaleb(-places_):.{places_}f}"
+    tie = twice % 2 == 1 and twice * twice == scaled
+    units = (twice + (0 if half_down and tie else 1)) // 2
+    return f"{Decimal(units).scaleb(-places_):.{places_}f}"
 
 
 def _printed(value: Fraction, places_: int) -> str:

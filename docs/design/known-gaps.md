@@ -1951,7 +1951,10 @@ Added by the adversarial review, verified and **not** fixed:
     `tests/test_corruption.py::test_a_section_row_naming_its_spread_is_not_carried_down`.
   - GRIMMER is a necessary condition only, as rsprite2 says of it: an SD it passes may still
     be impossible for the scale's range, which a table does not give, so rsprite2's
-    `boundary_test` is not run. Accepted.
+    `boundary_test` is not run. Of whole numbers with no range it is exact: for two to four
+    of them, where a sum of squares of the total's parity and no less than the evenest's can
+    be one no sample has, the samples are tried (B2, where rsprite2's test passed SDs that
+    scrutiny 1.0.0 and the samples refuse). Accepted.
   - In `audit` a mean of several items per person is read as one number each, as for GRIM, so
     an SD that is right for its items can be listed; the ledger takes `items`. Accepted.
   - DEBIT takes both ends of each half unit, where the paper takes an SD of 0.37 for 0.365 to
@@ -1970,6 +1973,11 @@ Added by the adversarial review, verified and **not** fixed:
     rsprite2 stops at a million (round 1 of #665: G7 took seconds over a million): in
     `audit` the spread is counted as passed over, in the ledger it is
     `quote-sd-not-assessable`. Accepted.
+  - So does GRIMMER for two to four numbers where the samples to try are more than 100,000,
+    as for four with an SD of 400.003; three with one of 30000.0 are fewer, and passed as
+    soon as a sample is found. An SD that rsprite2's sums of squares rule out is ruled out
+    before any sample is tried. Pinned by
+    `tests/test_corruption.py::test_grimmer_of_few_numbers_past_100_000_samples_is_not_assessable`.
   - The ledger's SD is held to be printed in the quote as a number, anywhere in it, not to
     stand beside the mean. Accepted.
 - **A name or a unit typed with pandoc's subscript and superscript signs was an unbound

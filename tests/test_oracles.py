@@ -285,14 +285,6 @@ def attainable(x: str, sd: str, n: int, items: int) -> bool:
     return False
 
 
-def _unattainable(one: dict[str, Any]) -> bool:
-    """Two to four people, a whole total that gives the mean, and no sample that gives the SD
-    too: the GRIMMER of n under 5, and not a mean GRIM rules out."""
-    count, (lowest, highest) = one["n"] * one["items"], _half(one["x"])
-    return (2 <= one["n"] < 5 and math.ceil(lowest * count) <= math.floor(highest * count)
-            and not attainable(one["x"], one["sd"], one["n"], one["items"]))  # fmt: skip
-
-
 def _ours(test: str, one: dict[str, Any]) -> bool | None:
     if test == "grim":
         return granularity.possible(one["x"], one["n"], one["items"])
@@ -337,7 +329,6 @@ CAUSES: dict[str, Cause] = {
                                                             _straddling),
     "degrees of freedom printed with a decimal": Cause("inconsistent", False, True,
                                                        _decimal_df),
-    "a sum of squares no sample of under five has": Cause("grimmer", True, False, _unattainable),
 }  # fmt: skip
 
 
@@ -458,6 +449,10 @@ def _any_sd_goes_with_a_possible_mean(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(granularity, "_square_sums", lambda total, bounds: (0, 0))
 
 
+def _few_numbers_are_held_to_their_sums_of_squares(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(granularity, "_FEW", 2)
+
+
 def _binary_data_have_the_population_sd(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(granularity, "_binary_variance",
                   lambda ones, n: Fraction(ones * (n - ones), n * n))  # fmt: skip
@@ -475,6 +470,8 @@ BROKEN_RULES = {
     "a total at the upper tie is left out": (_a_total_at_the_upper_tie_is_left_out, _MEANS),
     "the items are forgotten": (_the_items_are_forgotten, _MEANS),
     "any SD goes with a possible mean": (_any_sd_goes_with_a_possible_mean, _MEANS),
+    "few numbers are held to their sums of squares": (
+        _few_numbers_are_held_to_their_sums_of_squares, _MEANS),
     "binary data have the population SD": (_binary_data_have_the_population_sd, _MEANS),
 }
 
@@ -501,18 +498,36 @@ def test_a_comparison_fails_when_the_rule_it_holds_is_broken(
 
 
 def test_a_sample_is_tried_whole_number_by_whole_number() -> None:
-    """`attainable`, which says where scrutiny is right that no sample has an SD, finds the
-    samples that have it and none that do not: 1, 5 and 7 have a mean of 4.33 and an SD of
-    3.06; no three whole numbers have a mean of 4.3 and an SD of 2.7, nor two a mean of 1.0
-    and an SD of 2.0, which only two numbers the square root of 2 either side of 1 have.
-    And each three numbers from 1 to 3 have the mean and the SD they print."""
-    assert attainable("4.33", "3.06", 3, 1)
-    assert not attainable("4.3", "2.7", 3, 1)
-    assert not attainable("1.0", "2.0", 2, 1)
-    assert attainable("2.17", "0.29", 3, 2)
-    assert all(attainable(str((Decimal(a + b + c) / 3).quantize(Decimal("0.01"))),
-                          _sd_of((a, b, c)), 3, 1)
-               for a, b, c in product(range(1, 4), repeat=3))  # fmt: skip
+    """`attainable`, which tries every sample one by one, finds the samples that have an SD
+    and none that do not, and the package's GRIMMER, which tries them its own way, says the
+    same: 1, 5 and 7 have a mean of 4.33 and an SD of 3.06; no three whole numbers have a
+    mean of 4.3 and an SD of 2.7, nor two a mean of 1.0 and an SD of 2.0, which only two
+    numbers the square root of 2 either side of 1 have. And each three numbers from 1 to 3
+    have the mean and the SD they print."""
+    cases = [("4.33", "3.06", 3, 1, True), ("4.3", "2.7", 3, 1, False),
+             ("1.0", "2.0", 2, 1, False), ("2.17", "0.29", 3, 2, True)]  # fmt: skip
+    cases += [(str((Decimal(a + b + c) / 3).quantize(Decimal("0.01"))), _sd_of((a, b, c)), 3,
+               1, True) for a, b, c in product(range(1, 4), repeat=3)]  # fmt: skip
+    for x, sd, n, items, verdict in cases:
+        assert attainable(x, sd, n, items) is verdict, (x, sd, n, items)
+        assert granularity.sd_possible(x, sd, n, items) is verdict, (x, sd, n, items)
+
+
+@generated(BATCHES, cut_down=False)
+@given(oracle_means())
+def test_grimmer_of_two_to_four_numbers_is_what_trying_each_sample_says(
+    drawn: dict[str, list[dict[str, Any]]],
+) -> None:
+    """Without R: each SD drawn for two to four numbers, beside a mean GRIM leaves possible,
+    the package's GRIMMER passes where some sample tried one by one has it, and only there.
+    Those draws hold an SD of real answers a few units off and one that only a sum of
+    squares of the total's parity allows."""
+    few = [one for one in drawn["grimmer"] if 2 <= one["n"] < 5
+           and granularity.possible(one["x"], one["n"], one["items"])]  # fmt: skip
+    assert any(one["kind"] == "unreached" for one in few), few
+    for one in few:
+        assert granularity.sd_possible(one["x"], one["sd"], one["n"], one["items"]) is (
+            attainable(one["x"], one["sd"], one["n"], one["items"])), one
 
 
 def _sd_of(numbers: tuple[int, ...]) -> str:

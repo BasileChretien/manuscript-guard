@@ -13832,7 +13832,9 @@ def test_an_sd_in_a_named_row_is_held_to_its_mean_and_its_column_s_n(
     """An SD printed with a mean in a row named for --whole-numbers, in brackets or after a
     plus-minus sign, can go with it where some sum of squares of n whole numbers with that
     total gives it to its places (GRIMMER): an SD of real answers does, rounded down or up,
-    and one between two that such numbers give does not. A mean and SD in a row named for
+    and one between two that such numbers give does not. For two to four numbers, the sum of
+    squares has to be one some sample has: one of the total's parity and no less than the
+    evenest's, which is enough from five on, is not. A mean and SD in a row named for
     --binary can go together where some count of ones among n gives both (DEBIT): the
     sample SD does, a wrong one does not, and the SD over n where no count gives it over
     n - 1 does not; a count and its share, or a percentage and its SD, is no proportion
@@ -13857,6 +13859,15 @@ def _an_sd_is_taken_to_be_rounded_up(patch: pytest.MonkeyPatch) -> None:
         return value - Fraction(1, 10 ** granularity.places(printed)), value
 
     patch.setattr(granularity, "_interval", rounded_up)
+
+
+def _few_numbers_are_held_to_their_sums_of_squares(patch: pytest.MonkeyPatch) -> None:
+    """B2: the SD of two to four whole numbers passed where some sum of squares of the
+    total's parity and no less than the evenest's is within its half unit, as rsprite2's
+    GRIMMER passes it, though no sample of so few has that sum."""
+    from manuscript_guard.stats import granularity
+
+    patch.setattr(granularity, "_FEW", 2)
 
 
 def _a_column_s_n_is_its_neighbour_s(patch: pytest.MonkeyPatch) -> None:
@@ -42456,6 +42467,10 @@ BROKEN = {
     ),
     "a printed SD is taken to be rounded up, not to the nearest": (
         _an_sd_is_taken_to_be_rounded_up,
+        test_an_sd_in_a_named_row_is_held_to_its_mean_and_its_column_s_n,
+    ),
+    "an SD of two to four numbers is held to its sums of squares, not to samples": (
+        _few_numbers_are_held_to_their_sums_of_squares,
         test_an_sd_in_a_named_row_is_held_to_its_mean_and_its_column_s_n,
     ),
     "an SD is held to the n of the column beside its own": (

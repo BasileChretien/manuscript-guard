@@ -29768,3 +29768,262 @@ def num_ranges(draw: st.DrawFn) -> tuple[str, dict[int, list[str]]]:
         lines += [f"Seen in {{{{ref.table.{key}}}}}.", "", f"{{{{table.{key}}}}}", ""]
     return "\n".join(lines), expected
 
+
+
+# ------------------------------------------------------------------ the outside oracles
+#
+# `tests/test_oracles.py` puts what these draw to statcheck and to scrutiny, run as programs
+# of their own, and to the package, and fails on any disagreement that
+# `tests/data/oracle_expected.yaml` does not explain.
+
+#: The kinds of P each batch of `oracle_sentences` prints, each beside a test statistic: the
+#: statistic's own, rounded to three places, to two, or with a nought before its point; below
+#: a bound and above one; a few units off it; on the other side of 0.05 from it; printed as
+#: nought; printed as 0.05; printed with a power of ten; beside a statistic printed so
+#: coarsely that its P may be on either side of 0.05, on the side the P of the statistic as
+#: printed is not; and after a t whose degrees of freedom are printed with a decimal, the
+#: statistic's own P and one on the other side of 0.05.
+ORACLE_PS = ("three places", "two places", "leading nought", "below a bound", "above a bound",
+             "off", "across alpha", "nought", "at alpha", "power of ten", "straddling",
+             "decimal df", "decimal df across alpha")  # fmt: skip
+#: The tests of `oracle_sentences`, every one in each batch, written as statcheck reads them
+#: as well as G8: a chi-squared as the Greek letter and a 2, with its N or without.
+ORACLE_TESTS = ("t", "F", "chi2", "chi2 with N", "z")
+#: Where each test's statistic is drawn from, in thousandths, by what its P is to be: of any
+#: size, from 1e-8 to near 1; under 0.001; or over 0.25. And the degrees of freedom of each.
+_ORACLE_MODERATE = {"t": (400, 3400), "F": (600, 9000), "chi2": (600, 14000), "z": (300, 3200)}
+_ORACLE_LARGE = {"t": (7000, 12000), "F": (50000, 90000), "chi2": (50000, 90000),
+                 "z": (4500, 7000)}  # fmt: skip
+_ORACLE_SMALL = {"t": (50, 1100), "F": (50, 1000), "chi2": (50, 900), "z": (50, 1100)}
+_ORACLE_DEGREES = {"t": ((5, 200),), "F": ((1, 6), (10, 200)), "chi2": ((1, 8),), "z": ()}
+
+
+def _oracle_p(kind: str, statistic: float, df: tuple[float, ...]) -> float:
+    from manuscript_guard.stats.special import p_chi2, p_f, p_t, p_z
+
+    calls = {"t": p_t, "F": p_f, "chi2": p_chi2, "z": p_z}
+    return calls[kind](abs(statistic), *df)
+
+
+def _rounded_to(value: float | Decimal, places: int) -> str:
+    return str(Decimal(repr(value) if isinstance(value, float) else value).quantize(
+        Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))  # fmt: skip
+
+
+def _critical(kind: str, df: tuple[float, ...]) -> float:
+    """The statistic whose P is 0.05, by halving."""
+    low, high = 0.0, 100.0
+    for _step in range(100):
+        middle = (low + high) / 2
+        low, high = (middle, high) if _oracle_p(kind, middle, df) > 0.05 else (low, middle)
+    return low
+
+
+def _oracle_given(draw: st.DrawFn, kind: str, p: float, plain: float) -> tuple[str, str]:
+    """The sign and the P a sentence prints of `kind` of `ORACLE_PS`, for a statistic whose
+    P is `p`, and `plain` that of the statistic as printed."""
+    if kind in ("three places", "two places", "leading nought", "decimal df"):
+        places = 2 if kind == "two places" else 3
+        given = _rounded_to(p, places)
+        if Decimal(given) == 0:
+            return "<", f"0.{'0' * (places - 1)}1"
+        return "=", given if kind == "leading nought" else given.removeprefix("0")
+    if kind == "below a bound":
+        return "<", draw(st.sampled_from((".001", "0.001", ".01")))
+    if kind == "above a bound":
+        return ">", draw(st.sampled_from((".05", "0.05", ".10")))
+    if kind == "off":
+        units = draw(st.integers(3, 40)) * draw(st.sampled_from((1, -1)))
+        moved = min(max(Decimal(_rounded_to(p, 3)) + Decimal(units) / 1000, Decimal("0.002")),
+                    Decimal("0.980"))  # fmt: skip
+        return "=", str(moved).removeprefix("0")
+    if kind == "across alpha":
+        far = (("=", ".20"), (">", ".05"), ("=", "0.62")) if p < 0.05 else (
+            ("<", ".05"), ("=", ".01"), ("<", ".001"))  # fmt: skip
+        return draw(st.sampled_from(far))
+    if kind == "nought":
+        return "=", draw(st.sampled_from((".000", "0.000", ".00")))
+    if kind == "at alpha":
+        return "=", draw(st.sampled_from((".05", ".050", "0.05")))
+    if kind == "power of ten":
+        return "=", f"{p:.{draw(st.integers(1, 2))}e}"
+    # Straddling: on the side the P of the statistic as printed is not.
+    other = (("<", ".05"), ("=", ".01")) if plain > 0.05 else ((">", ".05"), ("=", ".20"))
+    return draw(st.sampled_from(other))
+
+
+def _oracle_sentence(draw: st.DrawFn, test: str, kind: str) -> str:
+    """One sentence: words, a test of `test` with a P of `kind`, and words."""
+    symbol = "chi2" if test.startswith("chi2") else test
+    decimal_df = kind.startswith("decimal df")
+    if decimal_df:
+        symbol = "t"
+    bounds = {"below a bound": _ORACLE_LARGE, "nought": _ORACLE_LARGE,
+              "power of ten": _ORACLE_LARGE, "above a bound": _ORACLE_SMALL}.get(
+        kind, _ORACLE_MODERATE)  # fmt: skip
+    if kind.endswith("across alpha"):
+        bounds = draw(st.sampled_from((_ORACLE_LARGE, _ORACLE_SMALL)))
+    df: tuple[float, ...] = tuple(float(draw(st.integers(*limits)))
+                                  for limits in _ORACLE_DEGREES[symbol])  # fmt: skip
+    printed_df = [str(int(d)) for d in df]
+    value = draw(st.integers(*bounds[symbol])) / 1000 + 0.0003
+    places = draw(st.integers(0 if value >= 2 else 1, 3))
+    if kind == "straddling":
+        value = _critical(symbol, df)
+        places = draw(st.integers(0 if value >= 2 else 1, 1))
+    printed = _rounded_to(value, places)
+    p = _oracle_p(symbol, value, df)
+    if decimal_df:
+        tenths = draw(st.integers(31, 599).filter(lambda tenths: tenths % 10 != 0))
+        printed_df = [str(Decimal(tenths) / 10)]
+        shift = draw(st.integers(-49, 49)) / 1000
+        p = _oracle_p("t", value, (tenths / 10 + shift,))
+    sign, given = _oracle_given(draw, kind.removeprefix("decimal df "), p,
+                                _oracle_p(symbol, float(printed), df))  # fmt: skip
+    if symbol in ("t", "z") and draw(st.booleans()):
+        printed = draw(st.sampled_from(("-", "\N{MINUS SIGN}"))) + printed
+    gap = draw(st.sampled_from((" ", "")))
+    if symbol == "t":
+        written = f"t{draw(st.sampled_from(('', ' ')))}({printed_df[0]}){gap}={gap}{printed}"
+    elif symbol == "F":
+        comma = draw(st.sampled_from((", ", ",")))
+        written = f"F({printed_df[0]}{comma}{printed_df[1]}) = {printed}"
+    elif symbol == "z":
+        written = f"{draw(st.sampled_from(('z', 'Z')))} = {printed}"
+    elif test == "chi2 with N":
+        written = (f"\N{GREEK SMALL LETTER CHI}2({printed_df[0]}, N = "
+                   f"{draw(st.integers(40, 900))}) = {printed}")  # fmt: skip
+    else:
+        written = f"\N{GREEK SMALL LETTER CHI}2({printed_df[0]}) = {printed}"
+    words = st.lists(st.sampled_from(FILLER), min_size=1, max_size=4).map(" ".join)
+    return f"{draw(words).capitalize()} {written}, p{gap}{sign}{gap}{given} {draw(words)}."
+
+
+@st.composite
+def oracle_sentences(draw: st.DrawFn) -> list[tuple[str, str]]:
+    """Sentences that each print one test statistic and its P, as statcheck and G8 both read
+    them: a P of every kind of `ORACLE_PS` three times, in an order drawn, beside every test of
+    `ORACLE_TESTS` in turn. Each with its kind, for a reader of a failure."""
+    tests = draw(st.permutations(ORACLE_TESTS))
+    kinds = draw(st.permutations(ORACLE_PS * 3))
+    return [(kind, _oracle_sentence(draw, tests[at % len(tests)], kind))
+            for at, kind in enumerate(kinds)]  # fmt: skip
+
+
+#: The kinds of mean each batch of `oracle_means` holds one of, for GRIM: one a whole total
+#: gives, one between two totals, one a total gives at a tie rounded down, one whose n is
+#: too large to tell, one at an n under that for which every mean fits (96 at two places),
+#: a mean of several items, one printed with a nought at its end, and a negative one.
+ORACLE_GRIM = ("from a total", "between totals", "tie rounded down", "not assessable",
+               "every mean fits", "several items", "trailing nought", "negative")  # fmt: skip
+#: For GRIMMER: an SD of answers drawn, one a unit off it, one no whole numbers give, an SD
+#: of two to four answers a few units off theirs, one of a mean that several totals print,
+#: one of means of several items, one beside a mean GRIM rules out, and an SD of nought.
+ORACLE_GRIMMER = ("from data", "a unit off", "no such SD", "small sample", "many sums",
+                  "several items", "mean impossible", "all the same")  # fmt: skip
+#: For DEBIT: the sample SD of a count of ones, the population SD, a unit off the sample's,
+#: one no count gives, all noughts, all ones, a mean and an SD to three places, and a mean
+#: that no count of ones gives.
+ORACLE_DEBIT = ("sample SD", "population SD", "a unit off", "no such SD", "all noughts",
+                "all ones", "three places", "mean between counts")  # fmt: skip
+
+
+def _oracle_grim(draw: st.DrawFn, kind: str) -> dict[str, Any]:
+    items = draw(st.integers(2, 4)) if kind == "several items" else 1
+    if kind == "every mean fits":
+        places, n = draw(st.sampled_from(((1, 8), (2, 80), (2, 96))))
+        units = draw(st.integers(10**places, 7 * 10**places))
+        return {"x": str(Decimal(units).scaleb(-places)), "n": n, "items": 1}
+    if kind == "not assessable":
+        places = draw(st.integers(1, 2))
+        n = draw(st.integers(10**places, 4 * 10**places))
+        units = draw(st.integers(10**places, 7 * 10**places))
+        return {"x": str(Decimal(units).scaleb(-places)), "n": n, "items": 1}
+    if kind == "tie rounded down":
+        n = draw(st.sampled_from((8, 16, 24, 40, 48, 56, 72, 88)))
+        ties = [total for total in range(n, 7 * n)
+                if (Fraction(total, n) * 200).denominator == 1 and Fraction(total, n) * 200 % 2]
+        return {"x": _a_mean(draw(st.sampled_from(ties)), n, 2, ROUND_HALF_DOWN), "n": n,
+                "items": 1}  # fmt: skip
+    places = draw(st.integers(1, 3)) if kind == "from a total" else 2
+    n = draw(st.integers(2, max(2, (10**places - 1) // items)).filter(
+        lambda n: not _every_mean_fits(n * items, places)))  # fmt: skip
+    count = n * items
+    if kind == "between totals":
+        return {"x": _no_mean(draw, count, places), "n": n, "items": 1}
+    totals = range(-5 * count, -1) if kind == "negative" else range(count, 7 * count)
+    if kind == "trailing nought":
+        totals = [t for t in totals if _a_mean(t, count, places).endswith("0")] or totals
+    if kind == "several items":
+        # A mean of n times the items that no total over n alone gives, where there is one:
+        # a rule that forgets the items says so of it.
+        totals = [t for t in totals if not _fits(_a_mean(t, count, places), n)] or totals
+    return {"x": _a_mean(draw(st.sampled_from(list(totals))), count, places), "n": n,
+            "items": items}  # fmt: skip
+
+
+def _oracle_grimmer(draw: st.DrawFn, kind: str) -> dict[str, Any]:
+    items = draw(st.integers(2, 3)) if kind == "several items" else 1
+    n = {"small sample": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
+    n = draw(st.integers(*n))
+    places = 1 if kind == "many sums" else 2
+    if kind == "all the same":
+        value = draw(st.integers(1, 7))
+        return {"x": f"{value}.00", "sd": draw(st.sampled_from(("0.00", "0.0", "0"))), "n": n,
+                "items": 1}  # fmt: skip
+    if kind == "mean impossible":
+        return {"x": _no_mean(draw, n, 2), "sd": str(_hundredths(draw, 50, 250)), "n": n,
+                "items": 1}  # fmt: skip
+    answers = draw(st.lists(st.integers(items, (9 if kind == "small sample" else 7) * items),
+                            min_size=n, max_size=n))  # fmt: skip
+    total = sum(answers)
+    variance = Fraction(n * sum(a * a for a in answers) - total * total, n * (n - 1) * items**2)
+    sd_places = draw(st.integers(2, 3)) if kind == "from data" else 2
+    sd = _root_to(variance, sd_places)
+    if kind == "no such SD":
+        sd = _away_from(draw, sd, lambda printed: _squares_fit(total, n, printed))
+    elif kind in ("a unit off", "small sample"):
+        units = draw(st.integers(0 if kind == "small sample" else 1, 3))
+        sd = str(max(Decimal(sd) + draw(st.sampled_from((1, -1))) * units * Decimal("0.01"),
+                     Decimal("0.00")))  # fmt: skip
+    return {"x": _a_mean(total, n * items, places), "sd": sd, "n": n, "items": items}
+
+
+def _oracle_debit(draw: st.DrawFn, kind: str) -> dict[str, Any]:
+    n = draw(st.integers(5, 300))
+    if kind == "mean between counts":
+        n = draw(st.integers(3, 30))
+        means = [f"0.{units:02d}" for units in range(1, 100)
+                 if not _fits(f"0.{units:02d}", n)]
+        return {"x": draw(st.sampled_from(means)), "sd": str(_hundredths(draw, 20, 50)), "n": n}
+    if kind in ("all noughts", "all ones"):
+        return {"x": "0.00" if kind == "all noughts" else "1.00", "sd": "0.00", "n": n}
+    ones = draw(st.integers(1, n - 1))
+    places = 3 if kind == "three places" else 2
+    sample = Fraction(ones * (n - ones), n * (n - 1))
+    mean = _a_mean(ones, n, places)
+    if kind == "population SD":
+        return {"x": mean, "sd": _root_to(Fraction(ones * (n - ones), n * n),
+                                          draw(st.integers(2, 3))), "n": n}  # fmt: skip
+    sd = _root_to(sample, places)
+    if kind == "a unit off":
+        sd = str(Decimal(sd) + draw(st.sampled_from((1, -1))) * Decimal("0.01"))
+    elif kind == "no such SD":
+        sd = _away_from(draw, sd, lambda printed: _ones_fit(mean, n, printed))
+    return {"x": mean, "sd": sd, "n": n}
+
+
+@st.composite
+def oracle_means(draw: st.DrawFn) -> dict[str, list[dict[str, Any]]]:
+    """Means of whole numbers with their n, means and SDs of whole numbers, and means and SDs
+    of numbers each 0 or 1, as GRIM, GRIMMER and DEBIT take them: of each test, one of every
+    kind of `ORACLE_GRIM`, `ORACLE_GRIMMER` and `ORACLE_DEBIT`, in an order drawn, each with
+    its kind."""
+    return {
+        "grim": [{"kind": kind, **_oracle_grim(draw, kind)}
+                 for kind in draw(st.permutations(ORACLE_GRIM))],
+        "grimmer": [{"kind": kind, **_oracle_grimmer(draw, kind)}
+                    for kind in draw(st.permutations(ORACLE_GRIMMER))],
+        "debit": [{"kind": kind, **_oracle_debit(draw, kind)}
+                  for kind in draw(st.permutations(ORACLE_DEBIT))],
+    }  # fmt: skip

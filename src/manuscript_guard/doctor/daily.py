@@ -4,7 +4,7 @@ a process of its own and does not wait for it (`start`).
 That process (`run`) updates what is out of date and installs what the project lacks, with no
 yes; outside a project it installs nothing. Basile chose this on 2026-12-12, in place of the
 typed yes of 2026-12-11. It never starts on a CI runner (`on_a_runner`), under `--offline`,
-from `doctor`, `init` or a hook, where no request may leave
+from `doctor`, `init`, a hook or pre-commit, where no request may leave
 the machine (`MANUSCRIPT_GUARD_NO_NETWORK`, as in the test suite), or where
 `MANUSCRIPT_GUARD_NO_UPDATES` is set. It takes nothing that asks for an administrator's
 rights: apt's sudo is not run, and winget is held to installers for the user alone. Each
@@ -47,6 +47,11 @@ NOT_FROM = frozenset({"doctor", "hook", "init"})
 #: What a CI runner that sets no `CI` sets in its place: Azure Pipelines, Jenkins, AWS
 #: CodeBuild, TeamCity and Bamboo (round 1 of the review of #1070).
 RUNNERS = ("TF_BUILD", "JENKINS_URL", "CODEBUILD_BUILD_ID", "TEAMCITY_VERSION", "bamboo_planKey")
+#: What pre-commit sets in every hook it runs. It runs `check` from .pre-commit-hooks.yaml in
+#: an environment of its own, holding the release the paper's configuration names (`rev:`),
+#: where the update would install the latest over it; and it runs on every commit, as `hook`
+#: runs in every agent's session.
+PRE_COMMIT = "PRE_COMMIT"
 _TRUE = ("1", "true", "yes", "on")
 
 # Windows: no console window, a process group of its own, and out of the job that may end
@@ -121,7 +126,8 @@ def start(command: str | None, args: object, root: Path, *,
     """Start today's run for the project at `root`, where it is due; True where one was
     started. It never raises: a run that cannot start waits for the next command."""
     try:
-        here = folder(environ)
+        environ = os.environ if environ is None else environ
+        here = None if environ.get(PRE_COMMIT) else folder(environ)
         today = today or date.today()
         if not due(command, args, here, today):
             return False

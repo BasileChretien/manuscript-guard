@@ -24061,13 +24061,13 @@ def test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut(project: Path) -> 
     whole; G7 tells no cut, and the key resolves. A cut DOI with a locator glued to it is
     told with its whole key, the locator left out. Known gaps, "A DOI holding a square
     bracket, cited plain, is not told cut": a square bracket ends what follows a key, so
-    `[@doi:10.1/x[1]2]`, which pandoc reads as `doi:10.1/x`, matches nothing and is not
-    told cut."""
+    `[@doi:10.1234/y[1]2]`, which pandoc reads as `doi:10.1234/y`, a well-formed DOI,
+    matches nothing and is not told cut (round 2 of #1108)."""
     main = main_md(project)
     main.write_text(main.read_text(encoding="utf-8") + (
         "\nAs @doi:10.1038/nature12373[^2] showed.\n\n[^2]: A note.\n"
         "\nAs @doi:10.1038/nature12373[p. 4] showed.\n\nAs @doi:10.1/x(1)2[p. 4] showed.\n"
-        "\nA claim [@doi:10.1/y[1]2].\n"), encoding="utf-8")  # fmt: skip
+        "\nA claim [@doi:10.1234/y[1]2].\n"), encoding="utf-8")  # fmt: skip
     bib = project / "literature" / "references.bib"
     bib.write_text(bib.read_text(encoding="utf-8") + (
         "\n@article{doi:10.1038/nature12373,\n  title = {A work},\n  author = {Doe, Jane},\n"
@@ -24078,7 +24078,7 @@ def test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut(project: Path) -> 
     assert cut == ["cite it in braces, @{doi:10.1/x(1)2}, which pandoc reads to the closing "
                    "brace"], cut
     unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
-    assert unresolved == ["@doi:10.1/y matches nothing in the library"], unresolved
+    assert unresolved == ["@doi:10.1234/y matches nothing in the library"], unresolved
 
 
 def test_an_identifier_key_whose_identifier_is_malformed_is_caught(project: Path) -> None:

@@ -93,7 +93,8 @@ def _drawn_as_recorded(path: Path, text: str, names_commit: bool) -> bool:
     it is, naming the commit the figure was first drawn at, so that a run that draws the
     same figure after another commit changes no file (Basile, 2026-12-16).
 
-    It is kept only where its commit holds the script it digests: one drawn with anything
+    It is kept only where nothing in the tree differed from its commit, as `git status` saw
+    it when it was written (a file git ignores is not seen): one drawn with anything
     uncommitted (`"dirty": true`) is written again, and so is one naming no commit where
     `text` names one. One naming a clean commit is kept where no commit can be read now (git
     not installed, or the project no longer a repository), as that commit still holds the

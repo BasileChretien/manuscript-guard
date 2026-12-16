@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_audit_claims import registries  # noqa: F401 - loopback registries, for a report
 
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.digests import write_digest
@@ -42035,6 +42036,115 @@ def test_a_reply_cut_short_under_a_cap_still_names_the_cap(project: Path, monkey
     assert "Raise review.max_output_tokens" in out and "num_ctx" not in out
 
 
+def _timed_out(request):
+    from manuscript_guard.panel.client import TransportError
+
+    raise TransportError("timeout", "no answer within 600 s")
+
+
+def test_a_local_model_s_timeout_is_not_said_to_be_billed_and_names_the_key(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """An author's panel, 2026-12-15: a model Ollama ran on the author's machine took longer
+    than the ten minutes a call was waited for, and the run said the request "may have run
+    and been billed", which a model on this machine never is, and named nothing to change.
+    It names review.timeout_seconds now; a cloud model's timeout still says it may have been
+    billed."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "openai/model-a"])
+    transport.default = _timed_out
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    local = [line for line in lines if "ollama/qwen-l  not filed" in line]
+    cloud = [line for line in lines if "openai/model-a  not filed" in line]
+    assert local and all("review.timeout_seconds" in line and "billed" not in line
+                         for line in local)  # fmt: skip
+    assert cloud and all("billed" in line for line in cloud)
+
+
+def test_review_timeout_seconds_is_how_long_each_call_is_waited_for(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """An author's panel, 2026-12-15: each call was waited for ten minutes, whatever the
+    author set, and a model this machine runs needed longer. `review.timeout_seconds` sets
+    it."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel import client
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"],
+                              extra="  timeout_seconds: 2400\n")  # fmt: skip
+    waits: list[float] = []
+
+    def waited(request, timeout):
+        waits.append(timeout)
+        return transport(request, timeout)
+
+    monkeypatch.setattr(client, "default_transport", waited)
+    main(["review", str(project), "--run", "--round", "2", "--yes"])
+    assert waits and set(waits) == {2400}
+
+
+def test_a_call_still_waited_for_is_said_to_be(project: Path, monkeypatch, capsys) -> None:
+    """An author's panel, 2026-12-15: a model Ollama ran on the author's machine took
+    minutes over each remit, and the run said nothing until it answered. A line says the call
+    is still waited for, every minute (Basile, "Progress lines")."""
+    import re
+    import threading
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel import commands, run
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"])
+    monkeypatch.setattr(run, "PROGRESS_SECONDS", 0.01)
+    said = threading.Event()
+    told = commands._said_waiting
+
+    def heard(call, seconds, timeout):
+        told(call, seconds, timeout)
+        said.set()
+
+    monkeypatch.setattr(commands, "_said_waiting", heard)
+    answered = transport.default
+
+    def slow(request):
+        assert said.wait(60), "no line was printed while the call was waited for"
+        return answered(request)
+
+    transport.default = slow
+    main(["review", str(project), "--run", "--round", "2", "--yes"])
+    out = capsys.readouterr().out
+    assert re.search(r"(?m)^  \S+  ollama/qwen-l  still waiting \(0 min of 10\)$", out), out
+
+
+def test_a_quote_of_two_whole_cells_of_a_table_row_is_anchored_when_sealed(
+    project: Path, capsys
+) -> None:
+    """An author's panel, 2026-12-15: a reading quoted a row of a pipe table in the
+    supplement with its bars, a study's name, its year and its design, as the review-panel
+    skill tells a reader to quote what they read, and the seal said the quote was not found:
+    its three words were fewer than the four a quote needs. Two whole cells of one row or more
+    anchor a quote; one cell does not, and is told too short (Basile, "Whole cells count")."""
+    from test_review_quotes import dumped, file_by_hand, quoting_only, seal
+
+    from manuscript_guard.contracts._schema import read_structured
+
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    supplement.write_text(
+        supplement.read_text(encoding="utf-8")
+        + "\n\n| Study | Design |\n|---|---|\n| Moreau 2019 | Cohort |\n"
+        "| Ellis 2021 | Case-control |\n",
+        encoding="utf-8", newline="\n",
+    )  # fmt: skip
+    path = file_by_hand(project, dumped(quoting_only(
+        "| Ellis 2021 | Case-control |", "| Case-control |")))  # fmt: skip
+    capsys.readouterr()
+    assert seal(project) == 0
+    assert "1 too short (h2: 1 word, 4 needed)" in " ".join(capsys.readouterr().out.split())
+    quotes = read_structured(path)["quotes"]
+    assert (quotes["anchored"], quotes["unanchored"]) == (["h1"], ["h2"])
+
+
 def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_refused(
     project: Path, monkeypatch, capsys
 ) -> None:
@@ -53037,3 +53147,45 @@ def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_i
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked, asked
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
+
+
+# ------------------------------------------------------------- a reviewer's report's passages
+
+
+@pytest.fixture
+def report_registries(registries):  # noqa: F811 - the fixture imported above
+    """The loopback registries of `test_audit_claims`, with an abstract for the report's
+    first work (`test_reviewer_report`)."""
+    from test_reviewer_report import europepmc
+
+    registries.answers["europepmc"] = europepmc
+    return registries
+
+
+def test_a_report_s_passage_retyped_from_memory_fails_its_check(
+    tmp_path: Path, report_registries, capsys
+) -> None:
+    """DESIGN.md, "A reviewer's report is drafted from its round, and the works it cites are
+    checked": a passage copied from the cited work's abstract passes `review --report-check`;
+    the same passage retyped from memory, close to the abstract's words and not them, fails,
+    and so does a citation of an entry the report's References do not hold."""
+    from test_reviewer_report import GOOD_PASSAGES, REPORT, checked, written
+
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    code, out = checked(clean, written(clean, passages=GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 0, out
+    retyped = tmp_path / "retyped"
+    retyped.mkdir()
+    remembered = [{**GOOD_PASSAGES[0], "passage": "higher doses were linked to fewer falls"},
+                  GOOD_PASSAGES[1]]  # fmt: skip
+    code, out = checked(retyped, written(retyped, passages=remembered), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1 and "report-passage-not-in-source" in out, out
+    unlisted = tmp_path / "unlisted"
+    unlisted.mkdir()
+    text = REPORT.replace("named in the protocol [2]", "named in the protocol [4]")
+    code, out = checked(unlisted, written(unlisted, text, GOOD_PASSAGES), "--lookup",
+                        capsys=capsys)  # fmt: skip
+    assert code == 1 and "report-citation-no-entry" in out, out

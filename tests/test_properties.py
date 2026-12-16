@@ -352,10 +352,11 @@ pytestmark = pytest.mark.usefixtures("stopped_if_stuck")
 #: the other readings many times over. `import` builds a document for each and takes three
 #: seconds; its sessions have a file of their own, `tests/test_generated_sessions.py`, and
 #: here it is only asked twice for the same one. An input of "abstracts read apart" holds
-#: about a hundred papers, one list of each kind, so that fifteen pairs read some 4,500.
+#: about a hundred papers, one list of each kind, so that fifteen pairs read some 4,500. A
+#: report of "report passages" is written and audited for each input.
 PAIRS = dict.fromkeys(READINGS, 75) | {"check": 6, "import": 1, "finding keys": 6,
                                       "pdf paragraphs": 6, "pdf sidebars": 6,
-                                      "abstracts read apart": 15}
+                                      "abstracts read apart": 15, "report passages": 20}
 
 #: The quotation marks the LaTeX reader writes for ``` `` ``` and `''`.
 LEFT_QUOTE, RIGHT_QUOTE = "\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}"
@@ -15495,6 +15496,34 @@ def test_a_passage_belongs_to_its_sentence_by_its_words_and_its_work(
             assert stale == ("uncited" if how == "work not cited" else "changed"), (how, stale)
 
 
+from generated import REPORT_FOLDED, report_passage_files  # noqa: E402
+
+
+@holds(40, report_passage_files())
+def test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites(
+    drawn: tuple[dict[str, Any], list[tuple[int, str]]],
+) -> None:
+    """Basile, 2026-12-15: an entry of a reviewer's report's passages file belongs to the
+    report's sentences whose words it gives, the numbers in brackets aside, and which cite
+    the entry it names, however it is typed and wherever the sentence stands. One with a
+    word changed or added, or naming an entry the sentence does not cite, belongs to none,
+    and the sentence is said to have no passage (`reviewer_report/passages.py`). A quotation
+    of the paper is not the report's sentence, however it is quoted (round 1 of #1114): only
+    the claims are held to a passage, each on its own line, and an entry belongs to its claim
+    alone."""
+    given, written = drawn
+    read = READINGS["report passages"]()(given)
+    claims = max(n for n, _how in written)
+    assert all(text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
+    assert len({line for line, _text in read["citing"]}) == claims, read["citing"]
+    for belongs, (n, how) in zip(read["belongs"], written, strict=True):
+        if how in REPORT_FOLDED:
+            assert len(belongs) == 1, (how, belongs, given)
+            assert belongs[0][1].startswith(f"Claim {n}:"), (how, belongs)
+        else:
+            assert belongs == [], (how, belongs)
+
+
 from generated import PASSAGE_CLAIMS, passage_claims  # noqa: E402
 
 
@@ -15537,10 +15566,12 @@ def test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_el
     pandoc's dashes, links and scripts as Word prints them, and pieces in order where words
     are left out, and it holds four words or more, in pieces of two or more, or is a
     heading's whole title, its hashes, its number and a closing stop aside, a year being no
-    number (Basile, 2026-11-07; round 1 of #581), or stands in paper.yaml's title or short
-    title, which every reader read (Drug_Japan D41). Words of a file not read, a word changed,
-    three words, one word between elisions, the inside of a word, pieces out of order, part
-    of a heading, a heading without its year and a bold label do not. A finding that
+    number (Basile, 2026-11-07; round 1 of #581), or two whole cells of one row of a table,
+    with their bars or without (an author's panel, 2026-12-15; Basile, "Whole cells count"),
+    or stands in paper.yaml's title or short title, which every reader read (Drug_Japan D41).
+    Words of a file not read, a word changed, three words, one word between elisions, the
+    inside of a word, pieces out of order, part of a heading, a heading without its year, a
+    bold label, one cell, cells of two rows and part of a cell do not. A finding that
     quotes nothing is unanchored for a model, who must quote, and in neither list for a
     person (D1.2)."""
     given, ways = drawn
@@ -30606,6 +30637,47 @@ def _no_reworded_sentence_is_near(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(passages_module, "NEAR", 1.1)
 
 
+def _report_check_reads_brackets_as_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import passages as report_passages
+
+    patch.setattr(report_passages, "_MARKER", re.compile("(?!)"))
+
+
+def _report_check_matches_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import passages as report_passages
+
+    marker = report_passages._MARKER
+    patch.setattr(report_passages, "folded",
+                  lambda sentence: " ".join(marker.sub(" ", sentence).split()))  # fmt: skip
+
+
+def _report_check_matches_opening_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import passages as report_passages
+
+    folded = report_passages.folded
+    patch.setattr(report_passages, "folded",
+                  lambda sentence: " ".join(folded(sentence).split()[:8]))  # fmt: skip
+
+
+def _report_check_matches_any_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import passages as report_passages
+
+    patch.setattr(report_passages, "belongs", lambda passage, one: passage.folded == one.folded)
+
+
+def _report_check_reads_quoted_lines(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    patch.setattr(report_check, "unquoted", lambda text: text)
+
+
+def _report_check_quotes_after_three_spaces_at_most(patch: pytest.MonkeyPatch) -> None:
+    """CommonMark's own margin for a block quote, which leaves out one deeper in a list."""
+    from manuscript_guard.reviewer_report import check as report_check
+
+    patch.setattr(report_check, "_QUOTED", re.compile(r"[ ]{0,3}>"))
+
+
 def _a_sentence_claiming_less_than_its_passage_warns(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import passages as passages_gate
 
@@ -31939,6 +32011,37 @@ def _a_quote_of_a_word_or_two_stands(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import anchoring
 
     patch.setattr(anchoring, "QUOTE_WORDS", 1)
+
+
+def _a_row_s_cells_anchor_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "_whole_cells", lambda quote, rows: False)
+
+
+def _a_table_s_rows_are_one_row(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    rows = anchoring._rows
+    patch.setattr(anchoring, "_rows", lambda text, latex: [
+        tuple(cell for row in rows(text, latex) for cell in row)])  # fmt: skip
+
+
+def _each_word_of_a_cell_is_a_cell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    rows, cell = anchoring._rows, anchoring._cell
+    patch.setattr(anchoring, "_rows", lambda text, latex: [
+        tuple(word for part in row for word in part.split()) for row in rows(text, latex)])
+    patch.setattr(anchoring, "_cell", lambda text: " ".join(cell(text).split()[-1:]))
+
+
+def _cells_stand_only_with_their_bars(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    whole = anchoring._whole_cells
+    patch.setattr(anchoring, "_whole_cells", lambda quote, rows: "|" in quote and whole(
+        quote, rows))
 
 
 def _any_word_of_a_heading_is_its_title(patch: pytest.MonkeyPatch) -> None:
@@ -38109,6 +38212,22 @@ BROKEN = {
         _a_quote_of_a_word_or_two_stands,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
     ),
+    "a row's whole cells anchor nothing": (
+        _a_row_s_cells_anchor_nothing,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "a table's rows are one row": (
+        _a_table_s_rows_are_one_row,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "each word of a cell is a cell": (
+        _each_word_of_a_cell_is_a_cell,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "cells stand only with their bars": (
+        _cells_stand_only_with_their_bars,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
     "any word of a heading is its whole title": (
         _any_word_of_a_heading_is_its_title,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
@@ -39216,6 +39335,30 @@ BROKEN = {
     "a citation group is words of the sentence": (
         _a_citation_group_is_words_of_the_sentence,
         test_a_passage_belongs_to_its_sentence_by_its_words_and_its_work,
+    ),
+    "a report's numbers in brackets are words of its sentence": (
+        _report_check_reads_brackets_as_words,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's passage is matched on its sentence as typed": (
+        _report_check_matches_as_typed,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's passage is matched on its sentence's opening words": (
+        _report_check_matches_opening_words,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's passage is matched whatever entry it names": (
+        _report_check_matches_any_entry,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation of the paper is read as its own sentence": (
+        _report_check_reads_quoted_lines,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation is one after three spaces at most": (
+        _report_check_quotes_after_three_spaces_at_most,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
     ),
     "a binding spaced otherwise is a difference": (
         _a_binding_spaced_otherwise_is_a_difference,

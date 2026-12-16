@@ -241,6 +241,9 @@ ROUTES: dict[str, Route] = {
     **_all("review-panel", ("review", "--design"), "design-"),
     # The sentences are listed by `explain <file>`, and the skill says how a reader is sent them.
     **_all("review-panel", None, "interpretation-sentences", "interpretation-unread"),
+    # What `review --report-check` says of a reviewer's report, never `check`'s: the skill's
+    # page on the report says how each is answered.
+    **_all("review-panel", None, "report-"),
     # A caption that points at a line it never names: the figure's marks are said in it.
     **_all("figure-review", None, "caption-line-unnamed"),
     **_all("reviewer-response", ("respond",), "point-unanswered", "claimed-change-",

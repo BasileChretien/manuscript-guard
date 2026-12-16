@@ -47,6 +47,12 @@ this machine that forwards what it receives. The address is `localhost` either w
 the model's name, and what any server at that address does with a request, before you rely
 on it.
 
+**Each call is waited for up to ten minutes**, and a call that times out is not sent again,
+since a provider may have run it and billed for it. A model that Ollama runs on your machine
+bills nothing but may need longer for a whole manuscript: set the wait in seconds with
+`review.timeout_seconds` in `paper.yaml`. While a call is waited for, the command prints a
+line every minute, `still waiting (4 min of 10)`.
+
 **Where the data custodian restricts where the manuscript may go,** say so in `paper.yaml`:
 
 ```yaml
@@ -130,8 +136,9 @@ once its findings are in, with `manuscript-guard review --seal <reviewer> --roun
 
 **Each finding quotes what it is about.** A reader given only the title and abstract raised
 every defect the example's first panel found, so a finding is no evidence that the paper was
-read. A finding gives `quote`: at least four words copied from the manuscript, or for
-something missing the heading of the section where it belongs. When the reading is filed,
+read. A finding gives `quote`: at least four words copied from the manuscript, two whole
+cells of one row of a table or more, or for something missing the heading of the section
+where it belongs; a shorter quote is told it is too short. When the reading is filed,
 each quote is looked for in what the reader read: by `review --run` in the manuscript as
 each model was sent it, its values printed, and by `review --seal` in the files whose
 digests the reading carries, as they are written and as the build prints them. It is found

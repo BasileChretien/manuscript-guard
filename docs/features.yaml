@@ -1308,6 +1308,22 @@ features:
     tests: [tests/test_audit_commented.py, tests/test_audit_tracked.py, tests/test_report_pdf.py]
     docs: docs/refereeing.md
 
+  - id: reviewers-report
+    stage: others
+    title: A reviewer's report
+    says: >-
+      Drafts a reviewer's report from a sealed review round, each remit's findings with
+      their quotes and readers and how the review was prepared, and holds the works the
+      report cites to its numbered references, to the registries and to the passage each
+      citing sentence rests on.
+    status: works
+    commands: [review]
+    skills: [review-panel]
+    tests:
+      - tests/test_reviewer_report.py
+      - tests/test_corruption.py::test_a_report_s_passage_retyped_from_memory_fails_its_check
+    docs: docs/refereeing.md
+
   - id: editor-report
     stage: others
     title: An editor's report

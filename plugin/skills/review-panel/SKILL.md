@@ -1,6 +1,6 @@
 ---
 name: review-panel
-description: Assemble a review panel for a manuscript, have it read by an agent, by people or by models from several providers, and record the readings. Use before submission, when check reports no-review, review-missing, reading-missing, reading-altered, reading-unsealed or finding-unanchored, or when a round is complete and a second is due. Not for answering a journal's reviewers (use reviewer-response), nor for a co-author's check of the sources (use co-author-checking).
+description: Assemble a review panel for a manuscript, have it read by an agent, by people or by models from several providers, and record the readings. Use before submission, when check reports no-review, review-missing, reading-missing, reading-altered, reading-unsealed or finding-unanchored, when a round is complete and a second is due, or when a reviewer's report is drafted from a round and the works it cites are checked. Not for answering a journal's reviewers (use reviewer-response), nor for a co-author's check of the sources (use co-author-checking).
 ---
 
 # Reviewing a manuscript before a journal does
@@ -110,7 +110,7 @@ manuscript-guard review --seal <reviewer-id> --round <n>   # --reading "<who>" f
 every defect the example's first panel found, nearly always as major: a finding is no
 evidence that the paper was read unless it shows the words it is about. Give each finding a
 `quote`: at least four words copied exactly from the manuscript, from the place the finding
-is about, or, for something missing, the heading of the section where it belongs, as the
+is about, or two whole cells of a table's row or more, or, for something missing, the heading of the section where it belongs, as the
 heading reads. Mark words you leave out with `...`. Quote what the reader read, the `.md` or
 the built document; a binding is found either way. The seal looks for each quote in the
 files the reading carries the digests of and says which it did not find; `check` counts
@@ -300,6 +300,14 @@ Two rounds by default; `review.rounds_required` in `paper.yaml` changes it.
 
 A design round reads `design/plan.md` and the feasibility results while the analysis can
 still change (`review --design`, G12): [references/design-round.md](references/design-round.md).
+
+## The reviewer's report
+
+A report drafted from a sealed round: `manuscript-guard review --report report.md --round <n>
+--audit audit.json` writes each remit's findings and how the review was prepared, and
+`review --report-check report.md --lookup` holds the works the report cites to the registries
+and to their passages. [references/reviewers-report.md](references/reviewers-report.md) says
+how, and what may leave the machine for a paper a journal sent.
 
 ## 5. Check
 

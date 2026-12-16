@@ -38,7 +38,9 @@ a referee's: everything else this skill describes, and the registries asked abou
 reference, which sends their DOIs and PMIDs, the title, first author and year of each that
 gives neither (to Crossref, and its title's words to OpenAlex, as below), and each ClinicalTrials.gov or ISRCTN number the text names to that
 registry, but no sentence of the paper. The fourth sets a
-revision beside the version before it, with the authors' letter. The hook asks the
+revision beside the version before it, with the authors' letter. A panel on such a paper is read
+by local models or by the person, never by you; the review-panel skill says how the report is
+drafted, and what its own lookups send. The hook asks the
 person before an agent runs `audit` with `--journal`, `--authors`, `--design` or
 `--cited`, or `compare`; that question is theirs to answer, not yours. The project's
 documentation, "For editors and reviewers", says what

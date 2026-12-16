@@ -15,7 +15,7 @@ everything it wrote, and gets `figures/<stem>.render.json` holding each file's d
 the script's, and, in a project, the script's path from its root and the commit checked out
 when it was drawn (`vcs`), which a build reads to link the figure to the script at that
 commit. Drawn again with the same script and outputs, a record naming a commit that is HEAD
-or before it and still holds the script is left as it is (`_drawn_as_recorded`). G3 skips a
+or an ancestor of it and still holds the script is left as it is (`_drawn_as_recorded`). G3 skips a
 raster only when the manifest says it came from the same run as the vector it is standing
 behind, and both files still match their digests.
 
@@ -93,7 +93,7 @@ def _drawn_as_recorded(path: Path, text: str, root: Path | None, script: str | N
     it is, naming the commit the figure was first drawn at, so that a run that draws the
     same figure after another commit changes no file (Basile, 2026-12-16).
 
-    One naming a commit is kept only where git says that commit is HEAD or comes before it,
+    One naming a commit is kept only where git says that commit is HEAD or an ancestor of it,
     and holds the script, by its path from the project's root, as it is now (`_holds`), the
     rule Basile chose in round 2 of #1113. What else in the tree was uncommitted when it was
     drawn (`"dirty"`) does not matter. One naming no commit is kept only where `text` names
@@ -116,10 +116,9 @@ def _drawn_as_recorded(path: Path, text: str, root: Path | None, script: str | N
 
 def _holds(root: Path, sha: str, script: str) -> bool:
     """Whether commit `sha` is HEAD or an ancestor of it, and holds `script`, a path from
-    `root`, as it is in the working tree, as `git diff` compares them: after `core.autocrlf`
-    and the eol attributes, so a script whose line endings alone changed may count as held or
-    not, as git's settings say. A script git ignores, or a commit a squash merge left behind,
-    is not held. R's `mg_git_holds` asks the same three questions."""
+    `root`, as it is in the working tree, as `git diff` compares them, with git's own settings
+    and attributes. A script git ignores, or a commit a squash merge left behind, is not
+    held. R's `mg_git_holds` asks the same three questions."""
     from manuscript_guard.emit import _git
 
     return (

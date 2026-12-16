@@ -5,8 +5,8 @@
 #' holding the script's name and digest and each output's digest, and, in a project, the
 #' script's path from its root and the commit checked out when it was drawn, which a build
 #' reads to link the figure to the script at that commit; drawn again with the same script and
-#' outputs, a record naming a commit that is HEAD or before it and still holds the script is
-#' left as it is. G3 reads it to know that a
+#' outputs, a record naming a commit that is HEAD or an ancestor of it and still holds the
+#' script is left as it is. G3 reads it to know that a
 #' raster beside a vector of the same name came out of the same run, and skips the raster
 #' only then; without it, the PNG beside a PDF or an SVG drawn from R is reported
 #' `figure-render-unproven`. The R package had no such call, and the finding's hint named a
@@ -77,8 +77,8 @@ mg_record <- function(script, ...) {
 
 #' Whether the record at `path` already says `text` but for the block naming the commit, as
 #' Python's `render._drawn_as_recorded` reads it: one naming a commit is kept only where git
-#' says that commit is HEAD or before it and holds the script as it is now (`mg_git_holds`),
-#' and one naming none only where `text` names none either
+#' says that commit is HEAD or an ancestor of it and holds the script as it is now
+#' (`mg_git_holds`), and one naming none only where `text` names none either
 #' @noRd
 mg_drawn_as_recorded <- function(path, text, root, script) {
   if (!file.exists(path)) return(FALSE)
@@ -101,8 +101,8 @@ mg_drawn_as_recorded <- function(path, text, root, script) {
 }
 
 #' Whether commit `sha` is HEAD or an ancestor of it, and holds `script`, a path from `root`,
-#' as it is in the working tree, as `git diff` compares them (after `core.autocrlf` and the eol
-#' attributes): the three questions Python's `render._holds` asks git
+#' as it is in the working tree, as `git diff` compares them, with git's own settings and
+#' attributes: the three questions Python's `render._holds` asks git
 #' @noRd
 mg_git_holds <- function(root, sha, script) {
   mg_git_ok(root, c("merge-base", "--is-ancestor", sha, "HEAD")) &&

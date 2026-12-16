@@ -362,8 +362,8 @@ mg_record("figures/forest.R", "figures/forest.pdf", "figures/forest.png")
 ```
 
 A figure drawn again from the same script, with outputs byte for byte the same, keeps its
-record where the commit it names is the one checked out or comes before it, and holds the
-script as it is now, so a run after another commit changes no file. Otherwise the record is
+record where the commit it names is the one checked out or an ancestor of it in git's
+history, and holds the script as it is now, so a run after another commit changes no file. Otherwise the record is
 written again, naming the commit checked out where git can read one.
 
 Draw an SVG with `svglite::svglite()`, which `ggsave()` uses for `.svg` where svglite is

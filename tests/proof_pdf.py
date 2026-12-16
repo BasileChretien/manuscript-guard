@@ -269,7 +269,8 @@ def _wide(word: str, size: float) -> float:
 class Set:
     """A line `laid_out` sets: its words, at `size`, justified to `width` where `justified`
     (a paragraph's last line is not), each superscript `(after, text)` set raised after the
-    word at index `after`; a table's row of cells, set a gap apart, where `cells`; drawn
+    word at index `after`; a table's row of cells, set a gap apart, where `cells`, or each
+    word a cell set `at` its own points from the line's left, where `at` gives them; drawn
     twice over itself where `twice`; `gap` points above it, a display's own space; and, set
     across a page's top, ending at the right column's edge where `flush`, as a journal sets
     a label of the article's kind."""
@@ -280,6 +281,7 @@ class Set:
     width: float = COLUMN
     raised: tuple[tuple[int, str], ...] = ()
     cells: bool = False
+    at: tuple[float, ...] = ()
     twice: bool = False
     gap: float = 0.0
     flush: bool = False
@@ -287,16 +289,33 @@ class Set:
     @property
     def text(self) -> str:
         """The line as pdftotext reads its words, a superscript a word after its own."""
-        out = []
-        for at, word in enumerate(self.words):
-            out.append(said(word))
-            out += [text for after, text in self.raised if after == at]
-        return " ".join(out)
+        return " ".join(self.read)
+
+    @property
+    def read(self) -> list[str]:
+        """Each word as pdftotext reads it, with the superscripts after it."""
+        return [" ".join([said(word), *(text for after, text in self.raised if after == at)])
+                for at, word in enumerate(self.words)]  # fmt: skip
+
+
+#: How far after a cell's words a note's mark is set (`Set.at`): far enough that poppler
+#: reads it as a word of its own.
+MARK = 1.5
 
 
 def _set(line: Set, x: float, y: float) -> list[Piece]:
     """The pieces of `line` set from (x, y): word by word, spread to its width where it is
-    justified, a table's cells 12 points apart."""
+    justified, a table's cells 12 points apart, or each at its own place (`Set.at`)."""
+    if line.at:
+        pieces = []
+        for index, (word, place) in enumerate(zip(line.words, line.at, strict=True)):
+            pieces.append(Piece(x + place, y, said(word), size=line.size))
+            end = x + place + _wide(word, line.size)
+            for after, text in line.raised:
+                if after == index:
+                    pieces.append(Piece(end + MARK, y, text, size=6.0, rise=3.0))
+                    end += width(text, 6.0) + MARK
+        return pieces
     widths = [_wide(word, line.size) for word in line.words]
     space = width(" ", line.size)
     if line.cells:
@@ -329,21 +348,26 @@ def laid_out(
     line_numbers: bool = False,
 ) -> tuple[bytes, list[tuple[int, int, str, int | None]]]:
     """A PDF of `pages`, each the lines set across both columns at its top, then its left
-    column's and its right column's, each column from below what is set across, each line a
-    `Set` or a dict of its fields; with a running head, a foot with the page's number, and
-    the line numbers a proof prints beside each body line in the outer margin, counted on
-    over the paper. A display, its lines set smaller than the body's, stands `AROUND` points
-    from the text. A page of five parts has a sidebar under what is set across: the lines
-    of its fourth set at the left margin, and those of its fifth beside them, `SIDE_GAP`
-    points to the right of the widest, the columns `AROUND` points under the lower of the
-    two. Gives the PDF and each line set, `(page, line, text, number)`: its line counted
-    down its page in reading order, what is set across first, then what is set beside the
-    sidebar, the left column and the right, and the number printed beside it, where one is;
-    the sidebar's lines are not among them, as the audit takes them out."""
+    column's and its right column's, each column from below what is set across, and, where
+    a page gives a fourth, the lines set across both columns under the longer column; each
+    line a `Set` or a dict of its fields; with a running head, a foot with the page's
+    number, and the line numbers a proof prints beside each body line in the outer margin,
+    counted on over the paper. A display, its lines set smaller than the body's, stands
+    `AROUND` points from the text. A page of five parts has a sidebar under what is set
+    across instead: the lines of its fourth set at the left margin, and those of its fifth
+    beside them, `SIDE_GAP` points to the right of the widest, the columns `AROUND` points
+    under the lower of the two. Gives the PDF and each line set, `(page, line, text,
+    number)`: its line counted down its page in reading order, what is set across first,
+    then what is set beside the sidebar, the left column and the right, and what is set
+    under them, a row of cells set each at its place (`Set.at`) a line for each cell, and
+    the number printed beside it, where one is; the sidebar's lines are not among them, as
+    the audit takes them out."""
     out: list[list[Piece]] = []
     places: list[tuple[int, int, str, int | None]] = []
     number = 0
-    for index, (across, left, right, *sided) in enumerate(pages):
+    for index, (across, left, right, *more) in enumerate(pages):
+        sided = more if len(more) == 2 else []
+        under = more[0] if len(more) == 1 else []
         page = _furniture(index, head, foot, 1)
         counted = 0
         y = TOP
@@ -351,10 +375,10 @@ def laid_out(
             y -= line.gap
             at = RIGHT + COLUMN - width(" ".join(line.words), line.size) if line.flush else LEFT
             page += _set(line, at, y)
-            counted += 1
-            places.append((index + 1, counted, line.text, None))
+            places += _placed(line, index + 1, counted)
+            counted = places[-1][1]
             y -= line.size * 1.22
-        below = y - (AROUND if across else 0)
+        below, lowest = y - (AROUND if across else 0), y
         if sided:
             side, beside = (list(map(_as_set, part)) for part in sided)
             text_at = LEFT + SIDE_GAP + max(_wide(" ".join(line.words), line.size)
@@ -366,11 +390,11 @@ def laid_out(
                     y -= line.gap
                     page += _set(line, x, y)
                     if lines is beside:
-                        counted += 1
-                        places.append((index + 1, counted, line.text, None))
+                        places += _placed(line, index + 1, counted)
+                        counted = places[-1][1]
                     y -= BODY_LEADING if line.size == BODY else line.size * 1.22
                 feet.append(y)
-            below = min(feet) - AROUND
+            below, lowest = min(feet) - AROUND, min(feet)
         for x, column in ((LEFT, left), (RIGHT, right)):
             y, body = below, None
             for line in map(_as_set, column):
@@ -386,17 +410,32 @@ def laid_out(
                     # In the outer margin: before the left column, after the right.
                     at = x - 16 if x == LEFT else x + COLUMN + 12
                     page.append(Piece(at, y, str(number), size=6.0))
-                counted += 1
-                places.append((index + 1, counted, line.text, printed))
+                places += _placed(line, index + 1, counted, printed)
+                counted = places[-1][1]
                 y -= BODY_LEADING if body else line.size * 1.22
+            lowest = min(lowest, y)
+        y = lowest - AROUND
+        for line in map(_as_set, under):
+            y -= line.gap
+            page += _set(line, LEFT, y)
+            places += _placed(line, index + 1, counted)
+            counted = places[-1][1]
+            y -= line.size * 1.22
         out.append(page)
     return pdf(out), places
+
+
+def _placed(line: Set, page: int, counted: int, printed: int | None = None) -> list:
+    """The places of `line` on `page`, its lines counted on from `counted`: one, or one for
+    each cell where its cells are set each at its place (`Set.at`)."""
+    said = line.read if line.at else [line.text]
+    return [(page, counted + at, one, printed) for at, one in enumerate(said, 1)]
 
 
 def _as_set(line) -> Set:
     if isinstance(line, Set):
         return line
-    return Set(**{**line, "words": tuple(line["words"]),
+    return Set(**{**line, "words": tuple(line["words"]), "at": tuple(line.get("at", ())),
                   "raised": tuple(tuple(one) for one in line.get("raised", ()))})
 
 

@@ -753,6 +753,21 @@ expected:
       two" is refused by the base and kept by the work's DOI, and "title over a supplement's
       head" is kept by the base, where it finds the title, and refused as a supplement in the
       working tree
+  - reading: pdf paragraphs
+    why: >-
+      a PDF's table is read a paragraph to a block (the tables fix, Basile's go-ahead of
+      2026-12-14): its legend one paragraph and its row of cells and its note each another,
+      where the base reads the legend and every block under it as one paragraph, so that a
+      long form or a sign could run from one cell into the next
+  - reading: pdf tables
+    why: >-
+      each table is one display read where the text it stands in ends, every cell a
+      paragraph of its own (the tables fix, Basile's go-ahead of 2026-12-14): the base reads
+      a table's cells as one paragraph with its legend, a table with no legend as the text,
+      a table across both columns a column at a time with the text under it between, a
+      legend read before the next column's text apart from the cells read after it, a cell
+      past a legend's right edge or set taller by a note's mark as the text, and a table
+      going on onto the next page as the text there
   - reading: submission in a body
     why: >-
       a commit's message is blanked only where no shell expands it or ends it elsewhere, and a

@@ -72,7 +72,9 @@ a fix".
   - A PDF's lines as `pdftotext` reads them hold no table that G14 can find, so where they
     are not rebuilt into paragraphs (Xpdf's `pdftotext`, "A PDF's paragraphs are rebuilt
     from where each word is set", below) a PDF's tables, captions and notes are read as the
-    text's, as before. Those lines come with no blank line but around a heading, so a
+    text's, as before: a short form a table's cell uses and the note under the table
+    defines, for instance, is used before it is defined there (a paper reviewed on
+    2026-12-16). Those lines come with no blank line but around a heading, so a
     legend's line found by its shape made the whole section under the heading a display
     (window C of the real-paper corpus, row 6): a file `audit` staged from them is read with
     no display. Where the lines are rebuilt, the displays are found by where their words
@@ -12997,9 +12999,51 @@ What papers converted from Word showed (see "What papers converted from Word sho
     may differ between poppler's releases: the suite is held to 24.04.0
     (`MANUSCRIPT_GUARD_REQUIRE_POPPLER` in CI), and the corpus was measured with it.
     Accepted.
-  - A display is found only by the label its legend opens on, "Figure 2.", "Fig. 2",
-    "Table 1:", at the start of its block. A legend without one, a table without a legend,
-    and a figure's words with no legend under them are read as the text's. Accepted.
+  - A display is found by the label its legend opens on, "Figure 2.", "Fig. 2", "Table
+    1:", at the start of its block, and a table also by the grid its cells are set in: three
+    rows or more of two cells or more, one under the other on the same left edges, each cell
+    set small, or narrow and short, and narrower than four fifths of the text's line
+    (`pdf_layout._grids`; the tables fix, the author's go-ahead of 2026-12-14). A legend
+    without a label, a table of fewer rows or of cells set at the text's size and wide
+    with no legend, and a figure's words with no legend under them are read as the text's.
+    Accepted.
+  - A table is one display, each of its cells a paragraph of its own, so that no long form
+    and no sign runs from one into the next: one across both columns with the text under
+    it, one whose legend is read before the next column's text, and one with no legend that
+    goes on onto the next page's top.
+    Pinned by `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table's legend set under its cells joins the table found by its grid over it, and
+    the note under the legend joins with them, so that a short form a cell uses and the
+    note defines, "RR = risk ratio", is not used before it is defined (a paper reviewed on
+    2026-12-16). A legend between two tables set one right under the other ends the first
+    one's grid and goes with the table it stands nearer to; a table whose legend is under
+    it takes no table under that legend; and under a table that goes on onto the next page,
+    the legend and the note set there join it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_table_s_note_defines_the_short_form_its_cells_use`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend`,
+    `tests/test_audit_pdf.py::test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A legend between two tables that stands as near to the last row of the one over it as
+    to the first row of the one under it goes with the one under it. Accepted.
+  - A table's cells, found by their grid, are never the publisher's sidebar of a first page,
+    though no legend over them reaches them: a table at the top of a column, beside the
+    other column's text, whose last column stands past its legend's right edge, is read
+    whole where it stands.
+    Pinned by `tests/test_audit_pdf.py::test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table set across both columns is read a column of the page at a time, a row's left
+    half with the left column's; and a grid that opens a page goes on with the table read
+    last on the page before only where nothing else was read after it, so that a table that
+    goes on after a figure, for instance, is a table of its own there. Accepted.
+  - Two cells on one baseline closer than three of the line's heights are made one line, as
+    any two lines are (`_one_baseline`): a long label beside its value, "Primary registry
+    and trial identifying number" then "ClinicalTrials.gov NCT04446611" (pdf-med-C1), is one
+    cell, and a long form may run from one into the other. Accepted.
+  - A short line under a table, on the left edge of one of its columns and within four of
+    the text's line heights, is read as a row of one cell of its grid, as a label over a
+    group of its rows is set: a heading set so close under a table is read as the table's.
+    Taking no row of one cell read 759 words more of the reading set's tables as the text
+    (the tables measure, 2026-12-15). Accepted.
   - A label with no stop after it opens a legend where the title after it opens on a
     capital and another letter, a bracket or panels' letters before it or not, "Fig. 2 Three
     classes", "Fig. 3 (a) Schematic", or where its block is set smaller than the text; a

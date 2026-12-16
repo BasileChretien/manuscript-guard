@@ -3659,8 +3659,10 @@ def pdf_layouts(draw: st.DrawFn) -> dict[str, Any]:
 
     Gives the pages (each `(across, left, right)`, each line a dict of `proof_pdf.Set`'s
     fields), the head, and `blocks`: what G6 and G14 are to read, in order, each
-    `("heading", title)`, `("paragraph", text)` or `("display", lines, kind)`, a display
-    read after the paragraph it stands in."""
+    `("heading", title)`, `("paragraph", text)` or `("display", lines, kind, paragraphs)`,
+    a display read after the paragraph it stands in, `paragraphs` how many of its lines
+    each of its paragraphs holds: its legend, a figure's own words with it, and each block
+    of a table's after it, its row of cells and its note."""
     words = _in_a_row(_spaced(FILLER), few=2, many=7)
     restated, renamed, *crossing = draw(st.permutations(LAYOUT_FORMS))
     blocks: list[tuple] = []
@@ -3768,6 +3770,186 @@ def pdf_layouts(draw: st.DrawFn) -> dict[str, Any]:
             "forms": {"restated": restated[0], "renamed": renamed[0]}}
 
 
+#: Where `pdf_tables` sets a table's cells, in points from the left of what the table is set
+#: in: across both columns, four to a row, two in each half of the page and none across its
+#: middle (`TABLE_ACROSS`); in a column, two (`TABLE_COLUMN`); and two under a legend of a
+#: label and a word, the second past the first's right edge, which is past the legend's,
+#: and further from it than a line's words beside it the reader makes one line of
+#: (`TABLE_BESIDE`, `pdf_layout.GAP`).
+TABLE_ACROSS = (0.0, 120.0, 255.0, 375.0)
+TABLE_COLUMN = (0.0, 90.0)
+TABLE_BESIDE = (0.0, 180.0)
+#: The space `pdf_tables` sets between two rows of a table.
+TABLE_ROW = 3.0
+#: The words a table's cell opens on with a capital, none a heading's name.
+TABLE_WORDS = ("Reports", "Records", "Cohort", "Events", "Women", "Men", "Site", "Sites",
+               "Week", "Weeks", "Onset", "Reader", "Missing", "Exposed")
+#: The agencies a table with no legend names, each with the short form it defines there.
+TABLE_AGENCIES = (("NFA", "National Fictional Agency"), ("RCB", "Regional Cohort Board"),
+                  ("SRF", "Study Registry Foundation"))
+#: The short forms a table's note defines, each used in a cell of its table alone.
+TABLE_NOTED = (("RR", "risk ratio"), ("HR", "hazard ratio"), ("IRR", "incidence rate ratio"))
+#: A sentence of the text `pdf_tables` sets twelve times in one paragraph.
+TABLE_PLENTY = ("The", "records", "of", "each", "site", "were", "read", "again.")
+#: The space above a legend set apart from the table over it, more than the rows' own.
+TABLE_APART = 12.0
+#: A head row's cell set wide under a legend, a note's mark raised after it, so that its
+#: block is taller than its row's; and one across the page's middle, from the second of
+#: `TABLE_ACROSS`.
+TABLE_WIDE = "Women who were observed each week"
+TABLE_SPAN = "Records of the cohort by each site and each week"
+
+
+@st.composite
+def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper typeset on two pages of two columns (`proof_pdf.laid_out`) with every kind of
+    table the audit reads in every example, each cell set small, a block of its own (`at`):
+    a table across the first page's top under a legend across it, its cells none across the
+    page's middle, the columns' text under them, and one of its rows setting the Methods'
+    short form beside another long form, "trial stage" then "(TS)"; a table in the right
+    column under a legend of a label
+    and a word, its head row's first cell set wide with a note's mark raised after it, so
+    that its block is taller ("Women who were observed each week 1"), the second past its
+    right edge and the legend's, on the row's foot and not its top; one with no legend
+    from the right column's end onto the next page's top, a cell on the first page defining
+    a short form, "National Fictional Agency (NFA)", that one on the next uses, and a row
+    of one cell over the rows after it, a label, "Contacts"; one right under that one's
+    rows on the next page, its legend set apart from them and close over its own rows; one
+    at the top of the first page's right column, beside the left column's text, whose
+    legend is set under its cells and a note under the legend, "RR = risk ratio.", that
+    defines the short form a cell uses (a paper reviewed on 2026-12-16); and one
+    across the second page's foot under both columns' text, under a legend narrower than
+    the left column, its head row's second cell across the page's middle, so that the page
+    is read in bands cut under the legend; and a paragraph of the text long enough that more
+    of the paper's words are the text's than the tables'. Which row of the first table sets
+    the short form, how many rows each table has, its words and its size are drawn.
+
+    Gives what `pdf_layouts` gives: the pages, the head, and `blocks`, each table a
+    `("display", lines, "table", paragraphs)` of its legend's lines, one paragraph, and its
+    cells, each a paragraph of one line, row by row."""
+    from proof_pdf import COLUMN, LEFT, RIGHT, width
+
+    from manuscript_guard.auditing.pdf_layout import CROSSING, GAP
+
+    words = _in_a_row(_spaced(FILLER), few=2, many=7)
+    word = st.sampled_from(FILLER)
+    capital = st.sampled_from(TABLE_WORDS)
+    size = draw(st.sampled_from((7.0, 7.5)))
+    short, long, other = draw(st.sampled_from(LAYOUT_FORMS))
+    agency, named = draw(st.sampled_from(TABLE_AGENCIES))
+    blocks: list[tuple] = []
+
+    def paragraph(text: list[str] | None = None) -> list[dict]:
+        text = text or [*_sentence(draw, words), *_sentence(draw, words)]
+        lines = [{key: value for key, value in line.items() if key != "forced"}
+                 for line in _paragraph_lines(text)]  # fmt: skip
+        blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+        return lines
+
+    def heading(title: str) -> list[dict]:
+        blocks.append(("heading", title))
+        return [{"words": (title,), "justified": False, "raised": ()}]
+
+    def number() -> str:
+        return str(draw(st.integers(1, 99)))
+
+    def table(legend: list[str], rows: list[list[str]], at: tuple[float, ...],
+              measure: float | None = None, raised: tuple = (),
+              apart: float = 0.0) -> list[dict]:  # fmt: skip
+        """The table's lines, its legend's wrapped to `measure` and its rows', and its
+        block; `raised` the note's marks of its first row, each `(cell, mark)`; `apart` the
+        space above its legend."""
+        legend_lines = [{"words": tuple(line), "size": size}
+                        for line in (_wrapped(legend, size, measure) if legend else [])]
+        if legend_lines and apart:
+            legend_lines[0] = {**legend_lines[0], "gap": apart}
+        rows_lines, cells = [], []
+        for index, row in enumerate(rows):
+            marks = raised if index == 0 else ()
+            rows_lines.append({"words": tuple(row), "size": size, "at": at[: len(row)],
+                               "raised": marks, "gap": TABLE_ROW})  # fmt: skip
+            cells += [" ".join([cell, *(mark for after, mark in marks if after == column)])
+                      for column, cell in enumerate(row)]  # fmt: skip
+        said = tuple(_line_text(line) for line in legend_lines)
+        blocks.append(("display", (*said, *cells), "table",
+                       ((len(said),) if said else ()) + (1,) * len(cells)))
+        return [*legend_lines, *rows_lines]
+
+    def noted(rows: list[list[str]], legend: list[str], note: list[str]) -> list[dict]:
+        """A table whose legend is set under its cells, and a note under the legend."""
+        rows_lines = [{"words": tuple(row), "size": size, "at": TABLE_COLUMN[: len(row)],
+                       "gap": TABLE_ROW} for row in rows]  # fmt: skip
+        under = [{"words": tuple(line), "size": size, "gap": TABLE_ROW}
+                 for line in [*_wrapped(legend, size, None), *_wrapped(note, size, None)]]
+        said = [_line_text(line) for line in under]
+        legend_count = len(_wrapped(legend, size, None))
+        blocks.append(("display", (*(cell for row in rows for cell in row), *said), "table",
+                       (1,) * sum(map(len, rows)) + (legend_count, len(said) - legend_count)))
+        return [*rows_lines, *under]
+
+    # The first page: a table across its top.
+    first = draw(st.integers(1, 3))
+    rows = [[draw(capital), "Count", draw(capital), "Count"]]
+    for at in range(draw(st.integers(max(2, first), 4))):
+        rows.append([other, f"({short})", draw(word), number()] if at == first - 1 else
+                    [draw(word), number(), draw(word), number()])
+    legend = ["Table", "1.", draw(capital), "of", "each", "site", "and", "each", "week", "of",
+              "the", "cohort", "among", "older", "women", "and", "younger", "men."]
+    across = table(legend, rows, TABLE_ACROSS, LAYOUT_ACROSS)
+    left = [*heading("Methods")]
+    methods = [*_sentence(draw, words), "The", *long.split(), f"({short})", "was", "read.",
+               *_sentence(draw, words)]
+    lines = [{key: value for key, value in line.items() if key != "forced"}
+             for line in _paragraph_lines(methods)]  # fmt: skip
+    blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+    left += [*lines, *paragraph()]
+    noted_short, noted_long = draw(st.sampled_from(TABLE_NOTED))
+    first_rows = [[draw(capital), noted_short]]
+    first_rows += [[draw(word), number()] for _ in range(draw(st.integers(2, 3)))]
+    right = [*noted(first_rows, ["Table", "3.", f"{draw(capital)}."],
+                    [noted_short, "=", *noted_long.split()[:-1], f"{noted_long.split()[-1]}."]),
+             *paragraph(),
+             *table(["Table", "2.", f"{draw(capital)}."],
+                    [[TABLE_WIDE, draw(capital)], [draw(capital), number()]], TABLE_BESIDE,
+                    raised=((0, "1"),)),
+             *paragraph()]
+    # A table with no legend from the right column's end onto the next page's top.
+    before = [["Category", "Detail"], ["Funder", f"{named} ({agency})"], ["Contacts"]]
+    before += [[draw(capital), draw(word)] for _ in range(draw(st.integers(1, 2)))]
+    after = [[draw(capital), agency]]
+    after += [[draw(capital), number()] for _ in range(draw(st.integers(2, 3)))]
+    lines = table([], [*before, *after], TABLE_COLUMN)
+    right += lines[: len(before)]
+    # A table right under that one's rows, its legend nearer its own rows than theirs.
+    stacked = [[draw(capital), "Count"]]
+    stacked += [[draw(word), number()] for _ in range(draw(st.integers(2, 3)))]
+    second = [*lines[len(before):],
+              *table(["Table", "5.", f"{draw(capital)}."], stacked, TABLE_COLUMN,
+                     apart=TABLE_APART),
+              *heading("Results")]
+    results = [*_sentence(draw, words), "The", short, "rose.", *_sentence(draw, words)]
+    lines = [{key: value for key, value in line.items() if key != "forced"}
+             for line in _paragraph_lines(results)]  # fmt: skip
+    blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+    second += [*lines, *paragraph()]
+    # Enough of the text that most of the paper's words are set at its size, as in a paper.
+    beside = [*paragraph(), *paragraph(), *paragraph(list(TABLE_PLENTY) * 12)]
+    # A table across the second page's foot, its head row's second cell across the middle.
+    rows = [[draw(capital), TABLE_SPAN]]
+    rows += [[draw(word), number(), draw(word), number()]
+             for _ in range(draw(st.integers(2, 3)))]  # fmt: skip
+    foot = table(["Table", "4.", f"{draw(capital)}."], rows, TABLE_ACROSS)
+    middle = (LEFT + RIGHT + COLUMN) / 2
+    assert LEFT + width(" ".join(legend), size) > middle + CROSSING
+    assert LEFT + TABLE_ACROSS[1] < middle - CROSSING
+    assert LEFT + TABLE_ACROSS[1] + width(TABLE_SPAN, size) > middle + CROSSING
+    assert TABLE_BESIDE[1] - width(f"{TABLE_WIDE} 1", size) > GAP * 1.5 * size
+    assert width(TABLE_WIDE, size) > 0.45 * COLUMN
+    head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
+    return {"pages": [(across, left, right), ([], second, beside, foot)], "head": head,
+            "blocks": blocks}
+
+
 def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure: bool,
              size: float, restated: tuple, renamed: tuple, where: str,
              label: str | None = None) -> dict[str, Any]:  # fmt: skip
@@ -3809,6 +3991,7 @@ def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure
             own[0] = {**own[0], "gap": LAYOUT_DRAWING}
         lines = [*own, {**legend[0], "gap": 14.0}, *legend[1:]]
         shown = [*legend, *own]
+        paragraphs = (len(shown),)
     else:
         # Under a legend at the text's size, which the space around a display already sets
         # apart from its cells.
@@ -3817,8 +4000,9 @@ def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure
         note = {"words": ("Note.", "Counts", "by", "site."), "size": size, "gap": LAYOUT_CELLS}
         lines = [*legend, row, note]
         shown = [*legend, row, note]
+        paragraphs = (len(legend), 1, 1)
     return {"lines": lines, "block": ("display", tuple(_line_text(line) for line in shown),
-                                      "figure" if figure else "table")}  # fmt: skip
+                                      "figure" if figure else "table", paragraphs)}  # fmt: skip
 
 
 #: A first page's sidebar (`pdf_sidebars`): the size it is set at, smaller than the text's,
@@ -29188,6 +29372,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                        "head": drawn["head"]}),
     "pdf sidebars": pdf_sidebars().map(lambda drawn: {"pages": drawn["pages"],
                                                       "head": drawn["head"]}),
+    "pdf tables": pdf_tables().map(lambda drawn: {"pages": drawn["pages"],
+                                                  "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
     "hard-broken glossaries": hard_broken_glossaries(),
     "pdf headings": st.one_of(

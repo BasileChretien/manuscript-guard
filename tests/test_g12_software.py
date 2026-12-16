@@ -257,6 +257,20 @@ def test_a_heading_under_the_packages_not_used_is_not_used_too() -> None:
                                       Planned(("brms",), 11, False)]  # fmt: skip
 
 
+@pytest.mark.parametrize("lead", ["", "\n"])
+def test_an_item_ends_at_a_heading_straight_after_a_fenced_listing(lead: str) -> None:
+    # The heading needs no blank line before it after a fence, so nothing but the heading
+    # ends the item, and the next section's names are not the plan's, wherever it starts.
+    plan = (lead + "# Analysis plan\n\n## Software\n\n- `dplyr` for the joins\n"
+            "```r\nlibrary(dplyr)\n```\n## Why `ggplot2` was left out\n\n- `lattice`\n")
+    assert planned_packages(plan) == [Planned(("dplyr",), 5 + len(lead), True)]
+
+
+def test_the_last_line_of_a_plan_with_no_line_break_after_it_is_read() -> None:
+    plan = "# Analysis plan\n\n## Software\n\n- `dplyr` for the joins"
+    assert planned_packages(plan) == [Planned(("dplyr",), 5, True)]
+
+
 # ---------------------------------------------------------------------- what G12 says
 
 

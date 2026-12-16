@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 
@@ -200,6 +201,28 @@ def test_the_marketplace_installs_the_plugin_it_describes():
     assert (REPO / entry["source"]).resolve() == PLUGIN.resolve()
     # An update compares versions, so two that disagree install one and report the other.
     assert entry.get("version") == manifest["version"]
+
+
+def test_the_plugin_has_a_readme_the_directory_takes():
+    """Anthropic's plugin directory reads the plugin's README from its folder and refuses one
+    under 40 words. The plugin is installed alone, so each link leaves the repository."""
+    text = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    assert len(text.split()) >= 40
+    assert "claude plugin install manuscript-guard@manuscript-guard" in text
+    for address in re.findall(r"\]\(([^)]+)\)", text):
+        assert address.startswith("https://"), address
+
+
+def test_the_plugins_icon_is_the_brand_emblem():
+    """The directory takes `.claude-plugin/icon.png` as the listing's icon, once, at the first
+    submission: a square PNG of 512 to 2048 pixels a side, under 2 MB. It is the emblem of
+    docs/img/brand, byte for byte."""
+    icon = (PLUGIN / ".claude-plugin" / "icon.png").read_bytes()
+    assert icon == (REPO / "docs" / "img" / "brand" / "emblem-512.png").read_bytes()
+    assert icon[:8] == b"\x89PNG\r\n\x1a\n"
+    width, height = struct.unpack(">II", icon[16:24])
+    assert width == height and 512 <= width <= 2048
+    assert len(icon) < 2 * 1024 * 1024
 
 
 # Skipped where Claude Code is absent. CI's plugin-manifests job installs it and runs the
@@ -820,6 +843,9 @@ def test_the_plugin_holds_its_manifest_its_hooks_and_its_skills_and_nothing_else
     files = sorted(path.relative_to(PLUGIN).as_posix() for path in PLUGIN.rglob("*")
                    if path.is_file() or path.is_symlink())  # fmt: skip
     allowed = {".claude-plugin/plugin.json", "hooks/hooks.json"}
+    # What Anthropic's plugin directory reads from the plugin's folder for its listing: the
+    # README and the icon (decided 2026-12-16).
+    allowed |= {"README.md", ".claude-plugin/icon.png"}
     # A skill's own SKILL.md, and the reference pages it reads only when it needs them, one
     # level down, as the Agent Skills specification lays them out.
     skill = re.compile(r"skills/[^/]+/(?:SKILL|references/[a-z0-9-]+)\.md")
@@ -1143,7 +1169,8 @@ def test_nothing_in_the_plugin_names_a_path_on_one_machine():
     home = re.compile(r"/Users/|/home/|~/")
     offenders = {}
     for path in sorted(PLUGIN.rglob("*")):
-        if not path.is_file():
+        # The icon is a picture, and holds no text to name a path in.
+        if not path.is_file() or path.suffix == ".png":
             continue
         text = path.read_text(encoding="utf-8")
         hits = drive.findall(text) + home.findall(text)

@@ -2,7 +2,9 @@
 #'
 #' Mirrors `manuscript_guard.render.record` in the Python package, and writes the same file
 #' byte for byte where the inputs are the same: `<stem>.render.json` beside the first output,
-#' holding the script's name and digest and each output's digest. G3 reads it to know that a
+#' holding the script's name and digest and each output's digest, and, in a project, the
+#' script's path from its root and the commit checked out, which a build reads to link the
+#' figure to the script at that commit. G3 reads it to know that a
 #' raster beside a vector of the same name came out of the same run, and skips the raster
 #' only then; without it, the PNG beside a PDF or an SVG drawn from R is reported
 #' `figure-render-unproven`. The R package had no such call, and the finding's hint named a
@@ -45,11 +47,17 @@ mg_record <- function(script, ...) {
   order <- order(called, method = "radix")
   digests <- vapply(paths[order], function(p) digest::digest(file = p, algo = "sha256"), "")
   entries <- paste0("    ", mg_json_text(called[order]), ": ", mg_json_text(digests))
+  # In a project, the script's path from its root and the commit checked out, as Python's
+  # `render.record` writes them, which a build reads to link the figure to the script at
+  # that commit. Outside one, the script's name alone, as before.
+  where <- mg_render_where(script_path)
   json <- paste0(
     "{\n",
     '  "schema": "manuscript-guard/render/1",\n',
     '  "rendered_by": ', mg_json_text(enc2utf8(basename(script_path))), ",\n",
+    where$path,
     '  "rendered_by_sha256": ', mg_json_text(mg_source_digest(script_path)), ",\n",
+    where$vcs,
     '  "outputs": {\n',
     paste(entries, collapse = ",\n"), "\n",
     "  }\n",
@@ -58,6 +66,31 @@ mg_record <- function(script, ...) {
   path <- file.path(dirname(paths[1]), paste0(stems, ".render.json"))
   mg_write_lf(json, path)
   invisible(path)
+}
+
+#' The lines of a render record that say where the script is: its path from the project's
+#' root, and the commit checked out there, as Python's `render.record` writes them
+#'
+#' Each is "" where it has nothing to say: a script in no project, or a project in no
+#' repository. The commit, whether the tree differs from it and the branch are read as the
+#' emitter reads them for a results fragment.
+#' @noRd
+mg_render_where <- function(script_path) {
+  root <- tryCatch(mg_find_root(dirname(script_path)), error = function(e) NULL)
+  if (is.null(root)) return(list(path = "", vcs = ""))
+  prefix <- paste0(sub("/$", "", root), "/")
+  if (!startsWith(script_path, prefix)) return(list(path = "", vcs = ""))
+  path <- paste0('  "rendered_by_path": ',
+                 mg_json_text(enc2utf8(substring(script_path, nchar(prefix) + 1L))), ",\n")
+  sha <- mg_git(root, c("rev-parse", "HEAD"))
+  if (is.null(sha)) return(list(path = path, vcs = ""))
+  dirty <- !is.null(mg_git(root, c("status", "--porcelain")))
+  branch <- mg_git(root, c("rev-parse", "--abbrev-ref", "HEAD"))
+  fields <- c(paste0('    "sha": ', mg_json_text(sha)),
+              paste0('    "dirty": ', if (dirty) "true" else "false"))
+  if (!is.null(branch)) fields <- c(fields, paste0('    "branch": ', mg_json_text(branch)))
+  vcs <- paste0('  "vcs": {\n', paste(fields, collapse = ",\n"), "\n  },\n")
+  list(path = path, vcs = vcs)
 }
 
 #' A file name without its last suffix, as Python's `Path.stem` gives it

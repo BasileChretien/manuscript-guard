@@ -20,23 +20,22 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
 
 from manuscript_guard import running
-from manuscript_guard.build.document import (
-    ANNOTATED,
-    LIVE,
-    OFFLINE,
-    BuildError,
-    DocumentHeldOpen,
-    MisreadError,
-    ZoteroNotReady,
-)
 from manuscript_guard.classify import Classifier
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.policy import STAGES, apply_stage, resolve_stage
 from manuscript_guard.text.placeholders import substitute
 from manuscript_guard.text.reader import LATEX, manuscript_format
+
+if TYPE_CHECKING:
+    from manuscript_guard.build.document import BuildError
+
+# What these commands take of `build.document`, its errors and the names of its modes, each
+# imports where it runs. The module imports the build, which is most of what starting the
+# command line would import, and `cli.build_parser` imports this one to add these commands.
 
 
 def _cli() -> ModuleType:
@@ -326,7 +325,7 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
         styled_reference,
     )
     from manuscript_guard.build.assemble import Assembled
-    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.build.document import ANNOTATED, LIVE, OFFLINE, pandoc
     from manuscript_guard.gates.pointers import display_numbers
 
     classifier = Classifier.load(project.extra_conventions, project.extra_terms)
@@ -513,6 +512,7 @@ def _build_latex(project, report, args: argparse.Namespace) -> int:
     """`build` for a LaTeX manuscript: its PDF, and its supplement's, compiled in a copy in
     `build/latex/` and given as `build/manuscript.pdf` and `build/supplementary.pdf`, an
     unchecked one named so, as the Word build names its documents (step 9)."""
+    from manuscript_guard.build.document import BuildError
     from manuscript_guard.build.latex import LatexMissing, build_latex
 
     if getattr(args, "marked_up", False) or getattr(args, "annotated", False):
@@ -547,6 +547,8 @@ def _without_stale_document(report, project, args: argparse.Namespace):
     `document-stale` was set aside, so a stale `build/x.docx`, which no build rewrites, was
     passed without a word (round 1 of #452)."""
     from dataclasses import replace
+
+    from manuscript_guard.build.document import ANNOTATED
 
     if getattr(args, "annotated", False):
         rewritten = {ANNOTATED}
@@ -595,6 +597,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     document, not a list of unfinished bindings. It is a flag rather than the default,
     so that the version you send anyone has passed.
     """
+    from manuscript_guard.build.document import LIVE, OFFLINE, BuildError, MisreadError
+
     marked_up = getattr(args, "marked_up", False)
     if marked_up and getattr(args, "annotated", False):
         print("manuscript-guard: --marked-up and --annotated make different copies; ask for "
@@ -786,6 +790,8 @@ def _said_build_error(exc: BuildError, offline: bool) -> None:
     """A build that could not run, said. A live build Zotero could not have made says its
     own reason (`ZoteroNotReady`), and so does a document held open in Word
     (`DocumentHeldOpen`); any other names `--offline` in case Zotero was the cause."""
+    from manuscript_guard.build.document import DocumentHeldOpen, ZoteroNotReady
+
     print(f"manuscript-guard: {exc}", file=sys.stderr)
     if not offline and not isinstance(exc, (ZoteroNotReady, DocumentHeldOpen)):
         print(
@@ -798,6 +804,7 @@ def _said_build_error(exc: BuildError, offline: bool) -> None:
 def cmd_submit(args: argparse.Namespace) -> int:
     """Assemble everything a journal asks for, once the submission check passes."""
     from manuscript_guard.build import SubmissionError, assemble_pack
+    from manuscript_guard.build.document import LIVE, OFFLINE, BuildError, MisreadError
 
     report, project, _stage, _deferred = running.run_all(args.path, submission=True)
     from manuscript_guard.gates.revision import rounds
@@ -940,6 +947,7 @@ def _submit_latex(project, report, args: argparse.Namespace) -> int:
     and 11)."""
     from manuscript_guard.build import SubmissionError, assemble_pack
     from manuscript_guard.build.blinding import check_blinded_latex
+    from manuscript_guard.build.document import BuildError
     from manuscript_guard.build.latex import LatexMissing
     from manuscript_guard.build.latex_pack import pack_latex
     from manuscript_guard.gates.revision import rounds

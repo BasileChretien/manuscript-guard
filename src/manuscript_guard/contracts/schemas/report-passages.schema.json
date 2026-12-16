@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/report-passages/1",
+  "title": "manuscript-guard passages of a reviewer's report",
+  "description": "For each sentence of a reviewer's report that cites a work, the passage of that work it rests on, and where the passage was copied from. `review --report-check` looks for each passage where `from` says and compares the sentence with it. A passage belongs to its sentence by the sentence's words, each number in brackets taken out, and to its work by the entry's number in the report's References.",
+  "type": "object",
+  "required": ["schema", "passages"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "manuscript-guard/report-passages/1" },
+    "passages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/passage" }
+    }
+  },
+  "$defs": {
+    "passage": {
+      "type": "object",
+      "required": ["sentence", "cites", "from"],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "support": ["judged_by", "judged_on"],
+        "judged_by": ["support"],
+        "judged_on": ["support"]
+      },
+      "if": { "properties": { "from": { "const": "record" } } },
+      "then": { "required": ["why"] },
+      "else": { "required": ["passage"] },
+      "properties": {
+        "sentence": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "The citing sentence, as the report writes it. Its numbers in brackets, its case, its line breaks, typographic marks and a final stop may differ: they are folded before it is matched."
+        },
+        "cites": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The cited work, by its entry's number in the report's References."
+        },
+        "passage": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "The words of the work the sentence rests on, copied from where `from` says. Words left out are marked [...] or an ellipsis, and each piece is looked for in order."
+        },
+        "from": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "Where the passage was copied from: `abstract`, the abstract Europe PMC holds for the entry's PMID or DOI (asked under --lookup); `record`, where only the bibliographic record could be checked, with `why`; or the path of a stored copy of the work (PDF, HTML, text), from this file's folder."
+        },
+        "why": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "With `from: record`: why only the bibliographic record could be checked, for instance a paper of 1951 with no abstract, or a formula that is not in its paper's abstract."
+        },
+        "support": {
+          "enum": ["supports", "partly", "does-not"],
+          "description": "A person's judgement of whether the passage supports the sentence. An agent may draft a passage; only a person judges it."
+        },
+        "judged_by": {
+          "type": "string",
+          "pattern": "\\S",
+          "description": "The person who judged it, by name."
+        },
+        "judged_on": { "type": "string", "format": "date" },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

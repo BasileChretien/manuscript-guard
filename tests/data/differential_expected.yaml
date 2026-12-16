@@ -793,3 +793,18 @@ expected:
       base reads as text, the amendments' "In the revised version" a revision's residue;
       and a funding statement under a plain label, whose funder named once with its acronym
       the base reports unused, is quiet (Basile, 2026-12-15, "Make it quiet")
+  - reading: line cuts
+    why: >-
+      a word in lower case a PDF's line cuts with a hyphen-minus is joined on its first line as
+      Xpdf's pdftotext joins it, the hyphen dropped, "com-" and "prises" read as "comprises",
+      unless the paper prints the two words joined by a hyphen inside a line, "well-known",
+      where the hyphen stays; the base left the two parts apart, and G14 read the rest as a
+      word of its own (item 11(a) of an author's paper's audit; Basile, 2026-12-16, "As Xpdf,
+      paper's own")
+  - reading: hyphens dropped
+    why: >-
+      a short form Xpdf's pdftotext joined across a line's end without its hyphen, "GPSRT", is
+      read as the paper prints it elsewhere, "GPS-RT", where the paper prints one such form for
+      it and the bare one stands alone; the base read the text as it stands, and G14 called
+      "GPSRT" a short form never defined (item 10 of an author's paper's audit; Basile,
+      2026-12-15, "Hyphen-dropped only")

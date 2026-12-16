@@ -3,7 +3,8 @@
 The candidates are each `pdftotext` on PATH in PATH's order and the program
 `MANUSCRIPT_GUARD_POPPLER` names, then one where winget or Homebrew put poppler
 (`install_folders`). A PDF's lines, which every reader of its text reads, are
-read by the first on PATH that reads a PDF, else by the variable's (`program`). Each word's
+read by the first on PATH that reads a PDF, else by the variable's, else by one where winget or
+Homebrew put poppler (`program`). Each word's
 place, for its paragraphs (`auditing.pdf_layout`) and the words of a page drawn
 (`checking.pages`), is asked of the variable's program where it reads a PDF, else of the
 first poppler that does, only poppler's giving it, else of the first program that does
@@ -345,7 +346,8 @@ def placing() -> Choice:
 
 def program() -> str | None:
     """The pdftotext that reads a PDF's lines here, for every reader of its text: the first on
-    PATH that reads a PDF, else the variable's; None where none is there or none reads one."""
+    PATH that reads a PDF, else the variable's, else one where winget or Homebrew put poppler;
+    None where none is there or none reads one."""
     return choice().program
 
 
@@ -392,17 +394,21 @@ def _system() -> str:
 
 def fix() -> str:
     """What to do where no pdftotext reads a PDF here: the command `doctor` gives for this
-    system, for the person to run. Under Codex's Windows sandbox the agent tried winget and a
+    system, for the person to run, where its package manager is here (`planning.manager`),
+    else what `doctor` says. Under Codex's Windows sandbox the agent tried winget and a
     download, and neither could work there (2026-12-16); poppler installed is then found
     where that command puts it (`install_folders`), with nothing restarted."""
     from manuscript_guard.doctor import pieces, planning
 
-    command = planning.alone(pieces.BY_KEY["poppler"], _system())
-    return (f"install poppler's pdftotext: the person runs `{command}` in a terminal of their "
-            "own, since an agent's sandbox may not run an installer or reach the network, and "
-            "it is then found where that puts it (`manuscript-guard doctor` says which "
-            f"program it finds); or name one that runs here in {POPPLER}; or ask for the "
-            "manuscript's source, a .docx, .md or .tex")
+    system = _system()
+    manager, _get_one = planning.manager(system, shutil.which)
+    command = planning.alone(pieces.BY_KEY["poppler"], system) if manager else None
+    install = (f"the person runs `{command}` in a terminal of their own, since an agent's "
+               "sandbox may not run an installer or reach the network, and it is then found "
+               "where that puts it (`manuscript-guard doctor` says which program it finds)"
+               if command else "`manuscript-guard doctor` says how")  # fmt: skip
+    return (f"install poppler's pdftotext: {install}; or name one that runs here in {POPPLER}; "
+            "or ask for the manuscript's source, a .docx, .md or .tex")
 
 
 def unusable(found: Choice | None = None) -> str:

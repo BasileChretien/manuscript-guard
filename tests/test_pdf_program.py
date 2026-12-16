@@ -630,6 +630,7 @@ def test_where_none_reads_the_person_is_given_the_command_to_run_in_a_terminal_o
     command = planning.alone(pieces.BY_KEY["poppler"], system)
     assert command and pieces.BY_KEY["poppler"].winget[0] == pdf_program.WINGET_ID
     monkeypatch.setattr(pdf_program, "_system", lambda: system)
+    monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
     monkeypatch.delenv(pdf_program.POPPLER, raising=False)
     run = Programs(miktex=(POPPLER_SAYS, 1), git=(XPDF_SAYS, OSError("Access is denied")))
     for said in (pdf_program.unusable(pdf_program.choose(["miktex", "git"], run=run)),
@@ -638,3 +639,30 @@ def test_where_none_reads_the_person_is_given_the_command_to_run_in_a_terminal_o
         assert f"the person runs `{command}` in a terminal of their own" in said, said
         assert "an agent's sandbox may not run an installer or reach the network" in said, said
         assert "manuscript-guard doctor" in said, said
+
+
+def test_where_no_package_manager_is_here_no_command_is_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Fedora with no apt-get, or a Mac with no Homebrew: doctor checks for the manager
+    first, and so does the refusal (round 1 of #1105's review)."""
+    monkeypatch.setattr(pdf_program, "_system", lambda: "linux")
+    monkeypatch.setattr(shutil, "which", lambda _name: None)
+    said = pdf_program.fix()
+    assert "apt-get" not in said and "the person runs" not in said, said
+    assert said.startswith("install poppler's pdftotext: `manuscript-guard doctor` says how;")
+
+
+def test_a_pdf_with_no_pdftotext_anywhere_is_refused_with_what_to_run(
+    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """None on PATH, none named, none where it is installed: the audit's refusal ends with
+    what to do, the command among it (round 1 of #1105's review)."""
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(["Results", "Of 412 patients."], columns=1))
+    assert main(["audit", str(paper)]) == 2
+    err = " ".join(capsys.readouterr().err.split())
+    assert "paper.pdf is a PDF, and a PDF is read by pdftotext, which is not installed here: " \
+        f"{' '.join(pdf_program.fix().split())}" in err, err

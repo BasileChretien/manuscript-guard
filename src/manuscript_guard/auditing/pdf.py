@@ -97,12 +97,8 @@ _DIGITS = re.compile(r"\d+")
 HEADINGS = SECTION_NAMES
 
 #: What is said where a PDF cannot be read here because no pdftotext is installed
-#: (`not_readable`).
-NO_PDFTOTEXT = (
-    "{name} is a PDF, and a PDF is read by pdftotext, which is not installed here: install "
-    "poppler's (or Xpdf's) pdftotext (`manuscript-guard doctor` says how), or ask for the "
-    "manuscript's source, a .docx, .md or .tex"
-)
+#: (`not_readable`), `fix` being what to do (`pdf_program.fix`).
+NO_PDFTOTEXT = "{name} is a PDF, and a PDF is read by pdftotext, which is not installed here: {fix}"
 
 
 def not_readable(name: str) -> str:
@@ -110,7 +106,7 @@ def not_readable(name: str) -> str:
     or each one found and what it did when asked to read one (`pdf_program.unusable`)."""
     found = pdf_program.choice()
     if not found.tried and not os.environ.get(pdf_program.POPPLER, "").strip():
-        return NO_PDFTOTEXT.format(name=name)
+        return NO_PDFTOTEXT.format(name=name, fix=pdf_program.fix())
     return f"{name} is a PDF, and {pdf_program.unusable(found)}"
 
 

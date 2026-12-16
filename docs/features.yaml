@@ -163,7 +163,7 @@ features:
     title: Checks before each commit
     says: >-
       A pre-commit hook runs the checks before each commit of the paper's repository, and
-      refuses a commit that leaves open a finding due at the paper's stage.
+      refuses the commit while a finding due at the paper's stage is open.
     status: works
     commands: [check]
     tests:

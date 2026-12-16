@@ -69,6 +69,15 @@ def test_check_is_given_no_file_names(hook: dict) -> None:
             build_parser().parse_args(["check", "manuscript/main.md", "results/model.json"])
 
 
+@pytest.mark.parametrize("hook", _hooks(), ids=lambda hook: str(hook.get("id")))
+def test_check_runs_on_a_commit_that_only_deletes(hook: dict) -> None:
+    """pre-commit hands a hook the files a commit adds, copies, modifies or renames, never
+    one it deletes, and skips a hook it has no file for: `git rm` of a result a sentence is
+    bound to would be committed unchecked (round 1 of the review of #1098)."""
+    if shlex.split(hook["entry"])[1] == "check":
+        assert hook.get("always_run") is True
+
+
 def test_the_ids_are_unique_and_the_page_names_each() -> None:
     ids = [hook["id"] for hook in _hooks()]
     assert len(ids) == len(set(ids))

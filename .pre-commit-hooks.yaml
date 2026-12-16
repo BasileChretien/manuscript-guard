@@ -4,10 +4,13 @@
 # docs/github-actions.md has the lines. tests/test_pre_commit.py holds the file to the tool.
 #
 # `check` reads the whole project, not the files a commit changes, so pre-commit hands it no
-# file names: it would read them as the project's folder.
+# file names: it would read them as the project's folder. And it runs on every commit:
+# pre-commit gives a hook no file a commit deletes, and skips a hook it has no file for, so a
+# commit that only removes a result a sentence is bound to would otherwise go unchecked.
 - id: manuscript-guard-check
   name: manuscript-guard check
   description: Checks the manuscript at the stage paper.yaml declares, and fails where a finding due at that stage is open.
   entry: manuscript-guard check
   language: python
   pass_filenames: false
+  always_run: true

@@ -254,8 +254,8 @@ committed. A public repository publishes it, in its history too.
 ## Before each commit, with pre-commit
 
 [pre-commit](https://pre-commit.com) runs a repository's checks before git makes a commit. A
-paper's repository can have it run `check`, so that a commit that leaves a finding open at the
-paper's stage is refused on your own computer, before a push reaches the workflow above. In
+paper's repository can have it run `check`, so that git refuses a commit while a finding due at
+the paper's stage is open, on your own computer, before a push reaches the workflow above. In
 `.pre-commit-config.yaml` at the root of the repository, with the version written `X.Y.Z`:
 
 ```yaml
@@ -269,14 +269,21 @@ repos:
 Then run `pre-commit install` once in the repository. The `rev:` is a release's tag, as in the
 workflow, and `pre-commit autoupdate` moves it to the latest release. pre-commit installs
 manuscript-guard at that release in an environment of its own, apart from any copy you
-installed, and runs `manuscript-guard check` at the stage `paper.yaml` declares. It checks the
-whole project, not only the files a commit changes, since a finding in one file can come from
-another. While it runs, pre-commit sets aside the changes you have not staged, so check reads
-the files as the commit has them.
+installed, and runs `manuscript-guard check` at the stage `paper.yaml` declares, on every
+commit, one that only deletes a file included. It checks the whole project, not only the files
+a commit changes, since a finding in one file can come from another.
+
+While it runs, pre-commit sets aside the changes to tracked files that you have not staged.
+Files git does not track stay where they are, and check reads them: the stored sources under
+`literature/sources/`, and a result or figure you have not added yet. So the hook can pass a
+commit that leaves out a result or a figure the paper uses; the workflow above reads only what
+was pushed.
 
 Under `id:`, `args: [paper]` names a project in a folder of the repository, and
 `args: [--stage, submission]` holds the paper to another stage. In a repository that holds
-more than the paper, `files: ^paper/` runs the hook only for a commit that changes that folder.
+more than the paper, `always_run: false` with `files: ^paper/` runs the hook only for a commit
+that adds or changes a file in that folder; a commit that only deletes one there then goes
+unchecked.
 
 What it does not do:
 

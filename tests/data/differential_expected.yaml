@@ -24,6 +24,15 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: spreads of named means
+    why: >-
+      GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused
+      SDs it passed; Basile, 2026-12-16: a bug, its own pull request): a sum of squares of the
+      total's parity and no less than the evenest's is not always one that so few numbers
+      have, three totalling 13 never having 71. The generated tables now hold a table of two
+      to four people a column, with an SD of real answers rounded down and up, one no sample
+      gives, and one only a sum of squares allows, which the base passes and the working tree
+      refuses; every other verdict is the same
   - reading: word lists marked
     why: >-
       a Word paper's reference list that its reference manager's field (Zotero's, EndNote's,

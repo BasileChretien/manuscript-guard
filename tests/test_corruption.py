@@ -27021,6 +27021,61 @@ def test_grimmer_says_the_sds_nearest_one_that_cannot_be() -> None:
     assert sd_described("2", "1", 1).endswith("one number has no SD")
 
 
+# SDs of two to four whole numbers that rsprite2's sums of squares allow and no sample has,
+# found against scrutiny 1.0.0 by tests/test_oracles.py: the mean, the SD, n, the items, and
+# the SDs nearest it that samples have. rsprite2's nearest are put beside them where they
+# differ: 2.9 and 3.1 for 4.000 of 2 people answering 2 items, 2.6 and 2.8 for 3.75.
+_FEW_NUMBERS = [
+    ("4.3", "2.7", 3, 1, "2.5", "2.9"), ("4.000", "3.0", 2, 2, "2.8", "3.5"),
+    ("3.50", "2.2", 4, 1, "2.1", "2.4"), ("4.17", "0.9", 3, 2, "0.8", "1.0"),
+    ("3.75", "2.7", 2, 2, "2.5", "3.2"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("mean", "sd", "n", "items", "below", "above"), _FEW_NUMBERS)
+def test_grimmer_tries_the_samples_of_two_to_four_numbers(
+    mean: str, sd: str, n: int, items: int, below: str, above: str
+) -> None:
+    """Three whole numbers totalling 13, a mean of 4.3, have squares summing to 61, 65, 67,
+    69, 73 or 75 near it, never the 71 an SD of 2.7 needs. rsprite2's test asks only that
+    the sum be whole, of the total's parity and no less than the evenest numbers', which is
+    enough from five numbers on, and passed it. The SDs said to be nearest are ones that
+    samples have, and none printed between them does."""
+    from decimal import Decimal
+
+    from manuscript_guard.stats.granularity import sd_described, sd_possible
+
+    assert sd_possible(mean, sd, n, items) is False
+    assert sd_described(mean, sd, n, items).endswith(
+        f": the SDs nearest it that such numbers can have print as {below} and {above}"
+    )
+    assert sd_possible(mean, below, n, items) is True
+    assert sd_possible(mean, above, n, items) is True
+    unit = Decimal(1).scaleb(-len(sd.partition(".")[2]))
+    between = Decimal(below) + unit
+    while between < Decimal(above):
+        assert sd_possible(mean, str(between), n, items) is False, between
+        between += unit
+
+
+def test_grimmer_of_few_numbers_past_100_000_samples_is_not_assessable() -> None:
+    """Four numbers with an SD of 400.003 leave over 100,000 samples to try, and the SD is
+    not assessable rather than passed on rsprite2's sums of squares alone; three with an
+    SD of 30000.0 leave fewer, and are passed as soon as a sample is found, as is 400.000
+    of four; and an SD that no sum of squares of the total's parity gives is ruled out
+    before any sample is tried. Where it says nothing, it says which limit: of 10,000,000
+    numbers the totals are too many."""
+    from manuscript_guard.stats.granularity import sd_possible, sd_unassessed
+
+    assert sd_possible("3.50", "400.003", 4) is None
+    assert sd_unassessed("3.50", 4) == "more than 100,000 samples would be tried"
+    assert sd_possible("3.50", "400.000", 4) is True
+    assert sd_possible("3.3", "30000.0", 3) is True
+    assert sd_possible("3.50", "10.00", 4) is False
+    assert sd_possible("3.4", "0.0", 10_000_000) is None
+    assert sd_unassessed("3.4", 10_000_000) == "more than 100,000 totals would be tried"
+
+
 # Heathers and Brown's DEBIT (2019, osf.io/5vb3u, read 2026-11-12): their Table 1, of 163,
 # whose one deliberate mistake is 0.19 with 0.35; and their sample of 100, 15 of whom said
 # yes, against an SD of 0.28, 0.36, 0.44 and 0.52, of which only 0.36 is right.

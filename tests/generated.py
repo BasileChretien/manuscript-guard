@@ -19088,6 +19088,10 @@ BINARY_LABELS = ("Male sex", "Current smoker", "Diabetes", "Employed", "Married"
 SD_ROWS = ("down", "up", "wrong", "se", "alone", "binary right", "binary wrong",
                "binary population", "binary se", "binary count", "binary percent",
                "unnamed")  # fmt: skip
+#: The kinds of row the table of two to four people a column holds one of: an SD of real
+#: answers printed below its true value and one above, one no such numbers give, and one
+#: whose sum of squares rsprite2's GRIMMER allows and no sample of so few has (B2).
+FEW_ROWS = ("down", "up", "wrong", "unreached")
 #: How a row of counts and their shares labels them, and how a row of percentages does.
 COUNT_LABELS = ("{name}", "{name}, n (%)")
 PERCENT_LABELS = ("{name}", "{name}, %")
@@ -19118,18 +19122,47 @@ def _half_about(printed: str) -> tuple[Fraction, Fraction]:
     return max(value - half, Fraction(0)), value + half
 
 
-def _squares_fit(total: int, count: int, printed: str) -> bool:
-    """Whether some sum of squares of `count` whole numbers totalling `total` has an SD
-    within half a unit of `printed`: whole, of the total's parity, and no less than that of
-    the total spread evenly, tried one by one."""
+def _sums_allow(total: int, count: int, printed: str) -> list[int]:
+    """The sums of squares of `count` whole numbers totalling `total` whose SD is within half
+    a unit of `printed` as far as rsprite2's GRIMMER asks: whole, of the total's parity, and
+    no less than that of the total spread evenly, tried one by one."""
     low, high = _half_about(printed)
     mean_square = Fraction(total * total, count)
     whole, over = divmod(total, count)
     least = (count - over) * whole**2 + over * (whole + 1) ** 2
     first = math.ceil((count - 1) * low**2 + mean_square)
     last = math.floor((count - 1) * high**2 + mean_square)
-    return any((square - total) % 2 == 0 and square >= least
-               for square in range(first, last + 1))  # fmt: skip
+    return [square for square in range(first, last + 1)
+            if (square - total) % 2 == 0 and square >= least]  # fmt: skip
+
+
+@cache
+def _sample_squares(total: int, count: int, reach: int) -> frozenset[int]:
+    """The sums of squares of `count` whole numbers totalling `total`, each within `reach`
+    of their mean, tried sample by sample: the numbers in order, the last what the total
+    leaves."""
+    centre = total // count
+    found = set()
+    for sample in itertools.combinations_with_replacement(
+        range(centre - reach, centre + reach + 1), count - 1
+    ):
+        last = total - sum(sample)
+        if last >= sample[-1]:
+            found.add(sum(value * value for value in sample) + last * last)
+    return frozenset(found)
+
+
+def _squares_fit(total: int, count: int, printed: str) -> bool:
+    """Whether some `count` whole numbers totalling `total` have an SD within half a unit of
+    `printed`. From five numbers on, a sum of squares `_sums_allow` is one some have; under
+    five it may not be, so the samples are tried. No number of a sum of squares S is further
+    from the mean than the root of S - total^2 / count; the numbers that far, rounded up to a
+    power of two, are tried once for each total."""
+    allowed = _sums_allow(total, count, printed)
+    if count >= 5 or not allowed:
+        return bool(allowed)
+    spread = math.isqrt(max(allowed) - total * total // count) + 2
+    return not _sample_squares(total, count, 1 << spread.bit_length()).isdisjoint(allowed)
 
 
 def _ones_fit(mean: str, count: int, printed: str) -> bool:
@@ -19181,6 +19214,33 @@ def _whole_spread(draw: st.DrawFn, count: int, kind: str) -> tuple[str, str, boo
     raise AssertionError("no SD rounded that way")  # pragma: no cover
 
 
+@cache
+def _unreached(total: int, count: int) -> tuple[int, ...]:
+    """The sums of squares that rsprite2's GRIMMER allows `count` whole numbers totalling
+    `total` and no sample of them has, up to an SD of 4: none from five numbers on."""
+    whole, over = divmod(total, count)
+    least = (count - over) * whole**2 + over * (whole + 1) ** 2
+    most = math.floor((count - 1) * 16 + Fraction(total * total, count))
+    reached = _sample_squares(total, count, 1 << (math.isqrt(most - least) + 2).bit_length())
+    return tuple(square for square in range(least, most + 1, 2) if square not in reached)
+
+
+def _unreached_spread(draw: st.DrawFn, count: int) -> tuple[str, str, bool]:
+    """A mean of `count` answers from 1 to 7, two to four of them, at two places, and an SD
+    that rsprite2's GRIMMER passes and no sample of so few gives: a sum of squares of the
+    total's parity and no less than the evenest that no numbers have. Three totalling 13
+    can have squares summing to 69 or 73 but not to 71 (B2, scrutiny 1.0.0)."""
+    total = draw(st.sampled_from([total for total in range(count, 7 * count + 1)
+                                  if _unreached(total, count)]))  # fmt: skip
+    square = draw(st.sampled_from(_unreached(total, count)))
+    variance = Fraction(count * square - total * total, count * (count - 1))
+    for places in (2, 3, 4):
+        printed = _root_to(variance, places)
+        if _sums_allow(total, count, printed) and not _squares_fit(total, count, printed):
+            return _a_mean(total, count, 2), printed, False
+    raise AssertionError(f"no SD prints {square} alone")  # pragma: no cover
+
+
 def _binary_spread(draw: st.DrawFn, count: int, kind: str) -> tuple[str, str, bool]:
     """A mean of `count` numbers each 0 or 1 at two places with an SD of `kind`, and whether
     DEBIT passes it: "binary right" the sample SD, "binary population" the SD over n where no
@@ -19206,7 +19266,8 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     """A paper with a table of two arms whose header names each one's n, different, a row of
     each kind of `SD_ROWS` in an order drawn, each cell made for its column's n. Then a
     table whose second column's header names its spread a standard error, and one whose
-    header's first cell does, each with a row of SDs no whole numbers give. With the labels
+    header's first cell does, each with a row of SDs no whole numbers give. Then a table of
+    two arms of two to four people each, a row of each kind of `FEW_ROWS`. With the labels
     an auditor names for --whole-numbers and for --binary, as they would type them, and
     each mean with a spread the reading finds (`Spread`): per table, the rows of whole
     numbers in order, then the rows of numbers each 0 or 1."""
@@ -19226,15 +19287,17 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     def row(label: str, cells: list[str]) -> None:
         lines.append("| " + " | ".join([label, *cells]) + " |")
 
-    def spread_row(label: str, kind: str, test: str, held: list[bool]) -> list[Spread]:
-        """A row of `kind`, one cell a column; what the reading finds in it, where
+    def spread_row(label: str, kind: str, test: str, held: list[bool],
+                   ns: list[int] = sizes) -> list[Spread]:  # fmt: skip
+        """A row of `kind`, one cell a column of `ns`; what the reading finds in it, where
         `held[column]` says whether the cell is held to anything."""
-        made = [(_binary_spread if test == "binary" else _whole_spread)(draw, n, kind)
-                for n in sizes]  # fmt: skip
+        made = [_unreached_spread(draw, n) if kind == "unreached" else
+                (_binary_spread if test == "binary" else _whole_spread)(draw, n, kind)
+                for n in ns]  # fmt: skip
         row(label, [draw(st.sampled_from(SPREAD_CELLS)).format(m=mean, s=sd)
                     for mean, sd, _fits in made])  # fmt: skip
         return [(test, len(lines), mean, sd, n, fits if keep else None)
-                for (mean, sd, fits), n, keep in zip(made, sizes, held, strict=True)]
+                for (mean, sd, fits), n, keep in zip(made, ns, held, strict=True)]
 
     first = draw(st.sampled_from(("Characteristic", "Characteristic, mean (SD)")))
     table(first, [draw(st.sampled_from(HEADED)).format(arm=arm, n=n)
@@ -19277,6 +19340,13 @@ def sd_tables(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[Spread]]
     # The header's first cell names a standard error over every column.
     table("Characteristic, mean (SE)", [f"First (n = {sizes[0]})", f"Second (n = {sizes[1]})"])
     expected += spread_row(whole[5], "wrong", "whole", [False, False])
+    # Two to four people a column, a row of each kind of `FEW_ROWS` in an order drawn.
+    few = [draw(st.integers(2, 4)), draw(st.integers(2, 4))]
+    table(first, [draw(st.sampled_from(HEADED)).format(arm=arm, n=n)
+                  for arm, n in zip(("Pilot", "Comparison"), few, strict=True)])  # fmt: skip
+    for kind in draw(st.permutations(FEW_ROWS)):
+        label = draw(st.sampled_from(SD_LABELS)).format(name=whole[FEW_ROWS.index(kind)])
+        expected += spread_row(label, kind, "whole", [True, True], few)
     lines += ["", draw(sentence).capitalize() + ".", ""]
     return ("\n".join(lines), [label.lower() for label in whole],
             [label.lower() for label in binary], expected)  # fmt: skip
@@ -30167,9 +30237,11 @@ ORACLE_GRIM = ("from a total", "between totals", "tie rounded down", "not assess
                "every mean fits", "several items", "trailing nought", "negative")  # fmt: skip
 #: For GRIMMER: an SD of answers drawn, one a unit off it, one no whole numbers give, an SD
 #: of two to four answers a few units off theirs, one of a mean that several totals print,
-#: one of means of several items, one beside a mean GRIM rules out, and an SD of nought.
+#: one of means of several items, one beside a mean GRIM rules out, an SD of nought, and an
+#: SD of two to four numbers whose sum of squares rsprite2's GRIMMER allows and no sample of
+#: so few has.
 ORACLE_GRIMMER = ("from data", "a unit off", "no such SD", "small sample", "many sums",
-                  "several items", "mean impossible", "all the same")  # fmt: skip
+                  "several items", "mean impossible", "all the same", "unreached")  # fmt: skip
 #: For DEBIT: the sample SD of a count of ones, the population SD, a unit off the sample's,
 #: one no count gives, all noughts, all ones, a mean and an SD to three places, and a mean
 #: that no count of ones gives.
@@ -30213,9 +30285,12 @@ def _oracle_grim(draw: st.DrawFn, kind: str) -> dict[str, Any]:
 
 def _oracle_grimmer(draw: st.DrawFn, kind: str) -> dict[str, Any]:
     items = draw(st.integers(2, 3)) if kind == "several items" else 1
-    n = {"small sample": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
+    n = {"small sample": (2, 4), "unreached": (2, 4), "many sums": (10, 60)}.get(kind, (5, 50))
     n = draw(st.integers(*n))
     places = 1 if kind == "many sums" else 2
+    if kind == "unreached":
+        mean, sd, _fits = _unreached_spread(draw, n)
+        return {"x": mean, "sd": sd, "n": n, "items": 1}
     if kind == "all the same":
         value = draw(st.integers(1, 7))
         return {"x": f"{value}.00", "sd": draw(st.sampled_from(("0.00", "0.0", "0"))), "n": n,

@@ -35927,7 +35927,129 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
         sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
 
 
+
+# ------------------------------------------------- what an audited paper's statements say
+
+from generated import statement_notes  # noqa: E402
+
+from manuscript_guard.auditing import statements as audit_statements  # noqa: E402
+
+
+def _statement_notes(text: str) -> list[tuple[str, str]]:
+    starts = [0, *(at + 1 for at, char in enumerate(text) if char == "\n")]
+
+    def place(offset: int) -> tuple[None, int, str]:
+        line = bisect.bisect_right(starts, offset)
+        return None, line, f"manuscript/main.md:{line}"
+
+    return sorted((f.code, f.subject) for f in audit_statements.notes(text, place))
+
+
+@holds(100, statement_notes())
+def test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice(
+    drawn: tuple[str, list[tuple[str, str]], str],
+) -> None:
+    """Whatever their names, their order and the forms of their copies, the audit notes a
+    statement that says it is still to come, a data statement that promises a deposit and
+    names nothing to find it by, and each statement printed again in its words; and nothing of
+    a patent pending, a funder's promise, data on request, a deposit named, a copy in other
+    words, or a run-in name outside a Declarations section (`auditing.statements`; Basile,
+    2026-12-16)."""
+    noisy, owed, quiet = drawn
+    assert _statement_notes(noisy) == owed, noisy
+    assert _statement_notes(quiet) == [], quiet
+
+
+def _a_run_in_name_opens_a_statement_anywhere(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_declares", lambda kinds, declarations: True)
+
+
+def _a_patent_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_PENDING", re.compile(
+        r"\bpending\b|\bto be (?:added|confirmed)\b|\bplaceholder\b", re.IGNORECASE))
+
+
+def _data_on_request_is_a_promised_deposit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_ON_REQUEST", re.compile(r"(?!)"))
+
+
+def _a_named_deposit_is_still_promised(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_identified", lambda text: False)
+
+
+def _a_promise_in_any_statement_is_a_deposit(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_deposits", lambda kind: True)
+
+
+def _copies_are_compared_as_typed(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_words", lambda text: text.strip())
+
+
+def _any_two_statements_of_a_kind_are_printed_twice(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_words", lambda text: "said" if text.strip() else "")
+
+
+def _a_name_of_no_kind_ends_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_OTHER_NAME_WORDS", 0)
+
+
+def _a_sentence_of_five_words_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_OTHER_NAME_WORDS", 6)
+
+
+def _initials_are_a_name(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_INITIALS", re.compile(r"(?!)"))
+
+
+def _a_verb_in_the_past_is_a_name(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_PAST", re.compile(r"(?!)"))
+
+
 BROKEN = {
+    "a run-in name opens a statement anywhere": (
+        _a_run_in_name_opens_a_statement_anywhere,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a patent pending is a placeholder": (
+        _a_patent_pending_is_a_placeholder,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "data on request is a promised deposit": (
+        _data_on_request_is_a_promised_deposit,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a named deposit is still promised": (
+        _a_named_deposit_is_still_promised,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a promise in any statement is a deposit": (
+        _a_promise_in_any_statement_is_a_deposit,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "copies are compared as typed": (
+        _copies_are_compared_as_typed,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "any two statements of a kind are printed twice": (
+        _any_two_statements_of_a_kind_are_printed_twice,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a name of no kind ends nothing": (
+        _a_name_of_no_kind_ends_nothing,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a sentence of five words is a name": (
+        _a_sentence_of_five_words_is_a_name,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "initials are a name": (
+        _initials_are_a_name,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a verb in the past is a name": (
+        _a_verb_in_the_past_is_a_name,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
     "every chart is a figure": (
         _every_chart_is_a_figure,
         test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,

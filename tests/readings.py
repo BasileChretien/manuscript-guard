@@ -22,6 +22,7 @@ no such reading until the rename is merged.
 
 from __future__ import annotations
 
+import bisect
 import json
 import re
 import shutil
@@ -1190,6 +1191,27 @@ def _statements() -> Reading:
         have nothing under them (`gates/statements.py`)."""
         return {"stated": stated(text),
                 "empty": [[heading.title, heading.line] for heading in empty_headings(text)]}
+
+    return read
+
+
+@reading("statement notes")
+def _statement_notes() -> Reading:
+    """The notes an audit makes on what a paper's statements say, whatever the journal
+    (`auditing.statements`): each its code, the kind of its statement and its line. Absent
+    where the audit makes none, as one before an audited paper's item 14 (2026-12-15) did
+    not."""
+    from manuscript_guard.auditing.statements import notes
+
+    def read(given: dict[str, Any]) -> list[list[Any]]:
+        text = given["text"]
+        starts = [0, *(at + 1 for at, char in enumerate(text) if char == "\n")]
+
+        def place(offset: int) -> tuple[None, int, str]:
+            line = bisect.bisect_right(starts, offset)
+            return None, line, f"manuscript/main.md:{line}"
+
+        return [[f.code, f.subject, f.line] for f in notes(text, place)]
 
     return read
 

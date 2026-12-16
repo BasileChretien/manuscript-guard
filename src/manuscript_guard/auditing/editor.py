@@ -286,6 +286,12 @@ KINDS: tuple[Kind, ...] = (
          "identifier or with a temporary link, or a dataset's DOI the references do not list.",
          _codes("G4", "data-statement-forbidden", "data-identifier-missing",
                 "data-link-temporary", "data-doi-uncited")),
+    Kind("statements", ASK,
+         "A statement at the end of the paper that says part of it is still to come, a data "
+         "statement that promises a deposit and names nothing to find it by, or a statement "
+         "printed twice in the same words.",
+         _codes("G4", "statement-placeholder", "data-deposit-promised",
+                "statement-printed-twice")),
     Kind("boxes", ASK,
          "A box the journal prints beside the abstract, or a graphical abstract, missing, "
          "headed otherwise, or past the journal's limits on its items and words.",

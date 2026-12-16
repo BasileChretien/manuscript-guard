@@ -18,6 +18,28 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **An audit reads what a paper's statements say only as far as Basile chose to**
+  (`auditing/statements.py`, docs/audit.md, "The statements"; 2026-12-16): each point below is
+  a choice he made, and the notes say nothing past it. Accepted.
+  - A run-in heading that a PDF prints as a sentence, "Funding.", opens a statement under a
+    Declarations heading only: elsewhere, under a Discussion for instance, such sentences
+    open nothing, and the statements are read by their headings and labels alone. Pinned by
+    `tests/test_audit_statements.py::test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarations`.
+  - A statement is printed twice only where its words are the same, its case, marks and white
+    space aside: a copy with one word changed, or one cut short, is not said. Pinned by
+    `tests/test_audit_statements.py::test_two_statements_of_a_kind_in_other_words_are_not_printed_twice`.
+  - A deposit is promised by a deposit verb in the future tense, a deposit made publicly
+    available, or one put off to acceptance or publication. Data offered on request promise
+    none, and "the code will be shared on GitHub" is not read as a promise. Pinned by
+    `tests/test_audit_statements.py::test_a_data_statement_with_an_identifier_or_on_request_is_not_noted`
+    and `tests/test_audit_statements.py::test_a_promise_to_share_is_not_read_as_a_deposit`.
+  - A sentence of a Declarations section of three words or fewer that names no statement of
+    a standard kind and says nothing, "Animal welfare.", "Consent for publication." or "Nil.",
+    ends the statement before it: a statement whose answer is "Nil." holds nothing and is not
+    compared.
+    A longer one, "Patient and public involvement.", does not, and the statement before it
+    runs on into what follows. Accepted.
+
 - **`pip install manuscript-guard` takes the newest release, not the named one**
   (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
   the releases of every day are plain numbers there, so only a number typed after `==` gives

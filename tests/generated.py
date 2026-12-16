@@ -13553,6 +13553,123 @@ def statement_papers(
             restated)
 
 
+# ------------------------------------------------- what an audited paper's statements say
+
+#: A sentence of each kind that says nothing an audit's note on the statements is about
+#: (`auditing.statements`), none of them a name: each says something. The funding
+#: statement's promises a publication that is no deposit of data.
+NOTED_BODIES = {
+    "data": ("The extract is held by the agency and can be requested from it.",
+             "The counts are printed in the tables of the supplement."),
+    "ethics": ("The committee of the hospital approved the protocol.",
+               "No approval was needed for flying kites."),
+    "funding": ("The funder will publish its own report of the work.",
+                "The department of the first author paid for the work."),
+    "interests": ("AB holds a patent pending on the method.",
+                  "AB has applied for a patent (pending) on the device."),
+    "contributions": ("AB drew the kites and CD timed the flights.",
+                      "Both authors checked the wind tables."),
+    "ai_use": ("A language model corrected the English of two paragraphs.",
+               "A language model suggested the wording of the title."),
+}  # fmt: skip
+#: A sentence that says its statement is still to come (`statement-placeholder`).
+PENDING_SENTENCES = (
+    "The forms of two co-authors are pending.", "The grant number is still pending.",
+    "The approval of the second site remains pending.", "The names of the funders are to be added.",
+    "The reference of the committee is to be confirmed.", "Placeholder for the second funder.",
+)  # fmt: skip
+#: A Data availability statement that promises a deposit and names nothing to find it by
+#: (`data-deposit-promised`).
+PROMISED_DEPOSITS = (
+    "The flight logs and the wind tables will be archived in Zenodo.",
+    "The code will be deposited in Dryad.", "The tables will also be uploaded to Figshare.",
+    "The scripts will be made publicly available on GitHub.",
+    "We will make the counts openly available in the OSF.",
+    "The data will be shared upon acceptance.",
+)  # fmt: skip
+#: The same promise that names the deposit, and data offered on request, none of them noted.
+NAMED_DEPOSITS = (
+    "The flight logs will be archived in Zenodo (https://doi.org/10.5281/zenodo.1234567).",
+    "The reads will be deposited in GEO under GSE123456.",
+    "The tables will be uploaded to Figshare (https://doi.org/10.6084/m9.figshare.7654321).",
+)  # fmt: skip
+ON_REQUEST = (
+    "The data will be made available on reasonable request to the authors.",
+    "The scripts will be released to researchers who request them from the first author.",
+)  # fmt: skip
+#: A name of no standard kind, which ends the statement before it in a Declarations section.
+OTHER_NAMES = ("Animal welfare", "Consent for publication", "Code availability")
+#: What a data statement says after its promise or its offer, none of it a name: a sentence
+#: of five words, one in the past and one of initials.
+SAID_AFTER_DATA = " The logs list each flight. Logs checked twice. AB and CD."
+#: How a second copy of a statement differs from the first as typed and not in its words.
+COPIED = (str.lower, str.upper, lambda text: text.rstrip("."), lambda text: f" {text}  ")
+
+
+@st.composite
+def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
+    """A paper whose statements the audit notes, the notes it is owed as (code, kind), and a
+    paper whose statements it notes nothing of (`auditing.statements`). Each example holds one
+    of every kind of input, so that a rule broken for any of them fails under every seed:
+
+    - a Declarations section of run-in statements, each opened by a sentence that is only its
+      name, one with a sentence saying it is still to come and the data statement promising a
+      deposit with no identifier, ended by a name of no kind and holding sentences that are no
+      name: one of five words, one in the past and one of initials;
+    - three statements printed again in their words as other cases and marks type them, one
+      under a heading, one after a label in emphasis and one after a plain label, and one of
+      another kind printed again in other words;
+    - outside any Declarations section, sentences that are only names before a placeholder and
+      a promise, which open nothing;
+    - in the quiet paper, a disclosure of a patent pending, a funder's promise to publish, data
+      offered on request, a promised deposit that names its DOI or accession, and every copy in
+      other words."""
+    kinds = draw(st.permutations(list(NOTED_BODIES)))
+    titles = {kind: draw(st.sampled_from(DECLARED_TITLES[kind])) for kind in kinds}
+    bodies = {kind: draw(st.sampled_from(NOTED_BODIES[kind])) for kind in kinds}
+    pending = draw(st.sampled_from(kinds))
+    first = {**bodies,
+             "data": draw(st.sampled_from(PROMISED_DEPOSITS)) + SAID_AFTER_DATA}
+    other_name = draw(st.sampled_from(OTHER_NAMES))
+    said = {kind: first[kind] + (f" {draw(st.sampled_from(PENDING_SENTENCES))}"
+                                 if kind == pending else "") for kind in kinds}  # fmt: skip
+    copied = ["data", *draw(st.permutations([kind for kind in kinds if kind != "data"]))[:3]]
+    forms = draw(st.permutations(["heading", "label", "plain label"]))
+    # Three of the four ways, so that two at least change the copy's letters or marks.
+    changed = draw(st.permutations(COPIED))[:3]
+
+    def copy(kind: str, form: str, text: str) -> str:
+        title = titles[kind]
+        return {"heading": f"# {title}\n\n{text}\n",
+                "label": f"# Further statements\n\n**{title}:** {text}\n",
+                "plain label": f"# Other statements\n\n{title}: {text}\n"}[form]
+
+    def paper(statements: dict[str, str], copies: list[str]) -> str:
+        # The data statement is followed by a name of no kind, which ends it.
+        run_in = " ".join(f"{titles[kind]}. {statements[kind]}"
+                          + (f" {other_name}. Not needed." if kind == "data" else "")
+                          for kind in kinds)  # fmt: skip
+        outside = (f"{titles[pending]}. {draw(st.sampled_from(PENDING_SENTENCES))} "
+                   f"{titles['data']}. {draw(st.sampled_from(PROMISED_DEPOSITS))}")
+        return ("# Introduction\n\nWe read 412 records.\n\n# Discussion\n\n"
+                f"{outside}\n\n# Declarations\n\n{run_in}\n\n" + "\n".join(copies)
+                + "\n# References\n")  # fmt: skip
+
+    noisy = [copy(kind, form, change(said[kind]))
+             for kind, form, change in zip(copied[:3], forms, changed, strict=True)]
+    other = copied[3]
+    noisy.append(copy(other, "heading", f"{bodies[other]} It was read again in 2024."))
+    owed = [("statement-placeholder", pending), ("data-deposit-promised", "data"),
+            *(("statement-printed-twice", kind) for kind in copied[:3])]
+    quiet_said = {**bodies, "data": draw(st.sampled_from(ON_REQUEST)) + SAID_AFTER_DATA,
+                  "funding": NOTED_BODIES["funding"][0],
+                  "interests": draw(st.sampled_from(NOTED_BODIES["interests"]))}
+    quiet = [copy("data", forms[0], draw(st.sampled_from(NAMED_DEPOSITS))),
+             *(copy(kind, form, f"{quiet_said[kind]} It was read again in 2024.")
+               for kind, form in zip(copied[1:3], forms[1:], strict=True))]
+    return paper(said, noisy), sorted(owed), paper(quiet_said, quiet)
+
+
 # --------------------------------------------------- the head over a fetched PDF's title
 
 #: The cited work each first page below is judged against, its DOI and its title.
@@ -29139,6 +29256,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
              *(text for _kind, _title, text in drawn[2]), *drawn[3]])),
         texts(),
     ),  # fmt: skip
+    "statement notes": statement_notes().flatmap(
+        lambda drawn: st.sampled_from([{"text": drawn[0]}, {"text": drawn[2]}])),
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),
     "pdf shown": pdf_first_pages().map(lambda drawn: [text for text, _work in drawn]),
     "pdf evidence": pdf_evidence().map(

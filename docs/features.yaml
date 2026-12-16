@@ -1177,6 +1177,28 @@ features:
       text is its label alone; a PDF is read only where its lines were rebuilt into paragraphs (DESIGN.md,
       Known gaps).
 
+  - id: audit-statements
+    stage: others
+    title: What the statements say
+    says: >-
+      Notes, whatever the journal, a statement that says it is still to come, a Data
+      availability statement that promises a deposit and names nothing to find it by, and a
+      statement printed twice in the same words; a run-in heading a PDF prints as a sentence
+      ("Funding.") opens a statement under a Declarations heading.
+    status: works
+    commands: [audit]
+    tests:
+      - tests/test_properties.py::test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice
+      - tests/test_audit_statements.py::test_the_three_notes_are_said_where_they_stand
+      - tests/test_audit_statements.py::test_the_audit_lists_the_notes_apart_and_strict_does_not_count_them
+      - tests/test_corruption.py::test_a_pdf_s_placeholder_promised_deposit_and_second_statement_are_noted_by_the_audit
+    docs: docs/audit.md
+    limits: >-
+      A run-in heading is read under a Declarations heading only; a statement is printed twice
+      only where its words are the same; a promise is a deposit verb in the future tense or
+      one put off to acceptance, and an offer on request is none; a statement in both the main
+      text and the supplement is printed once in each.
+
   - id: audit-page
     stage: others
     title: Audit in a web browser

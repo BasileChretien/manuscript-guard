@@ -105,6 +105,10 @@ kinds:
   data-statement: >-
     The data availability statement does not yet meet the journal's policy. Please say where
     the data can be found, with a persistent identifier, and cite any dataset it names.
+  statements: >-
+    A statement at the end of the paper is not finished, promises a deposit of the data
+    without saying where it will be found, or is printed twice. Please complete it, give the
+    deposit's identifier, and keep one copy.
   boxes: >-
     A box the journal prints beside the abstract, or a graphical abstract, is missing or does
     not meet the journal's rules. Please put it right.

@@ -4206,6 +4206,44 @@ def test_an_abstract_that_differs_from_its_results_fails_the_audit_of_a_pdf(
     assert main(["audit", str(paper), "--strict"]) == 1
 
 
+def test_a_pdf_s_placeholder_promised_deposit_and_second_statement_are_noted_by_the_audit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An audited PDF (2026-12-15, item 14) set its declarations as run-in headings, which a
+    PDF prints as sentences: "Competing interests." over a statement one sentence of which
+    said it was still to come, and "Data availability." over one that promised a deposit on
+    a repository and named nothing to find it by, printed again under a heading of its own.
+    Without --journal the audit said none of it. Each is a note now, whatever the journal,
+    and --strict does not count them (Basile, 2026-12-16)."""
+    import json
+    import sys
+
+    from manuscript_guard.cli import main
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "Of 412 records, 77 had the outcome.", "Methods",
+             "We read 412 records.", "Results", "Of 412 records, 77 had the outcome.",
+             "Declarations",
+             "Funding. The Kite Trust paid for the work. Competing interests. AB is",
+             "paid by a kite maker that had no part in this work. The forms of two",
+             "co-authors are still pending. Data availability. The flight logs will",
+             "be deposited in Figshare. Consent for publication. Not needed.",
+             "Data availability",
+             "The flight logs will be deposited in Figshare."]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    assert main(["audit", str(paper), "--strict"]) == 0
+    capsys.readouterr()
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    noted = [(item["code"], item["counted"]) for item in said["findings"]
+             if item["section"] == "Statements (G4)"]  # fmt: skip
+    assert noted == [("statement-placeholder", False), ("data-deposit-promised", False),
+                     ("statement-printed-twice", False)]  # fmt: skip
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

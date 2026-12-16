@@ -127,6 +127,7 @@ section in full and every finding with its place, its context and its hint, as o
 | Abstract against Results | each number of the Abstract looked for where the paper reports, and each of its intervals and tests held to its one counterpart there, ending with what a match is worth | an interval or a test that differs from its counterpart |
 | Small cells recoverable by subtraction | each count held back ("<5") that a total beside it gives away, with the count it can only be | one a printed total gives away |
 | Writing (G6) and Language (G14) | what `check` says of the words, on a project made for the paper | no |
+| Statements (G4) | a statement that says it is still to come, a Data availability statement that promises a deposit and names nothing to find it by, and a statement printed twice, whatever the journal | no |
 | References (G7) | the reference list counted, its numbered citations held to it, and with `--lookup` what the registries say | no |
 | Journal (G4), with `--journal` | the main document held to the journal's profile: its limits, abstract, sections, statements, data statement and boxes; what was not checked; the profile's rules no gate checks, as a checklist | no |
 | Document, with `--journal` | each .docx's tracked changes, comments and hidden text, and the names Word keeps; with `--authors`, an author named where the review is blind | an author named where the review is blind |
@@ -395,6 +396,27 @@ from a PDF, a LaTeX or Word paper's own PDF among them: a PDF's paragraphs are g
 table's or a legend's words read as prose. Of the 81 such findings judged on real papers,
 from PDF papers and from LaTeX papers' own PDFs, 35 were right. From Word, LaTeX or Markdown
 it is still a warning.
+
+**The statements.** Whatever the journal, and with no `--journal`, the audit reads each
+paper's statements as `check` finds them: under a heading of their kind, after a paragraph's
+label of it, and, under a Declarations heading, after a sentence that is only a statement's
+name ("Funding.", "Data availability."), which is how a run-in heading reads once a PDF has
+lost its bold. It makes three notes, none counted by `--strict`:
+
+- `statement-placeholder`: a sentence of a statement that says its text is still to come
+  ("The forms of two co-authors are still pending.", "to be added", "to be confirmed"), or a
+  statement that says only that. A "patent pending" is a disclosure and says no such thing.
+  "TBD", "TODO" and "XXX" are G6's.
+- `data-deposit-promised`: a Data availability statement that promises a deposit ("will
+  archive", "will be deposited", "will be made publicly available", "upon acceptance") and
+  names no DOI, accession number, handle or archived link. Data offered on request are no
+  promise of a deposit.
+- `statement-printed-twice`: a statement of a kind whose words are those of an earlier one,
+  case, marks and white space aside, with where the first stands. The other two notes are said
+  of the first copy only.
+
+The main text and the supplement are each read as one document: a statement printed in both is
+printed once in each.
 
 **The tables and figures.** G2 holds a project's tables and figures to the order ICMJE asks
 for ("Number tables consecutively in the order of their first citation in the text"), and the

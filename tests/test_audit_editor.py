@@ -20,6 +20,7 @@ import pytest
 from test_finding_keys_source import SRC, made
 
 from manuscript_guard.auditing import NOTICE, READER_FLAGS, by_title, editor
+from manuscript_guard.auditing import statements as audit_statements
 from manuscript_guard.auditing.report import Item
 from manuscript_guard.cli import main
 from manuscript_guard.findings import FAIL, INFO, WARN
@@ -363,6 +364,8 @@ def made_by_the_audit() -> set[tuple[str, str]]:
     found |= {("G7", code) for code in _literal_calls(SRC / "gates" / "lookups.py", "_finding",
                                                        "_standing")}  # fmt: skip
     found |= {("G7", code) for code in by_title.CODES.values()}
+    # Made through `_finding`, each code a constant of the module (`auditing/statements.py`).
+    found |= {(audit_statements.GATE, code) for code in audit_statements.CODES}
     found |= {("audit", code) for code in _literal_calls(SRC / "auditing" / "package.py",
                                                           "say")}  # fmt: skip
     # Made through a callable handed in, or a constructor `made` does not read (round 1).

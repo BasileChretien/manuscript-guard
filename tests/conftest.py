@@ -47,9 +47,9 @@ REQUIRE_LATEX = "MANUSCRIPT_GUARD_REQUIRE_LATEX"
 
 #: Set by CI to the poppler it installs, as `pdftotext -v` names its version ("24.04.0").
 #: The tests that rebuild a PDF's paragraphs from where each word is set skip where the
-#: pdftotext found (`auditing.pdf_layout.program`: the one `MANUSCRIPT_GUARD_POPPLER` names,
-#: else the one on PATH) is not poppler's; with this set, the suite refuses to start unless
-#: it is that poppler's.
+#: pdftotext asked for each word's place (`pdf_program.places_program`: the one
+#: `MANUSCRIPT_GUARD_POPPLER` names, else the first poppler on PATH that reads a PDF) is not
+#: poppler's; with this set, the suite refuses to start unless it is that poppler's.
 REQUIRE_POPPLER = "MANUSCRIPT_GUARD_REQUIRE_POPPLER"
 
 #: The version on the line that names the program, wherever that line falls in the output.
@@ -217,6 +217,18 @@ def zotero_kept_away(request: pytest.FixtureRequest):
     with pytest.MonkeyPatch.context() as patch:
         patch.delenv("MANUSCRIPT_GUARD_NO_ZOTERO", raising=False)
         yield
+
+
+@pytest.fixture(autouse=True)
+def pdftotext_chosen_afresh():
+    """Each test chooses its pdftotext afresh (`pdf_program.forget`). The choice is kept for
+    a process, so a test that changes PATH, the variable or `subprocess.run` would otherwise
+    find the choice an earlier test made, or leave its own to a later one."""
+    from manuscript_guard import pdf_program
+
+    pdf_program.forget()
+    yield
+    pdf_program.forget()
 
 
 def _require_latex() -> None:

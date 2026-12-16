@@ -43,6 +43,7 @@ from manuscript_guard.checking.items import SCHEMA
 from manuscript_guard.checking.methods import GROUP as METHODS_GROUP
 from manuscript_guard.checking.methods import _section
 from manuscript_guard.literature.bibfile import read_entries as _records_read_here
+from manuscript_guard.text.citekeys import KEY, key_of
 from manuscript_guard.text.placeholders import ANCHOR, PLACEHOLDER, without_anchors
 from manuscript_guard.titles import printed_setting
 
@@ -95,7 +96,7 @@ _NOT_A_WORK = frozenset({".csv", ".bib", ".nbib", ".ris"})
 #: an exact-string search here did not, so that value's sentences were neither shown nor digested.
 BINDING = PLACEHOLDER
 #: A citation as the manuscript writes it, bracketed or narrative.
-CITEKEY = re.compile(r"@([A-Za-z][\w:.#$%&+?<>~/-]*)")
+CITEKEY = re.compile(rf"@({KEY})")
 #: A stop, then a space, then something that can start a sentence. The opening bracket matters:
 #: a numbered-citation style writes "Okada et al. [@key]." and the stop in "al." is not an end.
 #: A stop, then spaces, then what may open a sentence: a capital, a quotation mark, straight
@@ -383,9 +384,9 @@ def cited_sentences(documents: list[Document]) -> list[CitedSentence]:
                     # `.rstrip(".,;:")` as `zotero/citations.py` does it: a narrative citation
                     # that ends a sentence is written "as @key." and the stop is not part of the
                     # key, so without this the sentence was on no item at all.
-                    found.group(1).rstrip(".,;:")
+                    key_of(found.group(1))
                     for found in CITEKEY.finditer(sentence)
-                    if found.group(1).rstrip(".,;:") in known
+                    if key_of(found.group(1)) in known
                 }
             )
             if not keys:

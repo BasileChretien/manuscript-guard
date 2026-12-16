@@ -3,6 +3,15 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A braced citation key is read as words (2026-12-16).** Pandoc reads a key in braces,
+  `[@{who-extraction:2020}]`, and the project's readers took the key's words for the
+  sentence's: its "extraction" dated the data, and its digits were the manuscript's numbers.
+  A DOI holding a bracket, cited as a key, is read whole only in braces
+  (`@{doi:10.1016/S0140-6736(20)30183-5}`), so the braced form had to be read before a work
+  could be cited by its DOI. The plain and braced forms are one grammar now,
+  `text/citekeys.py`, which G7, masking, the co-author check, `audit`'s sentences and the
+  rules that pass over a key read (DESIGN.md, "A work cited by its identifier is looked up,
+  and its entry written from the answer").
 - **The year of a citation typed as text in five more forms, its hint in `bind` and the
   annotated copy, and a cited work with no identifier named by its key (2026-12-14).** The
   2026-11-09 triage left them to fix, and Basile chose how (2026-12-14). Under "The year of

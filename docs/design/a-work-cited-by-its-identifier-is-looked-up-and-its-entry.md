@@ -1,7 +1,9 @@
 # A work cited by its identifier is looked up, and its entry written from the answer
 
-Designed 2026-12-16, not built. Zotero with Better BibTeX is the first thing a newcomer has to
-install, and without it the build falls back to a `references.bib` written by hand
+Designed 2026-12-16. The first of its three pull requests is built: the reader, and G7's
+checks of an identifier key's form; the lookup and the build are not. Zotero with Better
+BibTeX is the first thing a newcomer has to install, and without it the build falls back to a
+`references.bib` written by hand
 (`docs/install.md`). Manubot (github.com/manubot/manubot, BSD-2-Clause Plus Patent) lets an
 author cite `[@doi:10.1038/nature12373]` or `[@pmid:31978945]` and fetches the reference
 itself. This design does the same here. The idea is Manubot's and no code is taken from it.
@@ -64,7 +66,8 @@ author's when a paragraph comes back from Word, and it refuses a paragraph holdi
 patterns miss. Masking blanks a braced key just as it blanks a plain one, so a DOI's digits are
 never read as one of the manuscript's numbers (G1). This closes the Known gap "A braced
 citation key is read as words"
-(`tests/test_datasets.py::test_a_braced_citation_key_is_read_as_words`). A LaTeX manuscript
+(`tests/test_datasets.py::test_a_braced_citation_key_is_passed_over_as_a_plain_one_is`).
+A LaTeX manuscript
 cites with `\cite{doi:10.1038/nature12373}`. There the braces of `\cite` already delimit the
 key, so nothing is cut.
 
@@ -229,7 +232,10 @@ Each comes with its cases in `tests/test_corruption.py`, its rows in `docs/featu
 commands.md`, `docs/install.md`: Zotero becomes optional).
 
 1. **The reader and G7.** The one key grammar, plain and braced; masking; the identifier keys
-   recognised; `identifier-key-malformed`, `-cut` and `-not-looked-up`. The rule reads text,
+   recognised; `identifier-key-malformed` and `-cut`. Until the second, a well-formed
+   identifier key with no entry is `citation-unresolved`, as any key with no entry is: the
+   hint of `identifier-key-not-looked-up` names `manuscript-guard lookup`, which looks such
+   a key up only from the second, so the code comes with it. The rule reads text,
    so it comes with generated inputs (`tests/generated.py`, `tests/readings.py`,
    `tests/test_properties.py`): identifier keys of each kind, plain and braced, in brackets
    and narrative, with the marks pandoc leaves out after them, cut DOIs, in Markdown and in
@@ -237,7 +243,8 @@ commands.md`, `docs/install.md`: Zotero becomes optional).
    because `audit` reads pandoc keys in a real paper's text through the same pattern.
 2. **The lookup and `sync-bib`.** The plan for identifier keys; DataCite's creators and
    relations; the arXiv, Open Library and Citoid clients, each tested against a server on a
-   loopback port; the block and `sync-bib`; `identifier-key-unwritten`,
+   loopback port; the block and `sync-bib`; `identifier-key-not-looked-up`,
+   `identifier-key-unwritten`,
    `identifier-entries-stale`, `isbn-unconfirmed`; record schema 4. The confirmation at
    submission (`identifier-key-unconfirmed`, `sign` for any author, the checker's answers) is
    a PR of its own if this one grows past what one review can read.

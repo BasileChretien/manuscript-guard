@@ -18692,6 +18692,52 @@ def printed_reference_lists(
     return "\n".join(lines) + "\n", spans, expected
 
 
+#: How an entry of a PDF's numbered list gives its identifier, each by its name: the lines it
+#: ends with, and the DOI and the PMID read of it and whether it is held back as one that may
+#: run on (an author's paper, 2026-12-15). `{doi}` is a DOI's prefix and the first part of its
+#: suffix, which ends on a hyphen; `{rest}` the rest; `{pmid}` a PMID.
+IDENTIFIED_BY = {
+    "a DOI on one line": (["doi:{doi}{rest}"], "{doi}{rest}", None, False),
+    "a DOI cut at its hyphen": (["doi:{doi}", "{rest}"], "{doi}{rest}", None, False),
+    "a DOI's link cut at its hyphen": (["https://doi.org/{doi}", "{rest}."], "{doi}{rest}", None,
+                                       False),
+    "a DOI cut at its hyphen, a word after it": (["doi:{doi}", "Epub ahead of print."], None,
+                                                 None, True),
+    "a PubMed link": (["https://pubmed.ncbi.nlm.nih.gov/{pmid}/"], None, "{pmid}", False),
+    "NCBI's older PubMed link": (["http://www.ncbi.nlm.nih.gov/pubmed/{pmid}"], None, "{pmid}",
+                                 False),
+    "a PubMed link cut after its prefix": (["https://pubmed.ncbi.nlm.nih.gov/", "{pmid}/"], None,
+                                           "{pmid}", False),
+    "a PMID typed": (["PMID: {pmid}."], None, "{pmid}", False),
+    "a link to another site's pubmed": (["https://example.org/pubmed/{pmid}"], None, None,
+                                        False),
+}
+#: The rests of a DOI cut at its hyphen, as Elsevier's, an AACR journal's and a society's are.
+_DOI_RESTS = ("{n}({yy})00{m}-{d}", "{n}.ABC-{yy}-{m}", "20{yy}-0{d}-{m}")
+
+
+@st.composite
+def identified_entries(draw: st.DrawFn) -> tuple[str, list[tuple[str, str | None, str | None,
+                                                                 bool]]]:  # fmt: skip
+    """A PDF's numbered list whose entries give their identifier each way of `IDENTIFIED_BY`,
+    in an order drawn, every way in every example; with each entry's way, its DOI and its PMID
+    as they are to be read, and whether it is held back as one that may run on."""
+    lines = ["References"]
+    expected = []
+    for number, how in enumerate(draw(st.permutations(tuple(IDENTIFIED_BY))), start=1):
+        shown, doi, pmid, held = IDENTIFIED_BY[how]
+        parts = {"n": draw(st.integers(1000, 9999)), "m": draw(st.integers(100, 9999)),
+                 "yy": draw(st.integers(10, 99)), "d": draw(st.integers(1, 9))}  # fmt: skip
+        fill = {"doi": f"10.{draw(st.integers(1000, 99999))}/s{draw(st.integers(100, 9999))}-",
+                "rest": draw(st.sampled_from(_DOI_RESTS)).format(**parts),
+                "pmid": str(draw(st.integers(10_000, 39_999_999)))}  # fmt: skip
+        lines.append(f"{number}. {draw(word_names())} A. A study of things. J Ex. 2019;1:1-2.")
+        lines += [line.format(**fill) for line in shown]
+        expected.append((how, doi.format(**fill).lower() if doi else None,
+                         pmid.format(**fill) if pmid else None, held))  # fmt: skip
+    return "\n".join(lines) + "\n", expected
+
+
 #: The first authors a generated list by author is sorted by, in order: a particle, a
 #: capital with an accent, which sorts as its letter does, and one with a stroke, which
 #: Unicode gives no letter and accent for and a list files under L, among them.
@@ -22140,6 +22186,23 @@ UNIDENTIFIED_ENTRIES = {
         "{a} {i}. {t}. Proceedings of the Example Academy. {year};{vol}:{page}-{end}.",
         "article",
     ),
+    # An author's paper, 2026-12-15: a last author's initials that spell a short word, "P." or
+    # "ST.", end the authors as any initials do; editors named as the authors end at "eds.".
+    "an article whose last author's initials spell a short word": (
+        "{a} {i}, {b} {short}. {t}. {journal}. {year};{vol}({issue}):{page}-{end}.", "article"),
+    "a chapter by its editors": (
+        "{a} {i}, {b} {j}, eds. {t}. In: {b} {j}, eds. Handbook of reports. {place}: "
+        "{publisher}; {year}.", "chapter"),
+    "a book by its editors": ("{a} {i}, {b} {j}, eds. {t}. {place}: {publisher}; {year}.",
+                              "book"),
+    # Round 1 of #1107's review: a given name's middle initial that spells a short word, "Kim P.
+    # Lee", ends no authors; only a surname written first, "Lee P.", does.
+    "an article in Chicago's style, a middle initial that spells a short word": (
+        "{a}, Ann {d}., and Kim {short}. {b}. \u201c{t}.\u201d {long} {vol}, no. {issue} ({year}): "
+        "{page}-{end}.", "article"),
+    "a conference paper in ACL's style, a middle initial that spells a short word": (
+        "Ann {a} and Kim {short}. {b}. {year}. {t}. In Proceedings of the {day}th {meeting} on "
+        "Records, pages {page}-{end}.", "conference paper"),
 }
 #: Titles an article or a book is cited by: one with a colon, one with accents, one with a
 #: question mark, one with "U.S.", whose stop ends no title, and one with an apostrophe.
@@ -22192,6 +22255,7 @@ _UNIDENTIFIED_PARTS = {
     "meeting": st.sampled_from(("Conference", "Symposium", "Workshop", "Congress", "Meeting")),
     "venue": st.sampled_from(("SIGIR", "RecSys", "NeurIPS", "EMNLP-IJCNLP")),
     "its": st.sampled_from(("2018 IEEE", "3rd", "International", "24th Annual")),
+    "short": st.sampled_from(("P", "PP", "ST", "ED", "DR", "VS", "NO")),
 }  # fmt: skip
 
 
@@ -29983,6 +30047,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "word lists marked": marked_word_lists().map(lambda drawn: drawn[0]),
     "word lists marked converted": st.one_of(marked_word_lists(), marked_word_lists(
         headings=False)).map(lambda drawn: drawn[0]),
+    "printed identifiers": identified_entries().map(lambda drawn: drawn[0]),
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),

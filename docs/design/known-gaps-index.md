@@ -5,14 +5,6 @@ the group it stands in and in the page's order. To read one, search that page fo
 first words of its title. Written by `python tools/known_gaps_index.py`, never by
 hand: run it after adding an entry, closing one or changing a title.
 
-## Waiting for a fix
-
-Defects, each pinned as it behaves today and marked `To fix.` in the page: the
-fix changes the test that pins it and moves the item to the closed page.
-
-- Links to the code are written in the Word documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org
-  - The LaTeX output of a Markdown manuscript, `build --latex` and `submit --latex`, holds no link, and the build …
-
 ## From the start
 
 - `pip install manuscript-guard` takes the newest release, not the named one
@@ -904,4 +896,4 @@ fix changes the test that pins it and moves the item to the closed page.
 - A work that truly has no date cannot pass `reference-undated`.
 - A `.bib` title is read as locked Title Case by its capitals and its braces alone.
 - A Word paper's reference list under no heading is found only by a field, a content control or a style this reads (Basile, 2026-12-14).
-- Links to the code are written in the Word documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org
+- Links to the code are written in the documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org

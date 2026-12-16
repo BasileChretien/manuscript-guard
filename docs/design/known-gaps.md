@@ -14098,7 +14098,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     place. The text each reads can differ, and with it the report: on 20 papers of the
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
-    14, the version named aside. Each report names the `pdftotext` that read it. CI's
+    14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
+    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
+    poppler read, and how often that changes the findings is not measured. Each report names
+    the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text
     needs poppler-data's character maps (a CJK font with no map of its own to Unicode) gives
@@ -15099,11 +15102,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
   - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
-    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
-    are kept by the words they share with it, so a title over a third of whose words are cut finds
-    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
-    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    registry's title and in what Crossref is asked, where the words of both readings are sent and
+    its answers kept by those they share with either (Basile, 2026-12-15); a cut before a capital
+    ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft hyphen inside a line; and a
+    first author's name that is cut is not joined. Pinned by
     `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
+  - A report names each place in a title a line's end may have cut, and shows the title as
+    printed: a hyphen hung inside a line, "Short- and long-term", is named too, since nothing in
+    the text tells it from a cut (round 1 of #1107's review). Pinned by
+    `tests/test_audit_by_title.py::test_a_hung_hyphen_is_shown_as_printed_and_named_only_as_a_place_that_may_be_a_cut`.
+  - Initials in capitals that spell a short word, "P.", "ST." or "ED.", end the authors only
+    after a surname written first: after an author whose undotted initials end before a comma,
+    a semicolon or "and", "Smith J, Lee P."; after the name's own comma, "Lee, P."; or where the
+    name opens the entry and the next word opens a title rather than ends a name (round 1 of
+    #1107's review). Elsewhere the stop is read as a short word's, as before, the authors run
+    on and the journal's name is read as the title: dotted initials, "Smith J.K., Lee P.", a
+    surname of two words with no particle, "Smith J, Garcia Lopez P.", and a lone author before
+    a title of one word or one whose capitalised words are joined by "and", "Okafor P. Kites.",
+    "Okafor P. Kites and Winds over Towns.". Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_initials_that_spell_a_short_word_are_as_known_gaps_says`.
     - An article by its volume, a comma and its pages is known only where its year stands in brackets
     after its authors, every one read, and both its pages are given. Not read are, for instance, one
     page alone ("Cell 4, 105."), two pages that read as years, 1500 to 2099, which may be an
@@ -16254,20 +16271,20 @@ What papers converted from Word showed (see "What papers converted from Word sho
     The audit still finds a reference list under a heading so written; the Markdown carries
     the links until they are taken out by hand. Accepted.
 
-- **Links to the code are written in the Word documents of a Markdown manuscript, for a
+- **Links to the code are written in the documents of a Markdown manuscript, for a
   repository on github.com, gitlab.com or codeberg.org**
   ([each-figure-table-and-number-links-to-the-script-that-made.md](each-figure-table-and-number-links-to-the-script-that-made.md)).
   The address is origin's, and a repository anywhere else, or a remote the build cannot
   read, gets no link; the page says so of each item. Pinned by
   `tests/test_code_links.py::test_a_remote_the_build_cannot_read_gives_no_repository`.
-  - The LaTeX output of a Markdown manuscript, `build --latex` and `submit --latex`, holds
-    no link, and the build writes no page; nor does the build of a manuscript written in
-    LaTeX. To fix.
-    Pinned by
-    `tests/test_code_links.py::test_the_latex_output_of_a_markdown_manuscript_has_no_link_yet`
-    and `tests/test_code_links.py::test_the_build_of_a_latex_manuscript_writes_no_page_yet`.
-  - A manuscript written in LaTeX, whose figures are placed by `\mgvalue{figure.key}`, gets
-    no link in its document. Accepted.
+  - A manuscript written in LaTeX, whose figures are placed by `\mg{figure.key}`, gets the
+    page but no link in its document. Pinned by
+    `tests/test_code_links.py::test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order`.
+  - On the page of a manuscript written in LaTeX, a file TeX inputs twice gives each of its
+    bindings one row, where TeX first reads it, and a binding in a command's definition gives
+    one row, however often the command is used: at the definition, or where TeX first loads
+    the author's package that holds it. A package that only another package loads is not
+    read, and gives none. Accepted.
   - A figure with no record of drawing (`render.record` in Python, `mg_record` in R) gets no
     link, since nothing says which script drew it. Pinned by
     `tests/test_code_links.py::test_a_figure_with_no_record_of_drawing_gets_no_link`.

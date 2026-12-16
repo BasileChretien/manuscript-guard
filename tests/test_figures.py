@@ -373,6 +373,28 @@ def test_a_figure_drawn_again_unchanged_keeps_its_record(tmp_path: Path) -> None
     assert document["vcs"]["sha"] == _git(root, "rev-parse", "HEAD") != first
 
 
+def test_a_record_drawn_with_uncommitted_changes_is_written_again(tmp_path: Path) -> None:
+    """Round 1 of #1113: a record drawn from a changed script before it was committed names a
+    commit that does not hold that script, and was kept once the script was committed, so a
+    build linked the figure to the older script. It is kept only where its tree was clean."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    first = _committed(root)
+    script.write_text("print(2)\n", encoding="utf-8")
+    record(script, svg)
+    assert json.loads(manifest_path(svg).read_text(encoding="utf-8"))["vcs"]["dirty"] is True
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "the changed script")
+    record(script, svg)
+    vcs = json.loads(manifest_path(svg).read_text(encoding="utf-8"))["vcs"]
+    assert vcs["sha"] == _git(root, "rev-parse", "HEAD") != first
+    assert vcs["dirty"] is False
+
+
 def test_a_record_naming_no_commit_is_written_once_there_is_one(tmp_path: Path) -> None:
     import json
 

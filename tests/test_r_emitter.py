@@ -3409,6 +3409,19 @@ def test_r_keeps_a_record_python_wrote_where_the_figure_is_drawn_again_unchanged
     record(script, output)
     assert written_by_r == manifest_path(output).read_bytes() != kept
 
+    # Round 1 of #1113: one drawn with the script changed and not yet committed names a
+    # commit that does not hold it, and R writes it again once it is committed.
+    script.write_bytes(b"plot(1:20)\n")
+    record(script, output)
+    assert b'"dirty": true' in manifest_path(output).read_bytes()
+    git("add", "-A")
+    git("commit", "-q", "-m", "the changed script")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    written_by_r = manifest_path(output).read_bytes()
+    assert git("rev-parse", "HEAD").encode() in written_by_r
+    assert b'"dirty": false' in written_by_r
+
 
 def test_r_refuses_to_record_outputs_of_two_figures(tmp_path: Path) -> None:
     """One manifest describes one figure, in R as in Python: outputs of two stems, or one

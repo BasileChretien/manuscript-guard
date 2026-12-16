@@ -352,7 +352,8 @@ reader, R's `jsonlite::fromJSON` or a browser's `JSON.parse`, refuses the file.
 
 A figure script records what it drew, so that `check` reads a PNG through the vector figure
 drawn with it, as Python's `render.record` does. In a project, the record also names the
-script by its path from the project's root, and in a repository the commit checked out:
+script by its path from the project's root, and in a repository the commit checked out when
+it was drawn:
 
 ```r
 pdf("figures/forest.pdf"); print(plot); dev.off()
@@ -360,9 +361,10 @@ png("figures/forest.png", width = 2000, height = 1200, res = 300); print(plot); 
 mg_record("figures/forest.R", "figures/forest.pdf", "figures/forest.png")
 ```
 
-A figure drawn again from the same script, with outputs byte for byte the same, keeps its
-record as it was, naming the commit it was first drawn at: a run after another commit changes
-no file.
+A figure drawn again from the same script, with outputs byte for byte the same, keeps a record
+that names a commit with nothing uncommitted in its tree, so a run after another commit changes
+no file. A record naming no commit, or drawn with uncommitted changes, is written again with
+the commit checked out.
 
 Draw an SVG with `svglite::svglite()`, which `ggsave()` uses for `.svg` where svglite is
 installed, or a PDF with `pdf()` or `cairo_pdf()`: base R's `svg()` draws the text as outlines,

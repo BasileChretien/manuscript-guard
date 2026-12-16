@@ -13,7 +13,9 @@ that G3 had inspected showed the correct value.
 So the pairing has to be recorded rather than assumed. A figure script calls `record()` with
 everything it wrote, and gets `figures/<stem>.render.json` holding each file's digest and
 the script's, and, in a project, the script's path from its root and the commit checked out
-(`vcs`), which a build reads to link the figure to the script at that commit. G3 skips a
+when it was drawn (`vcs`), which a build reads to link the figure to the script at that
+commit. Drawn again with the same script and outputs, a record naming a commit whose tree held
+no change is left as it is (`_drawn_as_recorded`). G3 skips a
 raster only when the manifest says it came from the same run as the vector it is standing
 behind, and both files still match their digests.
 
@@ -79,21 +81,31 @@ def record(script: str | Path, *outputs: str | Path) -> Path:
     return path
 
 
-#: The block of a record naming the commit, as `record` and R's `mg_record` write it.
+#: The block of a record naming the commit, as `record` and R's `mg_record` write it, and
+#: the line of it saying that nothing in the tree differed from that commit.
 _VCS = re.compile(r'  "vcs": \{\n(?:    [^\n]*\n)*?  \},\n')
+_CLEAN = re.compile(r'\n    "dirty": false,?\n')
 
 
 def _drawn_as_recorded(path: Path, text: str, names_commit: bool) -> bool:
     """Whether the record at `path` already says `text`, but for the commit: the same script,
     by name, path and digest, and the same outputs, each with its digest. It is then left as
     it is, naming the commit the figure was first drawn at, so that a run that draws the
-    same figure after another commit changes no file (Basile, 2026-12-16). One that names no
-    commit where `text` does is written, as the repository is newer than the record."""
+    same figure after another commit changes no file (Basile, 2026-12-16).
+
+    It is kept only where its commit holds the script it digests: one drawn with anything
+    uncommitted (`"dirty": true`) is written again, and so is one naming no commit where
+    `text` names one. One naming a clean commit is kept where no commit can be read now (git
+    not installed, or the project no longer a repository), as that commit still holds the
+    script."""
     try:
         old = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
     except (OSError, UnicodeDecodeError):
         return False
-    if names_commit and _VCS.search(old) is None:
+    block = _VCS.search(old)
+    if block is None and names_commit:
+        return False
+    if block is not None and _CLEAN.search(block.group()) is None:
         return False
     return _VCS.sub("", old, count=1) == _VCS.sub("", text, count=1)
 

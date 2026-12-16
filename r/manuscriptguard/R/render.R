@@ -3,8 +3,10 @@
 #' Mirrors `manuscript_guard.render.record` in the Python package, and writes the same file
 #' byte for byte where the inputs are the same: `<stem>.render.json` beside the first output,
 #' holding the script's name and digest and each output's digest, and, in a project, the
-#' script's path from its root and the commit checked out, which a build reads to link the
-#' figure to the script at that commit. G3 reads it to know that a
+#' script's path from its root and the commit checked out when it was drawn, which a build
+#' reads to link the figure to the script at that commit; drawn again with the same script and
+#' outputs, a record naming a commit whose tree held no change is left as it is. G3 reads it to
+#' know that a
 #' raster beside a vector of the same name came out of the same run, and skips the raster
 #' only then; without it, the PNG beside a PDF or an SVG drawn from R is reported
 #' `figure-render-unproven`. The R package had no such call, and the finding's hint named a
@@ -71,8 +73,8 @@ mg_record <- function(script, ...) {
 }
 
 #' Whether the record at `path` already says `text` but for the block naming the commit, as
-#' Python's `render._drawn_as_recorded` reads it: one naming no commit where `text` names one
-#' is not
+#' Python's `render._drawn_as_recorded` reads it: one drawn with anything uncommitted, or
+#' naming no commit where `text` names one, is not
 #' @noRd
 mg_drawn_as_recorded <- function(path, text, names_commit) {
   if (!file.exists(path)) return(FALSE)
@@ -81,7 +83,11 @@ mg_drawn_as_recorded <- function(path, text, names_commit) {
   if (is.null(old)) return(FALSE)
   old <- gsub("\r\n", "\n", old, fixed = TRUE, useBytes = TRUE)
   block <- '  "vcs": \\{\n(?:    [^\n]*\n)*?  \\},\n'
-  if (names_commit && !grepl(block, old, perl = TRUE, useBytes = TRUE)) return(FALSE)
+  found <- regmatches(old, regexpr(block, old, perl = TRUE, useBytes = TRUE))
+  if (names_commit && length(found) == 0) return(FALSE)
+  # Its commit holds the script it digests only where nothing in the tree differed from it.
+  if (length(found) == 1 &&
+      !grepl('\n    "dirty": false,?\n', found, perl = TRUE, useBytes = TRUE)) return(FALSE)
   identical(charToRaw(sub(block, "", old, perl = TRUE, useBytes = TRUE)),
             charToRaw(sub(block, "", enc2utf8(text), perl = TRUE, useBytes = TRUE)))
 }

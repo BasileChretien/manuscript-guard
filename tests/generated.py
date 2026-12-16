@@ -23587,6 +23587,90 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
     return text, keys, cut
 
 
+#: The words of a registry's title, by kind (`registry_titles`): a name, which a title in
+#: sentence case gives a capital past its first word; an acronym and a word in mixed case,
+#: which pandoc keeps as they are; a word in small letters; a small word a title in Title
+#: Case leaves small; a compound; the markup Crossref writes, `{n}` a name and `{w}` a word;
+#: and the characters LaTeX reads as commands, every one in every title.
+REGISTRY_NAMES = ("Paris", "Kingdom", "Escherichia", "Guillain", "Parkinson's", "Japan")
+REGISTRY_ACRONYMS = ("DNA", "COVID-19", "HIV", "mRNA", "eGFR", "SARS-CoV-2")
+REGISTRY_WORDS = ("injury", "reported", "cohort", "outcomes", "registry", "liver", "risk")
+REGISTRY_SMALL = ("of", "in", "and", "with", "for")
+REGISTRY_COMPOUNDS = ("long-term", "dose\u2013response", "five-year")
+REGISTRY_MARKUP = ("<i>{n} {w}</i>", "H<sub>2</sub>O", "<sup>18</sup>F-{w}", "<b>{w}</b>")
+#: The names a piece of markup brings, which a written title in sentence case locks.
+REGISTRY_MARKUP_NAMES = {"<i>{n} {w}</i>": ("{n}",), "H<sub>2</sub>O": ("H", "O"),
+                         "<sup>18</sup>F-{w}": ("F",), "<b>{w}</b>": ()}  # fmt: skip
+#: A tilde stands before a word or a number, never between two letters, which G7 reads as one
+#: word once written (Known gaps, "A tilde between two letters or a backslash").
+REGISTRY_SPECIALS = "&amp; 5% a_b {x} ~z ~5 #1 $2 x^2"
+
+
+@st.composite
+def registry_titles(draw: st.DrawFn) -> tuple[str, str, list[str]]:
+    """A title in sentence case and the same in Title Case, as a registry gives them, each
+    with a word of every kind (`REGISTRY_*`) in an order drawn and a subtitle after a colon;
+    and the names past the sentence-case title's first word and its colon's, which a written
+    entry locks. Every kind in every example, so that a rule broken for one fails under any
+    seed."""
+    name, inner = draw(st.sampled_from(REGISTRY_NAMES)), draw(st.sampled_from(REGISTRY_NAMES))
+    word = draw(st.sampled_from(REGISTRY_WORDS))
+    shape = draw(st.sampled_from(REGISTRY_MARKUP))
+    parts = [name, draw(st.sampled_from(REGISTRY_ACRONYMS)), word,
+             draw(st.sampled_from(REGISTRY_SMALL)), draw(st.sampled_from(REGISTRY_COMPOUNDS)),
+             shape.format(n=inner, w=word), REGISTRY_SPECIALS,
+             draw(st.sampled_from(REGISTRY_WORDS))]  # fmt: skip
+    tail = draw(st.permutations([draw(st.sampled_from(REGISTRY_WORDS)), "Japan"]))
+    sentence = f"Study of {' '.join(draw(st.permutations(parts)))}: {' '.join(tail)}"
+    names = [name, *(piece.format(n=inner) for piece in REGISTRY_MARKUP_NAMES[shape])]
+    names += ["Japan"] if tail[1] == "Japan" else []
+    return sentence, _title_cased(sentence), names
+
+
+def _title_cased(title: str) -> str:
+    """A title in Title Case: each word in small letters but the small ones given a capital,
+    the markup's tags and the entities left as they are."""
+
+    def capital(found: re.Match) -> str:
+        word = found.group()
+        return word if word in REGISTRY_SMALL or not word.islower() else word.capitalize()
+
+    return "".join(piece if piece[:1] in "<&" else
+                   re.sub(r"[^\W\d_]+(?:'[^\W\d_]+)*", capital, piece)
+                   for piece in re.split(r"(<[^>]+>|&\w+;)", title))  # fmt: skip
+
+
+#: The text of a `references.bib` around the written entries (`bib_with_entries`): entries
+#: of Zotero's and of the author's under an identifier key, a comment, and the ends a file
+#: may have: none, a newline, two, a space before one, a blank line before it all.
+#: Each piece ends its line, since an entry is read only where its `@` starts one (Known
+#: gaps, "An entry of a .bib file is read only where its @ starts a line").
+BIB_OUTSIDES = (
+    "@article{smith2020,\n  title = {A},\n}\n",
+    "\n@book{doe2019, title = {B}}\n",
+    "@comment{jabref-meta: databaseType:biblatex;}\n\n",
+    "@article{doi:10.1038/nature12373,\n  title = {Mine},\n}  \n",
+    "@misc{pmid:15317031, title = {Also mine}}\n\n\n",
+)
+
+
+@st.composite
+def bib_with_entries(draw: st.DrawFn) -> tuple[str, str, str]:
+    """A `references.bib`'s text with no written entries, every piece of `BIB_OUTSIDES` in it
+    in an order drawn, its end as the last piece leaves it or with no newline; and two sets of
+    written entries for its block, each of one to three entries under identifier keys."""
+    outside = "".join(draw(st.permutations(BIB_OUTSIDES)))
+    outside = outside.rstrip("\n") if draw(st.booleans()) else outside
+
+    def entries() -> str:
+        keys = draw(st.lists(st.sampled_from(("doi:10.1/a", "doi:10.5555/b.1", "pmid:123",
+                                              "pmid:31000001")),
+                             min_size=1, max_size=3, unique=True))  # fmt: skip
+        return "\n".join(f"@article{{{key},\n  title = {{{key[-1]}}},\n}}\n" for key in keys)
+
+    return outside, entries(), entries()
+
+
 #: Whole blocks for the reading of citations (`INPUTS`): identifier keys plain, braced and
 #: cut short, in groups and narrative.
 IDENTIFIER_KEY_BLOCKS = (
@@ -29419,6 +29503,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "tex outside maths": lines(),
     "title": lines(),
     "title held": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
+    "written titles": st.one_of(
+        registry_titles().flatmap(lambda drawn: st.sampled_from(drawn[:2])), lines()),
     "title alike": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "search words": lines(),
     "authors cited": lines(),

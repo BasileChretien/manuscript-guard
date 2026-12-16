@@ -142,18 +142,19 @@ def weak_claims(sentences: Sequence, typed: Mapping[str, Typed | None]) -> list[
     return found
 
 
-def _of_the_entry(record: dict, fields: dict[str, str] | None) -> bool:
+def _of_the_entry(project: Project, citekey: str, record: dict,
+                  fields: dict[str, str] | None) -> bool:
     """Whether a lookup record is of the work the `references.bib` entry names now, as
     `gates/lookups.py` judges it: an entry unchanged since its lookup, or changed with its
-    DOI and PMID as the record has them (round 1 of #492)."""
-    from manuscript_guard.gates.identifiers import doi_of, pmid_of
-    from manuscript_guard.literature.lookups import entry_digest
+    DOI and PMID as the record has them (round 1 of #492); an entry `lookup` wrote, by its
+    key's identifier (`literature/written.binding`)."""
+    from manuscript_guard.literature.written import binding
 
     if fields is None:
         return False
-    if entry_digest(fields) == record["entry_sha256"]:
+    digest, wanted = binding(project, citekey, fields)
+    if digest == record["entry_sha256"]:
         return True
-    wanted = {k: v for k, v in (("doi", doi_of(fields)), ("pmid", pmid_of(fields))) if v}
     return bool(wanted) and record["identifiers"] == wanted
 
 
@@ -169,7 +170,7 @@ def _typed(project: Project, citekey: str, fields: dict[str, str] | None) -> Typ
     record = read_record(project, citekey)
     if record is None or answers_digest(record) != record.get("answers_sha256"):
         return None
-    if not _of_the_entry(record, fields):
+    if not _of_the_entry(project, citekey, record, fields):
         return None
     types = publication_types(record)
     if not types:

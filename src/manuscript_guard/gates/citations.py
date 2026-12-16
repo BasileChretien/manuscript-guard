@@ -36,16 +36,24 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
-from manuscript_guard.gates.identifier_keys import key_finding
+from manuscript_guard.gates.identifier_keys import (
+    entries_finding,
+    identifier_key,
+    key_finding,
+    looked_up,
+    unwritten_finding,
+)
 from manuscript_guard.gates.identifiers import check_identifiers
 from manuscript_guard.gates.lookups import check_lookups
 from manuscript_guard.gates.printed_entries import prints_every_entry
+from manuscript_guard.literature.written import written_keys
 from manuscript_guard.zotero import Lookup, ZoteroUnavailable, available, lookup
 from manuscript_guard.zotero.citations import cited_as
 
 GATE = "G7"
 BIB_FILE = "references.bib"
-_BIB_KEY = re.compile(r"^@\w+\s*\{\s*([^,\s]+)", re.MULTILINE)
+#: An `@comment` names no key: the lines that hold the entries `lookup` writes are two.
+_BIB_KEY = re.compile(r"^@(?!(?i:comment)\b)\w+\s*\{\s*([^,\s]+)", re.MULTILINE)
 #: The key of an entry, not of an `@string`, an `@preamble` or an `@comment`, which name no
 #: work: what the note on the entries nothing cites counts and lists.
 _ENTRY_KEY = re.compile(r"^@(?!(?i:string|preamble|comment)\b)\w+\s*\{\s*([^,\s]+)",
@@ -76,13 +84,15 @@ def check_citations(project: Project, literature: Literature) -> Report:
     committed = bib_keys(project)
     bib_path = project.path("literature") / BIB_FILE
 
-    # Zotero is asked only when something is cited, and only about what is cited.
+    # Zotero is asked only when something is cited, and only about what is cited. A key that
+    # is a work's DOI or PMID is no Zotero item's: its entry is written by `lookup`.
+    asked = {key for key in seen if looked_up(key) is None}
     zotero = Lookup()
-    running = bool(seen) and available()
+    running = bool(asked) and available()
     online = running
     if running:
         try:
-            zotero = lookup(tuple(sorted(seen)))
+            zotero = lookup(tuple(sorted(asked)))
         except ZoteroUnavailable as exc:
             online = False
             report = report.with_findings(
@@ -97,7 +107,7 @@ def check_citations(project: Project, literature: Literature) -> Report:
 
     known = committed | zotero.found
     checkable = online or bool(committed)
-    if seen and not checkable:
+    if asked and not checkable:
         where = (
             "references.bib is empty" if bib_path.exists() else "there is no references.bib"
         )
@@ -160,6 +170,10 @@ def check_citations(project: Project, literature: Literature) -> Report:
         if (wrong := key_finding(use, known)) is not None:
             report = report.with_findings(wrong)
             continue
+        if looked_up(use.citekey) is not None and use.citekey not in known:
+            if (wrong := unwritten_finding(project, use, known)) is not None:
+                report = report.with_findings(wrong)
+            continue
         if checkable and use.citekey not in known and use.citekey not in zotero.ambiguous:
             report = report.with_findings(
                 Finding(
@@ -202,7 +216,7 @@ def check_citations(project: Project, literature: Literature) -> Report:
             )
         )
 
-    if seen and not online:
+    if asked and not online:
         reason = "Zotero could not be read" if running else "Zotero is not running"
         report = report.with_findings(
             Finding(
@@ -214,13 +228,16 @@ def check_citations(project: Project, literature: Literature) -> Report:
             )
         )
 
+    if (stale_block := entries_finding(project, seen)) is not None:
+        report = report.with_findings(stale_block)
     report = report.merge(_sources_exist(project, literature))
     report = report.merge(check_identifiers(project))
     # What the registries said of each cited reference, read from the records `lookup`
     # wrote; nothing is asked here.
     report = report.merge(check_lookups(project, sorted(seen), literature))
     report = report.merge(check_duplicates(project, seen))
-    stale = sorted(committed - seen) if committed else []
+    # An entry `lookup` wrote that nothing cites is `identifier-entries-stale`'s.
+    stale = sorted(committed - seen - written_keys(project)) if committed else []
     typed = typed_only(project, stale)
     latex = manuscript_format(project.path("manuscript")) == LATEX
     # Where the bibliography prints only the cited works, an entry nothing cites never
@@ -487,24 +504,36 @@ def _nearest(citekey: str, known: frozenset[str], raw: str = "") -> str:
 
 
 def sync_bib(project: Project) -> tuple[Path, int]:
-    """Write `literature/references.bib` from the keys the manuscript actually cites."""
+    """Write `literature/references.bib` from the keys the manuscript actually cites. A key
+    that is a work's identifier is not asked of Zotero: the entries `lookup` writes, and an
+    author's own entry under such a key, are kept as they stand (`literature/written.kept`).
+    Where nothing else is cited, the file is left as it is, and the count is 0. Raises
+    `literature.written.Broken` where the lines that hold the written entries are broken."""
+    from manuscript_guard.literature.written import kept
     from manuscript_guard.text.reader import citation_uses
     from manuscript_guard.zotero import export
 
     citekeys = sorted({use.citekey for use in citation_uses(project, whole=True)})
     if not citekeys:
         raise ZoteroUnavailable("the manuscript cites nothing, so there is no bibliography")
+    path = project.path("literature") / BIB_FILE
+    old = path.read_bytes().decode("utf-8", "replace") if path.is_file() else ""
+    keep = kept(old)
+    others = [key for key in citekeys if identifier_key(key) is None]
+    if not others:
+        return path, 0
 
     # The toolkit's own entry where Zotero holds none: the rest of the bibliography is not held
     # up for it.
-    held = lookup((software.KEY,)) if software.KEY in citekeys else Lookup()
-    ours = (software.KEY in citekeys and software.KEY not in held.found
+    held = lookup((software.KEY,)) if software.KEY in others else Lookup()
+    ours = (software.KEY in others and software.KEY not in held.found
             and software.KEY not in held.ambiguous)  # fmt: skip
-    asked = [key for key in citekeys if not (ours and key == software.KEY)]
+    asked = [key for key in others if not (ours and key == software.KEY)]
     text = export(asked) if asked else ""
     if ours:
         text = (text.rstrip("\n") + "\n\n" if text else "") + software.bibtex()
-    path = project.path("literature") / BIB_FILE
+    if keep:
+        text = (text.rstrip("\n") + "\n\n" if text else "") + keep
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
     return path, len(citekeys)

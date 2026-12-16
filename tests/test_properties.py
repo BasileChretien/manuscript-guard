@@ -20716,6 +20716,118 @@ def _a_doi_key_holding_a_bracket_is_told_cut(patch: pytest.MonkeyPatch) -> None:
                   lambda citekey, _glued: citekey if "(" in citekey else None)  # fmt: skip
 
 
+# --------------------------------------------- an entry `lookup` writes for a DOI key, G7
+
+from generated import bib_with_entries, registry_titles  # noqa: E402
+
+from manuscript_guard.literature import written as written_module  # noqa: E402
+
+
+def _read_title(value: str) -> str:
+    """A written title as G7 reads it: through `references.bib`, its braces taken out."""
+    import tempfile
+
+    from manuscript_guard.literature.bibfile import read_entries
+
+    with tempfile.TemporaryDirectory() as folder:
+        bib = Path(folder) / "references.bib"
+        bib.write_text(f"@article{{k,\n  title = {{{value}}},\n}}\n", encoding="utf-8")
+        return read_entries(bib)["k"]["title"]
+
+
+@holds(100, registry_titles())
+def test_g7_reads_a_written_title_as_the_registry_gave_it(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """Every word of the title `lookup` writes is one of the registry's, as G7 reads both
+    (`gates/lookups.title_held`): its check of the title always agrees with the record the
+    entry was written from, in sentence case and in Title Case alike."""
+    from manuscript_guard.gates.lookups import title_held
+
+    for registered in drawn[:2]:
+        written_title = written_module.title(registered)
+        assert title_held(_read_title(written_title), registered) == 1.0, (registered,
+                                                                            written_title)
+
+
+@holds(100, registry_titles())
+def test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """Pandoc lowers the capitals braces leave free in an English title, so a written title
+    in sentence case locks each word with a capital past its first and its colon's, names
+    included (Basile, 2026-12-16); one in Title Case is written as given, which G7's
+    `reference-title-locked` would warn of locked."""
+    from manuscript_guard.literature.title_case import locked_words
+
+    sentence, titled, names = drawn
+    locked = written_module.title(sentence)
+    for name in names:
+        assert "{" + name + "}" in locked, (sentence, locked, name)
+    assert not locked.startswith("{"), locked
+    assert locked_words(locked) == (), locked
+    unlocked = written_module.title(titled)
+    assert locked_words(unlocked) == (), unlocked
+    # A word in braces of its own: a group no command takes and no backslash opens.
+    assert re.search(r"(?<![\w\\])\{[^\W\d_][^{}\s]*\}", unlocked) is None, unlocked
+
+
+@holds(100, bib_with_entries())
+def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept(
+    drawn: tuple[str, str, str],
+) -> None:
+    """The block is added after the file as it was, byte for byte; read back whole; written
+    again with other entries, the rest of the file unchanged; and what `sync-bib` keeps is the
+    author's entries under identifier keys and the block."""
+    outside, first, second = drawn
+    once = written_module.with_block(outside, first)
+    assert once.startswith(outside), (outside, once)
+    assert written_module.parts(once).inside == first
+    twice = written_module.with_block(once, second)
+    assert twice == written_module.with_block(outside, second), (once, twice)
+    assert written_module.parts(twice).before + written_module.parts(twice).after == (
+        written_module.parts(once).before + written_module.parts(once).after)
+    assert written_module.hand_written(twice) == {"smith2020", "doe2019",
+                                                  "doi:10.1038/nature12373", "pmid:15317031"}
+    kept = written_module.kept(twice)
+    assert kept.endswith(written_module.END + "\n") and second in kept, kept
+    assert "@article{doi:10.1038/nature12373," in kept and "@misc{pmid:15317031," in kept
+    assert "smith2020" not in kept and "jabref" not in kept, kept
+    assert written_module.with_block(twice, "") == written_module.parts(twice).before + (
+        written_module._block("") + written_module.parts(twice).after)
+
+
+def _a_title_case_title_is_locked(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "locked_words", lambda *_args: ())
+
+
+def _a_name_is_left_free(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "title", lambda value: written_module._written(
+        [(re.sub(r"\s+", " ", text), style) for text, style in written_module._segments(value)],
+        locking=False))  # fmt: skip
+
+
+def _a_tilde_is_its_command(patch: pytest.MonkeyPatch) -> None:
+    patch.setitem(written_module._ESCAPES, "~", r"\textasciitilde{}")
+
+
+def _the_block_takes_the_end_of_the_file(patch: pytest.MonkeyPatch) -> None:
+    original = written_module.with_block
+
+    def stripped(text: str, inside: str) -> str:
+        found = written_module.parts(text)
+        if found.inside is None:
+            return original(text.rstrip() + "\n", inside)
+        return original(text, inside)
+
+    patch.setattr(written_module, "with_block", stripped)
+
+
+def _sync_bib_keeps_only_the_block(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "kept", lambda text: written_module._block(
+        written_module.parts(text).inside or ""))  # fmt: skip
+
+
 # ------------------------------------------------------- a citation typed as text, G2
 
 from generated import typed_citations  # noqa: E402
@@ -38773,6 +38885,26 @@ BROKEN = {
     "the mask passes over a braced key": (
         _the_mask_with("citation-bare", r"(?<![\w`])-?@[A-Za-z][\w:.#$%&+?<>~/-]*"),
         test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript,
+    ),
+    "a written title in Title Case is locked": (
+        _a_title_case_title_is_locked,
+        test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case,
+    ),
+    "a name in a written title is left free": (
+        _a_name_is_left_free,
+        test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case,
+    ),
+    "a written tilde is its command": (
+        _a_tilde_is_its_command,
+        test_g7_reads_a_written_title_as_the_registry_gave_it,
+    ),
+    "the written entries take the end of the file": (
+        _the_block_takes_the_end_of_the_file,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "sync-bib keeps only the written entries": (
+        _sync_bib_keeps_only_the_block,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
     ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,

@@ -23938,6 +23938,111 @@ def addressed(draw: st.DrawFn) -> tuple[str, list[str]]:
     return text, keys
 
 
+# ------------------------------------------------------------- identifier keys, G7
+
+#: An identifier of each kind an identifier key names (DESIGN.md, "A work cited by its
+#: identifier is looked up, and its entry written from the answer"), none ending in a stop.
+IDENTIFIER_KEYS = {
+    "doi": ("10.1038/nature12373", "10.1002/pds.1001", "10.5281/zenodo.1234567",
+            "10.1093/aje/kwab_001"),
+    "pmid": ("15317031", "1", "38012345"),
+    "arxiv": ("1706.03762", "1706.03762v1", "2101.01234v12", "hep-th/9901001"),
+    "isbn": ("978-0-262-03384-8", "0-306-40615-2", "9780306406157"),
+}  # fmt: skip
+#: A citation of the key `{k}`, read whole: in a group, with a locator, suppressed, beside
+#: another key, narrative with a mark `{m}` after it, and each in pandoc's braces; and
+#: narrative with a locator or a footnote's mark glued to it, which pandoc ends the key at.
+IDENTIFIER_KEY_SHAPES = (
+    "[@{k}]", "[see @{k}, p. 4]", "[-@{k}]", "[@{k}; @smith2020]", "@{k}{m}", "[@{{{k}}}]",
+    "[see -@{{{k}}}, p. 4]", "@{{{k}}}{m}", "@{k}[p. 4]", "@{k}[^note]",
+)  # fmt: skip
+#: The marks after a narrative key pandoc and the toolkit read as the sentence's (a mark
+#: such as "?" the toolkit reads as the key's: Known gaps, "A plain key ends after a mark
+#: pandoc leaves out").
+KEY_MARKS = ("", ".", ",", ";", ":")
+#: A DOI that holds a character a plain key ends at, a round bracket or a semicolon, and
+#: the key pandoc 3.9.0.2 reads of it written plain (2026-12-15).
+CUT_DOIS = (
+    ("10.1016/S0140-6736(20)30183-5", "10.1016/S0140-6736"),
+    ("10.1016/0140-6736(93)90590-K", "10.1016/0140-6736"),
+    ("10.1002/sim.CO;2-E", "10.1002/sim.CO"),
+)  # fmt: skip
+#: A citation of the DOI key `{c}`, cut short where written plain and whole in braces; the
+#: last with a locator glued to it.
+CUT_DOI_SHAPES = (
+    "[@{c}]", "[see @{c}, p. 4]", "@{c}{m}", "(see @{c})", "[@{{{c}}}]", "@{{{c}}}{m}",
+    "@{c}[p. 4]",
+)  # fmt: skip
+
+
+@st.composite
+def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+    """Text citing an identifier of every kind in every shape of `IDENTIFIER_KEY_SHAPES`, and each
+    DOI of `CUT_DOIS` in every shape of `CUT_DOI_SHAPES`, its prefix in a case drawn, in an order
+    drawn among drawn words; the keys read, and the whole key of each one cut short. Every
+    kind and every shape in every example, so that a rule broken for one fails under any
+    seed."""
+    after = st.sampled_from((" ", ". ", ", ", "\n", "\n\n"))
+    pieces, keys, cut = [], [], []
+
+    def prefixed(kind: str) -> str:
+        return draw(st.sampled_from((kind, kind.upper(), kind.capitalize()))) + ":"
+
+    for shape in IDENTIFIER_KEY_SHAPES:
+        for kind, identifiers in IDENTIFIER_KEYS.items():
+            key = prefixed(kind) + draw(st.sampled_from(identifiers))
+            pieces.append(shape.format(k=key, m=draw(st.sampled_from(KEY_MARKS))))
+            keys += [key, "smith2020"] if "smith2020" in shape else [key]
+    for shape in CUT_DOI_SHAPES:
+        for whole, read in CUT_DOIS:
+            prefix = prefixed("doi")
+            pieces.append(shape.format(c=prefix + whole, m=draw(st.sampled_from(KEY_MARKS))))
+            braced = "{{{c}}}" in shape
+            keys.append(prefix + (whole if braced else read))
+            if not braced:
+                cut.append(prefix + whole)
+    text = "".join(
+        f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
+        f"{piece}{draw(after)}"
+        for piece in draw(st.permutations(pieces))
+    )
+    return text, keys, cut
+
+
+#: Whole blocks for the reading of citations (`INPUTS`): identifier keys plain, braced and
+#: cut short, in groups and narrative.
+IDENTIFIER_KEY_BLOCKS = (
+    " [@{doi:10.1016/S0140-6736(20)30183-5}] ", " [@doi:10.1016/S0140-6736(20)30183-5] ",
+    " @{DOI:10.1002/sim.CO;2-E}. ", " (see @doi:10.1002/sim.CO;2-E) ", " @pmid:15317031, ",
+    " [see -@{arxiv:1706.03762v1}, p. 4] ", " [@isbn:978-0-262-03384-8; @{a{b}c}] ",
+)  # fmt: skip
+
+
+#: A LaTeX citation of the keys `{k}`, which its braces end.
+LATEX_IDENTIFIER_SHAPES = ("\\cite{{{k}}}", "\\citep[p.~4]{{{k}}}", "\\citet{{{k}}}",
+                           "\\cite{{{k},smith2020}}")  # fmt: skip
+
+
+@st.composite
+def latex_identifier_cited(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """A LaTeX document citing an identifier of every kind and each DOI of `CUT_DOIS` in
+    every shape of `LATEX_IDENTIFIER_SHAPES`, and the keys read: each whole, since the
+    command's braces end it."""
+    identifiers = {kind: draw(st.sampled_from(found)) for kind, found in IDENTIFIER_KEYS.items()}
+    identifiers |= {f"doi{at}": whole for at, (whole, _read) in enumerate(CUT_DOIS)}
+    pieces, keys = [], []
+    for shape in LATEX_IDENTIFIER_SHAPES:
+        for kind, identifier in identifiers.items():
+            key = kind.rstrip("0123456789") + ":" + identifier
+            pieces.append(shape.format(k=key))
+            keys += [key, "smith2020"] if "smith2020" in shape else [key]
+    body = "".join(
+        f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} {piece}. "
+        for piece in draw(st.permutations(pieces))
+    )
+    return f"\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n", keys
+
+
 # ------------------------------------------------------- a citation typed as text, G2
 
 #: A citation typed as text, each form G2's hint reads, `{n}` the first author's name, `{o}`
@@ -29286,7 +29391,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "latex titles": latex_titles().flatmap(
         lambda cases: st.sampled_from([files for _kind, files, _titles in cases])),
     "plan citations": credited_plans().map(lambda drawn: drawn[0]),
-    "citations": texts((), ADDRESS_BLOCKS),
+    "citations": texts((), ADDRESS_BLOCKS + IDENTIFIER_KEY_BLOCKS),
     "mask": st.one_of(
         texts(TERMS),
         masked_blocks().map(lambda drawn: drawn[0]),

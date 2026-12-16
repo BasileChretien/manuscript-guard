@@ -24027,6 +24027,90 @@ def test_an_e_mail_address_is_no_citation_and_a_key_beside_one_still_is(project:
     assert unresolved == ["@ghostKey2020 matches nothing in the library"]
 
 
+# A DOI with a bracket in it, as the Lancet's and SICI DOIs hold, cited as a plain key: pandoc
+# 3.9.0.2 reads the key to the bracket and prints the rest as text (2026-12-15).
+_CUT_LANCET = "doi:10.1016/S0140-6736(20)30183-5"
+_CUT_SICI = "doi:10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
+
+
+def test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught(project: Path) -> None:
+    """A plain DOI key that runs on into a bracket is cut there by pandoc, which then finds
+    no entry under the part it read and prints the rest of the DOI in the sentence. G7 says
+    so, gives the braced form, and does not also say the part matches nothing. In braces,
+    in a group or narrative, the key is read whole."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + (
+        f"\nA claim [@{_CUT_LANCET}].\n\nAs @{_CUT_LANCET} found.\n\n"
+        f"(see @{_CUT_LANCET}).\n\nA model [see @{_CUT_SICI}, p. 4].\n\n"
+        f"In braces [@{{{_CUT_LANCET}}}] and @{{{_CUT_SICI}}}.\n"), encoding="utf-8")  # fmt: skip
+    report = _g7(project)
+    cut = [f for f in report.failures if f.code == "identifier-key-cut"]
+    told = (_CUT_LANCET, _CUT_SICI, _CUT_LANCET, _CUT_LANCET)
+    assert [f.hint for f in cut] == [f"cite it in braces, @{{{key}}}, which pandoc reads to the "
+                                     "closing brace" for key in told], cut
+    assert cut[0].message == ("@doi:10.1016/S0140-6736 is cut short: pandoc ends a key at "
+                              '"(", and prints the rest of the DOI as text'), cut[0].message
+    unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
+    assert unresolved == [f"@{{{_CUT_LANCET}}} matches nothing in the library",
+                          f"@{{{_CUT_SICI}}} matches nothing in the library"], unresolved
+
+
+def test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut(project: Path) -> None:
+    """Round 1 of #1108: a locator or a footnote's mark glued to a narrative DOI key,
+    `@doi:...[p. 4]` or `@doi:...[^2]`, is no part of the key to pandoc, which cites the key
+    whole; G7 tells no cut, and the key resolves. A cut DOI with a locator glued to it is
+    told with its whole key, the locator left out. Known gaps, "A DOI holding a square
+    bracket, cited plain, is not told cut": a square bracket ends what follows a key, so
+    `[@doi:10.1234/y[1]2]`, which pandoc reads as `doi:10.1234/y`, a well-formed DOI,
+    matches nothing and is not told cut (round 2 of #1108)."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + (
+        "\nAs @doi:10.1038/nature12373[^2] showed.\n\n[^2]: A note.\n"
+        "\nAs @doi:10.1038/nature12373[p. 4] showed.\n\nAs @doi:10.1/x(1)2[p. 4] showed.\n"
+        "\nA claim [@doi:10.1234/y[1]2].\n"), encoding="utf-8")  # fmt: skip
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{doi:10.1038/nature12373,\n  title = {A work},\n  author = {Doe, Jane},\n"
+        "  journal = {A journal},\n  year = {2013},\n  doi = {10.1038/nature12373}\n}\n"),
+        encoding="utf-8")  # fmt: skip
+    report = _g7(project)
+    cut = [f.hint for f in report.failures if f.code == "identifier-key-cut"]
+    assert cut == ["cite it in braces, @{doi:10.1/x(1)2}, which pandoc reads to the closing "
+                   "brace"], cut
+    unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
+    assert unresolved == ["@doi:10.1234/y matches nothing in the library"], unresolved
+
+
+def test_an_identifier_key_whose_identifier_is_malformed_is_caught(project: Path) -> None:
+    """A key that names a DOI, PMID, arXiv identifier or ISBN, in any case, whose identifier
+    fails the checks G7 makes of an entry's: said as such rather than as a key the library
+    lacks. A well-formed one with no entry still matches nothing; a key that opens with
+    another word is no identifier key; and a malformed one the author holds an entry under
+    is that entry's."""
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + (
+        "\nClaims [@pmid:12a4; @isbn:978-0-262-03384-9; @arxiv:17060.3762; @DOI:10.1038].\n"
+        "\nMore [@doi:10.1038/nature12373; @smith:2020; @pmid:99x].\n"), encoding="utf-8")
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + (
+        "\n@article{pmid:99x,\n  title = {A work},\n  author = {Doe, Jane},\n"
+        "  journal = {A journal},\n  year = {2020}\n}\n"), encoding="utf-8")
+    report = _g7(project)
+    malformed = [f.message for f in report.failures if f.code == "identifier-key-malformed"]
+    assert malformed == [
+        '@pmid:12a4 is cited by its PMID, and "12a4" is not a number',
+        '@isbn:978-0-262-03384-9 is cited by its ISBN, and "978-0-262-03384-9" is not an '
+        "ISBN-10 or ISBN-13 whose check digit adds up",
+        '@arxiv:17060.3762 is cited by its arXiv identifier, and "17060.3762" has neither of '
+        'its forms, "2101.01234" or "hep-th/9901001"',
+        '@DOI:10.1038 is cited by its DOI, and "10.1038" has not the shape of a DOI, "10.", a '
+        'registrant\'s number, "/" and a suffix',
+    ], malformed
+    unresolved = [f.message for f in report.failures if f.code == "citation-unresolved"]
+    assert unresolved == ["@doi:10.1038/nature12373 matches nothing in the library",
+                          "@smith:2020 matches nothing in the library"], unresolved
+
+
 # An entry of `references.bib` a Word paper cites only as typed text. `init --from` makes a
 # group a key only if each of its parts names an entry, so one unknown author leaves the
 # rest typed, and G7 said of them that nothing cites them (the real-paper corpus, window C:

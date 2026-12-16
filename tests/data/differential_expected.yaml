@@ -771,6 +771,13 @@ expected:
       on the line after the option, a curly quote and `manuscript-guard "submit"`, the kinds
       new in this pull request, are let through by the base and held by the working tree; a
       message in quotes in which nothing is expanded is let through by both
+  - reading: citations
+    why: >-
+      a braced key, pandoc's `@{...}`, is read as the key between its braces, as pandoc 3.9.0.2
+      reads it (the first pull request of the A1 design): `[see -@{arxiv:1706.03762v1}, p. 4]`
+      and `@{doi:10.1016/S0140-6736(20)30183-5}` hold no key for the base, which starts a key
+      at a letter only, and `arxiv:1706.03762v1` and the whole DOI key for the working tree; a
+      plain key is read by both as it was
   - reading: pdf sidebars
     why: >-
       a PDF's first-page sidebar, set small and narrow beside the title and the Abstract, with

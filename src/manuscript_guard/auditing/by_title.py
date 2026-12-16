@@ -1785,8 +1785,10 @@ def without_identifier(report: Any) -> list[Searched]:
     return [one for census in report.references for one in unasked(census)]
 
 
-def said(one: Searched, looked_up: bool) -> str:
-    """What the report says of one entry with no DOI and no PMID, plainly."""
+def said(one: Searched, looked_up: bool, *, unreached: bool = False) -> str:
+    """What the report says of one entry with no DOI and no PMID, plainly; `unreached` where
+    --lookup was given and reached no registry, with nothing from the lookup cache
+    (`lookup.http.Watch.offline`)."""
     kind = one.sorted.kind
     noun = NOUN.get(kind, "")
     if kind in NO_DOI_EXPECTED:
@@ -1796,6 +1798,8 @@ def said(one: Searched, looked_up: bool) -> str:
     if one.unsearched:
         return f"{noun} with no DOI given, not looked up by its title, as {one.unsearched}: " \
                "check it by hand"
+    if not looked_up and unreached:
+        return f"{noun}: not looked up by its title, no registry having been reached"
     if not looked_up:
         also = ", and in OpenAlex where Crossref has none," if kind in CONFERENCES else ""
         return (f"{noun}: looked up in Crossref{also} by its title only when the references are "

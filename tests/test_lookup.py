@@ -8,8 +8,10 @@ here in the shapes the services document, with fictional works.
 from __future__ import annotations
 
 import ast
+import contextlib
 import json
 import shutil
+import socket
 import threading
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,7 +32,16 @@ from manuscript_guard.literature.lookups import (
 )
 from manuscript_guard.lookup import run as lookup
 from manuscript_guard.lookup import sources
-from manuscript_guard.lookup.http import NoAnswer, Request, Response, default_transport
+from manuscript_guard.lookup.http import (
+    NETWORK_OFF,
+    NoAnswer,
+    NotReached,
+    OfflineError,
+    Request,
+    Response,
+    default_transport,
+    watched,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 EXAMPLE = REPO / "example"
@@ -659,6 +670,121 @@ def test_no_gate_imports_the_lookup() -> None:
             elif isinstance(node, ast.Import):
                 names = [a.name for a in node.names]
                 assert not any(n.startswith("manuscript_guard.lookup") for n in names), path
+
+
+# -------------------------------------------------------------------- no network at all
+# Codex runs a command with the network off unless its agent is given network access for the
+# turn. Its agent ran `audit --lookup` so, with the author's yes to what would be sent, and
+# took the report's "did not answer", once for each registry and each reference, as the
+# registries' answer (2026-12-16).
+
+
+class _Offline:
+    """A computer with no network: every request reaches no host, and each is counted."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    def __call__(self, request: Request, timeout: float) -> Response:
+        host = urlsplit(request.base).hostname or ""
+        self.sent.append(host)
+        raise NotReached(f"no connection to {host}", host)
+
+
+def _to(host: str) -> Request:
+    return Request(f"https://{host}/works/x")
+
+
+def test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two(monkeypatch) -> None:
+    monkeypatch.delenv(NETWORK_OFF, raising=False)
+    send = watched(_Offline())
+    for host in ("api.crossref.org", "api.openalex.org"):
+        with pytest.raises(NotReached):
+            send(_to(host), 1.0)
+    with pytest.raises(OfflineError) as stopped:
+        send(_to("api.datacite.org"), 1.0)
+    assert str(stopped.value) == (
+        "no connection to api.crossref.org, api.openalex.org or api.datacite.org, and nothing "
+        "was answered. This computer reached none of them: run the command again once it does"
+    )
+
+
+def test_a_registry_down_or_a_run_once_answered_is_never_stopped(monkeypatch) -> None:
+    """One host, however often, is a registry that is down, said where it is asked; and a
+    run that has had an answer, or reached a host whose answer was cut off, reaches the
+    network, so a host it cannot reach later is said where it is asked, as before."""
+    monkeypatch.delenv(NETWORK_OFF, raising=False)
+    send = watched(_Offline())
+    for _ in range(5):
+        with pytest.raises(NotReached):
+            send(_to("api.crossref.org"), 1.0)
+    for first in (Response(200, {}, b"{}"), NoAnswer("the answer was cut off part way")):
+        replies, offline = [first], _Offline()
+
+        def answered_first(request: Request, timeout: float, replies=replies, offline=offline):
+            if not replies:
+                return offline(request, timeout)
+            reply = replies.pop()
+            if isinstance(reply, NoAnswer):
+                raise reply
+            return reply
+
+        send = watched(answered_first)
+        with contextlib.suppress(NoAnswer):
+            send(_to("api.crossref.org"), 1.0)
+        for host in ("api.openalex.org", "api.datacite.org", "doi.org", "eutils.ncbi.nlm.nih.gov"):
+            with pytest.raises(NotReached):
+                send(_to(host), 1.0)
+
+
+def test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask(monkeypatch):
+    monkeypatch.setenv(NETWORK_OFF, "1")
+    with pytest.raises(OfflineError) as stopped:
+        watched(_Offline())(_to("api.crossref.org"), 1.0)
+    assert str(stopped.value) == (
+        "no connection to api.crossref.org, and nothing was answered. Codex runs this command "
+        "with its network off (CODEX_SANDBOX_NETWORK_DISABLED=1): give it network access for "
+        "this turn and run the command again, or run it in a terminal of your own"
+    )
+    # The variable alone stops nothing: a run whose request is answered goes on.
+    answered = watched(lambda request, timeout: Response(200, {}, b"{}"))
+    assert answered(_to("api.crossref.org"), 1.0).status == 200
+
+
+def test_the_real_transport_names_the_host_it_did_not_reach() -> None:
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        port = closed.getsockname()[1]
+    with pytest.raises(NotReached) as raised:
+        default_transport(Request(f"http://127.0.0.1:{port}/works"), 2.0)
+    assert raised.value.host == "127.0.0.1"
+    assert str(raised.value) in {"no connection to 127.0.0.1", "no answer within 2 s"}
+
+
+@pytest.mark.parametrize("codex", [False, True])
+def test_lookup_with_no_network_stops_says_why_once_and_writes_nothing(
+    project, capsys, monkeypatch, codex: bool
+) -> None:
+    if codex:
+        monkeypatch.setenv(NETWORK_OFF, "1")
+    else:
+        monkeypatch.delenv(NETWORK_OFF, raising=False)
+    offline = _Offline()
+    monkeypatch.setattr(lookup, "default_transport", offline)
+    pacer = lookup.Pacer
+    monkeypatch.setattr(lookup, "Pacer", lambda: pacer(sleep=lambda seconds: None))
+    assert main(["lookup", str(project)]) == 2
+    said = capsys.readouterr()
+    assert said.err.count("no connection to") == 1, said.err
+    assert "unresolvable" not in said.out
+    if codex:
+        assert offline.sent == ["api.crossref.org"]
+        assert "give it network access for this turn and run the command again" in said.err
+    else:
+        assert offline.sent == ["api.crossref.org", "api.openalex.org", "api.datacite.org"]
+        assert "This computer reached none of them" in said.err
+    kept = project / "literature" / "lookups"
+    assert not kept.exists() or not any(kept.iterdir())
 
 
 # ---------------------------------------------------------------------------- the command

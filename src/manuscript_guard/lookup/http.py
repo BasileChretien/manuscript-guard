@@ -13,11 +13,17 @@ What this is careful about:
 
 The transport is an argument, so a test can answer from a table or from a server on a
 loopback port.
+
+A computer with no network, or an agent's sandbox with the network off, reaches no host at
+all. `watched` stops a run then, before anything has been answered, with one sentence that
+says so and what to do (`OfflineError`), rather than one "no connection" for each registry
+and each reference, which an agent read as the registries' answer and went on without them.
 """
 
 from __future__ import annotations
 
 import http.client
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -30,6 +36,12 @@ from manuscript_guard import __version__
 TIMEOUT_SECONDS = 30.0
 MAX_BYTES = 4 * 1024 * 1024
 LOOPBACK = frozenset({"localhost", "127.0.0.1", "::1"})
+#: What Codex sets to "1" in each command it runs with the network off (codex-rs,
+#: `core/src/sandboxing`). A grant of network access lasts one turn there, and a person's
+#: yes to what a command sends is not one.
+NETWORK_OFF = "CODEX_SANDBOX_NETWORK_DISABLED"
+#: How many requests at the start of a run may reach no host, none answered, before it stops.
+UNREACHED_AT_THE_START = 3
 
 
 @dataclass(frozen=True)
@@ -64,7 +76,93 @@ class NoAnswer(Exception):
     """No answer came back. The message is ours, and quotes no URL."""
 
 
+class NotReached(NoAnswer):
+    """No connection was made to `host`, or none answered in the time allowed: what every
+    host gives a computer with no network."""
+
+    def __init__(self, message: str, host: str) -> None:
+        super().__init__(message)
+        self.host = host
+
+
+class OfflineError(Exception):
+    """A run stopped before anything was answered, every request it had sent having reached
+    no host: one sentence, with what to do. `main` says it and exits 2."""
+
+
 Transport = Callable[[Request, float], Response]
+
+
+def network_off() -> bool:
+    """Whether Codex runs this command with its network off, as it says in the environment."""
+    return os.environ.get(NETWORK_OFF, "").strip() == "1"
+
+
+def offline_said(hosts: list[str]) -> str:
+    """Why a run stopped (`watched`), and what to do: under Codex's sandbox, give it network
+    access; elsewhere, run it again once this computer reaches the network."""
+    named = list(dict.fromkeys(hosts))
+    listed = named[0] if len(named) == 1 else ", ".join(named[:-1]) + " or " + named[-1]
+    said = f"no connection to {listed}, and nothing was answered. "
+    if network_off():
+        return said + (
+            f"Codex runs this command with its network off ({NETWORK_OFF}=1): give it "
+            "network access for this turn and run the command again, or run it in a terminal "
+            "of your own"
+        )
+    return said + "This computer reached none of them: run the command again once it does"
+
+
+#: Why a request was not sent, once no host has been reached (`Watch`).
+NOT_ASKED = "not asked, no registry having been reached"
+
+
+class Watch:
+    """`transport`, watched for a run that reaches nothing: where the first requests reach no
+    host and none is answered (`at_the_start` of them, to two hosts or more, or the first one
+    under Codex's sandbox with the network off, `network_off`), `offline` says why, and no
+    request is sent after it. With `stop`, the run stops there with `OfflineError`; without,
+    each later request is `NotReached` at once, so that an audit keeps what its lookup cache
+    holds (round 1 of #1110). Once anything has been answered, or a host reached, nothing is
+    stopped: a registry that is down is said where it is asked, as before."""
+
+    def __init__(self, transport: Transport, *, stop: bool = True,
+                 at_the_start: int = UNREACHED_AT_THE_START) -> None:  # fmt: skip
+        self.transport, self.stop, self.at_the_start = transport, stop, at_the_start
+        self.unreached: list[str] = []
+        self.reached = False
+        self.offline = ""
+
+    def __call__(self, request: Request, timeout: float) -> Response:
+        if self.reached:
+            return self.transport(request, timeout)
+        if self.offline:
+            if self.stop:
+                raise OfflineError(self.offline)
+            raise NotReached(NOT_ASKED, urlsplit(request.base).hostname or "")
+        try:
+            response = self.transport(request, timeout)
+        except NotReached as exc:
+            self.unreached.append(exc.host)
+            if network_off() or (len(self.unreached) >= self.at_the_start
+                                 and len(set(self.unreached)) > 1):  # fmt: skip
+                self.offline = offline_said(self.unreached)
+                if self.stop:
+                    raise OfflineError(self.offline) from None
+            raise
+        except NoAnswer:
+            self.reached = True  # a connection was made, and the answer was cut off or unreadable
+            raise
+        self.reached = True
+        return response
+
+
+def watched(transport: Transport, at_the_start: int = UNREACHED_AT_THE_START) -> Transport:
+    """`transport` as a `Watch` that stops the run, or as it is where it is watched already:
+    an audit shares one among its lookups."""
+    if isinstance(transport, Watch):
+        return transport
+    return Watch(transport, at_the_start=at_the_start)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -114,9 +212,25 @@ def default_transport(request: Request, timeout: float) -> Response:
         raise NoAnswer("the request could not be made as written") from None
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
+        host = parts.hostname or ""
         if isinstance(reason, TimeoutError) or "timed out" in str(reason):
-            raise NoAnswer(f"no answer within {timeout:g} s") from None
-        raise NoAnswer(f"no connection to {parts.hostname}") from None
+            raise NotReached(f"no answer within {timeout:g} s", host) from None
+        raise NotReached(f"no connection to {host}", host) from None
 
 
-__all__ = ["NoAnswer", "Request", "Response", "Transport", "default_transport", "user_agent"]
+__all__ = [
+    "NETWORK_OFF",
+    "NOT_ASKED",
+    "NoAnswer",
+    "NotReached",
+    "OfflineError",
+    "Request",
+    "Response",
+    "Transport",
+    "Watch",
+    "default_transport",
+    "network_off",
+    "offline_said",
+    "user_agent",
+    "watched",
+]

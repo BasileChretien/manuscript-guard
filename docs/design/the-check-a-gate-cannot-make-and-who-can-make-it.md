@@ -160,9 +160,11 @@ whatever drew the page. `checking/pages.py` turns it into evidence when a page i
   (Basile, 2026-11-30, among that, nothing, and the whole PDF).
 - **Without poppler** (none found, Xpdf's `pdftotext`, or a page it does not draw) the PDF itself
   is carried, opened in a tab of its own at the page its text holds the passage on, and the item
-  says why. The program is the `pdftoppm` beside the `pdftotext` `MANUSCRIPT_GUARD_POPPLER` names,
-  else the one on PATH, and the words are read by the `pdftotext` beside it: Git for Windows puts
-  Xpdf's first on PATH, where MiKTeX's poppler has both.
+  says why. The program is the `pdftoppm` beside the `pdftotext` asked for each word's place
+  (`pdf_program.places_program`: the one `MANUSCRIPT_GUARD_POPPLER` names, else the first
+  poppler on PATH that runs), else the one on PATH. The words are read by that `pdftotext` where it is poppler's,
+  else by the one beside the `pdftoppm`: Git for Windows puts Xpdf's first on PATH, where
+  MiKTeX's poppler has both.
 - **A file too large to send.** A page is held under 24 MB, and since `build` writes the pages a
   paper's sources must not stop one from being written. Where they do not fit, the pages are
   drawn at 90 dots an inch, and those that still do not fit are left out, in the order of the

@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from manuscript_guard import pdf_program
 from manuscript_guard.contracts import load_project
 from manuscript_guard.findings import INFO, WARN
 from manuscript_guard.gates import check_recycling
@@ -1050,7 +1051,7 @@ def _pdftotext_writing(monkeypatch: pytest.MonkeyPatch, output: str) -> list[lis
         commands.append([str(part) for part in command])
         return real_run(child, **options)
 
-    monkeypatch.setattr(sources.shutil, "which", lambda name: name)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
     monkeypatch.setattr(sources.subprocess, "run", run)
     return commands
 
@@ -1070,7 +1071,7 @@ def test_an_unreadable_copy_is_said_not_to_be_compared_with_why(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     stored(project, b"%PDF-1.4 not read here", suffix=".pdf")
-    monkeypatch.setattr(sources.shutil, "which", lambda name: None)
+    monkeypatch.setattr(pdf_program, "program", lambda: None)
     monkeypatch.setitem(sys.modules, "pypdf", None)
     (finding,) = found(project)
     assert finding.code == "earlier-output-not-compared"

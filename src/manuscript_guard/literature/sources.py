@@ -15,11 +15,11 @@ from __future__ import annotations
 import html
 import itertools
 import re
-import shutil
 import subprocess
 import unicodedata
 from pathlib import Path
 
+from manuscript_guard import pdf_program
 from manuscript_guard.literature.jats import is_jats, jats_text
 from manuscript_guard.safexml import UnsafeDocument
 
@@ -227,7 +227,7 @@ def _read_pdf(path: Path, *, layout: bool = True) -> str:
 
 def _extracted(path: Path, layout: bool) -> tuple[str, bool]:
     """The text of the PDF as `_read_pdf` gives it, and whether the first reader there is gave
-    it: `pdftotext` where it is on PATH, else pypdf."""
+    it: the `pdftotext` every reading of a PDF uses (`pdf_program`), else pypdf."""
     text = _pdftotext(path, layout=layout)
     if text is not None:
         return text, True
@@ -247,7 +247,7 @@ def _extracted(path: Path, layout: bool) -> tuple[str, bool]:
     except Exception as exc:  # noqa: BLE001 - pypdf raises a wide variety
         raise UnreadableSource(f"{path.name}: pypdf could not read it: {exc}") from exc
     # Where pdftotext is there and gave nothing to use, the next run asks it again.
-    return text, not shutil.which("pdftotext")
+    return text, pdf_program.program() is None
 
 
 def _pdftotext(path: Path, *, layout: bool = True) -> str | None:
@@ -265,11 +265,12 @@ def _pdftotext(path: Path, *, layout: bool = True) -> str | None:
     goes on to pypdf. Output that is not UTF-8 although it was asked for is kept, with each
     byte that cannot be read replaced: a quote the damage does not touch still verifies.
     """
-    if not shutil.which("pdftotext"):
+    program = pdf_program.program()
+    if not program:
         return None
     try:
         finished = subprocess.run(
-            ["pdftotext", *(["-layout"] if layout else []), "-enc", "UTF-8", str(path), "-"],
+            [program, *(["-layout"] if layout else []), "-enc", "UTF-8", str(path), "-"],
             capture_output=True,
             text=True,
             encoding="utf-8",

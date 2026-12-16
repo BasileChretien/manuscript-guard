@@ -15820,7 +15820,7 @@ def test_a_passage_belongs_to_its_sentence_by_its_words_and_its_work(
             assert stale == ("uncited" if how == "work not cited" else "changed"), (how, stale)
 
 
-from generated import REPORT_FOLDED, report_passage_files  # noqa: E402
+from generated import REPORT_FOLDED, REPORT_RUN_ON, report_passage_files  # noqa: E402
 
 
 @holds(40, report_passage_files())
@@ -15834,12 +15834,19 @@ def test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_i
     and the sentence is said to have no passage (`reviewer_report/passages.py`). A quotation
     of the paper is not the report's sentence, however it is quoted (round 1 of #1114): only
     the claims are held to a passage, each on its own line, and an entry belongs to its claim
-    alone."""
+    alone. A line of the report's own that opens on ">" under one of its paragraph's lines
+    goes on with that paragraph, as pandoc reads it (round 2 of #1114), and its citation is
+    the report's."""
     given, written = drawn
     read = READINGS["report passages"]()(given)
     claims = max(n for n, _how in written)
-    assert all(text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
-    assert len({line for line, _text in read["citing"]}) == claims, read["citing"]
+    claimed = {line for line, text in read["citing"] if text.startswith("Claim ")}
+    run_on = sorted(int(at) for _line, text in read["citing"]
+                    for at in re.findall(r"wrapped cohort (\d+)", text))  # fmt: skip
+    assert len(claimed) == claims, read["citing"]
+    assert run_on == list(range(1, len(REPORT_RUN_ON) + 1)), read["citing"]
+    assert len(read["citing"]) == len(run_on) + sum(
+        text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
     for belongs, (n, how) in zip(read["belongs"], written, strict=True):
         if how in REPORT_FOLDED:
             assert len(belongs) == 1, (how, belongs, given)
@@ -31053,6 +31060,36 @@ def _report_check_quotes_after_three_spaces_at_most(patch: pytest.MonkeyPatch) -
     patch.setattr(report_check, "_QUOTED", re.compile(r"[ ]{0,3}>"))
 
 
+def _report_check_quotes_every_line_opening_on_a_mark(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #1114's rule: a hard wrap's "> 0.05" left out as a quotation."""
+    from manuscript_guard.reviewer_report import check as report_check
+
+    real = report_check._next
+    patch.setattr(report_check, "_next", lambda above, bare, marked: (
+        report_check._QUOTING if marked else real(above, bare, marked)))
+
+
+def _report_check_opens_a_quotation_under_a_blank_line_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    patch.setattr(report_check, "_OPENS_AND_ENDS", re.compile(r"(?!)"))
+
+
+def _report_check_ends_a_quotation_at_a_line_without_its_mark(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    real = report_check._next
+
+    def next_line(above: str, bare: str, marked: bool) -> str:
+        if above == report_check._QUOTING and bare.strip() and not marked:
+            return report_check._PARAGRAPH
+        return real(above, bare, marked)
+
+    patch.setattr(report_check, "_next", next_line)
+
+
 def _a_sentence_claiming_less_than_its_passage_warns(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import passages as passages_gate
 
@@ -39635,6 +39672,18 @@ BROKEN = {
     ),
     "a report's quotation is one after three spaces at most": (
         _report_check_quotes_after_three_spaces_at_most,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's line opening on a mark is a quotation under any line": (
+        _report_check_quotes_every_line_opening_on_a_mark,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation opens under a blank line alone, not a heading": (
+        _report_check_opens_a_quotation_under_a_blank_line_alone,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation ends at a line without its mark": (
+        _report_check_ends_a_quotation_at_a_line_without_its_mark,
         test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
     ),
     "a binding spaced otherwise is a difference": (

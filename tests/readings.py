@@ -2832,6 +2832,37 @@ def _pdf_paragraphs() -> Reading:
     return read
 
 
+@reading("pdf sidebars")
+def _pdf_sidebars() -> Reading:
+    """A PDF whose first page sets the publisher's sidebar (`generated.pdf_sidebars`) read
+    for G6 and G14 (`auditing.gates._staged_pdf`): the Markdown they read, each block taken
+    out of it as the publisher's matter (`PdfText.taken`, none where the source takes none
+    out), and the codes G6 and G14 report on it. Needs poppler's pdftotext."""
+    import tempfile
+
+    from proof_pdf import knows_word_places, laid_out
+
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing import pdf as pdf_module
+
+    if not knows_word_places():
+        raise Unavailable("the pdftotext found gives no word's place (poppler's does)")
+
+    def read(given: dict[str, Any]) -> dict[str, Any]:
+        data, _places = laid_out(given["pages"], head=given["head"])
+        pdf_module._REBUILT.clear()
+        with tempfile.TemporaryDirectory(prefix="mg-reading-") as folder:
+            paper = Path(folder) / "paper.pdf"
+            paper.write_bytes(data)
+            staged = gates._staged_pdf(paper, True)
+            run = gates.run_gates(paper, paragraphs=True)
+        return {"g14": staged.files["main.md"],
+                "taken": list(getattr(staged.placer, "taken", ())),
+                "found": sorted(found.code for found in [*run.writing, *run.language])}
+
+    return read
+
+
 @reading("word paragraphs")
 def _word_paragraphs() -> Reading:
     """Where each line of the Markdown a .docx converts to stands, as the audit names a

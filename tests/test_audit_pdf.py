@@ -1923,6 +1923,310 @@ def test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines(
                for note in notes), notes  # fmt: skip
 
 
+def _sidebar_pdf(tmp_path: Path) -> Path:
+    """A first page as Frontiers sets one: the authors across it, then the publisher's
+    sidebar set small at the left margin, a reviewer's institution with its short form and a
+    note that the manuscript was revised, beside the title and the Abstract."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    small = 7.0
+
+    def lines(*said: str, gap: float = 0.0) -> list[dict]:
+        return [{"words": tuple(line.split()), "size": small, **({"gap": gap} if at == 0 else {})}
+                for at, line in enumerate(said)]  # fmt: skip
+
+    side = [*lines("OPEN ACCESS"),
+            *lines("In the revised version of the manuscript,", "a table was added.", gap=36.0),
+            *lines("Reviewed by Bo Coan,", "Bhabha Centre for Testing", "(BCT), India", gap=10.0),
+            *lines("Received: 3 May 2024", "Accepted: 9 May 2024", gap=10.0)]
+    def text(said: str, size: float = 9.0) -> dict:
+        return {"words": tuple(said.split()), "size": size}
+
+    beside = [text("Walking speed and falls in three towns", 14.0), text("Abstract"),
+              *(text(line) for line in (
+                  "We followed the cohort of the three towns for a year and read the records",
+                  "of each visit in each town. Walking speed fell in the year, and the falls",
+                  "rose with it in each town."))]
+    body = "We read the records of the cohort and kept them all for the study."
+    left = [text("Methods"), *(text(body) for _ in range(8))]
+    right = [text(body) for _ in range(6)]
+    data, _places = laid_out([([text("Ann Adam and Bo Coan")], left, right, side, beside)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    return paper
+
+
+def test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Basile's go-ahead of 2026-12-14: the publisher's sidebar beside a first page's text,
+    where Frontiers names a reviewer's institution and MDPI its academic editors, is left out
+    of what G6 and G14 read, as a running head is: the short form of an institution there is
+    not called undefined (BARC, in the corpus's biol-2), nor its "revised version" a
+    revision's residue, and the report says the sidebar was left out. Read, it raised
+    both."""
+    from manuscript_guard.auditing import pdf_layout
+
+    paper = _sidebar_pdf(tmp_path)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f for f in report["findings"] if "BCT" in f["message"]]
+    assert not said and not found(report, "revision-residue"), report["findings"]
+    notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
+    assert any("leave out the publisher's matter: the sidebar beside the first page's text, "
+               "4 blocks" in note for note in notes), notes  # fmt: skip
+    monkeypatch.setattr(pdf_layout, "_sidebar", lambda blocks, height, width, page: [])
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    assert [f for f in report["findings"] if "BCT" in f["message"]], report["findings"]
+    assert found(report, "revision-residue"), report["findings"]
+
+
+def test_a_short_table_at_the_top_of_a_first_page_s_column_is_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 1 of #1091: a short legend and its table set small at the top of the first
+    page's right column, beside the left column's text with nothing of the text above them,
+    are a display, read where they stand, not the publisher's sidebar: the short form the
+    table uses is not called unused, and the report leaves nothing out."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("Table 1. Baseline scores of the cohort by town.", 7.0, 0.0),
+        ("Town HAS score Falls", 7.0, 0.0), ("North 12 30", 7.0, 0.0),
+        ("South 18 45", 7.0, 0.0)])
+
+
+def test_a_figure_at_the_top_of_a_first_page_s_column_is_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 2 of #1091: the words drawn in a figure set small at the top of the first page's
+    right column, over its legend, beside the left column's text with nothing of the text
+    above them, are the figure's, read where they stand, not the publisher's sidebar."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 0.0), ("North South", 6.0, 0.0),
+        ("Figure 1. Scores by town.", 7.0, 8.0)])
+
+
+def test_a_figure_s_words_far_apart_at_a_first_page_s_column_top_are_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 4 of #1091: a figure at the top of the first page's right column whose top
+    words stand far over its ticks, as a panel's title over a tall plot, the left column's
+    text beside them: all its words are the figure's, read where they stand, however far
+    apart, and none is the publisher's sidebar."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 40.0), ("North South", 6.0, 0.0),
+        ("Figure 1. Scores by town.", 7.0, 8.0)])
+
+def test_a_figure_s_word_beside_a_blank_of_the_other_column_is_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 5 of #1091: a figure at the top of the first page's right column whose tick
+    line stands beside the blank before the left column's next heading, with nothing beside
+    it: the column runs on above it, so it is inside the figure, and the figure's words over
+    it are the figure's, none the publisher's sidebar."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 44.0), ("North South", 6.0, 6.0),
+        ("Figure 1. Scores by town.", 7.0, 8.0)])
+
+def test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 6 of #1091: a figure at the top of the first page's right column whose tick
+    line, the words under it and its legend all stand beside the blank between the left
+    column's Abstract and its Methods: that column's text runs on under the blank, past the
+    legend, so the figure's words over the ticks are still the figure's, none the
+    publisher's sidebar."""
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("HAS score", 6.0, 0.0), ("40 30 20 10", 6.0, 44.0), ("North South", 6.0, 6.0),
+        ("Figure 1. Scores by town.", 7.0, 8.0)], blank=60.0)
+
+def _no_sidebar_at_a_column_s_top(tmp_path: Path, capsys,
+                                  display: list[tuple[str, float, float]],
+                                  blank: float = 12.0) -> None:
+    """A first page whose right column opens on `display`, its lines `(said, size, gap)`,
+    over the text, and whose left column opens on the Abstract and then, `blank` points
+    under it, Methods: the short form the display uses, which Methods defines, is not called
+    unused, and the report leaves nothing out as the publisher's."""
+    from generated import _set_lines
+    from proof_pdf import BODY, COLUMN, knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = BODY, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    def paragraph(times: int) -> list[dict]:
+        said = "We read the records of the cohort and kept them all for the study and its sites."
+        return _set_lines(said.split() * times, BODY, COLUMN)
+
+    across = [text("Walking speed and falls in three towns", 14.0), text("Ann Adam and Bo Coan")]
+    left = [text("Abstract"), *paragraph(2), text("Methods", gap=blank),
+            text("Anxiety was scored on the Hospital"), text("Anxiety Scale (HAS) at each visit."),
+            *paragraph(5)]
+    right = [*(text(said, size, gap) for said, size, gap in display),
+             {**paragraph(6)[0], "gap": 12.0}, *paragraph(6)[1:]]
+    data, _places = laid_out([(across, left, right)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    assert not [f for f in report["findings"] if "HAS" in f["message"]], report["findings"]
+    notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
+    assert not any("publisher's matter" in note for note in notes), notes
+
+
+def test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s(tmp_path: Path) -> None:
+    """Round 2 of #1091: a block under a legend is its display's within `SIDEBAR_REACH` of
+    the text's line heights of the legend or of a block of its display above it, and not
+    further, though nothing of the text stands between: a legend over a sidebar's strip
+    keeps no block of the sidebar far under it."""
+    from generated import _set_lines
+    from proof_pdf import BODY, COLUMN, knows_word_places, laid_out
+
+    from manuscript_guard.auditing import pdf_layout
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = 7.0, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    said_once = "We read the records of the cohort and kept them all."
+    body = _set_lines(said_once.split() * 12, BODY, COLUMN)
+    left = [text("Table 1. Scores by town."), text("North 12 30"), text("South 18 45"),
+            text("Visits were made each week.", gap=60.0)]
+    data, _places = laid_out([([text("Walking speed and falls", 14.0)], left, body)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    pages = pdf_layout.parse(pdf_layout.markup(paper)[0])
+    height = pdf_layout._body_height(pages)
+    blocks = pages[0].blocks
+    texts = [one for one in blocks if len(one.lines) >= 2
+             and abs(pdf_layout._size(one) - height) <= pdf_layout.SAME_SIZE * height]
+    shown = pdf_layout._displays(blocks, height, texts)
+    said = {line.text.strip(): id(block) in shown for block in blocks for line in block.lines}
+    assert said["South 18 45"] and not said["Visits were made each week."], said
+
+
+
+@pytest.mark.parametrize("foot", ["dates", "note", "far", "label"])
+def test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken(
+    tmp_path: Path, capsys, foot: str
+) -> None:
+    """Round 3 of #1091: a publisher's sidebar beside the title and the Abstract, as
+    Frontiers sets one, and a figure set small opening the left column under it, nothing of
+    the text between: the sidebar is taken whole, so that G6 reads no revision note in it
+    and G14 no short form, and the words drawn in the figure are read. The sidebar's foot is
+    its dates, a note beside nothing, or that note far over the figure; or its dates, with a
+    label of the article's kind over the right column above the authors (round 6), which the
+    title and the Abstract set across cut from the column beside the figure."""
+    from proof_pdf import knows_word_places, laid_out
+
+    from manuscript_guard.auditing.gates import _staged_pdf
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = 9.0, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    small = 6.5
+    body = "We read the records of the cohort and kept them."
+    side = [text("OPEN ACCESS", small),
+            text("In the revised version of the manuscript,", small, gap=40.0),
+            text("a table was added.", small),
+            text("Edited by Eva Fox, Bo Coan,", small, gap=14.0),
+            text("Bhabha Centre for Testing", small), text("(BCT), India", small)]
+    if foot in ("dates", "label"):
+        side += [text("Received 3 May 2024", small, gap=14.0), text("Accepted 9 June 2024", small)]
+    beside = [text("Walking speed and falls", 14.0), text("Abstract"),
+              text("We followed the cohort of the three towns for a year"),
+              text("and read the records of each visit in each town."),
+              text("Walking speed fell in the year, and falls rose.")]
+    left = [text("Score", small, gap=40.0 if foot == "far" else 0.0), text("40 30 20 10", small),
+            text("North South", small), text("Figure 1. Scores by town.", 7.0, gap=8.0),
+            text("Introduction", gap=14.0), *(text(body) for _ in range(10))]
+    label = [{**text("Original Research"), "flush": True}] if foot == "label" else []
+    data, _places = laid_out([([*label, text("Ann Adam, Bo Coan and Cy Dunn.")], left,
+                               [text(body) for _ in range(14)], side, beside)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f for f in report["findings"]
+            if any(word in f["message"] for word in ("revised", "BCT", "Score", "North"))]
+    assert not said, said
+    reading._REBUILT.clear()
+    taken = {line for block in _staged_pdf(paper, True).placer.taken
+             for line in block.split("\n")}
+    assert taken == {" ".join(line["words"]) for line in side}, taken
+
+
+def _labelled_pdf(tmp_path: Path) -> Path:
+    """Three pages as F1000 sets them: the publisher's matter at the text's size on the
+    second page's left column, each block opening on its label, an editor's institution with
+    its short form among them; and on the third page, the amendments of a revised version
+    over the text, their note set smaller than the text."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def text(said: str, size: float = 9.0, gap: float = 0.0) -> dict:
+        return {"words": tuple(said.split()), "size": size, **({"gap": gap} if gap else {})}
+
+    body = "We read the records of the cohort and kept them all for the study."
+    first = ([text("Walking speed and falls in three towns", 14.0)],
+             [text("Abstract"), *(text(body) for _ in range(6))],
+             [text("Introduction"), *(text(body) for _ in range(6))])
+    second = ([], [text("Academic Editor: Bo Coan, Bhabha Centre for Testing (BCT)"),
+                   text("Copyright: © 2024 Adam A et al.", gap=10.0),
+                   text("How to cite this article: Adam A. Walking speed.", gap=10.0),
+                   text("Received: 3 May 2024", gap=10.0),
+                   *(text(body, gap=12.0 if at == 0 else 0.0) for at in range(4))],
+              [text(body) for _ in range(6)])
+    third = ([], [text("REVISED Amendments from Version 1"),
+                  text("In the revised version of the manuscript, a table", 8.0, gap=4.0),
+                  text("was added.", 8.0),
+                  text("Methods", gap=12.0), *(text(body) for _ in range(5))],
+             [text(body) for _ in range(6)])
+    data, _places = laid_out([first, second, third])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    return paper
+
+
+def test_a_pdf_s_blocks_opening_on_a_publisher_s_label_are_left_out_of_what_g6_and_g14_read(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    """Basile, 2026-12-15 ("Place and label", "Take it out", "Add both labels"): a block on
+    any page that opens on a publisher's label, an academic editor, a copyright, how to cite
+    the paper, its dates, is left out of what G6 and G14 read, and so are a revised
+    version's amendments as F1000 sets them: the short form of an editor's institution
+    there is not called unused, nor the amendments' "revised version" a revision's residue
+    (pdf-biol-C1), and the report says what was left out. Read, they raised both."""
+    from manuscript_guard.auditing import pdf_layout
+
+    paper = _labelled_pdf(tmp_path)
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f for f in report["findings"] if "BCT" in f["message"]]
+    assert not said and not found(report, "revision-residue"), report["findings"]
+    notes = [f["message"] for f in report["findings"] if f["code"] == "not-audited"]
+    assert any("leave out the publisher's matter: 6 blocks that a publisher's label opens or "
+               "stands over"
+               in note for note in notes), notes  # fmt: skip
+    monkeypatch.setattr(pdf_layout, "_by_label", lambda blocks, height: [])
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    assert [f for f in report["findings"] if "BCT" in f["message"]], report["findings"]
+    assert found(report, "revision-residue"), report["findings"]
+    reading._REBUILT.clear()
+
+
 def test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before(
     tmp_path: Path, monkeypatch
 ) -> None:

@@ -771,6 +771,9 @@ after the title, its words as `w`, its numbers as `#` and an issue in brackets l
   publisher's sidebar, a box, a licence or a reference list read as the text shows.
 - **Words passed over**: the words of the lines G14 passes over as a maths font read wrongly
   (`gates.language`), and of them those the XML's text holds, which is what passing over costs.
+- **Words taken out**: the words the audit takes out of what G6 and G14 read as the
+  publisher's matter (`auditing.pdf_layout`), and of them those the XML's text holds, which is
+  what taking them out costs.
 - **The Abstract**: its words read under the audit's Abstract, where the PDF prints it, and
   the words read under the audit's Abstract that are not the Abstract's, each counted as
   above. An Abstract the audit missed, or one that runs on into the Introduction or takes in
@@ -797,7 +800,8 @@ reference list, a text apart in the XML, or nowhere in the XML (a page's banner,
 cite" line, the words inside a figure); each stretch of the Abstract's words not read under
 the Abstract, with where it was read (on the title page, as the main text, as another
 Abstract, as a table or a figure, as the reference list, as a running line, as a keywords line
-or a statement, on a line passed over as a maths font read wrongly, or not at all); and each run read under the Abstract that is not the
+or a statement, on a line passed over as a maths font read wrongly, as the publisher's
+matter, or not at all); and each run read under the Abstract that is not the
 Abstract's, with where the XML holds it, its text among the places.
 
 `score` gives the totals, the share of the XML's DOIs, PMIDs and titles the PDFs do not

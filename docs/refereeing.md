@@ -454,6 +454,68 @@ the revision's audit that `audit --strict` would count, each marked new in v2 or
 v1. The same files give the same draft, and it is written to a file that is not there yet,
 never over one. It quotes the manuscript, so keep it as you keep the manuscript.
 
+## A report from a review panel
+
+A referee who has the paper read by a review panel (the review-panel skill, and
+[Reviewing](reviewing.md)) drafts the report from the panel's sealed round, and holds the works
+the report itself cites to what they say:
+
+```bash
+manuscript-guard audit paper.pdf --lookup --json > audit.json
+manuscript-guard review --report report.md --round 2 --audit audit.json
+manuscript-guard review --report-check report.md --lookup --dry-run
+manuscript-guard review --report-check report.md --lookup
+```
+
+`--report FILE.md` writes the start of the report, never over a file: a section for each remit,
+with each reading's major and then minor findings as its reader wrote them, the reader, the
+finding's id, its quote and where it stands, and the comments counted; and "How this review
+was prepared", from what the records and the saved audit hold: each reading's verdict, its
+counts of major, minor and comment findings and how many of its quotes the seal found, the
+numbers the audit read and set aside, what a match is worth by chance, and what the lookup of
+the paper's references found, by code. The Summary and the References are yours, and so is
+every sentence that brings the findings together. Nothing in it calls a number verified. It
+quotes the paper, so keep it as you keep the paper.
+
+`--report-check FILE.md` reads the report as the audit reads a Markdown paper, its quotations
+of the paper aside: a line that opens on `>`, as the skeleton quotes a finding's quote, holds
+the paper's words, and a number in brackets in it is the paper's citation. Each other number in
+brackets is held to the numbered References under their heading; with `--lookup` each cited
+work is asked about as `audit --lookup` asks, and Europe PMC for its abstract. Each sentence that
+cites a work needs the passage of the work it rests on, in the report's passages file (its name
+with `.passages.yaml`, or the file `--passages` names):
+
+```yaml
+schema: manuscript-guard/report-passages/1
+passages:
+  - sentence: Earlier work found a lower rate at higher doses [3].
+    cites: 3
+    passage: higher doses were associated with a lower rate
+    from: abstract      # or a stored copy's path, from this file's folder
+  - sentence: The scale was first described in 1951 [4].
+    cites: 4
+    from: record
+    why: a paper of 1951, with no abstract
+```
+
+It exits 1 on a citation with no entry, a citation it cannot hold to the list (by author and
+year), a cited work not looked up (no `--lookup`, a dry run, or no registry knows it), a work
+retracted or withdrawn, a citing sentence with no passage, and a passage not where `from` says
+or not checkable there. A dry run checks the rest and fails each cited work, since it looks up
+none. A work one registry knows while another did not answer is a warning, since what that one
+holds of it, a retraction among it, was not read. `--passages` naming no file is refused.
+`from: record` with its reason says plainly that only the bibliographic record could be
+checked, and fails nothing. A sentence that claims more than its passage, "showed"
+where the work found an association, is a warning naming the words that moved, as G7 gives one
+for a manuscript. A judgement of the passage (`support`, `judged_by`, `judged_on`) is a
+person's: `does-not` fails, and a model's name as the judge fails.
+
+What `--lookup` sends here is the report's own works, which you chose: each entry's DOI and
+PMID, an entry with neither by its title, first author and year, and each work's PMID or DOI to
+Europe PMC. No sentence of the report, and nothing of the paper. `--dry-run` lists it and sends
+nothing. For a paper a journal sent you, read the panel yourself or with models that run on your
+own machine only, and keep the skeleton, which quotes the paper, away from any other.
+
 ## What `--strict` counts
 
 What [Auditing a paper you already wrote](audit.md) lists, an author named in a document the

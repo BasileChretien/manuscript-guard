@@ -24,6 +24,14 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: report passages
+    why: >-
+      a line of a reviewer's report that opens on ">" under a line of the report's own goes on
+      with that paragraph, as pandoc reads it (round 2 of #1114), and the number in brackets on
+      it is the report's citation. The generated reports now hold six such paragraphs, each
+      citing work 4 on that line, which the base leaves out as quotations and the working tree
+      reads; and a quotation under a heading and one past a line without its mark, which both
+      leave out
   - reading: spreads of named means
     why: >-
       GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused

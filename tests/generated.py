@@ -9598,7 +9598,11 @@ _BESIDE, _UNCITED = 4, 5
 #: quotes a finding's quote, under its item; at the margin; deeper in a list; after a tab;
 #: nested in another quotation; and over two lines, each with its own ">".
 REPORT_QUOTED = ("under an item", "at the margin", "deeper in a list", "after a tab", "nested",
-                 "over two lines")  # fmt: skip
+                 "over two lines", "under a heading", "past a line without its mark")  # fmt: skip
+#: How a line of a reviewer's own that opens on ">" goes on with the paragraph above it, as
+#: pandoc reads it: a hard wrap's "> 0.05", or a quotation typed with no blank line above.
+REPORT_RUN_ON = ("a hard wrap", "two hard wraps", "indented", "under a lead-in",
+                 "under a list item's line", "under an item at the margin")  # fmt: skip
 
 
 def _report_quoted(sentence: str, how: str) -> str:
@@ -9610,7 +9614,26 @@ def _report_quoted(sentence: str, how: str) -> str:
         "after a tab": lambda: f"\t> {sentence}",
         "nested": lambda: f"> > {sentence}",
         "over two lines": lambda: "> " + sentence.replace(" the drug", "\n> the drug", 1),
+        "under a heading": lambda: f"### Quoted\n> {sentence}",
+        "past a line without its mark": lambda: "> " + sentence.replace(
+            " the drug", "\nthe drug", 1).replace(" rate ", " rate\n> ", 1),
     }[how]()
+
+
+def _report_run_on(at: int, how: str) -> str:
+    """A paragraph of a report's own whose line opening on ">" cites work 4 in "wrapped
+    cohort `at`", written as `how`."""
+    said = f"wrapped cohort {at}"
+    return {
+        "a hard wrap": f"The rate held at p\n> 0.05 in {said} [{_BESIDE}].",
+        "two hard wraps": f"The rate held at p\n> 0.05 and p\n> 0.01 in {said} [{_BESIDE}].",
+        "indented": f"The rate held at p\n\t> 0.05 in {said} [{_BESIDE}].",
+        "under a lead-in": f"The authors write:\n> In {said}, rates rose [{_BESIDE}].",
+        "under a list item's line": f"1. The panel found that\n   > in {said}, rates rose "
+                                    f"[{_BESIDE}].",
+        "under an item at the margin": f"- The panel found that\n> in {said}, rates rose "
+                                       f"[{_BESIDE}].",
+    }[how]  # fmt: skip
 
 
 def _report_written(sentence: str, marker: str, how: str) -> str:
@@ -9646,7 +9669,9 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
     sentence's opening words is wrong in every example. A claim cites its own entry alone,
     beside another or in a range, its own paragraph or after a sentence of its paragraph. One
     claim drawn is also quoted, in each way of `REPORT_QUOTED`, as the paper's sentence a
-    finding quotes: an entry belongs to the claim alone, never to a quotation of it."""
+    finding quotes: an entry belongs to the claim alone, never to a quotation of it. And a
+    paragraph of the report's own in each way of `REPORT_RUN_ON`, a line of it opening on ">"
+    under one of its lines, cites work 4 there: it is the report's, as pandoc reads it."""
 
     def words() -> str:
         said = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)))
@@ -9673,6 +9698,7 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
                  "cites": _UNCITED if how == "entry not cited" else n},
                 (n, how),
             ))  # fmt: skip
+    pieces += [_report_run_on(at, how) for at, how in enumerate(REPORT_RUN_ON, 1)]
     pieces = draw(st.permutations(pieces))
     body = "".join(f"{' '.join(words() for _ in range(draw(st.integers(1, 3))))}\n\n{piece}\n\n"
                    for piece in pieces)  # fmt: skip
@@ -18692,6 +18718,52 @@ def printed_reference_lists(
     return "\n".join(lines) + "\n", spans, expected
 
 
+#: How an entry of a PDF's numbered list gives its identifier, each by its name: the lines it
+#: ends with, and the DOI and the PMID read of it and whether it is held back as one that may
+#: run on (an author's paper, 2026-12-15). `{doi}` is a DOI's prefix and the first part of its
+#: suffix, which ends on a hyphen; `{rest}` the rest; `{pmid}` a PMID.
+IDENTIFIED_BY = {
+    "a DOI on one line": (["doi:{doi}{rest}"], "{doi}{rest}", None, False),
+    "a DOI cut at its hyphen": (["doi:{doi}", "{rest}"], "{doi}{rest}", None, False),
+    "a DOI's link cut at its hyphen": (["https://doi.org/{doi}", "{rest}."], "{doi}{rest}", None,
+                                       False),
+    "a DOI cut at its hyphen, a word after it": (["doi:{doi}", "Epub ahead of print."], None,
+                                                 None, True),
+    "a PubMed link": (["https://pubmed.ncbi.nlm.nih.gov/{pmid}/"], None, "{pmid}", False),
+    "NCBI's older PubMed link": (["http://www.ncbi.nlm.nih.gov/pubmed/{pmid}"], None, "{pmid}",
+                                 False),
+    "a PubMed link cut after its prefix": (["https://pubmed.ncbi.nlm.nih.gov/", "{pmid}/"], None,
+                                           "{pmid}", False),
+    "a PMID typed": (["PMID: {pmid}."], None, "{pmid}", False),
+    "a link to another site's pubmed": (["https://example.org/pubmed/{pmid}"], None, None,
+                                        False),
+}
+#: The rests of a DOI cut at its hyphen, as Elsevier's, an AACR journal's and a society's are.
+_DOI_RESTS = ("{n}({yy})00{m}-{d}", "{n}.ABC-{yy}-{m}", "20{yy}-0{d}-{m}")
+
+
+@st.composite
+def identified_entries(draw: st.DrawFn) -> tuple[str, list[tuple[str, str | None, str | None,
+                                                                 bool]]]:  # fmt: skip
+    """A PDF's numbered list whose entries give their identifier each way of `IDENTIFIED_BY`,
+    in an order drawn, every way in every example; with each entry's way, its DOI and its PMID
+    as they are to be read, and whether it is held back as one that may run on."""
+    lines = ["References"]
+    expected = []
+    for number, how in enumerate(draw(st.permutations(tuple(IDENTIFIED_BY))), start=1):
+        shown, doi, pmid, held = IDENTIFIED_BY[how]
+        parts = {"n": draw(st.integers(1000, 9999)), "m": draw(st.integers(100, 9999)),
+                 "yy": draw(st.integers(10, 99)), "d": draw(st.integers(1, 9))}  # fmt: skip
+        fill = {"doi": f"10.{draw(st.integers(1000, 99999))}/s{draw(st.integers(100, 9999))}-",
+                "rest": draw(st.sampled_from(_DOI_RESTS)).format(**parts),
+                "pmid": str(draw(st.integers(10_000, 39_999_999)))}  # fmt: skip
+        lines.append(f"{number}. {draw(word_names())} A. A study of things. J Ex. 2019;1:1-2.")
+        lines += [line.format(**fill) for line in shown]
+        expected.append((how, doi.format(**fill).lower() if doi else None,
+                         pmid.format(**fill) if pmid else None, held))  # fmt: skip
+    return "\n".join(lines) + "\n", expected
+
+
 #: The first authors a generated list by author is sorted by, in order: a particle, a
 #: capital with an accent, which sorts as its letter does, and one with a stroke, which
 #: Unicode gives no letter and accent for and a list files under L, among them.
@@ -22140,6 +22212,23 @@ UNIDENTIFIED_ENTRIES = {
         "{a} {i}. {t}. Proceedings of the Example Academy. {year};{vol}:{page}-{end}.",
         "article",
     ),
+    # An author's paper, 2026-12-15: a last author's initials that spell a short word, "P." or
+    # "ST.", end the authors as any initials do; editors named as the authors end at "eds.".
+    "an article whose last author's initials spell a short word": (
+        "{a} {i}, {b} {short}. {t}. {journal}. {year};{vol}({issue}):{page}-{end}.", "article"),
+    "a chapter by its editors": (
+        "{a} {i}, {b} {j}, eds. {t}. In: {b} {j}, eds. Handbook of reports. {place}: "
+        "{publisher}; {year}.", "chapter"),
+    "a book by its editors": ("{a} {i}, {b} {j}, eds. {t}. {place}: {publisher}; {year}.",
+                              "book"),
+    # Round 1 of #1107's review: a given name's middle initial that spells a short word, "Kim P.
+    # Lee", ends no authors; only a surname written first, "Lee P.", does.
+    "an article in Chicago's style, a middle initial that spells a short word": (
+        "{a}, Ann {d}., and Kim {short}. {b}. \u201c{t}.\u201d {long} {vol}, no. {issue} ({year}): "
+        "{page}-{end}.", "article"),
+    "a conference paper in ACL's style, a middle initial that spells a short word": (
+        "Ann {a} and Kim {short}. {b}. {year}. {t}. In Proceedings of the {day}th {meeting} on "
+        "Records, pages {page}-{end}.", "conference paper"),
 }
 #: Titles an article or a book is cited by: one with a colon, one with accents, one with a
 #: question mark, one with "U.S.", whose stop ends no title, and one with an apostrophe.
@@ -22192,6 +22281,7 @@ _UNIDENTIFIED_PARTS = {
     "meeting": st.sampled_from(("Conference", "Symposium", "Workshop", "Congress", "Meeting")),
     "venue": st.sampled_from(("SIGIR", "RecSys", "NeurIPS", "EMNLP-IJCNLP")),
     "its": st.sampled_from(("2018 IEEE", "3rd", "International", "24th Annual")),
+    "short": st.sampled_from(("P", "PP", "ST", "ED", "DR", "VS", "NO")),
 }  # fmt: skip
 
 
@@ -24151,6 +24241,91 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         for piece in draw(st.permutations(pieces))
     )
     return text, keys, cut
+
+
+#: The words of a registry's title, by kind (`registry_titles`): a name, which a title in
+#: sentence case gives a capital past its first word; an acronym and a word in mixed case,
+#: which pandoc keeps as they are; a word in small letters; a small word a title in Title
+#: Case leaves small; a compound; the markup Crossref writes, `{n}` a name and `{w}` a word;
+#: and the characters LaTeX reads as commands, every one in every title.
+REGISTRY_NAMES = ("Paris", "Kingdom", "Escherichia", "Guillain", "Parkinson's", "Japan")
+REGISTRY_ACRONYMS = ("DNA", "COVID-19", "HIV", "mRNA", "eGFR", "SARS-CoV-2")
+REGISTRY_WORDS = ("injury", "reported", "cohort", "outcomes", "registry", "liver", "risk")
+REGISTRY_SMALL = ("of", "in", "and", "with", "for")
+REGISTRY_COMPOUNDS = ("long-term", "dose\u2013response", "five-year")
+REGISTRY_MARKUP = ("<i>{n} {w}</i>", "H<sub>2</sub>O", "<sup>18</sup>F-{w}", "<b>{w}</b>")
+#: The names a piece of markup brings, which a written title in sentence case locks.
+REGISTRY_MARKUP_NAMES = {"<i>{n} {w}</i>": ("{n}",), "H<sub>2</sub>O": ("H", "O"),
+                         "<sup>18</sup>F-{w}": ("F",), "<b>{w}</b>": ()}  # fmt: skip
+#: A tilde stands before a word or a number, never between two letters, which G7 reads as one
+#: word once written (Known gaps, "A tilde between two letters or a backslash").
+REGISTRY_SPECIALS = "&amp; 5% a_b {x} ~z ~5 #1 $2 x^2"
+
+
+@st.composite
+def registry_titles(draw: st.DrawFn) -> tuple[str, str, list[str]]:
+    """A title in sentence case and the same in Title Case, as a registry gives them, each
+    with a word of every kind (`REGISTRY_*`) in an order drawn and a subtitle after a colon;
+    and the names past the sentence-case title's first word and its colon's, which a written
+    entry locks. Every kind in every example, so that a rule broken for one fails under any
+    seed."""
+    name, inner = draw(st.sampled_from(REGISTRY_NAMES)), draw(st.sampled_from(REGISTRY_NAMES))
+    word = draw(st.sampled_from(REGISTRY_WORDS))
+    shape = draw(st.sampled_from(REGISTRY_MARKUP))
+    parts = [name, draw(st.sampled_from(REGISTRY_ACRONYMS)), word,
+             draw(st.sampled_from(REGISTRY_SMALL)), draw(st.sampled_from(REGISTRY_COMPOUNDS)),
+             shape.format(n=inner, w=word), REGISTRY_SPECIALS,
+             draw(st.sampled_from(REGISTRY_WORDS))]  # fmt: skip
+    tail = draw(st.permutations([draw(st.sampled_from(REGISTRY_WORDS)), "Japan"]))
+    sentence = f"Study of {' '.join(draw(st.permutations(parts)))}: {' '.join(tail)}"
+    names = [name, *(piece.format(n=inner) for piece in REGISTRY_MARKUP_NAMES[shape])]
+    names += ["Japan"] if tail[1] == "Japan" else []
+    return sentence, _title_cased(sentence), names
+
+
+def _title_cased(title: str) -> str:
+    """A title in Title Case: each word in small letters but the small ones given a capital,
+    the markup's tags and the entities left as they are."""
+
+    def capital(found: re.Match) -> str:
+        word = found.group()
+        return word if word in REGISTRY_SMALL or not word.islower() else word.capitalize()
+
+    return "".join(piece if piece[:1] in "<&" else
+                   re.sub(r"[^\W\d_]+(?:'[^\W\d_]+)*", capital, piece)
+                   for piece in re.split(r"(<[^>]+>|&\w+;)", title))  # fmt: skip
+
+
+#: The text of a `references.bib` around the written entries (`bib_with_entries`): entries
+#: of Zotero's and of the author's under an identifier key, a comment, and the ends a file
+#: may have: none, a newline, two, a space before one, a blank line before it all.
+#: Each piece ends its line, since an entry is read only where its `@` starts one (Known
+#: gaps, "An entry of a .bib file is read only where its @ starts a line").
+BIB_OUTSIDES = (
+    "@article{smith2020,\n  title = {A},\n}\n",
+    "\n@book{doe2019, title = {B}}\n",
+    "@comment{jabref-meta: databaseType:biblatex;}\n\n",
+    "@article{doi:10.1038/nature12373,\n  title = {Mine},\n}  \n",
+    "@misc{pmid:15317031, title = {Also mine}}\n\n\n",
+    "@article{arxiv:2101.00001, title = {Zotero's}}\n",
+)
+
+
+@st.composite
+def bib_with_entries(draw: st.DrawFn) -> tuple[str, str, str]:
+    """A `references.bib`'s text with no written entries, every piece of `BIB_OUTSIDES` in it
+    in an order drawn, its end as the last piece leaves it or with no newline; and two sets of
+    written entries for its block, each of one to three entries under identifier keys."""
+    outside = "".join(draw(st.permutations(BIB_OUTSIDES)))
+    outside = outside.rstrip("\n") if draw(st.booleans()) else outside
+
+    def entries() -> str:
+        keys = draw(st.lists(st.sampled_from(("doi:10.1/a", "doi:10.5555/b.1", "pmid:123",
+                                              "pmid:31000001")),
+                             min_size=1, max_size=3, unique=True))  # fmt: skip
+        return "\n".join(f"@article{{{key},\n  title = {{{key[-1]}}},\n}}\n" for key in keys)
+
+    return outside, entries(), entries()
 
 
 #: Whole blocks for the reading of citations (`INPUTS`): identifier keys plain, braced and
@@ -30012,6 +30187,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "word lists marked": marked_word_lists().map(lambda drawn: drawn[0]),
     "word lists marked converted": st.one_of(marked_word_lists(), marked_word_lists(
         headings=False)).map(lambda drawn: drawn[0]),
+    "printed identifiers": identified_entries().map(lambda drawn: drawn[0]),
     "reference sorting": unidentified_entries().map(lambda drawn: [one[0] for one in drawn]),
     "entries by their end": entries_by_their_end().map(lambda drawn: [one[0] for one in drawn]),
     "entries in ABNT": entries_in_abnt().map(lambda drawn: [one[0] for one in drawn]),
@@ -30102,6 +30278,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "tex outside maths": lines(),
     "title": lines(),
     "title held": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
+    "written titles": st.one_of(
+        registry_titles().flatmap(lambda drawn: st.sampled_from(drawn[:2])), lines()),
     "title alike": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "search words": lines(),
     "authors cited": lines(),

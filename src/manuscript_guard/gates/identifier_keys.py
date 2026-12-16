@@ -11,6 +11,7 @@ short where pandoc ends a plain key, `[@doi:10.1016/S0140-6736(20)30183-5]` read
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from manuscript_guard.findings import Finding
@@ -21,6 +22,9 @@ GATE = "G7"
 
 #: The prefixes of an identifier key, matched in any case, `DOI:` as `doi:`.
 KINDS = ("doi", "pmid", "arxiv", "isbn")
+#: The kinds `lookup` asks the registries for, and writes an entry of: an arXiv identifier
+#: and an ISBN are asked for in a later version (the design's second pull request).
+LOOKED_UP = ("doi", "pmid")
 _PREFIXED = re.compile(rf"(?i)({'|'.join(KINDS)}):(.*)", re.DOTALL)
 #: What may follow a plain DOI key with no space and is the rest of its DOI, not the
 #: sentence's: a round bracket, or a semicolon followed by more of it, as in a SICI DOI's
@@ -62,6 +66,21 @@ def malformed(key: IdentifierKey) -> str | None:
         "isbn": isbn_valid,
     }[key.kind]
     return None if shaped(key.identifier) else _WHAT_IS_WRONG[key.kind]
+
+
+def looked_up(citekey: str) -> IdentifierKey | None:
+    """The identifier of a key `lookup` asks the registries for and writes an entry of: a
+    well-formed DOI or PMID key. None for any other key."""
+    key = identifier_key(citekey)
+    if key is None or key.kind not in LOOKED_UP or malformed(key) is not None:
+        return None
+    return key
+
+
+def normal(key: IdentifierKey) -> str:
+    """A well-formed identifier as it is looked up and compared, as the duplicates gate
+    compares one: a DOI in lower case, a PMID without the zeros before it."""
+    return key.identifier.lower() if key.kind == "doi" else str(int(key.identifier))
 
 
 def cut_short(citekey: str, glued: str) -> str | None:
@@ -119,5 +138,85 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
 
 _NAMES = {"doi": "DOI", "pmid": "PMID", "arxiv": "arXiv identifier", "isbn": "ISBN"}
 
-__all__ = ["KINDS", "IdentifierKey", "cut_short", "identifier_key", "key_finding",
-           "malformed"]
+
+def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding | None:
+    """What G7 says of a citation of a DOI or PMID key that has no entry, in place of
+    `citation-unresolved`: never looked up, or looked up and no entry can be written from
+    what the registries said (`literature/written`). None for any other citation, and for a
+    key whose entry the records write and the block does not yet hold, which
+    `identifier-entries-stale` says once for the file."""
+    from manuscript_guard.literature import written
+    from manuscript_guard.literature.lookups import record_path
+
+    key = looked_up(use.citekey)
+    if key is None or use.citekey in known:
+        return None
+    name, shown = _NAMES[key.kind], cited_as(use.citekey, use.raw)
+    if not record_path(project, use.citekey).exists():
+        return Finding(gate=GATE, code="identifier-key-not-looked-up",
+                       message=f"{shown} is cited by its {name}, which was never looked up, so "
+                       "it has no entry",
+                       path=use.path, line=use.line,
+                       hint="run `manuscript-guard lookup`: it asks the registries for the "
+                       f"{name} and writes the work's entry into references.bib")  # fmt: skip
+    record = written.record_of(project, use.citekey)
+    if record is None:
+        return Finding(gate=GATE, code="identifier-key-not-looked-up",
+                       message=f"{shown} is cited by its {name}, and its record in "
+                       "literature/lookups is not as `lookup` wrote it for this key, so it has "
+                       "no entry",
+                       path=use.path, line=use.line,
+                       hint="run `manuscript-guard lookup --again`, which writes the record "
+                       "again")  # fmt: skip
+    entry = written.entry(use.citekey, record)
+    if not isinstance(entry, written.Unwritten):
+        return None
+    return Finding(gate=GATE, code="identifier-key-unwritten",
+                   message=f"{shown} is cited by its {name}, and no entry can be written for "
+                   f"it: {entry.why}",
+                   path=use.path, line=use.line,
+                   hint="`manuscript-guard lookup` asks again for an answer that did not come"
+                   if entry.again else "cite the work under a key of references.bib, with "
+                   "its entry from Zotero or written by hand")  # fmt: skip
+
+
+def entries_finding(project, cited: Iterable[str]) -> Finding | None:
+    """`identifier-entries-stale`: the block of `references.bib` that holds the entries
+    `lookup` writes is not what the records write today for the cited keys, or its two lines
+    are not one pair. None where it is, or where there is no block and nothing to write."""
+    from manuscript_guard.literature import written
+
+    path = project.path("literature") / written.BIB_FILE
+    try:
+        now = written.current(project).replace("\r\n", "\n")
+    except written.Broken as exc:
+        return Finding(gate=GATE, code="identifier-entries-stale", message=f"{exc}", path=path,
+                       hint="put the two lines back as `lookup` wrote them, or remove both, "
+                       "and run `manuscript-guard lookup`")  # fmt: skip
+    wanted = written.expected(project, cited)
+    if now == wanted:
+        return None
+    have, want = _by_key(now), _by_key(wanted)
+    said = [f"{what} {', '.join(f'@{key}' for key in keys)}" for what, keys in (
+        ("no longer cited:", sorted(set(have) - set(want))),
+        ("not written yet:", sorted(set(want) - set(have))),
+        ("not as its record writes it:", sorted(k for k in set(have) & set(want)
+                                                if have[k] != want[k])),
+    ) if keys]  # fmt: skip
+    return Finding(gate=GATE, code="identifier-entries-stale",
+                   message="the entries `lookup` writes into references.bib are not what the "
+                   "records in literature/lookups write: " + "; ".join(said or ["edited"]),
+                   path=path,
+                   hint="run `manuscript-guard lookup`, which writes them again and asks the "
+                   "registries only for a key with no current record; an entry of your own goes "
+                   "outside the two lines, under the same key")  # fmt: skip
+
+
+def _by_key(block: str) -> dict[str, str]:
+    from manuscript_guard.literature.bibfile import entry_spans
+
+    return {key: block[start:end] for _kind, key, start, _body, end in entry_spans(block)}
+
+__all__ = ["KINDS", "LOOKED_UP", "IdentifierKey", "cut_short", "entries_finding",
+           "identifier_key", "key_finding", "looked_up", "malformed", "normal",
+           "unwritten_finding"]

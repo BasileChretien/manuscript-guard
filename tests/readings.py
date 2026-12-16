@@ -2015,6 +2015,26 @@ def _title_held() -> Reading:
     return held
 
 
+@reading("written titles")
+def _written_titles() -> Reading:
+    """A registry's title as `lookup` writes it into the entry of a work cited by its DOI or
+    PMID (`literature/written.title`), and the words G7 compares of the written title once
+    `references.bib` is read, its braces gone."""
+    from manuscript_guard.gates.lookups import title_words
+    from manuscript_guard.literature.bibfile import read_entries
+    from manuscript_guard.literature.written import title
+
+    def written(given: str) -> list[Any]:
+        value = title(given)
+        with tempfile.TemporaryDirectory() as folder:
+            bib = Path(folder) / "references.bib"
+            bib.write_text(f"@article{{k,\n  title = {{{value}}},\n}}\n", encoding="utf-8")
+            read = read_entries(bib)["k"]["title"]
+        return [value, title_words(read)]
+
+    return written
+
+
 @reading("title alike")
 def _title_alike() -> Reading:
     """How alike a cited title is to a registered one, each way, by which G7 takes a work a
@@ -3082,6 +3102,23 @@ def _reference_census() -> Reading:
             "problems": [[p.code, p.line, p.message] for p in census.problems],
             "note": census.note,
         }  # fmt: skip
+
+    return read
+
+
+@reading("printed identifiers")
+def _printed_identifiers() -> Reading:
+    """What G7's census of a PDF's numbered list reads of each entry's identifiers: its DOIs
+    and PMIDs, and each one held back as one that may run on, with its line
+    (`references._identifiers_of`)."""
+    from manuscript_guard.auditing.references import census_of_printed
+
+    def read(text: str) -> dict[str, Any]:
+        census = census_of_printed(Path("p.pdf"), text, [(0, text.count("\n"))],
+                                   "As shown.\n", [])  # fmt: skip
+        return {"style": census.style,
+                "entries": [[e.line, list(e.dois), list(e.pmids)] for e in census.entries],
+                "unsent": [list(one) for one in census.unsent]}  # fmt: skip
 
     return read
 

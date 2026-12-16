@@ -74,7 +74,11 @@ kept only where `--lookup-cache` says. A line of a block quote, one that opens o
 spaces, is left out before the report is read, every line kept in its place (`check.unquoted`):
 it holds the paper's words, as the skeleton quotes a finding's quote, and a number in brackets
 in it, or an author and year, is the paper's citation, not the report's (round 1 of #1114). A
-dry run checks all the rest and fails each cited work as not looked up, since it looks up none.
+quotation opens where pandoc opens one (`blank_before_blockquote`, `check.quoted_lines`): at
+the start, under a blank line, a heading, a rule or a fence, and goes on to a blank line. A line
+opening on `>` under a line of a paragraph is that paragraph's, so a hard wrap's "> 0.05 [9]" in
+the reviewer's own sentence is the report's citation, and the check says which lines it read
+so (round 2 of #1114). A dry run checks all the rest and fails each cited work as not looked up, since it looks up none.
 It is not a gate of `check`: the report is not the manuscript, and a referee's project need hold
 no paper of the referee's own. It exits 1 where it finds one of these, and 0 otherwise:
 

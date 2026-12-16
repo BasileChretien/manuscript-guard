@@ -643,6 +643,30 @@ features:
       The work is not looked up yet, and no entry is written from the answer: until then an
       identifier key needs an entry in references.bib, as any other key does.
 
+  - id: identifier-entries
+    stage: cite
+    title: Entries from a DOI or PMID
+    says: >-
+      Looks up a work cited by its DOI or PMID as the key, writes its entry into
+      references.bib from the registry's answer, and says where no entry could be written or
+      the written entries are not what the records write.
+    status: partial
+    commands: [lookup, sync-bib]
+    gates: [G7]
+    tests:
+      - tests/test_written_entries.py
+      - tests/test_corruption.py::test_a_doi_or_pmid_key_never_looked_up_fails_from_drafting
+      - tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why
+      - tests/test_corruption.py::test_the_written_entries_not_as_the_records_write_them_are_stale
+      - tests/test_corruption.py::test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is
+      - tests/test_properties.py::test_g7_reads_a_written_title_as_the_registry_gave_it
+      - tests/test_properties.py::test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      An arXiv identifier or an ISBN is not looked up yet, a written entry is not yet
+      confirmed by a person at submission, and the build does not yet read the written
+      entries through citeproc whenever an identifier key is cited.
+
   - id: sources-gathered
     stage: cite
     title: Every cited work gathered
@@ -671,7 +695,9 @@ features:
     says: >-
       Looks up each cited DOI and PMID once, searches PubMed, Crossref and OpenAlex by title
       for a reference with neither, and flags a retraction, a later version or authors who
-      do not match.
+      do not match. Where it reaches no registry before any answers, as in Codex with the
+      network off, it sends nothing more, keeps what its cache holds, and says so once, with
+      what to do.
     status: works
     commands: [lookup]
     gates: [G7]

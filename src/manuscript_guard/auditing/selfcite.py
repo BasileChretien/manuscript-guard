@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 NOT_LOOKED_UP = ("not counted: the registries' author lists are needed (--lookup); the "
                  "reference text is not read for names")  # fmt: skip
 DRY_RUN = "not counted: --dry-run sent nothing, so no registry's author list was read"
+UNREACHED = "not counted: no registry could be reached, so no author list was read"
 NO_AUTHORS = "authors not counted: --authors names them"
 
 
@@ -122,14 +123,15 @@ def _journals(answers: dict) -> list[str]:
 
 
 def count(looked: list | None, census_entries: int, authors: dict | None,
-          journal: str | None, dry_run: bool) -> SelfCitation:  # fmt: skip
-    """The count, from what `references.look_up` asked (`looked`, None without --lookup),
-    the number of entries the lists hold, the `--authors` document and the profile's name."""
+          journal: str | None, dry_run: bool, *, unreached: bool = False) -> SelfCitation:
+    """The count, from what `references.look_up` asked (`looked`, None without --lookup, or
+    where it reached no registry: `unreached`), the number of entries the lists hold, the
+    `--authors` document and the profile's name."""
     said = SelfCitation(journal=journal)
     if authors is None:
         said.authors_note = NO_AUTHORS
     if looked is None:
-        said.note = NOT_LOOKED_UP
+        said.note = UNREACHED if unreached else NOT_LOOKED_UP
         return said
     if dry_run:
         said.note = DRY_RUN

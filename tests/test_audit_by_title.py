@@ -1914,37 +1914,87 @@ def test_an_audit_finds_a_title_with_a_word_cut(tmp_path: Path, registries, caps
     assert _found_by_audit(tmp_path, capsys, [
         "Cytokines in obstructive nephropa- thy", "Cytokines in obstruc- tive nephropathy",
         "Cytokines in obstructive nephropa- thies"]) == [True, True, False]  # fmt: skip
-    assert [shown for shown in registries.searched if "nephropathies" in shown] == []
+    # Crossref is asked by both readings of a cut word (Basile, 2026-12-15).
+    assert [shown for shown in registries.searched if "nephropathies" in shown] == [
+        shown for shown in registries.searched if "nephropa+thies" in shown] != []
 
 
 def test_the_limits_of_a_title_s_word_cut_are_as_design_md_says(tmp_path: Path, registries,
                                                                 capsys) -> None:  # fmt: skip
-    """Crossref's answers are kept by the words they share with the title as printed, so that a
-    title over a third of whose words are cut finds none; a capital or a digit after the cut, a
-    dash, and a soft hyphen inside a line are none; and a first author's name cut is not joined."""
+    """Crossref's answers are kept by the words they share with the title as printed or with
+    it joined, so that a title most of whose words are cut is found too (Basile, 2026-12-15); a
+    capital or a digit after the cut, a dash, and a soft hyphen inside a line are none; and a
+    first author's name cut is not joined."""
     registries.items = [CYTOKINES]
     assert _found_by_audit(tmp_path, capsys, [
         "Cyto- kines in obstruc- tive nephropa- thy", "CYTOKINES IN OBSTRUCTIVE NEPHROPA- THY",
         "Cytokines in obstructive nephropa\u2013 thy", "Cytokines in obstructive nephropa\u00adthy",
-        "Cytokines in obstructive nephropathy"]) == [False] * 4 + [True]  # fmt: skip
-    # Of six words, two cut are a third, and the work is found; three are over it.
+        "Cytokines in obstructive nephropathy"]) == [True, False, False, False, True]  # fmt: skip
+    # Of six words, two cut and three cut are found alike.
     registries.items = [{**CYTOKINES, "title": ["Cytokines in obstructive nephropathy older "
                                                 "adults"]}]  # fmt: skip
     assert _found_by_audit(tmp_path, capsys, [
         "Cytokines in obstructive nephropa- thy old- er adults",
-        "Cytokines in obstruc- tive nephropa- thy old- er adults"]) == [True, False]
+        "Cytokines in obstruc- tive nephropa- thy old- er adults"]) == [True, True]
     typed = CUT.format("Cytokines in nephropa- thy").replace("Bani-Hani", "Ban- ihani")
     said = by_title.cited(typed)
     assert not by_title.near_exact(said, _cut_work("Cytokines in nephropathy",
                                                    authors=[{"family": "Banihani"}]))  # fmt: skip
 
 
-def test_a_title_cut_is_searched_as_printed() -> None:
-    """What is asked of Crossref, and the name its answer is kept under, are as they were."""
+@pytest.mark.parametrize("text", [
+    "Smith J.K., Lee P. Kite flying and wind. Coast Wind Rev. 2019;5:1-10.",
+    "Smith J, Garcia Lopez P. Kite flying and wind. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kites. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kites and Winds over Towns. Coast Wind Rev. 2019;5:1-10.",
+])
+def test_the_limits_of_initials_that_spell_a_short_word_are_as_known_gaps_says(text: str) -> None:
+    """Initials that spell a short word end the authors only after a surname written first
+    (docs/design/known-gaps.md): after dotted initials, a surname of two words with no particle,
+    or a lone author before a title that may be the end of a name, the authors run on, as
+    before, and the journal's name is read as the title."""
+    assert by_title.cited(text).title == "Coast Wind Rev", text
+
+
+def test_a_hung_hyphen_is_shown_as_printed_and_named_only_as_a_place_that_may_be_a_cut() -> None:
+    """A hyphen hung inside a line, "Short- and long-term", cannot be told from a word cut at a
+    line's end, so it is searched both ways; but the report showed the title joined,
+    "Shortand long-term", and said the place was a cut (round 1 of #1107's review). The title
+    is shown as printed, and the place is named as one a line's end may have cut."""
+    said = by_title.cited("Smith J. Short- and long-term habits of kite flyers. J X. "
+                          "2019;1:1-2.")  # fmt: skip
+    assert by_title.asked_said(said) == (
+        'Crossref for the title "Short- and long-term habits of kite flyers" (searched as '
+        'printed and with "Short- and" joined, where a line\'s end may have cut a word), '
+        "first author Smith, 2019")
+    assert "Shortand" not in by_title.asked_said(said)
+
+
+def test_a_title_cut_is_searched_joined_and_as_printed() -> None:
+    """Basile, 2026-12-15: Crossref is asked by the words of both readings of a word cut at a
+    line's end, the word joined and its two parts, since nothing in the text tells a cut from a
+    compound; the report shows the title as printed and names the place. The entry's own
+    readings, which the answers are held to, are as printed, and the name an uncut title's
+    answer is kept under is as it was."""
+    from manuscript_guard.lookup.unidentified import crossref_text
+
     said = by_title.cited(CUT.format("Cytokines in obstructive nephropa- thy"))
     assert said.titles[0] == "Cytokines in obstructive nephropa- thy"
     assert all("nephropathy" not in title for title in said.titles)
+    words = crossref_text(by_title._query(said)).split()
+    assert {"nephropathy", "nephropa", "thy", "Cytokines", "obstructive"} <= set(words)
+    assert words.count("nephropathy") == 1
+    assert by_title.asked_said(said) == (
+        'Crossref for the title "Cytokines in obstructive nephropa- thy" (searched as printed and '
+        'with "nephropa- thy" joined, where a line\'s end may have cut a word), first author '
+        "Bani-Hani, 2008")
     assert by_title._wanted(said)["title"] == "Cytokines in obstructive nephropa- thy"
+    uncut = by_title.cited(CUT.format("Cytokines in obstructive nephropathy"))
+    assert by_title._wanted(uncut) == {"title": "Cytokines in obstructive nephropathy",
+                                       "family": "Bani-Hani", "year": 2008}  # fmt: skip
+    assert by_title._wanted(said)["joined"] == "Cytokines in obstructive nephropathy"
+    assert crossref_text(by_title._query(uncut)) == (
+        "Cytokines in obstructive nephropathy Bani-Hani 2008")
 
 
 # ------------------------------------------------------------------------ the audit
@@ -1974,6 +2024,95 @@ def test_an_article_found_by_its_title_is_looked_up_by_its_doi(tmp_path: Path, r
     assert ("8 entries read, 1 with a DOI; 2 works looked up, 1 of them found by title; 4 "
             "entries with no DOI expected and 2 entries to check by hand (none found by its "
             "title): see below") in out  # fmt: skip
+
+
+@pytest.mark.parametrize("codex", [False, True])
+def test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up(
+    tmp_path: Path, capsys, monkeypatch, codex: bool
+) -> None:
+    """Codex's agent ran `audit --lookup` with the network off, read "did not answer" once
+    for each registry and each reference, and took it for the registries' answer
+    (2026-12-16). The audit now stops asking at once, takes nothing as looked up, and says
+    why and what to do, in the report, its draft, its JSON and on stderr. Known gaps, "A
+    lookup takes a start that reaches no registry for a computer with no network"."""
+    if codex:
+        monkeypatch.setenv(http.NETWORK_OFF, "1")
+    else:
+        monkeypatch.delenv(http.NETWORK_OFF, raising=False)
+    sent: list[str] = []
+
+    def offline(request, timeout):
+        host = request.base.split("/")[2]
+        sent.append(host)
+        raise http.NotReached(f"no connection to {host}", host)
+
+    monkeypatch.setattr(http, "default_transport", offline)
+    monkeypatch.setattr(lookup, "Pacer", lambda: _PACER(sleep=lambda seconds: None))
+    draft = tmp_path / "draft.md"
+    assert main(["audit", str(_paper(tmp_path)), "--lookup", "--details", "--report-draft",
+                 str(draft)]) == 0  # fmt: skip
+    said = capsys.readouterr()
+    assert said.err.count("--lookup looked nothing up: no connection to") == 1, said.err
+    assert len(sent) == (1 if codex else 3), sent
+    advice = ("give it network access for this turn" if codex
+              else "This computer reached none of them")  # fmt: skip
+    assert advice in said.err
+    assert "did not answer" not in said.out
+    assert "The registries: nothing was looked up: no connection to api.crossref.org" in said.out
+    section = _section(said.out)
+    assert "Nothing was looked up: no registry could be reached" in section
+    assert "an article: not looked up by its title, no registry having been reached" in section
+    assert "--lookup asks Crossref" not in section
+    assert "none looked up in the registries, none of which could be reached" in said.out
+    text = draft.read_text(encoding="utf-8")
+    assert "The registries: nothing was looked up: no connection to api.crossref.org" in text
+    assert "(`--lookup`)" not in text
+    sent.clear()
+    assert main(["audit", str(_paper(tmp_path)), "--lookup", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert [f["code"] for f in found if "nothing was looked up" in f["message"]] == ["not-audited"]
+    assert not any(f["code"] in ("lookup-unanswered", "looked-up") for f in found)
+
+
+@pytest.mark.parametrize("codex", [False, True])
+def test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached(
+    tmp_path: Path, registries, capsys, monkeypatch, codex: bool
+) -> None:
+    """Round 1 of #1110: an audit that reached no registry took nothing as looked up, the
+    answers `--lookup-cache` held among them, and entry 8's retraction was lost. What the
+    cache holds stays; what it does not is asked of nobody once no registry is reached, and
+    said once. Known gaps, "A lookup takes a start that reaches no registry for a computer with
+    no network": a request not sent "did not answer (not asked, ...)"."""
+    kept = tmp_path / "kept"
+    registries.retracted = ("10.5555/fictional.1",)
+    assert main(["audit", str(_paper(tmp_path)), "--lookup", "--lookup-cache", str(kept)]) == 0
+    capsys.readouterr()
+    if codex:
+        monkeypatch.setenv(http.NETWORK_OFF, "1")
+    else:
+        monkeypatch.delenv(http.NETWORK_OFF, raising=False)
+    sent: list[str] = []
+
+    def offline(request, timeout):
+        host = request.base.split("/")[2]
+        sent.append(host)
+        raise http.NotReached(f"no connection to {host}", host)
+
+    monkeypatch.setattr(http, "default_transport", offline)
+    more = (SEVEN.replace("[2-8]", "[2-9]")
+            + "9. Doe J. Another cohort. BMJ. 2020;1:1-9. doi:10.5555/fictional.2\n")  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, more)), "--lookup", "--details", "--lookup-cache",
+                 str(kept)]) == 0  # fmt: skip
+    said = capsys.readouterr()
+    section = _section(said.out)
+    assert "entry 8 is retracted" in section
+    assert f"found by its title: DOI {ROSS}" in section
+    assert "entry 9: crossref did not answer (no connection to api.crossref.org)" in section
+    assert f"entry 9: doi_org did not answer ({http.NOT_ASKED})" in section
+    assert "nothing was looked up" not in said.out
+    assert len(sent) == (1 if codex else 3), sent
+    assert said.err.count("--lookup read only what the lookup cache held") == 1, said.err
+    assert "The registries: only what the lookup cache held was read" in said.out
 
 
 def test_the_json_findings_name_the_entries_to_check(tmp_path: Path, registries, capsys) -> None:
@@ -2432,3 +2571,93 @@ def test_a_bibitem_is_sorted_with_its_tex_taken_out(tmp_path: Path) -> None:
     (one,) = by_title.unasked(census)
     assert one.sorted.kind == by_title.ARTICLE
     assert one.cited.title == "Ghosts in the classroom"
+
+
+# ------------------------------------------- a last author's initials, and editors as authors
+
+
+@pytest.mark.parametrize("initials", ["P", "PP", "ST", "ED", "DR", "VS", "NO"])
+def test_a_last_author_s_initials_that_spell_a_short_word_end_the_authors(initials: str) -> None:
+    """"Lee P." is a person's initial, not "p." for a page: the authors end at its stop, and
+    the journal is not read as the title (an author's paper, 2026-12-15). The same holds for
+    initials that spell "pp", "st", "ed", "dr", "vs" or "no" in capitals."""
+    for text in (
+        f"Smith J, Lee {initials}. Kite flying and wind speed in coastal towns. Coast Wind "
+        "Health. 2004;35(1):219-227.",
+        f"Smith J, Park S, Chan K, Lee {initials}. Habits of sleep and walking pace among older "
+        "workers in cities. Coast Wind Rev. 2011;12(3):45-52. "
+        "https://pubmed.ncbi.nlm.nih.gov/12000001/",
+    ):
+        said = by_title.cited(text)
+        assert (said.title, said.family) == (text.split(". ")[1], "Smith"), text
+
+
+@pytest.mark.parametrize(("text", "title"), [
+    ('Smith, John, and Mary P. Jones. "Kite flying." Journal of Things 5, no. 2 (2019): 1-10.',
+     "Kite flying"),
+    ('Smith, John, and Mary ST. Jones. "Kite flying." Journal of Things 5, no. 2 (2019): 1-10.',
+     "Kite flying"),
+    ("John Smith, Mary P. Jones. Kite flying. J Things. 2019;5:1-10.", "Kite flying"),
+    ("Mary P. Jones. Kite flying and wind. J Things. 2019;5:1-10.", "Kite flying and wind"),
+    ("Mary P. Jones and Kim Lee. Kite flying and wind. J Things. 2019;5:1-10.",
+     "Kite flying and wind"),
+    ("Ann Devlin and Mary P. Jones. 2019. Ghosts in the classroom. In Proceedings of the 5th "
+     "Meeting on Records, pages 1-10.", "Ghosts in the classroom"),
+    ("J. Smith, K. P. Jones. Kite flying and wind. J Things. 2019;5:1-10.", "Kite flying and wind"),
+    ("Smith J, Lee K. CABG VS. PCI FOR LEFT MAIN DISEASE. J X. 2019;1:1-2.",
+     "CABG VS. PCI FOR LEFT MAIN DISEASE"),
+])
+def test_a_given_name_s_middle_initial_that_spells_a_short_word_ends_no_authors(
+    text: str, title: str,
+) -> None:
+    """"P." in "Mary P. Jones" is a given name's middle initial, and the name runs on to "Jones":
+    the authors end at such an initial only where the name before it is written surname first,
+    "Smith J, Lee P." (round 1 of #1107's review: "Jones" was read as the title). A word in
+    capitals the initial follows, "CABG VS.", is no surname written first either."""
+    assert by_title.cited(text).title == title, text
+
+
+@pytest.mark.parametrize("text", [
+    "Smith J and Lee P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Smith J, van der Berg P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Smith JK; Lee P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Lee, P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kite flying and wind speed. Coast Wind Rev. 2019;5:1-10.",
+    "Okafor P. Kites and winds over towns. Coast Wind Rev. 2019;5:1-10.",
+])
+def test_a_surname_written_first_ends_the_authors_at_its_initial(text: str) -> None:
+    """A name written surname first ends at its initial that spells a short word: after an
+    author whose initials end before a comma, a semicolon or "and", its particles aside; after
+    the name's own comma; and where the name opens the entry and the next word opens a title
+    rather than ends a name, "Okafor P. Kite flying" beside "Mary P. Jones." (round 1 of
+    #1107's review)."""
+    assert by_title.cited(text).title.startswith("Kite"), text
+
+
+@pytest.mark.parametrize(("text", "kind", "title"), [
+    ("Moreau JPT, Tan T, Okafor JJ, eds. Chapter 3: Measures of association. In: Moreau JPT, "
+     "Ellis J, eds. Handbook of Pooled Reviews, version 2.1. Example Press; 2024.",
+     "chapter", "Chapter 3: Measures of association"),
+    ("Smith J, Lee K, ed. The handling of records. In: Park S, ed. Handbook of reports. London: "
+     "Example Press; 2019.", "chapter", "The handling of records"),
+    ("Smith J, Lee K, eds. A history of records in hospitals. London: Example Press; 2019.",
+     "book", "A history of records in hospitals"),
+])  # fmt: skip
+def test_editors_named_as_an_entry_s_authors_end_at_eds(text: str, kind: str, title: str) -> None:
+    """"Moreau JPT, Tan T, Okafor JJ, eds." are the entry's authors, whose stop after "eds" ends
+    them: the chapter's title is the part after them, and never the "In: ..." part (an author's
+    paper, 2026-12-15)."""
+    said = by_title.cited(text)
+    assert (by_title.sort(text).kind, said.title, said.family) == (kind, title, text.split()[0])
+
+
+def test_a_chapter_s_editors_after_in_stay_in_the_book_s_part() -> None:
+    """The editors of the book after "In:" end nothing: the chapter's title and its longer
+    readings are as before."""
+    text = ("Ruiz BC, Okafor JJ, Wong GA. Chapter 11: Studies of other designs. In: Moreau JPT, "
+            "Ellis J, eds. Handbook of Pooled Reviews. Example Press; 2024.")
+    said = by_title.cited(text)
+    assert said.titles[:2] == (
+        "Chapter 11: Studies of other designs",
+        "Chapter 11: Studies of other designs. In: Moreau JPT, Ellis J, eds. Handbook of "
+        "Pooled Reviews")

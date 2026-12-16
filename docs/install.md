@@ -361,10 +361,10 @@ png("figures/forest.png", width = 2000, height = 1200, res = 300); print(plot); 
 mg_record("figures/forest.R", "figures/forest.pdf", "figures/forest.png")
 ```
 
-A figure drawn again from the same script, with outputs byte for byte the same, keeps a record
-that names a commit with nothing uncommitted in its tree, so a run after another commit changes
-no file. A record naming no commit, or drawn with uncommitted changes, is written again,
-naming the commit checked out where git can read one.
+A figure drawn again from the same script, with outputs byte for byte the same, keeps its
+record where the commit it names is the one checked out or comes before it, and holds the
+script as it is now, so a run after another commit changes no file. Otherwise the record is
+written again, naming the commit checked out where git can read one.
 
 Draw an SVG with `svglite::svglite()`, which `ggsave()` uses for `.svg` where svglite is
 installed, or a PDF with `pdf()` or `cairo_pdf()`: base R's `svg()` draws the text as outlines,

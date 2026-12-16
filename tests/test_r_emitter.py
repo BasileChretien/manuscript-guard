@@ -3368,7 +3368,8 @@ def test_r_keeps_a_record_python_wrote_where_the_figure_is_drawn_again_unchanged
     tmp_path: Path,
 ) -> None:
     """As Python's `record` does (Basile, 2026-12-16): drawn again after another commit, with
-    the same script and outputs, the record is left naming the commit it was first drawn at."""
+    the same script and outputs, the record is left naming the commit it was first drawn at,
+    where that commit holds the script as it is now."""
     if shutil.which("git") is None:
         pytest.skip("git is not installed")
     from manuscript_guard.render import manifest_path, record
@@ -3408,6 +3409,15 @@ def test_r_keeps_a_record_python_wrote_where_the_figure_is_drawn_again_unchanged
     manifest_path(output).unlink()
     record(script, output)
     assert written_by_r == manifest_path(output).read_bytes() != kept
+
+    # Round 2 of #1113: drawn with the output not yet committed, the record names a commit
+    # that holds the script, and R keeps it after the next commit.
+    git("add", "-A")
+    git("commit", "-q", "-m", "the figure drawn otherwise")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    assert manifest_path(output).read_bytes() == written_by_r
+    assert b'"dirty": true' in written_by_r
 
     # Round 1 of #1113: one drawn with the script changed and not yet committed names a
     # commit that does not hold it, and R writes it again once it is committed.

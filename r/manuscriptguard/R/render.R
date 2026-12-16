@@ -5,8 +5,8 @@
 #' holding the script's name and digest and each output's digest, and, in a project, the
 #' script's path from its root and the commit checked out when it was drawn, which a build
 #' reads to link the figure to the script at that commit; drawn again with the same script and
-#' outputs, a record naming a commit whose tree held no change is left as it is. G3 reads it to
-#' know that a
+#' outputs, a record naming a commit that still holds the script is left as it is. G3 reads it
+#' to know that a
 #' raster beside a vector of the same name came out of the same run, and skips the raster
 #' only then; without it, the PNG beside a PDF or an SVG drawn from R is reported
 #' `figure-render-unproven`. The R package had no such call, and the finding's hint named a
@@ -66,30 +66,59 @@ mg_record <- function(script, ...) {
     "}"
   )
   path <- file.path(dirname(paths[1]), paste0(stems, ".render.json"))
-  # Left as it is where it already says this but for the commit, as Python's `record` leaves
-  # it: a run that draws the same figure after another commit changes no file.
-  if (!mg_drawn_as_recorded(path, paste0(json, "\n"), nzchar(where$vcs))) mg_write_lf(json, path)
+  # Left as it is where it already says this but for the commit, and that commit still holds
+  # the script, as Python's `record` leaves it: a run that draws the same figure after another
+  # commit changes no file.
+  if (!mg_drawn_as_recorded(path, paste0(json, "\n"), where$root, where$script)) {
+    mg_write_lf(json, path)
+  }
   invisible(path)
 }
 
 #' Whether the record at `path` already says `text` but for the block naming the commit, as
-#' Python's `render._drawn_as_recorded` reads it: one drawn with anything uncommitted, or
-#' naming no commit where `text` names one, is not
+#' Python's `render._drawn_as_recorded` reads it: one naming a commit is kept only where git
+#' says that commit holds the script as it is now (`mg_git_holds`), and one naming none only
+#' where `text` names none either
 #' @noRd
-mg_drawn_as_recorded <- function(path, text, names_commit) {
+mg_drawn_as_recorded <- function(path, text, root, script) {
   if (!file.exists(path)) return(FALSE)
   # A file that cannot be read, or holds a byte R's text cannot, is no record to keep.
   old <- tryCatch(rawToChar(readBin(path, "raw", file.size(path))), error = function(e) NULL)
   if (is.null(old)) return(FALSE)
   old <- gsub("\r\n", "\n", old, fixed = TRUE, useBytes = TRUE)
   block <- '  "vcs": \\{\n(?:    [^\n]*\n)*?  \\},\n'
+  if (!identical(charToRaw(sub(block, "", old, perl = TRUE, useBytes = TRUE)),
+                 charToRaw(sub(block, "", enc2utf8(text), perl = TRUE, useBytes = TRUE)))) {
+    return(FALSE)
+  }
   found <- regmatches(old, regexpr(block, old, perl = TRUE, useBytes = TRUE))
-  if (names_commit && length(found) == 0) return(FALSE)
-  # Its commit holds the script it digests only where nothing in the tree differed from it.
-  if (length(found) == 1 &&
-      !grepl('\n    "dirty": false,?\n', found, perl = TRUE, useBytes = TRUE)) return(FALSE)
-  identical(charToRaw(sub(block, "", old, perl = TRUE, useBytes = TRUE)),
-            charToRaw(sub(block, "", enc2utf8(text), perl = TRUE, useBytes = TRUE)))
+  if (length(found) == 0) return(!grepl(block, text, perl = TRUE, useBytes = TRUE))
+  # The commit is read only as a commit's name can be written, so nothing else reaches git.
+  sha <- regmatches(found, regexec('\n    "sha": "([0-9a-f]{40}|[0-9a-f]{64})",?\n', found,
+                                   perl = TRUE))[[1]]
+  if (length(sha) < 2 || is.null(root) || is.null(script)) return(FALSE)
+  mg_git_holds(root, sha[2], script)
+}
+
+#' Whether commit `sha` is HEAD or an ancestor of it, and holds `script`, a path from `root`,
+#' byte for byte as it is in the working tree: the three questions Python's `render._holds`
+#' asks git
+#' @noRd
+mg_git_holds <- function(root, sha, script) {
+  mg_git_ok(root, c("merge-base", "--is-ancestor", sha, "HEAD")) &&
+    mg_git_ok(root, c("cat-file", "-e", shQuote(paste0(sha, ":./", script)))) &&
+    mg_git_ok(root, c("--literal-pathspecs", "diff", "--quiet", sha, "--", shQuote(script)))
+}
+
+#' Whether git, run at `root`, exits with no error; FALSE where it cannot be run
+#' @noRd
+mg_git_ok <- function(root, args) {
+  status <- tryCatch(
+    suppressWarnings(system2("git", c("-C", shQuote(root), args), stdout = FALSE,
+                             stderr = FALSE)),
+    error = function(e) 127L
+  )
+  identical(as.integer(status), 0L)
 }
 
 #' The lines of a render record that say where the script is: its path from the project's
@@ -97,24 +126,25 @@ mg_drawn_as_recorded <- function(path, text, names_commit) {
 #'
 #' Each is "" where it has nothing to say: a script in no project, or a project in no
 #' repository. The commit, whether the tree differs from it and the branch are read as the
-#' emitter reads them for a results fragment.
+#' emitter reads them for a results fragment. `root` and `script`, the project's root and the
+#' script's path from it, are what `mg_drawn_as_recorded` asks git about.
 #' @noRd
 mg_render_where <- function(script_path) {
   root <- tryCatch(mg_find_root(dirname(script_path)), error = function(e) NULL)
   if (is.null(root)) return(list(path = "", vcs = ""))
   prefix <- paste0(sub("/$", "", root), "/")
   if (!startsWith(script_path, prefix)) return(list(path = "", vcs = ""))
-  path <- paste0('  "rendered_by_path": ',
-                 mg_json_text(enc2utf8(substring(script_path, nchar(prefix) + 1L))), ",\n")
+  script <- enc2utf8(substring(script_path, nchar(prefix) + 1L))
+  path <- paste0('  "rendered_by_path": ', mg_json_text(script), ",\n")
   sha <- mg_git(root, c("rev-parse", "HEAD"))
-  if (is.null(sha)) return(list(path = path, vcs = ""))
+  if (is.null(sha)) return(list(path = path, vcs = "", root = root, script = script))
   dirty <- !is.null(mg_git(root, c("status", "--porcelain")))
   branch <- mg_git(root, c("rev-parse", "--abbrev-ref", "HEAD"))
   fields <- c(paste0('    "sha": ', mg_json_text(sha)),
               paste0('    "dirty": ', if (dirty) "true" else "false"))
   if (!is.null(branch)) fields <- c(fields, paste0('    "branch": ', mg_json_text(branch)))
   vcs <- paste0('  "vcs": {\n', paste(fields, collapse = ",\n"), "\n  },\n")
-  list(path = path, vcs = vcs)
+  list(path = path, vcs = vcs, root = root, script = script)
 }
 
 #' A file name without its last suffix, as Python's `Path.stem` gives it

@@ -336,6 +336,145 @@ def test_a_record_names_the_script_by_its_path_and_the_commit_it_ran_at(tmp_path
     assert document["vcs"]["sha"] == head and document["vcs"]["dirty"] is True
 
 
+def _git(root: Path, *arguments: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+         "user.email=test@example.org", *arguments],
+        cwd=root, capture_output=True, text=True, timeout=60, check=True,
+    ).stdout.strip()  # fmt: skip
+
+
+def test_a_figure_drawn_again_unchanged_keeps_its_record(tmp_path: Path) -> None:
+    """Round 1 of #1103: the record named the commit checked out, so drawing the same figure
+    again after any other commit rewrote it, and committing it moved HEAD again. Where the
+    script and every output are the ones it names, it is left as it is, naming the commit the
+    figure was first drawn at (Basile, 2026-12-16); a changed output is written again."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    first = _committed(root)
+    record(script, svg)
+    kept = manifest_path(svg).read_bytes()
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "the record")
+    _git(root, "commit", "-q", "--allow-empty", "-m", "another")
+    record(script, svg)
+    assert manifest_path(svg).read_bytes() == kept
+    assert json.loads(kept)["vcs"]["sha"] == first
+
+    svg.write_bytes(b"<svg>drawn otherwise</svg>")
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert document["vcs"]["sha"] == _git(root, "rev-parse", "HEAD") != first
+
+
+def test_a_record_whose_commit_holds_another_script_is_written_again(tmp_path: Path) -> None:
+    """Round 1 of #1113: a record drawn from a changed script before it was committed names a
+    commit that does not hold that script, and was kept once the script was committed, so a
+    build linked the figure to the older script. It is kept only where git says its commit
+    holds the script as it is now."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    first = _committed(root)
+    script.write_text("print(2)\n", encoding="utf-8")
+    record(script, svg)
+    assert json.loads(manifest_path(svg).read_text(encoding="utf-8"))["vcs"]["dirty"] is True
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "the changed script")
+    record(script, svg)
+    vcs = json.loads(manifest_path(svg).read_text(encoding="utf-8"))["vcs"]
+    assert vcs["sha"] == _git(root, "rev-parse", "HEAD") != first
+    assert vcs["dirty"] is False
+
+
+def test_a_record_drawn_with_other_files_uncommitted_is_kept(tmp_path: Path) -> None:
+    """Round 2 of #1113: a script writes its outputs before it records them, so a record is
+    drawn with the tree changed, and a draft left uncommitted keeps it so. Kept only where the
+    tree was clean, the record was written again after every commit. Its commit holds the
+    script, which is what keeps it (Basile, 2026-12-16)."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    first = _committed(root)
+    svg.write_bytes(b"<svg>drawn again</svg>")
+    record(script, svg)
+    kept = manifest_path(svg).read_bytes()
+    vcs = json.loads(kept)["vcs"]
+    assert vcs["sha"] == first and vcs["dirty"] is True
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "the figure")
+    (root / "draft.md").write_text("not committed\n", encoding="utf-8")
+    record(script, svg)
+    _git(root, "commit", "-q", "--allow-empty", "-m", "another")
+    record(script, svg)
+    assert manifest_path(svg).read_bytes() == kept
+
+
+def test_a_record_naming_a_commit_outside_the_history_is_written_again(tmp_path: Path) -> None:
+    """A commit a squash merge or a rebase left behind is no ancestor of HEAD, and a link to
+    it may not resolve: the record names HEAD instead."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    first = _committed(root)
+    record(script, svg)
+    _git(root, "checkout", "-q", "--orphan", "squashed")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "the same files, another history")
+    record(script, svg)
+    sha = json.loads(manifest_path(svg).read_text(encoding="utf-8"))["vcs"]["sha"]
+    assert sha == _git(root, "rev-parse", "HEAD") != first
+
+
+def test_a_record_of_a_script_git_ignores_is_written_again(tmp_path: Path) -> None:
+    """Round 2 of #1113: `git status` does not list an ignored file, so a record of a script
+    git ignores said its tree was clean, and named a commit that holds no script."""
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    (root / ".gitignore").write_text("analysis/plots.py\n", encoding="utf-8")
+    first = _committed(root)
+    record(script, svg)
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "the record")
+    record(script, svg)
+    sha = json.loads(manifest_path(svg).read_text(encoding="utf-8"))["vcs"]["sha"]
+    assert sha == _git(root, "rev-parse", "HEAD") != first
+
+
+def test_a_record_naming_no_commit_is_written_once_there_is_one(tmp_path: Path) -> None:
+    import json
+
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    script, svg = _paper_with_a_figure(root)
+    record(script, svg)
+    assert "vcs" not in json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    head = _committed(root)
+    record(script, svg)
+    document = json.loads(manifest_path(svg).read_text(encoding="utf-8"))
+    assert document["vcs"]["sha"] == head
+
+
 def test_a_record_outside_a_repository_names_the_path_and_no_commit(tmp_path: Path) -> None:
     """A project that is no repository has no commit to name: the path is written, and no
     `vcs`, as a results fragment there has none."""

@@ -15558,11 +15558,30 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in its name, keeps what follows the space. Accepted.
 - **A re-wrap that begins a line with what opens a block cuts the sentence there.** The
   splitter frozen for keys (`keys._BLOCK`, as decided on 2026-11-19) takes a line that
-  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` does. So
+  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` did until
+  round 2 of #1114 (it now cuts there only where pandoc opens a block, below). So
   "significant (P > 0.05) in men." wrapped before `> 0.05)`, or a sentence wrapped before
   `2012. `, is two sentences, and every key placed in it moves; a re-wrap at any other space
   moves none. Pinned by
   `tests/test_finding_keys.py::test_a_rewrap_that_begins_a_line_with_a_block_sign_cuts_its_sentence`.
+- **A sentence is cut at a line opening on a block's mark only where the walk sees a block
+  open.** `claims` cuts at a line opening on a quotation's `>`, a heading's `#`, a list's
+  marker, a number and its stop or bracket, or a table's `|`, unless the walk of
+  `text/blocks.py` reads the line as going on the paragraph, the list item or the quotation's
+  paragraph above it, as pandoc does (`blank_before_blockquote`, `blank_before_header`; round
+  2 of #1114): "p" over "> 0.05" is one sentence. Every reader of `claims.sentence_pieces`
+  cuts so: G8, `reworded`, the software the Methods name, the interval words, the places of
+  quotes, `communicate`, and the audit's cited sentences and causal words, whose PDF and LaTeX
+  lines the walk reads as Markdown. The rule only takes cuts away, so a block that opens on no
+  mark, a paragraph straight under a heading, goes on the sentence above it as before. Pinned
+  by `tests/test_claims.py::test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence`.
+  - A line of a footnote, and a line of a quotation that opens in a list item, which the walk
+    reads as the item's lazy lines without looking into the quotation, opens a sentence where
+    it opens on a mark, though pandoc reads it as the text above it. Pinned by
+    `tests/test_pandoc_agreement.py::test_a_marked_line_in_a_footnote_or_a_list_item_s_quotation_is_still_cut`.
+  - A quotation is read as a document of its own to 32 quotations deep, and deeper each of
+    its lines opening on `>` opens a sentence; a grid table's cell written over two lines is
+    cut at each line opening on `|`. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the

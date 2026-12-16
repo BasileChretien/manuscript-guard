@@ -209,6 +209,13 @@ def test_a_line_opening_on_a_block_s_mark_where_a_block_opens_opens_a_sentence(
     assert [sentence.key for sentence in sentences(text)] == keys
 
 
+def test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence() -> None:
+    """The cut only takes cuts away: a block that opens on no mark, a paragraph straight
+    under a heading, opens no sentence (Known gaps)."""
+    assert [one.key for one in sentences("# Results\nThe rate may rise.\n")] == [
+        "# Results The rate may rise."]
+
+
 def test_a_value_of_the_front_matter_is_its_own_sentence() -> None:
     text = "---\ntitle: X may cause Y\nabstract: Use did not differ\n---\n\nBody.\n"
     found = sentences(text)

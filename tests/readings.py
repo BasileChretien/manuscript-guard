@@ -3504,15 +3504,19 @@ def _passages() -> Reading:
 
 @reading("report passages")
 def _report_passages() -> Reading:
-    """The sentences of a reviewer's report each entry of its passages file belongs to, with
-    the line of each, as `review --report-check` holds them: the report read as the audit
-    reads a Markdown paper, its quoted lines left out (`check.read_report`), and each
-    sentence and the numbered work it cites held to the entries
-    (`reviewer_report/passages.py`). No work is looked up, and no source read."""
+    """The sentences of a reviewer's report that cite a numbered work, each held to a
+    passage, and those each entry of its passages file belongs to, each with its line, as
+    `review --report-check` holds them: the report read as the audit reads a Markdown paper,
+    its quoted lines left out (`check.read_report`), and each sentence and the numbered work
+    it cites held to the entries (`reviewer_report/passages.py`). No work is looked up, and
+    no source read."""
     from manuscript_guard.reviewer_report.check import _citing, read_report
     from manuscript_guard.reviewer_report.passages import RECORD, Passage, belonging
 
-    def passages(given: dict[str, Any]) -> list[list[list[Any]]]:
+    def shown(one: Any) -> list[Any]:
+        return [one.line, " ".join(one.sentence.split())]
+
+    def passages(given: dict[str, Any]) -> dict[str, list[Any]]:
         with tempfile.TemporaryDirectory() as folder:
             report = Path(folder) / "report.md"
             report.write_text(given["report"], encoding="utf-8", newline="")
@@ -3520,8 +3524,10 @@ def _report_passages() -> Reading:
                 rows = read.cited.rows
         entries = [Passage(entry["sentence"], int(entry["cites"]), RECORD, why="a record",
                            index=at) for at, entry in enumerate(given["passages"])]  # fmt: skip
-        return [[[one.line, " ".join(one.sentence.split())] for one in found]
-                for found in belonging(_citing(rows, [], False), entries)]  # fmt: skip
+        citing = _citing(rows, [], False)
+        return {"citing": [shown(one) for one in citing],
+                "belongs": [[shown(one) for one in found]
+                            for found in belonging(citing, entries)]}  # fmt: skip
 
     return passages
 

@@ -15200,11 +15200,15 @@ def test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_i
     the entry it names, however it is typed and wherever the sentence stands. One with a
     word changed or added, or naming an entry the sentence does not cite, belongs to none,
     and the sentence is said to have no passage (`reviewer_report/passages.py`). A quotation
-    of the paper is not the report's sentence, however it is quoted (round 1 of #1114), so
-    an entry belongs to its claim alone and never to a quotation of it."""
+    of the paper is not the report's sentence, however it is quoted (round 1 of #1114): only
+    the claims are held to a passage, each on its own line, and an entry belongs to its claim
+    alone."""
     given, written = drawn
-    found = READINGS["report passages"]()(given)
-    for belongs, (n, how) in zip(found, written, strict=True):
+    read = READINGS["report passages"]()(given)
+    claims = max(n for n, _how in written)
+    assert all(text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
+    assert len({line for line, _text in read["citing"]}) == claims, read["citing"]
+    for belongs, (n, how) in zip(read["belongs"], written, strict=True):
         if how in REPORT_FOLDED:
             assert len(belongs) == 1, (how, belongs, given)
             assert belongs[0][1].startswith(f"Claim {n}:"), (how, belongs)

@@ -417,25 +417,33 @@ def _write_pdf(report, discrimination, args: argparse.Namespace) -> bool:
     return True
 
 
-def _look_up(report, args: argparse.Namespace) -> None:
-    """--lookup: the references and the registration numbers asked of their registries. Where
-    the run stops before any registry answers (`lookup.http.OfflineError`), nothing is taken
-    as looked up, and the report and stderr say why, once: Codex runs a command with the
-    network off unless it is given network access for the turn, and its agent took the
-    report's "did not answer", once for each registry and each reference, as their answer."""
+def _look_up(report, args: argparse.Namespace):
+    """--lookup: the references and the registration numbers asked of their registries,
+    through one `lookup.http.Watch`, returned for the abstracts to share. Where no registry is
+    reached before any answers, nothing more is sent, and the report and stderr say why, once:
+    Codex runs a command with the network off unless it is given network access for the turn,
+    and its agent took the report's "did not answer", once for each registry and each
+    reference, as their answer. What `--lookup-cache` held stays (round 1 of #1110); with
+    nothing from it, nothing is taken as looked up."""
     from manuscript_guard.auditing.by_title import look_up_all
-    from manuscript_guard.lookup.http import OfflineError
+    from manuscript_guard.lookup import http
 
-    try:
-        report.lookups, report.titles = look_up_all(report.references, dry_run=args.dry_run,
-                                                    cache=args.lookup_cache)  # fmt: skip
-        if report.registered:
-            from manuscript_guard.auditing.registration import look_up as registration
+    watch = http.Watch(http.default_transport, stop=False)
+    report.lookups, report.titles = look_up_all(
+        report.references, dry_run=args.dry_run, cache=args.lookup_cache, transport=watch)
+    if report.registered:
+        from manuscript_guard.auditing.registration import look_up as registration
 
-            report.registration = registration(report.registered, dry_run=args.dry_run,
-                                               cache=args.lookup_cache)  # fmt: skip
-    except OfflineError as exc:
-        _unreached(report, str(exc))
+        report.registration = registration(report.registered, dry_run=args.dry_run,
+                                           cache=args.lookup_cache, transport=watch)  # fmt: skip
+    if watch.offline:
+        asked = [*(report.lookups or ()), *(report.titles or ()),
+                 *(report.registration.asked if report.registration else ())]  # fmt: skip
+        if any(one.came == "kept" for one in asked):
+            _kept_only(report, watch.offline)
+        else:
+            _unreached(report, watch.offline)
+    return watch
 
 
 def _unreached(report, why: str) -> None:
@@ -449,26 +457,35 @@ def _unreached(report, why: str) -> None:
     print(f"manuscript-guard audit: --lookup looked nothing up: {why}", file=sys.stderr)
 
 
-def _write_cited(report, args: argparse.Namespace) -> bool:
+def _kept_only(report, why: str) -> None:
+    """The answers the lookup cache held kept, and why nothing else was asked said in the
+    report and on stderr; each entry not held says it was not asked."""
+    from manuscript_guard.keys import Notice
+
+    report.not_audited.append(Notice(
+        f"The registries: only what the lookup cache held was read, and nothing else was "
+        f"looked up: {why}.", "registries"))  # fmt: skip
+    print(f"manuscript-guard audit: --lookup read only what the lookup cache held: {why}",
+          file=sys.stderr)  # fmt: skip
+
+
+def _write_cited(report, args: argparse.Namespace, watch) -> bool:
     """The cited sentences, with their abstracts where --lookup asks for them, written to
     the file `--cited` names; False, said on stderr, where it could not be written."""
     from manuscript_guard.auditing import cited
     from manuscript_guard.auditing.report import _shown
-    from manuscript_guard.lookup.http import OfflineError
 
     read = report.cited
-    # Where the registries were reached and Europe PMC was not, their answers stand, and only
-    # the abstracts are said as not looked up.
-    unfetched = ""
+    # The abstracts share the registries' watch: where they reached no registry, the
+    # abstracts the lookup cache holds are read and nothing more is asked.
     if args.lookup and not report.unreached:
-        try:
-            read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run,
-                                           cache=args.lookup_cache)  # fmt: skip
-        except OfflineError as exc:
-            unfetched = str(exc)
-            print(f"manuscript-guard audit: --cited looked up no abstract: {exc}",
-                  file=sys.stderr)  # fmt: skip
+        offline = watch.offline
+        read.fetched = cited.abstracts(read.rows, dry_run=args.dry_run, cache=args.lookup_cache,
+                                       transport=watch)  # fmt: skip
         read.dry_run = args.dry_run
+        if watch.offline and not offline:
+            print("manuscript-guard audit: --cited read only the abstracts the lookup cache "
+                  f"held: {watch.offline}", file=sys.stderr)  # fmt: skip
     if report.unreached:
         said = f"Nothing was looked up: {report.unreached}."
     elif not args.lookup:
@@ -476,10 +493,11 @@ def _write_cited(report, args: argparse.Namespace) -> bool:
                 "registries' title, year and standing, and Europe PMC's abstract.")
     elif args.dry_run:
         said = "--dry-run: nothing was sent; the audit's report lists what would be."
-    elif unfetched:
-        said = ("The title, the year and the standing are what the registries answered "
-                "(Crossref, OpenAlex, DataCite, doi.org, PubMed). A registry can be wrong. No "
-                f"abstract was looked up: {unfetched}.")  # fmt: skip
+    elif watch.offline:
+        said = ("Only what the lookup cache held was read, and nothing else was looked up: "
+                f"{watch.offline}. The title, the year and the standing are what the registries "
+                "answered (Crossref, OpenAlex, DataCite, doi.org, PubMed), each abstract Europe "
+                "PMC's. A registry can be wrong, and an abstract is not the paper.")  # fmt: skip
     else:
         said = ("The title, the year and the standing are what the registries answered "
                 "(Crossref, OpenAlex, DataCite, doi.org, PubMed); each abstract is Europe "
@@ -488,7 +506,7 @@ def _write_cited(report, args: argparse.Namespace) -> bool:
     try:
         cited.write(args.cited, read, [path.name for path in report.papers],
                     report.lookups if args.lookup and not args.dry_run else None,
-                    read.fetched if not args.dry_run and not unfetched else None, said,
+                    read.fetched if not args.dry_run else None, said,
                     _shown(Path.cwd(), report.placers))  # fmt: skip
     except FileExistsError:
         # Made while the audit ran: written over, it would lose what it holds.
@@ -864,8 +882,7 @@ def _audit(args: argparse.Namespace, package) -> int:
     # What G6 and G14 read of a PDF, its lines rebuilt into paragraphs or not and why.
     report.not_audited += [Notice(run.read, f"{Path(run.paper).name} paragraphs")
                            for run in report.gates if run.read]  # fmt: skip
-    if args.lookup:
-        _look_up(report, args)
+    watch = _look_up(report, args) if args.lookup else None
     if reader is not None:
         _read_as_reader(report, reader, args.paper[0], papers, english)
         if reader.authors is not None or args.lookup:
@@ -878,7 +895,7 @@ def _audit(args: argparse.Namespace, package) -> int:
                 unreached=bool(report.unreached),
             )  # fmt: skip
     step("report")
-    if args.cited is not None and not _write_cited(report, args):
+    if args.cited is not None and not _write_cited(report, args, watch):
         return 2
     if args.commented is not None and not _write_commented(report, args):
         return 2

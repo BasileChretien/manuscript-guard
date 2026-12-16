@@ -22,8 +22,8 @@ from manuscript_guard.auditing import NOTICE, READER_FLAGS
 from manuscript_guard.auditing.cited import YOURS
 from manuscript_guard.auditing.selfcite import NOT_LOOKED_UP, folded_title
 from manuscript_guard.cli import main
+from manuscript_guard.lookup import http, search
 from manuscript_guard.lookup import run as lookup
-from manuscript_guard.lookup import search
 from manuscript_guard.lookup.http import NoAnswer, Request, default_transport
 from manuscript_guard.text.section_names import names_discussion
 
@@ -696,6 +696,37 @@ def test_an_abstract_is_kept_only_in_the_cache_and_read_from_it(
     capsys.readouterr()
     assert len(registries.seen) == asked, "a kept answer is read, not asked for again"
     assert "It rose & fell." in (tmp_path / "two.md").read_text(encoding="utf-8")
+
+
+def test_with_no_network_the_abstracts_kept_are_read_and_no_other_is_asked(
+    tmp_path: Path, registries, capsys, monkeypatch
+) -> None:
+    """Round 1 of #1110: under Codex with the network off, the registries' answers and the
+    abstract the lookup cache holds are read; the abstract it does not hold is asked of
+    nobody, and the table and stderr say why, once."""
+    paper = paper_md(tmp_path)
+    cache = tmp_path / "kept"
+    argv = ["audit", str(paper), "--lookup", "--lookup-cache", str(cache)]
+    assert main([*argv, "--cited", str(tmp_path / "one.md")]) == 0
+    (cache / "europepmc__pmid_31000001.json").unlink()
+    capsys.readouterr()
+    monkeypatch.setenv(http.NETWORK_OFF, "1")
+    sent: list[str] = []
+
+    def offline(request, timeout):  # noqa: ARG001 - the transport's signature
+        sent.append(request.base)
+        raise http.NotReached("no connection to 127.0.0.1", "127.0.0.1")
+
+    monkeypatch.setattr(http, "default_transport", offline)
+    assert main([*argv, "--cited", str(tmp_path / "two.md")]) == 0
+    err = capsys.readouterr().err
+    assert len(sent) == 1, sent
+    assert err.count("--cited read only the abstracts the lookup cache held") == 1, err
+    assert "--lookup read only" not in err and "--lookup looked nothing up" not in err
+    written = (tmp_path / "two.md").read_text(encoding="utf-8")
+    assert "Only what the lookup cache held was read, and nothing else was looked up" in written
+    assert "It rose & fell." in written
+    assert "| A cohort | 2019 | no registry said it was retracted" in written
 
 
 def test_europe_pmc_s_work_under_another_identifier_is_none(registries) -> None:

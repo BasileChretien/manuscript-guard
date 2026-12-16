@@ -113,34 +113,56 @@ def offline_said(hosts: list[str]) -> str:
     return said + "This computer reached none of them: run the command again once it does"
 
 
-def watched(transport: Transport, at_the_start: int = UNREACHED_AT_THE_START) -> Transport:
-    """`transport`, stopped with `OfflineError` where the first requests reach no host and
-    none is answered: `at_the_start` of them, to two hosts or more, or the first one under
-    Codex's sandbox with the network off (`network_off`). Once anything has been answered, or
-    a host reached, the run is never stopped: a registry that is down is said where it is
-    asked, as before."""
-    unreached: list[str] = []
-    reached = False
+#: Why a request was not sent, once no host has been reached (`Watch`).
+NOT_ASKED = "not asked, no registry having been reached"
 
-    def send(request: Request, timeout: float) -> Response:
-        nonlocal reached
-        if reached:
-            return transport(request, timeout)
+
+class Watch:
+    """`transport`, watched for a run that reaches nothing: where the first requests reach no
+    host and none is answered (`at_the_start` of them, to two hosts or more, or the first one
+    under Codex's sandbox with the network off, `network_off`), `offline` says why, and no
+    request is sent after it. With `stop`, the run stops there with `OfflineError`; without,
+    each later request is `NotReached` at once, so that an audit keeps what its lookup cache
+    holds (round 1 of #1110). Once anything has been answered, or a host reached, nothing is
+    stopped: a registry that is down is said where it is asked, as before."""
+
+    def __init__(self, transport: Transport, *, stop: bool = True,
+                 at_the_start: int = UNREACHED_AT_THE_START) -> None:  # fmt: skip
+        self.transport, self.stop, self.at_the_start = transport, stop, at_the_start
+        self.unreached: list[str] = []
+        self.reached = False
+        self.offline = ""
+
+    def __call__(self, request: Request, timeout: float) -> Response:
+        if self.reached:
+            return self.transport(request, timeout)
+        if self.offline:
+            if self.stop:
+                raise OfflineError(self.offline)
+            raise NotReached(NOT_ASKED, urlsplit(request.base).hostname or "")
         try:
-            response = transport(request, timeout)
+            response = self.transport(request, timeout)
         except NotReached as exc:
-            unreached.append(exc.host)
-            if network_off() or (len(unreached) >= at_the_start
-                                 and len(set(unreached)) > 1):  # fmt: skip
-                raise OfflineError(offline_said(unreached)) from None
+            self.unreached.append(exc.host)
+            if network_off() or (len(self.unreached) >= self.at_the_start
+                                 and len(set(self.unreached)) > 1):  # fmt: skip
+                self.offline = offline_said(self.unreached)
+                if self.stop:
+                    raise OfflineError(self.offline) from None
             raise
         except NoAnswer:
-            reached = True  # a connection was made, and the answer was cut off or unreadable
+            self.reached = True  # a connection was made, and the answer was cut off or unreadable
             raise
-        reached = True
+        self.reached = True
         return response
 
-    return send
+
+def watched(transport: Transport, at_the_start: int = UNREACHED_AT_THE_START) -> Transport:
+    """`transport` as a `Watch` that stops the run, or as it is where it is watched already:
+    an audit shares one among its lookups."""
+    if isinstance(transport, Watch):
+        return transport
+    return Watch(transport, at_the_start=at_the_start)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -198,12 +220,14 @@ def default_transport(request: Request, timeout: float) -> Response:
 
 __all__ = [
     "NETWORK_OFF",
+    "NOT_ASKED",
     "NoAnswer",
     "NotReached",
     "OfflineError",
     "Request",
     "Response",
     "Transport",
+    "Watch",
     "default_transport",
     "network_off",
     "offline_said",

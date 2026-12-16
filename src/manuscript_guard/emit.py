@@ -535,6 +535,20 @@ def _git(root: Path, *args: str) -> str | None:
         return None
 
 
+def vcs_of(root: Path) -> dict:
+    """The commit checked out at `root`, whether anything in the tree differs from it, and
+    the branch: what a results fragment and a figure's record of drawing write as `vcs`.
+    Empty where `root` is in no repository, or git cannot be run."""
+    sha = _git(root, "rev-parse", "HEAD")
+    if not sha:
+        return {}
+    vcs: dict = {"sha": sha, "dirty": bool(_git(root, "status", "--porcelain"))}
+    branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
+    if branch:
+        vcs["branch"] = branch
+    return vcs
+
+
 #: The part of a parameter's key the author writes; `param.` is put in front of it.
 _PARAMETER_KEY = re.compile(r"[a-z0-9_]+(?:\.[a-z0-9_]+)*")
 
@@ -2024,15 +2038,7 @@ class Emitter:
                            "raw_sha256": sha256_of(path), "bytes": path.stat().st_size,
                            "restricted": True, "vault": True})  # fmt: skip
 
-        sha = _git(root, "rev-parse", "HEAD")
-        status = _git(root, "status", "--porcelain")
-        vcs: dict = {}
-        if sha:
-            vcs["sha"] = sha
-            vcs["dirty"] = bool(status)
-            branch = _git(root, "rev-parse", "--abbrev-ref", "HEAD")
-            if branch:
-                vcs["branch"] = branch
+        vcs = vcs_of(root)
 
         return {
             "generated_by": str(Path(self.script).relative_to(root)).replace("\\", "/"),

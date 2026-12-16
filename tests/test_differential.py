@@ -89,13 +89,14 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             # Every shape of a name and of a value.
                                             "numbers against outputs": 40,
                                             # A PDF typeset and read by pdftotext, twice.
-                                            "pdf paragraphs": 20,
+                                            "pdf paragraphs": 20, "pdf sidebars": 20,
                                             # A reviewer's report written and audited.
                                             "report passages": 40}
 #: And how many when the two sides are this same source under two hash seeds.
 RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys": 3,
                                           "plan sections asked": 20,
                                           "case series comparison": 20, "pdf paragraphs": 4,
+                                          "pdf sidebars": 4,
                                           "design section headings": 20,
                                           "plan encodings": 20,
                                           "abstracts read apart": 6,

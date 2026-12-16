@@ -41,6 +41,8 @@ _EXTRA = (
     ("\N{DEGREE SIGN}", "degree"),
     # A format character a typesetter leaves after a heading's number (pdf-multi-C4).
     ("\N{ZERO WIDTH NON-JOINER}", "uni200C"),
+    # A publisher's licence, "© 2024 the authors" (`pdf_layout.PUBLISHER_LABEL`).
+    ("\N{COPYRIGHT SIGN}", "copyright"),
 )
 _CODES = {char: 128 + index for index, (char, _name) in enumerate(_EXTRA)}
 
@@ -55,7 +57,7 @@ _ASCII_WIDTHS = (
 )  # fmt: skip
 #: The widths of the glyphs from 128, in the order of `_EXTRA`.
 _EXTRA_WIDTHS = (584, 500, 500, 167, 333, 556, 1000, 222, 222, 333, 333, 584, 549, 549, 584,
-                 278, 278, 333, 556, 556, 556, 556, 400, 0)  # fmt: skip
+                 278, 278, 333, 556, 556, 556, 556, 400, 0, 737)  # fmt: skip
 
 
 def width(text: str, size: float) -> float:
@@ -121,7 +123,9 @@ def pdf(pages: list[list[Piece]], author: str | None = None) -> bytes:
     """A PDF of A4-sized pages, each setting its pieces in Helvetica, with `author` as the
     Author of its Info dictionary where it is given (plain ASCII, no brackets)."""
     differences = b"[128 " + b" ".join(b"/" + name.encode() for _c, name in _EXTRA) + b"]"
-    widths = b" ".join(b"%d" % w for w in (*_ASCII_WIDTHS, *_EXTRA_WIDTHS))
+    # Code 127, which no character is set at, between the space-to-tilde and the extra
+    # glyphs from 128: without it each extra glyph had the next one's width, the last none.
+    widths = b" ".join(b"%d" % w for w in (*_ASCII_WIDTHS, 0, *_EXTRA_WIDTHS))
     font = (b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type "
             b"/Encoding /BaseEncoding /WinAnsiEncoding /Differences " + differences
             + b" >> /FirstChar 32 /LastChar %d /Widths [" % (127 + len(_EXTRA)) + widths
@@ -225,6 +229,9 @@ def _furniture(index: int, head: str | None, foot: str | None, first: int | None
 COLUMN, BODY, BODY_LEADING, AROUND = 230.0, 9.0, 11.0, 14.0
 #: A display set across both columns is this wide.
 ACROSS = RIGHT - LEFT + COLUMN
+#: The space between a first page's sidebar, at the left margin, and the text set beside it
+#: (`laid_out`), which is as wide as what is left of the width across: the gutter's.
+SIDE_GAP = RIGHT - LEFT - COLUMN
 
 
 #: Inside a word `laid_out` sets, a thin space (`THIN` points wide, read as a space), a
@@ -263,7 +270,9 @@ class Set:
     """A line `laid_out` sets: its words, at `size`, justified to `width` where `justified`
     (a paragraph's last line is not), each superscript `(after, text)` set raised after the
     word at index `after`; a table's row of cells, set a gap apart, where `cells`; drawn
-    twice over itself where `twice`; `gap` points above it, a display's own space."""
+    twice over itself where `twice`; `gap` points above it, a display's own space; and, set
+    across a page's top, ending at the right column's edge where `flush`, as a journal sets
+    a label of the article's kind."""
 
     words: tuple[str, ...]
     size: float = BODY
@@ -273,6 +282,7 @@ class Set:
     cells: bool = False
     twice: bool = False
     gap: float = 0.0
+    flush: bool = False
 
     @property
     def text(self) -> str:
@@ -312,7 +322,7 @@ def _set(line: Set, x: float, y: float) -> list[Piece]:
 
 
 def laid_out(
-    pages: list[tuple[list, list, list]],
+    pages: list[tuple[list, ...]],
     *,
     head: str | None = None,
     foot: str | None = None,
@@ -323,23 +333,44 @@ def laid_out(
     `Set` or a dict of its fields; with a running head, a foot with the page's number, and
     the line numbers a proof prints beside each body line in the outer margin, counted on
     over the paper. A display, its lines set smaller than the body's, stands `AROUND` points
-    from the text. Gives the PDF and each line set, `(page, line, text, number)`: its line
-    counted down its page in reading order, what is set across first, then the left column
-    and the right, and the number printed beside it, where one is."""
+    from the text. A page of five parts has a sidebar under what is set across: the lines
+    of its fourth set at the left margin, and those of its fifth beside them, `SIDE_GAP`
+    points to the right of the widest, the columns `AROUND` points under the lower of the
+    two. Gives the PDF and each line set, `(page, line, text, number)`: its line counted
+    down its page in reading order, what is set across first, then what is set beside the
+    sidebar, the left column and the right, and the number printed beside it, where one is;
+    the sidebar's lines are not among them, as the audit takes them out."""
     out: list[list[Piece]] = []
     places: list[tuple[int, int, str, int | None]] = []
     number = 0
-    for index, (across, left, right) in enumerate(pages):
+    for index, (across, left, right, *sided) in enumerate(pages):
         page = _furniture(index, head, foot, 1)
         counted = 0
         y = TOP
         for line in map(_as_set, across):
             y -= line.gap
-            page += _set(line, LEFT, y)
+            at = RIGHT + COLUMN - width(" ".join(line.words), line.size) if line.flush else LEFT
+            page += _set(line, at, y)
             counted += 1
             places.append((index + 1, counted, line.text, None))
             y -= line.size * 1.22
         below = y - (AROUND if across else 0)
+        if sided:
+            side, beside = (list(map(_as_set, part)) for part in sided)
+            text_at = LEFT + SIDE_GAP + max(_wide(" ".join(line.words), line.size)
+                                            for line in side)  # fmt: skip
+            feet = []
+            for x, lines in ((LEFT, side), (text_at, beside)):
+                y = below
+                for line in lines:
+                    y -= line.gap
+                    page += _set(line, x, y)
+                    if lines is beside:
+                        counted += 1
+                        places.append((index + 1, counted, line.text, None))
+                    y -= BODY_LEADING if line.size == BODY else line.size * 1.22
+                feet.append(y)
+            below = min(feet) - AROUND
         for x, column in ((LEFT, left), (RIGHT, right)):
             y, body = below, None
             for line in map(_as_set, column):

@@ -97,12 +97,8 @@ _DIGITS = re.compile(r"\d+")
 HEADINGS = SECTION_NAMES
 
 #: What is said where a PDF cannot be read here because no pdftotext is installed
-#: (`not_readable`).
-NO_PDFTOTEXT = (
-    "{name} is a PDF, and a PDF is read by pdftotext, which is not installed here: install "
-    "poppler's (or Xpdf's) pdftotext (`manuscript-guard doctor` says how), or ask for the "
-    "manuscript's source, a .docx, .md or .tex"
-)
+#: (`not_readable`), `fix` being what to do (`pdf_program.fix`).
+NO_PDFTOTEXT = "{name} is a PDF, and a PDF is read by pdftotext, which is not installed here: {fix}"
 
 
 def not_readable(name: str) -> str:
@@ -110,7 +106,7 @@ def not_readable(name: str) -> str:
     or each one found and what it did when asked to read one (`pdf_program.unusable`)."""
     found = pdf_program.choice()
     if not found.tried and not os.environ.get(pdf_program.POPPLER, "").strip():
-        return NO_PDFTOTEXT.format(name=name)
+        return NO_PDFTOTEXT.format(name=name, fix=pdf_program.fix())
     return f"{name} is a PDF, and {pdf_program.unusable(found)}"
 
 
@@ -173,6 +169,11 @@ class PdfText:
     of_display: tuple[int | None, ...] = ()
     displays: tuple[str, ...] = ()
     cited: tuple[str, ...] = ()
+    #: Each block taken out as the publisher's matter, its lines: neither G6 nor G14 reads
+    #: it. `labelled` of them were taken by the label they open on (`pdf_layout._by_label`),
+    #: the rest are the first page's sidebar (`pdf_layout._sidebar`).
+    taken: tuple[str, ...] = ()
+    labelled: int = 0
 
     def place(self, line: int | None) -> Place | None:
         """Where line `line` of the text stands, None for no line or one not in it."""
@@ -689,7 +690,8 @@ def _of_layout(path: Path, layout, name: str) -> PdfText:
                    layout.furniture, any(row.printed is not None for row in rows),
                    layout.running, run_in, paragraphs=tuple(row.paragraph for row in rows),
                    of_display=tuple(row.display for row in rows), displays=layout.displays,
-                   cited=tuple(row.cited for row in rows))  # fmt: skip
+                   cited=tuple(row.cited for row in rows), taken=layout.taken,
+                   labelled=layout.labelled)  # fmt: skip
 
 
 #: The title of the supplementary material's statement, which a journal sets among the

@@ -171,6 +171,15 @@ REBUILT = ("{name}: G6 and G14 read its lines rebuilt into paragraphs from where
            "is set ({reader}), its tables and legends as displays, as a Word paper's; their "
            "findings' places count the lines down each page in reading order, left column "
            "first")
+#: Said after `REBUILT` where the publisher's matter was taken out (`PdfText.taken`): the
+#: sidebar beside the first page's text, found by where its blocks stand and how they are
+#: set, and the blocks a publisher's label opens or stands over.
+PUBLISHER_TAKEN = "; they leave out the publisher's matter: {parts}"
+SIDEBAR_TAKEN = ("the sidebar beside the first page's text, {count} set small and narrow "
+                 "beside it with nothing of the text above them")
+LABELLED_TAKEN = ("{count} that a publisher's label opens or stands over (a licence, how to "
+                  "cite it, the editors, the dates, a revised version's amendments and the "
+                  "note under them)")
 NOT_REBUILT = ("{name}: G6 and G14 read its lines as pdftotext gives them, not rebuilt into "
                "paragraphs, its tables and legends as its text: {why}")
 
@@ -278,8 +287,21 @@ def _staged_paragraphs(paper: Path, pdf) -> _Staged:
                    running={"main.md": frozenset(running)},
                    displays={"main.md": tuple((min(at), max(at)) for at in displays.values())},
                    cited={"main.md": "\n".join(marked) + "\n"},
-                   read=REBUILT.format(name=paper.name, reader=pdf.reader.split(",")[0]),
-                   placer=pdf)  # fmt: skip
+                   read=REBUILT.format(name=paper.name, reader=pdf.reader.split(",")[0])
+                   + _publisher_taken(pdf), placer=pdf)  # fmt: skip
+
+
+def _publisher_taken(pdf) -> str:
+    """What the report says of the publisher's matter taken out of `pdf` (`PUBLISHER_TAKEN`),
+    nothing where none was."""
+    sidebar = len(pdf.taken) - pdf.labelled
+    parts = [*([SIDEBAR_TAKEN.format(count=_blocks(sidebar))] if sidebar else []),
+             *([LABELLED_TAKEN.format(count=_blocks(pdf.labelled))] if pdf.labelled else [])]
+    return PUBLISHER_TAKEN.format(parts=", and ".join(parts)) if parts else ""
+
+
+def _blocks(count: int) -> str:
+    return f"{count} block{'s' if count != 1 else ''}"
 
 
 #: A short form broken at a line's end: its first part, ending on a capital or a digit,

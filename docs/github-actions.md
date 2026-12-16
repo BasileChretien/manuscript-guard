@@ -251,6 +251,52 @@ before `init` wrote that line commits them, as does one whose `paper.yaml` sets
 `literature: {sources_in_git: true}`. `git ls-files literature/sources` lists what is
 committed. A public repository publishes it, in its history too.
 
+## Before each commit, with pre-commit
+
+[pre-commit](https://pre-commit.com) runs a repository's checks before git makes a commit. A
+paper's repository can have it run `check`, so that git refuses a commit while a finding due at
+the paper's stage is open, on your own computer, before a push reaches the workflow above. In
+`.pre-commit-config.yaml` at the root of the repository, with the version written `X.Y.Z`:
+
+```yaml
+repos:
+  - repo: https://github.com/BasileChretien/manuscript-guard
+    rev: vX.Y.Z
+    hooks:
+      - id: manuscript-guard-check
+```
+
+Then run `pre-commit install` once in the repository. The `rev:` is a release's tag, as in the
+workflow, and `pre-commit autoupdate` moves it to the latest release. pre-commit installs
+manuscript-guard at that release in an environment of its own, apart from any copy you
+installed, and runs `manuscript-guard check` at the stage `paper.yaml` declares, on every
+commit, one that only deletes a file included. It checks the whole project, not only the files
+a commit changes, since a finding in one file can come from another.
+
+While it runs, pre-commit sets aside the changes to tracked files that you have not staged.
+Files git does not track stay where they are, and check reads them: the stored sources under
+`literature/sources/`, and a result or figure you have not added yet. So the hook can pass a
+commit that leaves out a result or a figure the paper uses; the workflow above reads only what
+was pushed.
+
+Under `id:`, `args: [paper]` names a project in a folder of the repository, and
+`args: [--stage, submission]` holds the paper to another stage. In a repository that holds
+more than the paper, `always_run: false` with `files: ^paper/` runs the hook only for a commit
+that adds or changes a file in that folder; a commit that only deletes one there then goes
+unchecked.
+
+What it does not do:
+
+- It checks and nothing else: it builds no document and runs no analysis (`verify`).
+- pre-commit installs manuscript-guard alone. `check` uses the pandoc and `pdftotext` on your
+  `PATH`, and says what it says without them where they are missing (`manuscript-guard
+  doctor` lists them).
+- The [daily update](install.md#what-else-you-need-and-when) does not start from it: pre-commit
+  sets `PRE_COMMIT` in every hook it runs, and the update would put the latest release in
+  place of the one `rev:` names.
+- `git commit --no-verify` skips it, as it skips every hook. The workflow above is the check
+  that a push cannot skip.
+
 ## A weekly job for reference currency
 
 Not yet. When `references --run` can search for newer evidence on its own, a second workflow

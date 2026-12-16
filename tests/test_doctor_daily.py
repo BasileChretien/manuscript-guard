@@ -89,6 +89,18 @@ def test_doctor_a_hook_init_and_an_offline_command_do_not_start_it(tmp_path, com
     assert popen.started == []
 
 
+def test_a_check_pre_commit_runs_does_not_start_it(tmp_path) -> None:
+    """pre-commit sets PRE_COMMIT in every hook, and runs `check` in an environment holding
+    the release `rev:` names, which the update would replace with the latest."""
+    popen = Popen()
+    assert not daily.start("check", Namespace(), tmp_path, today=TODAY, popen=popen,
+                           environ=_env(tmp_path, PRE_COMMIT="1"))  # fmt: skip
+    assert popen.started == []
+    assert not (tmp_path / "updates").exists(), "nothing is written for a run never started"
+    assert daily.start("check", Namespace(), tmp_path, environ=_env(tmp_path), today=TODAY,
+                       popen=popen), "the same command outside pre-commit starts it"
+
+
 def test_the_first_command_of_the_day_starts_it_once_in_a_process_of_its_own(tmp_path):
     popen = Popen()
     env = _env(tmp_path)

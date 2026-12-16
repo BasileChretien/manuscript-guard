@@ -3306,6 +3306,133 @@ def test_r_records_a_render_as_python_does_byte_for_byte(tmp_path: Path, stem: s
     assert same_render(outputs[0], outputs[1])
 
 
+@pytest.mark.parametrize(
+    ("stem", "committed"),
+    [("forest", True), ("for\N{LATIN SMALL LETTER E WITH CIRCUMFLEX}t's.plot", True),
+     ("forest", False)],
+)  # fmt: skip
+def test_r_records_the_script_s_path_and_commit_as_python_does_byte_for_byte(
+    tmp_path: Path, stem: str, committed: bool
+) -> None:
+    """In a project that is a repository, `mg_record()` names the script by its path from the
+    root and the commit checked out, as Python's `render.record` does, byte for byte, so
+    that a build links a figure drawn from R to its script at that commit as it links one
+    drawn from Python. The script is under analysis/, not beside the figure.
+
+    In a repository with no commit yet, git prints `HEAD` and fails, and R named that as the
+    commit (round 1 of #1103): neither names one there."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    (root / "analysis").mkdir(parents=True)
+    (root / "figures").mkdir()
+    (root / "paper.yaml").write_text('schema: manuscript-guard/paper/1\ntitle: "P"\n',
+                                     encoding="utf-8")  # fmt: skip
+    script = root / "analysis" / f"{stem}.R"
+    script.write_bytes(b'pdf("x.pdf")\r\nplot(1:10)\r\ndev.off()\r\n')
+    outputs = [root / "figures" / f"{stem}.{suffix}" for suffix in ("png", "pdf")]
+    for at, path in enumerate(outputs):
+        path.write_bytes(b"%d" % at * 40)
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+             "user.email=test@example.org", *arguments],
+            cwd=root, capture_output=True, text=True, timeout=60, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q")
+    if committed:
+        git("add", "-A")
+        git("commit", "-q", "-m", "first")
+    arguments = ", ".join(f'"{p.relative_to(root).as_posix()}"' for p in [script, *outputs])
+    out = _recorded_by_r(tmp_path, root, arguments)
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    manifest = manifest_path(outputs[0])
+    written_by_r = manifest.read_bytes()
+    manifest.unlink()
+    record(script, *outputs)
+    assert written_by_r == manifest.read_bytes()
+    document = json.loads(written_by_r.decode("utf-8"))
+    assert document["rendered_by_path"] == f"analysis/{stem}.R"
+    if not committed:
+        assert "vcs" not in document
+        return
+    assert document["vcs"]["sha"] == git("rev-parse", "HEAD")
+    assert document["vcs"]["dirty"] is False
+
+
+def test_r_keeps_a_record_python_wrote_where_the_figure_is_drawn_again_unchanged(
+    tmp_path: Path,
+) -> None:
+    """As Python's `record` does (Basile, 2026-12-16): drawn again after another commit, with
+    the same script and outputs, the record is left naming the commit it was first drawn at,
+    where that commit holds the script as it is now."""
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed")
+    from manuscript_guard.render import manifest_path, record
+
+    root = tmp_path / "paper"
+    (root / "analysis").mkdir(parents=True)
+    (root / "figures").mkdir()
+    (root / "paper.yaml").write_text('schema: manuscript-guard/paper/1\ntitle: "P"\n',
+                                     encoding="utf-8")  # fmt: skip
+    script = root / "analysis" / "forest.R"
+    script.write_bytes(b"plot(1:10)\n")
+    output = root / "figures" / "forest.png"
+    output.write_bytes(b"png")
+
+    def git(*arguments: str) -> str:
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "user.name=Test", "-c",
+             "user.email=test@example.org", *arguments],
+            cwd=root, capture_output=True, text=True, timeout=60, check=True,
+        ).stdout.strip()  # fmt: skip
+
+    git("init", "-q")
+    git("add", "-A")
+    git("commit", "-q", "-m", "first")
+    record(script, output)
+    kept = manifest_path(output).read_bytes()
+    git("add", "-A")
+    git("commit", "-q", "-m", "the record")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    assert manifest_path(output).read_bytes() == kept
+
+    output.write_bytes(b"png, drawn otherwise")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    written_by_r = manifest_path(output).read_bytes()
+    manifest_path(output).unlink()
+    record(script, output)
+    assert written_by_r == manifest_path(output).read_bytes() != kept
+
+    # Round 2 of #1113: drawn with the output not yet committed, the record names a commit
+    # that holds the script, and R keeps it after the next commit.
+    git("add", "-A")
+    git("commit", "-q", "-m", "the figure drawn otherwise")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    assert manifest_path(output).read_bytes() == written_by_r
+    assert b'"dirty": true' in written_by_r
+
+    # Round 1 of #1113: one drawn with the script changed and not yet committed names a
+    # commit that does not hold it, and R writes it again once it is committed.
+    script.write_bytes(b"plot(1:20)\n")
+    record(script, output)
+    assert b'"dirty": true' in manifest_path(output).read_bytes()
+    git("add", "-A")
+    git("commit", "-q", "-m", "the changed script")
+    out = _recorded_by_r(tmp_path, root, '"analysis/forest.R", "figures/forest.png"')
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+    written_by_r = manifest_path(output).read_bytes()
+    assert git("rev-parse", "HEAD").encode() in written_by_r
+    assert b'"dirty": false' in written_by_r
+
+
 def test_r_refuses_to_record_outputs_of_two_figures(tmp_path: Path) -> None:
     """One manifest describes one figure, in R as in Python: outputs of two stems, or one
     not written yet, are refused, and nothing is written."""

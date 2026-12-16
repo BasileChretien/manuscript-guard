@@ -168,7 +168,8 @@ ROUTES: dict[str, Route] = {
            "judgement-not-human", "attestation-", "source-unreadable", "unused-literature",
            "literature-read-by-analysis",
            "value-from-abstract", "no-reference-source", "zotero-unreadable",
-           "pinning-unchecked", "no-live-citations", "citations-not-live", "citation-"),
+           "pinning-unchecked", "no-live-citations", "citations-not-live", "citation-",
+           "identifier-key-"),
     **_all("literature-verify", ("passages",), "passage-"),
     # A quote recorded as a table's row: its label, its column's heading, its value once.
     **_all("literature-verify", None, "row-not-in-quote", "column-not-in-source",

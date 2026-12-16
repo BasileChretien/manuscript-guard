@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 
+from manuscript_guard.text.citekeys import KEY, unbraced
 from manuscript_guard.text.section_names import (
     methods_sections,
     names_conclusion,
@@ -61,7 +62,7 @@ _ABSTRACT_HEADING = re.compile(
     re.IGNORECASE,
 )
 #: A pandoc citation key, as the mask blanks one (`text.masking`): `[@smith2019]`, `@smith`.
-_PANDOC = re.compile(r"(?<![\w`])-?@[A-Za-z][\w:.#$%&+?<>~/-]*")
+_PANDOC = re.compile(rf"(?<![\w`])-?@(?P<key>{KEY})")
 #: A sentence's stop at its end, and what may close after it, as `claims` cuts a sentence.
 _STOPPED = re.compile(
     r"[.!?][)\]\"'*_\N{RIGHT SINGLE QUOTATION MARK}\N{RIGHT DOUBLE QUOTATION MARK}]*\Z"
@@ -412,7 +413,7 @@ def cites_in_text(text: str, hidden: str, intervals: list[tuple[int, int]]) -> l
 
     found = [Cite(start, end, written, "numbered", tuple(numbers))
              for start, end, written, numbers in marker_spans(hidden, intervals)]  # fmt: skip
-    found += [Cite(m.start(), m.end(), m.group(), "pandoc", key=m.group().lstrip("-@"))
+    found += [Cite(m.start(), m.end(), m.group(), "pandoc", key=unbraced(m.group("key")))
               for m in _PANDOC.finditer(text)]  # fmt: skip
     return sorted(found + author_year(text, hidden), key=lambda cite: cite.start)
 

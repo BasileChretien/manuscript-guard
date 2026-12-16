@@ -46,6 +46,7 @@ from manuscript_guard.stats.granularity import (
     possible,
     sd_described,
     sd_possible,
+    sd_unassessed,
 )
 from manuscript_guard.stats.granularity import described as described_mean
 from manuscript_guard.stats.intervals import (
@@ -408,7 +409,8 @@ def _whole_number_sd(key: str, value, detail: dict) -> Report:
         return _quote_finding(key, value, quote, "quote-sd-not-possible",
                               f"in the source, {sd_described(mean, sd, n, items)}")  # fmt: skip
     return _quote_note(key, value, "quote-sd-not-assessable", "whether its SD can go with it "
-                       f"for whole numbers is not assessable: {why or _TOO_MANY}")  # fmt: skip
+                       "for whole numbers is not assessable: "
+                       f"{why or sd_unassessed(mean, n, items)}")  # fmt: skip
 
 
 def _binary_mean(key: str, value, detail: dict) -> Report:
@@ -434,8 +436,7 @@ def _binary_mean(key: str, value, detail: dict) -> Report:
                        f"be those of numbers each 0 or 1 is not assessable: {why or _MANY_ONES}")
 
 
-#: Why a test that would try more than 100,000 totals or counts says nothing.
-_TOO_MANY = "more than 100,000 totals would be tried"
+#: Why DEBIT says nothing where it would try more than 100,000 counts of ones.
 _MANY_ONES = "more than 100,000 counts of ones would be tried"
 
 

@@ -857,6 +857,7 @@ features:
       - tests/test_relations.py
       - tests/test_stats.py
       - tests/test_one_sided.py
+      - tests/test_oracles.py::test_a_p_is_worked_out_from_its_statistic_as_statcheck_works_it_out
       - tests/test_corruption.py::test_keys_of_two_series_that_share_a_value_are_still_a_warning
 
   - id: reworded
@@ -1108,6 +1109,7 @@ features:
     tests:
       - tests/test_audit.py
       - tests/test_audit_roundings.py
+      - tests/test_oracles.py::test_grim_grimmer_and_debit_say_what_scrutiny_says
       - tests/test_audit_percentages.py
       - tests/test_audit_sections.py
       - tests/test_audit_pdf.py

@@ -445,8 +445,11 @@ jobs:
         timeout-minutes: 8
         with:
           environment-name: r-interop
+          # statcheck, and what scrutiny 1.0.0 imports, for tests/test_oracles.py.
           create-args: >-
-            r-base r-jsonlite r-digest r-yaml
+            r-base r-jsonlite r-digest r-yaml r-statcheck
+            r-cli r-dplyr r-ggplot2 r-glue r-lifecycle r-purrr r-rlang r-stringr r-tibble
+            r-tidyr r-tidyselect r-vctrs
           condarc: |
             channels:
               - conda-forge
@@ -460,7 +463,17 @@ jobs:
       # on PATH, so the steps that need it run in one.
       - name: R is on PATH
         shell: bash -el {0}
-        run: Rscript -e 'for (p in c("jsonlite", "digest", "yaml")) library(p, character.only = TRUE); cat(R.version.string, "\n")'
+        run: Rscript -e 'for (p in c("jsonlite", "digest", "yaml", "statcheck")) library(p, character.only = TRUE); cat(R.version.string, "\n")'
+      # conda-forge has scrutiny 0.6.1, whose GRIMMER and DEBIT 1.0.0 put right, and not
+      # roundwork, which 1.0.0 imports. Both are R alone, with nothing to compile, so they come
+      # from CRAN into the environment, whose other packages conda-forge gave. A warm cache
+      # that kept them installs nothing.
+      - name: scrutiny from CRAN
+        shell: bash -el {0}
+        timeout-minutes: 4
+        run: |
+          Rscript -e 'if (!requireNamespace("scrutiny", quietly = TRUE) || packageVersion("scrutiny") < "1.0.0") install.packages(c("roundwork", "scrutiny"), repos = "https://cloud.r-project.org", dependencies = NA)'
+          Rscript -e 'cat("statcheck", format(packageVersion("statcheck")), "scrutiny", format(packageVersion("scrutiny")), "\n")'
       # test_r_emitter.py calls no pandoc, but every pytest run here runs under the same
       # requirement, which refuses any pandoc but the pinned one. One rule for every job,
       # rather than an exception to remember.
@@ -474,7 +487,7 @@ jobs:
         run: |
           which python; python --version; which Rscript
           "$pythonLocation/bin/python" --version
-          "$pythonLocation/bin/python" -m pytest -q tests/test_r_emitter.py tests/test_r_quality.py
+          "$pythonLocation/bin/python" -m pytest -q -rs tests/test_r_emitter.py tests/test_r_quality.py tests/test_oracles.py
 
   wheel:
     # Every other job installs editable, which reads src/ where it stands. A data file, a schema

@@ -757,29 +757,29 @@ expected:
     why: >-
       a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
       care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
-      semicolons or stops, where the base read none (item 2 of the RSM paper's audit; Basile,
-      2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
       nothing
   - reading: abbreviations of a PDF's text
     why: >-
       a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
       care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
-      semicolons or stops, where the base read none (item 2 of the RSM paper's audit; Basile,
-      2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
       nothing
   - reading: audit abbreviations
     why: >-
       a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
       care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
-      semicolons or stops, where the base read none (item 2 of the RSM paper's audit; Basile,
-      2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
       nothing
   - reading: definitions by shape
     why: >-
       a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
       care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
-      semicolons or stops, where the base read none (item 2 of the RSM paper's audit; Basile,
-      2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
       nothing; this reading is new, and holds every shape of definition in each example
   - reading: citations
     why: >-

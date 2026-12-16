@@ -15566,10 +15566,12 @@ def test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_el
     pandoc's dashes, links and scripts as Word prints them, and pieces in order where words
     are left out, and it holds four words or more, in pieces of two or more, or is a
     heading's whole title, its hashes, its number and a closing stop aside, a year being no
-    number (Basile, 2026-11-07; round 1 of #581), or stands in paper.yaml's title or short
-    title, which every reader read (Drug_Japan D41). Words of a file not read, a word changed,
-    three words, one word between elisions, the inside of a word, pieces out of order, part
-    of a heading, a heading without its year and a bold label do not. A finding that
+    number (Basile, 2026-11-07; round 1 of #581), or two whole cells of one row of a table,
+    with their bars or without (an author's panel, 2026-12-15; Basile, "Whole cells count"),
+    or stands in paper.yaml's title or short title, which every reader read (Drug_Japan D41).
+    Words of a file not read, a word changed, three words, one word between elisions, the
+    inside of a word, pieces out of order, part of a heading, a heading without its year, a
+    bold label, one cell, cells of two rows and part of a cell do not. A finding that
     quotes nothing is unanchored for a model, who must quote, and in neither list for a
     person (D1.2)."""
     given, ways = drawn
@@ -32011,6 +32013,37 @@ def _a_quote_of_a_word_or_two_stands(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(anchoring, "QUOTE_WORDS", 1)
 
 
+def _a_row_s_cells_anchor_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    patch.setattr(anchoring, "_whole_cells", lambda quote, rows: False)
+
+
+def _a_table_s_rows_are_one_row(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    rows = anchoring._rows
+    patch.setattr(anchoring, "_rows", lambda text, latex: [
+        tuple(cell for row in rows(text, latex) for cell in row)])  # fmt: skip
+
+
+def _each_word_of_a_cell_is_a_cell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    rows, cell = anchoring._rows, anchoring._cell
+    patch.setattr(anchoring, "_rows", lambda text, latex: [
+        tuple(word for part in row for word in part.split()) for row in rows(text, latex)])
+    patch.setattr(anchoring, "_cell", lambda text: " ".join(cell(text).split()[-1:]))
+
+
+def _cells_stand_only_with_their_bars(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import anchoring
+
+    whole = anchoring._whole_cells
+    patch.setattr(anchoring, "_whole_cells", lambda quote, rows: "|" in quote and whole(
+        quote, rows))
+
+
 def _any_word_of_a_heading_is_its_title(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import anchoring
 
@@ -38133,6 +38166,22 @@ BROKEN = {
     ),
     "a quote of a word or two anchors its finding": (
         _a_quote_of_a_word_or_two_stands,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "a row's whole cells anchor nothing": (
+        _a_row_s_cells_anchor_nothing,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "a table's rows are one row": (
+        _a_table_s_rows_are_one_row,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "each word of a cell is a cell": (
+        _each_word_of_a_cell_is_a_cell,
+        test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
+    ),
+    "cells stand only with their bars": (
+        _cells_stand_only_with_their_bars,
         test_a_finding_s_quote_stands_where_its_reader_read_its_words_and_nowhere_else,
     ),
     "any word of a heading is its whole title": (

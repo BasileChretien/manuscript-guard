@@ -307,6 +307,7 @@ def _send(plan, project, yes: bool, environ: Mapping[str, str] | None) -> int:
             count = f"{outcome.findings} finding{'' if outcome.findings == 1 else 's'}"
             major = f" ({outcome.major} major)" if outcome.major else ""
             quotes = (f"; {outcome.anchored} anchored, {outcome.unanchored} unanchored"
+                      + (f" ({outcome.short} too short)" if outcome.short else "")
                       if outcome.anchored or outcome.unanchored else "")  # fmt: skip
             print(f"{who}  filed: {outcome.verdict}, {count}{major}{quotes}", flush=True)
         else:
@@ -319,7 +320,8 @@ def _send(plan, project, yes: bool, environ: Mapping[str, str] | None) -> int:
             flush=True,
         )
 
-    outcomes = run_plan(project, plan, environ=environ, say=say, stopping=stopping)
+    outcomes = run_plan(project, plan, environ=environ, say=say, stopping=stopping,
+                        waiting=_said_waiting)  # fmt: skip
     filed = [outcome for outcome in outcomes if outcome.filed]
     unsent = [outcome for outcome in outcomes if not outcome.sent]
     where = plan.round_dir(project).relative_to(project.root).as_posix()
@@ -355,4 +357,15 @@ def _send(plan, project, yes: bool, environ: Mapping[str, str] | None) -> int:
     return 0 if len(filed) == len(outcomes) and not others else 1
 
 
-__all__ = ["interactive", "list_providers", "run_panel"]
+def _said_waiting(call, seconds: float, timeout: float) -> None:
+    """A line while a call is waited for, every minute (Basile, 2026-12-15, "Progress
+    lines"): "still waiting (4 min of 10)"."""
+    print(f"  {call.reviewer}  {call.model.reader}  {waiting_line(seconds, timeout)}", flush=True)
+
+
+def waiting_line(seconds: float, timeout: float) -> str:
+    """How long a call has been waited for, of how long it may be, in minutes."""
+    return f"still waiting ({round(seconds / 60):d} min of {timeout / 60:g})"
+
+
+__all__ = ["interactive", "list_providers", "run_panel", "waiting_line"]

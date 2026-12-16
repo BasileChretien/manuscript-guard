@@ -42024,6 +42024,115 @@ def test_a_reply_cut_short_under_a_cap_still_names_the_cap(project: Path, monkey
     assert "Raise review.max_output_tokens" in out and "num_ctx" not in out
 
 
+def _timed_out(request):
+    from manuscript_guard.panel.client import TransportError
+
+    raise TransportError("timeout", "no answer within 600 s")
+
+
+def test_a_local_model_s_timeout_is_not_said_to_be_billed_and_names_the_key(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """An author's panel, 2026-12-15: a model Ollama ran on the author's machine took longer
+    than the ten minutes a call was waited for, and the run said the request "may have run
+    and been billed", which a model on this machine never is, and named nothing to change.
+    It names review.timeout_seconds now; a cloud model's timeout still says it may have been
+    billed."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "openai/model-a"])
+    transport.default = _timed_out
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    local = [line for line in lines if "ollama/qwen-l  not filed" in line]
+    cloud = [line for line in lines if "openai/model-a  not filed" in line]
+    assert local and all("review.timeout_seconds" in line and "billed" not in line
+                         for line in local)  # fmt: skip
+    assert cloud and all("billed" in line for line in cloud)
+
+
+def test_review_timeout_seconds_is_how_long_each_call_is_waited_for(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """An author's panel, 2026-12-15: each call was waited for ten minutes, whatever the
+    author set, and a model this machine runs needed longer. `review.timeout_seconds` sets
+    it."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel import client
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"],
+                              extra="  timeout_seconds: 2400\n")  # fmt: skip
+    waits: list[float] = []
+
+    def waited(request, timeout):
+        waits.append(timeout)
+        return transport(request, timeout)
+
+    monkeypatch.setattr(client, "default_transport", waited)
+    main(["review", str(project), "--run", "--round", "2", "--yes"])
+    assert waits and set(waits) == {2400}
+
+
+def test_a_call_still_waited_for_is_said_to_be(project: Path, monkeypatch, capsys) -> None:
+    """An author's panel, 2026-12-15: a model Ollama ran on the author's machine took
+    minutes over each remit, and the run said nothing until it answered. A line says the call
+    is still waited for, every minute (Basile, "Progress lines")."""
+    import re
+    import threading
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel import commands, run
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"])
+    monkeypatch.setattr(run, "PROGRESS_SECONDS", 0.01)
+    said = threading.Event()
+    told = commands._said_waiting
+
+    def heard(call, seconds, timeout):
+        told(call, seconds, timeout)
+        said.set()
+
+    monkeypatch.setattr(commands, "_said_waiting", heard)
+    answered = transport.default
+
+    def slow(request):
+        assert said.wait(60), "no line was printed while the call was waited for"
+        return answered(request)
+
+    transport.default = slow
+    main(["review", str(project), "--run", "--round", "2", "--yes"])
+    out = capsys.readouterr().out
+    assert re.search(r"(?m)^  \S+  ollama/qwen-l  still waiting \(0 min of 10\)$", out), out
+
+
+def test_a_quote_of_two_whole_cells_of_a_table_row_is_anchored_when_sealed(
+    project: Path, capsys
+) -> None:
+    """An author's panel, 2026-12-15: a reading quoted a row of a pipe table in the
+    supplement with its bars, a study's name, its year and its design, as the review-panel
+    skill tells a reader to quote what they read, and the seal said the quote was not found:
+    its three words were fewer than the four a quote needs. Two whole cells of one row or more
+    anchor a quote; one cell does not, and is told too short (Basile, "Whole cells count")."""
+    from test_review_quotes import dumped, file_by_hand, quoting_only, seal
+
+    from manuscript_guard.contracts._schema import read_structured
+
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    supplement.write_text(
+        supplement.read_text(encoding="utf-8")
+        + "\n\n| Study | Design |\n|---|---|\n| Moreau 2019 | Cohort |\n"
+        "| Ellis 2021 | Case-control |\n",
+        encoding="utf-8", newline="\n",
+    )  # fmt: skip
+    path = file_by_hand(project, dumped(quoting_only(
+        "| Ellis 2021 | Case-control |", "| Case-control |")))  # fmt: skip
+    capsys.readouterr()
+    assert seal(project) == 0
+    assert "1 too short (h2: 1 word, 4 needed)" in " ".join(capsys.readouterr().out.split())
+    quotes = read_structured(path)["quotes"]
+    assert (quotes["anchored"], quotes["unanchored"]) == (["h1"], ["h2"])
+
+
 def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_refused(
     project: Path, monkeypatch, capsys
 ) -> None:

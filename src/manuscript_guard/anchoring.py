@@ -15,9 +15,14 @@ tables are no words, and come out of both sides first; each side is then read as
 prints it, a link as its text, a sub- or superscript as what it holds, its dashes as a
 dash, and as it is written, and a quote stands where either reading is in the same reading
 of a text. **A quote holds at
-least `QUOTE_WORDS` words, or is the whole title of a heading there**: a word or two is
-found in any paper, and the example's abstract has a bold "Methods." in its first
-paragraph. Of a quote with words left out, only the pieces of two words or more count.
+least `QUOTE_WORDS` words, or is the whole title of a heading there, or two whole cells
+of one row of a table or more**: a word or two is found in any paper, and the example's
+abstract has a bold "Methods." in its first paragraph. Of a quote with words left out, only
+the pieces of two words or more count. A row's cells are found as such, with the bars or
+ampersands between them or without, and in the row's order: "| Moreau 2019 | Cohort |" is
+three words, and quotes a table where a review's finding is about one of its studies (an
+author's panel, 2026-12-15; Basile, "Whole cells count"). A quote too short for any of these
+is told so, with its count of words, rather than said not to be found.
 
 What is found is kept in the record, `quotes: {anchored: [...], unanchored: [...]}`, and
 sealed with what the reader wrote. G11 reads that, and never the text: by the time `check`
@@ -70,6 +75,19 @@ _NUMBER = re.compile(
 _POINT = re.compile(r"^([a-z]\d{1,2}(?:\.\d+)*)\.(?=\s)")
 #: The fewest words a piece of a quote with words left out holds for it to count.
 _PIECE_WORDS = 2
+#: The fewest whole cells of one row a quote of a table is, whatever its words.
+ROW_CELLS = 2
+#: A line of a Markdown table that is a row: a bar in it, or opening it. The rule under a
+#: header row, `|---|:--:|`, and a grid table's, `+---+`, are no rows.
+_RULE = re.compile(r"^[\s|+:=-]*$")
+#: The bar between two cells of a Markdown row, not one written `\|` inside a cell.
+_BAR = re.compile(r"(?<!\\)\|")
+#: The ampersand between two cells of a LaTeX row, not one written `\&`.
+_AMPERSAND = re.compile(r"(?<!\\)&")
+#: What may open a LaTeX row before its first cell: the rules booktabs and LaTeX draw.
+_LATEX_RULES = re.compile(
+    r"^(?:\s*\\(?:hline|toprule|midrule|bottomrule|cline\{[^}]*\}|cmidrule(?:\([^)]*\))?\{[^}]*\}))*"
+)
 #: What may close a heading or a quote of one, "Methods." or "Methods:".
 _CLOSING = " .:;,"
 
@@ -102,12 +120,17 @@ def words(quote: str) -> int:
     as G7 counts the words beside a value (`literature.sources._words_of`). Where words are
     left out, only the pieces of two words or more count: a word between elisions is found
     in almost any paper (round 1 of #581; Basile, 2026-11-07)."""
+    counted = _pieces(quote)
+    return sum(count for count in counted if count >= _PIECE_WORDS)
+
+
+def _pieces(quote: str) -> list[int]:
+    """The words of each piece of `quote` between the marks of words left out."""
     pieces = _ELIDED.split(_SIC.sub(" ", plain(quote)))
-    counted = [
+    return [
         sum(len(_words_of(run)) or any(char.isdigit() for char in run) for run in piece.split())
         for piece in pieces
     ]
-    return sum(count for count in counted if count >= _PIECE_WORDS)
 
 
 @dataclass(frozen=True)
@@ -118,6 +141,8 @@ class Read:
     texts: tuple[str, ...]
     titles: frozenset[str]
     written: tuple[str, ...] = ()
+    #: Every row of a table in what was read, as its cells, each folded as a quote is.
+    rows: frozenset[tuple[str, ...]] = frozenset()
 
 
 def read_of(texts: Iterable[str], *, latex: bool = False) -> Read:
@@ -131,6 +156,43 @@ def read_of(texts: Iterable[str], *, latex: bool = False) -> Read:
         texts=tuple(normalise(plain(text)).lower() for text in texts),
         titles=frozenset(title for heading in found for title in _titles(heading)),
         written=tuple(normalise(_written(text)).lower() for text in texts),
+        rows=frozenset(row for text in texts for row in _rows(text, latex)),
+    )
+
+
+def _cell(text: str) -> str:
+    """A cell, or a piece of a quote between two bars, folded as a quote is: its words."""
+    return " ".join(normalise(plain(text)).lower().split())
+
+
+def _rows(text: str, latex: bool) -> list[tuple[str, ...]]:
+    """The rows of the tables in `text`, each as its cells that hold a word, in order: a
+    Markdown row's between its bars, a LaTeX row's between its ampersands, up to its `\\`."""
+    if latex:
+        lines = [_LATEX_RULES.sub("", line) for line in re.split(r"\\\\|\n", text)]
+        pieces = [_AMPERSAND.split(line) for line in lines if _AMPERSAND.search(line)]
+    else:
+        lines = [line for line in text.splitlines() if "|" in line and not _RULE.match(line)]
+        pieces = [_BAR.split(line.strip().removeprefix("|").removesuffix("|")) for line in lines]
+    rows = [tuple(cell for cell in map(_cell, row) if cell) for row in pieces]
+    return [row for row in rows if len(row) >= ROW_CELLS]
+
+
+def _whole_cells(quote: str, rows: frozenset[tuple[str, ...]]) -> bool:
+    """Whether `quote` is `ROW_CELLS` whole cells of one row or more, in a row's order: with
+    bars or ampersands between them, each piece between two a cell; or without, its words
+    those of the cells together."""
+    marked = _BAR.split(quote) if _BAR.search(quote) else _AMPERSAND.split(quote)
+    pieces = tuple(piece for piece in map(_cell, marked) if piece)
+    if len(pieces) >= ROW_CELLS:
+        return any(row[at : at + len(pieces)] == pieces for row in rows
+                   for at in range(len(row) - len(pieces) + 1))  # fmt: skip
+    words = _cell(quote)
+    return bool(words) and any(
+        " ".join(row[at:end]) == words
+        for row in rows
+        for at in range(len(row))
+        for end in range(at + ROW_CELLS, len(row) + 1)
     )
 
 
@@ -164,7 +226,7 @@ def stands(quote: str, read: Read) -> bool:
     words or more that stand there as words of their own, in one of its texts: read as
     printed in the text as printed, or as written in the text as written, so that half a
     link copied as it was sent stands too (round 2 of #581)."""
-    if _titles(quote) & read.titles:
+    if _titles(quote) & read.titles or _whole_cells(quote, read.rows):
         return True
     if words(quote) < QUOTE_WORDS:
         return False
@@ -172,6 +234,33 @@ def stands(quote: str, read: Read) -> bool:
     return any(words_in(text, printed) for text in read.texts) or any(
         words_in(text, written) for text in read.written
     )
+
+
+def too_short(finding: Mapping[str, object]) -> int | None:
+    """The words a finding's quote holds where they are fewer than `QUOTE_WORDS`, as
+    `words` counts them, and None where it quotes nothing or holds enough: a quote that is
+    no heading's title and no row's cells is then too short to be looked for, which is not
+    the same as not found (Basile, 2026-12-15, "Whole cells count")."""
+    if not quoted(finding):
+        return None
+    quote = str(finding["quote"])
+    if words(quote) >= QUOTE_WORDS:
+        return None
+    # Its words as a reader counts them: a quote of one word is one, though no piece of a
+    # word counts towards the four.
+    counted = _pieces(quote)
+    return counted[0] if len(counted) == 1 else words(quote)
+
+
+def short_said(findings: Iterable[Mapping[str, object]], ids: Iterable[str]) -> str:
+    """What `too_short` finds of the findings `ids`, as the seal and `check` say it: "1 too
+    short (h6: 3 words, 4 needed)", or nothing where none is."""
+    counts = {str(finding["id"]): too_short(finding) for finding in findings}
+    short = [f"{ident}: {counts[ident]} word{'' if counts[ident] == 1 else 's'}"
+             for ident in ids if counts.get(ident) is not None]  # fmt: skip
+    if not short:
+        return ""
+    return f"{len(short)} too short ({', '.join(short)}, {QUOTE_WORDS} needed)"
 
 
 def quoted(finding: Mapping[str, object]) -> bool:
@@ -201,12 +290,15 @@ def sort_quotes(
 __all__ = [
     "PAPER_TITLES",
     "QUOTE_WORDS",
+    "ROW_CELLS",
     "Read",
     "plain",
     "quoted",
     "read_of",
+    "short_said",
     "sort_quotes",
     "stands",
     "titles_read",
+    "too_short",
     "words",
 ]

@@ -127,12 +127,6 @@ expected:
       (athlete-leakage-study A3; Basile, 2026-12-11); and the generated inputs now plant
       three such markers and three lookalikes beside the others; the entry it replaces is
       spent
-  - reading: finding quotes
-    why: >-
-      a quote of paper.yaml's title or short title is looked for there, beside the files the
-      reading read, and anchored (Drug_Japan D41; Basile, 2026-12-10): the base has no
-      `anchoring.titles_read` and reads no title, and the generated inputs now carry the
-      paper's title and short title, of words no file holds, with a finding quoting each
   - reading: interval levels
     why: >-
       a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
@@ -488,13 +482,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      an unbound atom that opens with a letter, holds a digit and is written in letters,
-      digits and `+./-_` alone, "R_0" or a trial's name, "MA.17R", no subscript,
-      superscript or typed citation, is told first that a name, a trial's or a gene's, is
-      declared as written, `terms: [R_0]`, and then what the base told it: to bind it or add
-      a writing convention, or beside a date that a date is one placeholder, beside a
-      duration that a follow-up window is a design parameter (HTA B6; review round 9 of
-      #1046). Only the hint changes. The entry it replaces, of Drug_Japan D36, is spent
+      the paper.yaml that `init` scaffolds holds the commented `code_links` setting and what
+      it does (A2), six lines more above the settings a project appends, so a setting it
+      cannot parse is reported six lines further down, line 51 where it was line 45; every
+      other finding is the same. The entry it replaces, of HTA B6, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries
@@ -771,6 +762,13 @@ expected:
       on the line after the option, a curly quote and `manuscript-guard "submit"`, the kinds
       new in this pull request, are let through by the base and held by the working tree; a
       message in quotes in which nothing is expanded is let through by both
+  - reading: finding quotes
+    why: >-
+      two whole cells of one row of a table or more anchor a finding's quote whatever its
+      words, with the bars between them or without, where the base found three words of two
+      cells too short (an author's panel, 2026-12-15; Basile, "Whole cells count"); the
+      inputs now hold a table, quoted by two whole cells, one cell, cells of two rows and part
+      of a cell, the last three still unanchored
   - reading: citations
     why: >-
       a braced key, pandoc's `@{...}`, is read as the key between its braces, as pandoc 3.9.0.2

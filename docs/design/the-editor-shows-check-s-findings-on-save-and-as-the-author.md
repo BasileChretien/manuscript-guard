@@ -28,7 +28,8 @@ The whole `check` runs when the server first sees a document of a project, and a
 of a file in that project. It also runs when a watched file changes on disk: `paper.yaml`, or a
 file in the results folder that `paths:` names. An analysis run in a terminal writes its results
 without a save in the editor, and `manuscript-guard set` writes `paper.yaml` the same way. When
-`paper.yaml` changes, the server sets the watch again from its `paths:`. The run is
+`paper.yaml` changes and parses, the server sets the watch again from its `paths:`; otherwise the
+watch stays as it was. The run is
 `<python> -m manuscript_guard check --json <root>`, a child process with the project's root as
 its folder, where `<python>` is the server's own interpreter (Basile, 2026-12-16). It reads the
 JSON the GitHub Action's report reads (`ci_report`). A gate that crashes or runs long cannot
@@ -83,7 +84,7 @@ stage` counts at once, before the check run it starts has ended.
 
 While `paper.yaml` does not read, or names a stage the tool does not know, the reading while
 typing stops for that project, as if `checkWhileTyping` were off, and the check run says what is
-wrong. The watch stays as it was.
+wrong.
 
 A setting, `checkWhileTyping`, on by default, turns this reading off. A LaTeX file is read on
 save only.

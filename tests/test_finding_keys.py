@@ -136,7 +136,7 @@ FAMILIES = {
                   "manuscript-empty", "summary-claim-stronger", "summary-not-reported"),
     "G7": ("entry-never-cited", "citation-beyond-list", "title-not-searchable"),
     "arithmetic": ("does-not-fit", "not-found"),
-    "abstract": ("abstract-not-found", "abstract-rounded", "abstract-conflict",
+    "abstract": ("abstract-not-found", "abstract-rounded", "abstract-found", "abstract-conflict",
                  "question-only-in", "question-background"),
     "notices": ("not-audited", "headings-read", "passed-over", "nothing-read",
                 "abstract-not-compared", "question-no-abstract", "question-no-results"),

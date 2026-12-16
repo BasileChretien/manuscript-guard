@@ -3521,6 +3521,52 @@ Open, recorded as each change landed:
   deposited after the lookup is not in the record until `lookup` asks again (`lookup-stale`
   after `lookup.max_age_days`). A new version that keeps the work's DOI, as a preprint
   server's do, is no notice and is not said. Accepted.
+- **A DOI only doi.org or DataCite knows gets no written entry.** A work cited by its DOI
+  as the key, `@doi:...`, has its entry written from Crossref's answer. A DOI that another
+  agency registered (JaLC, mEDRA, KISTI) is known to doi.org only, which gives nothing to
+  write from; DataCite's record keeps a title, a type and a year, not the creators, until the
+  second lookup pull request keeps them. Either is `identifier-key-unwritten`, whose hint is to
+  cite the work under a key of `references.bib`.
+  Pinned by `tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why`.
+- **A written entry holds what the record keeps, and no more.** The record keeps no issue
+  number, no publisher and no preprint server's name, so a written article has no issue, a
+  book no publisher, and a preprint, written `@online`, no server. A PMID's entry takes its
+  pages from PubMed's `pages` and not from its `elocation`, which is most often the DOI again:
+  an article numbered rather than paginated has no pages. Accepted.
+- **A written title in Title Case prints its names in small letters under a style in
+  sentence case.** Which words of a title deposited in Title Case are names cannot be told, so
+  it is written unlocked, and pandoc lowers them with the rest of the title (Basile,
+  2026-12-16). A title in sentence case keeps them, locked. The author who wants other
+  capitals writes the entry by hand under the same key, outside the written entries.
+  Pinned by `tests/test_properties.py::test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case`.
+- **A written title's first word, and the word after its colon, print with a capital.** A
+  written title locks the words with a capital, as Better BibTeX locks a Zotero title's
+  (Basile, 2026-12-16), and no word in small letters. Pandoc (3.9.0.2) gives the first word
+  of any entry's title a capital, and the word after a colon, where the word is in small
+  letters throughout: "about 5 per: a and b" prints "About 5 per: A and b", and a title the
+  registry starts "α-synuclein" prints "Α-synuclein". A word that mixes cases or holds a
+  digit, `mRNA`, `p53`, prints as written. G7 compares titles with their case folded, so it
+  says nothing of this. Accepted.
+- **A tilde between two letters or a backslash in a registry's title is read otherwise by
+  G7.** A tilde is written `\~{}`, which pandoc prints as the character. G7 reads a written
+  title with its braces gone and takes `\~` for an accent on the letter after it, as in
+  `Espa\~{n}a`, so `y\~{}z` is the one word "yz" where the registry's `y~z` is two. A
+  backslash is written `\textbackslash{}`, which G7 reads as the word "backslash". Either
+  gives the written title a word the registry's lacks, and where the written title has six
+  words or fewer as G7 counts them, that one word puts it below `TITLE_HELD`: G7 says
+  `reference-title-mismatch` of an entry written from the record. A tilde before a word or
+  a number, `~5`, reads as the registry's.
+  Pinned by `tests/test_written_entries.py::test_a_tilde_between_letters_or_a_backslash_is_a_word_the_registry_lacks`.
+- **An entry of a .bib file is read only where its @ starts a line.** An entry written on
+  the line where the one before it closes, `}@article{key,`, is not read as an entry, by G7
+  nor by `lookup` nor by `sync-bib`, which keeps the author's entries under a DOI or PMID key
+  only where they start a line. Reading an `@` anywhere would take one inside a value, an
+  e-mail address in a note, for the start of an entry. Zotero, Better BibTeX and JabRef start
+  every entry on a line of its own. Accepted.
+- **`sync-bib` keeps an entry under a DOI or PMID key whether or not it is cited.** An entry
+  the author wrote by hand under such a key, outside the written entries, is not Zotero's, so
+  `sync-bib` keeps it as it stands; one nothing cites any more is the author's to delete, as
+  `reference-uncited` says. Accepted.
 - **A registration is held to the record as it stood the day it was asked.**
   ClinicalTrials.gov's API serves the record as it is now, not as it was registered: an
   outcome changed in the registry before the paper was written is held as registered. Only
@@ -11055,8 +11101,8 @@ Open, recorded as each change landed:
   with no space is read up to a square bracket, because a locator or a footnote's mark glued
   to a narrative key, `@doi:10.1038/x[p. 4]` or `@doi:10.1038/x[^2]`, is no part of the key
   to pandoc (round 1 of #1108). So `[@doi:10.1234/y[1]2]`, which pandoc reads as
-  `doi:10.1234/y` with the rest as text, matches nothing in the library and G7 does not say
-  it is cut short or give its braced form.
+  `doi:10.1234/y` with the rest as text, is said never looked up, and G7 does not say it is
+  cut short or give its braced form.
   Pinned by `tests/test_corruption.py::test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut`.
 - **A narrative key after an underscore or a backquote is not read.** Pandoc cites `@key` in
   `x_@key` and in `` `x`@key ``; the reader takes the underscore for part of a word and the

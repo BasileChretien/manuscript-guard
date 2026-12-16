@@ -112,6 +112,59 @@ def test_any_other_line_is_none(line: str) -> None:
     assert heading_title(line) is None
 
 
+# ---------------------------------------------------------------------------- reading order
+
+#: A two-column page's text in each order. Its layout order is poppler's (pdf-med-3 of the
+#: real-paper corpus): the right column's "References" before the rest of the left column, so
+#: that the list opens on a sentence, and a table's cells on lines of their own, so that it
+#: gives more lines. Its drawing order is the PDF's, as Xpdf's and poppler's `-raw` give it.
+_ENTRIES = ["1. Smith A. A paper. J Things. 2019;12:345-56.",
+            "2. Jones B. Another paper. J Things. 2020;13:1-9.",
+            "3. Brown C. A third paper. J Things. 2021;14:10-9."]
+_ORDERS = {
+    "layout": ["Methods", "We read 412 records [1].", "Results",
+               "Of 412 patients, 77 had the event [2].", "Table 1. Baseline", "Age", "54",
+               "Discussion", "References", "Exposure was linked to the event [3].",
+               "It was so in each centre.", *_ENTRIES],
+    "drawing": ["Methods", "We read 412 records [1].", "Results",
+                "Of 412 patients, 77 had the event [2].", "Table 1. Baseline", "Age 54",
+                "Discussion", "Exposure was linked to the event [3].",
+                "It was so in each centre.", "References", *_ENTRIES],
+}
+
+
+@pytest.mark.parametrize(("family", "kept", "told"), [
+    ("poppler", "drawing order", True), ("Xpdf", "layout order", False),
+    ("", "layout order", False),
+])
+def test_under_poppler_the_drawing_order_is_kept_and_a_numbered_list_told_apart(
+        tmp_path: Path, monkeypatch, family: str, kept: str, told: bool) -> None:
+    """Poppler's layout order sets a column's lines in its own reading order, a numbered list's
+    entries after a sentence of the column before, and its drawing order reads a page as Xpdf's
+    does, the order every run of the real-paper corpus was measured in (Basile, 2026-12-16:
+    lists told apart on 200 papers of the reading measure, 119 kept as before, 179 in the
+    drawing order, 178 by Xpdf). So under poppler the drawing order is kept though the layout
+    order gives more lines, and the list is told apart; under Xpdf, or a program that says
+    neither, the reading with more lines still is."""
+    from manuscript_guard.audit import pdf_spans
+    from manuscript_guard.auditing.references import census_of_printed
+
+    # A case's folder may be the last one's, removed and made again, and its PDF the same
+    # bytes: a reading of its own, not the last case's kept.
+    monkeypatch.setattr(reading, "_READ", {})
+    monkeypatch.setattr(reading, "can_read", lambda: True)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
+    monkeypatch.setattr(pdf_program, "identify", lambda program, run=None: (family, "24.04.0"))
+    monkeypatch.setattr(reading, "_pdftotext", lambda path, extra: (
+        "\n".join(_ORDERS["drawing" if "-raw" in extra else "layout"]) + "\n", ""))
+    path = tmp_path / "paper.pdf"
+    path.write_bytes(b"%PDF-1.4\n% read by the stand-in\n")
+    read = reading.read_pdf(path)
+    assert read.reader.endswith(kept), read.reader
+    census = census_of_printed(path, read.text, pdf_spans(read), read.text, [], lambda: None)
+    assert (census.untold == "") is told, census.untold
+
+
 # ---------------------------------------------------------------------------- audit
 
 

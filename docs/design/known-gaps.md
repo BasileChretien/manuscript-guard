@@ -13867,7 +13867,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     place. The text each reads can differ, and with it the report: on 20 papers of the
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
-    14, the version named aside. Each report names the `pdftotext` that read it. CI's
+    14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
+    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
+    poppler read, and how often that changes the findings is not measured. Each report names
+    the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text
     needs poppler-data's character maps (a CJK font with no map of its own to Unicode) gives

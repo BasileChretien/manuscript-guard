@@ -5,10 +5,17 @@ A referee is mostly sent a PDF. Its text is read as `proof` reads a proof
 running head and foot, the page's number, and the line numbers a manuscript prints in its
 margin). `pdftotext` reads a page in two orders, the order of its layout and the order the
 PDF draws its text in (`-raw`), and one is kept: the one in which the line numbers the PDF
-prints in its margin are read, then the one that gives more lines, then the layout order.
-Xpdf's layout order gives a paragraph a line, and its drawing order a line a line; poppler's
-layout order sets the margin's numbers apart as a column, which is dropped, and its drawing
-order keeps each in front of its line. Without `pdftotext` a PDF is not read: pypdf is no
+prints in its margin are read; then, where the `pdftotext` is poppler's, the drawing order;
+then the one that gives more lines, then the layout order. Xpdf's layout order gives a
+paragraph a line, and its drawing order a line a line; poppler's layout order sets the
+margin's numbers apart as a column, which is dropped, and its drawing order keeps each in
+front of its line. Poppler's layout order also sets a column's lines in an order of its own,
+on two columns a numbered reference list's first entry after lines of the column before, so
+that the entries are not told apart; its drawing order reads a page as Xpdf's does, the order
+every run of the real-paper corpus was measured in (Basile, 2026-12-16: of the 200 papers of
+the reading measure, the lists whose entries were told apart were 179 in poppler's drawing
+order, 178 by Xpdf, and 119 in the order poppler's reading kept before, the layout order on
+102 papers). Without `pdftotext` a PDF is not read: pypdf is no
 dependency of the tool, and a PDF read some other way would not be read as described here.
 
 What is kept is the text, a line of the PDF to a line, and where each line stands: its page,
@@ -593,7 +600,8 @@ def _read(path: Path) -> PdfText:
 
     if not can_read():
         raise UnreadablePdf(not_readable(path.name))
-    name = reading._pdftotext_name(pdf_program.program())
+    family, version = pdf_program.identify(pdf_program.program() or pdf_program.NAME)
+    name = pdf_program.Tried("", family, version, "").name
     found, failed = [], []
     for order, extra in (("layout order", []), ("drawing order", ["-raw"])):
         text, why = _pdftotext(path, extra)
@@ -613,9 +621,13 @@ def _read(path: Path) -> PdfText:
         said = pdf_program.failing(scanned)
         raise UnreadablePdf(f"{path.name} {scanned}" if said == scanned
                             else f"{path.name} could not be read: {said}")  # fmt: skip
-    # The margin's numbers read first, then more lines, then the layout order: `max` keeps
-    # the first of those that tie.
-    kept, text = max(found, key=lambda one: (one[0].numbered, len(one[0].lines)))
+    # The margin's numbers read first; then, where poppler reads, its drawing order, which
+    # reads a page as Xpdf's does (Basile, 2026-12-16); then more lines, then the layout
+    # order: `max` keeps the first of those that tie.
+    drawn = family == "poppler"
+    kept, text = max(found, key=lambda one: (
+        one[0].numbered, drawn and one[0].reader.endswith("drawing order"),
+        len(one[0].lines)))
     return _text_of(path, kept, text)
 
 

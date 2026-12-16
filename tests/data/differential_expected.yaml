@@ -775,6 +775,11 @@ expected:
       of the A1 design): the title `lookup` writes from a registry's answer into the entry of a
       work cited by its DOI or PMID, its names locked where the title is in sentence case
       (Basile, 2026-12-16), and the words G7 compares of it
+  - reading: catalogue titles
+    why: >-
+      a reading new in this pull request, of a function the base lacks (the A1 design's pull
+      request for arXiv identifiers and ISBNs): whether the entry of a book cited by its ISBN
+      rests on one catalogue's word, where Open Library and Citoid give its titles
   - reading: citations
     why: >-
       a braced key, pandoc's `@{...}`, is read as the key between its braces, as pandoc 3.9.0.2

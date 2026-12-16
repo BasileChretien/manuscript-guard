@@ -24217,7 +24217,8 @@ BIB_OUTSIDES = (
     "@comment{jabref-meta: databaseType:biblatex;}\n\n",
     "@article{doi:10.1038/nature12373,\n  title = {Mine},\n}  \n",
     "@misc{pmid:15317031, title = {Also mine}}\n\n\n",
-    "@article{arxiv:2101.00001, title = {Zotero's}}\n",
+    "@book{isbn:9780262033848, title = {Mine too}}\n",
+    "@article{arxiv:17060.3762, title = {Zotero's}}\n",
 )
 
 
@@ -24236,6 +24237,64 @@ def bib_with_entries(draw: st.DrawFn) -> tuple[str, str, str]:
         return "\n".join(f"@article{{{key},\n  title = {{{key[-1]}}},\n}}\n" for key in keys)
 
     return outside, entries(), entries()
+
+
+#: The words of a book's title as a catalogue gives it, and of another book's, none of them
+#: one of the first's.
+CATALOGUE_WORDS = ("introduction", "algorithms", "clinical", "pharmacology", "drug", "safety",
+                   "principles", "practice", "handbook", "of", "and", "the")
+CATALOGUE_OTHER = ("history", "france", "gardening", "selected", "poems", "letters")
+
+
+@st.composite
+def catalogue_titles(draw: st.DrawFn) -> dict[str, str]:
+    """Two catalogues' titles of one ISBN, with every kind of difference in each example:
+    the title of three to eight words; its words each in a case drawn; a subtitle of two to
+    four words, which Open Library keeps apart and Citoid writes after a colon; the title with
+    two to four words added, which holds less than 85% of its words; and another book's."""
+    words = draw(st.lists(st.sampled_from(CATALOGUE_WORDS), min_size=3, max_size=8))
+    title = " ".join(words)
+    cased = " ".join(draw(st.sampled_from((w, w.capitalize(), w.upper()))) for w in words)
+    subtitle, added = (" ".join(draw(st.lists(st.sampled_from(CATALOGUE_WORDS), min_size=2,
+                                              max_size=4))) for _ in range(2))  # fmt: skip
+    other = draw(st.lists(st.sampled_from(CATALOGUE_OTHER), min_size=3, max_size=6))
+    return {"title": title[0].upper() + title[1:], "cased": cased, "subtitle": subtitle,
+            "added": f"{title} {added}", "other": " ".join(other)}  # fmt: skip
+
+
+@st.composite
+def isbns(draw: st.DrawFn) -> dict[str, str]:
+    """A book's ISBN as the ISBN-10 and as the ISBN-13 it equals, each with hyphens where
+    drawn; and an ISBN-13 that opens with 979, which has no ISBN-10. `digits` is the ISBN-13
+    the first two name, without hyphens."""
+    body = draw(st.text("0123456789", min_size=9, max_size=9))
+    ten = sum((10 - at) * int(d) for at, d in enumerate(body))
+    ten = body + "0123456789X"[(11 - ten % 11) % 11]
+    digits = _isbn13("978" + body)
+    other = _isbn13("979" + draw(st.text("0123456789", min_size=9, max_size=9)))
+
+    def hyphened(written: str) -> str:
+        cuts = draw(st.sets(st.integers(1, len(written) - 1), max_size=4))
+        return "".join(("-" if at in cuts else "") + c for at, c in enumerate(written))
+
+    return {"ten": hyphened(ten), "thirteen": hyphened(digits), "digits": digits,
+            "other": hyphened(other), "other_digits": other}  # fmt: skip
+
+
+def _isbn13(twelve: str) -> str:
+    check = (10 - sum(int(d) * (1 if at % 2 == 0 else 3) for at, d in enumerate(twelve)) % 10)
+    return twelve + str(check % 10)
+
+
+@st.composite
+def arxiv_identifiers(draw: st.DrawFn) -> dict[str, str]:
+    """An arXiv identifier of each form, without a version: since 2007's, "2101.01234", and
+    the one before, "hep-th/9901001" or "math.GT/0309136"; and a version to cite each at."""
+    month = draw(st.integers(1, 12))
+    new = f"{draw(st.integers(7, 29)):02d}{month:02d}.{draw(st.integers(1, 99999)):05d}"
+    archive = draw(st.sampled_from(("hep-th", "math.GT", "cond-mat", "astro-ph", "q-bio")))
+    old = f"{archive}/{draw(st.integers(91, 99)):02d}{month:02d}{draw(st.integers(1, 999)):03d}"
+    return {"new": new, "old": old, "version": str(draw(st.integers(1, 12)))}
 
 
 #: Whole blocks for the reading of citations (`INPUTS`): identifier keys plain, braced and
@@ -30075,6 +30134,13 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "title held": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "written titles": st.one_of(
         registry_titles().flatmap(lambda drawn: st.sampled_from(drawn[:2])), lines()),
+    "catalogue titles": st.one_of(
+        catalogue_titles().flatmap(lambda drawn: st.sampled_from([
+            {"library": drawn["title"], "subtitle": "", "citoid": drawn[kind]}
+            for kind in ("cased", "added", "other")] + [
+            {"library": drawn["title"], "subtitle": drawn["subtitle"],
+             "citoid": f"{drawn['title']}: {drawn['subtitle']}"}])),
+        st.fixed_dictionaries({"library": lines(), "subtitle": lines(), "citoid": lines()})),
     "title alike": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "search words": lines(),
     "authors cited": lines(),

@@ -34,7 +34,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -55,7 +55,7 @@ from manuscript_guard.literature.lookups import (
     record_path,
     write_record,
 )
-from manuscript_guard.lookup import sources
+from manuscript_guard.lookup import catalogues, sources
 from manuscript_guard.lookup.http import (
     TIMEOUT_SECONDS,
     Request,
@@ -92,6 +92,9 @@ class Services:
     esearch: str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi"
     crossref_search: str = "https://api.crossref.org/works"
     openalex_search: str = "https://api.openalex.org/works"
+    arxiv: str = "https://export.arxiv.org/api/query"
+    open_library: str = "https://openlibrary.org/api/books"
+    citoid: str = "https://en.wikipedia.org/api/rest_v1/data/citation/mediawiki/"
 
 
 @dataclass(frozen=True)
@@ -128,12 +131,14 @@ class Pacer:
     without a key, the others more, and none is asked faster than five. Crossref answers a
     search from another pool than a DOI, its list pool, at one a second
     (`x-rate-limit-limit: 1`, `x-api-pool: public-array`, 2026-10-20): a search is paced
-    under its own name."""
+    under its own name. arXiv asks a client of its API for one request every three
+    seconds."""
 
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     intervals: dict[str, float] = field(
-        default_factory=lambda: {"eutils.ncbi.nlm.nih.gov": 0.34, CROSSREF_LIST: 1.0}
+        default_factory=lambda: {"eutils.ncbi.nlm.nih.gov": 0.34, CROSSREF_LIST: 1.0,
+                                 "export.arxiv.org": 3.0}  # fmt: skip
     )
     default: float = 0.2
     _last: dict[str, float] = field(default_factory=dict)
@@ -161,8 +166,17 @@ class Planned:
     again: str = ""
     #: What it is searched by, where it has no identifier (`lookup/unidentified.Query`).
     query: Any = None
-    #: A key that is the work's DOI or PMID, whose entry `lookup` writes (`literature/written`).
+    #: A key that is the work's identifier, whose entry `lookup` writes (`literature/written`).
     written: bool = False
+    arxiv: str | None = None
+    isbn: str | None = None
+
+    @property
+    def identifiers(self) -> dict[str, str]:
+        """What the record is looked up by, by kind."""
+        kinds = (("doi", self.doi), ("pmid", self.pmid), ("arxiv", self.arxiv),
+                 ("isbn", self.isbn))  # fmt: skip
+        return {kind: value for kind, value in kinds if value}
 
 
 def cited_keys(project: Project, *, whole: bool = False) -> list[str]:
@@ -181,6 +195,8 @@ def cited_keys(project: Project, *, whole: bool = False) -> list[str]:
 OLDER = {
     "manuscript-guard/lookup/1": "it was looked up before the authors were kept",
     "manuscript-guard/lookup/2": "it was looked up before PubMed's links were kept",
+    "manuscript-guard/lookup/3": "it was looked up before DataCite's creators and relations "
+    "were kept",
 }
 
 
@@ -192,8 +208,7 @@ def _stale(record: dict[str, Any] | None, planned: Planned) -> str:
         return OLDER.get(record["schema"], "it was written by another version of the tool")
     if record["entry_sha256"] != planned.digest:
         return "the entry changed since it was looked up"
-    wanted = {k: v for k, v in (("doi", planned.doi), ("pmid", planned.pmid)) if v}
-    if record["identifiers"] != wanted:
+    if record["identifiers"] != planned.identifiers:
         return "its identifiers changed"
     if any(s.get("status") == sources.UNRESOLVABLE for s in record["sources"].values()):
         return "an answer did not come last time"
@@ -252,17 +267,15 @@ def plan(project: Project, *, again: bool = False, whole: bool = False) -> list[
 
 
 def _identified(project: Project, citekey: str, again: bool) -> Planned:
-    """The plan for a key that is a work's DOI or PMID, whose entry is written from its
+    """The plan for a key that is a work's identifier, whose entry is written from its
     record: bound to the identifier, asked for again as any record is (`_stale`)."""
     key = looked_up(citekey)
     assert key is not None  # `plan` sends no other key here
     identifier = normal(key)
-    one = Planned(citekey, doi=identifier if key.kind == "doi" else None,
-                  pmid=identifier if key.kind == "pmid" else None,
-                  digest=identifier_digest(key.kind, identifier), written=True)  # fmt: skip
+    one = Planned(citekey, digest=identifier_digest(key.kind, identifier), written=True,
+                  **{key.kind: identifier})  # fmt: skip
     why = "looked up again, as asked" if again else _stale(read_record(project, citekey), one)
-    return Planned(one.citekey, one.doi, one.pmid, one.digest, skipped="" if why else "up to date",
-                   again=why, written=True)  # fmt: skip
+    return replace(one, skipped="" if why else "up to date", again=why)
 
 
 def _unsearched(fields: dict[str, str], excuse: str | None) -> str:
@@ -340,6 +353,11 @@ def look_up(
                                                  credentials.openalex_key)  # fmt: skip
     elif planned.doi and by_doi:
         found["pubmed_by_doi"] = pubmed_by_doi(planned.doi, ask, services, credentials)
+    if planned.arxiv:
+        found.update(_arxiv(planned.arxiv, ask, services))
+    if planned.isbn:
+        found["open_library"] = catalogues.open_library(planned.isbn, ask, services.open_library)
+        found["citoid"] = catalogues.citoid(planned.isbn, ask, services.citoid)
     if planned.query is not None:
         where = unidentified.Where(
             esearch=services.esearch, esummary=services.pubmed,
@@ -347,16 +365,25 @@ def look_up(
             credentials=credentials, allowance=allowance or unidentified.Allowance(),
         )  # fmt: skip
         found = unidentified.look_up(planned.query, ask, where)
-    identifiers = {k: v for k, v in (("doi", planned.doi), ("pmid", planned.pmid)) if v}
     record = {
         "schema": SCHEMA,
         "citekey": planned.citekey,
         "looked_up_on": today.isoformat(),
         "entry_sha256": planned.digest,
-        "identifiers": identifiers,
+        "identifiers": planned.identifiers,
         "sources": found,
     }
     return {**record, "answers_sha256": answers_digest(record)}
+
+
+def _arxiv(identifier: str, ask: sources.Ask, services: Services) -> dict[str, Any]:
+    """DataCite's record of the DOI arXiv registers for the preprint, without the version;
+    and arXiv's own answer where DataCite does not know it yet."""
+    doi = f"10.48550/arxiv.{catalogues.without_version(identifier)}"
+    found = {"datacite": sources.datacite(doi, ask, services.datacite)}
+    if found["datacite"]["status"] == sources.ABSENT:
+        found["arxiv"] = catalogues.arxiv(identifier, ask, services.arxiv)
+    return found
 
 
 def pubmed_by_doi(
@@ -444,7 +471,7 @@ def write_entries(project: Project, planned: list[Planned], said: Callable[[str]
     if not keys and not written_entries.written_keys(project):
         return
     if written_entries.refresh(project, [one.citekey for one in planned]):
-        said(f"wrote the entries of {len(keys)} key(s) cited by their DOI or PMID into "
+        said(f"wrote the entries of {len(keys)} key(s) cited by their identifier into "
              "literature/references.bib")  # fmt: skip
     for citekey in keys:
         record = written_entries.record_of(project, citekey)
@@ -473,6 +500,9 @@ def summary(record: dict[str, Any]) -> str:
         "pubmed_search": "PubMed",
         "crossref_search": "Crossref",
         "openalex_search": "OpenAlex",
+        "arxiv": "arXiv",
+        "open_library": "Open Library",
+        "citoid": "Citoid",
     }
     parts = []
     for name, answer in record["sources"].items():

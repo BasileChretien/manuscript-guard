@@ -264,7 +264,13 @@ def openalex(doi: str, ask: Ask, base: str, key: str | None) -> dict[str, Any]:
 
 
 def datacite(doi: str, ask: Ask, base: str) -> dict[str, Any]:
-    """`GET /dois/{doi}`, for a DOI Crossref does not know: a dataset's, most often."""
+    """`GET /dois/{doi}`, for a DOI Crossref does not know: a dataset's, most often, or the
+    DOI arXiv registers for a preprint, `10.48550/arXiv.<id>`. From the fourth version of the
+    record it keeps what an entry is written from: the creators, the publisher, the container,
+    the version, the date each version of an arXiv preprint was submitted, and the work it is
+    a version of. DataCite's answer of 2026-12-16 for 10.48550/arXiv.1207.7214 gave `version`
+    "2", a `Submitted` date for "v1" and "v2", and `IsVersionOf`
+    10.1016/j.physletb.2012.08.020."""
     answer = _ask(ask, Request(base + quote(doi, safe="/")))
     if isinstance(answer, dict):
         return answer
@@ -284,16 +290,53 @@ def datacite(doi: str, ask: Ask, base: str) -> dict[str, Any]:
     titles = [t for t in attributes["titles"] if isinstance(t, dict)]
     main = [t.get("title") for t in titles if not t.get("titleType")]
     types = attributes.get("types") if isinstance(attributes.get("types"), dict) else {}
+    creators = [c for c in _listed(attributes.get("creators")) if isinstance(c, dict)]
+    container = attributes.get("container") if isinstance(attributes.get("container"),
+                                                          dict) else {}  # fmt: skip
+    publisher = attributes.get("publisher")
     return {
         "status": FOUND,
         **_kept(
             {
+                "doi": _text(attributes.get("doi")) and attributes["doi"].lower(),
                 "title": _text(main) or _text([t.get("title") for t in titles]),
                 "type": _text(types.get("resourceTypeGeneral")),
                 "year": _year(attributes.get("publicationYear")),
+                "authors": _authors([names.datacite(c) for c in creators]),
+                # A string, or with `?publisher=true` an object that names it.
+                "publisher": _text(publisher.get("name") if isinstance(publisher, dict)
+                                   else publisher),  # fmt: skip
+                "container": _text(container.get("title")),
+                "version": _text(attributes.get("version")),
+                "submitted": _versions(attributes.get("dates")),
+                "version_of": sorted({
+                    r["relatedIdentifier"].lower()
+                    for r in _listed(attributes.get("relatedIdentifiers"))
+                    if isinstance(r, dict) and r.get("relationType") == "IsVersionOf"
+                    and r.get("relatedIdentifierType") == "DOI"
+                    and isinstance(r.get("relatedIdentifier"), str)
+                }),
             }
         ),
     }
+
+
+def _listed(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _versions(dates: Any) -> dict[str, str] | None:
+    """When each version of an arXiv preprint was submitted, as DataCite dates them: `{"v1":
+    "2012-07-31"}`, from the `Submitted` dates whose `dateInformation` names a version."""
+    found = {}
+    for one in _listed(dates):
+        if not isinstance(one, dict) or one.get("dateType") != "Submitted":
+            continue
+        version, written = one.get("dateInformation"), one.get("date")
+        if isinstance(version, str) and re.fullmatch(r"v\d+", version) \
+                and isinstance(written, str) and re.match(r"\d{4}-\d{2}-\d{2}", written):
+            found[version] = written[:10]
+    return found or None
 
 
 # ------------------------------------------------------------------------------ doi.org

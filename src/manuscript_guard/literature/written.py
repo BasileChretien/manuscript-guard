@@ -3,7 +3,7 @@
 answer").
 
 They stand in a block of the file between two `@comment` lines, which BibTeX, biber, pandoc
-and the toolkit's readers pass over. The block holds one entry for each cited DOI or PMID key
+and the toolkit's readers pass over. The block holds one entry for each cited identifier key
 whose lookup record has something to write it from, under its key, in BibLaTeX. Everything
 outside the block is the author's or Zotero's, and is kept as it is, byte for byte. A key
 with an entry outside the block is the author's to keep, and none is written for it.
@@ -26,7 +26,12 @@ from typing import Any
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.gates.identifier_keys import looked_up, normal
 from manuscript_guard.literature.bibfile import entry_spans
-from manuscript_guard.literature.lookups import answers_digest, identifier_digest, read_record
+from manuscript_guard.literature.lookups import (
+    SCHEMA,
+    answers_digest,
+    identifier_digest,
+    read_record,
+)
 from manuscript_guard.literature.title_case import locked_words
 
 BIB_FILE = "references.bib"
@@ -139,7 +144,7 @@ def hand_written(text: str) -> frozenset[str]:
 
 def kept(text: str) -> str:
     """What `sync-bib` keeps of a `.bib` file's text when it writes the file from Zotero's
-    answer: every entry under a DOI or PMID key outside the block, which the author wrote
+    answer: every entry under an identifier key outside the block, which the author wrote
     by hand and Zotero is not asked for, then the block as it stands. Raises `Broken`."""
     from manuscript_guard.gates.identifier_keys import looked_up
 
@@ -193,11 +198,14 @@ def record_of(project: Project, citekey: str) -> dict[str, Any] | None:
 def entry(citekey: str, record: dict[str, Any]) -> str | Unwritten:
     """The BibLaTeX entry `lookup` writes for an identifier key from its record, or why it
     writes none."""
-    answers = record["sources"]
-    pmid = record["identifiers"].get("pmid")
-    if pmid is not None:
-        return _from_pubmed(citekey, pmid, answers)
-    return _from_crossref(citekey, answers)
+    answers, identifiers = record["sources"], record["identifiers"]
+    if "pmid" in identifiers:
+        return _from_pubmed(citekey, identifiers["pmid"], answers)
+    if "arxiv" in identifiers:
+        return _from_arxiv(citekey, identifiers["arxiv"], record)
+    if "isbn" in identifiers:
+        return _from_isbn(citekey, identifiers["isbn"], answers)
+    return _from_crossref(citekey, record)
 
 
 def _status(answers: dict[str, Any], name: str) -> str:
@@ -213,23 +221,189 @@ def _late(answers: dict[str, Any], names: Iterable[str]) -> Unwritten | None:
 
 
 _NAMES = {"crossref": "Crossref", "datacite": "DataCite", "doi_org": "doi.org",
-          "pubmed": "PubMed"}  # fmt: skip
+          "pubmed": "PubMed", "arxiv": "arXiv", "open_library": "Open Library",
+          "citoid": "Citoid"}  # fmt: skip
 
 
-def _from_crossref(citekey: str, answers: dict[str, Any]) -> str | Unwritten:
+def _from_crossref(citekey: str, record: dict[str, Any]) -> str | Unwritten:
+    answers = record["sources"]
     if _status(answers, "crossref") == "found":
         return _render(citekey, *_crossref_fields(answers["crossref"]))
     late = _late(answers, ("crossref", "datacite", "doi_org"))
     if late is not None:
         return late
     if _status(answers, "datacite") == "found":
-        return Unwritten("only DataCite knows the DOI, and this version of the tool keeps its "
-                         "title and year, not its creators, so it writes no entry from it")
+        return _from_datacite(citekey, record, None)
     if _status(answers, "doi_org") == "found":
         return Unwritten("only doi.org knows the DOI, which another agency registered (JaLC, "
                          "mEDRA or KISTI, for instance), and it gives nothing to write an "
                          "entry from")
     return Unwritten("no registry knows the DOI: Crossref, DataCite and doi.org each said so")
+
+
+def _from_datacite(citekey: str, record: dict[str, Any], cited: str | None) -> str | Unwritten:
+    """The entry DataCite's record writes, of a DOI Crossref does not know or of the DOI arXiv
+    registers for a preprint (`cited`, the arXiv identifier the key names, with its version
+    where it names one)."""
+    datacite = record["sources"]["datacite"]
+    if record["schema"] != SCHEMA:
+        return Unwritten("it was looked up before DataCite's creators were kept",
+                         again=True)  # fmt: skip
+    doi = datacite.get("doi") or ""
+    if cited is None and doi.startswith(ARXIV_DOI):
+        cited = doi[len(ARXIV_DOI):]
+    if cited is None:
+        return _render(citekey, *_datacite_fields(datacite))
+    version = _version(cited)
+    latest = datacite.get("version") or ""
+    if version and latest.isdigit() and int(version) > int(latest):
+        return Unwritten(f"the key names version {version}, and DataCite knows {latest} "
+                         "version(s) of the preprint: `manuscript-guard lookup --again` asks "
+                         "again once it knows the version")  # fmt: skip
+    date = (datacite.get("submitted") or {}).get(f"v{version or 1}")
+    fields = [
+        ("author", _authors(datacite.get("authors") or [], initials=False)),
+        ("title", title(datacite.get("title") or "")),
+        ("date", date or str(datacite.get("year") or "")),
+        *_eprint(cited, version),
+        ("doi", doi),
+    ]
+    return _render(citekey, "online", fields)
+
+
+#: The DOIs arXiv registers at DataCite, `10.48550/arXiv.<id>`, as DataCite gives them.
+ARXIV_DOI = "10.48550/arxiv."
+#: DataCite's general types of a work, as BibLaTeX names them; any other is `@misc`.
+_DATACITE_TYPES = {"Dataset": "dataset", "Software": "software", "Book": "book",
+                   "BookChapter": "incollection", "JournalArticle": "article",
+                   "ConferencePaper": "inproceedings", "Preprint": "online"}  # fmt: skip
+
+
+def _datacite_fields(datacite: dict[str, Any]) -> tuple[str, list[tuple[str, str]]]:
+    kind = _DATACITE_TYPES.get(datacite.get("type") or "", "misc")
+    contained = kind in _CONTAINER
+    fields = [
+        ("author", _authors(datacite.get("authors") or [], initials=False)),
+        ("title", title(datacite.get("title") or "")),
+        (_CONTAINER.get(kind, ""), _text(datacite.get("container") or "")),
+        # Pandoc prints a version as "V. 1.2.0" for software and none for a dataset.
+        ("version", _text(datacite.get("version") or "") if kind == "software" else ""),
+        ("publisher", "" if contained else _text(datacite.get("publisher") or "")),
+        ("date", str(datacite.get("year") or "")),
+        ("doi", datacite.get("doi") or ""),
+    ]
+    return kind, fields
+
+
+def _version(cited: str) -> str:
+    """The version an arXiv identifier names, "2" of "1706.03762v2", or "" where it names
+    none."""
+    found = re.search(r"v(\d+)$", cited)
+    return found.group(1) if found else ""
+
+
+def _eprint(cited: str, version: str) -> list[tuple[str, str]]:
+    """The fields that name a preprint at arXiv, which pandoc reads as its address at arXiv
+    and, for a version, as "Version 2" (pandoc 3.9.0.2, 2026-12-16)."""
+    return [("eprint", cited), ("eprinttype", "arxiv"), ("version", version)]
+
+
+def _from_arxiv(citekey: str, cited: str, record: dict[str, Any]) -> str | Unwritten:
+    answers = record["sources"]
+    if _status(answers, "datacite") == "found":
+        return _from_datacite(citekey, record, cited)
+    late = _late(answers, ("datacite", "arxiv"))
+    if late is not None:
+        return late
+    if _status(answers, "arxiv") == "found":
+        arxiv, version = answers["arxiv"], _version(cited)
+        fields = [
+            ("author", _authors(arxiv.get("authors") or [], initials=False)),
+            ("title", title(arxiv.get("title") or "")),
+            # Asked with the version, arXiv dates that version as `updated`.
+            ("date", (arxiv.get("updated") if version else arxiv.get("published")) or ""),
+            *_eprint(cited, version),
+        ]
+        return _render(citekey, "online", fields)
+    if _status(answers, "arxiv") == "refused":
+        return Unwritten(f"DataCite does not know it, and {answers['arxiv']['why']}")
+    return Unwritten("neither DataCite nor arXiv knows the arXiv identifier")
+
+
+def _from_isbn(citekey: str, isbn: str, answers: dict[str, Any]) -> str | Unwritten:
+    """The entry of a book, from Open Library's record, with the edition and, where it gives
+    none, the place from Citoid's where the two agree; from Citoid's where only Citoid has
+    the ISBN. G7 says where only one has it or the two disagree (`isbn-unconfirmed`)."""
+    library, citoid = (answers.get(name) or {} for name in ("open_library", "citoid"))
+    found = [r for r in (library, citoid) if r.get("status") == "found"]
+    if not found:
+        late = _late(answers, ("open_library", "citoid"))
+        return late if late is not None else Unwritten("neither Open Library nor Citoid has the "
+                                                       "ISBN")  # fmt: skip
+    first = found[0]
+    filled = citoid if len(found) == 2 and unconfirmed(answers) is None else {}
+    if first is citoid:
+        filled = citoid
+    authors = first.get("authors") or []
+    fields = [
+        ("author", _authors(authors, initials=False)),
+        ("editor", "" if authors else _authors(first.get("editors") or [], initials=False)),
+        ("title", title(first.get("title") or "")),
+        ("subtitle", title(first.get("subtitle") or "")),
+        ("edition", _edition(filled.get("edition") or "")),
+        ("publisher", _text(first.get("publisher") or "")),
+        ("location", _text(first.get("place") or filled.get("place") or "")),
+        ("date", str(first.get("year") or "")),
+        ("isbn", isbn),
+    ]
+    return _render(citekey, "book", fields)
+
+
+def _edition(written: str) -> str:
+    """An edition as a number where a catalogue writes one, "3rd ed." as "3": a style adds
+    its own "ed." to a number."""
+    found = re.fullmatch(r"(?i)\s*(\d+)\s*(?:st|nd|rd|th)?\.?\s*(?:ed(?:ition|\.)?)?\s*",
+                         written)  # fmt: skip
+    return found.group(1) if found else _text(written)
+
+
+def unconfirmed(answers: dict[str, Any]) -> str | None:
+    """Why the entry of an ISBN key rests on one catalogue's word: one alone has the ISBN, or
+    the two give titles that disagree. None where both have it and their titles agree by G7's
+    rule, each holding 85% of the other's words, and where neither has it."""
+    library, citoid = (answers.get(name) or {} for name in ("open_library", "citoid"))
+    statuses = library.get("status"), citoid.get("status")
+    if statuses == ("found", "found"):
+        if _titles_agree(library, citoid.get("title") or ""):
+            return None
+        return (f"Open Library names it {library.get('title')!r} and Citoid "
+                f"{citoid.get('title')!r}, titles that disagree")  # fmt: skip
+    if "found" not in statuses:
+        return None
+    one, other = (("Open Library", "citoid") if statuses[0] == "found"
+                  else ("Citoid", "open_library"))  # fmt: skip
+    if _status(answers, other) == "unresolvable":
+        return f"only {one} has it: no answer came from {_NAMES[other]}"
+    return f"only {one} has it, and {_NAMES[other]} does not"
+
+
+def _titles_agree(library: dict[str, Any], theirs: str) -> bool:
+    """Whether Open Library's title, alone or with its subtitle, and Citoid's each hold 85%
+    of the other's words (`gates/lookups.title_held`); a title of another script than Latin,
+    whose words are not compared, where the two are written alike."""
+    from manuscript_guard.gates.lookups import TITLE_HELD, title_held
+
+    mine = [library.get("title") or ""]
+    if library.get("subtitle"):
+        mine.append(f"{mine[0]}: {library['subtitle']}")
+    for one in mine:
+        held = title_held(one, theirs), title_held(theirs, one)
+        if None in held:
+            if " ".join(one.casefold().split()) == " ".join(theirs.casefold().split()):
+                return True
+        elif min(held) >= TITLE_HELD:
+            return True
+    return False
 
 
 def _from_pubmed(citekey: str, pmid: str, answers: dict[str, Any]) -> str | Unwritten:
@@ -450,6 +624,6 @@ def refresh(project: Project, cited: Iterable[str]) -> bool:
     return True
 
 
-__all__ = ["BEGIN", "END", "Broken", "Parts", "Unwritten", "binding", "bound", "current",
-           "entry", "expected", "hand_written", "inside_keys", "kept", "parts", "record_of",
-           "refresh", "title", "with_block", "written_keys"]
+__all__ = ["ARXIV_DOI", "BEGIN", "END", "Broken", "Parts", "Unwritten", "binding", "bound",
+           "current", "entry", "expected", "hand_written", "inside_keys", "kept", "parts",
+           "record_of", "refresh", "title", "unconfirmed", "with_block", "written_keys"]

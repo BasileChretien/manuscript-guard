@@ -42,8 +42,8 @@ Two tests go further, each on an SD printed with its mean.
 
   For five numbers or more, a sum of squares of the total's parity and no less than the
   evenest is one some sample has. For two to four it is not: three whole numbers totalling
-  13 have squares summing to 61, 65, 67, 69, 73 or 75, never 71, which a mean of 4.3 with
-  an SD of 2.7 needs, and rsprite2 passed it (scrutiny 1.0.0 does not; its NEWS: "For n <
+  13 can have squares summing to 69 or 73 but not to 71, which a mean of 4.3 with an SD of
+  2.7 needs, and rsprite2 passed it (scrutiny 1.0.0 does not; its NEWS: "For n <
   5, GRIMMER also rejects sums of squares that are large enough but unattainable"). So for
   two to four, the samples are tried (`_samples`): the greatest number, and for four the
   next, one value after another, the last two worked out, since two numbers totalling T

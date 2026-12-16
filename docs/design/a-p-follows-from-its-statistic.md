@@ -187,8 +187,8 @@ as it can be, so only some SDs can be printed: 18 numbers whose mean is 3.44 hav
 2.45 or 2.48, never 2.47. `sd_possible` is a port of rsprite2's `GRIMMER_test` (ATTRIBUTION.md
 has the version and the licence), its rounding rules kept and its arithmetic made exact.
 That is enough from five numbers on. For two to four, a sum of squares of the right parity
-and size can still be one no numbers have: three whole numbers totalling 13 have squares
-summing to 69 or 73, never 71, which a mean of 4.3 with an SD of 2.7 needs. There
+and size can still be one no numbers have: three whole numbers totalling 13 can have
+squares summing to 69 or 73 but not to 71, which a mean of 4.3 with an SD of 2.7 needs. There
 `sd_possible` tries the samples, the greatest number and for four the next one value after
 another and the last two worked out, and says the SD is not assessable past 100,000 of them;
 the SDs a finding offers as nearest are samples' too. This came from holding GRIMMER to

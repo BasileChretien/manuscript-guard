@@ -18877,7 +18877,7 @@ def _unreached_spread(draw: st.DrawFn, count: int) -> tuple[str, str, bool]:
     """A mean of `count` answers from 1 to 7, two to four of them, at two places, and an SD
     that rsprite2's GRIMMER passes and no sample of so few gives: a sum of squares of the
     total's parity and no less than the evenest that no numbers have. Three totalling 13
-    have 61, 65, 67, 69, 73 or 75, never 71 (B2, scrutiny 1.0.0)."""
+    can have squares summing to 69 or 73 but not to 71 (B2, scrutiny 1.0.0)."""
     total = draw(st.sampled_from([total for total in range(count, 7 * count + 1)
                                   if _unreached(total, count)]))  # fmt: skip
     square = draw(st.sampled_from(_unreached(total, count)))

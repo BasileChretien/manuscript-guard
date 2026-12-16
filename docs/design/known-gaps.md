@@ -1978,6 +1978,14 @@ Added by the adversarial review, verified and **not** fixed:
     soon as a sample is found. An SD that rsprite2's sums of squares rule out is ruled out
     before any sample is tried. Pinned by
     `tests/test_corruption.py::test_grimmer_of_few_numbers_past_100_000_samples_is_not_assessable`.
+  - For two to four numbers, the searches for the nearest SD below and above each have
+    their own 100,000 samples, besides the 100,000 of the test itself. So an SD the test
+    rules out can take three such searches, and where those for the nearest SDs run out
+    the finding names none: four numbers with a mean of 4 and an SD of 151.750 are ruled
+    out after about 39,000 samples, both searches then run past 100,000, and the finding
+    took about a second to write (round 1 of #1109). Where only one ran out, the finding
+    would call the other side's SD the nearest, though one as near may lie on the side
+    not searched. Accepted.
   - The ledger's SD is held to be printed in the quote as a number, anywhere in it, not to
     stand beside the mean. Accepted.
 - **A name or a unit typed with pandoc's subscript and superscript signs was an unbound

@@ -54,8 +54,8 @@ def read_once(function: _Function) -> _Function:
     The answer is kept as given, and a list in it is handed out as a copy each time, so a
     caller that sorts or extends what it was given changes nobody else's. What the lists hold
     must not be changed in place: frozen dataclasses, tuples, numbers and strings. A list among
-    the arguments counts by what it holds; an argument that cannot be hashed calls the
-    function as written.
+    the arguments counts by what it holds, and every argument by its type too; an argument that
+    cannot be hashed calls the function as written.
     """
 
     @functools.wraps(function)
@@ -81,13 +81,12 @@ def read_once(function: _Function) -> _Function:
 
 
 def _frozen(value: Any) -> Any:
-    """`value` as a key: a list or tuple as the tuple of what it holds, marked by its kind,
-    so that a list is never taken for a tuple holding the same."""
-    if isinstance(value, list):
-        return (list, tuple(_frozen(item) for item in value))
-    if isinstance(value, tuple):
-        return (tuple, tuple(_frozen(item) for item in value))
-    return value
+    """`value` as a key: a list or tuple as the tuple of what it holds, and anything else with
+    its type, so that nothing is taken for another value equal to it: a list for a tuple, a
+    subclass of str (`blocks.Unprinted`) for a str, True for 1."""
+    if isinstance(value, list | tuple):
+        return (type(value), tuple(_frozen(item) for item in value))
+    return (type(value), value)
 
 
 def _fresh(answer: Any) -> Any:

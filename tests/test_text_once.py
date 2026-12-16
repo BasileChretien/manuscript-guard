@@ -84,6 +84,21 @@ def test_every_argument_is_part_of_the_question() -> None:
         (0, None), (1, None), (1, None), (0, [(0, 1)]), (0, ((0, 1),))]  # fmt: skip
 
 
+def test_equal_arguments_of_other_types_are_asked_apart() -> None:
+    """A subclass of str is not taken for a str, nor True for 1: a function that hands back
+    what it was given, or reads its type, answers each as written."""
+    from manuscript_guard.text.blocks import Unprinted
+    from manuscript_guard.text.placeholders import _without_comments
+
+    spans, calls = _counted()
+    with texts_once():
+        spans("text", True)
+        spans("text", 1)
+        assert type(_without_comments(Unprinted("Methods"))) is Unprinted
+        assert type(_without_comments("Methods")) is str
+    assert [call[1] for call in calls] == [True, 1]
+
+
 def test_scannable_answers_with_and_without_the_metadata_apart() -> None:
     from manuscript_guard.text.blocks import scannable
 
@@ -196,6 +211,30 @@ def test_an_audit_reads_inside_one_run(tmp_path: Path, monkeypatch: pytest.Monke
     seen_gates = _spied_run(monkeypatch, gates, "_stage")
     gates.run_gates(paper)
     assert seen_gates == [True]
+    assert once._RUN.get() is None
+
+
+def test_a_comparison_reads_inside_one_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both versions are read, and the newer audited, in the one run `compare` opens."""
+    from manuscript_guard.comparing import report
+
+    old, new = tmp_path / "v1.md", tmp_path / "v2.md"
+    old.write_text("# Results\n\nThe odds ratio was 2.31.\n", encoding="utf-8")
+    new.write_text("# Results\n\nThe odds ratio was 2.13.\n", encoding="utf-8")
+    seen = _spied_run(monkeypatch, report, "read_version")
+    runs: list[object] = []
+    real_audit = report._audit
+
+    def audited(version):
+        runs.append(once._RUN.get())
+        return real_audit(version)
+
+    monkeypatch.setattr(report, "_audit", audited)
+    report.compare(old, new)
+    assert seen == [True, True]
+    assert runs and all(run is not None and run is runs[0] for run in runs)
     assert once._RUN.get() is None
 
 

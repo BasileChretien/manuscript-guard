@@ -81,10 +81,9 @@ the stage `check` resolves from `paper.yaml`. Without it, a number typed in a pr
 the namespace. Because `paper.yaml` is watched, a stage written with `manuscript-guard set
 stage` counts at once, before the check run it starts has ended.
 
-A `paper.yaml` that does not read, or that names a stage the tool does not know, changes nothing
-the server took from it. The watch, the stage, the namespace and the reference list stay as they
-were, and the check run says what is wrong. Where the server has read none yet, the reading while
-typing publishes nothing for that project until `paper.yaml` reads.
+While `paper.yaml` does not read, or names a stage the tool does not know, the reading while
+typing stops for that project, as if `checkWhileTyping` were off, and the check run says what is
+wrong. The watch stays as it was.
 
 A setting, `checkWhileTyping`, on by default, turns this reading off. A LaTeX file is read on
 save only.
@@ -123,7 +122,8 @@ for that file, without the findings G2's pass over one file makes (matched by ga
 together, since another gate may use the same code), together with that pass's findings on the
 unsaved text. The check's findings are moved by the lines added or removed above
 them since the save. A finding on a line that was edited stays on that line until the next save.
-Once the document is saved and that save's run has ended, the check's findings alone stand.
+With the reading while typing off, the check's findings for the file all stand, moved the same
+way. Once the document is saved and that save's run has ended, the check's findings alone stand.
 
 **A run that does not end in a report.** `check` may exit 2, or print something that is not
 its JSON, for example when `paper.yaml` does not parse. The diagnostics then stay as the last
@@ -193,8 +193,8 @@ a copy of the example:
 - For each manuscript file of the example, in the main text and in the supplement, the reading of
   its saved text gives the findings that `check --json` gives for that file from G2's pass, with
   the same codes, severities, lines, columns and messages. The test first asserts that no such
-  file starts with a byte-order mark, so that a file saved with one fails there and not on its
-  first line's columns.
+  file starts with a byte-order mark, since `check` reads a mark as a character of the first line
+  (see the limits below).
 - A save during a run queues exactly one more run and stops none.
 - A character outside the Basic Multilingual Plane before a number moves its column by two
   UTF-16 units. A file saved with a byte-order mark has the diagnostics of its first line at

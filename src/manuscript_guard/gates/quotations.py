@@ -31,6 +31,7 @@ from manuscript_guard.literature.sources import (
     read_source,
     stored_files,
 )
+from manuscript_guard.text.citekeys import BRACED, unbraced
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.reader import LATEX, manuscript_format
 from manuscript_guard.zotero.citations import cited_as
@@ -42,7 +43,7 @@ WORDS = 4
 #: A quotation, in straight or curly double marks, on one line or across a line break.
 _QUOTED = re.compile(r'"([^"\n]+(?:\n[^"\n]+)*)"|\u201c([^\u201d]+)\u201d')
 #: A citation key as the co-author items read one.
-_KEY = re.compile(r"(?<![\w.])@([A-Za-z](?:[\w:.#$%&+?<>~/-]*\w)?)")
+_KEY = re.compile(rf"(?<![\w.])@({BRACED}|[A-Za-z](?:[\w:.#$%&+?<>~/-]*\w)?)")
 
 
 @dataclass(frozen=True)
@@ -83,7 +84,8 @@ def quotations_in(text: str) -> list[Quotation]:
             at = start + len(sentence)
         for match, quote in quoted:
             spanned = [s for s in spans if s[0] < match.end() and match.start() < s[1]]
-            keys = tuple(dict.fromkeys(k for s in spanned for k in _KEY.findall(s[2])))
+            keys = tuple(dict.fromkeys(unbraced(k) for s in spanned
+                                       for k in _KEY.findall(s[2])))  # fmt: skip
             if keys:
                 found.append(Quotation(line, quote, keys))
         line += paragraph.count("\n") + 2

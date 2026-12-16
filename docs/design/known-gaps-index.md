@@ -644,7 +644,9 @@ hand: run it after adding an entry, closing one or changing a title.
 - The extraction date is the author's word, pinned to a file.
 - A file derived from the extract is another input.
 - The words that date the data are a list.
-- A braced citation key is read as words.
+- A braced key holding a closing bracket in a group, or braces two deep, is not read.
+- A plain key ends after a mark pandoc leaves out.
+- A DOI holding a square bracket, cited plain, is not told cut.
 - A narrative key after an underscore or a backquote is not read.
 - A display is read in English, in three orders, or in figures.
 - R counts the data's dates from one.

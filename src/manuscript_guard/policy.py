@@ -189,6 +189,10 @@ BINDS_AT = {
     "passage-not-in-source": DRAFTING,
     "judgement-not-human": DRAFTING,
     "citation-unresolved": DRAFTING,
+    # A DOI, PMID, arXiv identifier or ISBN cited as the key, malformed or cut short where
+    # pandoc ends a plain key: pandoc finds no entry for it, or prints part of it as text.
+    "identifier-key-malformed": DRAFTING,
+    "identifier-key-cut": DRAFTING,
     # Model artefacts are never acceptable in text anyone will read.
     "model-artefact": DRAFTING,
     # A cited work with neither a stored copy nor an exception that counts, an exception no

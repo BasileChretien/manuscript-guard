@@ -12,11 +12,14 @@ recorded when it ran and the build's HEAD, and either must be on a branch of `or
 last fetch saw it. The address is taken from `git remote get-url origin` for three hosts, and
 only the host and the repository's path are kept: no user name, token, port or query.
 
-Nothing here goes on the network, and every git call has a limit of time.
+Nothing here asks the network for anything: a partial clone's missing objects are not
+fetched (`GIT_NO_LAZY_FETCH`, which git reads from 2.44; an older git may fetch them), and no
+git call waits on a prompt. Every git call has a limit of time.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -106,6 +109,12 @@ def _followed(path: str) -> bool:
     return all(part not in ("", ".", "..") for part in path.split("/"))
 
 
+def _offline() -> dict[str, str]:
+    """The environment git runs in here: no object fetched from a partial clone's remote, and
+    no prompt for a password, which would hold the build until its limit (round 1 of #1116)."""
+    return {**os.environ, "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0"}
+
+
 @dataclass
 class Git:
     """The git calls the links need, in the project's folder, each answered once."""
@@ -118,6 +127,7 @@ class Git:
             try:
                 done = subprocess.run(["git", "-c", "core.fsmonitor=false", *arguments],
                                       cwd=self.root, capture_output=True, timeout=GIT_SECONDS,
+                                      stdin=subprocess.DEVNULL, env=_offline(),
                                       check=False)  # fmt: skip
                 self._said[arguments] = done.stdout if done.returncode == 0 else None
             except (OSError, subprocess.SubprocessError):

@@ -16,7 +16,7 @@ No time, no path of the machine.
 from __future__ import annotations
 
 from html import escape
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from manuscript_guard.build.code_links import CodeLinks, Item, Link
 
@@ -63,13 +63,21 @@ def page(links: CodeLinks, title: str | None) -> str:
 
 
 def _in_printed_order(items: list[Item]) -> list[Item]:
-    """The items as the documents print them. The build places a file's bindings from its
-    end, so within a file they came in backwards; the files came in the order printed."""
-    files: dict[str, int] = {}
-    for item in items:
-        files.setdefault(item.file, len(files))
+    """The items as the documents print them: the files in the order the build prints them,
+    `main.md` first in the main text (`printed_order`), and within a file backwards, since the
+    build places a file's bindings from its end. The files came in the order of their paths,
+    which put `01_intro.md` before `main.md` (round 1 of #1116)."""
+    from manuscript_guard.gates.numbers import printed_order
+
     at = {id(item): index for index, item in enumerate(items)}
-    return sorted(items, key=lambda item: (files[item.file], -at[id(item)]))
+    ordered: list[Item] = []
+    for supplementary in (False, True):
+        part = [item for item in items if item.supplementary is supplementary]
+        files = printed_order(sorted({PurePosixPath(item.file) for item in part}),
+                              supplementary=supplementary)  # fmt: skip
+        rank = {path: index for index, path in enumerate(files)}
+        ordered += sorted(part, key=lambda item: (rank[PurePosixPath(item.file)], -at[id(item)]))
+    return ordered
 
 
 def _section(heading: str, items: list[Item]) -> list[str]:

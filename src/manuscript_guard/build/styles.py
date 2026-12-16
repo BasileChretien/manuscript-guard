@@ -58,6 +58,8 @@ _CODE_LINK_STYLE = (
     '<w:style w:type="paragraph" w:customStyle="1" w:styleId="CodeLink">'
     f'<w:name w:val="{CODE_LINK}"/>'
     '<w:basedOn w:val="BodyText"/>'
+    # Enter after the link starts a paragraph of body text, not another link's.
+    '<w:next w:val="BodyText"/>'
     '<w:pPr><w:spacing w:before="0" w:after="240"/></w:pPr>'
     f'<w:rPr><w:sz w:val="{_CAPTION_HALF_POINTS - 2}"/>'
     f'<w:szCs w:val="{_CAPTION_HALF_POINTS - 2}"/></w:rPr>'

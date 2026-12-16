@@ -613,8 +613,10 @@ def cmd_build(args: argparse.Namespace) -> int:
         args.path, submission=args.submission, stage=getattr(args, "stage", None)
     )
     if manuscript_format(project.path("manuscript")) == LATEX:
+        _no_page_where_blind(project)
         return _build_latex(project, report, args)
     if getattr(args, "latex", False):
+        _no_page_where_blind(project)
         done = _cli()._build_markdown_latex(project, report, args)
         if done == 0 and report.ok and _cli()._round_begun(project, stage):
             _cli()._round_pages(project)
@@ -771,6 +773,16 @@ def cmd_build(args: argparse.Namespace) -> int:
     return 0 if sendable else 1
 
 
+def _no_page_where_blind(project) -> None:
+    """Where the journal's review is blind, the page an earlier build wrote is removed by a
+    build that writes none, the LaTeX output and `submit --document` among them: it names the
+    repository (round 1 of #1116)."""
+    from manuscript_guard.build.code_links import blind
+
+    if blind(project):
+        _said_code_links(project, None)
+
+
 def _said_code_links(project, links) -> None:
     """The page of code links written and said, where they are on; and a page an earlier
     build wrote removed where they are not, since a journal's review may have become blind
@@ -864,12 +876,15 @@ def cmd_submit(args: argparse.Namespace) -> int:
     from manuscript_guard.text.reader import LATEX, manuscript_format
 
     if manuscript_format(project.path("manuscript")) == LATEX or getattr(args, "latex", False):
+        _no_page_where_blind(project)
         return _submit_latex(project, report, args)
     namespace, results, _literature, _ = load_namespace(project)
     from manuscript_guard.build.code_links import code_links
 
     # A document a co-author edited is packed as it came back: none is built here.
     links = code_links(project, results) if args.document is None else None
+    if args.document is not None:
+        _no_page_where_blind(project)
     assembled, assemble_report = _cli().assemble(project, namespace, results, links=links)
     if not assemble_report.ok:
         print(assemble_report.render(project.root))

@@ -266,7 +266,11 @@ def test_the_build_links_each_table_and_figure_and_writes_the_page(project: Path
     assert "follow the links only once https://github.com/owner/paper is public" in said
     xml, rels = _document(project / "build" / "manuscript.docx")
     with zipfile.ZipFile(project / "build" / "manuscript.docx") as docx:
-        assert docx.read("word/styles.xml").decode("utf-8").count('w:styleId="CodeLink"') == 1
+        styles = docx.read("word/styles.xml").decode("utf-8")
+    assert styles.count('w:styleId="CodeLink"') == 1
+    # Round 1 of #1116: Enter after a link starts body text, not another link.
+    style = styles[styles.index('w:styleId="CodeLink"'):]
+    assert re.search(r'<w:next w:val="BodyText"\s*/>', style[: style.index("</w:style>")])
     # The example places two tables and a figure in the main text.
     assert _code_paragraphs(xml) == 3
     assert f"https://github.com/owner/paper/blob/{sha}/figures/forest.py" in rels
@@ -282,6 +286,42 @@ def test_the_build_links_each_table_and_figure_and_writes_the_page(project: Path
     # Every value bound in the text has its row: the page's count is the namespace's.
     rows = re.findall(r"<tr><td>(Value|Table|Figure) ", page)
     assert rows.count("Figure") == 1 and rows.count("Table") >= 3 and rows.count("Value") > 20
+
+
+@needs_pandoc
+def test_the_page_lists_the_files_in_the_order_the_document_prints_them(project: Path) -> None:
+    """Round 1 of #1116: the page took the files in the order of their paths, so a file named
+    `01_intro.md` came before `main.md`, which the document prints first."""
+    from manuscript_guard.cli import main
+
+    _linked(project)
+    (project / "manuscript" / "01_intro.md").write_text(
+        "# Introduction\n\nThe cohort held {{results.cohort.n_reports}} reports.\n",
+        encoding="utf-8")  # fmt: skip
+    main(["build", str(project), "--offline", "--skip-checks"])
+    page = (project / "build" / "code-links.html").read_text(encoding="utf-8")
+    assert "<code>01_intro.md:" in page
+    assert page.index("<code>main.md:") < page.index("<code>01_intro.md:")
+
+
+def test_git_fetches_nothing_and_asks_nothing(tmp_path: Path, monkeypatch) -> None:
+    """Round 1 of #1116: in a partial clone, `cat-file` fetched a missing object from the
+    remote, and a prompt for a password held the build until git's limit. Git runs with
+    lazy fetching off, no terminal prompt and nothing on its standard input."""
+    from manuscript_guard.build import code_links
+
+    seen = {}
+
+    def run(arguments, **options):
+        seen.update(options)
+        return subprocess.CompletedProcess(arguments, 0, b"", b"")
+
+    monkeypatch.setattr(code_links.subprocess, "run", run)
+    code_links.Git(tmp_path)._run("rev-parse", "HEAD")
+    assert seen["stdin"] is subprocess.DEVNULL
+    assert seen["env"]["GIT_NO_LAZY_FETCH"] == "1"
+    assert seen["env"]["GIT_TERMINAL_PROMPT"] == "0"
+    assert seen["timeout"] == code_links.GIT_SECONDS
 
 
 @needs_pandoc
@@ -333,6 +373,26 @@ def test_a_blind_review_gets_no_link_and_no_page(project: Path, capsys) -> None:
     assert _code_paragraphs(xml) == 0 and "github.com/owner" not in rels
     assert not (project / "build" / "code-links.html").exists()
     assert "no code links: the journal's review is blind" in said
+
+
+@needs_pandoc
+def test_a_build_that_writes_no_page_removes_one_where_the_review_is_blind(project: Path) -> None:
+    """Round 1 of #1116: `submit --document`, which builds no document, left the page an
+    earlier build wrote, naming the repository, once the review had become blind. So did the
+    LaTeX output, which goes the same way (`_no_page_where_blind`)."""
+    import shutil
+
+    from manuscript_guard.cli import main
+
+    _linked(project)
+    assert main(["build", str(project), "--offline"]) == 0
+    returned = project / "returned.docx"
+    shutil.copyfile(project / "build" / "manuscript.docx", returned)
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    profile.write_text(profile.read_text(encoding="utf-8") + "\nblinding: double\n",
+                       encoding="utf-8")  # fmt: skip
+    main(["submit", str(project), "--skip-checks", "--document", str(returned)])
+    assert not (project / "build" / "code-links.html").exists()
 
 
 @needs_pandoc

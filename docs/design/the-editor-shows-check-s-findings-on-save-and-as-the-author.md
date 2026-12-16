@@ -25,9 +25,10 @@ started with until the editor starts it again, as an open agent session does.
 **Two readings.** The server reads at two moments (Basile, 2026-12-16).
 
 The whole `check` runs when the server first sees a document of a project, and after each save
-of a file in that project. It also runs when a file the analysis writes changes on disk, since
-an analysis run in a terminal writes its results without a save in the editor. The server asks
-the client to watch `paper.yaml` and the results folder that `paths:` names. The run is
+of a file in that project. It also runs when a watched file changes on disk: `paper.yaml`, or a
+file in the results folder that `paths:` names. An analysis run in a terminal writes its results
+without a save in the editor, and `manuscript-guard set` writes `paper.yaml` the same way. When
+`paper.yaml` changes, the server sets the watch again from its `paths:`. The run is
 `<python> -m manuscript_guard check --json <root>`, a child process with the project's root as
 its folder, where `<python>` is the server's own interpreter (Basile, 2026-12-16). It reads the
 JSON the GitHub Action's report reads (`ci_report`). A gate that crashes or runs long cannot
@@ -78,8 +79,12 @@ the stage `check` resolves from `paper.yaml`. Without it, a number typed in a pr
 `design` or `analysis` would be an Error while typing and Information after the save, since
 `unclassified-number` binds from `drafting`. The server reads the stage at the same moments as
 the namespace. Because `paper.yaml` is watched, a stage written with `manuscript-guard set
-stage` counts at once, before the check run it starts has ended. A setting, `checkWhileTyping`, on by default, turns
-this reading off. A LaTeX file is read on save only.
+stage` counts at once, before the check run it starts has ended. Sometimes `paper.yaml` does not
+read, or names a stage the tool does not know. The reading while typing then keeps the stage,
+the namespace and the reference list it last read, and the check run says what is wrong.
+
+A setting, `checkWhileTyping`, on by default, turns this reading off. A LaTeX file is read on
+save only.
 
 **Where a finding is shown.** Each finding of `check --json` becomes one diagnostic:
 
@@ -182,9 +187,10 @@ a copy of the example:
 - A number typed into an open document gives its diagnostic before any save. With
   `checkWhileTyping` off, it gives none until the save. A reading for a replaced version is not
   published.
-- For each manuscript file of the example, in the main text and in the supplement, the reading of
-  its saved text gives the findings that `check --json` gives for that file from G2's pass, with
-  the same codes, severities, lines, columns and messages.
+- For each manuscript file of the example, in the main text and in the supplement (none starts
+  with a byte-order mark), the reading of its saved text gives the findings that `check --json`
+  gives for that file from G2's pass, with the same codes, severities, lines, columns and
+  messages.
 - A save during a run queues exactly one more run and stops none.
 - A character outside the Basic Multilingual Plane before a number moves its column by two
   UTF-16 units. A file saved with a byte-order mark has the diagnostics of its first line at

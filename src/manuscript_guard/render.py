@@ -14,8 +14,8 @@ So the pairing has to be recorded rather than assumed. A figure script calls `re
 everything it wrote, and gets `figures/<stem>.render.json` holding each file's digest and
 the script's, and, in a project, the script's path from its root and the commit checked out
 when it was drawn (`vcs`), which a build reads to link the figure to the script at that
-commit. Drawn again with the same script and outputs, a record naming a commit that still
-holds the script is left as it is (`_drawn_as_recorded`). G3 skips a
+commit. Drawn again with the same script and outputs, a record naming a commit that is HEAD
+or before it and still holds the script is left as it is (`_drawn_as_recorded`). G3 skips a
 raster only when the manifest says it came from the same run as the vector it is standing
 behind, and both files still match their digests.
 
@@ -116,9 +116,10 @@ def _drawn_as_recorded(path: Path, text: str, root: Path | None, script: str | N
 
 def _holds(root: Path, sha: str, script: str) -> bool:
     """Whether commit `sha` is HEAD or an ancestor of it, and holds `script`, a path from
-    `root`, byte for byte as it is in the working tree, as git compares them. A script git
-    ignores, or a commit a squash merge left behind, is not held. R's `mg_git_holds` asks the
-    same three questions."""
+    `root`, as it is in the working tree, as `git diff` compares them: after `core.autocrlf`
+    and the eol attributes, so a script whose line endings alone changed may count as held or
+    not, as git's settings say. A script git ignores, or a commit a squash merge left behind,
+    is not held. R's `mg_git_holds` asks the same three questions."""
     from manuscript_guard.emit import _git
 
     return (

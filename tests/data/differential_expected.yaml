@@ -32,6 +32,14 @@ expected:
       through its box of highlights); the generated inputs hold such papers, and the base
       reads the line as the Abstract's text. Every other heading is the same; the entry it
       replaces, for a run-in "Keywords:" (window C of the real-paper corpus, row 8), is spent
+  - reading: report passages
+    why: >-
+      a line of a reviewer's report that opens on ">" under a line of the report's own goes on
+      with that paragraph, as pandoc reads it (round 2 of #1114), and the number in brackets on
+      it is the report's citation. The generated reports now hold six such paragraphs, each
+      citing work 4 on that line, which the base leaves out as quotations and the working tree
+      reads; and a quotation under a heading and one past a line without its mark, which both
+      leave out
   - reading: spreads of named means
     why: >-
       GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused
@@ -135,12 +143,6 @@ expected:
       (athlete-leakage-study A3; Basile, 2026-12-11); and the generated inputs now plant
       three such markers and three lookalikes beside the others; the entry it replaces is
       spent
-  - reading: finding quotes
-    why: >-
-      a quote of paper.yaml's title or short title is looked for there, beside the files the
-      reading read, and anchored (Drug_Japan D41; Basile, 2026-12-10): the base has no
-      `anchoring.titles_read` and reads no title, and the generated inputs now carry the
-      paper's title and short title, of words no file holds, with a finding quoting each
   - reading: interval levels
     why: >-
       a new reading of the rules on an interval's level (a comment on #890, by LUgABeEEE;
@@ -325,20 +327,6 @@ expected:
       the base ran the list over the whole paper and read none; and a title typed right
       after a list's entries ends it, so the numbers under it are the paper's (Basile,
       2026-11-15, decision 26: docx-psych-B2 of the real-paper corpus)
-  - reading: audit references not sorted
-    why: >-
-      the title of an entry in IEEE's style, and of one whose year stands before its title with
-      no brackets, is read (follow-up of #890; Basile, 2026-11-30), so that its note says no more
-      that the title is too short or not read, and its conference paper is sorted; the inputs now
-      hold such entries. The entry it replaces, for conference papers (#899), is spent
-  - reading: reference sorting
-    why: >-
-      the title, the first author and the year of an entry in IEEE's style, its title in quotation
-      marks between commas, and of one whose year stands before its title with no brackets, ACL's,
-      ACM's, Chicago's and CSE's, are read, where the base read none, or the year or a name as the
-      title, so that its conference paper is known too; "et al." is no part of a family name
-      (follow-up of #890; Basile, 2026-11-30). The inputs now hold each shape, and a title in
-      capitals before its year, which is read as it was
   - reading: entries by their end
     why: >-
       an article that ends with its volume, its pages and its year in brackets, after people's
@@ -486,13 +474,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      an unbound atom that opens with a letter, holds a digit and is written in letters,
-      digits and `+./-_` alone, "R_0" or a trial's name, "MA.17R", no subscript,
-      superscript or typed citation, is told first that a name, a trial's or a gene's, is
-      declared as written, `terms: [R_0]`, and then what the base told it: to bind it or add
-      a writing convention, or beside a date that a date is one placeholder, beside a
-      duration that a follow-up window is a design parameter (HTA B6; review round 9 of
-      #1046). Only the hint changes. The entry it replaces, of Drug_Japan D36, is spent
+      the paper.yaml that `init` scaffolds holds the commented `code_links` setting and what
+      it does (A2), six lines more above the settings a project appends, so a setting it
+      cannot parse is reported six lines further down, line 51 where it was line 45; every
+      other finding is the same. The entry it replaces, of HTA B6, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries
@@ -769,6 +754,33 @@ expected:
       on the line after the option, a curly quote and `manuscript-guard "submit"`, the kinds
       new in this pull request, are let through by the base and held by the working tree; a
       message in quotes in which nothing is expanded is let through by both
+  - reading: printed identifiers
+    why: >-
+      a DOI that ends a line on its hyphen is joined to the rest on the next line where that rest
+      holds a digit, so its entry has its DOI where the base read none (item 9 of an author's
+      paper's audit); a PubMed link's number is read as a PMID too
+  - reading: reference sorting
+    why: >-
+      initials in capitals that spell a short word, "P", "PP", "ST", "ED", "DR", "VS" or "NO",
+      end a name written surname first, "Smith J, Lee P.", before a capital, so the authors end
+      there and the title is read, where the base took them for "p." of a page or another word
+      that takes a stop, ran the authors on and read the journal's name as the title; a given
+      name's middle initial, "Kim P. Smith", ends no authors in either (item 6 of an author's
+      paper's audit; round 1 of #1107's review); "eds." ends the editors of a chapter or a book
+      too
+  - reading: audit references not sorted
+    why: >-
+      an entry whose last author, written surname first, has initials that spell a short word
+      before a capitalised title, "Lee P. Kite flying", has its title and its kind read, so it is
+      sorted, where the base said the kind could not be read (item 6 of an author's paper's
+      audit)
+  - reading: finding quotes
+    why: >-
+      two whole cells of one row of a table or more anchor a finding's quote whatever its
+      words, with the bars between them or without, where the base found three words of two
+      cells too short (an author's panel, 2026-12-15; Basile, "Whole cells count"); the
+      inputs now hold a table, quoted by two whole cells, one cell, cells of two rows and part
+      of a cell, the last three still unanchored
   - reading: citations
     why: >-
       a braced key, pandoc's `@{...}`, is read as the key between its braces, as pandoc 3.9.0.2

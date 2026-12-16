@@ -221,7 +221,10 @@ def _unchecked_of_audit(report) -> list[str]:
         why = TOLD.get(report.abstract.why_not, report.abstract.why_not)
         found.append(f"The Abstract against Results: not compared, {why}.")
     titles = getattr(report, "titles", None) or []
-    if report.lookups is None:
+    if report.lookups is None and getattr(report, "unreached", ""):
+        # --lookup given, and nothing reached: not "(`--lookup`)", as though it had not been.
+        found.append(f"The registries: nothing was looked up: {report.unreached}.")
+    elif report.lookups is None:
         found.append("The registries: the references were not looked up (`--lookup`).")
     elif not report.lookups and not any(one.asked for one in titles):
         found.append("The registries: not asked, since " + (

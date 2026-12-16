@@ -54,6 +54,7 @@ from manuscript_guard.lookup.http import (
     Transport,
     default_transport,
     user_agent,
+    watched,
 )
 
 BIB_FILE = "references.bib"
@@ -242,7 +243,9 @@ def _unsearched(fields: dict[str, str], excuse: str | None) -> str:
 
 def _asker(transport: Transport, pacer: Pacer, credentials: Credentials) -> sources.Ask:
     """A transport that waits its turn per host, sends the User-Agent, and obeys one 429's
-    `Retry-After` when it is short."""
+    `Retry-After` when it is short; and that stops the run, before anything is answered,
+    where it reaches no host (`http.watched`)."""
+    transport = watched(transport)
 
     def ask(request: Request) -> Response:
         host = urlsplit(request.base).hostname or ""

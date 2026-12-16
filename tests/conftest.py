@@ -92,6 +92,10 @@ os.environ["MANUSCRIPT_GUARD_NO_PROGRAMS"] = "1"
 #: No command run by a test starts the daily update of the programs on the machine that
 #: runs the suite (`doctor.daily`).
 os.environ["MANUSCRIPT_GUARD_NO_UPDATES"] = "1"
+#: Run in Codex's sandbox, the suite is run as anywhere else: the variable by which Codex
+#: says its network is off stops a lookup at its first unreached host (`lookup.http.watched`),
+#: and the tests of that set it themselves.
+os.environ.pop("CODEX_SANDBOX_NETWORK_DISABLED", None)
 
 #: An older copy of the R package `manuscriptguard` on the machine the suite runs on would be a
 #: warning in every project of a test with an R script (`r_package`): no library is looked in. A

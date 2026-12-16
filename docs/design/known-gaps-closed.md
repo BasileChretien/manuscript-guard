@@ -3,6 +3,14 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **The LaTeX output of a Markdown manuscript held no link to the code, and a manuscript
+  written in LaTeX got no page (2026-12-16).** Under "Links to the code are written in the
+  documents of a Markdown manuscript": `build --latex` and `submit --latex` wrote the Word
+  build's links nowhere, and a LaTeX manuscript's build wrote no page, whatever `code_links`
+  said. The LaTeX output now runs the Word build's figure filter, so pandoc writes each link
+  as `\href`, a figure's after its caption, and its check that the LaTeX prints the
+  Markdown's digits reads a figure's alternative text with the address beside it. A
+  manuscript written in LaTeX gets the page, its rows in the order TeX prints them.
 - **A braced citation key is read as words (2026-12-16).** Pandoc reads a key in braces,
   `[@{who-extraction:2020}]`, and the project's readers took the key's words for the
   sentence's: its "extraction" dated the data, and its digits were the manuscript's numbers.

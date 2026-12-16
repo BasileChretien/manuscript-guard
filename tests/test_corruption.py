@@ -41986,6 +41986,115 @@ def test_a_reply_cut_short_under_a_cap_still_names_the_cap(project: Path, monkey
     assert "Raise review.max_output_tokens" in out and "num_ctx" not in out
 
 
+def _timed_out(request):
+    from manuscript_guard.panel.client import TransportError
+
+    raise TransportError("timeout", "no answer within 600 s")
+
+
+def test_a_local_model_s_timeout_is_not_said_to_be_billed_and_names_the_key(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """An author's panel, 2026-12-15: a model Ollama ran on the author's machine took longer
+    than the ten minutes a call was waited for, and the run said the request "may have run
+    and been billed", which a model on this machine never is, and named nothing to change.
+    It names review.timeout_seconds now; a cloud model's timeout still says it may have been
+    billed."""
+    from manuscript_guard.cli import main
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l", "openai/model-a"])
+    transport.default = _timed_out
+    assert main(["review", str(project), "--run", "--round", "2", "--yes"]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    local = [line for line in lines if "ollama/qwen-l  not filed" in line]
+    cloud = [line for line in lines if "openai/model-a  not filed" in line]
+    assert local and all("review.timeout_seconds" in line and "billed" not in line
+                         for line in local)  # fmt: skip
+    assert cloud and all("billed" in line for line in cloud)
+
+
+def test_review_timeout_seconds_is_how_long_each_call_is_waited_for(
+    project: Path, monkeypatch, capsys
+) -> None:
+    """An author's panel, 2026-12-15: each call was waited for ten minutes, whatever the
+    author set, and a model this machine runs needed longer. `review.timeout_seconds` sets
+    it."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel import client
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"],
+                              extra="  timeout_seconds: 2400\n")  # fmt: skip
+    waits: list[float] = []
+
+    def waited(request, timeout):
+        waits.append(timeout)
+        return transport(request, timeout)
+
+    monkeypatch.setattr(client, "default_transport", waited)
+    main(["review", str(project), "--run", "--round", "2", "--yes"])
+    assert waits and set(waits) == {2400}
+
+
+def test_a_call_still_waited_for_is_said_to_be(project: Path, monkeypatch, capsys) -> None:
+    """An author's panel, 2026-12-15: a model Ollama ran on the author's machine took
+    minutes over each remit, and the run said nothing until it answered. A line says the call
+    is still waited for, every minute (Basile, "Progress lines")."""
+    import re
+    import threading
+
+    from manuscript_guard.cli import main
+    from manuscript_guard.panel import commands, run
+
+    transport = _ollama_panel(project, monkeypatch, ["ollama/qwen-l"])
+    monkeypatch.setattr(run, "PROGRESS_SECONDS", 0.01)
+    said = threading.Event()
+    told = commands._said_waiting
+
+    def heard(call, seconds, timeout):
+        told(call, seconds, timeout)
+        said.set()
+
+    monkeypatch.setattr(commands, "_said_waiting", heard)
+    answered = transport.default
+
+    def slow(request):
+        assert said.wait(60), "no line was printed while the call was waited for"
+        return answered(request)
+
+    transport.default = slow
+    main(["review", str(project), "--run", "--round", "2", "--yes"])
+    out = capsys.readouterr().out
+    assert re.search(r"(?m)^  \S+  ollama/qwen-l  still waiting \(0 min of 10\)$", out), out
+
+
+def test_a_quote_of_two_whole_cells_of_a_table_row_is_anchored_when_sealed(
+    project: Path, capsys
+) -> None:
+    """An author's panel, 2026-12-15: a reading quoted a row of a pipe table in the
+    supplement with its bars, a study's name, its year and its design, as the review-panel
+    skill tells a reader to quote what they read, and the seal said the quote was not found:
+    its three words were fewer than the four a quote needs. Two whole cells of one row or more
+    anchor a quote; one cell does not, and is told too short (Basile, "Whole cells count")."""
+    from test_review_quotes import dumped, file_by_hand, quoting_only, seal
+
+    from manuscript_guard.contracts._schema import read_structured
+
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    supplement.write_text(
+        supplement.read_text(encoding="utf-8")
+        + "\n\n| Study | Design |\n|---|---|\n| Moreau 2019 | Cohort |\n"
+        "| Ellis 2021 | Case-control |\n",
+        encoding="utf-8", newline="\n",
+    )  # fmt: skip
+    path = file_by_hand(project, dumped(quoting_only(
+        "| Ellis 2021 | Case-control |", "| Case-control |")))  # fmt: skip
+    capsys.readouterr()
+    assert seal(project) == 0
+    assert "1 too short (h2: 1 word, 4 needed)" in " ".join(capsys.readouterr().out.split())
+    quotes = read_structured(path)["quotes"]
+    assert (quotes["anchored"], quotes["unanchored"]) == (["h1"], ["h2"])
+
+
 def test_the_reply_schema_is_sent_to_a_server_that_takes_one_and_a_reply_off_it_refused(
     project: Path, monkeypatch, capsys
 ) -> None:
@@ -52988,6 +53097,91 @@ def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_i
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked, asked
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
+
+
+def test_an_entry_whose_last_author_s_initial_is_p_is_looked_up_by_its_title_not_its_journal(
+) -> None:
+    """A last author's single initial "P." was read as "p." for a page, so the authors ran on
+    and the entry's title was its journal's name, sent so to Crossref (an author's paper,
+    2026-12-15). The initial ends the authors, and the title is the title."""
+    from manuscript_guard.auditing import by_title
+
+    entry = ("Okafor J, Lee P. Kite flying and wind speed in coastal towns. Coast Wind Rev. "
+             "2004;35(1):219-227.")  # fmt: skip
+    said = by_title.cited(entry)
+    assert (by_title.sort(entry).kind, said.title, said.family, said.year) == (
+        by_title.ARTICLE, "Kite flying and wind speed in coastal towns", "Okafor", 2004)
+
+
+def test_a_given_name_s_middle_initial_p_ends_no_authors() -> None:
+    """A given name's middle initial "P." ended the authors once a last author's "P." did, so
+    "Smith, John, and Mary P. Jones." was looked up by the title "Jones" and said not found
+    (round 1 of #1107's review). Only a name written surname first ends at such an initial."""
+    from manuscript_guard.auditing import by_title
+
+    entry = ('Smith, John, and Mary P. Jones. "Kite flying." Journal of Things 5, no. 2 (2019): '
+             "1-10.")  # fmt: skip
+    said = by_title.cited(entry)
+    assert (said.title, said.family, said.year) == ("Kite flying", "Smith", 2019)
+
+
+def test_a_title_s_hung_hyphen_is_reported_as_printed_not_as_a_cut() -> None:
+    """A title's hung hyphen, "Short- and long-term", was reported joined, "Shortand long-term",
+    as a word cut at a line's end (round 1 of #1107's review). The report shows the title as
+    printed and names the place only as one a line's end may have cut."""
+    from manuscript_guard.auditing import by_title
+
+    said = by_title.cited("Smith J. Short- and long-term habits of kite flyers. J X. 2019;1:1-2.")
+    asked = by_title.asked_said(said)
+    assert '"Short- and long-term habits of kite flyers"' in asked, asked
+    assert "Shortand" not in asked and "cut at a line's end" not in asked, asked
+
+
+def test_a_chapter_whose_authors_are_its_editors_is_looked_up_by_its_own_title() -> None:
+    """A chapter whose authors are its editors, "Moreau JPT, Tan T, eds.", was read with the
+    "In: ..." part as its title, since "eds" takes a stop (an author's paper, 2026-12-15). The
+    authors end at "eds.", and the title is the chapter's."""
+    from manuscript_guard.auditing import by_title
+
+    entry = ("Moreau JPT, Tan T, eds. Chapter 3: Measures of association. In: Moreau JPT, Ellis J, "
+             "eds. Handbook of Pooled Reviews. Example Press; 2024.")  # fmt: skip
+    said = by_title.cited(entry)
+    assert (by_title.sort(entry).kind, said.title, said.family) == (
+        by_title.CHAPTER, "Chapter 3: Measures of association", "Moreau")
+
+
+def test_a_pdf_entry_s_pubmed_link_and_its_doi_cut_at_a_hyphen_are_looked_up() -> None:
+    """A PDF's entry gave its PMID only as a PubMed link, read as no identifier, and another's
+    DOI was cut at its hyphen by a line's end and held back as one that may run on, so neither
+    was looked up (an author's paper, 2026-12-15). The link's number is the PMID, and the DOI
+    is joined with its rest."""
+    from manuscript_guard.auditing.references import NUMBERED, census_of_printed
+
+    lines = ["References", "1. Okafor J. A first study. J Ex. 2019;1:1-2.",
+             "https://pubmed.ncbi.nlm.nih.gov/12000001/",
+             "2. Lee P. A second study. J Ex. 2019;1:3-4. doi:10.5555/s0123-",
+             "4567(99)00011-2"]  # fmt: skip
+    census = census_of_printed(Path("p.pdf"), "\n".join(lines) + "\n", [(0, len(lines))],
+                               "As shown [1, 2].\n", [])  # fmt: skip
+    assert census.style == NUMBERED
+    assert [(entry.pmids, entry.dois) for entry in census.entries] == [
+        (("12000001",), ()), ((), ("10.5555/s0123-4567(99)00011-2",))]
+    assert census.unsent == []
+
+
+def test_a_title_most_of_whose_words_a_line_s_end_cut_is_asked_for_joined() -> None:
+    """A title with words cut at a line's end was sent to Crossref as printed, "obstruc- tive
+    nephropa- thy", and its answers kept by the words they share with it, so a title over a
+    third of whose words were cut found none (an author's paper, 2026-12-15). Both readings
+    are sent, and the work is kept by the joined one (Basile, 2026-12-15)."""
+    from manuscript_guard.auditing import by_title
+    from manuscript_guard.lookup import unidentified
+
+    said = by_title.cited("Okafor J. Cyto- kines in obstruc- tive nephropa- thy. J Urol. "
+                          "2008;180:38-44.")  # fmt: skip
+    asked = unidentified.crossref_text(by_title._query(said)).split()
+    assert {"Cytokines", "obstructive", "nephropathy", "obstruc", "tive"} <= set(asked)
+    assert unidentified._kept(by_title._query(said), "Cytokines in obstructive nephropathy")
 
 
 # ------------------------------------------------------------- a reviewer's report's passages

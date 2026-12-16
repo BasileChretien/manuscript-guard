@@ -43,9 +43,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.findings import WARN, Finding
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import NUL, front_matter_end, mask
 
@@ -126,7 +125,7 @@ def lists() -> Lists:
 
 def read_lists(edges: tuple[str, str] = EDGES) -> Lists:
     """The words of the data file, each read between `edges`."""
-    data = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    data = shipped_yaml(DATA)
     kinds: dict[str, str | int] = {}
     for rung, step in enumerate(data["ladder"]):
         kinds.update(dict.fromkeys(step["words"], rung))

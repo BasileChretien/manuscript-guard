@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
+from manuscript_guard.shipped import shipped_yaml
 
 DATA = Path(__file__).parent.parent / "data" / "ai_writing.yaml"
 
@@ -73,7 +73,7 @@ class Spot:
 @lru_cache(maxsize=1)
 def rules() -> tuple[tuple[str, re.Pattern[str], str], ...]:
     """The rules of words to a model, each its id, its pattern and why it is reported."""
-    document = yaml.safe_load(DATA.read_text(encoding="utf-8")) or {}
+    document = shipped_yaml(DATA) or {}
     return tuple(
         (rule["id"], re.compile(rule["pattern"]), rule["why"])
         for rule in document.get("to_a_model", ())

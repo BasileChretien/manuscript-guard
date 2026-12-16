@@ -42,8 +42,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
@@ -60,6 +58,7 @@ from manuscript_guard.gates.recycling import (
 from manuscript_guard.hidden.words import zero_width_in
 from manuscript_guard.keys import in_supplement, placed
 from manuscript_guard.literature.bibfile import read_entries
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.sections import count_words
 from manuscript_guard.zotero.citations import NARRATIVE, bracketed
@@ -96,7 +95,7 @@ _NAMED = re.compile(r"\{\{(\w+)\}\}")
 
 @lru_cache(maxsize=1)
 def load_rules() -> Rules:
-    document = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA)
     words = document.get("residue_words", {})
     # A name may stand in the words of another, one level down: `one` holds `numbered`.
     words = {name: _NAMED.sub(lambda m: f"(?:{words[m.group(1)]})", text)

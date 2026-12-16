@@ -45,8 +45,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
-import yaml
-
 from manuscript_guard.claims import (
     _LETTER,
     DATA,
@@ -59,6 +57,7 @@ from manuscript_guard.claims import (
     readable,
     sentence_pieces,
 )
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.stats.intervals import (
     _CI_WORD,
     _OTHER_P,
@@ -131,7 +130,7 @@ def _compiled(phrase: str, slots: dict[str, str]) -> Phrase:
 
 @lru_cache(maxsize=1)
 def words() -> Words:
-    data = yaml.safe_load(DATA.read_text(encoding="utf-8"))["interval"]
+    data = shipped_yaml(DATA)["interval"]
     slots = {
         "{be}": "|".join(map(re.escape, sorted(data["be"], key=len, reverse=True))),
         "{have}": "|".join(map(re.escape, sorted(data["have"], key=len, reverse=True))),

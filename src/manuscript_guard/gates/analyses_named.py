@@ -39,14 +39,13 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard import claims
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, printed_order, source_files
 from manuscript_guard.gates.reported import Walk, _methods_or_results, supplement_parts
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.sections import scannable, split_sections
 
 GATE = "G9"
@@ -94,7 +93,7 @@ class Named:
 @lru_cache(maxsize=1)
 def methods() -> tuple[Method, ...]:
     """The methods of `data/statistical_methods.yaml`, in its order."""
-    data = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    data = shipped_yaml(DATA)
     return tuple(Method(entry["id"], entry["name"], pattern(entry["names"]),
                         pattern(entry["in_methods"]) if entry.get("in_methods") else None)
                  for entry in data["methods"])  # fmt: skip

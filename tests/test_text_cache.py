@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from manuscript_guard import text_cache
+from manuscript_guard import pdf_program, text_cache
 from manuscript_guard.literature import sources
 from manuscript_guard.running import gate_run
 from manuscript_guard.text_cache import PLACE, texts_kept
@@ -81,13 +81,17 @@ def test_a_pdftotext_replaced_by_another_of_its_size_and_time_is_taken_for_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Known gaps: the reader is known by its path, size and time, so another `pdftotext` put
-    at the same path with both kept is taken for the one that read (round 1 of #1060)."""
+    at the same path with both kept is taken for the one that read (round 1 of #1060).
+
+    It is the only pdftotext found: one `MANUSCRIPT_GUARD_POPPLER` names, as on CI's Windows,
+    would be a second, chosen to read where this one, no program, does not run."""
     folder = tmp_path / "bin"
     folder.mkdir()
     tool = folder / ("pdftotext.exe" if os.name == "nt" else "pdftotext")
     tool.write_bytes(b"the first reader")
     tool.chmod(0o755)
     monkeypatch.setenv("PATH", str(folder))
+    monkeypatch.delenv(pdf_program.POPPLER, raising=False)
     stamp = tool.stat().st_mtime_ns
     path, reader = pdf(tmp_path), Reader()
     with texts_kept(tmp_path / "build"):

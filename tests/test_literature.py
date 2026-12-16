@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from manuscript_guard import pdf_program
 from manuscript_guard.contracts import load_namespace, load_project
 from manuscript_guard.gates import check_literature_chain
 from manuscript_guard.literature import (
@@ -397,7 +398,7 @@ def stand_in_for_pdftotext(monkeypatch: pytest.MonkeyPatch, output: bytes) -> li
             options["encoding"] = "cp1252"
         return real_run(child, **options)
 
-    monkeypatch.setattr(sources.shutil, "which", lambda name: name)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
     monkeypatch.setattr(sources.subprocess, "run", run)
     return commands
 
@@ -482,7 +483,7 @@ def test_a_pdftotext_that_gives_nothing_leaves_the_pdf_to_pypdf(
             raise outcome
         return outcome
 
-    monkeypatch.setattr(sources.shutil, "which", lambda name: name)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
     monkeypatch.setattr(sources.subprocess, "run", run)
     path = tmp_path / "paper.pdf"
     path.write_bytes(b"%PDF-1.4")

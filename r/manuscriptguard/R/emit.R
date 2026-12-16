@@ -655,6 +655,10 @@ mg_git <- function(root, args) {
     suppressWarnings(system2("git", c("-C", shQuote(root), args), stdout = TRUE, stderr = FALSE)),
     error = function(e) NULL
   )
+  # What a failing git printed is no answer, as Python's `_git` reads it: in a repository
+  # with no commit yet, `rev-parse HEAD` prints `HEAD` and fails.
+  status <- attr(out, "status")
+  if (!is.null(status) && status != 0) return(NULL)
   if (is.null(out) || length(out) == 0) NULL else trimws(paste(out, collapse = "\n"))
 }
 

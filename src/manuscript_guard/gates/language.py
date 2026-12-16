@@ -282,6 +282,30 @@ _PAIRED = re.compile(
     rf"(?<![\w/.\-])(?P<shorts>{_PARTS}(?:/{_PARTS})*)[ \t\N{{NO-BREAK SPACE}}]*(?P<sign>[=:])"
     r"(?=[ \t\N{NO-BREAK SPACE}]*(?P<long>[^;,.=:|()\[\]\r\n\x00]{1,300}))"
 )
+#: A comma pair, "HCQ, hydroxychloroquine", as a note's list of abbreviations gives it: a short
+#: form, a comma and its long form, ended by a semicolon or a stop or by its paragraph's end. The
+#: long form may run on into the next line of its paragraph, since the divider ends it, but not
+#: into a line that opens a new block (`_NEW_BLOCK`); it holds no comma, sign, bracket or cell's bar
+#: (Basile, 2026-12-16, "Label or run"; `_comma_pairs`).
+_COMMA_PAIR = re.compile(
+    rf"(?P<short>{_PARTS}),[ \t\N{{NO-BREAK SPACE}}]+(?P<long>[^;,.=:|()\[\]\r\n\x00]+"
+    r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))(?![ \t>]*(?:[-*+][ \t]|\d{1,9}[.)][ \t]|\\item(?![A-Za-z])"
+    r"|\||#))[^;,.=:|()\[\]\r\n\x00]+)*)(?P<end>[;.](?=\s|\Z)|(?=[ \t]*(?:\r?\n[ \t]*\r?\n|\Z)))"
+)
+#: The label a note's list opens with, "Abbreviations:", in bold or not, and what may stand
+#: between it and its first pair.
+_PAIRS_LABEL = re.compile(
+    r"(?<![\w-])[*_]{0,3}abbreviations?[*_]{0,3}[ \t]*:[*_]{0,3}[ \t\N{NO-BREAK SPACE}]*",
+    re.IGNORECASE,
+)
+#: Where a pair of a run may open: a line's start, or after a semicolon, a stop or a colon and
+#: a space.
+_PAIR_OPENS = re.compile(r"^[ \t]*|(?<=[;.:])[ \t\N{NO-BREAK SPACE}]+", re.MULTILINE)
+#: What stands between two pairs of a run, after the first one's divider: spaces, and a line's
+#: end that is no paragraph's.
+_BETWEEN_PAIRS = re.compile(r"[ \t\N{NO-BREAK SPACE}]*(?:\r?\n(?![ \t]*(?:\r?\n|\Z))[ \t]*)?")
+#: How many pairs a run with no label holds at the least.
+_FEWEST_IN_A_RUN = 2
 #: A long form that runs on into the next line of its paragraph, no stop or separator at its
 #: line's end: "BDI = Beck Depression" over "Inventory.", which defines nothing, since a
 #: wrapped long form cannot be told from a sentence after it (Basile, 2026-11-16, "Wrapped
@@ -1952,7 +1976,7 @@ def _definitions(
     bracketed = {at for at, _short, _long in found}
     found += [each for each in _dashed(prose, typed) if each[0] not in bracketed]
     taken = {at for at, _short, _long in found}
-    paired = _paired(prose, typed, frozenset(after_long))
+    paired = [*_paired(prose, typed, frozenset(after_long)), *_comma_pairs(prose)]
     for each in (*listed, *paired, *_named_as(prose), *_cited_as(prose, typed)):
         if each[0] not in taken:
             taken.add(each[0])
@@ -2170,6 +2194,39 @@ def _paired(
                 long = _paired_past_commas(prose, lines, pair, short, after_long)
             if long is not None:
                 found.append((pair.start("shorts") + start, _stem(short, long), long))
+    return found
+
+
+def _comma_pairs(prose: str) -> list[tuple[int, str, str]]:
+    """The definitions of a note's list of comma pairs, "HCQ, hydroxychloroquine" (`_COMMA_PAIR`):
+    each pair after an "Abbreviations:" label, and each of a run of two pairs or more with no
+    label, the pairs a semicolon or a stop divides (Basile, 2026-12-16, "Label or run"). A run
+    opens at a line's start or after a semicolon, a stop or a colon, and every pair of it has a
+    short form's shape (`_may_be_defined`). The long form is matched as one after a sign is
+    (`_spelt_after`), and may be one word as in a bracket after its short form, "HCQ,
+    hydroxychloroquine" (decision D8). A lone pair in a sentence, "In ICU, treatment ...", is none,
+    and nor is a pair whose words do not spell its short form."""
+    found: list[tuple[int, str, str]] = []
+    labels = {label.end() for label in _PAIRS_LABEL.finditer(prose)}
+    read: set[int] = set()
+    for start in sorted(labels | {opens.end() for opens in _PAIR_OPENS.finditer(prose)}):
+        if start in read:
+            continue
+        run, at = [], start
+        while (pair := _COMMA_PAIR.match(prose, at)) is not None and _may_be_defined(
+                pair.group("short")):  # fmt: skip
+            run.append(pair)
+            at = _BETWEEN_PAIRS.match(prose, pair.end()).end()
+            read.add(at)
+            if not pair.group("end"):
+                break
+        if len(run) < (1 if start in labels else _FEWEST_IN_A_RUN):
+            continue
+        for pair in run:
+            short = pair.group("short")
+            long = _spelt_after(short, pair.group("long").split(), one_word=True)
+            if long is not None:
+                found.append((pair.start("short"), _stem(short, long), long))
     return found
 
 
@@ -2783,7 +2840,8 @@ def _assembled(
     entries = {at for at, _short, _long in listed}
     headed = _in_titles(titles, links=links, labels=labels, spanned=spanned)
     sentences = [*_definitions(prose, raw, links, labels, spanned), *headed]
-    paired = _paired(_unspanned(_unlinked(prose, links), spanned), raw)
+    unmarked = _unspanned(_unlinked(prose, links), spanned)
+    paired = [*_paired(unmarked, raw), *_comma_pairs(unmarked)]
     # A designation and a name underscores join define nothing, whatever stands beside them.
     apart = _no_short_forms(raw)
     definitions = [each for each in (*(each for each in sentences if each[0] not in entries),

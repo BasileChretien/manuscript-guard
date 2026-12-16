@@ -3789,7 +3789,7 @@ LISTS_ON_THE_TITLE_PAGE = [
 ]
 
 
-@pytest.mark.parametrize("listed", [*LISTS_ON_THE_TITLE_PAGE[:2], "Abréviations : Agence "
+@pytest.mark.parametrize("listed", [*LISTS_ON_THE_TITLE_PAGE, "Abréviations : Agence "
                                     "nationale de sécurité du médicament (ANSM)"])  # fmt: skip
 def test_a_list_of_abbreviations_on_the_title_page_is_read(project: Path, listed: str) -> None:
     """A journal may ask for the list on the title page (Pediatrics): it ends the title page
@@ -4386,3 +4386,64 @@ def test_an_item_opens_as_pandoc_s_fancy_lists_open_one(
     report = written(project, f"# Methods\n\n{written_as}")
     expected = set() if code else {"abbreviation-used-before-defined"}
     assert codes(report) == expected, found(report)
+
+#: A table's note that defines its short forms by comma pairs (Basile, 2026-12-16, "Label or
+#: run"): the AMA's, after a label, a semicolon dividing them; and with no label, a stop or
+#: a semicolon dividing them, after a sentence or opening the paragraph, a long form of one
+#: word and one that runs on into the next line.
+COMMA_NOTES = [
+    "Abbreviations: HCQ, hydroxychloroquine; ICU, intensive care unit; BMI, body mass index.",
+    "**Abbreviations:** HCQ, hydroxychloroquine; ICU, intensive care unit; BMI, body mass index.",
+    "Counts are numbers of studies. HCQ, hydroxychloroquine. ICU, intensive care unit. BMI,\n"
+    "body mass index.",
+    "HCQ, hydroxychloroquine; ICU, intensive care unit; BMI, body mass index",
+]
+
+
+@pytest.mark.parametrize("note", COMMA_NOTES)
+def test_a_table_s_note_of_comma_pairs_defines_its_short_forms(project: Path, note: str) -> None:
+    """"HCQ, hydroxychloroquine. ICU, intensive care unit." under a table defined nothing, so the
+    table's short forms and the text's were reported as never defined (an author's paper,
+    2026-12-16). The note defines each, for its table and for the text after it, and gives
+    the text's meaning again as a caption may."""
+    text = ("# Results\n\nWe pooled the studies of body mass index (BMI).\n\n"
+            "| Outcome | Studies |\n|---|---|\n| HCQ | 4 |\n| ICU | 3 |\n| BMI | 2 |\n\n"
+            f"Table: Outcomes of the studies.\n\n{note}\n\n# Discussion\n\n"
+            "The HCQ, ICU and BMI results agree.\n")  # fmt: skip
+    report = written(project, text)
+    assert [f for f in report.findings if f.code.startswith("abbreviation")] == [], found(report)
+
+
+@pytest.mark.parametrize(("text", "forms"), [
+    ("We began. ICU, intensive care unit. Then we read the beds of the ICU.", {"ICU"}),
+    ("Then in ICU, intensive care unit, we read the ICU.", {"ICU"}),
+    ("Abbreviations: ICU, the beds.\n\nWe read the ICU.", {"ICU"}),
+    ("However, the ICU was read. Thus, the beds of the ICU agreed.", {"ICU"}),
+    ("Abbreviations: FDA, U.S. Food and Drug Administration.\n\nThe FDA paid.", {"FDA"}),
+    ("Abbreviations: ICU, intensive care unit, BMI, body mass index.\n\nThe ICU and BMI agreed.",
+     {"ICU", "BMI"}),
+])  # fmt: skip
+def test_a_comma_pair_that_is_no_note_s_defines_nothing(
+    project: Path, text: str, forms: set[str]
+) -> None:
+    """A lone pair at a sentence's start or inside a sentence, a label's pair whose words do
+    not spell the short form, one whose long form holds a stop that ends no sentence, and
+    pairs a comma divides define nothing: their forms stay never defined (Basile, 2026-12-16,
+    "Label or run")."""
+    report = written(project, f"# Results\n\n{text}\n")
+    assert _named(report) == forms, found(report)
+
+
+def test_comma_pairs_are_read_where_they_stand_in_a_run() -> None:
+    """Each pair of a run is read where its short form stands, its long form the words after
+    the comma; a single capital, "P, pia mater", is no short form and ends the run, and a pair
+    whose long form would run into a list item is none. A run of one pair on each side of a
+    single capital defines neither."""
+    from manuscript_guard.gates.language import _comma_pairs
+
+    assert _comma_pairs("QLR, quiet lake ratio; P, pia mater; WMR, wide marsh ratio.") == []
+
+    text = ("fAstro, fibrous astrocyte; P, pia mater; SVZ, subventricular zone; VZ, ventricular\n"
+            "zone.\n\nAbbreviations: CI, confidence\n- interval of the mean")  # fmt: skip
+    assert _comma_pairs(text) == [(text.index("SVZ"), "SVZ", "subventricular zone"),
+                                  (text.index("VZ, v"), "VZ", "ventricular zone")]  # fmt: skip

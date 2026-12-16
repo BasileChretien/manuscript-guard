@@ -52807,3 +52807,28 @@ def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_i
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked, asked
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_table_note_of_comma_pairs_defines_its_short_forms(tmp_path: Path) -> None:
+    """A table's note "HCQ, hydroxychloroquine. ICU, intensive care unit." in a PDF defined
+    nothing, so each form it defines was asked about as never defined (an author's paper,
+    2026-12-16). The note defines them, and only the forms nothing defines are asked about
+    (Basile, 2026-12-16, "Label or run")."""
+    import sys
+
+    from manuscript_guard.auditing.gates import run_gates
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "We pooled 12 studies of three outcomes.", "Methods",
+             "We read the records of the KRBV.", "Results", "Counts are numbers of studies.",
+             "HCQ, hydroxychloroquine. ICU, intensive care unit. BMI, body mass", "index.",
+             "Discussion", "The HCQ, ICU and BMI results agree."]  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    asked = " ".join(finding.message for finding in run_gates(paper).language
+                     if finding.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked, asked
+    assert not {"HCQ", "ICU", "BMI"} & set(re.findall(r"\b[A-Z]{2,}\b", asked)), asked

@@ -1128,6 +1128,18 @@ DEFINING = (
     ("each held a new rank spot (NR band; Box 1)", "(NR", "NR"),
     ("the HCQ (hydroxychloroquine) dose", "HCQ (", "HCQ"),
     ("the MTX (Methotrexate,) dose", "MTX (", "MTX"),
+    # A note's comma pairs (Basile, 2026-12-16, "Label or run"): after a label, a semicolon
+    # dividing them, in bold or not, one pair alone, the label after a sentence (a label that
+    # opens its paragraph opens a glossary, which may run over the next piece,
+    # `glossary.opened`); and in a run of two with no label, after a sentence, a stop or a
+    # semicolon dividing them, a long form of one word, and one that runs on into the next
+    # line of its paragraph.
+    ("Values are counts. Abbreviations: GSR, grey stone ratio; DRM, dark river mark.", "DRM,",
+     "DRM"),
+    ("Values are means. **Abbreviations:** KTR, keel tide ratio.", "KTR,", "KTR"),
+    ("Counts are given. TFX, tall fern index. BLR, bright lake ratio.", "TFX,", "TFX"),
+    ("HBX, hydroboraxine; PLX, pale lake index.", "HBX,", "HBX"),
+    ("SFJ, slow fen index; WMR, wide\nmarsh ratio.", "WMR,", "WMR"),
 )  # fmt: skip
 
 #: A dash definition at the very end of the text, which every example of `bracketed` ends
@@ -1280,6 +1292,14 @@ NOT_DEFINING = (
     ("answers were coded (fully agree, FG; fully disagree, FDG)", "FG;", "FG"),
     ("the odds rose (OR 3; Table 2)", "(OR", "OR"),
     ("the spread of the data (SD 12; Table 1)", "(SD", "SD"),
+    # Comma pairs that are no note's: one alone after a sentence, one inside a sentence,
+    # a label's pair whose words do not spell its short form, and one whose long form would
+    # run on into a list item.
+    ("We began. QSR, quiet stone ratio. Then we read it.", "QSR,", "QSR"),
+    ("Then in NMQ, narrow moor quality, it was high.", "NMQ,", "NMQ"),
+    ("Values are rates. Abbreviations: KLM, the index; PQW, pale quarry width.", "KLM,",
+     "KLM"),
+    ("Values are sums. Abbreviations: NMR, narrow\n- moor ratio", "NMR,", "NMR"),
 )  # fmt: skip
 
 #: What has capitals together and is no abbreviation: a time of day, `11:00AM` read as
@@ -29283,6 +29303,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             "known": st.lists(st.sampled_from(("ROR", "CI", "II")), max_size=2),
         }
     ),
+    "definitions by shape": bracketed().map(lambda drawn: {"text": drawn[0]}),
     "abbreviation edits": st.one_of(
         st.fixed_dictionaries({
             "text": texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS)),

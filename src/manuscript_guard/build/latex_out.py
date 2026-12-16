@@ -46,8 +46,10 @@ from manuscript_guard.text.reader import citation_uses
 
 #: The longest pandoc is given to write one document.
 PANDOC_SECONDS = 300
-#: The shape the build writes a figure in, its alternative text first (`assemble.py`).
-_FIGURE = re.compile(r"\[!\[(?P<alt>(?:\\.|[^\]\\])*)\]\((?:[^)\\]|\\.)*\)\]\{\.mg-figure\}")
+#: The shape the build writes a figure in, its alternative text first, and after the image
+#: the address of the script that drew it where code links are on (`assemble.py`).
+_FIGURE = re.compile(r"\[!\[(?P<alt>(?:\\.|[^\]\\])*)\]\((?:[^)\\]|\\.)*\)"
+                     r'(?:\{(?:"[^"\n]*"|[^"}\n])*\})?\]\{\.mg-figure\}')
 #: A list item's marker, from the item's start: past a block quote's `>` and the indent.
 _MARKER = re.compile(r"[ \t>]*\(?(?P<marker>[0-9]{1,9})[.)]")
 #: What pandoc writes round a citation and the reference list under citeproc.
@@ -281,11 +283,13 @@ def _ordered(project, assembled, *, supplementary: bool) -> list | None:
 
 def _pandoc(project, markdown: str, arguments: list[str]) -> str:
     """What pandoc writes as LaTeX for `markdown`, run from the project's folder."""
-    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.build.document import FIGURE_CAPTION_LUA, pandoc
 
-    # Code as `verbatim`: highlighted, it is commands whose arguments the reader reads.
+    # Code as `verbatim`: highlighted, it is commands whose arguments the reader reads. The
+    # filter the Word build runs places a figure's link to its code after the caption, and
+    # changes nothing else LaTeX prints.
     command = [pandoc(), "-f", "markdown", "-t", "latex", "--wrap=preserve", "--no-highlight",
-               *arguments]  # fmt: skip
+               f"--lua-filter={FIGURE_CAPTION_LUA.resolve()}", *arguments]  # fmt: skip
     try:
         done = subprocess.run(command, input=markdown, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", cwd=project.root,

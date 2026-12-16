@@ -462,11 +462,12 @@ features:
     stage: write
     title: The code behind each display
     says: >-
-      With `code_links` on, the Word document built, submitted or deposited as a preprint
-      follows each table and figure with a link to the script that made it, at a commit that
-      holds that script as it ran and is on a branch of origin, and a page lists every bound
-      number, table and figure with its script, its commit and its inputs. Nothing is linked
-      where the journal reviews blind.
+      With `code_links` on, the document built, submitted or deposited as a preprint from a
+      Markdown manuscript, in Word or in LaTeX, follows each table and figure with a link to
+      the script that made it, at a commit that holds that script as it ran and is on a
+      branch of origin, and a page lists every bound number, table and figure with its
+      script, its commit and its inputs; a manuscript written in LaTeX gets the page alone.
+      Nothing is linked where the journal reviews blind.
     status: works
     commands: [build, submit, deposit, set]
     tests:
@@ -701,7 +702,9 @@ features:
     says: >-
       Looks up each cited DOI and PMID once, searches PubMed, Crossref and OpenAlex by title
       for a reference with neither, and flags a retraction, a later version or authors who
-      do not match.
+      do not match. Where it reaches no registry before any answers, as in Codex with the
+      network off, it sends nothing more, keeps what its cache holds, and says so once, with
+      what to do.
     status: works
     commands: [lookup]
     gates: [G7]

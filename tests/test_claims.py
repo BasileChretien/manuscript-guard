@@ -209,6 +209,19 @@ def test_a_line_opening_on_a_block_s_mark_where_a_block_opens_opens_a_sentence(
     assert [sentence.key for sentence in sentences(text)] == keys
 
 
+def test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_mark() -> None:
+    """Pandoc's rules are Markdown's: a PDF's text, or a LaTeX file as written, is cut at
+    each line opening on a block's mark, as `keys` cuts every text (round 1 of #1134)."""
+    from manuscript_guard.claims import block_cuts, readable
+
+    text = "The effect held at\n> 0.05 in the cohort.\nWe excluded:\n1. renal failure\n"
+    assert [one.key for one in sentences(text, markdown=False)] == [
+        "The effect held at", "> 0.05 in the cohort.", "We excluded:", "1. renal failure"]
+    assert [one.key for one in sentences(text)] == [
+        "The effect held at > 0.05 in the cohort.", "We excluded: 1. renal failure"]
+    assert block_cuts(text, readable(text), markdown=False) == {19, 54}
+
+
 def test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence() -> None:
     """The cut only takes cuts away: a block that opens on no mark, a paragraph straight
     under a heading, opens no sentence (Known gaps)."""

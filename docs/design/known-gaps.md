@@ -15679,15 +15679,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `text/blocks.py` reads the line as going on the paragraph, the list item or the quotation's
   paragraph above it, as pandoc does (`blank_before_blockquote`, `blank_before_header`; round
   2 of #1114): "p" over "> 0.05" is one sentence. Every reader of `claims.sentence_pieces`
-  cuts so: G8, `reworded`, the software the Methods name, the interval words, the places of
-  quotes, `communicate`, and the audit's cited sentences and causal words, whose PDF and LaTeX
-  lines the walk reads as Markdown. The rule only takes cuts away, so a block that opens on no
-  mark, a paragraph straight under a heading, goes on the sentence above it as before. Pinned
-  by `tests/test_claims.py::test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence`.
-  - A line of a footnote, and a line of a quotation that opens in a list item, which the walk
-    reads as the item's lazy lines without looking into the quotation, opens a sentence where
-    it opens on a mark, though pandoc reads it as the text above it. Pinned by
-    `tests/test_pandoc_agreement.py::test_a_marked_line_in_a_footnote_or_a_list_item_s_quotation_is_still_cut`.
+  cuts so in Markdown: G8, `reworded`, the software the Methods name, the interval words, the
+  places of quotes, `communicate`, `compare`, and the audit's cited sentences and causal words.
+  The rule only takes cuts away, so a block that opens on no mark, a paragraph straight under a
+  heading, goes on the sentence above it as before. Pinned by
+  `tests/test_claims.py::test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence`.
+  - Pandoc's rules are Markdown's. A PDF's lines, read by the audit and by `compare`, and a
+    LaTeX file as written, read by the audit and for the places of quotes, are cut at every line
+    opening on a mark, as before round 2 of #1114 (round 1 of #1134): a PDF's text has no blank
+    line between its blocks, and read as Markdown, a list's items went on the line leading to
+    them. So a PDF's paragraph or a LaTeX paragraph wrapped before "> 0.05" is two sentences.
+    Pinned by
+    `tests/test_audit_claims.py::test_a_pdf_s_line_opening_on_a_list_s_marker_opens_a_sentence`,
+    `tests/test_audit_claims.py::test_a_latex_file_s_line_opening_on_a_list_s_marker_opens_a_sentence`
+    and `tests/test_claims.py::test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_mark`.
+  - A line of a footnote, a line of a quotation that opens in a list item, which the walk reads
+    as the item's lazy lines without looking into the quotation, and a line of a paragraph under
+    a heading, a table or a line block in a list item, which the walk reads as one block to the
+    item's next blank line, opens a sentence where it opens on a mark, though pandoc reads it as
+    the text above it. Pinned by
+    `tests/test_pandoc_agreement.py::test_a_marked_line_the_walk_does_not_read_into_is_still_cut`.
   - A quotation is read as a document of its own to 32 quotations deep, and deeper each of
     its lines opening on `>` opens a sentence; a grid table's cell written over two lines is
     cut at each line opening on `|`. Accepted.

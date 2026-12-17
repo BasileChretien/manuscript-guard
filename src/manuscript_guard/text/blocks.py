@@ -481,9 +481,10 @@ class _Walk:
         self.goes_on: set[int] = set()
         #: Each block quote's first and last line, its lazy lines among them.
         self.quotes: list[list[int]] = []
-        #: Whether the open list item's block opens on a quotation's `>`, whose lines the walk
-        #: reads as the item's lazy lines without looking into the quotation.
-        self._quoted_item = False
+        #: Whether the open list item's block is no paragraph: a quotation, whose lines the
+        #: walk reads as the item's lazy lines without looking into it, a heading, a table or
+        #: a line block. See `_no_paragraph`.
+        self._item_unread = False
 
     def run(self) -> _Walk:
         index = 0 if self.quoted else self._title_block()
@@ -576,8 +577,8 @@ class _Walk:
                         self.open = _PARAGRAPH
                         self.items_off = True
                 elif self._item(index):
-                    self._quoted_item = self._quoted_text(index)
-                elif not self._quoted_item:
+                    self._item_unread = self._no_paragraph(index)
+                elif not self._item_unread:
                     self.goes_on.add(index)
             else:
                 self.goes_on.add(index)
@@ -585,18 +586,35 @@ class _Walk:
         self.open = None
         after = self._block(index)
         if self.open == _ITEM:
-            self._quoted_item = self._quoted_text(index)
+            self._item_unread = self._no_paragraph(index)
         return after
 
-    def _quoted_text(self, index: int) -> bool:
-        """Whether the block a line opens in a list item is a quotation: its text, after a
-        list's marker if it has one, opens on `>`."""
+    def _no_paragraph(self, index: int) -> bool:
+        """Whether the block a line opens in a list item is no paragraph, by its text after a
+        list's marker if it has one: a quotation's `>`, a heading's hashes or a title over an
+        underline, a line block's or a grid table's first line, or a pipe table's header over
+        its rule. The walk reads such a block's lines as the item's lazy lines, and pandoc
+        opens a block at a line under it that opens on a mark: read as going on, a table's
+        rows in an item were one sentence (round 1 of #1134)."""
         shown = self.lines[index].shown
         found = self._marker(index)
         if found is not None:
             base, item = found
             shown = (shown.expandtabs(4)[base:] if base else shown)[item.end() :]
-        return shown.lstrip(" \t").startswith(">")
+        text = shown.lstrip(" \t")
+        below = self.lines[index + 1] if index + 1 < len(self.lines) else None
+        # The underline is indented to the item's text, as written and as shown.
+        underlined = below is not None and all(
+            _UNDERLINE.match(line.lstrip(" \t")) for line in (below.shown, below.raw))
+        return bool(
+            text.startswith(">")
+            or _atx(text) is not None
+            or _LINE_BLOCK.match(text)
+            or _GRID_TOP.match(text)
+            or underlined
+            or (below is not None and "|" in text and "|" in below.shown
+                and _TABLE_RULE.match(below.shown))
+        )
 
     def _rule(self, index: int) -> bool:
         """A thematic break as written: `* * * <!-- c -->` is not one, though with the comment

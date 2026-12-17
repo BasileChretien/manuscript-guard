@@ -28706,10 +28706,16 @@ _ITEM_MARKS = ("> 0.05", "# 3", "|d| of")
 #: The blocks of a `marked_wraps` document, each in every example: a paragraph, a quotation, a
 #: quotation in a quotation and a quotation of two paragraphs, each hard-wrapped before every
 #: mark; a list and a numbered list whose items' lines open on marks, one in a quotation; a
-#: heading straight over a quotation and over a list; a table; and a line block.
+#: heading straight over a quotation and over a list; a table; a line block; and a list whose
+#: items hold blocks that open no paragraph (`ITEM_BLOCKS`).
 MARKED_BLOCKS = ("paragraph", "quotation", "nested quotation", "quotation's paragraphs",
                  "list", "numbered list", "list in a quotation", "heading over a quotation",
-                 "heading over a list", "table", "line block")  # fmt: skip
+                 "heading over a list", "table", "line block", "list of blocks")  # fmt: skip
+#: The blocks of a "list of blocks", an item each in every example, each under the item's
+#: paragraph after a blank line but the last, on the item's marker: a heading's hashes, a
+#: table, a line block and a title over its underline, each with a line opening on a mark
+#: under it that pandoc opens a block at (round 1 of #1134).
+ITEM_BLOCKS = ("heading", "table", "line block", "setext heading", "heading on the marker")
 
 
 def _marked_lines(draw: st.DrawFn, marks: tuple[str, ...]) -> list[str]:
@@ -28748,6 +28754,34 @@ def _items(draw: st.DrawFn, markers: list[str]) -> list[list[str]]:
         found.append([marker + lines[0]] + [(indent if draw(st.booleans()) else "") + line
                                             for line in lines[1:]])  # fmt: skip
     return found
+
+
+def _item_block(draw: st.DrawFn, kind: str, marker: str,
+                words: Callable[[], str]) -> tuple[list[str], list[list[str]]]:
+    """An item of a "list of blocks", holding a block of the `kind` drawn, and its sentences'
+    lines. The item's paragraph is hard-wrapped before each of `_ITEM_MARKS`."""
+    indent = " " * len(marker)
+    heading = "#" * draw(st.integers(1, 3)) + " " + words()
+    quoted = "> " + words()
+    if kind == "heading on the marker":
+        return [marker + heading, indent + quoted], [[marker + heading], [quoted]]
+    lines = _marked_lines(draw, _ITEM_MARKS)
+    paragraph = [marker + lines[0], *(indent + line for line in lines[1:])]
+    lines = [*paragraph, ""]
+    if kind == "heading":
+        inner = [[heading], [quoted]]
+    elif kind == "table":
+        inner = [[f"| {words()} | {words()} |"] for _ in range(draw(st.integers(2, 3)))]
+        lines += [indent + inner[0][0], indent + "|---|---|"]
+        return [*lines, *(indent + row[0] for row in inner[1:])], [paragraph, *inner]
+    elif kind == "line block":
+        inner = [[f"| {words()}"] for _ in range(draw(st.integers(2, 3)))]
+    else:
+        title = words()
+        underline = draw(st.sampled_from(("---", "===", "----")))
+        lines += [indent + title, indent + underline]
+        return [*lines, indent + quoted], [paragraph, [title, underline], [quoted]]
+    return [*lines, *(indent + one[0] for one in inner)], [paragraph, *inner]
 
 
 def _key(lines: list[str]) -> str:
@@ -28796,6 +28830,16 @@ def marked_wraps(draw: st.DrawFn) -> tuple[str, list[str]]:
         if kind == "table":
             rows = [[f"| {words()} | {words()} |"] for _ in range(draw(st.integers(2, 4)))]
             return [rows[0][0], "|---|---|", *(row[0] for row in rows[1:])], rows
+        if kind == "list of blocks":
+            # A blank line between items: a line opening on a marker under a quotation's
+            # line would be its lazy line.
+            marker = draw(st.sampled_from("-*+")) + " "
+            lines, sentences = [], []
+            for one in draw(st.permutations(ITEM_BLOCKS)):
+                item, said = _item_block(draw, one, marker, words)
+                lines += [*([""] if lines else []), *item]
+                sentences += said
+            return lines, sentences
         lines = [[f"| {words()}"] for _ in range(draw(st.integers(2, 3)))]
         return [line[0] for line in lines], lines
 

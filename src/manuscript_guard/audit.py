@@ -1993,7 +1993,8 @@ def _views(source: _Source) -> list:
         return [sentences.View(source.path, source.text, read, place=source.part,
                                cuts=sentences.latex_cuts(source.latex),
                                cites=tuple(sentences.latex_cites(source.latex, read)),
-                               headings=sentences.latex_headings(source.latex))]  # fmt: skip
+                               headings=sentences.latex_headings(source.latex),
+                               markdown=False)]  # fmt: skip
     # A .docx a paragraph a line, a PDF a line of a paragraph a line: neither is Markdown.
     typed = source.lines_are_blocks
     docx = typed and not source.wrapped
@@ -2019,7 +2020,8 @@ def _views(source: _Source) -> list:
     # A front matter's abstract first: it stands before the body (round 2 of #482).
     return [*views, sentences.View(
         source.path, source.text, read, lines=docx, place=source.part, cites=tuple(cites),
-        notes=notes, headings=sentences.line_spans(source.text, source.heading_lines))]
+        notes=notes, headings=sentences.line_spans(source.text, source.heading_lines),
+        markdown=not typed)]
 
 
 def _lists(report: AuditReport) -> dict[Path, object]:

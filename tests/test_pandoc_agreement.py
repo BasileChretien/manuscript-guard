@@ -902,13 +902,31 @@ MARKED_LINES = {
     "a numbered list under a heading": "# W head\n1. W item",
     "a line block under a heading": "# W head\n| W line",
     "a list in a quotation's second paragraph": "> W one\n>\n> - W two\n> - W three",
+    # A list item's block that is no paragraph: what opens under it opens a block of its own
+    # (round 1 of #1134).
+    "a table in a list item": "- W one\n\n  | W | W |\n  |---|---|\n  | W | W |",
+    "a heading and a quotation in a list item": "1. W one\n\n   ## W head\n   > W more",
+    "a line block in a list item": "- W one\n\n  | W line\n  | W two",
+    "a table opening a list item": "- | W | W |\n  |---|---|\n  | W | W |",
+    "a heading opening a list item": "- # W head\n  > W more",
+    "a table with no outer pipes in a list item": "- W one\n\n  W | W\n  ---|---\n  | W | W |",
+    "a setext heading in a list item": "- W one\n\n  W head\n  ----\n  > W more",
+    "a setext heading on an item's marker": "- W head\n  ---\n  > W more",
+    "a rule's shape under an item's two lines": "- W one\n  W two\n  ---\n  > W more",
+    "a grid table in a list item": (
+        "- W one\n\n  +---+---+\n  | W | W |\n  +---+---+\n  | W | W |\n  +---+---+"
+    ),
+    "a nested item's heading": "- W one\n  - ## W head\n    > W more",
+    "an item's paragraph under its heading": "- W one\n\n  ## W head\n\n  W two\n  > W more",
 }
 #: Where pandoc reads the line as the text above it and the walk does not look inside the block,
-#: so the sentence is still cut there (Known gaps).
+#: so the sentence is still cut there (Known gaps): a list item's block that opens no paragraph
+#: is read as one block to the item's next blank line.
 CUT_WHERE_PANDOC_GOES_ON = {
     "a footnote's line": "Prose W[^1]\n\n[^1]: W note\n> W more",
     "a quotation's line in a list item": "1. W one\n\n   > W two\n   > W three",
     "a quotation's line on an item's marker": "- > W one\n  > W two",
+    "a paragraph under a heading in a list item": "- W one\n\n  ## W head\n  W two\n  > W more",
 }
 #: A line opening on a mark, as `claims._BLOCK` finds one.
 _MARKED = re.compile(r"[ \t]*(?:#|>|[-*+][ \t]|\d+[.)][ \t]|\|)")
@@ -993,7 +1011,7 @@ def test_a_sentence_is_cut_at_a_marked_line_exactly_where_pandoc_opens_a_block(n
 
 
 @pytest.mark.parametrize("name", sorted(CUT_WHERE_PANDOC_GOES_ON))
-def test_a_marked_line_in_a_footnote_or_a_list_item_s_quotation_is_still_cut(name: str) -> None:
+def test_a_marked_line_the_walk_does_not_read_into_is_still_cut(name: str) -> None:
     found = _apart(_worded(CUT_WHERE_PANDOC_GOES_ON[name]))
     last = max(found)
     assert found[last] == (False, True), found

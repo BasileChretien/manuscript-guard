@@ -204,16 +204,17 @@ def _words(read: str, start: int, end: int) -> tuple[Word, ...]:
 
 
 def _pieces(
-    text: str, read: str, lines: bool = False, cuts: Iterable[int] = ()
+    text: str, read: str, lines: bool = False, cuts: Iterable[int] = (), markdown: bool = True
 ) -> list[tuple[int, int, int]]:
     """Where each sentence of `text` stands, as `read` cuts it: its start, the offset of its
     first character that is no space, and its end; a piece with no letter in `read` is none.
     `text` has its line ends made line feeds. With `lines`, each line is a block of its own,
     as each paragraph of a Word document read as text is; `cuts` are more places a sentence
-    ends, where a LaTeX heading's command starts and its title ends."""
+    ends, where a LaTeX heading's command starts and its title ends. `markdown` is false
+    for a text that is no Markdown (`block_cuts`)."""
     cuts = {0, len(read), *(at for at in cuts if 0 < at < len(read))}
     cuts.update(found.end() for found in _STOP.finditer(read))
-    cuts.update(block_cuts(text, read))
+    cuts.update(block_cuts(text, read, markdown))
     if lines:
         cuts.update(found.end() for found in re.finditer("\n", read))
     # Each value of the front matter is read apart, and is on its own line. The mask blanks
@@ -230,28 +231,36 @@ def _pieces(
     return found
 
 
-def block_cuts(text: str, read: str) -> set[int]:
+def block_cuts(text: str, read: str, markdown: bool = True) -> set[int]:
     """Where a block opens a sentence in `text`, `read` its reading at the same offsets: at
     each blank line, and at each line opening on a heading's `#`, a quotation's `>`, a list's
     marker or a table's `|`, unless pandoc reads that line as going on the text above it
     (`text.blocks.lines_going_on`). No quotation, heading, list or table interrupts a
     paragraph, so a hard wrap's "p" over "> 0.05", "enrolled in" over "2019. by", or "> one"
-    over "> two" in a quotation is one sentence (round 2 of #1114)."""
+    over "> two" in a quotation is one sentence (round 2 of #1114).
+
+    Pandoc's rules are Markdown's. With `markdown` false, for a PDF's lines or a LaTeX file
+    as written, every line opening on a mark opens a sentence: a PDF's text has no blank line
+    between its blocks, and read as Markdown, an inclusion criterion's "1. renal failure
+    [12]" under "excluded if they had:" went on that line, and the audit quoted the whole
+    list as each item's citing sentence (round 1 of #1134)."""
     cuts, marked = set(), []
     for found in _BLOCK.finditer(read):
         (cuts.add if found.group("blank") else marked.append)(found.start() + 1)
-    if marked:
+    if marked and not markdown:
+        cuts.update(marked)
+    elif marked:
         going_on = blocks.lines_going_on(text)
         cuts.update(at for at in marked if at not in going_on)
     return cuts
 
 
-def sentence_spans(text: str) -> list[tuple[int, int, int]]:
+def sentence_spans(text: str, markdown: bool = True) -> list[tuple[int, int, int]]:
     """Where each sentence of `text` stands, as `sentences` cuts them: where its piece of the
     text starts, where its first character that is no space stands, and where it ends, the
     space after its stop included. `text` has its line ends made line feeds already, so that
-    an offset is one of the caller's."""
-    return _pieces(text, _readable(text))
+    an offset is one of the caller's. `markdown` is false for a PDF's text (`block_cuts`)."""
+    return _pieces(text, _readable(text), markdown=markdown)
 
 
 def readable(text: str) -> str:
@@ -262,13 +271,14 @@ def readable(text: str) -> str:
 
 
 def sentence_pieces(
-    text: str, read: str, lines: bool = False, cuts: Iterable[int] = ()
+    text: str, read: str, lines: bool = False, cuts: Iterable[int] = (), markdown: bool = True
 ) -> list[tuple[int, int, int]]:
     """`sentence_spans` of a text already read: `read` is `text` with what prints no prose
     blanked at the same offsets, as `readable` blanks a Markdown file's, or as the audit's
     reading of a Word document or a LaTeX file does. With `lines`, each line is a block;
-    `cuts` are more places a sentence ends."""
-    return _pieces(text, read, lines, cuts)
+    `cuts` are more places a sentence ends; `markdown` is false for a text that is no Markdown,
+    a PDF's or a LaTeX file as written (`block_cuts`)."""
+    return _pieces(text, read, lines, cuts, markdown)
 
 
 def claim_words(read: str, start: int, end: int) -> tuple[Word, ...]:
@@ -277,8 +287,9 @@ def claim_words(read: str, start: int, end: int) -> tuple[Word, ...]:
     return _words(read, start, end)
 
 
-def sentences(text: str) -> list[Sentence]:
-    """The sentences of a manuscript file that hold a word, in order."""
+def sentences(text: str, markdown: bool = True) -> list[Sentence]:
+    """The sentences of a manuscript file that hold a word, in order; `markdown` is false for
+    a PDF's text (`block_cuts`)."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     read = _readable(text)
     breaks = [found.start() for found in re.finditer("\n", text)]
@@ -288,7 +299,7 @@ def sentences(text: str) -> list[Sentence]:
             bisect_left(breaks, first) + 1,
             _words(read, start, end),
         )
-        for start, first, end in _pieces(text, read)
+        for start, first, end in _pieces(text, read, markdown=markdown)
     ]
 
 

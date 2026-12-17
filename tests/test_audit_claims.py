@@ -932,6 +932,46 @@ def test_a_line_opening_on_a_block_s_mark_under_a_paragraph_s_line_goes_on_its_s
          f"The effect held at {mark} in the cohort of [2].".replace("|", "\\|")]]
 
 
+#: A PDF's lines, a list under the line that leads to it with no blank line between: each
+#: item a sentence, a stop at its end or none.
+PDF_LISTS = [
+    "Patients were excluded if they had:\n1. renal failure [12]\n2. hepatic failure [13]\n",
+    "We kept three kinds:\n- cohorts [4]\n- trials [5]\n",
+    "Patients were excluded if they had:\n1. renal failure [12].\n2. hepatic failure [13].\n",
+]
+
+
+@pytest.mark.parametrize("typed", PDF_LISTS)
+def test_a_pdf_s_line_opening_on_a_list_s_marker_opens_a_sentence(typed: str) -> None:
+    """Pandoc's rules are Markdown's, and a PDF's text has no blank line between its blocks:
+    read as Markdown, each item went on the line above it, and `--cited` quoted the whole
+    list as each item's citing sentence (round 1 of #1134)."""
+    from manuscript_guard.audit import _Source, _views
+
+    pdf = _Source(Path("paper.pdf"), typed, typed, typed, typed, (), True, True, wrapped=True)
+    (view,) = _views(pdf)
+    assert [sentence.text for sentence in view.sentences] == typed.strip().split("\n")
+
+
+def test_a_latex_file_s_line_opening_on_a_list_s_marker_opens_a_sentence(
+    tmp_path: Path, capsys
+) -> None:
+    """A LaTeX file as written is no Markdown either: its line opening on a mark opens a
+    sentence, as before round 2 of #1114 (Known gaps). A file the paper inputs has no
+    document environment, which the walk would read as one raw block."""
+    paper = tmp_path / "paper.tex"
+    paper.write_text(
+        f"{BS}documentclass{{article}}\n{BS}begin{{document}}\n{BS}section{{Methods}}\n"
+        f"{BS}input{{methods}}\n{BS}end{{document}}\n", encoding="utf-8")  # fmt: skip
+    (tmp_path / "methods.tex").write_text(
+        f"Patients were excluded if they had:\n1. renal failure~{BS}cite{{a}}\n"
+        f"2. hepatic failure~{BS}cite{{b}}\n", encoding="utf-8")  # fmt: skip
+    rows = _rows(capsys, tmp_path, paper)
+    assert [row.split(" | ")[1:4] for row in rows] == [
+        ["methods.tex:2", "Methods", "1. renal failure"],
+        ["methods.tex:3", "Methods", "2. hepatic failure"]]
+
+
 @pytest.mark.parametrize(
     ("sentence", "warned"),
     [

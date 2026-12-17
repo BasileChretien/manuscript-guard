@@ -25,6 +25,7 @@ them.
 **[Check a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/)** ·
 **[Start a paper](docs/getting-started.md)** ·
 **[See it catch a mistake](https://github.com/BasileChretien/manuscript-guard#see-it-catch-a-mistake)** ·
+**[An invented paper, audited](docs/showcase.md)** ·
 **[For supervisors and groups](docs/teams.md)**
 
 ## See it catch a mistake

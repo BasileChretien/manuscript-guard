@@ -1,0 +1,13 @@
+variable,level,exemplamine_n,comparadol_n,exemplamine_mean,exemplamine_sd,comparadol_mean,comparadol_sd,smd,exemplamine_percent,comparadol_percent
+participants,n,663,1120,,,,,,,
+age_years,mean_sd,,,78.0422,7.1436,76.85,6.8393,0.1705,,
+age_group,65-74,227,445,,,,,-0.114,34.238,39.732
+age_group,75-84,307,520,,,,,-0.0025,46.305,46.429
+age_group,85+,129,155,,,,,0.1512,19.457,13.839
+women,yes,394,702,,,,,-0.0667,59.427,62.679
+diabetes,yes,162,265,,,,,0.0181,24.434,23.661
+prior_fall,yes,110,184,,,,,0.0044,16.591,16.429
+smoking,never,382,594,,,,,0.0922,57.617,53.036
+smoking,former,212,383,,,,,-0.0472,31.976,34.196
+smoking,current,69,143,,,,,-0.0738,10.407,12.768
+medicines,mean_sd,,,4.1508,2.1865,4.0304,2.0588,0.0567,,

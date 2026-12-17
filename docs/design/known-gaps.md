@@ -3541,6 +3541,11 @@ Open, recorded as each change landed:
     writes readable by pandoc, and G7 tells a LaTeX paper that no entry is written under the
     key rather than that its build would fail.
     Pinned by `tests/test_corruption.py::test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_read`.
+  - A DOI key written plain and cut short at a bracket is read on up to what ends a key: a
+    space, a square bracket, a comma, a quotation mark or the next key of its group (rounds 1
+    and 2 of #1156). Markup glued to it, as in `@doi:10.1016/S0140-6736(20)30183-5<sup>1</sup>`,
+    is read as the DOI's, since a SICI DOI holds `<` and `>`, and G7 then refuses the key for
+    a character the DOI does not hold, where braces would do. Accepted.
 - **A written entry holds what the record keeps, and no more.** The record keeps no issue
   number, no publisher and no preprint server's name from Crossref, so a written article has
   no issue, a book Crossref registered no publisher, and a preprint Crossref registered,

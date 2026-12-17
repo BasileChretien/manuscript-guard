@@ -21381,7 +21381,8 @@ def test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said(
 ) -> None:
     """A LaTeX file loading biblatex is read with biber unless its last `backend=` outside a
     comment, in braces or not, and after those a `\\PassOptionsToPackage` outside a comment
-    gives it ahead, is one of BibTeX's (round 1 of #1159); there each identifier key holding
+    gives it ahead, is one of BibTeX's (round 1 of #1159), a pass after the package being
+    ignored (round 2); there each identifier key holding
     a character biber cannot read in a key is said, in the order it is cited, and no other
     key."""
     kinds, body, unreadable = drawn
@@ -21441,6 +21442,19 @@ def _a_commented_pass_is_read(patch: pytest.MonkeyPatch) -> None:
     def biber_document(sources) -> bool:
         passed = [found.group(1) for source in sources
                   for found in keys._PASSED.finditer(source.text)
+                  if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+        return any(keys.biber_backend(",".join([*passed, options])) for source in sources
+                   for kind, options in source.reading.declared if kind == "biblatex")
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _a_pass_after_the_package_is_read(patch: pytest.MonkeyPatch) -> None:
+    keys = identifier_keys_module
+
+    def biber_document(sources) -> bool:
+        passed = [found.group(1) for source in sources
+                  for found in keys._PASSED.finditer(keys._COMMENT.sub("", source.text))
                   if "biblatex" in (name.strip() for name in found.group(2).split(","))]
         return any(keys.biber_backend(",".join([*passed, options])) for source in sources
                    for kind, options in source.reading.declared if kind == "biblatex")
@@ -40851,6 +40865,10 @@ BROKEN = {
     ),
     "a commented pass is read": (
         _a_commented_pass_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a pass after the package is read": (
+        _a_pass_after_the_package_is_read,
         test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
     ),
     "angle brackets are read in a key": (

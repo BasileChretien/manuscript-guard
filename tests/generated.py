@@ -24430,8 +24430,8 @@ def biber_preambles(draw: st.DrawFn) -> tuple[list[tuple[str, bool]], str, list[
     `backend=`, one backend, two of different engines (the last is read), a commented-out
     backend of the other engine after the one read, one backend in braces, a backend passed
     ahead with `\\PassOptionsToPackage` and the package's own after it or none, and a
-    commented-out pass of BibTeX's (round 1 of #1159); each with whether biber reads its
-    `.bib`. Then the
+    commented-out pass of BibTeX's (round 1 of #1159), and a pass of BibTeX's after the
+    package, which LaTeX ignores (round 2); each with whether biber reads its `.bib`. Then the
     citations they share, a DOI key holding each character of `BIBER_UNREADABLE_IN_KEYS` and
     each of `BIBER_READS_IN_KEYS`, in drawn commands, some two to a command; and the keys
     biber cannot read, in the order they are cited."""
@@ -24468,6 +24468,7 @@ def biber_preambles(draw: st.DrawFn) -> tuple[list[tuple[str, bool]], str, list[
         (passed(engine(ahead)) + loaded(among(*([engine(after)] if own else []))),
          after if own else ahead),
         (draw(st.sampled_from(("%", "% "))) + passed(engine(False)) + loaded(among()), True),
+        (loaded(among()) + passed(engine(False)), True),
     ]
     keys, unreadable = [], []
     for each in BIBER_UNREADABLE_IN_KEYS + BIBER_READS_IN_KEYS:

@@ -3552,14 +3552,15 @@ Open, recorded as each change landed:
 - **biber's keys are held where a document's own files load biblatex with biber.** G7 refuses
   an identifier key holding `(`, `)`, `'` or `=` (`identifier-key-latex`) in a document whose
   files load biblatex with no `backend=` or with biber's, the options a
-  `\PassOptionsToPackage{...}{biblatex}` outside a comment gives it read ahead of the
-  package's own, and a backend in braces read without them; the main text and a supplement
+  `\PassOptionsToPackage{...}{biblatex}` outside a comment gives it ahead of where it is
+  loaded read ahead of the package's own, and a backend in braces read without them; the main text and a supplement
   compiled apart each by its own files, and a supplement with no `supplementary/main.tex` as
   the main text (round 1 of #1159).
   Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble`.
-  - A class or a package file that loads biblatex, or gives it its backend, is not read: a
-    paper whose class loads it with biber is not held to biber's keys, and its LaTeX build
-    cites nothing under such a key. Accepted.
+  - A class file, or a package installed outside the manuscript folder, that loads biblatex
+    or gives it its backend is not read: a paper whose class loads it with biber is not held
+    to biber's keys, and its LaTeX build cites nothing under such a key. A package of the
+    author's beside the paper is read (round 2 of #1159). Accepted.
   - A Markdown paper whose journal's profile asks for biblatex is held to biber's keys from
     drafting on, though a build for Word reads them with citeproc (Basile, keys by engine,
     2026-12-17).

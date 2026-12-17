@@ -24249,7 +24249,13 @@ def test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_p
         ("% \\PassOptionsToPackage{backend=bibtex}{biblatex}\n\\usepackage{biblatex}", 1),
         ("\\PassOptionsToPackage{backend=bibtex}{biblatex}\n"
          "\\usepackage[backend=biber]{biblatex}", 1),
+        # LaTeX ignores a pass after the package is loaded (round 2 of #1159).
+        ("\\usepackage{biblatex}\n\\PassOptionsToPackage{backend=bibtex}{biblatex}", 1),
+        # A package of the author's beside the paper is read as the paper is.
+        ("\\usepackage{mine}", 1),
     ):
+        (project / "manuscript" / "mine.sty").write_text("\\RequirePackage{biblatex}\n",
+                                                        encoding="utf-8")  # fmt: skip
         _latex_citing(project, package, _CUT_LANCET)
         assert len(_biber_said(project)) == said, package
     _latex_citing(project, "\\usepackage[numbers]{natbib}", _CUT_LANCET)
@@ -24269,6 +24275,32 @@ def test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_p
     _latex_citing(project, "\\usepackage{biblatex}", _CUT_LANCET)
     found = [f for f in _g7(project).failures if f.code == "identifier-key-latex"]
     assert sorted(Path(f.path).name for f in found) == ["extra.tex", "main.tex"], found
+
+
+def test_a_supplement_compiled_with_biber_is_its_own_under_a_manuscript_folder_renamed(
+    project: Path,
+) -> None:
+    """The supplement is found under the folder `paths.manuscript` names, as the build finds
+    it: a supplement compiled apart with biber is held to biber's keys, and the main text,
+    which BibTeX reads, is not (round 2 of #1159)."""
+    import shutil
+
+    import yaml
+
+    _latex_citing(project, "\\usepackage[numbers]{natbib}", _CUT_LANCET)
+    shutil.move(str(project / "manuscript"), str(project / "tex"))
+    paper = project / "paper.yaml"
+    document = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    document["paths"] = {**document.get("paths", {}), "manuscript": "tex"}
+    paper.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    supplement = project / "tex" / "supplementary"
+    supplement.mkdir(exist_ok=True)
+    (supplement / "main.tex").write_text(
+        "\\documentclass{article}\n\\usepackage{biblatex}\n\\begin{document}\n"
+        f"\\section{{Supplementary methods}}\nA claim \\cite{{{_CUT_LANCET}}}.\n"
+        "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    found = [f for f in _g7(project).failures if f.code == "identifier-key-latex"]
+    assert [Path(f.path).parts[-2:] for f in found] == [("supplementary", "main.tex")], found
 
 
 def test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys(
@@ -24377,13 +24409,12 @@ def test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_rea
 def test_an_entry_written_before_such_keys_were_refused_leaves_the_block(project: Path) -> None:
     """A block `lookup` wrote with a SICI DOI's entry in it, before the refusal: G7 says the
     block is not what the records write, and writing it again takes the entry out."""
-    from manuscript_guard.literature.written import BEGIN, END, current
+    from manuscript_guard.literature.written import current, with_block
 
-    _cite_by_identifier(project, _CUT_SICI)
+    _cite_alone_by_identifier(project, _CUT_SICI)
     bib = project / "literature" / "references.bib"
     old = f"@article{{{_CUT_SICI},\n  title = {{Two methods}},\n}}\n"
-    bib.write_text(bib.read_text(encoding="utf-8") + f"\n{BEGIN}\n{old}{END}\n",
-                   encoding="utf-8")  # fmt: skip
+    bib.write_bytes(with_block(bib.read_text(encoding="utf-8"), old).encode("utf-8"))
     assert {"identifier-key-unreadable", "identifier-entries-stale"} <= _codes(project)
     _write_entries(project, _CUT_SICI)
     assert _CUT_SICI not in current(load_project(project)[0])
@@ -24395,6 +24426,13 @@ def _cite_by_identifier(root: Path, *keys: str) -> None:
     cited = "; ".join(f"@{key}" for key in keys)
     main.write_text(main.read_text(encoding="utf-8") + f"\nRegistries agree [{cited}].\n",
                     encoding="utf-8")  # fmt: skip
+
+
+def _cite_alone_by_identifier(root: Path, *keys: str) -> None:
+    """`_cite_by_identifier`, the example's own DOI citation and the block `lookup` wrote for
+    it taken out first: for a test that writes or reads the block with its own keys alone."""
+    cited_from_zotero_alone(root)
+    _cite_by_identifier(root, *keys)
 
 
 def _identifier_record(root: Path, key: str, *, on: str = "2026-10-01", schema: str = "",
@@ -24494,10 +24532,8 @@ def test_an_identifier_key_s_record_edited_after_lookup_writes_no_entry(project:
 
 def test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is(project: Path) -> None:
     """The record checks run on a written entry: a retraction fails it from drafting, and
-    its title, year and authors agree with the record they were written from. The block is
-    written with these two keys alone, so the example's own is taken out first."""
-    cited_from_zotero_alone(project)
-    _cite_by_identifier(project, _DOI_KEY, _PMID_KEY)
+    its title, year and authors agree with the record they were written from."""
+    _cite_alone_by_identifier(project, _DOI_KEY, _PMID_KEY)
     retracted = {**_KEYED_WORK, "updated_by": [{"type": "retraction", "doi": "10.5555/n.1",
                                                 "date": "2023-02-06", "source": "publisher"}]}
     _identifier_record(project, _DOI_KEY, crossref=retracted,
@@ -24520,7 +24556,7 @@ def test_the_written_entries_not_as_the_records_write_them_are_stale(project: Pa
     lines out of pair: each is said, and `lookup` writes the block again."""
     from manuscript_guard.literature.written import BEGIN
 
-    _cite_by_identifier(project, _DOI_KEY)
+    _cite_alone_by_identifier(project, _DOI_KEY)
     _identifier_record(project, _DOI_KEY, crossref=_KEYED_WORK)
     _identifier_record(project, _PMID_KEY, pubmed=_KEYED_SUMMARY)
     bib = project / "literature" / "references.bib"
@@ -24576,7 +24612,7 @@ def _codes(root: Path) -> set[str]:
 def test_a_doi_only_datacite_knows_is_written_from_datacite_s_record(project: Path) -> None:
     """A dataset's DOI: its entry is written from the creators, the publisher and the year
     DataCite keeps, and nothing says it has none."""
-    _cite_by_identifier(project, _DOI_KEY)
+    _cite_alone_by_identifier(project, _DOI_KEY)
     _identifier_record(project, _DOI_KEY, crossref={"status": "absent"}, datacite={
         "status": "found", "doi": _KEYED_DOI, "type": "Dataset", "title": "Liver injury data",
         "year": 2020, "authors": [{"family": "Doe", "given": "Jane"}], "publisher": "Dryad"})
@@ -24592,7 +24628,7 @@ def test_an_arxiv_key_is_written_and_said_published_since(project: Path) -> None
     `IsVersionOf` is the journal's version, which G7 says, and the version's year is the
     work's, not a year that disagrees."""
     key = "arxiv:1207.7214v2"
-    _cite_by_identifier(project, key)
+    _cite_alone_by_identifier(project, key)
     _identifier_record(project, key, datacite=_PREPRINT)
     _write_entries(project, key)
     bib = (project / "literature" / "references.bib").read_text(encoding="utf-8")
@@ -24647,7 +24683,7 @@ def test_an_isbn_on_one_catalogue_s_word_is_unconfirmed_from_internal_review(
     disagree; not where they agree. An ISBN-10 key is bound to the ISBN-13 it equals."""
     from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, apply_stage
 
-    _cite_by_identifier(project, _ISBN_KEY)
+    _cite_alone_by_identifier(project, _ISBN_KEY)
     bib = project / "literature" / "references.bib"
     for citoid, said in (
         ({"status": "absent"}, "only Open Library has it, and Citoid does not"),
@@ -42150,10 +42186,11 @@ def test_every_way_of_losing_a_reading_fails_a_submission(project: Path, name: s
 
 def test_the_example_s_own_rounds_are_read_as_they_were(project: Path) -> None:
     """One record a reviewer, no readers named: nothing about them changed. Rounds three to
-    thirteen read revisions with the earlier rounds in front of them, so the thirteenth
-    supersedes the twelve before it and each says it was not blinded. Round 11 read main.md
-    and S1 as they stand, so its record is not superseded; the controls' S2, which rounds three
-    to twelve did not read (PR 3 of wave 3), each is told of as a round, superseded too."""
+    fourteen read revisions with the earlier rounds in front of them, so the fourteenth
+    supersedes the thirteen before it and each says it was not blinded. Round 11 read main.md
+    and S1, and round 14 read main.md since it cites a work by its DOI (A1), so round 11's
+    record is superseded once; the controls' S2, which rounds three to twelve did not read (PR
+    3 of wave 3), each is told of as a round, superseded too."""
     from manuscript_guard.gates import check_review
 
     report = check_review(load_project(project)[0], submission=True)
@@ -42161,13 +42198,13 @@ def test_the_example_s_own_rounds_are_read_as_they_were(project: Path) -> None:
     said = sorted((f.code, f.path.parent.name) for f in report.findings)
     superseded = [("review-superseded", f"round-{n}")
                   for n, many in ((1, 3), (2, 2), (3, 2), (4, 2), (5, 2), (6, 2), (7, 1),
-                                  (8, 1), (9, 1), (10, 1), (12, 1))
+                                  (8, 1), (9, 1), (10, 1), (11, 1), (12, 1), (13, 1))
                   for _ in range(many)]  # fmt: skip
     uncovered = [("review-superseded", "review")] * 10  # rounds three to twelve, each once
     # Sorted as `said` is: "round-10" stands between "round-1" and "round-2".
-    assert said == sorted(superseded + uncovered + [("round-not-blinded", "review")] * 11), (
+    assert said == sorted(superseded + uncovered + [("round-not-blinded", "review")] * 12), (
         report.render(project))  # fmt: skip
-    assert report.counts["review_rounds_complete"] == 13
+    assert report.counts["review_rounds_complete"] == 14
 
 
 def test_a_reading_that_stops_parsing_fails_with_no_readers_named_either(project: Path) -> None:

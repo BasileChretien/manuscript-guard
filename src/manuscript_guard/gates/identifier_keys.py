@@ -250,15 +250,24 @@ def biber_reads(project) -> frozenset[bool]:
 
 def biber_document(sources) -> bool:
     """Whether one document's files, `sources` in the order the build reads them, load
-    biblatex with biber: with the options a `\\PassOptionsToPackage{...}{biblatex}` outside a
-    comment gives it ahead, then its own (`biber_backend`). The options a class file gives
-    biblatex are not read (Known gaps)."""
-    passed = [found.group(1) for source in sources
-              for found in _PASSED.finditer(_COMMENT.sub("", source.text))
-              if "biblatex" in (name.strip() for name in found.group(2).split(","))]  # fmt: skip
-    return any(biber_backend(",".join([*passed, options]))
-               for source in sources for kind, options in source.reading.declared
-               if kind == "biblatex")  # fmt: skip
+    biblatex with biber: with the options each `\\PassOptionsToPackage{...}{biblatex}` outside a
+    comment gives it ahead of where it is loaded, in an earlier file or earlier in its own,
+    then its own (`biber_backend`); LaTeX ignores a pass after the package is loaded (round 2
+    of #1159). The options a class file gives biblatex are not read (Known gaps)."""
+    passed: list[str] = []
+    for source in sources:
+        # A comment blanked to its length, so that where a pass stands is where it was written.
+        text = _COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+        passes = [(found.start(), found.group(1)) for found in _PASSED.finditer(text)
+                  if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+        loaded = [at for at, name in source.reading.packages if name == "biblatex"]
+        options = [said for kind, said in source.reading.declared if kind == "biblatex"]
+        for at, said in zip(loaded, options, strict=True):
+            ahead = [*passed, *(given for where, given in passes if where < at)]
+            if biber_backend(",".join([*ahead, said])):
+                return True
+        passed += [given for _where, given in passes]
+    return False
 
 
 def biber_backend(options: str) -> bool:

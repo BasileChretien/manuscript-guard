@@ -14472,6 +14472,17 @@ DATA_LETTERS = ("A", "B", "C", "H")
 #: statement's title: no number without its stop, and no statement.
 ONE_LETTER_TITLES = ("A data sharing agreement between the sites",
                      "A data availability audit of the registries")  # fmt: skip
+#: The Code availability statement's headings, where G4 looks for the package's DOI besides
+#: the data statement (`data_statement.CODE_HEADING`), which a generated paper numbers in
+#: letters; none is a Data availability statement's.
+CODE_TITLES = ("Code availability", "Software availability", "Code availability statement",
+               "Availability of code", "Availability of software",
+               "Code and materials availability")  # fmt: skip
+#: The same for a Code availability statement's title: a Methods subsection, no statement.
+CODE_ONE_LETTER_TITLES = ("A software availability survey of the sites",
+                          "A code availability audit of the registries")  # fmt: skip
+#: What every generated paper's Code availability statement says.
+CODE_BODY = "The code is in the repository."
 #: What a Declarations section says before its statements, stating none of them.
 DECLARED_OPENING = "The statements below are the authors' own."
 #: The headings every generated paper holds with nothing printed under them.
@@ -14482,7 +14493,8 @@ DECLARED_PLANTED = ("Limitations", "Notes on the data", "Supplementary figures",
 @st.composite
 def statement_papers(
     draw: st.DrawFn,
-) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]]:
+) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str],
+           list[tuple[str | None, str]]]:
     """A paper that makes every standard statement, each in a form of its own, and the
     papers made from it: for each kind, the paper without its statement, a label of it left
     over a comment or a placeholder in its Declarations section, and again over a comment
@@ -14497,7 +14509,11 @@ def statement_papers(
     Data availability statement is under a heading numbered in letters, under a title G4's
     data checks read too, in any case: after a Roman numeral with its stop, the same numeral
     without it ("I", "V" and "X" among those drawn, which are words of one letter too) and a
-    capital letter with its stop, each in every example.
+    capital letter with its stop, each in every example; and the same for the Code
+    availability statement, where G4 looks for the package's DOI, each paper with its
+    heading's title (`data_statement.CODE_HEADING`), and the paper without it, None, the Data
+    availability statement in these under a title of `DATA_TITLES_READ`, which no Code
+    availability heading is.
 
     In every example the five kinds other than ethics take, between them, each of five
     forms: a heading, a label that opens its paragraph, a plain label, a label alone in its
@@ -14505,18 +14521,20 @@ def statement_papers(
     after a plain label alone, a sentence of the Methods or a denial in the Introduction.
     Every example also holds a Methods heading whose words are all in its subsections, one of
     them titled with a word of one letter before a Data availability statement's title ("A
-    data sharing agreement between the sites"), which is no number and no statement; a
-    heading over a comment ("Limitations"), one over an empty subsection alone ("Appendix"
-    over "Notes on the data", Markdown's comment idiom under it), one over a placeholder G6
-    passes ("Supplementary figures") and one over a placeholder G6 fails ("Supplementary
-    tables", which is not empty); the reference list's own heading, and one whose last word
-    is the list's, as the last heading ("Supplementary references") and before it ("Key
-    references", which is empty), with nothing under them; and "Availability of code", which
-    is no data statement, in an order drawn (rounds 1 and 2 of #819). The ethics statement
-    opens like a label of its own kind ("Ethics committee:"), and the papers made from this
-    one write it after a label too, and a Declarations section's sentences of seven words or
-    more each wholly in emphasis, which are sentences still. Titles outside any list a reading
-    might keep are among those drawn ("Study funding", "Compliance with ethical standards").
+    data sharing agreement between the sites") and one before a Code availability
+    statement's ("A software availability survey of the sites"), which are no number and no
+    statement; a heading over a comment ("Limitations"), one over an empty subsection alone
+    ("Appendix" over "Notes on the data", Markdown's comment idiom under it), one over a
+    placeholder G6 passes ("Supplementary figures") and one over a placeholder G6 fails
+    ("Supplementary tables", which is not empty); the reference list's own heading, and one
+    whose last word is the list's, as the last heading ("Supplementary references") and
+    before it ("Key references", which is empty), with nothing under them; and "Availability
+    of code", which is no data statement, in an order drawn (rounds 1 and 2 of #819). The
+    ethics statement opens like a label of its own kind ("Ethics committee:"), and the papers
+    made from this one write it after a label too, and a Declarations section's sentences of
+    seven words or more each wholly in emphasis, which are sentences still. Titles outside any
+    list a reading might keep are among those drawn ("Study funding", "Compliance with
+    ethical standards").
     Each is in every example, not one among several drawn, so that a rule broken
     for any of them fails under every seed. A heading emptied leaves a label of its kind
     over a comment beside it, and a Declarations section's paragraphs stand two blank lines
@@ -14553,11 +14571,14 @@ def statement_papers(
     one_letter = draw(st.sampled_from(ONE_LETTER_TITLES))
     numeral, letter = draw(st.sampled_from(DATA_NUMERALS)), draw(st.sampled_from(DATA_LETTERS))
     read = case[draw(st.sampled_from(sorted(case)))](draw(st.sampled_from(DATA_TITLES_READ)))
+    one_letter_code = draw(st.sampled_from(CODE_ONE_LETTER_TITLES))
+    code = case[draw(st.sampled_from(sorted(case)))](draw(st.sampled_from(CODE_TITLES)))
 
     def paper(left_out: str | None = None, emptied: str | None = None,
               left_in: str = "declarations", shaped: dict[str, str] | None = None,
               retitled: dict[str, str] | None = None,
-              emphasised: bool = False) -> str:  # fmt: skip
+              emphasised: bool = False,
+              coded: str | None = "Availability of code") -> str:  # fmt: skip
         shapes = {**forms, **(shaped or {})}
         named = {**titles, **(retitled or {})}
 
@@ -14576,7 +14597,8 @@ def statement_papers(
             design += " " + ETHICS_IN_METHODS
         blocks = {
             "methods": f"# Methods\n\n## Design\n\n{design}\n\n## {one_letter}\n\n"
-                       "The sites shared their records weekly.\n",
+                       f"The sites shared their records weekly.\n\n## {one_letter_code}\n\n"
+                       "The sites ran the same scripts.\n",
             "limitations": f"# Limitations\n\n{comment.format(words['limitations'])}\n",
             "appendix": f"# Appendix\n\n## Notes on the data\n\n{DECLARED_IDIOM}\n",
             "figures": f"# Supplementary figures\n\n{placeholder}\n",
@@ -14585,9 +14607,10 @@ def statement_papers(
             # Not the document's last heading: the bibliography is not printed under it.
             "key": "# Key references\n",
             "own": own_list,
-            # A heading that names code and no data, which is no data statement.
-            "code": "# Availability of code\n\nThe code is in the repository.\n",
         }
+        # A heading that names code and no data, which is no data statement.
+        if coded is not None:
+            blocks["code"] = f"# {coded}\n\n{CODE_BODY}\n"
         labels = []
         for kind, form in shapes.items():
             if not written(kind):
@@ -14651,8 +14674,13 @@ def statement_papers(
                  for title in DATA_TITLES_NEW]  # fmt: skip
     numbered = [paper(shaped={"data": "heading"}, retitled={"data": number + read})
                 for number in (f"{numeral}. ", f"{numeral} ", f"{letter}. ")]  # fmt: skip
+    # The data statement under a title the code's heading does not read, so that the code's
+    # heading is the only one of its kind ("Code and data availability" is both).
+    code_titled: list[tuple[str | None, str]] = [
+        (title, paper(coded=title, retitled={"data": read}))
+        for title in (f"{numeral}. {code}", f"{numeral} {code}", f"{letter}. {code}", None)]
     return (paper(), removed, [(kind, shown[kind], paper(emptied=kind)) for kind in headed],
-            restated, numbered)
+            restated, numbered, code_titled)
 
 
 # --------------------------------------------------- the head over a fetched PDF's title
@@ -31340,12 +31368,18 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "statements": st.one_of(
         statement_papers().flatmap(lambda drawn: st.sampled_from(
             [drawn[0], *(text for _kind, text in drawn[1]),
-             *(text for _kind, _title, text in drawn[2]), *drawn[3], *drawn[4]])),
+             *(text for _kind, _title, text in drawn[2]), *drawn[3], *drawn[4],
+             *(text for _title, text in drawn[5])])),
         texts(),
     ),  # fmt: skip
     "data statement found": st.one_of(
         statement_papers().flatmap(lambda drawn: st.sampled_from(
             [drawn[0], *(text for _kind, text in drawn[1]), *drawn[3], *drawn[4]])),
+        texts(),
+    ),  # fmt: skip
+    "code statement found": st.one_of(
+        statement_papers().flatmap(lambda drawn: st.sampled_from(
+            [drawn[0], *drawn[3], *(text for _title, text in drawn[5])])),
         texts(),
     ),  # fmt: skip
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),

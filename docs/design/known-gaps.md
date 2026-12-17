@@ -8722,11 +8722,6 @@ Open, recorded as each change landed:
   are lower-cased as pandoc does, `ß` kept apart from `ss`; a backslash before a letter or
   a digit, `1.2\pm0.3`, `data\2021\05`, `12\²`, reads the same inside a mark; and an
   ordered list's own numbers take none, where marked they made the list a paragraph.
-- **The annotated copy prints a manuscript file's own front matter.** The annotated build
-  re-reads each source whole, where the build strips its YAML block, so whatever pandoc
-  prints from that block prints in the annotated copy and not in the manuscript, its
-  numbers listed as "in the front matter".
-  Pinned by `tests/test_annotate.py::test_the_annotated_copy_prints_the_manuscript_file_s_own_front_matter`.
 - **An interval is only checked in prose when it was emitted as one.** `em.interval()`
   publishes the estimate and both bounds together, verifies that the bounds bracket the
   estimate, and records which end each bound is — which is what lets G2 refuse
@@ -16211,18 +16206,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - The Acknowledgements count as a funding statement, as G4 reads the declarations, whatever
     they say. Accepted.
   - The Data availability headings this check reads are wider than G4's own data checks'
-    (`data_statement.HEADING`): a statement under "Data accessibility" or "Code and data
-    availability" is a data statement here, while the profile's data policy is not applied
-    to it and no package DOI is looked for in it.
+    (`data_statement.HEADING`): a statement under "Code and data availability", "Data and
+    software availability", "Data accessibility" or "Data, Materials, and Software
+    Availability" is a data statement here, while the profile's data policy is not applied
+    to it. The package's DOI is looked for under the first two, which G4 reads as Code
+    availability statements too (`data_statement.CODE_HEADING`), and not under the other
+    two.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
   - A Data availability heading's number is set aside, for this check and for G4's own data
-    checks alike, in digits ("6.", "6.1") or in letters in capitals: a Roman numeral with its
-    stop or without ("IV.", "IV"), as G4's reading of the declarations takes one off another
-    kind's heading, and a capital letter with its stop ("A."), as IEEE's template letters a
-    subsection (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not,
-    and the heading is then no data statement: G4's reading of the declarations sets none
-    aside either. A capital letter without its stop is a word ("A data sharing agreement").
-    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`.
+    checks alike, and so is a Code availability heading's, where G4 looks for the package's
+    DOI besides the data statement (`data_statement.CODE_HEADING`): in digits ("6.", "6.1")
+    or in letters in capitals, a Roman numeral with its stop or without ("IV.", "IV"), as
+    G4's reading of the declarations takes one off another kind's heading, and a capital
+    letter with its stop ("A."), as IEEE's template letters a subsection
+    (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not, and the
+    heading is then no data statement, nor a code one a DOI is looked for in: G4's reading of
+    the declarations sets none aside either. A capital letter without its stop is a word ("A
+    data sharing agreement", "A software availability survey").
+    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`
+    and `tests/test_package.py::test_a_code_statement_under_a_heading_numbered_in_letters_names_the_deposit`.
   - Only the notes that say a statement is not stated give way to this check's finding. A
     label over a placeholder, with a grant on record, is also `funding-grant-missing` beside
     `declaration-missing`; a heading over one, with a model on record, is also

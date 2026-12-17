@@ -1,11 +1,11 @@
 Audited 1 file(s) against 95 distinct numbers from 6 output file(s).
-155 numbers read: 17 set aside as conventions and references (years, citation and figure numbers, the 95 of a 95% CI and the like), 29 found in the outputs, 44 found only as a rounding of a number there, 65 not found.
+170 numbers read: 21 set aside as conventions and references (years, citation and figure numbers, the 95 of a 95% CI and the like), 55 found in the outputs, 72 found only as a rounding of a number there, 22 not found.
 
 Questions for the author (not counted by --strict):
   submitted.pdf, page 1, line 18: 5 short forms are used and never defined as G14 reads the paper: 'CI' here, then MR, SS, TD, AN. Do any of them need defining? Define each your readers may not know, at its first use; pass those they know with `--known A B C`.
 
 Not audited:
-  submitted.pdf: read by pdftotext 26.09.0 (poppler), drawing order, 5 pages; each place is a page and a line counted down that page's text as read, its running head and page number left out
+  submitted.pdf: read by pdftotext 26.09.0 (poppler), layout order, 5 pages; each place is a page and a line counted down that page's text as read, its running head and page number left out
   submitted.pdf: page 5, lines 4-19, read as the reference list
   submitted.pdf: its tables are lines of text, not rows of cells, so no table's totals, shares, means or counts held back are checked in it; the numbers in them are read as the text's
   submitted.pdf: its lists are lines of text, so no flow is read in it
@@ -13,9 +13,9 @@ Not audited:
   submitted.pdf: G6 and G14 read its lines rebuilt into paragraphs from where each word is set (pdftotext 26.09.0 (poppler)), its tables and legends as displays, as a Word paper's; their findings' places count the lines down each page in reading order, left column first
 
 What was checked:
-  Numbers in the outputs    29 numbers found in the outputs, 44 only as a rounding, 65 not found (counted by --strict)
-  Arithmetic                3 numbers that may not fit the ones beside it
-  Abstract against Results  11 numbers: 6 found where the paper reports its results, 0 only as a rounding, 5 not found
+  Numbers in the outputs    55 numbers found in the outputs, 72 only as a rounding, 22 not found (counted by --strict)
+  Arithmetic                4 numbers that may not fit the ones beside it
+  Abstract against Results  12 numbers: 8 found where the paper reports its results, 0 only as a rounding, 4 not found
   Small cells               no count held back can be worked out
   Writing and language      1 question for the author on the short forms never defined (not counted by --strict)
   Tables and figures        each counted from its legends is cited, and in the order of its number
@@ -26,171 +26,134 @@ What was checked:
 === Numbers in the outputs ===
 NOT FOUND IN ANY OUTPUT — check each of these:
   submitted.pdf
-    page 1, line 2: careinadultsaged65yearsorover:an
-      careinadultsaged65yearsorover:an
     page 1, line 15: 2019
-      Database, 2019 to 2023, for12months aftertheirfirstdispensing. The...
+      Database, 2019 to 2023, for 12 months after their first dispensing. The...
     page 1, line 15: 2023
-      Database, 2019 to 2023, for12months aftertheirfirstdispensing. The outcome was...
-    page 1, line 15: for12months
-      Database, 2019 to 2023, for12months aftertheirfirstdispensing. The outcome was afall
-    page 1, line 17: 1,783new
-      Results. Of 1,783new users, 663started exemplamine and 1,120comparadol. A fall
-    page 1, line 17: 663started
-      Results. Of 1,783new users, 663started exemplamine and 1,120comparadol. A fall
-    page 1, line 17: 1,120comparadol
-      Results. Of 1,783new users, 663started exemplamine and 1,120comparadol. A fall
-    page 1, line 18: in14.2%
-      needinghospitalcare occurred in14.2% and 9.3% ofthem (adjustedrisk ratio1.52, 95% CI
-    page 1, line 18: ratio1.52
-      ...occurred in14.2% and 9.3% ofthem (adjustedrisk ratio1.52, 95% CI
-    page 1, line 19: 1.17to1.97
-      1.17to1.97).
-    page 2, line 1: 12months
-      We compared the risk ofafall needinghospital care in the 12months afterafirst
-    page 2, line 9: 65years
-      We included people aged 65years or overwith afirst dispensingofexemplamine or
-    page 2, line 10: between1
-      comparadol between1 January 2019and31December2022, andnodispensingofeither
-    page 2, line 10: 2019and31December2022
-      comparadol between1 January 2019and31December2022, andnodispensingofeither
-    page 2, line 11: 12months
-      drug in the 12months before. We excluded people withmissingdataonsex, diabetes,
-    page 2, line 12: firstdispensingandlasted12
-      smoking or anearlier fall. Follow-up startedatthe firstdispensingandlasted12 months.
-    page 2, line 16: 3months
-      ofmedicines dispensedin the previous 3months.
-    page 2, line 25: 13exemplamine
-      Inarandom sample of 13exemplamine users and15 comparadolusers, atelephone
-    page 2, line 25: and15
-      Inarandom sample of 13exemplamine users and15 comparadolusers, atelephone
-    page 2, line 26: from0
-      questionnaire scored adherence from0 to 10, as awholenumber. The analyses were done
-    page 2, line 29: 2,431people
-      Of 2,431people identified, 178were under65years ofage and300 had usedone...
-    page 2, line 29: 178were
-      Of 2,431people identified, 178were under65years ofage and300 had usedone ofthe
-    page 2, line 29: under65years
-      Of 2,431people identified, 178were under65years ofage and300 had usedone ofthe
-    page 2, line 29: and300
-      Of 2,431people identified, 178were under65years ofage and300 had usedone ofthe
-    page 2, line 30: whichleft1,953
-      drugs inthe previous year, whichleft1,953 eligible. Ofthese, 170had missingdata, and
-    page 2, line 30: 170had
-      ...inthe previous year, whichleft1,953 eligible. Ofthese, 170had missingdata, and
-    page 2, line 31: 663whostartedexemplamine
-      1,783 were analysed: 663whostartedexemplamine and 1,120 whostartedcomparadol.
-    page 3, line 1: and76.9years
-      ...users were older thancomparadolusers (mean age 78.0 and76.9years) and
-    page 3, line 4: in94of
-      A fallneedinghospitalcare occurred in94of 663(12.4%)exemplamine users and104of
-    page 3, line 4: 663(12.4%)exemplamine
-      A fallneedinghospitalcare occurred in94of 663(12.4%)exemplamine users and104of
-    page 3, line 4: and104of
-      ...occurred in94of 663(12.4%)exemplamine users and104of
+      Database, 2019 to 2023, for 12 months after their first dispensing. The outcome...
+    page 1, line 15: 12
+      Database, 2019 to 2023, for 12 months after their first dispensing. The outcome was a fall
+    page 1, line 18: 1.52
+      ...occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI
+    page 1, line 19: 1.17
+      1.17 to 1.97).
+    page 1, line 19: 1.97
+      1.17 to 1.97).
+    page 2, line 1: 12
+      We compared the risk of a fall needing hospital care in the 12 months after a first
+    page 2, line 10: 2019
+      comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either
+    page 2, line 10: 31
+      comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either
+    page 2, line 10: 2022
+      comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either
+    page 2, line 11: 12
+      drug in the 12 months before. We excluded people with missing data on...
+    page 2, line 12: 12
+      ...Follow-up started at the first dispensing and lasted 12 months.
+    page 3, line 4: 12.4%
+      A fall needing hospital care occurred in 94 of 663 (12.4%) exemplamine users and 104 of
     page 3, line 5: 1.35
-      ...comparadolusers (Table 2). The crude risk ratio was 1.35 (95% CI 1.18 to
-    page 3, line 6: 95%
-      1.98), and the adjusted risk ratio 1.47 (95% CI1.13to 1.90). The difference in risk between
-    page 3, line 6: CI1.13to
-      1.98), and the adjusted risk ratio 1.47 (95% CI1.13to 1.90). The difference in risk between
-    page 3, line 7: χ²(1)=
-      the drugs was unlikely tobe due tochance (χ²(1)= 10.10, P= 0.002), andthe risk didnot
+      ...comparadol users (Table 2). The crude risk ratio was 1.35 (95% CI 1.18 to
+    page 3, line 7: χ²(1
+      the drugs was unlikely to be due to chance (χ²(1) = 10.10, P = 0.002), and the risk did not
     page 3, line 8: χ²(1
-      differ betweenwomen and men (χ²(1) = 2.54, P =0.011). The E-value was 2.29for the
-    page 3, line 8: =0.011
-      differ betweenwomen and men (χ²(1) = 2.54, P =0.011). The E-value was 2.29for the
-    page 3, line 8: 2.29for
-      ...and men (χ²(1) = 2.54, P =0.011). The E-value was 2.29for the
-    page 3, line 9: 1.51forits
-      adjustedrisk ratioand 1.51forits lowerconfidence limit. Figure 1shows the share ofeach
-    page 3, line 9: 1shows
-      ...ratioand 1.51forits lowerconfidence limit. Figure 1shows the share ofeach
-    (+25 more)
+      differ between women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the
+    page 3, line 8: 0.011
+      differ between women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the
+    page 3, line 10: 12
+      group with a fall over the 12 months.
+    page 3, line 24: 28
+      excluded 170 people, and the questionnaire reached only 28.
+    page 4, line 42: 338
+      338 (34.2)
+    page 4, line 58: 12
+      Table 2. Falls needing hospital care in the 12 months after the first dispensing
+    page 4, line 82: 5.64
+      5.64 (1.56)
 
 FOUND ONLY AS A ROUNDING — the outputs hold it at more places than the paper prints it, which is what printing does (not counted by --strict):
   submitted.pdf
+    page 1, line 18: 14.2%
+      needing hospital care occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI
     page 1, line 18: 9.3%
-      needinghospitalcare occurred in14.2% and 9.3% ofthem (adjustedrisk ratio1.52, 95% CI
+      needing hospital care occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI
+    page 2, line 16: 3
+      of medicines dispensed in the previous 3 months.
+    page 2, line 26: 0
+      questionnaire scored adherence from 0 to 10, as a whole number. The analyses were done
     page 2, line 26: 10
-      questionnaire scored adherence from0 to 10, as awholenumber. The analyses were done
+      questionnaire scored adherence from 0 to 10, as a whole number. The analyses were done
     page 3, line 1: 78.0
-      Exemplamine users were older thancomparadolusers (mean age 78.0 and76.9years) and
+      ...users were older than comparadol users (mean age 78.0 and 76.9 years) and
+    page 3, line 1: 76.9
+      ...users were older than comparadol users (mean age 78.0 and 76.9 years) and
     page 3, line 3: 0.1
-      standardizeddifferences below 0.1.
+      standardized differences below 0.1.
     page 3, line 5: 9.3%
-      1,120 (9.3%) comparadolusers (Table 2). The crude risk ratio was 1.35...
+      1,120 (9.3%) comparadol users (Table 2). The crude risk ratio was...
     page 3, line 5: 1.18
-      ...(Table 2). The crude risk ratio was 1.35 (95% CI 1.18 to
+      ...users (Table 2). The crude risk ratio was 1.35 (95% CI 1.18 to
     page 3, line 6: 1.98
-      1.98), and the adjusted risk ratio 1.47 (95% CI1.13to 1.90)....
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90)....
     page 3, line 6: 1.47
-      1.98), and the adjusted risk ratio 1.47 (95% CI1.13to 1.90). The difference in risk between
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between
+    page 3, line 6: 1.13
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between
     page 3, line 6: 1.90
-      1.98), and the adjusted risk ratio 1.47 (95% CI1.13to 1.90). The difference in risk between
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between
     page 3, line 7: 10.10
-      the drugs was unlikely tobe due tochance (χ²(1)= 10.10, P= 0.002), andthe risk didnot
+      the drugs was unlikely to be due to chance (χ²(1) = 10.10, P = 0.002), and the risk did not
     page 3, line 7: 0.002
-      the drugs was unlikely tobe due tochance (χ²(1)= 10.10, P= 0.002), andthe risk didnot
+      ...was unlikely to be due to chance (χ²(1) = 10.10, P = 0.002), and the risk did not
     page 3, line 8: 2.54
-      differ betweenwomen and men (χ²(1) = 2.54, P =0.011). The E-value was 2.29for the
+      differ between women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the
+    page 3, line 8: 2.29
+      ...women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the
+    page 3, line 9: 1.51
+      adjusted risk ratio and 1.51 for its lower confidence limit. Figure 1 shows the share...
+    page 3, line 23: 2.29
+      ratio of 2.29 with both the drug and the outcome to explain the result...
+    page 4, line 7: 78.0
+      78.0 (7.1)
+    page 4, line 7: 7.1
+      78.0 (7.1)
+    page 4, line 8: 76.9
+      76.9 (6.8)
+    page 4, line 8: 6.8
+      76.9 (6.8)
     page 4, line 9: 0.17
-      78.0(7.1) 76.9(6.8) 0.17
+      0.17
     page 4, line 11: 34.2
-      65–74 227 (34.2) 445 (39.7) −0.11
-    page 4, line 11: 39.7
-      65–74 227 (34.2) 445 (39.7) −0.11
-    page 4, line 11: −0.11
-      65–74 227 (34.2) 445 (39.7) −0.11
-    page 4, line 12: 46.3
-      75–84 307 (46.3) 520 (46.4) 0.00
-    page 4, line 12: 46.4
-      75–84 307 (46.3) 520 (46.4) 0.00
-    page 4, line 12: 0.00
-      75–84 307 (46.3) 520 (46.4) 0.00
-    page 4, line 13: 19.5
-      85orover 129 (19.5) 155 (13.8) 0.15
-    page 4, line 13: 13.8
-      85orover 129 (19.5) 155 (13.8) 0.15
-    page 4, line 13: 0.15
-      85orover 129 (19.5) 155 (13.8) 0.15
-    page 4, line 14: 59.4
-      Women, n(%) 394 (59.4) 702 (62.7) −0.07
-    page 4, line 14: 62.7
-      Women, n(%) 394 (59.4) 702 (62.7) −0.07
-    page 4, line 14: −0.07
-      Women, n(%) 394 (59.4) 702 (62.7) −0.07
-    page 4, line 15: 24.4
-      Diabetes, n(%) 162 (24.4) 265 (23.7) 0.02
-    page 4, line 15: 23.7
-      Diabetes, n(%) 162 (24.4) 265 (23.7) 0.02
-    page 4, line 15: 0.02
-      Diabetes, n(%) 162 (24.4) 265 (23.7) 0.02
-    page 4, line 19: 16.6
-      110 (16.6) 184 (16.4) 0.00
-    page 4, line 19: 16.4
-      110 (16.6) 184 (16.4) 0.00
-    page 4, line 19: 0.00
-      110 (16.6) 184 (16.4) 0.00
-    page 4, line 21: 57.6
-      Never 382 (57.6) 594 (53.0) 0.09
-    page 4, line 21: 53.0
-      Never 382 (57.6) 594 (53.0) 0.09
-    page 4, line 21: 0.09
-      Never 382 (57.6) 594 (53.0) 0.09
-    page 4, line 22: 32.0
-      Former 212 (32.0) 338 (34.2) −0.05
-    page 4, line 22: 34.2
-      Former 212 (32.0) 338 (34.2) −0.05
-    page 4, line 22: −0.05
-      Former 212 (32.0) 338 (34.2) −0.05
-    page 4, line 23: 12.8
-      Current 69(10.4) 143 (12.8) −0.07
-    page 4, line 23: −0.07
-      Current 69(10.4) 143 (12.8) −0.07
-    page 4, line 27: 0.06
-      4.2(2.2) 4.0(2.1) 0.06
-    (+4 more)
+      227 (34.2)
+    page 4, line 12: 39.7
+      445 (39.7)
+    page 4, line 13: −0.11
+      −0.11
+    page 4, line 15: 46.3
+      307 (46.3)
+    page 4, line 16: 46.4
+      520 (46.4)
+    page 4, line 17: 0.00
+      0.00
+    page 4, line 19: 19.5
+      129 (19.5)
+    page 4, line 20: 13.8
+      155 (13.8)
+    page 4, line 21: 0.15
+      0.15
+    page 4, line 23: 59.4
+      394 (59.4)
+    page 4, line 24: 62.7
+      702 (62.7)
+    page 4, line 25: −0.07
+      −0.07
+    page 4, line 27: 24.4
+      162 (24.4)
+    page 4, line 28: 23.7
+      265 (23.7)
+    page 4, line 29: 0.02
+      0.02
+    (+32 more)
 
 What a match is worth here: the share of all possible values a number would match by chance, being in the outputs
   integers 1-100       11%
@@ -207,31 +170,31 @@ What a rounding is worth here: the same share, the roundings counted in
 === Arithmetic ===
 NUMBERS THAT DO NOT FIT THE ONES BESIDE THEM: a P and its statistic, t and z read as two-sided; a ratio and its interval; an interval and its P; an n (%) and its denominator; a mean of whole numbers and its n; a mean and its SD of a variable that cannot be negative (not counted by --strict):
   submitted.pdf
+    page 3, line 4: in Results, n (%) 94 of 663 (12.4%): 94 of 663 is 14.18%, not 12.4; 12.4% is 94 of 756 to 761
+      A fall needing hospital care occurred in 94 of 663 (12.4%) exemplamine users and 104 of
     page 3, line 5: risk ratio 1.35 (95% CI 1.18 to 1.98): on the log scale the interval's two arms differ by at least 89% of its half-width, where a ratio's interval has them equal
       risk ratio was 1.35 (95% CI 1.18 to 1.98
     page 3, line 7: chi-squared(1) = 10.10 gives a P of 0.0015, and the text says P = 0.002
-      χ²(1)= 10.10, P= 0.002
+      χ²(1) = 10.10, P = 0.002
     page 3, line 8: chi-squared(1) = 2.54 gives a P between 0.1106 and 0.1113, and the text says P = 0.011, on the other side of 0.05
-      χ²(1) = 2.54, P =0.011
+      χ²(1) = 2.54, P = 0.011
 
 Means of whole numbers (--whole-numbers): 0 read in the rows named, 0 not assessable, every mean printed to their places being possible for their n (any n of 10 to the power of the places or more, and a few just under).
   --whole-numbers 'Adherence score': no mean was read in a row whose label holds it
 
 === Abstract against Results ===
-11 number(s) in the Abstract, conventions and references set aside, looked for where the paper reports its results (the tables or any part of the paper but the Introduction and its material, the Discussion with its limitations, an interpretation, a conclusion or a closing summary, a summary of the paper, the title page, the back matter and the notes, a file with no Abstract): 6 found, 0 found only as a rounding, 5 not found.
+12 number(s) in the Abstract, conventions and references set aside, looked for where the paper reports its results (the tables or any part of the paper but the Introduction and its material, the Discussion with its limitations, an interpretation, a conclusion or a closing summary, a summary of the paper, the title page, the back matter and the notes, a file with no Abstract): 8 found, 0 found only as a rounding, 4 not found.
 
 NOT FOUND IN THE TABLES OR ANY PART OF THE PAPER BUT THE INTRODUCTION AND ITS MATERIAL, THE DISCUSSION WITH ITS LIMITATIONS, AN INTERPRETATION, A CONCLUSION OR A CLOSING SUMMARY, A SUMMARY OF THE PAPER, THE TITLE PAGE, THE BACK MATTER AND THE NOTES (not counted by --strict):
   submitted.pdf
     page 1, line 15: 2023
-      Database, 2019 to 2023, for12months aftertheirfirstdispensing. The outcome was...
-    page 1, line 15: for12months
-      Database, 2019 to 2023, for12months aftertheirfirstdispensing. The outcome was afall
-    page 1, line 18: in14.2%
-      needinghospitalcare occurred in14.2% and 9.3% ofthem (adjustedrisk ratio1.52, 95% CI
-    page 1, line 18: ratio1.52
-      ...occurred in14.2% and 9.3% ofthem (adjustedrisk ratio1.52, 95% CI
-    page 1, line 19: 1.17to1.97
-      1.17to1.97).
+      Database, 2019 to 2023, for 12 months after their first dispensing. The outcome...
+    page 1, line 18: 1.52
+      ...occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI
+    page 1, line 19: 1.17
+      1.17 to 1.97).
+    page 1, line 19: 1.97
+      1.17 to 1.97).
 
 What a match is worth here: the share of all possible values a number would match by chance, being among those the paper reports, roundings counted in
   integers 1-100       37%
@@ -244,7 +207,7 @@ What a match is worth here: the share of all possible values a number would matc
     looked up 5 entries, 5 from the records kept
     page 5, line 5: entry 1 is retracted, by what Crossref and OpenAlex say (notice doi:10.1056/nejmc2021225, 2020-06-04)
     page 5, line 5: entry 1 carries a notice: expression of concern
-    page 5, line 15: entry 4: its DOI 10.1002/pst.433 is of a work titled "Optimal caliper widths for propensity‐score matching when estimating differences in means and differences in proportions in observational studies", which has 0 of the 5 searched words of the title given, "Anintroductiontopropensityscore methods for reducingthe effects of confoundinginobservationalstudies"
+    page 5, line 15: entry 4: its DOI 10.1002/pst.433 is of a work titled "Optimal caliper widths for propensity‐score matching when estimating differences in means and differences in proportions in observational studies", which has 4 of the 9 searched words of the title given, "An introduction to propensity score methods for reducing the effects of confounding in observational studies"
       On 100 published papers, 1 of the 6 such notes judged was right; most of the others gave the title in translation, which this check cannot tell from another work's.
 
 Every place of every finding, with its context and what to do: --details (on the web page, the PDF of the report).

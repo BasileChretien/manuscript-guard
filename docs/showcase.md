@@ -50,7 +50,8 @@ to 6 and the P rounded twice, and none of them in the corrected file. Mistakes 7
 
 ## How it was audited
 
-With manuscript-guard 0.2.557, on 17 December 2026, from `docs/showcase/`:
+With manuscript-guard 0.2.557 as `main` had it on 17 December 2026 (commit `f75d3e6`), from
+`docs/showcase/`:
 
 ```bash
 manuscript-guard audit paper/submitted.docx --against results/ --whole-numbers "Adherence score" --lookup
@@ -66,8 +67,13 @@ through whichever is first on the PATH:
 - **poppler 26.09.0,** the one Linux, macOS and conda install.
 
 In both runs `MANUSCRIPT_GUARD_POPPLER` named poppler's, which rebuilds the lines into
-paragraphs for the checks of the writing (G6, G14). The six reports are as `audit` printed
-them:
+paragraphs for the checks of the writing (G6, G14). The two programs gave the same findings.
+Their reports differ only in the program they name, and in where they place and quote the
+findings in the tables, whose cells poppler reads one to a line. Poppler's drawing order
+runs this PDF's words together ("in94of 663(12.4%)exemplamine"), so `audit` read it in
+poppler's layout order, as it has done for such a PDF since commit `f75d3e6`; before that it
+kept the drawing order, and 65 numbers were in no output. The six reports are as `audit`
+printed them:
 
 | | Word | PDF, Xpdf | PDF, poppler |
 |:--|:--|:--|:--|
@@ -76,27 +82,22 @@ them:
 
 ## The planted mistakes
 
-| # | The mistake | Word | PDF, Xpdf | PDF, poppler |
-|:--|:--|:--|:--|:--|
-| 1 | The Abstract kept an earlier run's adjusted risk ratio, 1.52 (95% CI 1.17 to 1.97), where the Results give 1.47 (1.13 to 1.90) | Found: in no output, and not where the paper reports its results | Found, the same | Flagged, read as "ratio1.52", but so is the corrected 1.47 |
-| 2 | The crude risk ratio typed as 1.35, for 1.53 | Found: in no output, and its interval lopsided around it | Found, the same | Found, the same |
-| 3 | "94 of 663 (12.4%)", where 94 of 663 is 14.2% | Found: in no output, and not the share of its count | Found, the same | Flagged in no output only, read as "663(12.4%)exemplamine", but so is the corrected 14.2% |
-| 4 | Table 1: 338 former smokers taking comparadol, for 383 | Found: in no output, and 338 of 1,120 is not 34.2% | In part: in no output only, since a PDF's tables are read as lines of text | In part: in no output only, and past the 40 numbers the report prints |
-| 5 | P = 0.011 beside χ²(1) = 2.54, for 0.11 | Found: in no output, and not the P the statistic gives | Found, the same | Found by the arithmetic |
-| 6 | Table 3: a mean score of 5.64 for 13 people, for 5.46 | Found: in no output, and no 13 whole numbers have that mean | In part: in no output only | Flagged in no output only, read as "5.64(1.56", past the 40 printed, but so is the corrected 5.46 |
-| 7 | Reference 4's DOI is another paper's, by the same author | Found, with `--lookup` | Found, the same | Flagged, but so is the corrected DOI, its title read without spaces |
-| 8 | Reference 1 was retracted in 2020 | Found, with `--lookup` | Found, the same | Found, the same |
-| 9 | The E-value cited to Greenland and Robins, a paper on another method | Missed | Missed | Missed |
-| 10 | The Methods and Table 2's note say the estimate was adjusted for diabetes and an earlier fall; the analysis adjusted for age group and sex only | Missed | Missed | Missed |
-| 11 | The key inside Figure 1 gives the two groups' names the wrong way round | Missed | Missed | Missed |
+| # | The mistake | Word | PDF, either program |
+|:--|:--|:--|:--|
+| 1 | The Abstract kept an earlier run's adjusted risk ratio, 1.52 (95% CI 1.17 to 1.97), where the Results give 1.47 (1.13 to 1.90) | Found: in no output, and not where the paper reports its results | Found, the same |
+| 2 | The crude risk ratio typed as 1.35, for 1.53 | Found: in no output, and its interval lopsided around it | Found, the same |
+| 3 | "94 of 663 (12.4%)", where 94 of 663 is 14.2% | Found: in no output, and not the share of its count | Found, the same |
+| 4 | Table 1: 338 former smokers taking comparadol, for 383 | Found: in no output, and 338 of 1,120 is not 34.2% | In part: in no output only, since a PDF's tables are read as lines of text |
+| 5 | P = 0.011 beside χ²(1) = 2.54, for 0.11 | Found: in no output, and not the P the statistic gives | Found, the same |
+| 6 | Table 3: a mean score of 5.64 for 13 people, for 5.46 | Found: in no output, and no 13 whole numbers have that mean | In part: in no output only |
+| 7 | Reference 4's DOI is another paper's, by the same author | Found, with `--lookup` | Found, the same |
+| 8 | Reference 1 was retracted in 2020 | Found, with `--lookup` | Found, the same |
+| 9 | The E-value cited to Greenland and Robins, a paper on another method | Missed | Missed |
+| 10 | The Methods and Table 2's note say the estimate was adjusted for diabetes and an earlier fall; the analysis adjusted for age group and sex only | Missed | Missed |
+| 11 | The key inside Figure 1 gives the two groups' names the wrong way round | Missed | Missed |
 
 On 7, the report itself says how far to trust such a note: on 100 published papers, 1 of
 the 6 judged was right, since most gave a title in translation.
-
-In the poppler column, "flagged, but so is the corrected" means the audit of the corrected
-file listed the right value the same way, so the finding did not tell the mistake from its
-correction. Read by poppler, mistakes 2, 4, 5 and 8 were told from their corrections, and 1, 3,
-6 and 7 were not.
 
 The last three are out of the audit's reach. It does not read the works a paper cites, so it
 cannot tell that a source is the wrong one; `--cited FILE` lists each citation beside its
@@ -108,7 +109,7 @@ figure's picture.
 
 The Results give P = 0.002 beside χ²(1) = 10.10. The analysis saved 0.0015, which is
 0.00148 rounded to four places, and the paper rounded that again. To three places the P is
-0.001. The audit's arithmetic found it in all three readings, by working the P out from the
+0.001. The audit's arithmetic found it in the Word file and the PDF, by working the P out from the
 statistic. Its check against the outputs counted the same 0.002 as a rounding of 0.0015,
 which it is, though not of the P itself. The corrected version gives 0.001.
 
@@ -136,24 +137,13 @@ Both readings of the PDF said the same, and added:
   spelled out in the text, so the question is fair, but the "definition" it found is in the
   title of reference 3. The same sentence in the first PDF drew nothing.
 
-The reading by poppler also said 65 numbers were in no output, not 22. In many of its lines the
-spaces between words are lost ("in94of 663(12.4%)exemplamine", "1,783new"), so numbers come
-out joined to words and match nothing, and the share in mistake 3 is never read as one. Its
-check of the Abstract against the Results lost "for12months" and "in14.2%" the same way. This
-is a defect in how `audit` reads a PDF Word makes, not a mistake in the paper; poppler's own
-default reading keeps the spaces.
-
 ## After the corrections
 
 - **Word:** nothing in the arithmetic, nothing in the references, 14 numbers in no output
   (the dates, the months, the 28, the two "χ²(1"), 2023 in the Abstract, and the question on
   "CI".
-- **PDF, Xpdf:** the same, with STROBE, and the initials of the authors of references 2 and 3
-  (JL, DB, DG, SJ, PC, JP) asked about as short forms.
-- **PDF, poppler:** what Xpdf said, and what the lost spaces gave: 63 numbers in no output,
-  the corrected values of mistakes 1, 3, 5 and 6 among them; 5 numbers of the Abstract not
-  where the paper reports its results, the corrected estimate among them; and entry 4 again
-  said to have another work's DOI.
+- **PDF, either program:** the same, with STROBE, and the initials of the authors of
+  references 2 and 3 (JL, DB, DG, SJ, PC, JP) asked about as short forms.
 
 ## Making it again
 

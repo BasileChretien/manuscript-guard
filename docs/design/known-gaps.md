@@ -18,6 +18,36 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own
+  hyphens aside** (`auditing/gates.py`, `_word_cut` and `_hyphens_put_back`; docs/audit.md;
+  2026-12-16): G6 and G14 read a word cut at a line's end as Xpdf gives it, except where the
+  paper prints the word with its hyphen inside a line (Basile, 2026-12-15, "Hyphen-dropped
+  only", and 2026-12-16, "As Xpdf, paper's own"). Accepted.
+  - A compound the paper prints only where a line cuts it, "well-" then "known" and never
+    "well-known" inside a line, is joined without its hyphen, "wellknown". Pinned by
+    `tests/test_audit_cut_words.py::test_a_compound_the_paper_never_prints_with_its_hyphen_is_joined_as_xpdf_joins_it`.
+  - Only a hyphen-minus at a line's end cuts a word: after a hyphen proper (U+2010) or a soft
+    hyphen the word stays in two parts. A rest that opens on a capital, "anti-" then
+    "Inflammatory", is not joined either, though Xpdf joins it, and nor is a hyphen a line ends
+    on before "and", "or", "versus" or "vs", or before "to" or "nor" and a hyphened word,
+    "low-" then "and middle-income" or "to middle-income", which is a suspended one (rounds 1
+    and 3 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_no_other_line_s_end_is_joined`.
+  - So a word cut before a rest that is "and" or "or", "Rol-" then "and Garros" or "col-" then
+    "or scale", stays in two parts, and so does one cut before "to" or "nor" with a hyphened
+    word next, "pho-" then "to self-portrait". A word cut before "to" or "nor" and a plain word
+    is joined, "do-" then "nor was" giving "donor" (rounds 2 and 3 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_word_cut_before_and_or_or_or_before_to_and_a_hyphened_word_stays_cut`
+    and `tests/test_audit_cut_words.py::test_a_word_cut_before_a_rest_that_is_a_word_is_joined`.
+  - A suspended hyphen before "to" or "nor" and a word with no hyphen is read as a cut word,
+    an accepted limit: "low-" then "to middle income" gives "lowto", and "short-" then "nor
+    long term" gives "shortnor" (round 4 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_suspended_hyphen_before_to_or_nor_and_a_plain_word_is_joined`.
+  - Where the lines are not rebuilt, a short form the paper itself types without the hyphen
+    it prints elsewhere, "GPSRT" beside "GPS-RT", is read with the hyphen too, so its two
+    spellings are not told apart. Pinned by
+    `tests/test_audit_cut_words.py::test_a_short_form_printed_without_its_hyphen_is_read_with_it`.
+
 - **`pip install manuscript-guard` takes the newest release, not the named one**
   (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
   the releases of every day are plain numbers there, so only a number typed after `==` gives

@@ -83,8 +83,9 @@ def test_an_action_pinned_or_of_this_repository_is_not_found() -> None:
 
 
 def test_no_checkout_keeps_the_token() -> None:
-    """Nothing here pushes with git: publish.yml's `release`, the one job that writes to the
-    repository, makes its tag through GitHub's API. A token kept in .git/config is one a later
+    """Nothing here pushes to this repository with git: publish.yml's `release`, the one job that
+    writes to it, makes its tag through GitHub's API, and template.yml's push goes to the template
+    repository with its deploy key, not the token. A token kept in .git/config is one a later
     step could read, or upload with the working folder."""
     checkouts = 0
     for path in WORKFLOWS:

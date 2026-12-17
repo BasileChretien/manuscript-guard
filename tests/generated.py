@@ -24534,6 +24534,49 @@ LATEX_IDENTIFIER_SHAPES = ("\\cite{{{k}}}", "\\citep[p.~4]{{{k}}}", "\\citet{{{k
                            "\\cite{{{k},smith2020}}")  # fmt: skip
 
 
+#: The people of a generated co-author check: two authors, and someone `authors.yaml` does not
+#: list.
+ANSWERING = ("Ada Example", "Blaise Sample", "Somebody Else")
+ANSWER_AUTHORS = frozenset(ANSWERING[:2])
+#: The answers of the co-author check that are not "ok".
+_NOT_OK = ("wrong", "unsure", "code")
+
+
+@st.composite
+def answer_histories(draw: st.DrawFn) -> dict[str, Any]:
+    """The record of a co-author check on four reference items, each with the digest it has
+    now and an earlier one: `rows` in the order `checker import` appends them, `now` the
+    digests. Each history holds one row of every kind a rule may misread, on items of their
+    own: an author's "ok" and a later answer of theirs that is not, on the item as it stands;
+    an author's answer that is not "ok" on the item as it stands and their later "ok" on its
+    earlier version; and an "ok" by someone `authors.yaml` does not list. Rows drawn in among
+    them answer the fourth item, by anyone, about either version."""
+    items = ("ref-a", "ref-b", "ref-c", "ref-d")
+    now = {item: f"{item}-now" for item in items}
+
+    def row(by: str, item: str, status: str, current: bool) -> dict[str, str]:
+        return {"by": by, "id": item, "status": status,
+                "digest": now[item] if current else f"{item}-then"}  # fmt: skip
+
+    first, second, third = draw(st.permutations(items[:3]))
+    kinds = [
+        [row(ANSWERING[0], first, "ok", True),
+         row(ANSWERING[0], first, draw(st.sampled_from(_NOT_OK)), True)],
+        [row(ANSWERING[1], second, draw(st.sampled_from(_NOT_OK)), True),
+         row(ANSWERING[1], second, "ok", False)],
+        [row(ANSWERING[2], third, "ok", True)],
+    ]  # fmt: skip
+    rest = draw(st.lists(st.builds(row, st.sampled_from(ANSWERING), st.just(items[3]),
+                                   st.sampled_from(("ok", *_NOT_OK)), st.booleans()),
+                         max_size=8))  # fmt: skip
+    # Each kind's rows keep their order among the rest.
+    rows: list[dict[str, str]] = []
+    queues = [*kinds, rest]
+    while any(queues):
+        rows.append(queues[draw(st.sampled_from([n for n, q in enumerate(queues) if q]))].pop(0))
+    return {"rows": rows, "now": now}
+
+
 @st.composite
 def latex_identifier_cited(draw: st.DrawFn) -> tuple[str, list[str]]:
     """A LaTeX document citing an identifier of every kind and each DOI of `CUT_DOIS` in

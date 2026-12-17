@@ -266,6 +266,9 @@ hand: run it after adding an entry, closing one or changing a title.
 - A book cited by its ISBN is the catalogues' word for one edition.
 - An arXiv preprint DataCite does not know yet is written from arXiv's answer.
 - A record looked up before DataCite's creators were kept is asked again.
+- A co-author's "ok" on an identifier key counts no longer once a copy of the work is stored.
+- The reference item of a key a file name cannot hold shows its stored copy from 2c, and an answer given on it before is asked again.
+- A passage confirms an identifier key whoever recorded it.
 - A written title in Title Case prints its names in small letters under a style in sentence case.
 - A written title's first word, and the word after its colon, print with a capital.
 - A tilde between two letters or a backslash in a registry's title is read otherwise by G7.

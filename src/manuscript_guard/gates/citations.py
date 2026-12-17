@@ -36,6 +36,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
+from manuscript_guard.gates.identifier_confirmation import check_confirmed
 from manuscript_guard.gates.identifier_keys import (
     entries_finding,
     isbn_finding,
@@ -192,6 +193,9 @@ def check_citations(project: Project, literature: Literature) -> Report:
                     "literature/references.bib",
                 )
             )
+    # An identifier key's written entry no person has confirmed is the work cited, said where
+    # it is first cited (`gates/identifier_confirmation.py`).
+    report = report.with_findings(*check_confirmed(project, literature, uses))
 
     for citekey in sorted(seen & set(zotero.ambiguous)):
         report = report.with_findings(

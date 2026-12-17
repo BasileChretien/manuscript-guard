@@ -114,6 +114,12 @@ progress, ending with what `check` prints last: how many findings fail and how m
 which stage. A project has one run at a time. A save during a run queues one more, and a run is
 stopped after ten minutes.
 
+Starting Python and importing the tool is about half of each run, so the server keeps a spare
+process for each open project. It imports the tool and waits, and the next run goes in it. It
+runs that one check and a new spare takes its place, so each run is still a process of its own
+that keeps nothing from the last. A run that comes while the spare is still importing starts
+its own process instead, and so does the first run after the daily update.
+
 As you type in a Markdown file, the server also reads its unsaved text with G2's pass over that
 file, 300 ms after the last change: a number typed that no result holds, a binding misspelt or
 malformed, a table written by hand. Those findings replace the ones the last run gave for that
@@ -163,5 +169,6 @@ the document it is given, or of every project open.
 - On the first line of a file saved with a byte-order mark, `check` reads the mark as a character,
   so its reading of that line may differ from the reading as you type.
 - There is no quick fix and no hover.
+- The spare process of each open project holds about 90 MB of memory while it waits.
 
 [Known gaps](design/known-gaps.md) holds each of these.

@@ -18,6 +18,36 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own
+  hyphens aside** (`auditing/gates.py`, `_word_cut` and `_hyphens_put_back`; docs/audit.md;
+  2026-12-16): G6 and G14 read a word cut at a line's end as Xpdf gives it, except where the
+  paper prints the word with its hyphen inside a line (Basile, 2026-12-15, "Hyphen-dropped
+  only", and 2026-12-16, "As Xpdf, paper's own"). Accepted.
+  - A compound the paper prints only where a line cuts it, "well-" then "known" and never
+    "well-known" inside a line, is joined without its hyphen, "wellknown". Pinned by
+    `tests/test_audit_cut_words.py::test_a_compound_the_paper_never_prints_with_its_hyphen_is_joined_as_xpdf_joins_it`.
+  - Only a hyphen-minus at a line's end cuts a word: after a hyphen proper (U+2010) or a soft
+    hyphen the word stays in two parts. A rest that opens on a capital, "anti-" then
+    "Inflammatory", is not joined either, though Xpdf joins it, and nor is a hyphen a line ends
+    on before "and", "or", "versus" or "vs", or before "to" or "nor" and a hyphened word,
+    "low-" then "and middle-income" or "to middle-income", which is a suspended one (rounds 1
+    and 3 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_no_other_line_s_end_is_joined`.
+  - So a word cut before a rest that is "and" or "or", "Rol-" then "and Garros" or "col-" then
+    "or scale", stays in two parts, and so does one cut before "to" or "nor" with a hyphened
+    word next, "pho-" then "to self-portrait". A word cut before "to" or "nor" and a plain word
+    is joined, "do-" then "nor was" giving "donor" (rounds 2 and 3 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_word_cut_before_and_or_or_or_before_to_and_a_hyphened_word_stays_cut`
+    and `tests/test_audit_cut_words.py::test_a_word_cut_before_a_rest_that_is_a_word_is_joined`.
+  - A suspended hyphen before "to" or "nor" and a word with no hyphen is read as a cut word,
+    an accepted limit: "low-" then "to middle income" gives "lowto", and "short-" then "nor
+    long term" gives "shortnor" (round 4 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_suspended_hyphen_before_to_or_nor_and_a_plain_word_is_joined`.
+  - Where the lines are not rebuilt, a short form the paper itself types without the hyphen
+    it prints elsewhere, "GPSRT" beside "GPS-RT", is read with the hyphen too, so its two
+    spellings are not told apart. Pinned by
+    `tests/test_audit_cut_words.py::test_a_short_form_printed_without_its_hyphen_is_read_with_it`.
+
 - **`pip install manuscript-guard` takes the newest release, not the named one**
   (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
   the releases of every day are plain numbers there, so only a number typed after `==` gives
@@ -583,6 +613,15 @@ a fix".
   be only its abstract, on each item citing the work and in `checker build`'s list, until the
   entry's depth is changed. Accepted.
   Pinned by `tests/test_checking.py::test_the_depth_is_the_ledgers_and_not_the_files`.
+- **The paper on a checker page prints its citations as an offline build does.** Citeproc reads
+  them from `literature/references.bib`, in the style `build/manuscript.docx` was built in where
+  it was built offline, and otherwise in the journal's style. Where that Word copy was built
+  live and formatted in Zotero, the two cite the same works and may print them differently
+  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again; a PDF
+  that `build --latex --csl` makes in another style prints them in that style, and the page in
+  the Word copy's. Accepted.
+  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`
+  and `tests/test_reading_view.py::test_every_path_draws_the_paper_in_the_style_of_the_word_copy`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records
@@ -16137,6 +16176,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     availability" is a data statement here, while the profile's data policy is not applied
     to it and no package DOI is looked for in it.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
+  - A Data availability heading's number is set aside, for this check and for G4's own data
+    checks alike, in digits ("6.", "6.1") or in letters in capitals: a Roman numeral with its
+    stop or without ("IV.", "IV"), as G4's reading of the declarations takes one off another
+    kind's heading, and a capital letter with its stop ("A."), as IEEE's template letters a
+    subsection (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not,
+    and the heading is then no data statement: G4's reading of the declarations sets none
+    aside either. A capital letter without its stop is a word ("A data sharing agreement").
+    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`.
   - Only the notes that say a statement is not stated give way to this check's finding. A
     label over a placeholder, with a grant on record, is also `funding-grant-missing` beside
     `declaration-missing`; a heading over one, with a model on record, is also
@@ -16626,9 +16673,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     differ from the pass as the author types, which never sees the mark. The columns of
     that line's findings are moved back by one. Accepted.
   - There is no quick fix and no hover. Accepted.
-  - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
-    first on its module path, so a `.py` file there named like a module the tool imports
-    is imported in its place. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, a check run in a process of its own
+    puts the project's root first on its module path, so a `.py` file there named like a
+    module the tool imports is imported in its place. A run in the project's spare has the
+    folder the package is installed in there instead (`site-packages`, or `src` in an
+    editable install), ahead of the standard library, so a module installed there under the
+    name of one of the standard library's, an old backport for instance, is imported in
+    its place in the spare. Accepted.
+  - The spare process of each open project holds about 90 MB of memory while it waits,
+    for as long as the server runs. Accepted.
+  - A spare tells that the tool was installed again by the package's `__init__.py`, which
+    every installer writes again. A module of an editable install changed by hand after
+    the spare started, with `__init__.py` left as it was, is checked as the spare imported
+    it. Accepted.
 - **The VS Code and Positron extension starts the server, and no test starts an editor**
   ([editor.md](../editor.md)). CI installs the extension from its lockfile, compiles it and
   packages the `.vsix`, and its search for the program runs in Node with `vscode` stood in for.
@@ -16650,6 +16707,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
     workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
     a trusted workspace only. Accepted.
+
+- **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
+  CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
+  template is written from the newest `v` tag, as pages.yml builds its page from it, and the
+  job that holds the deploy key runs that tag's `tools/template.py`. So a tag of that form
+  pushed on any commit by someone who can write to this repository would be taken for the
+  release: its number written into the template, and its script run beside the key, which
+  can write to the template repository and nowhere else. Tying the tag to the run's release
+  would need the commit that run released, and the run's head is not it: a run started by
+  `workflow_run` has main's head as it stood when it started (round 1 of #1144). Pinned by
+  `tests/test_template.py::test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

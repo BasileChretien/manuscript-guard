@@ -187,6 +187,42 @@ A fault in the named release is fixed on `main` and the next release is named so
 is no branch of fixes for an old release, and `stable` takes no commit of its own: a pull
 request is never opened against it.
 
+## The template repository
+
+[manuscript-guard-template](https://github.com/BasileChretien/manuscript-guard-template) is
+a template repository: its **Use this template** starts a paper's repository with what
+`manuscript-guard init --github-actions` writes, pinned to a release. Its files are made
+here, and nothing there is edited by hand.
+
+- `tools/template.py` writes them into `template/`, with the version written `X.Y.Z`: the
+  files `init` writes as git commits them, a `.pre-commit-config.yaml`, and the README's
+  section on starting. `tests/test_template.py` fails while `template/` differs from what it
+  writes, so a change to what `init` writes runs `python tools/template.py` and commits the
+  result.
+- `.github/workflows/template.yml` starts when a run of `publish.yml` has finished. Where
+  that run released, it writes `template/` at the release's tag with its number, and pushes
+  it, one commit a release; where the files are as they were, it pushes nothing. Started by
+  hand on the Actions page, it writes the tag it is given.
+- It pushes with a deploy key of the template repository, which can write there and nowhere
+  else. Its private half is the secret `TEMPLATE_DEPLOY_KEY` of this repository's
+  `template` environment, which only `main` can use, and the job that reads it installs
+  nothing. Nothing runs until the repository variable `MANUSCRIPT_GUARD_TEMPLATE` is
+  `true`; set to anything else, it stops the pushes.
+
+To make the key, or a new one in its place, the maintainer runs these in an empty folder.
+The private half goes from the file to the secret, and the files are then deleted:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C manuscript-guard-template -f key
+gh repo deploy-key add key.pub --repo BasileChretien/manuscript-guard-template \
+  --allow-write --title "manuscript-guard release workflow"
+gh secret set TEMPLATE_DEPLOY_KEY --repo BasileChretien/manuscript-guard --env template < key
+rm key key.pub
+```
+
+An old key is then deleted from the template repository's deploy keys
+(`gh repo deploy-key list` and `gh repo deploy-key delete`, with its `--repo`).
+
 ## Running it
 
 ```bash

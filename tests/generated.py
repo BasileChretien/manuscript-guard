@@ -3238,6 +3238,146 @@ def glossaries_untitled(draw: st.DrawFn) -> dict[str, Any]:
     }  # fmt: skip
 
 
+# ------------------------------------- the audit: a PDF's word cut at a line's end, staged
+
+#: Words in lower case a PDF's line cuts, each at a place drawn, which the paper never prints
+#: with a hyphen: joined as Xpdf's pdftotext joins them, the hyphen dropped (Basile,
+#: 2026-12-16, "As Xpdf, paper's own").
+LINE_CUT_WORDS = ("comprises", "analysis", "throughout", "measurement", "particular")
+#: Compounds a PDF's line cuts at their own hyphen, which the paper also prints whole in a
+#: line, at a sentence's start: joined with the hyphen kept.
+LINE_CUT_COMPOUNDS = ("well-known", "log-linear", "self-reported", "non-smoking", "long-term")
+#: Short forms cut at their hyphen: joined with it kept, as before (S4 of 2026-11-26).
+LINE_CUT_FORMS = ("RE-AIM", "GPS-RT", "SARS-CoV")
+#: A word cut whose rest holds a hyphen of its own: the rest is taken whole.
+LINE_CUT_HYPHENED_REST = ("a re-", "analysis-based count", "a reanalysis-based", "count")
+#: Lines' ends that join with nothing: a web address cut at one of its hyphens, a rest that
+#: opens on a capital and one that opens on a digit; and a suspended hyphen, its rest "and",
+#: "or", "versus" or "vs", or "to" before a hyphened word, which ends no word (rounds 1 and 3
+#: of #1123).
+LINE_CUT_NOTHING = (("see https://example.org/kites-and-", "winds/report for it"),
+                    ("an anti-", "Inflammatory arm"), ("the pre-", "2019 cohort"),
+                    ("in low-", "and middle-income sites"), ("the short-", "or long-term arm"),
+                    ("the short-", "versus long-term arm"), ("in low-", "vs. high-income sites"),
+                    ("from low-", "to middle-income towns"))  # fmt: skip
+#: Words cut before a rest that is a word, "do-" then "nor": joined (round 2 of #1123).
+LINE_CUT_BEFORE_A_WORD = (("do", "nor"), ("mi", "nor"), ("pho", "to"))
+#: What follows a cut word's rest on its line: nothing, words, or a mark and words.
+LINE_CUT_TAILS = ("", " forty kites were flown.", ", read twice.")
+LINE_CUT_FILLER = ("and the records were kept.", "and the cohort was read.")
+
+
+@st.composite
+def line_cuts(draw: st.DrawFn) -> dict[str, Any]:
+    """A PDF's lines as the audit rebuilds them (`auditing.gates._joined`), in an order
+    drawn, with one cut of each kind at a line's end: a word in lower case the paper never
+    prints with a hyphen (`LINE_CUT_WORDS`), a compound it prints whole in another line
+    (`LINE_CUT_COMPOUNDS`), a short form (`LINE_CUT_FORMS`), a word whose rest holds a
+    hyphen (`LINE_CUT_HYPHENED_REST`), each of `LINE_CUT_NOTHING`, a word whose rest is a
+    word (`LINE_CUT_BEFORE_A_WORD`), and a word of
+    `LINE_CUT_WORDS` whose rest opens the next paragraph and one whose rest is a heading; and
+    the lines and G6's copy of them as they are joined. G6's copy holds a citation after the
+    first word's rest. Each item is `texts`, `cited`, `paragraphs`, `headings` (the line from
+    1 a heading stands on, and its title) and `joined` and `joined_cited`, the lines and the
+    copy as joined."""
+    words = draw(st.permutations(LINE_CUT_WORDS))[:3]
+    cuts = [draw(st.integers(2, len(word) - 2)) for word in words]
+    tails = [draw(st.sampled_from(LINE_CUT_TAILS)) for _ in range(5)]
+    head_word, rest_word = draw(st.sampled_from(LINE_CUT_BEFORE_A_WORD))
+    compound = draw(st.sampled_from(LINE_CUT_COMPOUNDS))
+    form = draw(st.sampled_from(LINE_CUT_FORMS))
+    head, rest = compound.split("-", 1)
+    form_head, form_rest = form.split("-", 1)
+    word, cut = words[0], cuts[0]
+    # Each piece: its two lines, the two joined, G6's second line, and how the second stands:
+    # in the paragraph, opening the next one, or a heading.
+    pieces = [
+        ("The sample " + word[:cut] + "-", word[cut:] + tails[0], "The sample " + word,
+         tails[0].lstrip(), word[cut:] + " [3]" + tails[0], "in"),
+        ("The winds are " + head + "-", rest + tails[1], "The winds are " + compound,
+         tails[1].lstrip(), None, "in"),
+        ("the (" + form_head + "-", form_rest + ")" + tails[2], "the (" + form,
+         ")" + tails[2], None, "in"),
+        (LINE_CUT_HYPHENED_REST[0], LINE_CUT_HYPHENED_REST[1], *LINE_CUT_HYPHENED_REST[2:],
+         None, "in"),
+        *((first, second, first, second, None, "in") for first, second in LINE_CUT_NOTHING),
+        ("A " + head_word + "-", rest_word + tails[4], "A " + head_word + rest_word,
+         tails[4].lstrip(), None, "in"),
+        ("The " + words[1][:cuts[1]] + "-", words[1][cuts[1]:] + tails[3],
+         "The " + words[1][:cuts[1]] + "-", words[1][cuts[1]:] + tails[3], None, "next"),
+        ("The " + words[2][:cuts[2]] + "-", words[2][cuts[2]:],
+         "The " + words[2][:cuts[2]] + "-", words[2][cuts[2]:], None, "heading"),
+    ]
+    order = draw(st.permutations(range(len(pieces))))
+    whole = f"{compound.capitalize()} winds blew."
+    where_whole = draw(st.integers(0, len(order)))
+    out: dict[str, Any] = {"texts": [], "cited": [], "paragraphs": [], "headings": {},
+                           "joined": [], "joined_cited": []}
+    paragraph = 1
+
+    def line(text: str, cited: str, joined: str, joined_cited: str) -> None:
+        out["texts"].append(text)
+        out["cited"].append(cited)
+        out["joined"].append(joined)
+        out["joined_cited"].append(joined_cited)
+        out["paragraphs"].append(paragraph)
+
+    for at, which in enumerate(order):
+        if at == where_whole:
+            line(whole, whole, whole, whole)
+        if draw(st.booleans()):
+            filler = draw(st.sampled_from(LINE_CUT_FILLER))
+            line(filler, filler, filler, filler)
+        first, second, joined_first, joined_second, cited_second, stands = pieces[which]
+        line(first, first, joined_first, joined_first)
+        if stands == "next":
+            paragraph += 1
+        cited = second if cited_second is None else cited_second
+        joined_cited = (joined_second if cited_second is None
+                        else cited_second[len(word) - cut:].lstrip())  # fmt: skip
+        line(second, cited, joined_second, joined_cited)
+        if stands == "heading":
+            out["headings"][len(out["texts"])] = (second, 1)
+            # A heading ends its paragraph: what follows it is the next one's.
+            paragraph += 1
+    if where_whole == len(order):
+        line(whole, whole, whole, whole)
+    out["paragraphs"] = tuple(out["paragraphs"])
+    return out
+
+
+#: Short forms a paper prints with hyphens, each also printed in another line without them,
+#: as Xpdf's pdftotext prints one it joins across a line's end: read with them (Basile,
+#: 2026-12-15, "Hyphen-dropped only").
+HYPHEN_DROPPED_FORMS = ("GPS-RT", "SARS-CoV-2", "IL-6", "COVID-19", "RE-AIM")
+#: What is printed without a hyphen and keeps none, each with what the paper prints with
+#: one: a word two hyphened forms give, a first part of one letter, a compound in lower case
+#: and a name.
+HYPHEN_KEPT_OUT = (("AB-CD and ABC-D were read.", "ABCD"), ("T-cell counts were read.", "Tcell"),
+                   ("A well-known wind.", "wellknown"), ("Kaplan-Meier curves.", "KaplanMeier"))
+
+
+@st.composite
+def hyphen_dropped(draw: st.DrawFn) -> tuple[list[str], list[str]]:
+    """Lines of a PDF's text as pdftotext gives them where the audit does not rebuild them
+    (`auditing.gates._hyphens_put_back`), in an order drawn: two short forms of
+    `HYPHEN_DROPPED_FORMS` each printed with its hyphens and again without them, alone, and
+    inside a longer word and after a hyphen, where they stay as they are; and each of
+    `HYPHEN_KEPT_OUT`, its hyphened words and the word without them. Each is (the lines, the
+    lines as read)."""
+    forms = draw(st.permutations(HYPHEN_DROPPED_FORMS))[:2]
+    lines: list[tuple[str, str]] = []
+    for form in forms:
+        bare = form.replace("-", "")
+        lines += [(f"The {form} cases were read.", f"The {form} cases were read."),
+                  (f"The {bare} cases rose.", f"The {form} cases rose."),
+                  (f"Its {bare}s and pre-{bare} fell.", f"Its {bare}s and pre-{bare} fell.")]
+    for printed, bare in HYPHEN_KEPT_OUT:
+        lines += [(printed, printed), (f"The {bare} rose.", f"The {bare} rose.")]
+    order = draw(st.permutations(range(len(lines))))
+    return [lines[at][0] for at in order], [lines[at][1] for at in order]
+
+
 # ------------------------------------------------------- a table or a figure stands alone
 
 #: What the text defines, and uses after, that the displays of `displays_alone` define again
@@ -13930,6 +14070,18 @@ ETHICS_FORMS = ("numbered heading", "plain alone", "methods", "denial")
 #: The Data availability statement's headings that `data_statement.HEADING` does not read.
 DATA_TITLES_NEW = ("Code and data availability", "Data, Materials, and Software Availability",
                    "Data accessibility", "Data and software availability")  # fmt: skip
+#: The Data availability statement's headings that `data_statement.HEADING` reads too, which a
+#: generated paper numbers in letters.
+DATA_TITLES_READ = ("Data availability", "Data availability statement", "Data sharing",
+                    "Availability of data and materials", "Data and code availability statement")
+#: A heading's number in letters (`data_statement.NUMBERED`): Roman numerals, "I", "V" and "X"
+#: among them, which are words of one letter too, and capital letters.
+DATA_NUMERALS = ("I", "V", "X", "IV", "VII", "XII")
+DATA_LETTERS = ("A", "B", "C", "H")
+#: A Methods subsection that opens with a word of one letter before a Data availability
+#: statement's title: no number without its stop, and no statement.
+ONE_LETTER_TITLES = ("A data sharing agreement between the sites",
+                     "A data availability audit of the registries")  # fmt: skip
 #: What a Declarations section says before its statements, stating none of them.
 DECLARED_OPENING = "The statements below are the authors' own."
 #: The headings every generated paper holds with nothing printed under them.
@@ -13940,7 +14092,7 @@ DECLARED_PLANTED = ("Limitations", "Notes on the data", "Supplementary figures",
 @st.composite
 def statement_papers(
     draw: st.DrawFn,
-) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str]]:
+) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]]:
     """A paper that makes every standard statement, each in a form of its own, and the
     papers made from it: for each kind, the paper without its statement, a label of it left
     over a comment or a placeholder in its Declarations section, and again over a comment
@@ -13951,13 +14103,19 @@ def statement_papers(
     written as a sentence of the Declarations section; for each kind under a heading, the
     paper with nothing printed under that heading; and the papers that state the same in
     other forms: the ethics statement in each of its four, and the Data availability
-    statement under each heading G4's own data checks do not read.
+    statement under each heading G4's own data checks do not read. And last, the papers whose
+    Data availability statement is under a heading numbered in letters, under a title G4's
+    data checks read too, in any case: after a Roman numeral with its stop, the same numeral
+    without it ("I", "V" and "X" among those drawn, which are words of one letter too) and a
+    capital letter with its stop, each in every example.
 
     In every example the five kinds other than ethics take, between them, each of five
     forms: a heading, a label that opens its paragraph, a plain label, a label alone in its
     paragraph and a sentence of a Declarations section; ethics is under a numbered heading,
     after a plain label alone, a sentence of the Methods or a denial in the Introduction.
-    Every example also holds a Methods heading whose words are all in its subsection; a
+    Every example also holds a Methods heading whose words are all in its subsections, one of
+    them titled with a word of one letter before a Data availability statement's title ("A
+    data sharing agreement between the sites"), which is no number and no statement; a
     heading over a comment ("Limitations"), one over an empty subsection alone ("Appendix"
     over "Notes on the data", Markdown's comment idiom under it), one over a placeholder G6
     passes ("Supplementary figures") and one over a placeholder G6 fails ("Supplementary
@@ -14002,6 +14160,9 @@ def statement_papers(
     last = f"# {draw(st.sampled_from(DECLARED_LAST_REFERENCES))}\n"
     own_list = f"# {draw(st.sampled_from(DECLARED_REFERENCES))}\n" + draw(
         st.sampled_from(("", "\n::: {#refs}\n:::\n")))
+    one_letter = draw(st.sampled_from(ONE_LETTER_TITLES))
+    numeral, letter = draw(st.sampled_from(DATA_NUMERALS)), draw(st.sampled_from(DATA_LETTERS))
+    read = case[draw(st.sampled_from(sorted(case)))](draw(st.sampled_from(DATA_TITLES_READ)))
 
     def paper(left_out: str | None = None, emptied: str | None = None,
               left_in: str = "declarations", shaped: dict[str, str] | None = None,
@@ -14024,7 +14185,8 @@ def statement_papers(
         if shapes["ethics"] == "methods" and written("ethics"):
             design += " " + ETHICS_IN_METHODS
         blocks = {
-            "methods": f"# Methods\n\n## Design\n\n{design}\n",
+            "methods": f"# Methods\n\n## Design\n\n{design}\n\n## {one_letter}\n\n"
+                       "The sites shared their records weekly.\n",
             "limitations": f"# Limitations\n\n{comment.format(words['limitations'])}\n",
             "appendix": f"# Appendix\n\n## Notes on the data\n\n{DECLARED_IDIOM}\n",
             "figures": f"# Supplementary figures\n\n{placeholder}\n",
@@ -14097,8 +14259,10 @@ def statement_papers(
     restated.append(paper(shaped={"funding": "declarations"}, emphasised=True))
     restated += [paper(shaped={"data": "heading"}, retitled={"data": title})
                  for title in DATA_TITLES_NEW]  # fmt: skip
+    numbered = [paper(shaped={"data": "heading"}, retitled={"data": number + read})
+                for number in (f"{numeral}. ", f"{numeral} ", f"{letter}. ")]  # fmt: skip
     return (paper(), removed, [(kind, shown[kind], paper(emptied=kind)) for kind in headed],
-            restated)
+            restated, numbered)
 
 
 # --------------------------------------------------- the head over a fetched PDF's title
@@ -30638,6 +30802,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                        "head": drawn["head"]}),
     "pdf sidebars": pdf_sidebars().map(lambda drawn: {"pages": drawn["pages"],
                                                       "head": drawn["head"]}),
+    "line cuts": line_cuts().map(lambda drawn: {key: drawn[key] for key in (
+        "texts", "cited", "paragraphs", "headings")}),
+    "hyphens dropped": hyphen_dropped().map(lambda drawn: drawn[0]),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
     "hard-broken glossaries": hard_broken_glossaries(),
     "pdf order kept": pdf_two_readings().flatmap(lambda drawn: st.sampled_from([
@@ -30948,7 +31115,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "statements": st.one_of(
         statement_papers().flatmap(lambda drawn: st.sampled_from(
             [drawn[0], *(text for _kind, text in drawn[1]),
-             *(text for _kind, _title, text in drawn[2]), *drawn[3]])),
+             *(text for _kind, _title, text in drawn[2]), *drawn[3], *drawn[4]])),
+        texts(),
+    ),  # fmt: skip
+    "data statement found": st.one_of(
+        statement_papers().flatmap(lambda drawn: st.sampled_from(
+            [drawn[0], *(text for _kind, text in drawn[1]), *drawn[3], *drawn[4]])),
         texts(),
     ),  # fmt: skip
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),

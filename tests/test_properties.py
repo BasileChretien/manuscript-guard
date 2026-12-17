@@ -7646,12 +7646,12 @@ def _the_other_authors_say_none_for_all(patch: pytest.MonkeyPatch) -> None:
 
 # ------------------------------------------------- the statements every paper makes
 
-from generated import DECLARED_PLANTED, statement_papers  # noqa: E402
+from generated import DECLARED_BODIES, DECLARED_PLANTED, statement_papers  # noqa: E402
 
 
 @holds(100, statement_papers())
 def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said(
-    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str]],
+    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]],
 ) -> None:
     """G4 finds each statement every paper makes under a heading, numbered or not, after a
     label of any of four shapes, as a sentence of a Declarations section, and an ethics
@@ -7662,17 +7662,27 @@ def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_s
     empty subsection alone is no gap of its own. Each statement taken out is the one
     missing, its label left over a comment or a placeholder heading nothing, the label after
     it a Data availability or an AI-use one, a CRediT role stating no funding; and each
-    emptied under its heading is said by that heading alone (`gates/statements.py`)."""
+    emptied under its heading is said by that heading alone (`gates/statements.py`). A Data
+    availability heading numbered in letters, "IV. Data availability", "IV Data availability"
+    or "A. Data availability", is the statement for G4's data checks too, and a subsection
+    whose title opens with a word of one letter, "A data sharing agreement", is none for
+    either (`data_statement.NUMBERED`)."""
+    from manuscript_guard.gates.data_statement import statement_text
     from manuscript_guard.gates.statements import empty_headings, missing, stated
 
     planted = list(DECLARED_PLANTED)
-    paper, removed, emptied, restated = drawn
-    for text in (paper, *restated):
+    paper, removed, emptied, restated, numbered = drawn
+    for text in (paper, *restated, *numbered):
         shown = sorted(heading.title for heading in empty_headings(text))
         assert shown == sorted(planted), (shown, text)
         assert missing(stated(text)) == [], (stated(text), text)
+    for text in numbered:
+        found = statement_text(text)
+        assert found is not None and DECLARED_BODIES["data"] in found, (found, text)
     for kind, changed in removed:
         assert missing(stated(changed)) == [kind], (kind, stated(changed), changed)
+        if kind == "data":
+            assert statement_text(changed) is None, changed
     for kind, title, changed in emptied:
         said = stated(changed)
         assert said.get(kind) == "empty" and missing(said) == [], (kind, said, changed)
@@ -7812,7 +7822,41 @@ def _availability_of_code_is_a_data_statement(patch: pytest.MonkeyPatch) -> None
     from manuscript_guard.gates import statements
 
     title = statements._DATA_TITLE + "|availability of (?:the )?code"
-    patch.setattr(statements, "_DATA_HEADING", re.compile(rf"^[\W\d]*(?:{title})\b", re.I))
+    patch.setattr(statements, "_DATA_HEADING",
+                  re.compile(rf"{statements.NUMBERED}(?:{title})\b", re.I))
+
+
+def _numbered(patch: pytest.MonkeyPatch, number: str) -> None:
+    """Both readings of a Data availability heading with `number` before its title, in place
+    of `data_statement.NUMBERED`."""
+    from manuscript_guard.gates import data_statement, statements
+
+    patch.setattr(statements, "_DATA_HEADING",
+                  re.compile(rf"{number}(?:{statements._DATA_TITLE})\b", re.I))
+    patch.setattr(data_statement, "HEADING",
+                  data_statement.HEADING.replace(data_statement.NUMBERED, number, 1))
+
+
+def _a_data_heading_s_number_in_letters_is_part_of_its_title(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Marks and digits alone before the title, as both readings were written before."""
+    _numbered(patch, r"^[\W\d]*")
+
+
+def _g4_s_data_checks_read_no_number_in_letters(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import data_statement
+
+    patch.setattr(data_statement, "HEADING", data_statement.HEADING.replace(
+        data_statement.NUMBERED, r"^[\W\d]*", 1))
+
+
+def _a_roman_numeral_without_its_stop_is_no_number(patch: pytest.MonkeyPatch) -> None:
+    _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.|[A-Z]\.)\s+)?")
+
+
+def _a_word_of_one_letter_is_a_heading_s_number(patch: pytest.MonkeyPatch) -> None:
+    _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.?)\s+)?")
 
 
 def _a_label_opens_no_statement(patch: pytest.MonkeyPatch) -> None:
@@ -37757,6 +37801,149 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
         sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
 
 
+from generated import hyphen_dropped, line_cuts  # noqa: E402
+
+
+@holds(200, line_cuts())
+def test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it(
+    drawn: dict[str, Any],
+) -> None:
+    """Item 11(a) of an audited paper: under poppler, whose lines the audit rebuilds, a word
+    cut at a line's end stayed two words, and G14 read the rest, "prises", as a British
+    spelling. A word in lower case cut at a line's end is joined on its first line as Xpdf's
+    pdftotext joins it, the hyphen dropped, unless the paper prints its two words joined by a
+    hyphen inside a line, in any case, where the hyphen stays (Basile, 2026-12-16, "As Xpdf,
+    paper's own"); its rest is taken with the hyphens of its own; a short form keeps its
+    hyphen; a rest that is a word, "do-" then "nor", is joined (round 2 of #1123); and a web
+    address, a rest in capitals or digits, a suspended hyphen before "and", "or", "versus" or
+    "vs", or before "to" and a hyphened word (rounds 1 and 3 of #1123), a rest in the next
+    paragraph and a rest that is a heading are not joined. G6's copy is joined as the lines are."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, cited = gates_module._joined(list(drawn["texts"]), list(drawn["cited"]),
+                                        drawn["paragraphs"], drawn["headings"])
+    assert texts == drawn["joined"], (drawn["texts"], texts)
+    assert cited == drawn["joined_cited"], (drawn["cited"], cited)
+
+
+@holds(200, hyphen_dropped())
+def test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them(
+    drawn: tuple[list[str], list[str]],
+) -> None:
+    """Item 10 of an audited paper: Xpdf's pdftotext joins a short form cut at its hyphen
+    across a line's end without the hyphen, "GPSRT", and G14 read it as a form never defined.
+    Where the audit does not rebuild a PDF's lines, a word that is a short form the paper
+    prints with hyphens, its hyphens taken out, is read with them (Basile, 2026-12-15,
+    "Hyphen-dropped only"); a word two printed forms give, one whose first part is one
+    letter, a compound in lower case, a name, and a form inside a longer word or after a
+    hyphen keep what they print."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, wanted = drawn
+    assert gates_module._hyphens_put_back(list(texts)) == wanted, texts
+
+
+def _a_cut_word_keeps_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    real = gates_module._word_cut
+
+    def kept(first: str, second: str, printed: frozenset[str]):
+        cut = real(first, second, printed)
+        return None if cut is None else (cut[0], True)
+
+    patch.setattr(gates_module, "_word_cut", kept)
+
+
+def _a_compound_s_hyphen_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_printed_pairs", lambda texts: frozenset())
+
+
+def _the_pairs_are_compared_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    def typed(texts: list[str]) -> frozenset[str]:
+        pairs: set[str] = set()
+        for text in texts:
+            for match in gates_module._HYPHENED_WORDS.finditer(text):
+                parts = match.group().split("-")
+                pairs.update(f"{one}-{other}" for one, other in zip(parts, parts[1:],
+                                                                    strict=False))
+        return frozenset(pairs)
+
+    patch.setattr(gates_module, "_printed_pairs", typed)
+
+
+def _a_web_address_cut_at_a_hyphen_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_CUT_WORD", re.compile(r"([^\W\d_]+(?:-[^\W\d_]+)*)-$"))
+
+
+def _a_rest_in_capitals_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_in_lower_case", lambda left, right: left[-1].islower())
+
+
+def _a_cut_word_s_rest_stops_at_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_WORD_REST", re.compile(r"[^\W\d_]+"))
+
+
+def _a_suspended_hyphen_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE", frozenset())
+
+
+def _a_rest_that_is_a_word_joins_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE",
+                  frozenset({"and", "or", "nor", "to", "versus", "vs"}))
+
+
+def _a_hyphen_suspended_before_to_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE_HYPHENED", frozenset())
+
+
+def _a_word_two_forms_give_takes_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_the_one", lambda printed: sorted(printed)[0])
+
+
+def _a_part_of_one_letter_is_a_short_form_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 1)
+
+
+def _a_hyphen_is_put_back_inside_a_longer_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_ALONE", r"({})")
+
+
+def _a_lower_case_compound_takes_its_hyphen_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_HYPHENED_FORM",
+                  re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![\w-])"))
+
+
+def _no_hyphen_is_put_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 99)
+
+
 from generated import pdf_two_readings  # noqa: E402
 
 
@@ -37825,6 +38012,62 @@ def _the_bound_holds_under_xpdf(patch: pytest.MonkeyPatch) -> None:
 
 
 BROKEN = {
+    "a cut word keeps its hyphen": (
+        _a_cut_word_keeps_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a compound's hyphen is dropped": (
+        _a_compound_s_hyphen_is_dropped,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "the pairs are compared as typed": (
+        _the_pairs_are_compared_as_typed,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a web address cut at a hyphen is joined": (
+        _a_web_address_cut_at_a_hyphen_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a rest in capitals is joined": (
+        _a_rest_in_capitals_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a cut word's rest stops at its hyphen": (
+        _a_cut_word_s_rest_stops_at_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a suspended hyphen cuts a word": (
+        _a_suspended_hyphen_cuts_a_word,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a hyphen suspended before to cuts a word": (
+        _a_hyphen_suspended_before_to_cuts_a_word,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a rest that is a word joins nothing": (
+        _a_rest_that_is_a_word_joins_nothing,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a word two forms give takes a hyphen": (
+        _a_word_two_forms_give_takes_a_hyphen,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a part of one letter is a short form's": (
+        _a_part_of_one_letter_is_a_short_form_s,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a hyphen is put back inside a longer word": (
+        _a_hyphen_is_put_back_inside_a_longer_word,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a lower-case compound takes its hyphen back": (
+        _a_lower_case_compound_takes_its_hyphen_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "no hyphen is put back": (
+        _no_hyphen_is_put_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
     "a found number is said at its last line": (
         _a_found_number_is_said_at_its_last_line,
         test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
@@ -49780,6 +50023,22 @@ BROKEN = {
     ),
     "Availability of code is a data statement": (
         _availability_of_code_is_a_data_statement,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a data heading's number in letters is part of its title": (
+        _a_data_heading_s_number_in_letters_is_part_of_its_title,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "G4's data checks read no number in letters": (
+        _g4_s_data_checks_read_no_number_in_letters,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a Roman numeral without its stop is no heading's number": (
+        _a_roman_numeral_without_its_stop_is_no_number,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a word of one letter is a heading's number": (
+        _a_word_of_one_letter_is_a_heading_s_number,
         test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
     ),
     "a tag in a saved page is a space": (

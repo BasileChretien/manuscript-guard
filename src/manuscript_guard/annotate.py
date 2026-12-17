@@ -541,15 +541,19 @@ def _checked(text: str, pieces: list[_Piece], marks: list[Mark], pandoc: str) ->
     would have made curly, changes its block, and every mark there is taken out: which one
     did it is not worked out, and a number left unmarked is listed in the appendix all the
     same. What still reads differently then loses every mark in the file, so the copy never
-    reads otherwise than the manuscript does."""
+    reads otherwise than the manuscript does.
+
+    The file is read as the copy prints it, without its own header (`_without_header`): read
+    with it, a value put in the header that YAML cannot read made pandoc refuse the file, and
+    its marks were kept unchecked (round 1 of #1167)."""
     showing = {mark.anchor for mark in marks if not mark.unmarked}
     try:
-        plain = _blocks(_render(text, pieces, set()), pandoc)
+        plain = _blocks(_without_header(_render(text, pieces, set()), text), pandoc)
         if plain is None:
             return marks  # pandoc cannot read the manuscript; the build says so
         expected = [_key(block) for block in plain]
         for _attempt in range(2):
-            read = _blocks(_render(text, pieces, showing), pandoc)
+            read = _blocks(_without_header(_render(text, pieces, showing), text), pandoc)
             if read is None:
                 break
             changed = _changed_blocks(read, expected)

@@ -269,6 +269,38 @@ def test_the_annotated_copy_prints_no_manuscript_file_s_own_front_matter(
     assert IN_FRONT_MATTER in printed("manuscript.annotated.docx").replace("\u2019", "'")
 
 
+@needs_pandoc
+@pytest.mark.parametrize("subtitle", ["Fit by a model", "Fit by {{results.model.name}}"])
+def test_a_header_a_value_makes_unreadable_leaves_every_mark_checked(
+    project: Path, subtitle: str
+) -> None:
+    """A mark that changes how pandoc reads its paragraph is taken out whatever the file's
+    header holds. The check read the file with its header, and a bound value that YAML cannot
+    read made pandoc refuse it, so the marks were kept unchecked once the header was cut
+    from the copy (round 1 of #1167)."""
+    from manuscript_guard.annotate import READ_OTHERWISE, annotate_assembled
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.emit import Emitter
+
+    script = project / "analysis" / "02_model.py"
+    script.write_text("# names the model\n", encoding="utf-8")
+    emitter = Emitter(script, root=project)
+    emitter.value("model.name", "Cox: proportional hazards", label=True)
+    emitter.write()
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8").replace("\n---\n", f"\nsubtitle: {subtitle}\n---\n", 1)
+    # The width in the tag is read as a number, its mark changes the paragraph, and every
+    # mark there is taken out (test_corruption's test_a_mark_pandoc_reads_otherwise_is_taken_out).
+    path.write_text(text + '\nA figure <img src="f.png" width="300"> of 12 patients.\n',
+                    encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    namespace, results, _lit, _r = load_namespace(loaded)
+    assembled, _ = assemble(loaded, namespace, results)
+    _texts, marks = annotate_assembled(loaded, assembled, namespace, results, pandoc())
+    assert [mark.unmarked for mark in marks if mark.shown == "12"] == [READ_OTHERWISE]
+
+
 def test_the_figure_sheet_lists_the_exemptions_the_figure_declares(project: Path) -> None:
     """It read `presentational`; the sidecar sections are `allow` and `allow_source`.
 

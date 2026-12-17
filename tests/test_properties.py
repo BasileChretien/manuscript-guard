@@ -21350,8 +21350,8 @@ def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kep
 ) -> None:
     """The block is added after the file as it was, byte for byte; read back whole; written
     again with other entries, the rest of the file unchanged; and what `sync-bib` keeps is the
-    author's entries under DOI or PMID keys and the block, and not one under an arXiv key,
-    which Zotero is asked for (round 1 of #1115)."""
+    author's entries under identifier keys and the block, and not one under a malformed
+    identifier key, which Zotero is asked for (round 1 of #1115)."""
     outside, first, second = drawn
     once = written_module.with_block(outside, first)
     assert once.startswith(outside), (outside, once)
@@ -21362,10 +21362,12 @@ def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kep
         written_module.parts(once).before + written_module.parts(once).after)
     assert written_module.hand_written(twice) == {"smith2020", "doe2019",
                                                   "doi:10.1038/nature12373", "pmid:15317031",
-                                                  "arxiv:2101.00001"}  # fmt: skip
+                                                  "isbn:9780262033848",
+                                                  "arxiv:17060.3762"}  # fmt: skip
     kept = written_module.kept(twice)
     assert kept.endswith(written_module.END + "\n") and second in kept, kept
     assert "@article{doi:10.1038/nature12373," in kept and "@misc{pmid:15317031," in kept
+    assert "@book{isbn:9780262033848," in kept
     assert "smith2020" not in kept and "jabref" not in kept and "arxiv" not in kept, kept
     assert written_module.with_block(twice, "") == written_module.parts(twice).before + (
         written_module._block("") + written_module.parts(twice).after)
@@ -21415,6 +21417,101 @@ def _sync_bib_keeps_every_identifier_key(patch: pytest.MonkeyPatch) -> None:
 def _sync_bib_keeps_only_the_block(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(written_module, "kept", lambda text: written_module._block(
         written_module.parts(text).inside or ""))  # fmt: skip
+
+
+# ------------------------------------- a work cited by its arXiv identifier or ISBN, G7
+
+from generated import arxiv_identifiers, catalogue_titles, isbns  # noqa: E402
+
+from manuscript_guard.lookup import catalogues as catalogues_module  # noqa: E402
+
+
+def _rests_on_one_word(library: str, citoid: str, subtitle: str = "") -> str | None:
+    """What G7 says of an ISBN both catalogues have, under these titles."""
+    found = {"status": "found", "title": library, **({"subtitle": subtitle} if subtitle else {})}
+    return written_module.unconfirmed({"open_library": found,
+                                       "citoid": {"status": "found", "title": citoid}})
+
+
+@holds(100, catalogue_titles())
+def test_two_catalogues_agree_on_a_title_whichever_gives_which(drawn: dict[str, str]) -> None:
+    """An ISBN rests on both catalogues' word where each title holds 85% of the other's words
+    (`literature/written.unconfirmed`): a title agrees with itself in any case, and with
+    itself and its subtitle, which Open Library keeps apart and Citoid writes after a colon;
+    the title with two words or more added, and another book's, disagree with it, whichever
+    catalogue gives which."""
+    title, subtitle = drawn["title"], drawn["subtitle"]
+    assert _rests_on_one_word(title, drawn["cased"]) is None
+    assert _rests_on_one_word(drawn["cased"], title) is None
+    assert _rests_on_one_word(title, f"{title}: {subtitle}", subtitle) is None
+    assert _rests_on_one_word(title, title, subtitle) is None
+    for library, citoid in ((title, drawn["added"]), (drawn["added"], title),
+                            (title, drawn["other"]), (drawn["other"], title)):  # fmt: skip
+        assert _rests_on_one_word(library, citoid) is not None, (library, citoid)
+
+
+@holds(100, isbns())
+def test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book(drawn: dict[str, str]) -> None:
+    """An ISBN-10 and the ISBN-13 it equals, hyphens anywhere, are one book's key: the record
+    of each is bound to the same thirteen digits (`gates/identifier_keys.normal`); an ISBN-13
+    that opens with 979 is its own."""
+    for written, digits in ((drawn["ten"], drawn["digits"]), (drawn["thirteen"], drawn["digits"]),
+                            (drawn["other"], drawn["other_digits"])):  # fmt: skip
+        key = identifier_keys_module.looked_up(f"isbn:{written}")
+        assert key is not None and identifier_keys_module.normal(key) == digits, written
+
+
+@holds(100, arxiv_identifiers())
+def test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it(
+    drawn: dict[str, str],
+) -> None:
+    """DataCite registers a preprint's DOI without a version, `10.48550/arXiv.<id>`; arXiv's
+    API is asked for the identifier as cited, where DataCite does not know it. Each form of
+    identifier, cited with its version and without."""
+    from datetime import date
+
+    from manuscript_guard.lookup import run as lookup_run
+    from manuscript_guard.lookup.http import Response
+
+    services = lookup_run.Services(datacite="https://d.test/", arxiv="https://a.test/q")
+    for identifier in (drawn["new"], drawn["old"]):
+        for cited in (identifier, f"{identifier}v{drawn['version']}"):
+            assert identifier_keys_module.looked_up(f"arxiv:{cited}") is not None, cited
+            asked = []
+
+            def ask(request, asked=asked):
+                asked.append(request)
+                return Response(404, {}, b"{}")
+
+            planned = lookup_run.Planned(f"arxiv:{cited}", arxiv=cited, written=True)
+            lookup_run.look_up(planned, ask, services, lookup_run.Credentials(),
+                               date(2026, 12, 16))  # fmt: skip
+            assert [r.url for r in asked] == [
+                f"https://d.test/10.48550/arxiv.{identifier}",
+                f"https://a.test/q?id_list={cited.replace('/', '%2F')}"], (cited, asked)
+
+
+def _catalogues_agree_one_way(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.lookups import TITLE_HELD, title_held
+
+    patch.setattr(written_module, "_titles_agree", lambda library, theirs: (
+        title_held(library.get("title") or "", theirs) or 0) >= TITLE_HELD)  # fmt: skip
+
+
+def _a_catalogue_s_subtitle_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    original = written_module._titles_agree
+    patch.setattr(written_module, "_titles_agree", lambda library, theirs: original(
+        {"title": library.get("title")}, theirs))  # fmt: skip
+
+
+def _an_isbn_10_is_looked_up_as_typed(patch: pytest.MonkeyPatch) -> None:
+    original = identifier_keys_module.normal
+    patch.setattr(identifier_keys_module, "normal", lambda key: re.sub(
+        r"[\s-]", "", key.identifier) if key.kind == "isbn" else original(key))  # fmt: skip
+
+
+def _datacite_is_asked_for_the_version_cited(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(catalogues_module, "without_version", lambda identifier: identifier)
 
 
 # ------------------------------------------------------- a citation typed as text, G2
@@ -40099,6 +40196,22 @@ BROKEN = {
     "sync-bib keeps only the written entries": (
         _sync_bib_keeps_only_the_block,
         test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "an ISBN's two titles agree where Citoid's holds Open Library's": (
+        _catalogues_agree_one_way,
+        test_two_catalogues_agree_on_a_title_whichever_gives_which,
+    ),
+    "a catalogue's subtitle is not read": (
+        _a_catalogue_s_subtitle_is_not_read,
+        test_two_catalogues_agree_on_a_title_whichever_gives_which,
+    ),
+    "an ISBN-10 key is looked up as typed": (
+        _an_isbn_10_is_looked_up_as_typed,
+        test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book,
+    ),
+    "DataCite is asked for the version of an arXiv preprint cited": (
+        _datacite_is_asked_for_the_version_cited,
+        test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it,
     ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,

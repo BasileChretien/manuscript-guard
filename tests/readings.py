@@ -2021,6 +2021,25 @@ def _written_titles() -> Reading:
     return written
 
 
+@reading("catalogue titles")
+def _catalogue_titles() -> Reading:
+    """Whether the entry of a book cited by its ISBN rests on one catalogue's word, where
+    Open Library gives one title, with its subtitle apart, and Citoid another, each way round
+    (`literature/written.unconfirmed`)."""
+    from manuscript_guard.literature.written import unconfirmed
+
+    def one(library: str, subtitle: str, citoid: str) -> str | None:
+        found = {"status": "found", "title": library, "subtitle": subtitle}
+        return unconfirmed({"open_library": found, "citoid": {"status": "found",
+                                                              "title": citoid}})  # fmt: skip
+
+    def said(given: dict[str, str]) -> list[str | None]:
+        return [one(given["library"], given["subtitle"], given["citoid"]),
+                one(given["citoid"], given["subtitle"], given["library"])]
+
+    return said
+
+
 @reading("title alike")
 def _title_alike() -> Reading:
     """How alike a cited title is to a registered one, each way, by which G7 takes a work a

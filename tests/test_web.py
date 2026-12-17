@@ -437,9 +437,11 @@ def test_the_pages_policy_names_the_hosts_lookup_asks_and_no_others() -> None:
     from urllib.parse import urlsplit
 
     from manuscript_guard.auditing import registration
-    from manuscript_guard.lookup.run import Services
+    from manuscript_guard.lookup.run import KEYS_ONLY, Services
 
-    asked = {f"https://{urlsplit(getattr(Services(), f.name)).hostname}" for f in fields(Services)}
+    # Not the catalogues only an arXiv or ISBN key asks, which an audit never plans.
+    asked = {f"https://{urlsplit(getattr(Services(), f.name)).hostname}"
+             for f in fields(Services) if f.name not in KEYS_ONLY}  # fmt: skip
     # And the registries of the paper's own registration numbers (`auditing.registration`).
     asked |= {f"https://{urlsplit(base).hostname}" for base in registration.asked_at()}
     page, policy = _policy()

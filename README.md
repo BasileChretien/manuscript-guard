@@ -622,7 +622,9 @@ false alarm or a miss, reported with the smallest text that shows it. The
 report for you to read and post. A profile of a journal you submit to
 ([journal profiles](docs/journal-profiles.md)) and a recipe for a reporting checklist that
 is missing are contributions too.
-[Testers wanted](docs/testers.md) asks for one audit of your own paper.
+[Testers wanted](docs/testers.md) asks for one audit of your own paper; it is also in
+[Japanese](docs/testers.ja.md) and [Chinese](docs/testers.zh.md), as is the
+[landing page](https://basilechretien.github.io/manuscript-guard/).
 [CONTRIBUTING.md](CONTRIBUTING.md) says how, and [supporting the project](docs/funding.md)
 lists the ways to help, with and without money.
 

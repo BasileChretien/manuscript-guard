@@ -622,6 +622,7 @@ features:
       - tests/test_zotero.py::test_lookup_asks_about_the_cited_keys_only
       - tests/test_zotero.py::test_sync_bib_writes_zoteros_export_of_the_cited_keys
       - tests/test_latex_cite.py::test_sync_bib_refuses_a_manuscript_its_reader_refuses
+      - tests/test_sync_bib.py
       - tests/test_sync_sources.py
       - tests/test_fetch_sources.py
 

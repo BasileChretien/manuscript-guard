@@ -1128,6 +1128,18 @@ DEFINING = (
     ("each held a new rank spot (NR band; Box 1)", "(NR", "NR"),
     ("the HCQ (hydroxychloroquine) dose", "HCQ (", "HCQ"),
     ("the MTX (Methotrexate,) dose", "MTX (", "MTX"),
+    # A note's comma pairs (Basile, 2026-12-16, "Label or run"): after a label, a semicolon
+    # dividing them, in bold or not, one pair alone, the label after a sentence (a label that
+    # opens its paragraph opens a glossary, which may run over the next piece,
+    # `glossary.opened`); and in a run of two with no label, after a sentence, a stop or a
+    # semicolon dividing them, a long form of one word, and one after a pair whose long form
+    # runs past its line's end, which is read on past (round 1 of #1118).
+    ("Values are counts. Abbreviations: GSR, grey stone ratio; DRM, dark river mark.", "DRM,",
+     "DRM"),
+    ("Values are means. **Abbreviations:** KTR, keel tide ratio.", "KTR,", "KTR"),
+    ("Counts are given. TFX, tall fern index. BLR, bright lake ratio.", "TFX,", "TFX"),
+    ("HBX, hydroboraxine; PLX, pale lake index.", "HBX,", "HBX"),
+    ("SFJ, slow fen\nindex; WMR, wide marsh ratio.", "WMR,", "WMR"),
 )  # fmt: skip
 
 #: A dash definition at the very end of the text, which every example of `bracketed` ends
@@ -1280,6 +1292,20 @@ NOT_DEFINING = (
     ("answers were coded (fully agree, FG; fully disagree, FDG)", "FG;", "FG"),
     ("the odds rose (OR 3; Table 2)", "(OR", "OR"),
     ("the spread of the data (SD 12; Table 1)", "(SD", "SD"),
+    # Comma pairs that are no note's: one alone after a sentence, one inside a sentence,
+    # a label's pair whose words do not spell its short form, and one whose long form would
+    # run on into a list item, nor a pair after it, since the run ends before the item; and
+    # pairs whose long form runs past its line's end, in a run and before the next sentence,
+    # which define nothing (Basile, 2026-12-17, "Defines nothing"; round 1 of #1118).
+    ("We began. QSR, quiet stone ratio. Then we read it.", "QSR,", "QSR"),
+    ("Then in NMQ, narrow moor quality, it was high.", "NMQ,", "NMQ"),
+    ("Values are rates. Abbreviations: KLM, the index; PQW, pale quarry width.", "KLM,",
+     "KLM"),
+    ("Values are sums. Abbreviations: NMR, narrow\n- moor ratio", "NMR,", "NMR"),
+    ("SFL, soft fen\n- lane; WMT, wide marsh tide.", "WMT,", "WMT"),
+    ("SFK, soft fen\nkey; WMS, wide marsh scale.", "SFK,", "SFK"),
+    ("Abbreviations: QCI, quiet cove index; ICV, inner cave vault\nData are shown.", "ICV,",
+     "ICV"),
 )  # fmt: skip
 
 #: What has capitals together and is no abbreviation: a time of day, `11:00AM` read as
@@ -27139,6 +27165,122 @@ def pdf_keywords_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[int
     return out
 
 
+#: Where a PDF's line that holds a summary of the paper's name alone stands
+#: (`auditing.pdf.headings_of`; Basile, 2026-12-16, after a paper reviewed that day whose
+#: Abstract ran on through its box of highlights): each kind a paper's lines, each with its
+#: level where it is a heading, else None; `{summary}` the name as drawn, `{other}` another,
+#: `{capital}` and `{small}` the name in a sentence and in small letters, `{w}` words. Under
+#: the Abstract's words, under its run-in label, after a structured Abstract's parts, after
+#: its run-in "Keywords:" with words after it, and before one, the line is a heading that ends
+#: the Abstract; a second one after it, one before the Abstract, one in the Results, one in a
+#: paper with no Abstract, one in a sentence and one in small letters are none, and so are one
+#: between a structured Abstract's heading and its first part and one between two of its parts,
+#: whose main text names its parts again (round 1 of #1126: as headings, they cut the parts
+#: there and left the paper unplaced).
+PDF_SUMMARY_PAPERS = {
+    "under the Abstract's words": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "under its run-in label": (
+        ("Abstract: Of 412 {w}, 77 fell.", 1), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "after a structured Abstract's parts": (
+        ("Abstract", 1), ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2),
+        ("We read {w}.", None), ("Results", 2), ("Of 412 {w}, 77 fell.", None),
+        ("Conclusions", 2), ("They matter.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "between a structured Abstract's heading and its parts": (
+        ("Abstract", 1), ("{summary}", None), ("Up to 93% {w} recovered.", None),
+        ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2), ("We read {w}.", None),
+        ("Results", 2), ("Of 412 {w}, 77 fell.", None), ("Conclusions", 2),
+        ("They matter.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "among a structured Abstract's parts": (
+        ("Abstract", 1), ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2),
+        ("We read {w}.", None), ("{summary}", None), ("Up to 93% {w} recovered.", None),
+        ("Results", 2), ("Of 412 {w}, 77 fell.", None), ("Conclusions", 2),
+        ("They matter.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "after its keywords": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("Keywords: falls; records", 1),
+        ("In {w} records.", None), ("{summary}", 1), ("Up to 93% {w} recovered.", None),
+        ("Introduction", 1), ("In 2019, {w} were 15.", None), ("Results", 1),
+        ("Of 412 {w}, 77 fell.", None)),
+    "before its keywords": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Keywords: falls; records", None),
+        ("Introduction", 1), ("In 2019, {w} were 15.", None), ("Results", 1),
+        ("Of 412 {w}, 77 fell.", None)),
+    "after another": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("{other}", None), ("Of 77 {w}, 12 fell.", None),
+        ("Introduction", 1), ("In 2019, {w} were 15.", None), ("Results", 1),
+        ("Of 412 {w}, 77 fell.", None)),
+    "before the Abstract": (
+        ("{summary}", None), ("Up to 93% {w} recovered.", None), ("Abstract", 1),
+        ("Of 412 {w}, 77 fell.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "in the Results": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("Introduction", 1),
+        ("In 2019, {w} were 15.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None),
+        ("{summary}", None), ("Up to 93% {w} recovered.", None), ("Discussion", 1),
+        ("It was so for {w}.", None)),
+    "with no Abstract": (
+        ("{summary}", None), ("Up to 93% {w} recovered.", None), ("Introduction", 1),
+        ("In 2019, {w} were 15.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "in a sentence": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{capital} of the {w} follow.", None),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "in small letters": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{small}", None),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+}  # fmt: skip
+#: How a summary's name is set on its line, and the title read of it: as it stands, its first
+#: letter a capital; in capitals; with a colon after it.
+PDF_SUMMARY_FORMS = {"as it stands": ("{}", "{}"), "in capitals": ("{upper}", "{upper}"),
+                     "with a colon": ("{}:", "{}")}  # fmt: skip
+
+
+@st.composite
+def pdf_summary_papers(
+    draw: st.DrawFn,
+) -> list[tuple[list[str], list[tuple[int, str]], set[int], tuple[int, ...]]]:
+    """A PDF's lines for every kind of `PDF_SUMMARY_PAPERS`, in an order drawn, under a title,
+    each with a name of `text.section_names.PAPER_SUMMARIES` drawn, set in a form of
+    `PDF_SUMMARY_FORMS` drawn, and another name; with its headings `(line, title)`, the lines
+    of its run-in labels, and the levels `PdfText.placed` gives them."""
+    from manuscript_guard.text.section_names import PAPER_SUMMARIES
+
+    names = sorted(PAPER_SUMMARIES)
+    out = []
+    for kind in draw(st.permutations(list(PDF_SUMMARY_PAPERS))):
+        name, other = draw(st.permutations(names))[:2]
+        capital = name[:1].upper() + name[1:]
+        shape, read = PDF_SUMMARY_FORMS[draw(st.sampled_from(sorted(PDF_SUMMARY_FORMS)))]
+        summary = shape.format(capital, upper=name.upper())
+        title = read.format(capital, upper=name.upper())
+        lines, headings, run_in, levels = ["Falls in older patients"], [], set(), []
+        for text, level in PDF_SUMMARY_PAPERS[kind]:
+            words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
+            line = text.format(summary=summary, other=other[:1].upper() + other[1:],
+                               capital=capital, small=name, w=words)
+            lines.append(line)
+            if level is None:
+                continue
+            label = line.split(":")[0] if text.startswith(("Abstract:", "Keywords:")) else None
+            if label is not None:
+                run_in.add(len(lines))
+            headings.append((len(lines), label or (title if text == "{summary}" else line)))
+            levels.append(level)
+        out.append((lines, headings, run_in, tuple(levels)))
+    return out
+
+
 #: A reference list under a PDF's line that opens on the list's name and goes on, as a paper
 #: reviewed on 2026-12-16 set its supplement's list under "References for the supplementary
 #: tables", repeated at the next page's top (`auditing.pdf._list_named`): each kind the
@@ -30296,6 +30438,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         placed_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         pdf_keywords_papers().flatmap(
             lambda drawn: st.sampled_from([lines for lines, _headings in drawn])),
+        pdf_summary_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         pdf_list_title_papers().flatmap(
             lambda drawn: st.sampled_from([lines for lines, _headings in drawn]))),
     "word abstract": st.one_of(
@@ -30743,6 +30886,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             "known": st.lists(st.sampled_from(("ROR", "CI", "II")), max_size=2),
         }
     ),
+    "definitions by shape": bracketed().map(lambda drawn: {"text": drawn[0]}),
     "abbreviation edits": st.one_of(
         st.fixed_dictionaries({
             "text": texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS)),

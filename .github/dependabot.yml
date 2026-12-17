@@ -1,0 +1,22 @@
+# Dependabot proposes the newer releases of the actions this repository runs, all in one pull
+# request a month: the workflows (.github/workflows), the action a paper's workflow runs
+# (action.yml) and the composite actions under .github/actions. The workflows pin each action
+# to a commit with its release named beside it (`@<sha> # v6.1.0`), and the pull request moves
+# both. A release is proposed once it is a week old, so that one withdrawn soon after it came
+# out is not taken. One a month, because every pull request runs the whole of CI.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci

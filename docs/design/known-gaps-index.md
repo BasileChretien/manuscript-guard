@@ -720,6 +720,13 @@ hand: run it after adding an entry, closing one or changing a title.
 - The daily update runs only when a manuscript-guard command does.
 - The daily update knows a CI runner by its variables.
 - The daily update leaves what needs an administrator's rights.
+- `doctor` gives conda's line where it finds no conda.
+- A conda or pixi copy is held to conda-forge's record at anaconda.org.
+- pip's copy in a conda environment is named left by each day's update while it is out of date.
+- A copy uv's pip put in a conda environment is given pip's line.
+- A pixi workspace's copy is not asked about a newer version.
+- The session-start warning gives a conda or pixi copy pip's line.
+- doctor asks conda-forge's record once more, with no limit of its own, where pandoc or poppler is missing.
 - A lookup takes a start that reaches no registry for a computer with no network.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
@@ -903,4 +910,5 @@ hand: run it after adding an entry, closing one or changing a title.
 - A Word paper's reference list under no heading is found only by a field, a content control or a style this reads (Basile, 2026-12-14).
 - Links to the code are written in the documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org
 - The language server shows `check`'s findings, and reads only G2's pass as the author types
+- The VS Code and Positron extension starts the server, and no test starts an editor
 - The template repository is written from the newest `v` tag

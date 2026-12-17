@@ -59,7 +59,7 @@ dev = [
   "hatchling",
   "hatch-fancy-pypi-readme>=24.1",
   "hypothesis==6.168.5",
-  "pypdf==6.10.2",
+  "pypdf==6.21.4",
   "pygls>=2.1,<4",
 ]
 # `manuscript-guard lsp`, the language server an editor starts (docs/editor.md). pygls 2 is

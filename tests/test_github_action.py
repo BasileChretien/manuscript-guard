@@ -313,8 +313,10 @@ def test_an_update_that_fails_every_time_is_said_to_have_failed(
 
 
 def test_an_action_of_a_third_party_is_pinned_to_a_commit(tmp_path: Path) -> None:
-    """GitHub's own actions by their major tag, as ci.yml has them; manuscript-guard's by the
-    version installed; any other by a full commit, which its owner cannot move."""
+    """In the action and in the workflow `init` writes, which run in a paper's repository:
+    GitHub's own actions by their major tag (ci.yml, which runs only here, pins them to a
+    commit); manuscript-guard's by the version installed; any other by a full commit, which
+    its owner cannot move."""
     for uses in _uses(tmp_path):
         name, ref = uses.split("@", 1)
         if name.startswith("actions/"):

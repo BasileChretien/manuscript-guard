@@ -26,14 +26,12 @@
 expected:
   - reading: pdf headings
     why: >-
-      where no line of a PDF names its reference list alone, the first line that opens on the
-      list's name and goes on, "References for the supplementary tables", eight words at most
-      with no stop, colon, semicolon or comma at its end, a word after the name and an entry
-      on the line after it, is the list's heading under that name (a paper reviewed on
-      2026-12-16, whose supplement's list was read as its text). The inputs now hold such
-      lines, repeated, beside a name alone, and as text in each way the rule refuses; the
-      entry it replaces, for a run-in "Keywords:" (window C of the real-paper corpus, row 8),
-      is spent
+      a PDF's line under the Abstract's last heading that holds a summary of the paper's name
+      alone, "Highlights", "Author summary", "Significance", ends the Abstract and is a
+      heading at its level (Basile, 2026-12-16, after a paper reviewed that day whose Abstract
+      ran on through its box of highlights); the generated inputs hold such papers, and the
+      base reads the line as the Abstract's text. Every other heading is the same; the entry
+      it replaces, #1138's for a reference list's title that goes on, is spent
   - reading: report passages
     why: >-
       a line of a reviewer's report that opens on ">" under a line of the report's own goes on
@@ -262,14 +260,6 @@ expected:
       weighted, as "weighted" does, unless a word before it in its clause says not (Basile,
       2026-11-21, "Caption wording": the 31 shares of docx-psych-B2's supplementary tables
       in the real-paper corpus); the entry it replaces, decision 31's, is spent
-  - reading: abbreviations
-    why: >-
-      a short form with a digit in it, defined and not used again, "a score at 15 minutes
-      (SCE1)", is a question to the author and no warning (Basile, 2026-11-29, "Report as a
-      question"; 15 of those judged in the real-paper corpus were no fault, symbols of genes
-      and proteins beside their names, and 6 were): the base warns of it. Every other
-      finding on it, and on a form without a digit, is as it was. The entry it replaces, for
-      "Hide them", is spent
   - reading: licence codes
     why: >-
       a Creative Commons licence's code alone in a bracket, "a Creative Commons Attribution
@@ -284,12 +274,6 @@ expected:
       gives no second meaning, "and/or data files whenever feasible (AERA, 2024)"; and an
       organisation's proper name, or a surname, that only citations give is not unused. Every
       other bracket is read as the base reads it. The reading is new
-  - reading: abbreviations of a PDF's text
-    why: >-
-      in a PDF's text with no heading that names the Abstract, what stands before its keywords
-      is read apart (the entry for "abstracts read apart"), so a form defined above a line of
-      keywords, "Key words: QXE, ROR", and one used in its first section are in two texts; the
-      entry it replaces, for "Report as a question", is spent
   - reading: abstracts read apart
     why: >-
       G14 reads apart an Abstract no heading names alone (Basile, 2026-11-29, "All three":
@@ -306,10 +290,6 @@ expected:
       the same (the entry for `abbreviations`, "Hide them"): a title in a link's definition
       defines nothing, so no edit writes it out; the entry it replaces, for "A link defines
       nothing", is spent
-  - reading: audit abbreviations
-    why: >-
-      the audit gives G14's findings, so the same (the entry for `abbreviations`, "Report as a
-      question"); the entry it replaces, for "Hide them", is spent
   - reading: abstract against results
     why: >-
       a number of the Abstract not found where the paper reports that the Introduction, its
@@ -759,6 +739,34 @@ expected:
       on the line after the option, a curly quote and `manuscript-guard "submit"`, the kinds
       new in this pull request, are let through by the base and held by the working tree; a
       message in quotes in which nothing is expanded is let through by both
+  - reading: abbreviations
+    why: >-
+      a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
+      care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      nothing
+  - reading: abbreviations of a PDF's text
+    why: >-
+      a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
+      care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      nothing
+  - reading: audit abbreviations
+    why: >-
+      a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
+      care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      nothing
+  - reading: definitions by shape
+    why: >-
+      a note's comma pairs define their short forms, "HCQ, hydroxychloroquine; ICU, intensive
+      care unit", after an "Abbreviations:" label or in a run of two pairs or more divided by
+      semicolons or stops, where the base read none (item 2 of an author's paper's audit;
+      Basile, 2026-12-16, "Label or run"); the inputs now hold such notes and pairs that define
+      nothing; this reading is new, and holds every shape of definition in each example
   - reading: printed identifiers
     why: >-
       a DOI that ends a line on its hyphen is joined to the rest on the next line where that rest

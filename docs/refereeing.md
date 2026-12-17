@@ -69,8 +69,11 @@ and `--lookup`, the causal words, the cited sentences, and the words (G6, G14). 
   not. A line under the Abstract's heading, after its words, that opens on "Keywords:" and
   goes on ends the Abstract, as a Word paper's does: the headings after it are the main
   text's, and where words stand after it before the next heading it is a heading
-  "Keywords", the rest of its line the keywords. Where the names repeat, a line after the
-  Abstract that opens on
+  "Keywords", the rest of its line the keywords. The first line under the Abstract that
+  holds a summary of the paper's name alone, "Highlights", "Author summary",
+  "Significance", ends it too, as a Word paper's heading named so does: what stands under it
+  is the summary's, and the Abstract's numbers are not taken from it. Where the names
+  repeat, a line after the Abstract that opens on
   "Experiment 1:" or "Study 1:", with a section's name after it, is a heading over the names
   after it, so a multi-study paper's repeated Method and Results are each read under their
   own study; "Experiment 1 (n = 99)" and "Experiment 1." are not.

@@ -120,42 +120,38 @@ def test_each_workflow_names_its_permissions_and_three_jobs_alone_write() -> Non
 
 # ------------------------------------------------------------------------ the page's start
 
-ORIGIN = (
-    "github.event.workflow_run.conclusion == 'success'",
-    "github.event.workflow_run.event == 'workflow_run'",
-    "github.event.workflow_run.head_repository.full_name == github.repository",
+#: The first job's condition, whole: by hand, or after a run of publish.yml of this repository
+#: that passed. Compared as written, so that no clause can be dropped or grouped otherwise.
+STARTS = (
+    "github.repository == 'BasileChretien/manuscript-guard'"
+    " && (github.event_name == 'workflow_dispatch'"
+    " || (github.event.workflow_run.conclusion == 'success'"
+    " && github.event.workflow_run.event == 'workflow_run'"
+    " && github.event.workflow_run.head_repository.full_name == github.repository))"
 )
-
-
 RELEASED = (
     'select(.name == "Tag the commit and make the GitHub Release" and .conclusion == "success")'
 )
-NEWEST = "git tag --list 'v*'"
+#: The step `tag`: the newest tag, taken only inside the `if` on the job that tags.
+TAKEN = re.compile(
+    r'^( *)if \[ "\$tagged" != "0" \]; then\n +tag=\$\(git tag --list \'v\*\'[^\n]*\n\1fi$',
+    re.MULTILINE,
+)
 
 
 def _deploys_only_after_a_release_here(workflow: dict) -> None:
-    """The first job's condition: by hand, or after a run of publish.yml that passed, all of
-    its clauses at once. A run is publish.yml's own when workflow_run started it in this
-    repository, since nothing else starts that file: a workflow a fork's pull request adds
-    under the same name is started by the pull request, and is the fork's. Its step `tag`
-    then takes the newest tag only where that run's job that tags succeeded, so a run that
-    released nothing deploys nothing. Every other job waits for the first."""
+    """A run is publish.yml's own when workflow_run started it in this repository, since
+    nothing else starts that file: a workflow a fork's pull request adds under the same name
+    is started by the pull request, and is the fork's. The step `tag` then takes the newest
+    tag only where that run's job that tags succeeded, so a run that released nothing deploys
+    nothing. Every other job waits for the first."""
     assert workflow[True]["workflow_run"]["workflows"] == ["Publish to PyPI"]
     jobs = workflow["jobs"]
-    parts = jobs["which"]["if"].split("||")
-    assert len(parts) == 2, "by hand, or after a run: no other way in"
-    by_hand, after_a_run = parts
-    assert "github.event_name == 'workflow_dispatch'" in by_hand
-    rest = after_a_run
-    for said in ORIGIN:
-        assert said in rest, said
-        rest = rest.replace(said, "", 1)
-    assert re.fullmatch(r"[\s()]*(?:&&[\s()]*)*", rest), rest
-    assert rest.count("&&") == len(ORIGIN) - 1, rest
-    assert "github.repository == 'BasileChretien/manuscript-guard'" in by_hand
+    assert " ".join(jobs["which"]["if"].split()) == STARTS
     (tag,) = [step for step in jobs["which"]["steps"] if step.get("id") == "tag"]
-    assert RELEASED in tag["run"], "the newest tag is taken whatever the run did"
-    assert tag["run"].index('if [ "$tagged" != "0" ]') < tag["run"].index(NEWEST)
+    assert RELEASED in tag["run"], "the job that tags is not asked after"
+    assert TAKEN.search(tag["run"]), "the newest tag is taken whatever the run did"
+    assert tag["run"].count("git tag --list") == 1, "the newest tag is taken elsewhere too"
     waits = {"which"}
     for name, job in jobs.items():
         if name != "which":
@@ -167,33 +163,67 @@ def test_the_page_is_deployed_after_a_release_of_this_repository_and_nothing_els
     _deploys_only_after_a_release_here(_workflow(PAGES))
 
 
-@pytest.mark.parametrize("dropped", range(len(ORIGIN)), ids=["passed", "event", "repository"])
-def test_a_condition_dropped_from_the_pages_start_is_found(dropped: int) -> None:
+DISPATCH = "github.event_name == 'workflow_dispatch'"
+PASSED = "github.event.workflow_run.conclusion == 'success'"
+EVENT = "github.event.workflow_run.event == 'workflow_run'"
+HEAD = "github.event.workflow_run.head_repository.full_name == github.repository"
+HERE = "github.repository == 'BasileChretien/manuscript-guard'"
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"{HERE} && ({DISPATCH} || (true && {EVENT} && {HEAD}))",
+        f"{HERE} && ({DISPATCH} || ({PASSED} && true && {HEAD}))",
+        f"{HERE} && ({DISPATCH} || ({PASSED} && {EVENT} && true))",
+        f"{HERE} && ({DISPATCH} || ({PASSED} && !({EVENT}) && {HEAD}))",
+        f"({HERE} && {DISPATCH} || {PASSED}) && {EVENT} && {HEAD}",
+        f"{HERE} && {DISPATCH} || ({PASSED} && {EVENT} && {HEAD})",
+        f"{HERE} || ({DISPATCH} || ({PASSED} || {EVENT} || {HEAD}))",
+    ],
+    ids=[
+        "any conclusion",
+        "any event",
+        "any repository",
+        "the event negated",
+        "a run by hand never deploys",
+        "the repository unchecked after a run",
+        "either clause",
+    ],
+)
+def test_a_pages_start_dropped_or_grouped_otherwise_is_found(condition: str) -> None:
     workflow = _workflow(PAGES)
-    workflow["jobs"]["which"]["if"] = workflow["jobs"]["which"]["if"].replace(
-        ORIGIN[dropped], "true"
-    )
+    workflow["jobs"]["which"]["if"] = condition
     with pytest.raises(AssertionError):
         _deploys_only_after_a_release_here(workflow)
+
+
+NEWEST = "tag=$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
 
 
 @pytest.mark.parametrize(
     ("said", "instead"),
     [
         (' and .conclusion == "success"', ""),
-        ("&&", "||"),
+        (f'  if [ "$tagged" != "0" ]; then\n    {NEWEST}\n  fi', f"  {NEWEST}"),
+        (
+            f'  if [ "$tagged" != "0" ]; then\n    {NEWEST}\n  fi',
+            f'  if [ "$tagged" != "0" ]; then :; fi; {NEWEST}',
+        ),
+        (
+            f'  if [ "$tagged" != "0" ]; then\n    {NEWEST}\n  fi',
+            f'  if [ "$tagged" != "0" ]; then\n    {NEWEST}\n  fi\n  {NEWEST}',
+        ),
     ],
-    ids=["any conclusion of the job that tags", "either clause"],
+    ids=["any conclusion of the job that tags", "no if", "an empty if", "taken after the if"],
 )
-def test_a_pages_start_that_takes_a_run_which_released_nothing_is_found(
+def test_a_pages_tag_taken_after_a_run_which_released_nothing_is_found(
     said: str, instead: str
 ) -> None:
     workflow = _workflow(PAGES)
-    which = workflow["jobs"]["which"]
-    which["if"] = which["if"].replace(said, instead)
-    for step in which["steps"]:
-        if step.get("id") == "tag":
-            step["run"] = step["run"].replace(said, instead)
+    (tag,) = [step for step in workflow["jobs"]["which"]["steps"] if step.get("id") == "tag"]
+    assert said in tag["run"]
+    tag["run"] = tag["run"].replace(said, instead)
     with pytest.raises(AssertionError):
         _deploys_only_after_a_release_here(workflow)
 

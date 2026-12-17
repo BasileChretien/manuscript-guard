@@ -83,6 +83,9 @@ def test_a_short_form_cut_at_its_hyphen_still_keeps_it() -> None:
     ("from low-", "to middle-income towns"),
     ("Most sites were in low-", "to middle-income countries (LMICs)."),
     ("neither short-", "nor long-term use"),
+    # A second suspended hyphen next, or a hyphened word that opens on a digit (round 4).
+    ("Sites were in low-", "to middle- and high-income countries."),
+    ("a two-", "to 3-fold rise"),
 ])
 def test_no_other_line_s_end_is_joined(texts: tuple[str, ...]) -> None:
     assert _join(*texts) == list(texts)
@@ -99,6 +102,13 @@ def test_a_word_cut_before_and_or_or_or_before_to_and_a_hyphened_word_stays_cut(
     assert _join("at the Rol-", "and Garros final") == ["at the Rol-", "and Garros final"]
     assert _join("on a col-", "or scale") == ["on a col-", "or scale"]
     assert _join("A pho-", "to self-portrait hung.") == ["A pho-", "to self-portrait hung."]
+
+
+def test_a_suspended_hyphen_before_to_or_nor_and_a_plain_word_is_joined() -> None:
+    """Known gaps: before "to" or "nor", a hyphen is suspended only where a hyphened word
+    comes next on the line (round 4 of #1123)."""
+    assert _join("in low-", "to middle income countries")[0] == "in lowto"
+    assert _join("neither short-", "nor long term use")[0] == "neither shortnor"
 
 
 def test_a_word_is_not_joined_across_two_paragraphs_or_into_a_heading() -> None:

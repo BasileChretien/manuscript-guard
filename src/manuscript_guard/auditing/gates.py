@@ -325,9 +325,10 @@ _HYPHENED_WORDS = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)+")
 _SUSPENDED_BEFORE = frozenset({"and", "or", "versus", "vs"})
 #: Words a suspended hyphen stands before only where a hyphened word follows them on the line,
 #: "low- to middle-income", "short- nor long-term": "do-" then "nor was" is "donor" and "pho-"
-#: then "to was" is "photo" (rounds 2 and 3 of #1123).
+#: then "to was" is "photo" (rounds 2 and 3 of #1123). A word of letters or digits then a
+#: hyphen is hyphened, "middle- and high-income", "3-fold" (round 4).
 _SUSPENDED_BEFORE_HYPHENED = frozenset({"to", "nor"})
-_HYPHENED_NEXT = re.compile(r"\s+[^\W\d_]+-[^\W\d_]")
+_HYPHENED_NEXT = re.compile(r"\s+[^\W_]+-")
 
 
 def _joined(texts: list[str], cited: list[str], paragraphs: tuple[int, ...],

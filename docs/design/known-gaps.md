@@ -39,6 +39,10 @@ a fix".
     is joined, "do-" then "nor was" giving "donor" (rounds 2 and 3 of #1123). Pinned by
     `tests/test_audit_cut_words.py::test_a_word_cut_before_and_or_or_or_before_to_and_a_hyphened_word_stays_cut`
     and `tests/test_audit_cut_words.py::test_a_word_cut_before_a_rest_that_is_a_word_is_joined`.
+  - A suspended hyphen before "to" or "nor" and a word with no hyphen is read as a cut word,
+    an accepted limit: "low-" then "to middle income" gives "lowto", and "short-" then "nor
+    long term" gives "shortnor" (round 4 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_suspended_hyphen_before_to_or_nor_and_a_plain_word_is_joined`.
   - Where the lines are not rebuilt, a short form the paper itself types without the hyphen
     it prints elsewhere, "GPSRT" beside "GPS-RT", is read with the hyphen too, so its two
     spellings are not told apart. Pinned by

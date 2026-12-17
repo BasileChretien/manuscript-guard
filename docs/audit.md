@@ -409,10 +409,12 @@ lost its bold. It makes three notes, none counted by `--strict`:
 
 - `statement-placeholder`: a sentence of a statement that says its text is still to come ("to
   be added", "to be confirmed", "placeholder"); or a whole sentence, from its first word to
-  its stop, of one of two forms. One is "[The|Our] [possessive] [kind] <what the statement is
-  made of> [details|information|number|form|report] [of|for|from <names>] is/are [still]
-  pending.": "The disclosures of AB, CD and EF are still pending.", "CD's disclosure is still
-  pending.", "The approval number is pending.". The other is "[<what it is made of>]
+  its stop, of one of two forms. One is "[The|Our] [<possessive> [kind] disclosure | [kind]
+  <what the statement is made of>] [details|information|number|form|report] [(…)]
+  [of|for|from <names>] is/are/remains [still|currently] pending.": "The disclosures of AB, CD
+  and EF are still pending.", "CD's disclosure is still pending.", "The approval number is
+  pending.". After a possessive only a disclosure or a declaration is read, so "AB's funding
+  is pending." says nothing of the statement. The other is "[<what it is made of>]
   [details|information] to follow.": "To follow.", "Funding details to follow.". Or a
   statement that says only that it is to come. A "patent pending", or a patent or grant
   application that is pending, is a disclosure and says no such thing, even after a clause

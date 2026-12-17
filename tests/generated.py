@@ -14152,13 +14152,14 @@ SAID_AFTER_DATA = (" The logs list each flight. Logs checked twice. AB and CD. D
                    " will be shared after publication with investigators approved by the board.")
 #: Things a competing interests statement discloses as pending, which say nothing of the
 #: statement's own text, the statement's matter named elsewhere in the sentence or opening it
-#: before a clause of something else (rounds 1, 2 and 4 of #1120).
+#: before a clause of something else, or after a possessive (rounds 1, 2, 4 and 5 of #1120).
 PENDING_FACTS = (" AB is an inventor on a patent application that is pending. A grant"
                  " application of CD is currently pending. EF has received funding from the"
                  " Kite Trust and is an inventor on a patent application that is pending. As"
                  " listed in the disclosure form, GH has a grant application that is pending."
                  " Funding for AB's travel was received from Pfizer, and AB holds a patent"
-                 " application that is pending. AB's patent application is pending.")
+                 " application that is pending. AB's patent application is pending. AB's"
+                 " funding is pending.")
 #: Statements G4 reads as one kind under other names, each pair in the same words, which are
 #: two statements and not one printed twice (Basile, 2026-12-17, "Same name too").
 OTHER_NAMES_ALIKE = ("# Acknowledgements\n\nNot applicable.\n\n# Grant support\n\nNot "

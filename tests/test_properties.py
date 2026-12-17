@@ -37359,6 +37359,11 @@ def _a_possessive_opens_no_pending_subject(patch: pytest.MonkeyPatch) -> None:
                   audit_statements._own_pending(audit_statements._NAMES, possessive="(?!)"))
 
 
+def _a_possessive_opens_any_pending_subject(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_OWN_PENDING", audit_statements._own_pending(
+        audit_statements._NAMES, disclosed=audit_statements._OWN_MATTER))
+
+
 def _to_follow_is_no_placeholder(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(audit_statements, "_TO_FOLLOW", re.compile("(?!)"))
 
@@ -37537,6 +37542,10 @@ BROKEN = {
     ),
     "a possessive opens no pending subject": (
         _a_possessive_opens_no_pending_subject,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a possessive opens any pending subject": (
+        _a_possessive_opens_any_pending_subject,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
     ),
     "to follow is no placeholder": (

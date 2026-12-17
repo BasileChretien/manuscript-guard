@@ -64,22 +64,26 @@ _NAME = (r"(?:(?-i:[A-Z]{1,4}|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)|(?:the\s+)?(?:(?:o
          r"|two|three|four|five|both|all)\s+)?(?:co-?)?authors?)")
 #: Names joined by commas and "and", "AB, CD and EF".
 _NAMES = rf"{_NAME}(?:\s*,\s*{_NAME})*(?:\s*,?\s+and\s+{_NAME})?"
-#: Whose the statement's matter is, "CD's", "the authors'".
+#: Whose a disclosure is, "CD's", "the authors'": only before a disclosure or a declaration,
+#: so "AB's funding is pending." is a disclosure (round 5 of #1120).
 _POSSESSIVE = r"(?:(?-i:[A-Z][\w-]*)['\u2019]s|(?:co-?)?authors['\u2019]|(?:co-?)?author['\u2019]s)"
 #: The kind of statement a word of its matter may follow, "the approval number".
 _KIND_WORD = (r"(?:approval|ethics|grant|funding|disclosure|registration|consent"
               r"|competing\s+interests?|conflicts?\s+of\s+interest)")
 
 
-def _own_pending(names: str, possessive: str = _POSSESSIVE) -> re.Pattern[str]:
+def _own_pending(names: str, possessive: str = _POSSESSIVE,
+                 disclosed: str = r"(?:disclosures?|declarations?)") -> re.Pattern[str]:
     """A whole sentence, from its first word to its stop, that says its statement is still
-    to come with "is pending": "[The|Our] [possessive] [kind] <own word> [details|
-    information|number|form|report] [(...)] [of|for|from <names>] is/are/remains [still]
-    pending." (round 4 of #1120). A patent application or a grant application that is
-    pending is a disclosure (round 1). Read strictly after three fix-only rounds, as #384 and
-    #801 were (Basile, 2026-12-17, "Strict exact forms")."""
+    to come with "is pending": "[The|Our] [<possessive> [kind] disclosure | [kind] <own
+    word>] [details|information|number|form|report] [(...)] [of|for|from <names>]
+    is/are/remains [still|currently] pending." (round 4 of #1120). A patent application or
+    a grant application that is pending is a disclosure (round 1), and so is anything but a
+    disclosure after a possessive, "AB's funding" (round 5). Read strictly after three
+    fix-only rounds, as #384 and #801 were (Basile, 2026-12-17, "Strict exact forms")."""
     return re.compile(
-        rf"^\W*(?:(?:the|our)\s+)?(?:{possessive}\s+)?(?:{_KIND_WORD}\s+)?{_OWN_MATTER}"
+        rf"^\W*(?:(?:the|our)\s+)?(?:{possessive}\s+(?:{_KIND_WORD}\s+)?{disclosed}"
+        rf"|(?:{_KIND_WORD}\s+)?{_OWN_MATTER})"
         r"(?:\s+(?:details|information|numbers?|forms?|reports?))?(?:\s*\([^()]*\))?"
         rf"(?:\s+(?:of|for|from)\s+{names})?\s+(?:is|are|remains?)\s+(?:still\s+|currently\s+)?"
         r"pending\W*$",

@@ -128,6 +128,8 @@ def test_a_sentence_saying_its_statement_is_still_to_come_is_noted(said: str) ->
     "that is pending.",
     "AB's patent application is pending.",
     "The grant application of CD is pending.",
+    # A possessive before something other than a disclosure (round 5 of #1120).
+    "AB's funding is pending.", "Pfizer's funding is pending.",
 ])  # fmt: skip
 def test_a_disclosure_that_names_something_pending_is_no_placeholder(said: str) -> None:
     assert _noted(f"# Competing interests\n\n{said}\n") == []
@@ -211,6 +213,13 @@ def test_a_promise_to_share_is_not_read_as_a_deposit() -> None:
     "manuscript for publication.\n",
     "# Data availability\n\nThe data will be made available upon publication of the "
     "results.\n",
+    # Subjects outside the forms (round 5 of #1120; Basile, 2026-12-17, "Strict, write
+    # misses down").
+    "# Funding\n\nFunding for the trial is pending.\n",
+    *(f"# Funding\n\n{said} details to follow.\n" for said in ("Further", "More", "Grant")),
+    *(f"# Competing interests\n\n{said} are pending.\n" for said in (
+        "Their disclosures", "All disclosures", "The remaining disclosures",
+        "ICMJE disclosure forms")),
 ])  # fmt: skip
 def test_what_the_strict_reading_leaves_unnoted(text: str) -> None:
     """Known gaps: "is pending" and "to follow" only in a sentence that is one of a closed list

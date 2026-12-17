@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import EXAMPLE_DOI_CITED, EXAMPLE_DOI_KEY
+from conftest import EXAMPLE_DOI_CITED, EXAMPLE_DOI_KEY, cited_from_zotero_alone
 from test_audit_claims import registries  # noqa: F401 - loopback registries, for a report
 
 from manuscript_guard.contracts import load_namespace, load_project
@@ -24744,6 +24744,25 @@ def test_a_paper_citing_a_work_by_its_doi_is_built_by_citeproc_and_asks_zotero_n
     assert _zotero_fields(built) == 0
     with zipfile.ZipFile(built) as archive:
         assert "Fusaroli" in archive.read("word/document.xml").decode("utf-8")
+
+
+def test_a_key_pandoc_cannot_read_is_no_zotero_key_and_its_paper_is_built_by_citeproc(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A DOI key pandoc cannot read in references.bib, which G7 refuses (#1156), has no Zotero
+    item either: a paper whose only identifier key is one, built past the checks, is built by
+    citeproc as `--offline` builds it, and Zotero is asked nothing about it."""
+    from manuscript_guard.cli import main
+
+    cited_from_zotero_alone(project)
+    text = main_md(project).read_text(encoding="utf-8")
+    main_md(project).write_text(text + "\nA claim [@{doi:10.5555/a,b}].\n", encoding="utf-8")
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    # Named in braces, as it is cited: pandoc ends a plain key at the comma.
+    assert "cites @{doi:10.5555/a,b} by its identifier" in said, said
+    assert _zotero_fields(project / "build" / "manuscript.UNCHECKED.docx") == 0
 
 
 def test_a_work_cited_by_its_doi_in_the_supplement_alone_is_built_by_citeproc_in_both(

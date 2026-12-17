@@ -405,19 +405,23 @@ def cited_by_identifier(assembled) -> tuple[str, ...]:
     """The identifier keys the paper or its supplement cites, `@doi:...` and the like, as the
     build reads its text (`outside_code`). Any one has no Zotero item, so a live build of
     either document is one citeproc formats, and both are, as `--offline` builds them: then
-    neither has two reference lists, and their numbers run as an offline build's do."""
-    from manuscript_guard.gates.identifier_keys import looked_up
+    neither has two reference lists, and their numbers run as an offline build's do. A key
+    pandoc cannot read in references.bib is one too (`identified`), which G7 refuses."""
+    from manuscript_guard.gates.identifier_keys import identified
     from manuscript_guard.zotero import find_citations
 
     keys = {use.citekey for item in assembled
             for use in find_citations(outside_code(item.text), item.path)}  # fmt: skip
-    return tuple(sorted(key for key in keys if looked_up(key) is not None))
+    return tuple(sorted(key for key in keys if identified(key) is not None))
 
 
 def citeproc_note(keys: tuple[str, ...]) -> Finding:
     """The note that a build asked live is one citeproc formats, for the identifier keys
     `cited_by_identifier` found."""
-    shown = ", ".join(f"@{key}" for key in keys[:3])
+    from manuscript_guard.zotero.citations import cited_as
+
+    # Each named as it is cited: in braces where pandoc reads it in braces alone.
+    shown = ", ".join(cited_as(key) for key in keys[:3])
     if len(keys) > 3:
         shown += f" and {len(keys) - 3} more"
     which = "its identifier" if len(keys) == 1 else "their identifiers"

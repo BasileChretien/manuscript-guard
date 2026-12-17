@@ -1194,6 +1194,8 @@ class _Flow:
     display_right: float = 0.0
     #: The display's blocks after its legend, on its page: its cells, whose rows it reaches.
     display_cells: list[Block] = field(default_factory=list)
+    #: The display's first cell on its page, in its head row (`in_the_other_column`).
+    display_head: Block | None = None
     #: Whether a block of the text beside the display was read after its rows
     #: (`beside_display`): a block of the display read after it takes them with it.
     display_apart: bool = False
@@ -1202,9 +1204,10 @@ class _Flow:
     #: over a table set across the page, read before the cells of its other half.
     display_text: list[tuple[float, float]] = field(default_factory=list)
     #: The middle of the page being read where it is set in two columns, else None
-    #: (`_columns_middle`), and the `id` of each block of it a grid's row left out as the
-    #: other column's (`_in_its_columns`).
+    #: (`_columns_middle`), its blocks, and the `id` of each block of it a grid's row left
+    #: out as the other column's (`_in_its_columns`).
     middle: float | None = None
+    blocks: list[Block] = field(default_factory=list)
     apart: set[int] = field(default_factory=set)
     #: The tables' grids (`_grids`) met so far, `(page, its index)`.
     grids: set[tuple[int, int]] = field(default_factory=set)
@@ -1254,7 +1257,7 @@ class _Flow:
         self.display_foot = max(self.display_foot, block.y1)
         self.display_left = min(self.display_left, block.x0)
         self.display_right = max(self.display_right, block.x1)
-        self.display_cells = []
+        self.display_cells, self.display_head = [], None
         self.display_text = []
         self.display_apart = False
         sink = self.sink()
@@ -1312,25 +1315,30 @@ class _Flow:
         with one of the display's blocks after its legend (`_one_row`), as a table's cell
         stands beside the cells of its row, past the legend's right edge where the table is
         set wider than its legend; and not the other column's, a grid's row having left it
-        out (`apart`), or standing under the text read beside the display
-        (`in_the_text_beside`)."""
+        out (`apart`), or standing in the column the display does not (`in_the_other_column`)."""
         return (self.display is not None and page == self.display_page
-                and id(block) not in self.apart and not self.in_the_text_beside(block)
+                and id(block) not in self.apart and not self.in_the_other_column(block)
                 and any(_one_row(block, cell) for cell in self.display_cells))  # fmt: skip
 
-    def in_the_text_beside(self, block: Block) -> bool:
-        """Whether `block` stands in the other column from the display being read, on a page
-        set in two columns (`middle`), over some of the width of a block of the text read
-        beside the display (`display_text`): a note set small at that column's foot, level
-        with a row of a table in this one, is the text's (round 1 of #1122: it was read in
-        the table, and the short forms it defined with it)."""
-        if self.middle is None:
+    def in_the_other_column(self, block: Block) -> bool:
+        """Whether `block` stands wholly in one column of a page set in two (`middle`) and the
+        display being read, its legend and its cells read so far, wholly in the other: under
+        a block of the text read beside the display (`display_text`), or where the display
+        stands in its column alone, no block of the page standing elsewhere from the
+        display's top to the foot of its first cell (`display_head`), its head row. A note
+        set small at that column's foot, or a heading, level with a row of a table in this
+        one, is the text's (rounds 1 and 2 of #1122: it was read in the table, and the short
+        forms a note defined with it); a table set across the page under a legend in one
+        column has cells in the other by its head row, and those are its."""
+        if self.middle is None or self.display_head is None:
             return False
-        side = _column_side(block.x0, block.x1, self.middle)
-        return (side != 0
-                and _column_side(self.display_left, self.display_right, self.middle) == -side
-                and any(left < block.x1 and block.x0 < right
-                        for left, right in self.display_text))  # fmt: skip
+        side = _column_side(self.display_left, self.display_right, self.middle)
+        if side == 0 or _column_side(block.x0, block.x1, self.middle) != -side:
+            return False
+        top, foot = self.display_top - BASELINE, self.display_head.y1 + BASELINE
+        return (any(left < block.x1 and block.x0 < right for left, right in self.display_text)
+                or all(_column_side(one.x0, one.x1, self.middle) == side
+                       for one in self.blocks if top <= one.y0 <= foot))  # fmt: skip
 
     def beside_display(self, page: int, block: Block) -> bool:
         """Whether `block` stands beside the display being read, on its page and over none
@@ -1448,7 +1456,7 @@ class _Flow:
                 # Gone on onto this page: what stands under it here is under it.
                 self.display_page, self.display_top, self.display_foot = page, block.y0, block.y1
                 self.display_left, self.display_right = block.x0, block.x1
-                self.display_text = []
+                self.display_head, self.display_text = None, []
         self.cell(page, block)
 
     def goes_on(self, page: int) -> bool:
@@ -1467,7 +1475,7 @@ class _Flow:
         self.display_height = _size(block)
         self.display_page, self.display_top, self.display_foot = page, block.y0, block.y1
         self.display_left, self.display_right = block.x0, block.x1
-        self.display_cells = []
+        self.display_cells, self.display_head = [], None
         self.display_text = []
         self.display_apart = False
         self.display_legend = False
@@ -1481,6 +1489,7 @@ class _Flow:
         self.paragraph += 1
         self.sink().extend((line, page, self.paragraph, self.display) for line in block.lines)
         self.display_cells.append(block)
+        self.display_head = self.display_head or block
         self.display_foot = max(self.display_foot, block.y1)
         self.display_left = min(self.display_left, block.x0)
         self.display_right = max(self.display_right, block.x1)
@@ -1575,7 +1584,7 @@ def rebuilt(text: str) -> Layout:
                   for block in [*side, *marked]]  # fmt: skip
         counted = 0
         read = ordered(_one_baseline(blocks))
-        flow.middle, flow.apart = _columns_middle(read), set()
+        flow.middle, flow.blocks, flow.apart = _columns_middle(read), read, set()
         found = _grids(read, flow.height, flow.width, flow.apart)
         read = _gathered(read, found)
         kinds = [_kind(block, flow.height, flow.width) for block in read]

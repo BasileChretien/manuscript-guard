@@ -2561,13 +2561,18 @@ def test_a_pdf_table_s_note_defines_the_short_form_its_cells_use(
     assert not said, said
 
 
+@pytest.mark.parametrize(("beside", "gap", "line"), [
+    (9, 0.0, 31), (9, 2.16, 31), (9, 9.16, 31), (2, 89.16, 24), (2, 78.62, 24),
+])  # fmt: skip
 def test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s(
-    tmp_path: Path, capsys
+    tmp_path: Path, capsys, beside: int, gap: float, line: int
 ) -> None:
     """Round 1 of #1122: a note set small at the foot of the right column, level with the
     last row of a table at the left column's foot, is the text's, as it is set lower:
     the table's HR is used before the note defines it. Read as a cell of the table, by
-    its grid or by its row, the note was the table's, and the finding was lost."""
+    its grid or by its row, the note was the table's, and the finding was lost. Round 2:
+    so it is under a right column whose text ends above the table, the note level with
+    its last row or with the row over it."""
     from proof_pdf import knows_word_places, laid_out
 
     if not knows_word_places():
@@ -2576,23 +2581,53 @@ def test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s(
     def row(cells: list[str], gap: float = 2.0) -> dict:
         return {**_row(cells, gap), "at": (0.0, 90.0, 160.0)}
 
-    said, short = [], "We read the records of the cohort again."
-    for gap in (0.0, 2.16, 9.16):
-        left = [*(_said(short) for _ in range(6)), _said("Table 2. Falls by group.", 7.0, 12.0),
-                row(["Group", "Cases", "HR"], 4.0), row(["Control", "12", "1.00"]),
-                row(["Treated", "7", "0.58"]), row(["Mixed", "9", "0.75"])]
-        right = [_said("The BMI of each patient was read."), *(_said(short) for _ in range(9)),
-                 _said("BMI = body mass index; HR = hazard ratio.", 7.0, gap)]
-        data, _places = laid_out([([_said("Falls in two towns", 14.0)], left, right)])
-        paper = tmp_path / f"paper-{gap:g}.pdf"
-        paper.write_bytes(data)
-        shown = _displays_of(paper)
-        assert shown["BMI = body mass index; HR = hazard ratio."] is None, (gap, shown)
-        reading._REBUILT.clear()
-        _code, report, _err = audited(capsys, str(paper))
-        said.append(sorted(f["message"] for f in report["findings"]
-                           if f["message"].startswith("HR ")))  # fmt: skip
-    assert said == [["HR is used here, and defined later at page 1, line 31"]] * 3, said
+    short = "We read the records of the cohort again."
+    note = "BMI = body mass index; HR = hazard ratio."
+    left = [*(_said(short) for _ in range(6)), _said("Table 2. Falls by group.", 7.0, 12.0),
+            row(["Group", "Cases", "HR"], 4.0), row(["Control", "12", "1.00"]),
+            row(["Treated", "7", "0.58"]), row(["Mixed", "9", "0.75"])]
+    right = [_said("The BMI of each patient was read."), *(_said(short) for _ in range(beside)),
+             _said(note, 7.0, gap)]
+    data, _places = laid_out([([_said("Falls in two towns", 14.0)], left, right)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    shown = _displays_of(paper)
+    assert shown[note] is None, shown
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f["message"] for f in report["findings"] if f["message"].startswith("HR ")]
+    assert said == [f"HR is used here, and defined later at page 1, line {line}"], said
+
+
+@pytest.mark.parametrize("gap", [83.52, 81.67])
+def test_a_heading_of_the_other_column_level_with_a_one_cell_row_is_the_text_s(
+    tmp_path: Path, gap: float
+) -> None:
+    """Round 2 of #1122: on a page set in two columns, a heading of the right column, under
+    text that ends above a table in the left column, level with a row of one cell, its tops
+    or its feet, is the text's, as main reads it: that row opened no grid of its own, so
+    nothing left the heading out, and it was the table's by its row."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def row(cells: list[str], gap: float = 2.0) -> dict:
+        return {**_row(cells, gap), "at": (0.0, 90.0)[: len(cells)]}
+
+    short = "We read the records of the cohort again."
+    left = [*(_said(short) for _ in range(6)), _said("Table 8. Reports by group.", 7.0, 12.0),
+            row(["Group", "Count"], 4.0), row(["Wards"]), row(["North", "12"]),
+            row(["South", "7"])]
+    right = [*(_said(short) for _ in range(3)),
+             {"words": ("Data", "analysis"), "size": 9.0, "gap": gap},
+             _said("The falls of each ward were counted by month.", 9.0, 3.0),
+             *(_said(short) for _ in range(6))]
+    data, _places = laid_out([([_said("Falls in two towns", 14.0)], left, right)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    shown = _displays_of(paper)
+    assert shown["Data analysis"] is None and shown["Wards"] is not None, shown
 
 
 def test_a_pdf_grid_leaves_out_words_of_the_other_column_and_keeps_a_number() -> None:

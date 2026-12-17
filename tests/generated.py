@@ -3826,6 +3826,30 @@ TABLE_HEADED = (
     "Data analysis",
     "The falls of each ward were counted by month and compared between the two towns.",
 )
+#: The paragraphs of `pdf_tables`'s sixth to ninth pages, the left column's over its table
+#: and the right's, of as many lines, each page's its own: a line that opens the text of
+#: several pages at their top is a running head (`pdf_layout._running`).
+TABLE_SIDES = (
+    ("Each ward kept a list of the people it cared for, and the list was read again by the "
+     "study team whenever a person moved from one ward to another during the study.",
+     "A person who left the hospital and came back was counted again from the day of coming "
+     "back, and the days spent at home were left out of the time each person was followed."),
+    ("The two towns sent their books to the study team by post, and the team read them in "
+     "the order in which they came, without knowing which town each book came from.",
+     "Where a fall was written in two books, as when a person fell while moving between two "
+     "wards, it was counted once, in the ward the person was moving from at the time."),
+    ("Each nurse who wrote in a book was asked once a year how often falls went unwritten, "
+     "and the answers were kept with the books.",
+     "The answers were read by one of the team who had not read the books, and were not "
+     "used to count the falls."),
+    ("The wards of the second town were smaller than those of the first, and each of its "
+     "nurses cared for fewer people on each day of the study.",
+     "The study team visited each ward twice a year, and on each visit read the last month "
+     "of its book with the nurse who kept it."),
+)
+#: A paragraph of `pdf_tables`'s ninth page, set in the right column level with the head row
+#: of a table in the left.
+TABLE_BANDED = "The books of the two towns were read in the same week of each month."
 #: A head row's cell set wide under a legend, a note's mark raised after it, so that its
 #: block is taller than its row's; and one across the page's middle, from the second of
 #: `TABLE_ACROSS`.
@@ -3867,9 +3891,17 @@ def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
     in the right column, a heading level with one of the table's rows under a paragraph that
     ends over the table, then its paragraph, which are the text's (round 1 of #1122:
     pmc-PMC11332986 of the reading measure, among others, read such a heading in the table,
-    and cut its table in two at it). Which row of the first table sets the short form, how
-    many rows each table has, which rows the note and the heading are level with, its words
-    and its size are drawn.
+    and cut its table in two at it). On a sixth page, the fifth's table with a row of one
+    cell, a label over the rows after it, and the heading level with that row; on a
+    seventh, the fourth's note level with a row after the head row of a table in the left
+    column, under a right column whose text ends over the table; on an eighth, under both
+    columns' text, a table across the page under a legend narrower than the left column,
+    too few rows to be a grid, its head row's cells in both columns; and on a ninth, the
+    seventh's, a paragraph of the right column level with the table's head row and the
+    note under it level with its last row: the headings and notes the text's, and the
+    eighth's cells the table's (round 2 of #1122). Which row of the first table sets the
+    short form, how many rows each table has, which row of one cell is a label, which
+    rows the note and the heading are level with, its words and its size are drawn.
 
     Gives what `pdf_layouts` gives: the pages, the head, and `blocks`, each table a
     `("display", lines, "table", paragraphs)` of its legend's lines, one paragraph, and its
@@ -4061,9 +4093,67 @@ def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
     under_lines = paragraph(under_it.split())
     under_lines[0] = {**under_lines[0], "gap": TABLE_ROW}
     sixth = ([], [*opened_lines, *headed], [*over_lines, title, *under_lines])
+    # A sixth page: the fifth's, the table with a row of one cell, a label over the rows
+    # after it, and the heading level with that row (round 2 of #1122: that row opened no
+    # grid of its own, so nothing left the heading out, and its row took it in the table).
+    def side(page: int, column: int) -> list[dict]:
+        return paragraph(TABLE_SIDES[page][column].split())
+
+    opened_lines = side(0, 0)
+    labelled_rows = rows_of(draw(st.integers(2, 3)))
+    label = draw(st.integers(1, len(labelled_rows) - 1))
+    labelled_rows.insert(label, [draw(capital)])
+    labelled = table(["Table", "9.", f"{draw(capital)}."], labelled_rows, TABLE_COLUMN)
+    over_lines = side(0, 1)
+    assert len(opened_lines) == len(over_lines)
+    blocks.append(("paragraph", titled))
+    title = {**title, "gap": AROUND + (label + 1) * (size * 1.22 + TABLE_ROW)}
+    under_lines = paragraph(under_it.split())
+    under_lines[0] = {**under_lines[0], "gap": TABLE_ROW}
+    seventh = ([], [*opened_lines, *labelled], [*over_lines, title, *under_lines])
+    # A seventh page: the fourth's note, under a right column whose text ends over the
+    # table, level with one of its rows after the head row (round 2 of #1122: no text read
+    # beside the table stood over the note, and its row took it in the table). A note is
+    # set as far under a paragraph as the row it is level with under the legend.
+    opened_lines = side(1, 0)
+    noted_rows = rows_of(draw(st.integers(2, 3)))
+    noted_table = table(["Table", "10.", f"{draw(capital)}."], noted_rows, TABLE_COLUMN)
+    over_lines = side(1, 1)
+    assert len(opened_lines) == len(over_lines)
+    row = draw(st.integers(1, len(noted_rows) - 1))
+    blocks.append(("paragraph", counted))
+    lone = {"words": tuple(counted.split()), "size": size,
+            "gap": (row + 1) * (size * 1.22 + TABLE_ROW)}
+    eighth = ([], [*opened_lines, *noted_table], [*over_lines, lone])
+    # An eighth page: under both columns' text, a table across the page under a legend
+    # narrower than the left column, its head row and one row too few to be a grid, so
+    # that its cells in the right column are read in it by their rows: its head row stands
+    # in both columns (pmc-PMC7308533 of the reading measure, among others, whose cells the
+    # first rule of round 2 of #1122 read as the text).
+    left_text, right_text = side(2, 0), side(2, 1)
+    across_rows = [[draw(capital), "Count", draw(capital), "Count"],
+                   [draw(word), number(), draw(word), number()]]
+    across_foot = table(["Table", "11.", f"{draw(capital)}."], across_rows, TABLE_ACROSS)
+    ninth = ([], left_text, right_text, across_foot)
+    # A ninth page: the seventh's, in the right column a paragraph of two lines level with
+    # the table's head row and the next, and the note right under it, level with the last
+    # of the table's three rows under its head row: the text read beside the table stands
+    # over the note, which is the text's (round 1 of #1122), though a block of the right
+    # column stands level with the head row.
+    opened_lines = side(3, 0)
+    banded = table(["Table", "12.", f"{draw(capital)}."], rows_of(3), TABLE_COLUMN)
+    over_lines = side(3, 1)
+    assert len(opened_lines) == len(over_lines)
+    level_lines = paragraph(TABLE_BANDED.split())
+    assert len(level_lines) == 2
+    level_lines[0] = {**level_lines[0], "gap": AROUND + size * 1.22 + TABLE_ROW}
+    blocks.append(("paragraph", counted))
+    under_it_all = {"words": tuple(counted.split()), "size": size}
+    tenth = ([], [*opened_lines, *banded], [*over_lines, *level_lines, under_it_all])
     head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
     return {"pages": [(across, left, right), ([], second, beside, foot), ([], third, fourth),
-                      fifth, sixth], "head": head, "blocks": blocks}
+                      fifth, sixth, seventh, eighth, ninth, tenth], "head": head,
+            "blocks": blocks}
 
 
 def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure: bool,

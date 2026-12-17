@@ -407,8 +407,11 @@ def laid_out(
                 if line_numbers and body:
                     number += 1
                     printed = number
-                    # In the outer margin: before the left column, after the right.
-                    at = x - 16 if x == LEFT else x + COLUMN + 12
+                    # In the outer margin: before the left column, after the right;
+                    # before the left, a number of three digits or more as far from the
+                    # column as one of two, as a typesetter sets them, flush right.
+                    wider = max(0.0, width(str(number), 6.0) - width("99", 6.0))
+                    at = x - 16 - wider if x == LEFT else x + COLUMN + 12
                     page.append(Piece(at, y, str(number), size=6.0))
                 places += _placed(line, index + 1, counted, printed)
                 counted = places[-1][1]

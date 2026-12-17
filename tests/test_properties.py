@@ -5973,12 +5973,63 @@ def _a_block_a_grid_left_out_is_the_table_s_by_its_row(patch: pytest.MonkeyPatch
     patch.setattr(pdf_layout._Flow, "in_a_row", in_a_row)
 
 
-def _a_block_under_the_text_beside_a_table_is_in_its_rows(patch: pytest.MonkeyPatch) -> None:
+def _a_block_of_the_other_column_is_in_a_table_s_rows(patch: pytest.MonkeyPatch) -> None:
     """As the tables fix had it before its round 1: a block in one row with a display's
-    cells was the display's, under the other column's text read beside it or not."""
+    cells was the display's, whichever column it stood in."""
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout._Flow, "in_the_text_beside", lambda self, block: False)
+    patch.setattr(pdf_layout._Flow, "in_the_other_column", lambda self, block: False)
+
+
+def _the_other_column_s_side(patch: pytest.MonkeyPatch, rule) -> None:
+    """`_Flow.in_the_other_column` as `rule(flow, block, side)` has it, where `block` stands
+    wholly in one column of a page set in two and the display being read in the other."""
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def in_the_other_column(self, block):
+        if self.middle is None or self.display_head is None:
+            return False
+        side = layout._column_side(self.display_left, self.display_right, self.middle)
+        if side == 0 or layout._column_side(block.x0, block.x1, self.middle) != -side:
+            return False
+        return rule(self, block, side)
+
+    patch.setattr(layout._Flow, "in_the_other_column", in_the_other_column)
+
+
+def _under_the_text_beside(flow, block) -> bool:
+    return any(left < block.x1 and block.x0 < right for left, right in flow.display_text)
+
+
+def _a_block_of_the_other_column_under_no_text_beside_a_table_is_in_its_rows(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """As the tables fix had it after its round 1: a block of the other column was the
+    table's by its row unless the text read beside the table stood over it."""
+    _the_other_column_s_side(patch, lambda flow, block, side: _under_the_text_beside(flow, block))
+
+
+def _a_table_under_a_legend_in_one_column_takes_none_of_the_other(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """A table whose legend and cells read so far stand in one column takes no block of the
+    other, though its head row stands in both."""
+    _the_other_column_s_side(patch, lambda flow, block, side: True)
+
+
+def _a_note_under_the_text_beside_a_table_across_its_head_band_is_in_its_rows(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Only the head row tells a table in one column: a note under the text read beside the
+    table is its by its row, where a block of that text stands level with the head row."""
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def alone(flow, block, side):
+        top, foot = flow.display_top - layout.BASELINE, flow.display_head.y1 + layout.BASELINE
+        return all(layout._column_side(one.x0, one.x1, flow.middle) == side
+                   for one in flow.blocks if top <= one.y0 <= foot)  # fmt: skip
+
+    _the_other_column_s_side(patch, alone)
 
 
 def _a_table_s_cells_no_legend_reaches_may_be_a_sidebar(patch: pytest.MonkeyPatch) -> None:
@@ -38297,8 +38348,20 @@ BROKEN = {
         _a_block_a_grid_left_out_is_the_table_s_by_its_row,
         test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
     ),
-    "a PDF's block under the text beside a table is in its rows": (
-        _a_block_under_the_text_beside_a_table_is_in_its_rows,
+    "a PDF's block of the other column is in a table's rows": (
+        _a_block_of_the_other_column_is_in_a_table_s_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's block of the other column under no text beside a table is in its rows": (
+        _a_block_of_the_other_column_under_no_text_beside_a_table_is_in_its_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table under a legend in one column takes none of the other": (
+        _a_table_under_a_legend_in_one_column_takes_none_of_the_other,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's note under the text beside a table across its head band is in its rows": (
+        _a_note_under_the_text_beside_a_table_across_its_head_band_is_in_its_rows,
         test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
     ),
     "nothing a PDF's pages repeat is taken out": (

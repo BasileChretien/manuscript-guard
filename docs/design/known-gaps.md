@@ -13199,24 +13199,35 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - On a page set in two columns, the other column's words level with a row of a table are
     the text's. A block of two words or more in a grid's row, on a side of the page's middle
     where no block of its other rows stands, is no cell of it, and the table's rows do not
-    take it back. A block in the other column from the table, under that column's text read
-    beside the table and reaching below its top, stands in none of its rows. So a note set
-    small at the foot of the other column, level with a row of a table at its own column's
-    foot, is the text's, as it is set lower (round 1 of #1122, where the table's short form
-    the note defines was no longer used before it), and so is a heading of the other column
-    level with a row (pmc-PMC11332986, pmc-PMC9569071 and pmc-PMC12968076 of the reading
-    measure and pdf-multi-2 of the corpus, whose headings were read in a table, the first
-    table cut in two at it). Pinned by
+    take it back. A block in the other column from a table, its legend and its cells,
+    stands in none of its rows where it stands under that column's text read beside the
+    table and reaching below its top, or where no block of that column stands from the
+    table's top to the foot of its first cell, its head row (`_Flow.in_the_other_column`).
+    So a note set small at the foot of the other column, level with a row of a table at its
+    own column's foot, is the text's, as it is set lower, whether that column's text runs
+    on beside the table (round 1 of #1122, where the table's short form the note defines
+    was no longer used before it) or ends above it (round 2); and so is a heading of the
+    other column level with a row (pmc-PMC11332986, pmc-PMC9569071 and pmc-PMC12968076 of
+    the reading measure and pdf-multi-2 of the corpus, whose headings were read in a table,
+    the first table cut in two at it), a row of one cell, a label, among them (round 2). A
+    table set across the page under a legend in one column has cells of its head row in
+    both, and those of the other column are its (pmc-PMC7308533). Pinned by
     `tests/test_audit_pdf.py::test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_a_heading_of_the_other_column_level_with_a_one_cell_row_is_the_text_s`,
     `tests/test_audit_pdf.py::test_a_pdf_grid_leaves_out_words_of_the_other_column_and_keeps_a_number`
     and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
     - A number, a figure's tick or one word of the other column, in a grid's row, stays a
       cell of it: a figure's ticks were read as the text without that (pmc-PMC13226656).
       Accepted.
-    - A note of the other column, under a column's text that ends above the table's top,
-      set level with a row after a space, is read in the table by its row: the text over a
-      table set across the page, read before the cells of its other half, would otherwise
-      cut that half off (pmc-PMC7308533). Accepted.
+    - A block of the other column standing from a table's top to the foot of its head row,
+      a heading, a note or the first line of a paragraph, makes the table one set across
+      the page: a note or a heading of that column level with a row is then read in the
+      table by its row, unless the text read beside the table stands over it, or a grid's
+      row leaves it out. A table set across the page may set a group's heading alone in the
+      other column's half of its head row, "Cervical Cancer Screening" (pmc-PMC10291770,
+      pmc-PMC10610336 and pmc-PMC10637598): leaving the block that stands level with a row
+      out of that span read those three headings as the text, and changed nothing else in
+      the 245 PDFs of the reading measure and the corpus. Accepted.
   - A table whose rows at a page's foot are too few to be found as a grid is read as the
     text there, and the rest of it, a grid at the next page's top, is read where the
     paragraph those rows left open ends: after the first lines of a reference list set under

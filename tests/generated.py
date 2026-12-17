@@ -30179,6 +30179,105 @@ def remits(draw: st.DrawFn) -> tuple[str, str, str]:
     return remit(record, other), remit(record, chart), remit(other, word)
 
 
+# ------------------------------------------------------------------ a PDF's two readings
+
+
+def _spelt_index(index: int) -> str:
+    """`index` in letters, "a" for 0, "z" for 25, "ba" for 26: a word's own, with no digit,
+    so that no line's shape is another's (`proof.reading._without_running_lines`)."""
+    letters = ""
+    while True:
+        index, at = divmod(index, 26)
+        letters = chr(ord("a") + at) + letters
+        if not index:
+            return letters
+
+
+#: The kinds of `pdf_two_readings`, each `(family, margin, pages, glue, kept, numbered)`:
+#: the program; what the margin prints in front of the drawing order's lines, a number on
+#: each ("numbered") or on too few of them to be read as line numbers, so that they stay in
+#: its text ("left"); how many pages; where the drawing order runs words together, just
+#: under the bound ("under"), exactly at it ("at"), or under it on the pages after the
+#: first alone ("later"); and what is kept, the order and whether the margin's numbers are
+#: read in it.
+_READING_KINDS = (
+    ("poppler", "numbered", (1, 2), "under", "layout order", False),
+    ("poppler", "numbered", (1, 2), "at", "drawing order", True),
+    ("poppler", "left", (1, 2), "under", "layout order", False),
+    ("poppler", "", (2, 3), "later", "layout order", False),
+    ("Xpdf", "", (1, 2), "under", "drawing order", False),
+)
+
+#: The numbers a line of `pdf_two_readings` may hold among its words, never first.
+_READING_NUMBERS = ("12", "3.4", "0.05", "120", "1,024", "95%")
+
+
+@st.composite
+def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
+    """A PDF's two readings as `pdftotext` gives them, one of each kind of `_READING_KINDS`
+    in an order drawn, each `(family, layout order, drawing order, the order kept, whether
+    the margin's numbers are read in it)`. Under poppler the layout order gives the drawing
+    order's lines and sets the margin's numbers apart in a column after each page's; under
+    Xpdf it gives a paragraph of several lines a line, so fewer lines. Each word holds a
+    letter, and a line may hold a number among them, never first. In the drawing order a
+    pair of words a line runs together, so many that it holds just under 95% of the layout
+    order's words; exactly 95% where it is at the bound, its words a multiple of twenty;
+    and on the pages after the first alone where it is later, two pairs on a line where
+    those pages have fewer lines than pairs to run together (review of #1131: one a line
+    fell short on 32 lines and then 20 of eight words). Where the margin numbers too
+    few of its lines to be read as line numbers, those numbers would lift it over the bound
+    were they words."""
+    made = []
+    for family, margin, pages_drawn, glue, kept, numbered in draw(
+            st.permutations(_READING_KINDS)):  # fmt: skip
+        pages = draw(st.integers(*pages_drawn))
+        at_bound = glue == "at"
+        each = draw(st.integers(5, 8)) if at_bound else None
+        counted = 0
+        laid: list[list[list[str]]] = []
+        for _page in range(pages):
+            lines = []
+            for _line in range(20 if at_bound else draw(st.integers(20, 32))):
+                words = []
+                for _word in range(each or draw(st.integers(5, 8))):
+                    words.append(FILLER[counted % len(FILLER)] + _spelt_index(counted))
+                    counted += 1
+                if draw(st.booleans()):
+                    words.insert(draw(st.integers(1, len(words))),
+                                 draw(st.sampled_from(_READING_NUMBERS)))
+                lines.append(words)
+            laid.append(lines)
+        glued = counted // 20 if at_bound else counted // 20 + 1 + draw(st.integers(0, 2))
+        where = [(page, line) for page in range(pages) for line in range(len(laid[page]))
+                 if glue != "later" or page > 0]  # fmt: skip
+        drawn = [[list(words) for words in lines] for lines in laid]
+        chosen = (draw(st.permutations(where)) * 2)[:glued]
+        assert len(chosen) == glued, "too few lines to run that many words together"
+        for page, line in chosen:
+            words = drawn[page][line]
+            pairs = [at for at in range(len(words) - 1)
+                     if not any(char.isdigit() for char in words[at] + words[at + 1])]
+            at = draw(st.sampled_from(pairs))
+            words[at:at + 2] = [words[at] + words[at + 1]]
+        layout, drawing = [], []
+        for lines, run in zip(laid, drawn, strict=True):
+            prints = (len(run) if margin == "numbered"
+                      else (3 * len(run) + 4) // 5 if margin == "left" else 0)  # fmt: skip
+            drawing.append("".join(
+                f"{at + 1} {' '.join(words)}\n" if at < prints else f"{' '.join(words)}\n"
+                for at, words in enumerate(run)))
+            if family == "Xpdf":
+                size = draw(st.integers(3, 5))
+                layout.append("".join(
+                    " ".join(word for words in lines[at:at + size] for word in words) + "\n"
+                    for at in range(0, len(lines), size)))
+            else:
+                layout.append("".join(f"{' '.join(words)}\n" for words in lines)
+                              + "".join(f"{at + 1}\n" for at in range(prints)))
+        made.append((family, "\f".join(layout), "\f".join(drawing), kept, numbered))
+    return made
+
+
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "remit figures": remits().flatmap(st.sampled_from),
     "trace places": trace_places(),
@@ -30189,6 +30288,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                       "head": drawn["head"]}),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
     "hard-broken glossaries": hard_broken_glossaries(),
+    "pdf order kept": pdf_two_readings().flatmap(lambda drawn: st.sampled_from([
+        {"family": family, "layout order": layout, "drawing order": drawing}
+        for family, layout, drawing, _kept, _numbered in drawn])),
     "pdf headings": st.one_of(
         pdf_heading_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         placed_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),

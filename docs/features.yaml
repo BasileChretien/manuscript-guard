@@ -1101,7 +1101,8 @@ features:
       outlined, and records the answers. The pages are written with the paper from internal
       review on, and not while a cited work has neither a stored copy nor a signed exception;
       a work with an exception is shown with it and with what stands in for it. Each page opens
-      on the paper itself, every number marked as the annotated copy marks it.
+      on the paper itself, every number marked as the annotated copy marks it and each sentence
+      a question asks about underlined, opening that question beside the text.
     status: works
     commands: [checker]
     skills: [co-author-checking]
@@ -1111,8 +1112,9 @@ features:
     limits: >-
       A cited work's page is shown only from a stored PDF, and its first page where the passage's
       is not found; where no copy is stored, each item citing the work says so, with the work's
-      exception. The paper is shown only where pandoc is installed, and its items are not yet
-      marked in it.
+      exception. The paper is shown only where pandoc is installed, and a question is marked at
+      its sentence only where pandoc reads the paragraph the same with the mark; any other is
+      listed after the paper with why.
 
   - id: approvals
     stage: review
@@ -1316,8 +1318,9 @@ features:
     title: A PDF's paragraphs
     says: >-
       Reads a PDF paper's words where each is set on its page, so that the writing and
-      language checks read its paragraphs across columns and pages, its tables and legends
-      as tables and legends, and not its running heads, its line numbers or the publisher's
+      language checks read its paragraphs across columns and pages, its tables, under a
+      legend or found by the grid of their cells, and its legends as tables and legends,
+      each cell apart, and not its running heads, its line numbers or the publisher's
       matter, the sidebar beside its first page's text and the blocks that open on a
       publisher's label, a licence, how to cite it, its editors, its dates; a word a line
       cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; the
@@ -1328,6 +1331,7 @@ features:
     tests:
       - tests/test_properties.py::test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset
       - tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands
+      - tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph
       - tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over
       - tests/test_corruption.py::test_a_definition_a_pdf_s_column_and_a_legend_break_is_one
       - tests/test_corruption.py::test_a_lower_case_word_a_pdf_cuts_at_a_line_s_end_is_one
@@ -1345,6 +1349,12 @@ features:
       - tests/test_audit_pdf.py::test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words
       - tests/test_audit_pdf.py::test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken
       - tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s
+      - tests/test_audit_pdf.py::test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar
+      - tests/test_audit_pdf.py::test_a_pdf_table_s_note_defines_the_short_form_its_cells_use
+      - tests/test_audit_pdf.py::test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend
+      - tests/test_audit_pdf.py::test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there
+      - tests/test_audit_pdf.py::test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s
+      - tests/test_audit_pdf.py::test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole
     docs: docs/install.md
     limits: >-
       Needs poppler's pdftotext, Xpdf's giving no word's place; only the writing and
@@ -1378,6 +1388,34 @@ features:
       to nothing; a picture over its legend is one figure with it only where its alternative
       text is its label alone; a PDF is read only where its lines were rebuilt into paragraphs (DESIGN.md,
       Known gaps).
+
+  - id: audit-statements
+    stage: others
+    title: What the statements say
+    says: >-
+      Notes, whatever the journal, a statement that says it is still to come, a Data
+      availability statement that promises a deposit and names nothing to find it by, and a
+      statement printed twice under the same name in the same words; a run-in heading a PDF
+      prints as a sentence ("Funding.") opens a statement under a Declarations heading.
+    status: works
+    commands: [audit]
+    tests:
+      - tests/test_properties.py::test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice
+      - tests/test_audit_statements.py::test_the_three_notes_are_said_where_they_stand
+      - tests/test_audit_statements.py::test_the_audit_lists_the_notes_apart_and_strict_does_not_count_them
+      - tests/test_corruption.py::test_a_pdf_s_placeholder_promised_deposit_and_second_statement_are_noted_by_the_audit
+      - tests/test_corruption.py::test_a_pdf_s_statements_that_say_nothing_still_to_come_or_twice_are_not_noted
+      - tests/test_corruption.py::test_a_deposit_put_off_and_a_numbered_copy_are_noted_and_a_pending_application_is_not
+      - tests/test_corruption.py::test_a_statement_s_own_word_pending_and_a_future_deposit_put_off_are_read_strictly
+      - tests/test_corruption.py::test_a_placeholder_is_a_whole_sentence_of_its_forms_and_no_clause_of_another
+    docs: docs/audit.md
+    limits: >-
+      A run-in heading is read under a Declarations heading only; a statement is printed twice
+      only under the same name in the same words, a heading's number aside; "is pending" and
+      "to follow" are a placeholder only as a whole sentence of a closed list of forms; a promise is
+      a deposit verb in the future tense, or a future deposit, sharing or making available
+      with acceptance or publication ending its clause, and an offer on request is none; a
+      statement in both the main text and the supplement is printed once in each.
 
   - id: audit-page
     stage: others

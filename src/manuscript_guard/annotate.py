@@ -103,7 +103,9 @@ IN_CODE = "in code, where a mark would print as text"
 IN_EQUATION = "in an equation, which a mark would break"
 IN_MARKUP = "inside markup a mark would break"
 IN_LINK = "in a link's text, where a mark, itself a link, cannot go"
-IN_FRONT_MATTER = "in the front matter"
+#: A number in a file's own header: the Word copy, the annotated copy and the reading view
+#: take the header out, so no reader finds it in the paper (round 1 of #1165).
+IN_FRONT_MATTER = "in the file's own header, which the paper does not print"
 IN_LIST = "an ordered list's number, which a mark would make text"
 IN_DEFINITION = "in a link's definition, which a mark would break"
 READ_OTHERWISE = "with a mark there, pandoc read the paragraph differently"
@@ -197,6 +199,7 @@ def annotate(
     project=None,
     pandoc: str | None = None,
     numbers=None,
+    inserts=(),
 ) -> tuple[str, list[Mark]]:
     """Substitute every binding and wrap every number in a highlight and a link.
 
@@ -218,6 +221,10 @@ def annotate(
     read with and without its marks, and every mark in a paragraph that reads differently
     is taken out (`_checked`). A number left unmarked is listed in the appendix all the
     same, with the reason.
+
+    `inserts`, (offset, rank, text), are put in the text returned and nowhere else, after the
+    marks are found and checked, so they change no mark: the reading view's marks of the
+    sentences it asks about (`checking/placing.py`), which it checks on its own.
     """
     masked = mask(text)
     placeholders, _malformed = parse(text)
@@ -248,13 +255,14 @@ def annotate(
     if pandoc is not None:
         marks = _checked(text, kept, marks, pandoc)
     showing = {mark.anchor for mark in marks if not mark.unmarked}
-    return _render(text, kept, showing), marks
+    return _render(text, kept, showing, inserts), marks
 
 
-def annotate_assembled(project, assembled, namespace, results, pandoc: str):
+def annotate_assembled(project, assembled, namespace, results, pandoc: str, inserts=None):
     """Every file of an assembly annotated, anchors numbered across them, as the annotated
     copy and a co-author's reading view both take it: the files with their marks, and the
-    marks in document order."""
+    marks in document order. `inserts`, by each file's resolved path, as `annotate` takes
+    them."""
     from manuscript_guard.build.assemble import Assembled
     from manuscript_guard.contracts import read_text
     from manuscript_guard.gates.pointers import display_numbers
@@ -267,10 +275,27 @@ def annotate_assembled(project, assembled, namespace, results, pandoc: str):
     for item in assembled:
         source = read_text(item.path) if item.path.exists() else item.text
         text, found = annotate(source, namespace, classifier, counter=counter, results=results,
-                               project=project, pandoc=pandoc, numbers=numbers)  # fmt: skip
-        marked.append(Assembled(path=item.path, text=text, nocite=item.nocite))
+                               project=project, pandoc=pandoc, numbers=numbers,
+                               inserts=(inserts or {}).get(item.path.resolve(), ()))  # fmt: skip
+        # Without the file's own header, as `assemble` gives a file: the title printed is
+        # paper.yaml's, here as in the Word copy, and a stale one in main.md is printed nowhere.
+        marked.append(Assembled(path=item.path, text=_without_header(text, source),
+                                nocite=item.nocite))  # fmt: skip
         marks.extend(found)
     return marked, marks
+
+
+def _without_header(text: str, source: str) -> str:
+    """`text`, annotated from `source`, without the header `source` opens with. The header is
+    found in the file as written, as `assemble` finds it (`strip_front_matter`), and cut from
+    `text` at the line that closes it, whatever the values put in it make of its YAML (round 1
+    of #1165): one that YAML cannot read was left in, for pandoc to refuse."""
+    from manuscript_guard.text.masking import _FRONT_MATTER_BLOCK, FRONTMATTER
+
+    if FRONTMATTER.match(source) is None:
+        return text
+    block = _FRONT_MATTER_BLOCK.match(text)
+    return text if block is None else text[block.end() :].lstrip("\n")
 
 
 class _Unmarkable:
@@ -419,11 +444,18 @@ def _number_pieces(text, masked, classifier, counter, unmarkable, works=None) ->
     return pieces
 
 
-def _render(text: str, pieces: list[_Piece], showing: set[str]) -> str:
-    """`text` with each piece put in, the marks whose anchors are in `showing` as marks."""
+def _render(text: str, pieces: list[_Piece], showing: set[str], inserts=()) -> str:
+    """`text` with each piece put in, the marks whose anchors are in `showing` as marks, and
+    each of `inserts` at its offset: one inside a piece at the piece's start, if it opens
+    (rank 1), else at its end, so that what it opens holds the piece whole."""
     out: list[str] = []
     cursor = 0
+    queue = sorted(_outside(inserts, pieces), key=lambda one: (one[0], one[1]))
     for piece in pieces:
+        while queue and queue[0][0] <= piece.start:
+            offset, _rank, written = queue.pop(0)
+            out += [text[cursor:offset], written]
+            cursor = offset
         out.append(text[cursor : piece.start])
         if piece.table:
             out.extend(
@@ -435,8 +467,24 @@ def _render(text: str, pieces: list[_Piece], showing: set[str]) -> str:
         else:
             out.append(piece.plain)
         cursor = piece.end
+    for offset, _rank, written in queue:
+        out += [text[cursor:offset], written]
+        cursor = offset
     out.append(text[cursor:])
     return "".join(out)
+
+
+def _outside(inserts, pieces: list[_Piece]) -> list:
+    """`inserts` with each one that falls inside a piece moved to its edge (`_render`)."""
+    starts = [piece.start for piece in pieces]
+    moved = []
+    for offset, rank, written in inserts:
+        at = bisect.bisect_right(starts, offset - 1) - 1
+        piece = pieces[at] if at >= 0 else None
+        if piece is not None and piece.start < offset < piece.end:
+            offset = piece.start if rank and rank[0] == 1 else piece.end
+        moved.append((offset, rank, written))
+    return moved
 
 
 def _annotated_table(
@@ -493,15 +541,19 @@ def _checked(text: str, pieces: list[_Piece], marks: list[Mark], pandoc: str) ->
     would have made curly, changes its block, and every mark there is taken out: which one
     did it is not worked out, and a number left unmarked is listed in the appendix all the
     same. What still reads differently then loses every mark in the file, so the copy never
-    reads otherwise than the manuscript does."""
+    reads otherwise than the manuscript does.
+
+    The file is read as the copy prints it, without its own header (`_without_header`): read
+    with it, a value put in the header that YAML cannot read made pandoc refuse the file, and
+    its marks were kept unchecked (round 1 of #1167)."""
     showing = {mark.anchor for mark in marks if not mark.unmarked}
     try:
-        plain = _blocks(_render(text, pieces, set()), pandoc)
+        plain = _blocks(_without_header(_render(text, pieces, set()), text), pandoc)
         if plain is None:
             return marks  # pandoc cannot read the manuscript; the build says so
         expected = [_key(block) for block in plain]
         for _attempt in range(2):
-            read = _blocks(_render(text, pieces, showing), pandoc)
+            read = _blocks(_without_header(_render(text, pieces, showing), text), pandoc)
             if read is None:
                 break
             changed = _changed_blocks(read, expected)

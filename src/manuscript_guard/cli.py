@@ -897,7 +897,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
     as_it_was = unwritten = replaced = 0
     sources = SourcePages(project, say=print)
-    paper, told = _paper_for_pages(project)
+    paper, told = _paper_for_pages(project, items.items)
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -1032,14 +1032,15 @@ class _Written(NamedTuple):
     told: tuple[str, ...] = ()
 
 
-def _paper_for_pages(project):
-    """The paper the pages show, made once for all of them, and what to say of it; no paper
-    where it cannot be made, and the pages are written without it (`reading.render`)."""
+def _paper_for_pages(project, items=()):
+    """The paper the pages show, made once for all of them, each sentence `items` ask about
+    marked, and what to say of it; no paper where it cannot be made, and the pages are written
+    without it (`reading.render`)."""
     from manuscript_guard.checking.reading import ReadingError, render
     from manuscript_guard.diagnostics import crashes
 
     try:
-        paper = render(project)
+        paper = render(project, items)
     except ReadingError as exc:
         return None, [f"The pages carry no view of the paper: {exc}"]
     except Exception as exc:  # noqa: BLE001 - the pages are written without it

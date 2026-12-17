@@ -380,6 +380,12 @@ def rows(report) -> list[tuple[str, str]]:
     rows.append(("Small cells", _small_cells(report)))
     if report.gates:
         rows.append(("Writing and language", _words(report)))
+    # Said only where there is a note: a paper whose statements say nothing amiss reads as it
+    # did before they were read.
+    noted = sum(len(getattr(run, "statements", None) or []) for run in report.gates or [])
+    if noted:
+        rows.append(("Statements", f"{noted} note{'s' if noted != 1 else ''}, not counted by "
+                     "--strict; see its section below"))
     if any(getattr(run, "displays", None) is not None for run in report.gates or []):
         rows.append((DISPLAYS_ROW, _displays(report)))
     if report.references:

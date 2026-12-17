@@ -22,6 +22,7 @@ no such reading until the rename is merged.
 
 from __future__ import annotations
 
+import bisect
 import json
 import re
 import shutil
@@ -1208,6 +1209,27 @@ def _statements() -> Reading:
     return read
 
 
+@reading("statement notes")
+def _statement_notes() -> Reading:
+    """The notes an audit makes on what a paper's statements say, whatever the journal
+    (`auditing.statements`): each its code, the kind of its statement and its line. Absent
+    where the audit makes none, as one before an audited paper's item 14 (2026-12-15) did
+    not."""
+    from manuscript_guard.auditing.statements import notes
+
+    def read(given: dict[str, Any]) -> list[list[Any]]:
+        text = given["text"]
+        starts = [0, *(at + 1 for at, char in enumerate(text) if char == "\n")]
+
+        def place(offset: int) -> tuple[None, int, str]:
+            line = bisect.bisect_right(starts, offset)
+            return None, line, f"manuscript/main.md:{line}"
+
+        return [[f.code, f.subject, f.line] for f in notes(text, place)]
+
+    return read
+
+
 @reading("data statement found")
 def _data_statement_found() -> Reading:
     from manuscript_guard.gates.data_statement import statement_text
@@ -1217,6 +1239,19 @@ def _data_statement_found() -> Reading:
         the journal's profile names no heading of its own, or None where it finds none
         (`data_statement.statement_text`)."""
         return statement_text(text)
+
+    return read
+
+
+@reading("code statement found")
+def _code_statement_found() -> Reading:
+    from manuscript_guard.gates.data_statement import CODE_HEADING, statement_text
+
+    def read(text: str) -> str | None:
+        """The text G4 reads as a main text's Code availability statement, where it looks for
+        the package's DOI besides the data statement, or None where it finds none
+        (`data_statement.CODE_HEADING`)."""
+        return statement_text(text, CODE_HEADING)
 
     return read
 
@@ -2971,6 +3006,14 @@ def _pdf_sidebars() -> Reading:
                 "found": sorted(found.code for found in [*run.writing, *run.language])}
 
     return read
+
+
+@reading("pdf tables")
+def _pdf_tables() -> Reading:
+    """`pdf paragraphs` of a paper that sets every kind of table the audit reads as one
+    display (`generated.pdf_tables`): under a legend and with none, across a page and in a
+    column, going on onto the next page; each cell set as a block of its own."""
+    return _pdf_paragraphs()
 
 
 @reading("word paragraphs")

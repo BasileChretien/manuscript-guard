@@ -221,7 +221,7 @@ def paper_view_left_out(request: pytest.FixtureRequest):
     from manuscript_guard import cli
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(cli, "_paper_for_pages", lambda project: (None, []))
+        patch.setattr(cli, "_paper_for_pages", lambda project, items=(): (None, []))
         yield
 
 
@@ -245,14 +245,19 @@ def zotero_kept_away(request: pytest.FixtureRequest):
 
 @pytest.fixture(autouse=True)
 def pdftotext_chosen_afresh():
-    """Each test chooses its pdftotext afresh (`pdf_program.forget`). The choice is kept for
-    a process, so a test that changes PATH, the variable or `subprocess.run` would otherwise
-    find the choice an earlier test made, or leave its own to a later one."""
+    """Each test chooses its pdftotext afresh and runs it afresh (`pdf_program.forget`,
+    `pdf_layout.forget`). The choice, what each program says of itself and the markup it
+    wrote of a PDF are kept for a process, so a test that changes PATH, the variable or
+    `subprocess.run` would otherwise find what an earlier test was told, or leave its own to a
+    later one."""
     from manuscript_guard import pdf_program
+    from manuscript_guard.auditing import pdf_layout
 
     pdf_program.forget()
+    pdf_layout.forget()
     yield
     pdf_program.forget()
+    pdf_layout.forget()
 
 
 def _require_latex() -> None:

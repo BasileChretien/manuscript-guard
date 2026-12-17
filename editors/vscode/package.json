@@ -1,6 +1,6 @@
 {
   "name": "manuscript-guard",
-  "version": "0.0.0",
+  "version": "0.2.558",
   "displayName": "manuscript-guard",
   "description": "Shows manuscript-guard's check of a scientific paper in the editor: each finding at its place, after each save and as you type.",
   "publisher": "manuscript-guard",
@@ -111,5 +111,8 @@
     "@types/vscode": "1.91.0",
     "@vscode/vsce": "4.1.1",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "minimatch": "^11.0.8"
   }
 }

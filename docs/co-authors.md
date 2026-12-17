@@ -106,13 +106,26 @@ file.
 The page opens on the paper itself, as the build makes it, with its supplement after it under
 its own title: every binding put in, the tables and figures placed, and the citations printed
 by citeproc from `literature/references.bib`, in the style `build/manuscript.docx` was built
-in where it was built offline, else in the journal's where `manuscript-guard style` keeps it,
-else in pandoc's own. Each number is marked in the annotated copy's four colours: traced to a result or a stored source, resting
-on a person's signed word, exempt by a rule (nobody checked it), or a defect. Selecting one
+in where it was built offline (pandoc's own where it was given none), and otherwise, for a copy
+built live or none at all, in the journal's where `manuscript-guard style` keeps it, else in
+pandoc's own. Each number is marked in the annotated copy's four colours: traced to a result or
+a stored source, resting on a person's signed word, exempt by a rule (nobody checked it), or a defect. Selecting one
 says what backs it. A number no mark can go around, in code or an equation, is listed after the
 paper with the reason. "Check item by item" shows the questions one at a time, as before; no
 key records an answer while the paper is read. `check`'s findings are not shown: they are the
 author's to fix.
+
+Each sentence the page asks about is underlined where it stands: a value quoted from the
+literature, a sentence that cites, and a Methods text, which holds the sentences in it. Selecting
+one, or pressing Enter on it, opens its question beside the text, with the same evidence and the
+same buttons as the second view, and the answer given there is the one the second view shows.
+Where several questions ask about one passage, as a cited sentence inside a Methods paragraph
+does, the passage's own comes first and the others are listed above it. The underline turns
+solid once every question there is answered. A sentence is marked only where pandoc reads its
+paragraph the same with the mark as without, and is found by the words its question holds, so a
+question whose sentence has changed since the page was written, or whose paragraph a mark would
+change, is listed after the paper with the reason, and is still in the second view. The
+references and the authors ask about no sentence, and are answered there.
 
 The paper is made once a build, for every page, and follows the text: a page whose questions
 are the same and whose paper is not is written again, and `build` says that nothing new is

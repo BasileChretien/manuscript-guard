@@ -18,6 +18,65 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **An audit reads what a paper's statements say only as far as Basile chose to**
+  (`auditing/statements.py`, docs/audit.md, "The statements"; 2026-12-16): each point below is
+  a choice he made, and the notes say nothing past it. Accepted.
+  - A run-in heading that a PDF prints as a sentence, "Funding.", opens a statement under a
+    Declarations heading only: elsewhere, under a Discussion for instance, such sentences
+    open nothing, and the statements are read by their headings and labels alone. Pinned by
+    `tests/test_audit_statements.py::test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarations`.
+  - A statement is printed twice only where its words are the same, its case, marks and white
+    space aside: a copy with one word changed, or one cut short, is not said. Nor is one under
+    another name, "Funding" on the title page and "Financial support" at the end (Basile,
+    2026-12-17, "Same name too"). Pinned by
+    `tests/test_audit_statements.py::test_two_statements_of_a_kind_in_other_words_are_not_printed_twice`
+    and
+    `tests/test_audit_statements.py::test_two_statements_of_a_kind_under_other_names_are_not_printed_twice`.
+  - Two sentence readings are strict, after three fix-only rounds of #1120 found new cases
+    both ways, as #384 and #801 did (Basile, 2026-12-17, "Strict exact forms"). A sentence
+    says part of its statement is still to come only where, from its first word to its stop,
+    it is one of two forms (round 4): "[The|Our] [<possessive> [kind]
+    disclosure|declaration | [kind] <what the statement is made of>]
+    [details|information|number|form|report] [(…)] [of|for|from <names>] is/are/remains
+    [still|currently] pending." and "[<what it is made of>] [details|information] to
+    follow.". What it is made
+    of is its disclosures, details, information, contributions, funding, a number, an
+    identifier, a DOI, an accession or a link ("Statement's own matter"). A deposit is
+    promised only by a deposit verb in the future tense, data "will be made publicly
+    available", or data that will be deposited, shared or made available with acceptance or
+    publication ending the clause. Data offered on request, or to those whose proposal is
+    approved, promise none, and "the code will be shared on GitHub" is no promise. So these
+    are not said: a pending note inside a longer sentence, "AB's patent application is
+    pending, and the disclosures of CD are pending.", "Funding information has been
+    requested and is pending."; a subject outside the forms, "The details of the second grant
+    remain pending.", "Details of the second grant to follow.", "Funding for the trial is
+    pending.", "Further details to follow.", "More details to follow.", "Grant details to
+    follow.", "Their disclosures are pending.", "All disclosures are pending.", "The remaining
+    disclosures are pending.", "ICMJE disclosure forms are pending." (round 5; Basile,
+    2026-12-17, "Strict, write misses down"); a possessive before anything but a disclosure
+    or a declaration, "The IRB's approval number is pending.", "AB's grant number is
+    pending.", "Pfizer's funding details are pending.", and one before a declaration of
+    something, "CD's declaration of interests is pending." (round 6); "The code is released on
+    publication of the paper."; "We will make the data available upon publication."; a
+    clause that goes on, "Data will be made available upon publication in Dryad.", "… upon
+    acceptance of the manuscript for publication.", "… upon publication of the results.";
+    and "Upon publication, the data will be shared." Pinned by
+    `tests/test_audit_statements.py::test_what_the_strict_reading_leaves_unnoted`,
+    `tests/test_audit_statements.py::test_a_disclosure_that_names_something_pending_is_no_placeholder`,
+    `tests/test_audit_statements.py::test_a_data_statement_with_an_identifier_or_on_request_is_not_noted`
+    and `tests/test_audit_statements.py::test_a_promise_to_share_is_not_read_as_a_deposit`.
+  - A release of data to those who send a proposal, with no word that it is approved, is read
+    as a promise: "De-identified participant data will be released to researchers who provide
+    a methodologically sound proposal." is noted where it names no deposit (round 4 of
+    #1120). Pinned by
+    `tests/test_audit_statements.py::test_a_release_to_researchers_who_send_a_proposal_is_read_as_a_promise`.
+  - A sentence of a Declarations section of three words or fewer that names no statement of
+    a standard kind and says nothing, "Animal welfare.", "Consent for publication." or "Nil.",
+    ends the statement before it: a statement whose answer is "Nil." holds nothing and is not
+    compared.
+    A longer one, "Patient and public involvement.", does not, and the statement before it
+    runs on into what follows. Accepted.
+
 - **A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own
   hyphens aside** (`auditing/gates.py`, `_word_cut` and `_hyphens_put_back`; docs/audit.md;
   2026-12-16): G6 and G14 read a word cut at a line's end as Xpdf gives it, except where the
@@ -138,7 +197,9 @@ a fix".
   - A PDF's lines as `pdftotext` reads them hold no table that G14 can find, so where they
     are not rebuilt into paragraphs (Xpdf's `pdftotext`, "A PDF's paragraphs are rebuilt
     from where each word is set", below) a PDF's tables, captions and notes are read as the
-    text's, as before. Those lines come with no blank line but around a heading, so a
+    text's, as before: a short form a table's cell uses and the note under the table
+    defines, for instance, is used before it is defined there (a paper reviewed on
+    2026-12-16). Those lines come with no blank line but around a heading, so a
     legend's line found by its shape made the whole section under the heading a display
     (window C of the real-paper corpus, row 6): a file `audit` staged from them is read with
     no display. Where the lines are rebuilt, the displays are found by where their words
@@ -617,11 +678,31 @@ a fix".
   them from `literature/references.bib`, in the style `build/manuscript.docx` was built in where
   it was built offline, and otherwise in the journal's style. Where that Word copy was built
   live and formatted in Zotero, the two cite the same works and may print them differently
-  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again; a PDF
-  that `build --latex --csl` makes in another style prints them in that style, and the page in
-  the Word copy's. Accepted.
-  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`
-  and `tests/test_reading_view.py::test_every_path_draws_the_paper_in_the_style_of_the_word_copy`.
+  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again.
+  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`,
+  `tests/test_reading_view.py::test_every_path_draws_the_paper_in_the_style_of_the_word_copy`
+  and `tests/test_reading_view.py::test_a_copy_in_pandoc_s_style_keeps_it_when_a_journal_style_is_kept_after`.
+  - A document other than `build/manuscript.docx` is not read for its style: for instance a
+    PDF that `build --latex --csl` makes in another style, or a copy built with `-o` outside
+    `build/`, prints its citations in that style, and the page in the Word copy's. Accepted.
+- **On a checker page's paper, a question is marked at its sentence only where the mark leaves
+  pandoc's reading as it was.** A mark is a span around the passage, and where emphasis, a link
+  or a footnote runs from the sentence into the next, or the sentence is cut inside inline code,
+  the span would cut it: that paragraph's marks are left out, and each question none of whose
+  sentences is marked is listed after the paper with the reason, and is answered in the second
+  view. Accepted.
+  Pinned by `tests/test_reading_view.py::test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked`
+  and `tests/test_reading_view.py::test_a_mark_cut_inside_code_leaves_the_other_paragraphs_marked`.
+  - Where nothing in what pandoc reads otherwise names a mark, or the file still reads otherwise
+    once the marks named in it have been taken out twice, the file's other marks are left out
+    too, each of its questions listed with that reason. Pinned by
+    `tests/test_reading_view.py::test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so`
+    and `tests/test_reading_view.py::test_the_marks_left_once_the_named_are_out_are_read_again`.
+  - Where pandoc does not read the file within the view's time, with its marks or without,
+    none of its passages is marked, and each question not already left out for its own
+    paragraph says so. Pinned by
+    `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops` and
+    `tests/test_reading_view.py::test_a_marked_reading_pandoc_fails_leaves_its_marks_unread`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records
@@ -8727,8 +8808,10 @@ Open, recorded as each change landed:
   sheet, so a raster sibling is preferred where one exists and the vector is skipped when it
   is not. Accepted.
 - **Some numbers are listed in the annotated copy's appendix and not marked in its text.**
-  A number in code, an equation, a link's text or the front matter takes no mark, and nor
-  does one inside markup the annotator cannot mark around. Where pandoc reads a paragraph
+  A number in code, an equation or a link's text takes no mark, and nor does one inside
+  markup the annotator cannot mark around. A number in a file's own header takes none
+  either, and is printed in no copy, since each takes the header out: the appendix lists it
+  as in that header, which the paper does not print. Where pandoc reads a paragraph
   differently with its marks in, every mark in that paragraph comes out, not only the one
   that did it: a number in an HTML tag's attribute unmarks its whole paragraph, and a
   hand-written grid or simple table, or a block with attributes, loses every mark in it.
@@ -8774,11 +8857,6 @@ Open, recorded as each change landed:
   are lower-cased as pandoc does, `ß` kept apart from `ss`; a backslash before a letter or
   a digit, `1.2\pm0.3`, `data\2021\05`, `12\²`, reads the same inside a mark; and an
   ordered list's own numbers take none, where marked they made the list a paragraph.
-- **The annotated copy prints a manuscript file's own front matter.** The annotated build
-  re-reads each source whole, where the build strips its YAML block, so whatever pandoc
-  prints from that block prints in the annotated copy and not in the manuscript, its
-  numbers listed as "in the front matter".
-  Pinned by `tests/test_annotate.py::test_the_annotated_copy_prints_the_manuscript_file_s_own_front_matter`.
 - **An interval is only checked in prose when it was emitted as one.** `em.interval()`
   publishes the estimate and both bounds together, verifies that the bounds bracket the
   estimate, and records which end each bound is — which is what lets G2 refuse
@@ -13334,9 +13412,100 @@ What papers converted from Word showed (see "What papers converted from Word sho
     may differ between poppler's releases: the suite is held to 24.04.0
     (`MANUSCRIPT_GUARD_REQUIRE_POPPLER` in CI), and the corpus was measured with it.
     Accepted.
-  - A display is found only by the label its legend opens on, "Figure 2.", "Fig. 2",
-    "Table 1:", at the start of its block. A legend without one, a table without a legend,
-    and a figure's words with no legend under them are read as the text's. Accepted.
+  - A display is found by the label its legend opens on, "Figure 2.", "Fig. 2", "Table
+    1:", at the start of its block, and a table also by the grid its cells are set in: three
+    rows or more of two cells or more, one under the other on the same left edges, each cell
+    set small, or narrow and short, and narrower than four fifths of the text's line
+    (`pdf_layout._grids`; the tables fix, the author's go-ahead of 2026-12-14). A legend
+    without a label, a table of fewer rows or of cells set at the text's size and wide
+    with no legend, and a figure's words with no legend under them are read as the text's.
+    Accepted.
+  - A table is one display, each of its cells a paragraph of its own, so that no long form
+    and no sign runs from one into the next: one across both columns with the text under
+    it, one whose legend is read before the next column's text, and one with no legend that
+    goes on onto the next page's top.
+    Pinned by `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table's legend set under its cells joins the table found by its grid over it, and
+    the note under the legend joins with them, so that a short form a cell uses and the
+    note defines, "RR = risk ratio", is not used before it is defined (a paper reviewed on
+    2026-12-16). A legend between two tables set one right under the other ends the first
+    one's grid and goes with the table it stands nearer to; a table whose legend is under
+    it takes no table under that legend; and under a table that goes on onto the next page,
+    the legend and the note set there join it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_table_s_note_defines_the_short_form_its_cells_use`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend`,
+    `tests/test_audit_pdf.py::test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A legend between two tables that stands as near to the last row of the one over it as
+    to the first row of the one under it goes with the one under it. Accepted.
+  - A table found by its grid alone, with no legend, is its cells and what stands in their
+    rows: what stands under it is the text's, a note set small under it among them. A line
+    that holds a section's name alone is no cell of a grid, and under any table it is the
+    text's and ends the table (pdf-biol-C2 of the real-paper corpus, whose reference list's
+    heading and entries were read in a table of datasets over them). And each row of a grid
+    goes on with the rows over it that it is aligned with, so that two tables side by side
+    in two columns, their rows at the same heights, are two grids.
+    Pinned by `tests/test_audit_pdf.py::test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - Two tables side by side in two columns whose rows stand on the same baselines are read
+    as one table across the page, as a table set across both columns with no cell across the
+    page's middle is. Accepted.
+  - On a page set in two columns, the other column's words level with a row of a table are
+    the text's. A block of two words or more in a grid's row, on a side of the page's middle
+    where no block of its other rows stands, is no cell of it, and the table's rows do not
+    take it back. A block in the other column from a table, its legend and its cells,
+    stands in none of its rows where it stands under that column's text read beside the
+    table and reaching below its top, or where no block of that column stands from the
+    table's top to the foot of its first cell, its head row (`_Flow.in_the_other_column`).
+    So a note set small at the foot of the other column, level with a row of a table at its
+    own column's foot, is the text's, as it is set lower, whether that column's text runs
+    on beside the table (round 1 of #1122, where the table's short form the note defines
+    was no longer used before it) or ends above it (round 2); and so is a heading of the
+    other column level with a row (pmc-PMC11332986, pmc-PMC9569071 and pmc-PMC12968076 of
+    the reading measure and pdf-multi-2 of the corpus, whose headings were read in a table,
+    the first table cut in two at it), a row of one cell, a label, among them (round 2). A
+    table set across the page under a legend in one column has cells of its head row in
+    both, and those of the other column are its (pmc-PMC7308533). Pinned by
+    `tests/test_audit_pdf.py::test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_a_heading_of_the_other_column_level_with_a_one_cell_row_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_a_pdf_grid_leaves_out_words_of_the_other_column_and_keeps_a_number`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+    - A number, a figure's tick or one word of the other column, in a grid's row, stays a
+      cell of it: a figure's ticks were read as the text without that (pmc-PMC13226656).
+      Accepted.
+    - A block of the other column standing from a table's top to the foot of its head row,
+      a heading, a note or the first line of a paragraph, makes the table one set across
+      the page: a note or a heading of that column level with a row is then read in the
+      table by its row, unless the text read beside the table stands over it, or a grid's
+      row leaves it out. A table set across the page may set a group's heading alone in the
+      other column's half of its head row, "Cervical Cancer Screening" (pmc-PMC10291770,
+      pmc-PMC10610336 and pmc-PMC10637598): leaving the block that stands level with a row
+      out of that span read those three headings as the text, and changed nothing else in
+      the 245 PDFs of the reading measure and the corpus. Accepted.
+  - A table whose rows at a page's foot are too few to be found as a grid is read as the
+    text there, and the rest of it, a grid at the next page's top, is read where the
+    paragraph those rows left open ends: after the first lines of a reference list set under
+    it, for instance (pdf-biol-C2). Accepted.
+  - A table's cells, found by their grid, are never the publisher's sidebar of a first page,
+    though no legend over them reaches them: a table at the top of a column, beside the
+    other column's text, whose last column stands past its legend's right edge, is read
+    whole where it stands.
+    Pinned by `tests/test_audit_pdf.py::test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table set across both columns is read a column of the page at a time, a row's left
+    half with the left column's; and a grid that opens a page goes on with the table read
+    last on the page before only where nothing else was read after it, so that a table that
+    goes on after a figure, for instance, is a table of its own there. Accepted.
+  - Two cells on one baseline closer than three of the line's heights are made one line, as
+    any two lines are (`_one_baseline`): a long label beside its value, "Primary registry
+    and trial identifying number" then "ClinicalTrials.gov NCT04446611" (pdf-med-C1), is one
+    cell, and a long form may run from one into the other. Accepted.
+  - A short line under a table, on the left edge of one of its columns and within four of
+    the text's line heights, is read as a row of one cell of its grid, as a label over a
+    group of its rows is set: a heading set so close under a table is read as the table's,
+    unless it holds a section's name alone. Taking no row of one cell read 759 words more of
+    the reading set's tables as the text (the tables measure, 2026-12-15). Accepted.
   - A label with no stop after it opens a legend where the title after it opens on a
     capital and another letter, a bracket or panels' letters before it or not, "Fig. 2 Three
     classes", "Fig. 3 (a) Schematic", or where its block is set smaller than the text; a
@@ -16172,18 +16341,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - The Acknowledgements count as a funding statement, as G4 reads the declarations, whatever
     they say. Accepted.
   - The Data availability headings this check reads are wider than G4's own data checks'
-    (`data_statement.HEADING`): a statement under "Data accessibility" or "Code and data
-    availability" is a data statement here, while the profile's data policy is not applied
-    to it and no package DOI is looked for in it.
+    (`data_statement.HEADING`): a statement under "Code and data availability", "Data and
+    software availability", "Data accessibility" or "Data, Materials, and Software
+    Availability" is a data statement here, while the profile's data policy is not applied
+    to it. The package's DOI is looked for under the first two, which G4 reads as Code
+    availability statements too (`data_statement.CODE_HEADING`), and not under the other
+    two.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
   - A Data availability heading's number is set aside, for this check and for G4's own data
-    checks alike, in digits ("6.", "6.1") or in letters in capitals: a Roman numeral with its
-    stop or without ("IV.", "IV"), as G4's reading of the declarations takes one off another
-    kind's heading, and a capital letter with its stop ("A."), as IEEE's template letters a
-    subsection (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not,
-    and the heading is then no data statement: G4's reading of the declarations sets none
-    aside either. A capital letter without its stop is a word ("A data sharing agreement").
-    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`.
+    checks alike, and so is a Code availability heading's, where G4 looks for the package's
+    DOI besides the data statement (`data_statement.CODE_HEADING`): in digits ("6.", "6.1")
+    or in letters in capitals, a Roman numeral with its stop or without ("IV.", "IV"), as
+    G4's reading of the declarations takes one off another kind's heading, and a capital
+    letter with its stop ("A."), as IEEE's template letters a subsection
+    (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not, and the
+    heading is then no data statement, nor a code one a DOI is looked for in: G4's reading of
+    the declarations sets none aside either. A capital letter without its stop is a word ("A
+    data sharing agreement", "A software availability survey").
+    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`
+    and `tests/test_package.py::test_a_code_statement_under_a_heading_numbered_in_letters_names_the_deposit`.
   - Only the notes that say a statement is not stated give way to this check's finding. A
     label over a placeholder, with a grant on record, is also `funding-grant-missing` beside
     `declaration-missing`; a heading over one, with a model on record, is also

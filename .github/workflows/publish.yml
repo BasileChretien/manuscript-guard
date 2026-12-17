@@ -15,8 +15,15 @@ name: Publish to PyPI
 # their commits had been cancelled, and a break on Windows or macOS could have shipped. So it
 # starts when CI's run on a push to main has finished, and releases the commit that run
 # tested, only if it passed. A release waits for main's CI: an hour and a half or more.
+#
+# zizmor reports every workflow_run as dangerous, because CI also runs for a fork's pull
+# request, and that run starts this workflow here, with this repository's tokens. Nothing of
+# that run is used. The `decide` job goes on only after a push to main of this repository,
+# and every other job waits for it; each checkout names the commit that push tested, and the
+# upload takes the distributions this run built, never an artefact of CI's run. Nor can it
+# become a workflow CI calls: PyPI's trusted publishing does not accept a reusable workflow.
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [CI]
     types: [completed]
     branches: [main]
@@ -63,13 +70,13 @@ jobs:
     steps:
       # Every checkout here names the commit CI tested. A run started by another workflow's
       # has main as it stands for its own commit, and main may have moved on since.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha }}
           # The whole history, so that the commit this push replaced can be read.
           fetch-depth: 0
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - id: decide
@@ -93,11 +100,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha }}
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - name: Build a source distribution, and a wheel from it
@@ -112,7 +119,7 @@ jobs:
         # twine reads the metadata. It does not render Markdown, so this says that a
         # description and its content type are there, not that the page will look right.
         run: twine check --strict dist/*
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: distributions
           path: dist/
@@ -132,7 +139,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -178,8 +185,8 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: distributions
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

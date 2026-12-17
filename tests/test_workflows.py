@@ -1,0 +1,167 @@
+"""The repository's own workflows (.github/workflows) and the composite actions they run
+(.github/actions): every action pinned to a commit with its release beside it, no checkout
+keeping the token, each job given only the permissions it needs, and the page deployed only
+after a release of this repository. zizmor (https://docs.zizmor.sh) reports the same things;
+these tests hold them without it and without a network.
+
+The action a paper's workflow runs (action.yml) has rules of its own, held in
+tests/test_github_action.py."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[1]
+WORKFLOWS = sorted((REPO / ".github" / "workflows").glob("*.yml"))
+ACTIONS = sorted((REPO / ".github" / "actions").glob("*/action.yml"))
+PAGES = REPO / ".github" / "workflows" / "pages.yml"
+
+#: `owner/repo[/path]@<commit> # v1.2.3`: the commit, which its owner cannot move, and the
+#: release it was read from, which Dependabot moves with it (.github/dependabot.yml).
+PINNED = re.compile(r"[\w.-]+/[\w.-]+(?:/[\w.-]+)*@[0-9a-f]{40} # v\d+(?:\.\d+){2}")
+USES = re.compile(r"^\s*(?:-\s+)?uses:\s+(?P<ref>.+?)\s*$")
+
+
+def _workflow(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _unpinned(text: str) -> list[str]:
+    """The `uses:` lines that name another repository's action by anything but a commit with
+    its release beside it. Read as text, since YAML drops the comment that names the release.
+    A local action (`./`) is this repository's own, at the files checked out."""
+    found = []
+    for line in text.splitlines():
+        used = USES.match(line)
+        if (
+            used
+            and not used.group("ref").startswith("./")
+            and not PINNED.fullmatch(used.group("ref"))
+        ):
+            found.append(line.strip())
+    return found
+
+
+def test_the_workflows_and_actions_are_the_ones_these_tests_read() -> None:
+    assert {path.name for path in WORKFLOWS} >= {"ci.yml", "pages.yml", "publish.yml"}
+    assert "audit-page" in [path.parent.name for path in ACTIONS]
+
+
+def test_every_action_is_pinned_to_a_commit_with_its_release_beside_it() -> None:
+    read = 0
+    for path in [*WORKFLOWS, *ACTIONS]:
+        text = path.read_text(encoding="utf-8")
+        assert _unpinned(text) == [], path.name
+        read += sum(1 for line in text.splitlines() if USES.match(line))
+    assert read > 40, "the `uses:` lines were not found"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "      - uses: actions/checkout@v6",
+        "        uses: pypa/gh-action-pypi-publish@release/v1",
+        "      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+        "      - uses: actions/checkout@d23441a4 # v6.1.0",
+        "      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6",
+    ],
+    ids=["major tag", "branch", "no release beside it", "short commit", "major release"],
+)
+def test_an_action_named_any_other_way_is_found(line: str) -> None:
+    assert _unpinned(line + "\n") == [line.strip()]
+
+
+def test_an_action_pinned_or_of_this_repository_is_not_found() -> None:
+    commit = "1e03434f9fdf4224c0fdecbfa86c12cc9505979a"
+    pinned = f"uses: r-lib/actions/setup-pandoc@{commit} # v2.14.1"
+    assert _unpinned(f"      - {pinned}\n        {pinned}\n") == []
+    assert _unpinned("      - uses: ./.github/actions/audit-page # zizmor: ignore[x]\n") == []
+
+
+def test_no_checkout_keeps_the_token() -> None:
+    """Nothing here pushes with git: publish.yml's `release`, the one job that writes, makes
+    its tag through GitHub's API. A token kept in .git/config is one a later step could read,
+    or upload with the working folder."""
+    checkouts = 0
+    for path in WORKFLOWS:
+        for name, job in _workflow(path)["jobs"].items():
+            for step in job.get("steps", []):
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    checkouts += 1
+                    given = step.get("with", {})
+                    assert given.get("persist-credentials") is False, (path.name, name)
+    assert checkouts > 0
+
+
+def test_each_workflow_names_its_permissions_and_three_jobs_alone_write() -> None:
+    """A job left without `permissions` has the repository's default, a setting outside these
+    files. Every workflow names its own; ci.yml's jobs read the repository and nothing more,
+    and the jobs that write are the tag, the upload to PyPI and the page's deployment."""
+    writing = {}
+    for path in WORKFLOWS:
+        workflow = _workflow(path)
+        assert "permissions" in workflow, path.name
+        for name, job in workflow["jobs"].items():
+            given = job.get("permissions", workflow["permissions"]) or {}
+            if "write" in given.values():
+                writing[f"{path.name} {name}"] = given
+    assert writing == {
+        "publish.yml release": {"contents": "write"},
+        "publish.yml publish": {"id-token": "write"},
+        "pages.yml deploy": {"pages": "write", "id-token": "write"},
+    }
+    ci = _workflow(REPO / ".github" / "workflows" / "ci.yml")
+    assert ci["permissions"] == {"contents": "read"}
+
+
+# ------------------------------------------------------------------------ the page's start
+
+ORIGIN = (
+    "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.event == 'workflow_run'",
+    "github.event.workflow_run.head_repository.full_name == github.repository",
+)
+
+
+def _deploys_only_after_a_release_here(workflow: dict) -> None:
+    """The first job's condition: by hand, or after a run of publish.yml that passed. A run is
+    publish.yml's own when workflow_run started it in this repository, since nothing else
+    starts that file: a workflow a fork's pull request adds under the same name is started by
+    the pull request, and is the fork's. Every other job waits for the first."""
+    assert workflow[True]["workflow_run"]["workflows"] == ["Publish to PyPI"]
+    jobs = workflow["jobs"]
+    by_hand, after_a_run = jobs["which"]["if"].split("||")
+    assert "github.event_name == 'workflow_dispatch'" in by_hand
+    for said in ORIGIN:
+        assert said in after_a_run, said
+    assert "github.repository == 'BasileChretien/manuscript-guard'" in by_hand
+    waits = {"which"}
+    for name, job in jobs.items():
+        if name != "which":
+            assert job.get("needs") in waits, name
+            waits.add(name)
+
+
+def test_the_page_is_deployed_after_a_release_of_this_repository_and_nothing_else() -> None:
+    _deploys_only_after_a_release_here(_workflow(PAGES))
+
+
+@pytest.mark.parametrize("dropped", range(len(ORIGIN)), ids=["passed", "event", "repository"])
+def test_a_condition_dropped_from_the_pages_start_is_found(dropped: int) -> None:
+    workflow = _workflow(PAGES)
+    workflow["jobs"]["which"]["if"] = workflow["jobs"]["which"]["if"].replace(
+        ORIGIN[dropped], "true"
+    )
+    with pytest.raises(AssertionError):
+        _deploys_only_after_a_release_here(workflow)
+
+
+def test_a_pages_job_that_does_not_wait_for_the_first_is_found() -> None:
+    workflow = _workflow(PAGES)
+    del workflow["jobs"]["build"]["needs"]
+    with pytest.raises(AssertionError, match="build"):
+        _deploys_only_after_a_release_here(workflow)

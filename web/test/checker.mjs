@@ -9,8 +9,10 @@
 // work's page is drawn with its passage outlined, its frame opened there, and a work carried as
 // its PDF opens from the bytes the page holds, at its page. The page opens on the paper, each
 // number marked: one selected says what backs it, the figure is drawn from the page's own data,
-// a link to the web opens apart, and no key records an answer until the items are shown. The
-// page asks no host for anything.
+// a link to the web opens apart, and no key records an answer until the items are shown; a
+// sentence an item asks about opens that item beside it, by a click or by Enter, answered there
+// by its buttons and by no key, and the item goes back to the second view with it. The page asks
+// no host for anything.
 //
 //   node web/test/checker.mjs <page.html> chrome|firefox [executable]
 //
@@ -340,10 +342,54 @@ try {
     check(seen.info.includes(first.shown) && seen.info.includes(first.label),
       `${first.shown} selected shows "${seen.info}"`);
     check(seen.answers === 0 && seen.pos === 0, `keys pressed over the paper: ${JSON.stringify(seen)}`);
+    // A sentence an item asks about, alone in its passage, clicked at its first letter.
+    const opened = (page) => page.evaluate(() => ({
+      beside: document.getElementById("itemhere").contains(document.getElementById("item")) &&
+        !document.getElementById("itemhere").hidden,
+      title: (document.querySelector("#item .title") || {}).textContent || "",
+      answers: Object.keys(S.answers).length, reading: document.body.classList.contains("reading"),
+    }));
+    const lone = await reader.page.evaluate(() => [...document.querySelectorAll("#doc .mg-said")]
+      .filter((el) => !el.querySelector(".mg-said") && !el.parentElement.closest(".mg-said") &&
+        el.firstChild && el.firstChild.nodeType === 3 && (ASKED[el.dataset.said] || []).length === 1)
+      .map((el) => el.dataset.said));
+    if (check(lone.length, "the paper marks no sentence an item asks about")) {
+      const at = `#doc .mg-said[data-said="${lone[0]}"]`;
+      const id = BUNDLE.paper.asked.find((a) => a.anchor === lone[0]).items[0];
+      const item = BUNDLE.items.find((it) => String(it.id) === id);
+      await reader.page.$eval(at, (el) => el.scrollIntoView({ block: "center" }));
+      const box = await reader.page.$eval(at, (el) => {
+        const r = el.getClientRects()[0];
+        return { x: r.left + 3, y: r.top + r.height / 2 };
+      });
+      await reader.page.mouse.click(box.x, box.y);
+      for (const key of ["y", "n", "u", "c"]) await reader.page.keyboard.press(key);
+      let now = await opened(reader.page);
+      check(now.beside && now.title === item.title && now.answers === 0,
+        `${item.title} opened from its sentence: ${JSON.stringify(now)}`);
+      await reader.page.click("#answers button.yes");
+      now = await opened(reader.page);
+      const done = await reader.page.$eval(at, (el) => el.classList.contains("done"));
+      check(now.beside && now.reading && now.answers === 1 && done &&
+        (await reader.page.evaluate((one) => (S.answers[one] || {}).status, id)) === "ok",
+        `answered beside its sentence: ${JSON.stringify(now)}, done ${done}`);
+      // Another, opened by Enter, which the second view then shows.
+      const other = BUNDLE.paper.asked.find((a) => a.anchor !== lone[0] && a.items[0] !== id &&
+        BUNDLE.items.some((it) => String(it.id) === a.items[0]));
+      const next = BUNDLE.items.find((it) => String(it.id) === other.items[0]);
+      await reader.page.$eval(`#doc .mg-said[data-said="${other.anchor}"]`, (el) => el.focus());
+      await reader.page.keyboard.press("Enter");
+      now = await opened(reader.page);
+      check(now.beside && now.title === next.title, `Enter opened ${JSON.stringify(now)}`);
+    }
+    const before = await reader.page.evaluate(() => Object.keys(S.answers).length);
     await reader.page.click("#tocheck");
     await reader.page.keyboard.press("y");
     seen = await read(reader.page);
-    check(!seen.reading && seen.answers === 1, `Y once the items are shown: ${JSON.stringify(seen)}`);
+    const back = await reader.page.evaluate(() =>
+      document.querySelector(".wrap main").contains(document.getElementById("item")));
+    check(!seen.reading && back && seen.answers === before + 1,
+      `Y once the items are shown: ${JSON.stringify(seen)}, the item back ${back}`);
     check(!reader.errors.length, `the paper's script failed: ${reader.errors.join("; ")}`);
     const outside = reader.asked.filter((url) => /^(https?|wss?):/.test(url) && !url.startsWith(origin + "/"));
     check(!outside.length, `the paper asked ${outside.join(", ")}`);

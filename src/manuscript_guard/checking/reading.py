@@ -65,13 +65,17 @@ class Figure:
 @dataclass(frozen=True)
 class Paper:
     """The paper as the pages carry it: its HTML, every number's mark in document order and
-    which of them stand in the text, its figures, and what to tell the author."""
+    which of them stand in the text, its figures, and what to tell the author; and each passage
+    an item asks about, by its anchor, with the items, and each item with sentences none of
+    which is marked, with why (`placing.py`)."""
 
     html: str
     marks: tuple[Mark, ...]
     placed: frozenset[str]
     figures: tuple[Figure, ...] = ()
     said: tuple[str, ...] = ()
+    asked: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    unplaced: tuple[tuple[str, str], ...] = ()
 
     def payload(self, figures: dict[str, dict]) -> dict:
         """What the page's data holds of it, with `figures` as the page carries them: each a
@@ -85,16 +89,20 @@ class Paper:
                       for mark in self.marks],  # fmt: skip
             "tiers": {tier: meaning for tier, (_style, _colour, meaning) in TIERS.items()},
             "figures": figures,
+            "asked": [{"anchor": anchor, "items": list(items)} for anchor, items in self.asked],
+            "unplaced": [{"id": identifier, "why": why} for identifier, why in self.unplaced],
         }
 
 
-def render(project) -> Paper:
+def render(project, items=()) -> Paper:
     """The paper and its supplement as a co-author's page shows them, citations in the style of
-    the Word copy the build made (`_style`). `ReadingError` where they cannot be made: no
-    pandoc, a manuscript that does not assemble, pandoc failing."""
+    the Word copy the build made (`_style`), each sentence `items` ask about marked where it
+    stands (`placing.py`). `ReadingError` where they cannot be made: no pandoc, a manuscript
+    that does not assemble, pandoc failing."""
     from manuscript_guard.annotate import annotate_assembled
     from manuscript_guard.build.assemble import assemble
     from manuscript_guard.build.document import BuildError, pandoc
+    from manuscript_guard.checking.placing import Placing, placing
     from manuscript_guard.contracts import ContractError, load_namespace
 
     try:
@@ -104,17 +112,24 @@ def render(project) -> Paper:
         if not report.ok:
             raise ReadingError("the manuscript does not assemble; `manuscript-guard check` "
                                "says why")  # fmt: skip
-        marked, marks = annotate_assembled(project, assembled, namespace, results, exe)
+        asked = placing(project, items, namespace, exe) if items else Placing()
+        marked, marks = annotate_assembled(project, assembled, namespace, results, exe,
+                                           asked.inserts())  # fmt: skip
         style, said = _style(project)
         cleaner = _Cleaner(project, namespace, {m.anchor: m for m in marks if not m.unmarked},
-                           said)  # fmt: skip
+                           said, {place.anchor: place.items for place in asked.places})
         parts = [_document(project, ordered, supplementary, exe, style, cleaner)
                  for supplementary in (False, True)
                  if (ordered := _ordered(project, marked, supplementary))]  # fmt: skip
     except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
         raise ReadingError(str(exc)) from exc
+    shown = [(anchor, items) for anchor, items in cleaner.asked.items() if anchor in cleaner.seen]
+    lost = [(one, "the view did not find where it stands")
+            for _anchor, items in cleaner.asked.items() for one in items
+            if not any(one in kept for _a, kept in shown)]  # fmt: skip
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
-                 tuple(cleaner.figures), tuple(dict.fromkeys(said)))  # fmt: skip
+                 tuple(cleaner.figures), tuple(dict.fromkeys(said)), tuple(shown),
+                 tuple(dict.fromkeys([*asked.unplaced, *lost])))  # fmt: skip
 
 
 def _style(project) -> tuple[Path | None, list[str]]:
@@ -261,11 +276,14 @@ class _Cleaner:
     HTML and TeX left out, a link kept only where `_KEPT_LINK` allows, every attribute an author
     wrote taken away, each number's mark made the view's, each picture one the page fills."""
 
-    def __init__(self, project, namespace, known: dict[str, Mark], said: list[str]) -> None:
+    def __init__(self, project, namespace, known: dict[str, Mark], said: list[str],
+                 asked: dict[str, tuple[str, ...]] | None = None) -> None:  # fmt: skip
         self.project = project
         self.namespace = namespace
         self.known = known
         self.said = said
+        self.asked = asked or {}
+        self.seen: set[str] = set()
         self.placed: set[str] = set()
         self.figures: list[Figure] = []
         self.files: dict[Path, Figure] = {}
@@ -286,6 +304,8 @@ class _Cleaner:
             return None
         if kind == "Span" and (mark := self._mark(content)) is not None:
             return mark
+        if kind == "Span" and (passage := self._asked(content)) is not None:
+            return passage
         if kind == "Link":
             return self._link(content)
         if kind == "Image":
@@ -315,6 +335,18 @@ class _Cleaner:
         self.placed.add(anchor)
         return {"t": "Span", "c": [["", ["mg-mark", f"mg-{mark.tier}"], [["data-mark", anchor]]],
                                    self._inner(shown)]}  # fmt: skip
+
+    def _asked(self, content) -> dict | None:
+        """A passage an item asks about (`placing.py`), made the view's: a span the page knows
+        by its anchor, once. Any other is an author's, and stays a plain span."""
+        from manuscript_guard.checking.placing import SAID
+
+        (_id, classes, pairs), inlines = content
+        anchor = dict(pairs).get("data-said")
+        if SAID not in classes or anchor not in self.asked or anchor in self.seen:
+            return None
+        self.seen.add(anchor)
+        return {"t": "Span", "c": [["", [SAID], [["data-said", anchor]]], self._inner(inlines)]}
 
     def _link(self, content) -> dict:
         attributes, inlines, (target, title) = content

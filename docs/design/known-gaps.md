@@ -594,6 +594,12 @@ a fix".
   - A document other than `build/manuscript.docx` is not read for its style: for instance a
     PDF that `build --latex --csl` makes in another style, or a copy built with `-o` outside
     `build/`, prints its citations in that style, and the page in the Word copy's. Accepted.
+- **On a checker page's paper, a question is marked at its sentence only where the mark leaves
+  pandoc's reading as it was.** A mark is a span around the passage, and where emphasis, a link
+  or a footnote runs from the sentence into the next, the span would cut it: that paragraph's
+  marks are left out, and each question none of whose sentences is marked is listed after the
+  paper with the reason, and is answered in the second view. Accepted.
+  Pinned by `tests/test_reading_view.py::test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

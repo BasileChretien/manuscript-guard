@@ -13,6 +13,7 @@ import base64
 import json
 import re
 import shutil
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from test_checking import PIXEL, write_items
 from manuscript_guard import cli
 from manuscript_guard.checking import bundle, load_items
 from manuscript_guard.checking.bundle import TEMPLATE, build_page, why_replaced
+from manuscript_guard.checking.placing import READ_OTHERWISE, sentences
 from manuscript_guard.checking.reading import Figure, Paper, ReadingError, render
 from manuscript_guard.contracts import load_project
 
@@ -30,7 +32,7 @@ needs_pandoc = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc
 #: Every attribute pandoc writes of a tree the view cleaned, and the view's own.
 ATTRIBUTES = frozenset({"id", "class", "href", "title", "alt", "src", "style", "role",
                         "data-mark", "data-figure", "data-cites", "colspan", "rowspan",
-                        "start", "type", "aria-hidden"})  # fmt: skip
+                        "start", "type", "aria-hidden", "data-said"})  # fmt: skip
 #: What pandoc writes in a `style` of its own: a column's width and a cell's alignment.
 STYLES = re.compile(r"width: \d+%|text-align: (?:left|right|center);")
 _TAG = re.compile(r"<[a-zA-Z][^>]*>")
@@ -58,6 +60,53 @@ def payload(page: Path) -> dict:
 
 def attributes(html: str) -> list[tuple[str, str]]:
     return [(name, value) for tag in _TAG.findall(html) for name, value in _ATTRIBUTE.findall(tag)]
+
+
+class _Passages(HTMLParser):
+    """The text of each passage an item asks about, by its anchor, nested ones counted in each
+    that holds them."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.open: list[str | None] = []
+        self.text: dict[str, str] = {}
+
+    def handle_starttag(self, tag, attrs) -> None:
+        if tag == "span":
+            anchor = dict(attrs).get("data-said")
+            self.open.append(anchor)
+            if anchor:
+                self.text.setdefault(anchor, "")
+
+    def handle_endtag(self, tag) -> None:
+        if tag == "span" and self.open:
+            self.open.pop()
+
+    def handle_data(self, data) -> None:
+        for anchor in self.open:
+            if anchor:
+                self.text[anchor] += data
+
+
+def passages(shown: dict) -> dict[str, list[str]]:
+    """Each item's passages, as the page's paper shows them: its words, spaces made one."""
+    parser = _Passages()
+    parser.feed(shown["html"])
+    out: dict[str, list[str]] = {}
+    for one in shown["asked"]:
+        for identifier in one["items"]:
+            out.setdefault(identifier, []).append(" ".join(parser.text[one["anchor"]].split()))
+    return out
+
+
+def items_of(root: Path) -> tuple[dict, ...]:
+    return cli._checking_items(load_project(root)[0], None, build=True).items
+
+
+def item_with(items, words: str, group: str | None = None) -> dict:
+    (found,) = [item for item in items if (group is None or item["group"] == group)
+                and any(words in sentence["text"] for sentence in item.get("sentences") or ())]
+    return found
 
 
 def written(root: Path, text: str) -> None:
@@ -100,7 +149,9 @@ def test_the_view_marks_each_number_as_the_annotated_copy_does(project: Path) ->
     namespace, results, _literature, _report = load_namespace(loaded)
     assembled, _ = assemble(loaded, namespace, results)
     _marked, marks = annotate_assembled(loaded, assembled, namespace, results, pandoc())
-    assert render(loaded).marks == tuple(marks)
+    paper = render(loaded, items_of(project))
+    assert paper.asked, "the sentences the items ask about are marked too"
+    assert paper.marks == tuple(marks)
 
 
 @needs_pandoc
@@ -174,6 +225,29 @@ def test_nothing_the_text_holds_runs_in_the_page(project: Path) -> None:
     assert "a browser does not show a .tif picture" in why["forest.tif"]
     assert why["forest.png"] == ""
     assert any("outside.png is not shown" in line for line in paper.said)
+    assert "mgsaid" not in html  # no item asked: an author's mark of a passage is a plain span
+
+
+@needs_pandoc
+def test_an_authors_mark_of_a_passage_takes_no_item(project: Path) -> None:
+    """A span written as the view writes a passage's, even ahead of the passage, is the author's:
+    the view's anchors start with what no file of the manuscript holds."""
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("# Abstract\n", '# Abstract\n\nFirst [one]{.mg-said data-said='
+                                 '"mgsaid1"} and [two]{.mg-said data-said="mgsaidx2"}.\n', 1),
+                    encoding="utf-8")  # fmt: skip
+    items = items_of(project)
+    paper = render(load_project(project)[0], items)
+    found = passages(paper.payload({}))
+    assert "mgsaid1" not in paper.html and 'data-said="mgsaidx2"' not in paper.html
+    assert {anchor[:8] for anchor, _ids in paper.asked} == {"mgsaidxx"}
+    cohort = [item for item in items if item["group"] == "literature"
+              and any("In a national cohort" in one["text"] for one in item["sentences"])]
+    assert len(cohort) == 2  # the incidence and the class's odds ratio, in one sentence
+    for item in cohort:
+        assert any(one.startswith("In a national cohort") for one in found[item["id"]])
+    assert not any("First one" in one for ones in found.values() for one in ones)
 
 
 def test_the_page_fills_a_figure_only_from_its_own_data_and_opens_links_apart() -> None:
@@ -281,6 +355,106 @@ def test_a_copy_whose_properties_are_not_utf8_leaves_the_style_to_the_journal(
         archive.writestr("docProps/custom.xml",
                          '<?xml version="1.0" encoding="UTF-16"?><Properties/>'.encode("utf-16"))
     assert _built_in(load_project(project)[0]) == (False, None)
+
+
+# ------------------------------------------------------------ the items at their sentences
+
+
+@needs_pandoc
+def test_each_item_stands_at_its_own_sentence_and_opens_from_it(project: Path) -> None:
+    """Every item with sentences is marked where they stand, the passages the page shows being
+    the sentences the items hold, values printed; the items with none are left to the second
+    view (DESIGN.md, "Each item stands at its sentence")."""
+    write_pages(project)
+    shown = payload(pages(project)[0])
+    paper, items = shown["paper"], shown["items"]
+    found = passages(paper)
+    assert paper["unplaced"] == []
+    with_sentences = [item for item in items if item.get("sentences")]
+    assert {"claim", "literature", "methods"} <= {item["group"] for item in with_sentences}
+    assert {item["id"] for item in with_sentences} == set(found)
+    for item in with_sentences:
+        for sentence in item["sentences"]:
+            # its opening words, before a citation, a value or an apostrophe pandoc curls
+            lead = " ".join(re.split(r"[\[\d`']", sentence["text"])[0].split()[:6])
+            assert any(one.startswith(lead) for one in found[item["id"]]), (lead, item["id"])
+    assert all(item["id"] not in found for item in items if not item.get("sentences"))
+    assert len(re.findall(r'class="mg-said" data-said="mgsaid\d+"', paper["html"])) == len(
+        paper["asked"])
+
+
+@needs_pandoc
+def test_two_sentences_alike_but_for_their_value_each_hold_their_own_item(project: Path) -> None:
+    """A passage is an item's own sentence, found by the item's words with each binding by its
+    name, never one that only reads like it."""
+    written(project, "The rate was {{lit.background.reported_incidence}}. The rate was "
+            "{{lit.background.class_ror}}.")  # fmt: skip
+    items = items_of(project)
+    found = passages(render(load_project(project)[0], items).payload({}))
+    incidence = item_with(items, "The rate was [reported_incidence].", "literature")
+    ror = item_with(items, "The rate was [class_ror].", "literature")
+    assert "The rate was 14." in found[incidence["id"]]
+    assert "The rate was 2.6." in found[ror["id"]]
+    assert "The rate was 2.6." not in found[incidence["id"]]
+    assert "The rate was 14." not in found[ror["id"]]
+
+
+@needs_pandoc
+def test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked(project: Path) -> None:
+    """A mark around the first sentence would leave the emphasis that runs on into the second
+    unclosed: that paragraph loses its mark, the item is listed with why, and the others stay."""
+    written(project, "*The rate rose [@fictionalHepaticCohort2021]. It fell later.*")
+    items = items_of(project)
+    paper = render(load_project(project)[0], items)
+    claim = item_with(items, "The rate rose", "claim")
+    assert (claim["id"], READ_OTHERWISE) in paper.unplaced
+    assert all(claim["id"] not in ids for _anchor, ids in paper.asked)
+    assert "<em>The rate rose" in paper.html  # read as the build reads it
+    assert len(paper.asked) >= 13 and len(paper.unplaced) == 1
+
+
+@needs_pandoc
+def test_a_passage_running_past_the_one_holding_it_is_marked_in_two_parts(project: Path) -> None:
+    """A Methods claim ends at its anchor, which can stand inside a sentence that cites: the
+    sentence is marked in two parts, one held by the claim and the rest after it, each opening
+    the cited sentence's item."""
+    written(project, "Reports were deduplicated. We then computed the odds ratio {{method.ror}} as "
+            "described [@fictionalClassSignal2019].")  # fmt: skip
+    items = items_of(project)
+    paper = render(load_project(project)[0], items)
+    found = passages(paper.payload({}))
+    claim = item_with(items, "as described", "claim")
+    method = item_with(items, "Reports were deduplicated", "methods")
+    assert found[method["id"]] == ["Reports were deduplicated. We then computed the odds ratio"]
+    assert found[claim["id"]] == ["We then computed the odds ratio",
+                                  "as described (Fictional and Fictional 2019)."]
+    assert paper.unplaced == ()
+
+
+def test_a_sentence_is_found_where_it_stands_however_it_is_spaced() -> None:
+    body = "First  one.\nSecond\n  one [@k].\n\n  Next paragraph,\n\there."
+    found = sentences(body)
+    assert [(line, sentence) for line, sentence, _start, _end in found] == [
+        (1, "First one."), (1, "Second one [@k]."), (5, "Next paragraph, here.")]
+    for _line, sentence, start, end in found:
+        assert " ".join(body[start:end].split()) == sentence
+        assert not body[start].isspace() and not body[end - 1].isspace()
+
+
+def test_an_insert_inside_a_number_goes_to_its_edges(project: Path) -> None:
+    """What opens inside a piece goes before it and what closes, after: the passage holds the
+    number whole, and the number's mark is the one it had."""
+    from manuscript_guard.annotate import annotate
+    from manuscript_guard.classify import Classifier
+
+    loaded = load_project(project)[0]
+    classifier = Classifier.load(loaded.extra_conventions, loaded.extra_terms)
+    text = "We saw 3.84 cases."
+    plain, marks = annotate(text, {}, classifier, counter=[0])
+    put, again = annotate(text, {}, classifier, counter=[0],
+                          inserts=[(9, (1,), "<"), (10, (0, -9), ">")])  # fmt: skip
+    assert again == marks and len(marks) == 1
+    assert put == plain.replace("[[3.84]", "<[[3.84]").replace(" cases.", "> cases.")
 
 
 def test_without_pandoc_the_pages_are_written_without_the_paper(

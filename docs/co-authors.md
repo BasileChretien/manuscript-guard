@@ -115,6 +115,18 @@ paper with the reason. "Check item by item" shows the questions one at a time, a
 key records an answer while the paper is read. `check`'s findings are not shown: they are the
 author's to fix.
 
+Each sentence the page asks about is underlined where it stands: a value quoted from the
+literature, a sentence that cites, and a Methods text, which holds the sentences in it. Selecting
+one, or pressing Enter on it, opens its question beside the text, with the same evidence and the
+same buttons as the second view, and the answer given there is the one the second view shows.
+Where several questions ask about one passage, as a cited sentence inside a Methods paragraph
+does, the passage's own comes first and the others are listed above it. The underline turns
+solid once every question there is answered. A sentence is marked only where pandoc reads its
+paragraph the same with the mark as without, and is found by the words its question holds, so a
+question whose sentence has changed since the page was written, or whose paragraph a mark would
+change, is listed after the paper with the reason, and is still in the second view. The
+references and the authors ask about no sentence, and are answered there.
+
 The paper is made once a build, for every page, and follows the text: a page whose questions
 are the same and whose paper is not is written again, and `build` says that nothing new is
 asked. The answers already given are kept, in the browser and in the record, since both are

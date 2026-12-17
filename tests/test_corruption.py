@@ -24586,6 +24586,46 @@ def test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing
     assert "whom authors.yaml does not list as an author" in found.hint
 
 
+def test_an_author_whose_full_name_another_shares_confirms_an_identifier_key(
+    project: Path,
+) -> None:
+    """Two authors of one name (round 1 of 2c): one signs by her ORCID iD, and the sign-off
+    is read as hers; an "ok" given in the name counts, since it names an author either way."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+    from manuscript_guard.sign_offs import path_of
+
+    authors = project / "authors.yaml"
+    text = authors.read_text(encoding="utf-8").replace("roles:\n  statistician: Sample\n", "")
+    text = text.replace("given: Blaise\n    family: Sample", "given: Ada\n    family: Example")
+    authors.write_text(text, encoding="utf-8")
+    _written_doi_key(project)
+    assert main(["sign", "--as", "0000-0001-5109-3700", "--finding", _CONFIRMING,
+                 str(project)]) == 0  # fmt: skip
+    [found] = _unconfirmed(project)
+    assert found.severity == INFO, found.hint
+    path_of(load_project(project)[0], _CONFIRMING).unlink()
+    _answer(project, "Ada Example", "ok")
+    assert _unconfirmed(project) == []
+
+
+def test_an_unreadable_sign_off_of_an_identifier_key_is_said_whatever_confirms_it(
+    project: Path,
+) -> None:
+    """A co-author's "ok" confirms the key, and a sign-off of it that cannot be read is still
+    said, as it is where a passage confirms it (round 1 of 2c)."""
+    from manuscript_guard.sign_offs import path_of
+
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    path = path_of(load_project(project)[0], _CONFIRMING)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("person: [\n", encoding="utf-8")
+    report = _g7(project)
+    assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
+    assert _UNCONFIRMED not in {f.code for f in report.findings}
+
+
 def _answer(root: Path, by: str, status: str, *, digest: str | None = None) -> None:
     """A row of `checks/decisions.csv` as `checker import` writes one: `by`'s answer on the
     DOI key's reference item, as the checker asks it now unless `digest` says otherwise."""

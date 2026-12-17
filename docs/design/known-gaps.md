@@ -3566,6 +3566,14 @@ Open, recorded as each change landed:
   a cited work has neither a copy nor an exception, so this meets a copy stored after the page
   was built: the first one, in place of an exception, or another beside it.
   Pinned by `tests/test_corruption.py::test_a_co_author_s_ok_counts_no_longer_once_a_copy_is_stored`.
+- **The reference item of a key a file name cannot hold shows its stored copy from 2c, and
+  an answer given on it before is asked again.** The co-author check looked for a key's copy
+  under the key as typed, while a copy is filed under the key with each character but letters,
+  digits, `_`, `.` and `-` made `_` (`literature/sources.filed_name`), so the item of
+  `o'brien2020` or of an identifier key said "none in the project". It names the copy now, and
+  an answer given on the item before is one about an earlier version of it, asked once more.
+  Two keys filed under one name, `smith:2020` and `smith_2020`, each name the other's copy,
+  as the folder holds one file for both. Accepted.
 - **A passage confirms an identifier key whoever recorded it.** A passage of a sentence that
   cites the key, found in the work's stored source, confirms that the work is the one cited
   whether a person or an agent recorded it, as the design's answer 4 has it: the source holds

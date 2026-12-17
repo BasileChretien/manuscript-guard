@@ -15,8 +15,8 @@ submission (`policy.py`):
 - a sign-off by any author (`sign_offs.ANY_AUTHOR`), bound to the key and to the work's title,
   first author and year.
 
-The message names that title, author and year, so that the author sees at every `check`
-which work the identifier resolved to.
+Until a person confirms it, the message names that title, author and year, so that the author
+sees at every `check` which work the identifier resolved to.
 """
 
 from __future__ import annotations
@@ -149,10 +149,10 @@ def check_confirmed(project: Project, literature, uses) -> list[Finding]:
     out: list[Finding] = []
     waiting: dict[str, tuple[Finding, ...]] = {}
     for key, (use, work) in due.items():
-        if key in answered:
-            continue
         settled = settle(project, signable_of(key, work, _finding(use, work)))
         out += [finding for finding in settled if finding.code != CODE]
+        if key in answered:
+            continue
         mine = tuple(finding for finding in settled if finding.code == CODE)
         if mine and all(finding.severity == INFO for finding in mine):
             out += mine
@@ -165,7 +165,7 @@ def check_confirmed(project: Project, literature, uses) -> list[Finding]:
 
 def _answered(project: Project, literature, works: dict[str, Work]) -> frozenset[str]:
     """The keys an author answered "ok" on the reference item of, as the item now stands."""
-    from manuscript_guard.approvals import NoSuchAuthor, find_author
+    from manuscript_guard.approvals import AmbiguousAuthor, NoSuchAuthor, find_author
     from manuscript_guard.checking.produce import reference_items
     from manuscript_guard.checking.store import decisions_path, read_decisions
 
@@ -182,6 +182,9 @@ def _answered(project: Project, literature, works: dict[str, Work]) -> frozenset
     def an_author(person: str) -> bool:
         try:
             find_author(project, person)
+        except AmbiguousAuthor:
+            # A name two authors share names an author either way (round 1 of 2c).
+            return True
         except NoSuchAuthor:
             return False
         return True

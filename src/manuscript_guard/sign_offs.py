@@ -231,16 +231,25 @@ def _settled_by_an_author(project: Project, signable: Signable) -> tuple[Finding
         return unread
     if record["finding"] != signable.id or record["role"] != signable.role:
         return _waiting(signable, f"{path.name} signs another finding; an author runs {command}")
-    try:
-        person = author_named(project, record["person"])
-    except NoSuchAuthor:
-        person = None
+    person = _author_of(project, record)
     if person is None or not _signed_by(record, person):
         return _waiting(
             signable, f"{path.name} was signed by {record['person']}, whom authors.yaml does "
             f"not list as an author; an author signs it off with {command}"
         )  # fmt: skip
     return _standing(signable, record, person, command_for(signable.id, f'"{person.name}"'))
+
+
+def _author_of(project: Project, record: dict) -> Holder | None:
+    """The author a sign-off names: by its ORCID iD where it gives one, which tells apart two
+    authors of one name (round 1 of 2c), and otherwise by name; None for nobody listed."""
+    for said in (record.get("orcid"), record["person"]):
+        if said:
+            try:
+                return author_named(project, str(said))
+            except NoSuchAuthor:
+                continue
+    return None
 
 
 def _record(path: Path, signable: Signable) -> tuple[dict | None, tuple[Finding, ...]]:

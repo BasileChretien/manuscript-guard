@@ -684,7 +684,7 @@ features:
       Asks, before submission, that a person confirm each work whose entry `lookup` wrote is
       the one cited: a passage of it found in its stored source, a co-author's "ok" on its
       reference item as it stands, or any author's sign-off of its title, first author and
-      year; and names that work at every check.
+      year; and names that work at every check until one does.
     status: works
     commands: [sign, checker, passages]
     gates: [G7]

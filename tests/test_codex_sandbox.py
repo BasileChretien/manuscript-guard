@@ -13,10 +13,10 @@ sandbox's business, and not looked at here.
 it starts a thread in the `workspace-write` sandbox, whose network is off until granted, sends
 two turns, and grants the network for the first of them when asked, as a person does. The model
 is a stand-in on a loopback port that answers with tool calls, so no login is needed. The probe
-asks only a loopback port that refuses. Codex's own connections elsewhere (chatgpt.com and
-github.com, as it starts) are sent by the proxy variables to another loopback port that refuses
-them: Codex 0.160.0 and 0.178.0 were seen to send them there, though nothing here holds a later
-Codex to it.
+asks only a loopback port that refuses. Codex's own connections elsewhere (chatgpt.com,
+github.com and api.github.com, as it starts) are sent by the proxy variables to another
+loopback port that refuses them: Codex 0.160.0 and 0.178.0 were seen to send them there, though
+nothing here holds a later Codex to it.
 
 Skipped where Codex is not installed; CI's codex-plugin job installs two versions of it and
 runs this file. Skipped on Windows, whose Codex sandbox needs a one-time setup on the machine
@@ -245,7 +245,7 @@ class _AppServer:
             if method and "id" in message:
                 if method == PERMISSIONS:
                     seen.append(("granted", params.get("permissions")))
-                    answer = {"result": {"permissions": params["permissions"], "scope": "turn"}}
+                    answer = {"result": {"permissions": params.get("permissions"), "scope": "turn"}}
                 else:
                     seen.append(("refused", method))
                     answer = {"error": {"code": -32601, "message": "not answered in this test"}}

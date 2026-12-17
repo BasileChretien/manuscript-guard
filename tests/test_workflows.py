@@ -83,9 +83,9 @@ def test_an_action_pinned_or_of_this_repository_is_not_found() -> None:
 
 
 def test_no_checkout_keeps_the_token() -> None:
-    """Nothing here pushes with git: publish.yml's `release`, the one job that writes, makes
-    its tag through GitHub's API. A token kept in .git/config is one a later step could read,
-    or upload with the working folder."""
+    """Nothing here pushes with git: publish.yml's `release`, the one job that writes to the
+    repository, makes its tag through GitHub's API. A token kept in .git/config is one a later
+    step could read, or upload with the working folder."""
     checkouts = 0
     for path in WORKFLOWS:
         for name, job in _workflow(path)["jobs"].items():
@@ -127,18 +127,35 @@ ORIGIN = (
 )
 
 
+RELEASED = (
+    'select(.name == "Tag the commit and make the GitHub Release" and .conclusion == "success")'
+)
+NEWEST = "git tag --list 'v*'"
+
+
 def _deploys_only_after_a_release_here(workflow: dict) -> None:
-    """The first job's condition: by hand, or after a run of publish.yml that passed. A run is
-    publish.yml's own when workflow_run started it in this repository, since nothing else
-    starts that file: a workflow a fork's pull request adds under the same name is started by
-    the pull request, and is the fork's. Every other job waits for the first."""
+    """The first job's condition: by hand, or after a run of publish.yml that passed, all of
+    its clauses at once. A run is publish.yml's own when workflow_run started it in this
+    repository, since nothing else starts that file: a workflow a fork's pull request adds
+    under the same name is started by the pull request, and is the fork's. Its step `tag`
+    then takes the newest tag only where that run's job that tags succeeded, so a run that
+    released nothing deploys nothing. Every other job waits for the first."""
     assert workflow[True]["workflow_run"]["workflows"] == ["Publish to PyPI"]
     jobs = workflow["jobs"]
-    by_hand, after_a_run = jobs["which"]["if"].split("||")
+    parts = jobs["which"]["if"].split("||")
+    assert len(parts) == 2, "by hand, or after a run: no other way in"
+    by_hand, after_a_run = parts
     assert "github.event_name == 'workflow_dispatch'" in by_hand
+    rest = after_a_run
     for said in ORIGIN:
-        assert said in after_a_run, said
+        assert said in rest, said
+        rest = rest.replace(said, "", 1)
+    assert re.fullmatch(r"[\s()]*(?:&&[\s()]*)*", rest), rest
+    assert rest.count("&&") == len(ORIGIN) - 1, rest
     assert "github.repository == 'BasileChretien/manuscript-guard'" in by_hand
+    (tag,) = [step for step in jobs["which"]["steps"] if step.get("id") == "tag"]
+    assert RELEASED in tag["run"], "the newest tag is taken whatever the run did"
+    assert tag["run"].index('if [ "$tagged" != "0" ]') < tag["run"].index(NEWEST)
     waits = {"which"}
     for name, job in jobs.items():
         if name != "which":
@@ -156,6 +173,27 @@ def test_a_condition_dropped_from_the_pages_start_is_found(dropped: int) -> None
     workflow["jobs"]["which"]["if"] = workflow["jobs"]["which"]["if"].replace(
         ORIGIN[dropped], "true"
     )
+    with pytest.raises(AssertionError):
+        _deploys_only_after_a_release_here(workflow)
+
+
+@pytest.mark.parametrize(
+    ("said", "instead"),
+    [
+        (' and .conclusion == "success"', ""),
+        ("&&", "||"),
+    ],
+    ids=["any conclusion of the job that tags", "either clause"],
+)
+def test_a_pages_start_that_takes_a_run_which_released_nothing_is_found(
+    said: str, instead: str
+) -> None:
+    workflow = _workflow(PAGES)
+    which = workflow["jobs"]["which"]
+    which["if"] = which["if"].replace(said, instead)
+    for step in which["steps"]:
+        if step.get("id") == "tag":
+            step["run"] = step["run"].replace(said, instead)
     with pytest.raises(AssertionError):
         _deploys_only_after_a_release_here(workflow)
 

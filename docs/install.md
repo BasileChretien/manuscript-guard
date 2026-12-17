@@ -117,7 +117,8 @@ pipx upgrade manuscript-guard
 
 A copy that conda or pixi installed is theirs to update, not pip's:
 `conda update -c conda-forge manuscript-guard` in its environment, or `pixi global update
-manuscript-guard`. `doctor` gives the line for the copy you have (below).
+manuscript-guard`. `doctor` gives the line for the copy you have (below). The warning below
+does not yet: it gives pip's line whatever installed the copy.
 
 The warning at the start of a session names the plugin's release, not the latest:
 `pip install manuscript-guard==<number>`, and for pipx `pipx install --force
@@ -167,9 +168,10 @@ a place renv fetches from (GitHub, GitLab, Bitbucket, a git remote or a URL). Ou
 project it lists what every project needs, and each of the others with the kind of project that needs
 it. It ends with one command for this system's package manager, winget on Windows, Homebrew
 on macOS or apt on Debian and Ubuntu, that installs every missing piece that manager can,
-and a link and a sentence for each step only you can take. Where pandoc or poppler is missing
-and conda-forge has manuscript-guard, it also offers `pixi global install manuscript-guard`,
-which installs a copy of manuscript-guard of its own from conda-forge, with pandoc and poppler. It exits 1 while something needed
+and a link and a sentence for each step only you can take. Where pandoc or poppler is needed
+and missing (a LaTeX project needs only poppler) and conda-forge has manuscript-guard, it also
+offers `pixi global install manuscript-guard`, which installs a copy of manuscript-guard of
+its own from conda-forge, with pandoc and poppler. It exits 1 while something needed
 is missing, so a script can ask it too, and `--json` gives the same for an agent (schema
 `manuscript-guard/doctor/1`).
 
@@ -188,11 +190,12 @@ by the `conda-meta` folder of the environment it runs in, and holds it to the la
 conda-forge's record at anaconda.org names, since conda-forge has each release some time
 after PyPI. A conda environment's copy is updated by `conda update --prefix <the environment>
 -c conda-forge manuscript-guard`, and one pixi global installed, in `~/.pixi/envs` or under
-`PIXI_HOME` where that is set, by `pixi global update manuscript-guard`. A copy in a pixi
-workspace's environment stays at the workspace's lock, as an renv project's R packages do:
-doctor says that `pixi update manuscript-guard`, run in the workspace, updates it. A copy pip
-installed into a conda environment keeps pip's line, which only `--install` runs, after your
-yes.
+`PIXI_HOME` where that is set, by `pixi global update` of its environment
+(`manuscript-guard`, where `pixi global install manuscript-guard` made it). A copy in a pixi
+workspace's environment, wherever the workspace keeps it, stays at the workspace's lock, as an
+renv project's R packages do: doctor says that `pixi update manuscript-guard`, run in the
+workspace, updates it. A copy pip installed into a conda environment, or into one of pixi
+global's, keeps pip's line, which only `--install` runs, after your yes.
 The report ends with the commands that update what is out of date, a line each, to paste
 together. On Windows, a line that starts with `&` runs a program whose path is in double
 quotes, as a path with a space, a backslash or one of `' & ( ) ; , { } | < >` in it is, and

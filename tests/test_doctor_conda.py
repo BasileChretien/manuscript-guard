@@ -126,6 +126,27 @@ def test_a_pixi_workspace_s_environment_names_its_manifest(tmp_path) -> None:
     assert _kind(unread, "conda") == (versions.PIXI_PROJECT, "")
 
 
+def test_a_pixi_workspace_in_the_home_folder_is_still_a_workspace(tmp_path) -> None:
+    """Round 1 of the review of #1145, finding 1: a workspace at `~/pixi.toml` keeps its
+    environments in `~/.pixi/envs`, where pixi global keeps its own."""
+    home = tmp_path / "home"
+    manifest = home / "pixi.toml"
+    workspace = _env(home / ".pixi" / "envs" / "default", RECORD,
+                     pixi={"manifest_path": str(manifest), "environment_name": "default"})
+    assert _kind(workspace, "conda", {}, home) == (versions.PIXI_PROJECT, str(manifest))
+
+
+def test_pip_s_copy_in_a_pixi_global_environment_is_pip_s(tmp_path) -> None:
+    """Round 1 of the review of #1145, finding 2: `pixi global update python` would update the
+    person's other packages, and not manuscript-guard, which pixi did not install."""
+    home = tmp_path / "home"
+    marked = _env(home / ".pixi" / "envs" / "python", "python-3.12.8-h1_0.json", pixi={
+        "manifest_path": str(home / ".pixi" / "manifests" / "pixi-global.toml")})
+    assert _kind(marked, "pip", {}, home) == (versions.CONDA_PIP, "")
+    bare = _env(home / ".pixi" / "envs" / "tools", "python-3.12.8-h1_0.json")
+    assert _kind(bare, "pip", {}, home) == (versions.CONDA_PIP, "")
+
+
 def test_own_reads_the_environment_it_runs_in(tmp_path, monkeypatch) -> None:
     from importlib import metadata
 
@@ -370,3 +391,21 @@ def test_doctor_asks_conda_forge_only_where_pandoc_or_poppler_is_missing(tmp_pat
 def test_a_machine_asks_conda_forge_only_where_it_is_handed_how(tmp_path) -> None:
     assert _machine(tmp_path).get is None
     assert probe.here().get is probe._get
+
+
+def test_the_session_start_hook_names_pip_s_pin_whatever_installed_the_copy(
+        tmp_path, monkeypatch) -> None:
+    """Round 1 of the review of #1145, finding 4, as it stands: the warning at the start of a
+    session that the plugin is older than the tool gives pip's and pipx's line for the
+    plugin's release, and does not ask what installed the copy, conda or pixi among them."""
+    from manuscript_guard import hooks
+
+    plugin = tmp_path / "plugin" / ".claude-plugin"
+    plugin.mkdir(parents=True)
+    (plugin / "plugin.json").write_text(json.dumps({"version": "0.0.1"}), encoding="utf-8")
+    monkeypatch.setenv("CLAUDE_PLUGIN_ROOT", str(plugin.parent))
+    mine = versions.Own("0.2.553", versions.CONDA, "python", prefix=str(tmp_path / "env"))
+    monkeypatch.setattr(versions, "own", lambda: mine)
+    said = hooks.stale_plugin_notice()
+    assert said is not None and "pip install manuscript-guard==0.0.1" in said, said
+    assert "conda" not in said, said

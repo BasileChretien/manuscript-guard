@@ -58,23 +58,29 @@ def environment(prefix: Path, installer: str, environ: Mapping[str, str],
     """How conda or pixi keeps the environment at `prefix`, and a pixi workspace's manifest;
     ("", "") where it is neither's, with no `conda-meta/` in it.
 
-    pixi global's environment is one in `pixi_home()/envs`, or one whose pixi file names pixi
-    global's manifest; another with a pixi file is a workspace's. conda's own copy has conda's
-    record of the package in `conda-meta/`, or `conda` in INSTALLER, as conda-forge's build
-    writes it; a copy with neither is pip's."""
+    An environment whose pixi file names a manifest other than pixi global's is a workspace's,
+    wherever it is: one at `~/pixi.toml` keeps its environments in `~/.pixi/envs` (round 1 of
+    the review of #1145). Otherwise the copy is conda's or pixi's only where conda's record of
+    the package is in `conda-meta/`, or INSTALLER says `conda`, as conda-forge's build writes
+    it, and pip's where neither is, in pixi global's environment too, which pixi updates
+    without it. Of the copies conda or pixi installed, pixi global's is one in
+    `pixi_home()/envs`, or one whose pixi file names pixi global's manifest; another with a
+    pixi file is a workspace's."""
     meta = prefix / "conda-meta"
     if not meta.is_dir():
         return "", ""
     marker = _pixi_file(meta)
     manifest = str(marker.get("manifest_path") or "") if marker else ""
-    if _same(prefix.parent, pixi_home(environ, home) / "envs") or (
-            Path(manifest).name == GLOBAL_MANIFEST):
+    global_manifest = Path(manifest).name == GLOBAL_MANIFEST
+    if manifest and not global_manifest:
+        return PIXI_PROJECT, manifest
+    if installer != "conda" and not _recorded(meta):
+        return CONDA_PIP, ""
+    if global_manifest or _same(prefix.parent, pixi_home(environ, home) / "envs"):
         return PIXI_GLOBAL, ""
     if marker is not None:
         return PIXI_PROJECT, manifest
-    if installer == "conda" or _recorded(meta):
-        return CONDA, ""
-    return CONDA_PIP, ""
+    return CONDA, ""
 
 
 def _pixi_file(meta: Path) -> dict | None:

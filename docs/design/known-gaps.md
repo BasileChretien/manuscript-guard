@@ -11820,6 +11820,18 @@ Open, recorded as each change landed:
   `pixi update manuscript-guard`, run in the workspace, updates it, and asks conda-forge
   nothing, as it asks CRAN nothing for an renv project (2026-12-17). Pinned by
   `tests/test_doctor_conda.py::test_a_pixi_workspace_s_copy_is_left_at_its_lock`.
+- **The session-start warning gives a conda or pixi copy pip's line.** Where the plugin is
+  older than the tool, the warning names `pip install manuscript-guard==<number>`, and pipx's
+  line, for the plugin's release, whatever installed the copy: it does not ask, as doctor
+  does, whether conda or pixi did (round 1 of the review of #1145). Pinned by
+  `tests/test_doctor_conda.py::test_the_session_start_hook_names_pip_s_pin_whatever_installed_the_copy`.
+- **doctor asks conda-forge's record once more, with no limit of its own, where pandoc or
+  poppler is missing.** Whether to offer pixi turns on whether conda-forge has
+  manuscript-guard, and that question is asked after the versions are, outside their two
+  minutes, held only by each request's own minute; for a conda or pixi copy it repeats the
+  question the versions asked. On a network that drops what it is sent rather than refusing
+  it, doctor can wait a minute more, and says the same (round 1 of the review of #1145).
+  Accepted.
 
 - **A lookup takes a start that reaches no registry for a computer with no network.** Where
   no host has yet been reached and three requests or more, to two hosts or more, have reached

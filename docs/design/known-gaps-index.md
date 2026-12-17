@@ -722,6 +722,8 @@ hand: run it after adding an entry, closing one or changing a title.
 - pip's copy in a conda environment is named left by each day's update while it is out of date.
 - A copy uv's pip put in a conda environment is given pip's line.
 - A pixi workspace's copy is not asked about a newer version.
+- The session-start warning gives a conda or pixi copy pip's line.
+- doctor asks conda-forge's record once more, with no limit of its own, where pandoc or poppler is missing.
 - A lookup takes a start that reaches no registry for a computer with no network.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")

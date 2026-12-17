@@ -41,6 +41,16 @@ _KEPT_LINK = re.compile(r"(?i)^(?:https?:|mailto:|#)")
 #: An address with a scheme, or one from the root of a drive or a file system.
 _NOT_A_FILE = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]*:|/|\\)")
 _STYLE_TIER = {style: tier for tier, (style, _colour, _meaning) in TIERS.items()}
+#: Why an item is not marked where the view put its mark: a span of the text, however written,
+#: carries the mark's name too, and the view takes neither (`_named_twice`).
+NAMED_TWICE = "another span of the text carries the name of its mark"
+#: Why an item is not marked where the page's HTML lost its mark.
+NOT_SHOWN = "the view did not find where it stands"
+#: Where a kind of node holds words the page does not show as its own: a picture's alternative
+#: text, which is no words on the page (a figure's caption is shown, and pandoc keeps it again
+#: as its picture's), and a citation's list, whose prefix and suffix citeproc writes in the
+#: citation's words.
+_SHOWN_ONCE = {"Image": 1, "Cite": 0}
 #: Where each kind of node holds its attributes in its content.
 _ATTRIBUTED = {"Header": 1, "Div": 0, "Span": 0, "Code": 0, "CodeBlock": 0, "Table": 0,
                "Figure": 0}
@@ -65,13 +75,17 @@ class Figure:
 @dataclass(frozen=True)
 class Paper:
     """The paper as the pages carry it: its HTML, every number's mark in document order and
-    which of them stand in the text, its figures, and what to tell the author."""
+    which of them stand in the text, its figures, and what to tell the author; and each passage
+    an item asks about, by its anchor, with the items, and each item with sentences none of
+    which is marked, with why (`placing.py`)."""
 
     html: str
     marks: tuple[Mark, ...]
     placed: frozenset[str]
     figures: tuple[Figure, ...] = ()
     said: tuple[str, ...] = ()
+    asked: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    unplaced: tuple[tuple[str, str], ...] = ()
 
     def payload(self, figures: dict[str, dict]) -> dict:
         """What the page's data holds of it, with `figures` as the page carries them: each a
@@ -85,16 +99,20 @@ class Paper:
                       for mark in self.marks],  # fmt: skip
             "tiers": {tier: meaning for tier, (_style, _colour, meaning) in TIERS.items()},
             "figures": figures,
+            "asked": [{"anchor": anchor, "items": list(items)} for anchor, items in self.asked],
+            "unplaced": [{"id": identifier, "why": why} for identifier, why in self.unplaced],
         }
 
 
-def render(project) -> Paper:
+def render(project, items=()) -> Paper:
     """The paper and its supplement as a co-author's page shows them, citations in the style of
-    the Word copy the build made (`_style`). `ReadingError` where they cannot be made: no
-    pandoc, a manuscript that does not assemble, pandoc failing."""
+    the Word copy the build made (`_style`), each sentence `items` ask about marked where it
+    stands (`placing.py`). `ReadingError` where they cannot be made: no pandoc, a manuscript
+    that does not assemble, pandoc failing."""
     from manuscript_guard.annotate import annotate_assembled
     from manuscript_guard.build.assemble import assemble
     from manuscript_guard.build.document import BuildError, pandoc
+    from manuscript_guard.checking.placing import Placing, placing
     from manuscript_guard.contracts import ContractError, load_namespace
 
     try:
@@ -104,33 +122,56 @@ def render(project) -> Paper:
         if not report.ok:
             raise ReadingError("the manuscript does not assemble; `manuscript-guard check` "
                                "says why")  # fmt: skip
-        marked, marks = annotate_assembled(project, assembled, namespace, results, exe)
+        asked = placing(project, items, namespace, exe) if items else Placing()
+        marked, marks = annotate_assembled(project, assembled, namespace, results, exe,
+                                           asked.inserts())  # fmt: skip
         style, said = _style(project)
         cleaner = _Cleaner(project, namespace, {m.anchor: m for m in marks if not m.unmarked},
-                           said)  # fmt: skip
-        parts = [_document(project, ordered, supplementary, exe, style, cleaner)
+                           said, {place.anchor: place.items for place in asked.places})
+        trees = [(supplementary, _tree(project, ordered, supplementary, exe, style, said))
                  for supplementary in (False, True)
                  if (ordered := _ordered(project, marked, supplementary))]  # fmt: skip
+        cleaner.twice = _named_twice([tree for _supplementary, tree in trees])
+        parts = [_written(project, tree, supplementary, exe, cleaner)
+                 for supplementary, tree in trees]  # fmt: skip
     except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
         raise ReadingError(str(exc)) from exc
+    shown = [(anchor, items) for anchor, items in cleaner.asked.items() if anchor in cleaner.seen]
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
-                 tuple(cleaner.figures), tuple(dict.fromkeys(said)))  # fmt: skip
+                 tuple(cleaner.figures), tuple(dict.fromkeys(said)), tuple(shown),
+                 _unplaced(asked.unplaced, cleaner.asked, cleaner.seen, cleaner.twice))  # fmt: skip
+
+
+def _unplaced(before, asked: dict, seen, twice) -> tuple[tuple[str, str], ...]:
+    """The items none of whose passages the page marks, each once with the first reason found:
+    the placing's, or why the page lost a passage it placed (round 2 of #1162)."""
+    shown = {one for anchor, items in asked.items() if anchor in seen for one in items}
+    lost = [(one, NAMED_TWICE if anchor in twice else NOT_SHOWN)
+            for anchor, items in asked.items() if anchor not in seen
+            for one in items if one not in shown]  # fmt: skip
+    out: dict[str, str] = {}
+    for identifier, why in [*before, *lost]:
+        out.setdefault(identifier, why)
+    return tuple(out.items())
 
 
 def _style(project) -> tuple[Path | None, list[str]]:
-    """The style the paper's citations are printed in, and what to say of it. The one
-    `build/manuscript.docx` was built in, offline, as the record it names says (`_built_in`):
-    the copy a co-author holds, and the same on every path that writes the pages, `build`,
-    `set stage` or `checker build`, so that none writes them again for a style alone (round 2
-    of #1157). Otherwise the one an offline build given no `--csl` formats in, the journal's
-    where it is kept, else pandoc's own, saying so where the journal names one the project
-    does not keep (`cli._journal_style`, which prints it)."""
+    """The style the paper's citations are printed in, and what to say of it: the one
+    `build/manuscript.docx` was formatted in where it says (`_built_in`), the copy a co-author
+    holds, and the same on every path that writes the pages, `build`, `set stage` or `checker
+    build`, so that none writes them again for a style alone (round 2 of #1157). Otherwise the
+    journal's (`_journals`)."""
+    said, style = _built_in(project)
+    return (style, []) if said else _journals(project)
+
+
+def _journals(project) -> tuple[Path | None, list[str]]:
+    """The style an offline build given no `--csl` formats in: the journal's where it is kept,
+    else pandoc's own, saying so where the journal names one the project does not keep
+    (`cli._journal_style`, which prints it). The style a live copy's citations are in too."""
     from manuscript_guard.gates.journal import _profile
     from manuscript_guard.journal_style import profile_style, stored
 
-    built = _built_in(project)
-    if built is not None:
-        return built, []
     document = _profile(project)
     named = profile_style(document) if document is not None else ""
     found = stored(project, named) if named else None
@@ -140,27 +181,40 @@ def _style(project) -> tuple[Path | None, list[str]]:
     return (None if found is None else found.path), []
 
 
-def _built_in(project) -> Path | None:
-    """The style `build/manuscript.docx` was formatted in, where it was built offline in one
-    and the record it names says so (`roundtrip.read_citations`, which trusts a record only
-    where its bytes are the ones the document names): from the project's root, as the record
-    keeps a style inside the project. None for a copy built live, or with no record, or whose
-    style is no longer there."""
-    from manuscript_guard.roundtrip import RoundTripError, read_citations
+def _built_in(project) -> tuple[bool, Path | None]:
+    """What `build/manuscript.docx` says of the style it was formatted in. (True, the style)
+    where it was built offline in one and the record it names says which
+    (`roundtrip.read_citations`, which trusts a record only where its bytes are the ones the
+    document names), from the project's root as the record keeps a style inside the project.
+    (True, None) where it was built offline in pandoc's own, and records none: a journal style
+    kept since does not change how that copy prints (round 3 of #1157). (False, None) where it
+    says nothing this can use: no copy, one built live (formatted in Zotero, in the journal's
+    style), one that cannot be read, or a style no longer there."""
+    from manuscript_guard.roundtrip import (
+        OFFLINE_CITATIONS,
+        RoundTripError,
+        cited_of,
+        read_citations,
+    )
 
     build = project.path("build")
     document = build / "manuscript.docx"
     if not document.is_file():
-        return None
+        return False, None
     try:
         named = read_citations(build, document).get("style")
-    except RoundTripError:
-        return None
-    if not named:
-        return None
-    found = Path(named)
-    found = found if found.is_absolute() else project.root / found
-    return found if found.is_file() else None
+        cited = cited_of(document)
+    except (RoundTripError, ValueError):
+        # ValueError: a part of the document that is not UTF-8 (round 3 of #1157).
+        return False, None
+    if named:
+        # The record first: a copy that does not say how its citations were made says
+        # "offline" all the same (round 1 of #1162).
+        found = Path(named)
+        found = found if found.is_absolute() else project.root / found
+        if found.is_file():
+            return True, found
+    return (True, None) if cited == OFFLINE_CITATIONS and not named else (False, None)
 
 
 def _ordered(project, marked, supplementary: bool) -> list:
@@ -176,19 +230,71 @@ def _ordered(project, marked, supplementary: bool) -> list:
         raise
 
 
-def _document(project, ordered, supplementary: bool, exe: str, style: Path | None,
-              cleaner: _Cleaner) -> str:  # fmt: skip
-    """One document, read by pandoc with citeproc, cleaned, and written as HTML."""
+def _tree(project, ordered, supplementary: bool, exe: str, style: Path | None,
+          said: list[str]) -> dict:  # fmt: skip
+    """One document as pandoc reads it with citeproc."""
     from manuscript_guard.build.document import _front_matter, document_nocite, document_text
 
     nocite = document_nocite(ordered)
     body = document_text(ordered)
     text = _front_matter(project, supplementary=supplementary, nocite=nocite) + body
-    tree = _pandoc(exe, project, _reading(project, body, nocite, style), text, cleaner.said)
+    return json.loads(_pandoc(exe, project, _reading(project, body, nocite, style), text, said))
+
+
+def _written(project, tree: dict, supplementary: bool, exe: str, cleaner: _Cleaner) -> str:
+    """One document cleaned, and written as HTML."""
     written = _pandoc(exe, project, ["-f", "json", "-t", "html5", "--wrap=none",
                                      f"--id-prefix={PREFIXES[supplementary]}"],
-                      json.dumps(cleaner.document(json.loads(tree))), cleaner.said)  # fmt: skip
+                      json.dumps(cleaner.document(tree)), cleaner.said)  # fmt: skip
     return f'<article class="mg-doc">{written}</article>'
+
+
+def _unasked(node):
+    """`node` with each passage span of the view's made a plain span."""
+    from manuscript_guard.checking.placing import SAID
+
+    if isinstance(node, list):
+        return [_unasked(one) for one in node]
+    if not isinstance(node, dict):
+        return node
+    content = node.get("c")
+    if node.get("t") == "Span" and isinstance(content, list) and len(content) == 2:
+        (identifier, classes, pairs), inlines = content
+        return {"t": "Span", "c": [[identifier, [one for one in classes if one != SAID], pairs],
+                                   _unasked(inlines)]}  # fmt: skip
+    return {key: _unasked(value) for key, value in node.items()}
+
+
+def _named_twice(trees: list[dict]) -> set[str]:
+    """The names more than one passage span carries, in the documents and their titles alike:
+    pandoc reads an attribute's character references and the title's Markdown, so a name the
+    view gave may come back from a span an author wrote, however it was written (round 1 of
+    #1162). Such a name is no mark of the view's.
+
+    Only what the page shows is counted. Pandoc keeps a figure's caption again as its picture's
+    alternative text, and with citeproc a citation's prefix and suffix again in the words it
+    writes for the citation: neither copy is a second span (round 2 of #1162)."""
+    from manuscript_guard.checking.placing import SAID
+
+    seen: dict[str, int] = {}
+    work: list = list(trees)
+    while work:
+        node = work.pop()
+        if isinstance(node, list):
+            work.extend(node)
+        elif isinstance(node, dict):
+            kind, content = node.get("t"), node.get("c")
+            if kind == "Span" and isinstance(content, list) and content:
+                (_id, classes, pairs), *_rest = content
+                anchor = dict(pairs).get("data-said") if SAID in classes else None
+                if anchor:
+                    seen[anchor] = seen.get(anchor, 0) + 1
+            # A YAML key named `t` holds a value, not a node's kind (round 3 of #1162).
+            if isinstance(kind, str) and kind in _SHOWN_ONCE and isinstance(content, list):
+                work.extend(one for at, one in enumerate(content) if at != _SHOWN_ONCE[kind])
+            else:
+                work.extend(node.values())
+    return {anchor for anchor, count in seen.items() if count > 1}
 
 
 def _reading(project, body: str, nocite, style: Path | None) -> list[str]:
@@ -246,11 +352,15 @@ class _Cleaner:
     HTML and TeX left out, a link kept only where `_KEPT_LINK` allows, every attribute an author
     wrote taken away, each number's mark made the view's, each picture one the page fills."""
 
-    def __init__(self, project, namespace, known: dict[str, Mark], said: list[str]) -> None:
+    def __init__(self, project, namespace, known: dict[str, Mark], said: list[str],
+                 asked: dict[str, tuple[str, ...]] | None = None) -> None:  # fmt: skip
         self.project = project
         self.namespace = namespace
         self.known = known
         self.said = said
+        self.asked = asked or {}
+        self.seen: set[str] = set()
+        self.twice: set[str] = set()
         self.placed: set[str] = set()
         self.figures: list[Figure] = []
         self.files: dict[Path, Figure] = {}
@@ -271,6 +381,8 @@ class _Cleaner:
             return None
         if kind == "Span" and (mark := self._mark(content)) is not None:
             return mark
+        if kind == "Span" and (passage := self._asked(content)) is not None:
+            return passage
         if kind == "Link":
             return self._link(content)
         if kind == "Image":
@@ -301,6 +413,19 @@ class _Cleaner:
         return {"t": "Span", "c": [["", ["mg-mark", f"mg-{mark.tier}"], [["data-mark", anchor]]],
                                    self._inner(shown)]}  # fmt: skip
 
+    def _asked(self, content) -> dict | None:
+        """A passage an item asks about (`placing.py`), made the view's: a span the page knows
+        by its anchor, once. Any other is an author's, and stays a plain span."""
+        from manuscript_guard.checking.placing import SAID
+
+        (_id, classes, pairs), inlines = content
+        anchor = dict(pairs).get("data-said")
+        if (SAID not in classes or anchor not in self.asked or anchor in self.seen
+                or anchor in self.twice):  # fmt: skip
+            return None
+        self.seen.add(anchor)
+        return {"t": "Span", "c": [["", [SAID], [["data-said", anchor]]], self._inner(inlines)]}
+
     def _link(self, content) -> dict:
         attributes, inlines, (target, title) = content
         if _KEPT_LINK.match(target) and not target.startswith("#mg-n"):
@@ -314,7 +439,9 @@ class _Cleaner:
         root = self.project.root.resolve()
         path = None if _NOT_A_FILE.match(target) else (root / target).resolve()
         figure = self._figure(target, path)
-        alt = self._inner(alt) or _alt_of(self.project, self.namespace, path)
+        # No passage is taken in it, as none is counted there (`_named_twice`): the page shows
+        # it as no words, so a span in it is no mark a co-author sees (round 3 of #1162).
+        alt = self._inner(_unasked(alt)) or _alt_of(self.project, self.namespace, path)
         attributes = ["", ["mg-figure"], [["data-figure", figure.key]]]
         return {"t": "Image", "c": [attributes, alt, ["", ""]]}
 

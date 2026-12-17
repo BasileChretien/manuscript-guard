@@ -4207,6 +4207,153 @@ def test_an_abstract_that_differs_from_its_results_fails_the_audit_of_a_pdf(
     assert main(["audit", str(paper), "--strict"]) == 1
 
 
+def test_a_pdf_s_placeholder_promised_deposit_and_second_statement_are_noted_by_the_audit(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An audited PDF (2026-12-15, item 14) set its declarations as run-in headings, which a
+    PDF prints as sentences: "Competing interests." over a statement one sentence of which
+    said it was still to come, and "Data availability." over one that promised a deposit on
+    a repository and named nothing to find it by, printed again under a heading of its own.
+    Without --journal the audit said none of it. Each is a note now, whatever the journal,
+    and --strict does not count them (Basile, 2026-12-16)."""
+    import json
+    import sys
+
+    from manuscript_guard.cli import main
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "Of 412 records, 77 had the outcome.", "Methods",
+             "We read 412 records.", "Results", "Of 412 records, 77 had the outcome.",
+             "Declarations",
+             "Funding. The Kite Trust paid for the work. Competing interests. AB is",
+             "paid by a kite maker that had no part in this work. The disclosures of two",
+             "co-authors are still pending. Data availability. The flight logs will",
+             "be deposited in Figshare. Consent for publication. Not needed.",
+             "Data availability",
+             "The flight logs will be deposited in Figshare."]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    assert main(["audit", str(paper), "--strict"]) == 0
+    capsys.readouterr()
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    noted = [(item["code"], item["counted"]) for item in said["findings"]
+             if item["section"] == "Statements (G4)"]  # fmt: skip
+    assert noted == [("statement-placeholder", False), ("data-deposit-promised", False),
+                     ("statement-printed-twice", False)]  # fmt: skip
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_s_statements_that_say_nothing_still_to_come_or_twice_are_not_noted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 1 of #1120: "Not applicable." under Funding and under Acknowledgements, which G4
+    reads as one kind, was one statement printed twice; a patent application that "is
+    pending" was a placeholder; and "Data on publication counts" promised a deposit. None is
+    noted: a copy has its statement's name too, a pending thing is a placeholder only where
+    the statement is made of it (Basile, 2026-12-17), and "on publication counts" puts no
+    deposit off (round 2 of #1120)."""
+    import json
+    import sys
+
+    from manuscript_guard.cli import main
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "Of 412 records, 77 had the outcome.", "Methods",
+             "We read 412 records.", "Results", "Of 412 records, 77 had the outcome.",
+             "Declarations",
+             "Funding. Not applicable. Acknowledgements. Not applicable. Competing",
+             "interests. AB is an inventor on a patent application that is pending.",
+             "Data availability. Data on publication counts were obtained from Scopus."]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    noted = [item["code"] for item in said["findings"] if item["section"] == "Statements (G4)"]
+    assert noted == [], noted
+
+
+def test_a_deposit_put_off_and_a_numbered_copy_are_noted_and_a_pending_application_is_not(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 2 of #1120: data "made available on acceptance" promised nothing once a deposit
+    verb was asked for; "Data on acceptance rates were released" still promised one; a patent
+    application pending was a placeholder where "funding" stood elsewhere in its sentence; and
+    "# 6. Funding" was another name than "Funding", so a copy under it was not said."""
+    import json
+
+    from manuscript_guard.cli import main
+
+    paper = tmp_path / "paper.md"
+    paper.write_text(
+        "# Results\n\nOf 412 records, 77 had the outcome.\n\nFunding: None.\n\n"
+        "# Competing interests\n\nAB has received funding from the Kite Trust and is an "
+        "inventor on a patent application that is pending.\n\n# Data availability\n\n"
+        "Data on acceptance rates were released by the journals. The data will be made "
+        "available on acceptance.\n\n# 6. Funding\n\nNone.\n", encoding="utf-8")
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    noted = sorted(item["code"] for item in said["findings"]
+                   if item["section"] == "Statements (G4)")  # fmt: skip
+    assert noted == ["data-deposit-promised", "statement-printed-twice"], noted
+
+
+def test_a_statement_s_own_word_pending_and_a_future_deposit_put_off_are_read_strictly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 3 of #1120: "The disclosures of AB, CD and EF are still pending." was no
+    placeholder once a comma cut its subject; "Data on publication and citation counts were
+    obtained" promised a deposit; and "as proposed in the protocol" excused a real promise.
+    Read strictly (Basile, 2026-12-17, "Strict exact forms"), each is read as it is."""
+    import json
+
+    from manuscript_guard.cli import main
+
+    paper = tmp_path / "paper.md"
+    paper.write_text(
+        "# Results\n\nOf 412 records, 77 had the outcome.\n\n# Competing interests\n\n"
+        "The disclosures of AB, CD and EF are still pending.\n\n# Data availability\n\n"
+        "Data on publication and citation counts were obtained from Scopus. The logs will be "
+        "deposited in Dryad upon publication, as proposed in the protocol.\n", encoding="utf-8")
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    found = [item for item in said["findings"] if item["section"] == "Statements (G4)"]
+    noted = sorted((item["code"], item["line"]) for item in found)
+    assert noted == [("data-deposit-promised", 11), ("statement-placeholder", 7)], noted
+    promised = next(item for item in found if item["code"] == "data-deposit-promised")
+    assert "Dryad" in promised["message"], promised["message"]
+
+
+def test_a_placeholder_is_a_whole_sentence_of_its_forms_and_no_clause_of_another(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 4 of #1120: a pending patent application after a clause on funding was a
+    placeholder, "CD's disclosure is still pending." was none, and "agreed to follow" ending
+    an Ethics sentence was one. A placeholder is now a whole sentence of a closed list of
+    forms (Basile, 2026-12-17, "Strict exact forms")."""
+    import json
+
+    from manuscript_guard.cli import main
+
+    paper = tmp_path / "paper.md"
+    paper.write_text(
+        "# Results\n\nOf 412 records, 77 had the outcome.\n\n# Competing interests\n\n"
+        "Funding for AB's travel was received from Pfizer, and AB holds a patent application "
+        "that is pending.\n\nCD's disclosure is still pending.\n\n# Ethics\n\nThe study "
+        "adhered to the Declaration of Helsinki, which all investigators agreed to follow.\n",
+        encoding="utf-8")
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    found = [item for item in said["findings"] if item["section"] == "Statements (G4)"]
+    assert [(item["code"], item["line"]) for item in found] == [
+        ("statement-placeholder", 9)], found
+    assert "CD's disclosure" in found[0]["message"], found[0]["message"]
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -4412,6 +4559,55 @@ def test_a_pdf_s_legend_restating_the_text_says_nothing_and_another_meaning_is_a
     run = _rebuilt_run(tmp_path, [([], left, right)])
     assert _rebuilt_said(run, "LD") == [], run.language
     assert _rebuilt_said(run, "QS") == [("abbreviation-redefined", True)], run.language
+
+
+def _cells(*rows: tuple[str, ...], at: tuple[float, ...] = (0.0, 90.0)) -> list[dict]:
+    """A table's rows, each cell a block of its own set small (`proof_pdf.Set.at`)."""
+    return [{"words": row, "size": 7.5, "at": at[: len(row)], "gap": 3.0} for row in rows]
+
+
+#: Lines of words that say nothing, each spread over the column as a paragraph's line is:
+#: the text's measure, against which a table's cell is narrow.
+_SPREAD = [{"words": _set_words("and the records of each site were kept and the cohort was"),
+            "justified": True}] * 3
+
+
+def test_a_long_form_a_pdf_s_table_s_cells_run_into_defines_nothing(tmp_path: Path) -> None:
+    """The tables fix (pdf-multi-C4, pdf-pubh-C2): a table's cells read as one paragraph
+    ran a long form from one cell into the next, "trial stage" then "(TS)", and G14 warned
+    of the text's form defined again, in a table. Each cell is a paragraph of its own now,
+    and says nothing; a cell that gives the form another meaning of its own is still
+    asked about."""
+    left = [*_set_lines("Methods"), *_SPREAD, *_set_lines("read. The total score (TS) was read."),
+            {"words": _set_words("Table 1. Counts of the records by each site and score."),
+             "size": 7.5},
+            *_cells(("Site", "Score"), ("trial stage", "(TS)"), ("North", "12"), ("South", "14"))]
+    right = [*_set_lines("Results"), *_SPREAD, *_set_lines("read. The TS rose.")]
+    run = _rebuilt_run(tmp_path, [([], left, right)])
+    assert _rebuilt_said(run, "TS") == [], run.language
+    left[-3] = {**left[-3], "words": ("trial stage (TS)", "12")}
+    (tmp_path / "again").mkdir()
+    run = _rebuilt_run(tmp_path / "again", [([], left, right)])
+    assert _rebuilt_said(run, "TS") == [("abbreviation-redefined", True)], run.language
+
+
+def test_a_pdf_s_table_with_no_legend_is_one_display_across_its_pages(tmp_path: Path) -> None:
+    """The tables fix (pdf-med-C1): a protocol's trial registration data, a table with no
+    legend set from a column's end onto the next page, was read as the text, and its
+    definition, "National Fictional Agency (NFA)", made the text's own definition of the
+    form a second; read as the text on its first page and a table of its own on the next,
+    its use there was said used before the text's definition. Its grid of cells is one
+    display now, across both pages, whose definition covers its own uses."""
+    right = [*_SPREAD, *_set_lines("read."),
+             *_cells(("Category", "Detail"), ("Funder", "National Fictional Agency (NFA)"),
+                     ("Status", "Recruiting"))]
+    top = [*_cells(("Sponsor", "NFA"), ("Phase", "Two"), ("Sites", "Four")),
+           *_set_lines("Results"), *_SPREAD,
+           *_set_lines("read. The National Fictional Agency (NFA) paid.", "The NFA held.")]
+    pages = [([], [*_set_lines("Methods"), *_SPREAD, *_set_lines("read.")], right),
+             ([], top, [*_SPREAD, *_set_lines("read.")])]
+    run = _rebuilt_run(tmp_path, pages)
+    assert _rebuilt_said(run, "NFA") == [], run.language
 
 
 def test_a_short_form_in_a_pdf_s_running_head_is_owed_no_definition(tmp_path: Path) -> None:
@@ -12149,21 +12345,40 @@ def test_a_statement_plain_text_cannot_show_is_not_printed_in_the_medrxiv_sheet(
     assert not any(word in said for word in ("Counts below", "Code availability", "held listing"))
 
 
-def test_a_statement_that_loses_the_deposits_doi_fails_at_submission(project: Path) -> None:
-    from manuscript_guard.gates.data_statement import check_package_doi
+@pytest.mark.parametrize("heading", [
+    None,  # the Data availability statement itself
+    "Code availability", "6. Code availability",
+    # A number in letters, as IEEE's template numbers a section and letters a subsection: the
+    # Code availability statement was not read under it (`data_statement.NUMBERED`).
+    "IV. Code availability", "IV Code availability", "A. Software availability",
+    "VII. CODE AVAILABILITY",
+])  # fmt: skip
+def test_a_statement_that_loses_the_deposits_doi_fails_at_submission(
+    project: Path, heading: str | None
+) -> None:
+    """The deposit's DOI named in the Data availability statement, or in a Code availability
+    statement of its own under a heading numbered or not, as `check` reads it."""
+    from manuscript_guard.running import run_all
 
     _packable(project, doi="10.5281/zenodo.7654321")
     path = main_md(project)
     text = path.read_text(encoding="utf-8")
-    named = text.replace("are all in\nthis repository.",
-                         "are all in this repository, deposited as 10.5281/zenodo.7654321.")
+    deposited = "deposited as 10.5281/zenodo.7654321."
+    if heading is None:
+        named = text.replace("are all in\nthis repository.",
+                             f"are all in this repository, {deposited}")
+    else:
+        named = text.replace("# Funding",
+                             f"# {heading}\n\nThe code is {deposited}\n\n# Funding")
     assert named != text
+
+    def found() -> set[str]:
+        return codes(run_all(project, stage="submission")[0])
+
     path.write_text(named, encoding="utf-8")
-    loaded, _ = load_project(project)
-    assert check_package_doi(loaded, submission=True).ok
+    assert "package-doi-not-named" not in found()
     path.write_text(named.replace("7654321", "7654320"), encoding="utf-8")
-    report = check_package_doi(load_project(project)[0], submission=True)
-    assert [f.code for f in report.failures] == ["package-doi-not-named"]
+    assert "package-doi-not-named" in found()
 
 
 def test_a_sandbox_doi_given_as_the_packages_fails_at_every_stage(project: Path) -> None:

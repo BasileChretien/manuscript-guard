@@ -372,6 +372,34 @@ jobs:
       # Where the base is here to read: a release leaves no change of the R package waiting.
       - run: pytest -q -rs tests/test_r_package.py
 
+  zizmor:
+    # zizmor (https://docs.zizmor.sh) reads the workflows, the composite actions and
+    # .github/dependabot.yml for what would let a run be turned against the repository: an
+    # action its owner can move, a token left in a checkout or given more than it needs, an
+    # expression a shell runs as code. On 17 December 2026 it found 80 such on main, and
+    # none after #1143; ten are ignored where they stand, each with its reason.
+    # tests/test_workflows.py holds the pins, the checkouts, the permissions and the page's
+    # start without zizmor; this job holds the rest of what it reads, so that a change which
+    # adds a finding fails here. Offline and at a version named, so that neither an advisory
+    # published later nor a release's new audit fails a pull request that changed nothing
+    # here: Dependabot moves the action, and the version is raised by hand once
+    # `uvx zizmor@<version> --offline .` finds nothing. The findings are printed in the log,
+    # not uploaded to the Security tab, which would need a token that writes.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    # Run locally, zizmor reads the repository in three seconds; the rest of the limit is for
+    # the download of its wheel.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: "1.33.1"
+          online-audits: false
+          advanced-security: false
+
   plugin-manifests:
     # Validation reads JSON only: no model and no credentials are involved. Two versions,
     # because they disagree: 2.1.119 refuses root keys ($schema, description) that the

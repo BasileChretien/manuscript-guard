@@ -3825,8 +3825,10 @@ def pdf_layouts(draw: st.DrawFn) -> dict[str, Any]:
 
     Gives the pages (each `(across, left, right)`, each line a dict of `proof_pdf.Set`'s
     fields), the head, and `blocks`: what G6 and G14 are to read, in order, each
-    `("heading", title)`, `("paragraph", text)` or `("display", lines, kind)`, a display
-    read after the paragraph it stands in."""
+    `("heading", title)`, `("paragraph", text)` or `("display", lines, kind, paragraphs)`,
+    a display read after the paragraph it stands in, `paragraphs` how many of its lines
+    each of its paragraphs holds: its legend, a figure's own words with it, and each block
+    of a table's after it, its row of cells and its note."""
     words = _in_a_row(_spaced(FILLER), few=2, many=7)
     restated, renamed, *crossing = draw(st.permutations(LAYOUT_FORMS))
     blocks: list[tuple] = []
@@ -3934,6 +3936,392 @@ def pdf_layouts(draw: st.DrawFn) -> dict[str, Any]:
             "forms": {"restated": restated[0], "renamed": renamed[0]}}
 
 
+#: Where `pdf_tables` sets a table's cells, in points from the left of what the table is set
+#: in: across both columns, four to a row, two in each half of the page and none across its
+#: middle (`TABLE_ACROSS`); in a column, two (`TABLE_COLUMN`); and two under a legend of a
+#: label and a word, the second past the first's right edge, which is past the legend's,
+#: and further from it than a line's words beside it the reader makes one line of
+#: (`TABLE_BESIDE`, `pdf_layout.GAP`).
+TABLE_ACROSS = (0.0, 120.0, 255.0, 375.0)
+TABLE_COLUMN = (0.0, 90.0)
+TABLE_BESIDE = (0.0, 180.0)
+#: The space `pdf_tables` sets between two rows of a table.
+TABLE_ROW = 3.0
+#: The words a table's cell opens on with a capital, none a heading's name.
+TABLE_WORDS = ("Reports", "Records", "Cohort", "Events", "Women", "Men", "Site", "Sites",
+               "Week", "Weeks", "Onset", "Reader", "Missing", "Exposed")
+#: The agencies a table with no legend names, each with the short form it defines there.
+TABLE_AGENCIES = (("NFA", "National Fictional Agency"), ("RCB", "Regional Cohort Board"),
+                  ("SRF", "Study Registry Foundation"))
+#: The short forms a table's note defines, each used in a cell of its table alone.
+TABLE_NOTED = (("RR", "risk ratio"), ("HR", "hazard ratio"), ("IRR", "incidence rate ratio"))
+#: A sentence of the text `pdf_tables` sets twelve times in one paragraph.
+TABLE_PLENTY = ("The", "records", "of", "each", "site", "were", "read", "again.")
+#: The space above a legend set apart from the table over it, more than the rows' own.
+TABLE_APART = 12.0
+#: The paragraphs of `pdf_tables`'s third page, none a line of another page's: the reader
+#: takes a line repeated at the columns' edges on three pages out as a running head.
+TABLE_THIRD = (
+    "Each site kept its own records of the cohort, and none of them was lost in the move.",
+    "The second reading of the records agreed with the first at every site of the cohort.",
+    "Older women were seen more often than younger men at the sites that kept weekly notes.",
+    "These counts held whichever site was left out, and whichever week was read first.",
+    "The weekly notes of two sites were kept apart from the records of the whole cohort.",
+)
+#: The paragraphs of `pdf_tables`'s fourth page, the left column's and the right's, two
+#: lines longer so that it runs on beside the table, and the note set small in the right
+#: column, level with a row of the left column's table: wider than a grid's cell may be
+#: (`GRID_WIDE` of the text's width), so that only its row could take it into the table.
+TABLE_LEVEL = (
+    "Each week the nurses of every site wrote down who had fallen, where it happened and "
+    "what the person was doing at the time, and the forms were sent on to the study team.",
+    "At the end of the study the forms of all the sites were read by two of the team, "
+    "each without the other, and the two lists of those who had fallen were compared. "
+    "Where the two lists differed, the forms were read a third time, and the fall was "
+    "counted as that reading said.",
+    "Falls were counted once a person, in whichever ward they were.",
+)
+#: The paragraphs of `pdf_tables`'s fifth page: the left column's over its table, the
+#: right's beside it, of as many lines, then the heading set level with a row of the table
+#: and the paragraph under that heading.
+TABLE_HEADED = (
+    "The nurses of each ward wrote the date of every fall in a book kept at the desk, and "
+    "the books were collected by the study team at the end of every month of the study.",
+    "A fall was any event in which a person came to rest on the floor without meaning to, "
+    "whether or not the person was hurt, and whether or not anyone saw it happen at all.",
+    "Data analysis",
+    "The falls of each ward were counted by month and compared between the two towns.",
+)
+#: The paragraphs of `pdf_tables`'s sixth to ninth pages, the left column's over its table
+#: and the right's, of as many lines, each page's its own: a line that opens the text of
+#: several pages at their top is a running head (`pdf_layout._running`).
+TABLE_SIDES = (
+    ("Each ward kept a list of the people it cared for, and the list was read again by the "
+     "study team whenever a person moved from one ward to another during the study.",
+     "A person who left the hospital and came back was counted again from the day of coming "
+     "back, and the days spent at home were left out of the time each person was followed."),
+    ("The two towns sent their books to the study team by post, and the team read them in "
+     "the order in which they came, without knowing which town each book came from.",
+     "Where a fall was written in two books, as when a person fell while moving between two "
+     "wards, it was counted once, in the ward the person was moving from at the time."),
+    ("Each nurse who wrote in a book was asked once a year how often falls went unwritten, "
+     "and the answers were kept with the books.",
+     "The answers were read by one of the team who had not read the books, and were not "
+     "used to count the falls."),
+    ("The wards of the second town were smaller than those of the first, and each of its "
+     "nurses cared for fewer people on each day of the study.",
+     "The study team visited each ward twice a year, and on each visit read the last month "
+     "of its book with the nurse who kept it."),
+)
+#: A paragraph of `pdf_tables`'s ninth page, set in the right column level with the head row
+#: of a table in the left.
+TABLE_BANDED = "The books of the two towns were read in the same week of each month."
+#: A head row's cell set wide under a legend, a note's mark raised after it, so that its
+#: block is taller than its row's; and one across the page's middle, from the second of
+#: `TABLE_ACROSS`.
+TABLE_WIDE = "Women who were observed each week"
+TABLE_SPAN = "Records of the cohort by each site and each week"
+
+
+@st.composite
+def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
+    """A paper typeset on two pages of two columns (`proof_pdf.laid_out`) with every kind of
+    table the audit reads in every example, each cell set small, a block of its own (`at`):
+    a table across the first page's top under a legend across it, its cells none across the
+    page's middle, the columns' text under them, and one of its rows setting the Methods'
+    short form beside another long form, "trial stage" then "(TS)"; a table in the right
+    column under a legend of a label
+    and a word, its head row's first cell set wide with a note's mark raised after it, so
+    that its block is taller ("Women who were observed each week 1"), the second past its
+    right edge and the legend's, on the row's foot and not its top; one with no legend
+    from the right column's end onto the next page's top, a cell on the first page defining
+    a short form, "National Fictional Agency (NFA)", that one on the next uses, and a row
+    of one cell over the rows after it, a label, "Contacts"; one right under that one's
+    rows on the next page, its legend set apart from them and close over its own rows; one
+    at the top of the first page's right column, beside the left column's text, whose
+    legend is set under its cells and a note under the legend, "RR = risk ratio.", that
+    defines the short form a cell uses (a paper reviewed on 2026-12-16); and one
+    across the second page's foot under both columns' text, under a legend narrower than
+    the left column, its head row's second cell across the page's middle, so that the page
+    is read in bands cut under the legend; and a paragraph of the text long enough that more
+    of the paper's words are the text's than the tables'. And on a third page, after a
+    paragraph: one with no legend, a heading set right under its rows at its first cells'
+    left edge, which is the text's and no row of it; one with no legend, a note set small
+    right under its rows across the column, which is the text's; and one under a legend, a
+    heading set right under its rows, which is the text's (pdf-biol-C2 of the real-paper
+    corpus, whose reference list's heading and entries were read in a table of datasets
+    over them). And on a fourth page, a table under a legend in the left column, and in the
+    right a paragraph that runs on beside it and a note set small level with one of its
+    rows, which is the text's (round 1 of #1122: it was read in the table); and on a fifth,
+    the same with,
+    in the right column, a heading level with one of the table's rows under a paragraph that
+    ends over the table, then its paragraph, which are the text's (round 1 of #1122:
+    pmc-PMC11332986 of the reading measure, among others, read such a heading in the table,
+    and cut its table in two at it). On a sixth page, the fifth's table with a row of one
+    cell, a label over the rows after it, and the heading level with that row; on a
+    seventh, the fourth's note level with a row after the head row of a table in the left
+    column, under a right column whose text ends over the table; on an eighth, under both
+    columns' text, a table across the page under a legend narrower than the left column,
+    too few rows to be a grid, its head row's cells in both columns; and on a ninth, the
+    seventh's, a paragraph of the right column level with the table's head row and the
+    note under it level with its last row: the headings and notes the text's, and the
+    eighth's cells the table's (round 2 of #1122). Which row of the first table sets the
+    short form, how many rows each table has, which row of one cell is a label, which
+    rows the note and the heading are level with, its words and its size are drawn.
+
+    Gives what `pdf_layouts` gives: the pages, the head, and `blocks`, each table a
+    `("display", lines, "table", paragraphs)` of its legend's lines, one paragraph, and its
+    cells, each a paragraph of one line, row by row."""
+    from proof_pdf import AROUND, BODY_LEADING, COLUMN, LEFT, RIGHT, width
+
+    from manuscript_guard.auditing.pdf_layout import CROSSING, GAP
+
+    words = _in_a_row(_spaced(FILLER), few=2, many=7)
+    word = st.sampled_from(FILLER)
+    capital = st.sampled_from(TABLE_WORDS)
+    size = draw(st.sampled_from((7.0, 7.5)))
+    short, long, other = draw(st.sampled_from(LAYOUT_FORMS))
+    agency, named = draw(st.sampled_from(TABLE_AGENCIES))
+    blocks: list[tuple] = []
+
+    def paragraph(text: list[str] | None = None) -> list[dict]:
+        text = text or [*_sentence(draw, words), *_sentence(draw, words)]
+        lines = [{key: value for key, value in line.items() if key != "forced"}
+                 for line in _paragraph_lines(text)]  # fmt: skip
+        blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+        return lines
+
+    def heading(title: str) -> list[dict]:
+        blocks.append(("heading", title))
+        return [{"words": (title,), "justified": False, "raised": ()}]
+
+    def number() -> str:
+        return str(draw(st.integers(1, 99)))
+
+    def table(legend: list[str], rows: list[list[str]], at: tuple[float, ...],
+              measure: float | None = None, raised: tuple = (),
+              apart: float = 0.0) -> list[dict]:  # fmt: skip
+        """The table's lines, its legend's wrapped to `measure` and its rows', and its
+        block; `raised` the note's marks of its first row, each `(cell, mark)`; `apart` the
+        space above its legend."""
+        legend_lines = [{"words": tuple(line), "size": size}
+                        for line in (_wrapped(legend, size, measure) if legend else [])]
+        if legend_lines and apart:
+            legend_lines[0] = {**legend_lines[0], "gap": apart}
+        rows_lines, cells = [], []
+        for index, row in enumerate(rows):
+            marks = raised if index == 0 else ()
+            rows_lines.append({"words": tuple(row), "size": size, "at": at[: len(row)],
+                               "raised": marks, "gap": TABLE_ROW})  # fmt: skip
+            cells += [" ".join([cell, *(mark for after, mark in marks if after == column)])
+                      for column, cell in enumerate(row)]  # fmt: skip
+        said = tuple(_line_text(line) for line in legend_lines)
+        blocks.append(("display", (*said, *cells), "table",
+                       ((len(said),) if said else ()) + (1,) * len(cells)))
+        return [*legend_lines, *rows_lines]
+
+    def noted(rows: list[list[str]], legend: list[str], note: list[str]) -> list[dict]:
+        """A table whose legend is set under its cells, and a note under the legend."""
+        rows_lines = [{"words": tuple(row), "size": size, "at": TABLE_COLUMN[: len(row)],
+                       "gap": TABLE_ROW} for row in rows]  # fmt: skip
+        under = [{"words": tuple(line), "size": size, "gap": TABLE_ROW}
+                 for line in [*_wrapped(legend, size, None), *_wrapped(note, size, None)]]
+        said = [_line_text(line) for line in under]
+        legend_count = len(_wrapped(legend, size, None))
+        blocks.append(("display", (*(cell for row in rows for cell in row), *said), "table",
+                       (1,) * sum(map(len, rows)) + (legend_count, len(said) - legend_count)))
+        return [*rows_lines, *under]
+
+    # The first page: a table across its top.
+    first = draw(st.integers(1, 3))
+    rows = [[draw(capital), "Count", draw(capital), "Count"]]
+    for at in range(draw(st.integers(max(2, first), 4))):
+        rows.append([other, f"({short})", draw(word), number()] if at == first - 1 else
+                    [draw(word), number(), draw(word), number()])
+    legend = ["Table", "1.", draw(capital), "of", "each", "site", "and", "each", "week", "of",
+              "the", "cohort", "among", "older", "women", "and", "younger", "men."]
+    across = table(legend, rows, TABLE_ACROSS, LAYOUT_ACROSS)
+    left = [*heading("Methods")]
+    methods = [*_sentence(draw, words), "The", *long.split(), f"({short})", "was", "read.",
+               *_sentence(draw, words)]
+    lines = [{key: value for key, value in line.items() if key != "forced"}
+             for line in _paragraph_lines(methods)]  # fmt: skip
+    blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+    left += [*lines, *paragraph()]
+    noted_short, noted_long = draw(st.sampled_from(TABLE_NOTED))
+    first_rows = [[draw(capital), noted_short]]
+    first_rows += [[draw(word), number()] for _ in range(draw(st.integers(2, 3)))]
+    right = [*noted(first_rows, ["Table", "3.", f"{draw(capital)}."],
+                    [noted_short, "=", *noted_long.split()[:-1], f"{noted_long.split()[-1]}."]),
+             *paragraph(),
+             *table(["Table", "2.", f"{draw(capital)}."],
+                    [[TABLE_WIDE, draw(capital)], [draw(capital), number()]], TABLE_BESIDE,
+                    raised=((0, "1"),)),
+             *paragraph()]
+    # A table with no legend from the right column's end onto the next page's top.
+    before = [["Category", "Detail"], ["Funder", f"{named} ({agency})"], ["Contacts"]]
+    before += [[draw(capital), draw(word)] for _ in range(draw(st.integers(1, 2)))]
+    after = [[draw(capital), agency]]
+    after += [[draw(capital), number()] for _ in range(draw(st.integers(2, 3)))]
+    lines = table([], [*before, *after], TABLE_COLUMN)
+    right += lines[: len(before)]
+    # A table right under that one's rows, its legend nearer its own rows than theirs.
+    stacked = [[draw(capital), "Count"]]
+    stacked += [[draw(word), number()] for _ in range(draw(st.integers(2, 3)))]
+    second = [*lines[len(before):],
+              *table(["Table", "5.", f"{draw(capital)}."], stacked, TABLE_COLUMN,
+                     apart=TABLE_APART),
+              *heading("Results")]
+    results = [*_sentence(draw, words), "The", short, "rose.", *_sentence(draw, words)]
+    lines = [{key: value for key, value in line.items() if key != "forced"}
+             for line in _paragraph_lines(results)]  # fmt: skip
+    blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+    second += [*lines, *paragraph()]
+    # Enough of the text that most of the paper's words are set at its size, as in a paper.
+    beside = [*paragraph(), *paragraph(), *paragraph(list(TABLE_PLENTY) * 12)]
+    # A table across the second page's foot, its head row's second cell across the middle.
+    rows = [[draw(capital), TABLE_SPAN]]
+    rows += [[draw(word), number(), draw(word), number()]
+             for _ in range(draw(st.integers(2, 3)))]  # fmt: skip
+    foot = table(["Table", "4.", f"{draw(capital)}."], rows, TABLE_ACROSS)
+    middle = (LEFT + RIGHT + COLUMN) / 2
+    assert LEFT + width(" ".join(legend), size) > middle + CROSSING
+    assert LEFT + TABLE_ACROSS[1] < middle - CROSSING
+    assert LEFT + TABLE_ACROSS[1] + width(TABLE_SPAN, size) > middle + CROSSING
+    assert TABLE_BESIDE[1] - width(f"{TABLE_WIDE} 1", size) > GAP * 1.5 * size
+    assert width(TABLE_WIDE, size) > 0.45 * COLUMN
+    # A third page: under a table with no legend, a heading at its cells' left edge, and a
+    # note set small across the column; under a table with a legend, a heading and a
+    # paragraph set small, as pdf-biol-C2's reference list stands under a table.
+    def rows_of(count: int) -> list[list[str]]:
+        return [[draw(capital), "Count"], *([draw(word), number()] for _ in range(count))]
+
+    def apart(lines: list[dict]) -> list[dict]:
+        """A paragraph set apart from the heading over it, which is a block of its own."""
+        return [{**lines[0], "gap": TABLE_APART}, *lines[1:]]
+
+    def small(text: list[str], gap: float) -> list[dict]:
+        """A paragraph set at the tables' size, `gap` over it."""
+        lines = [{**{key: value for key, value in line.items() if key != "forced"},
+                  "size": size} for line in _paragraph_lines(text)]  # fmt: skip
+        blocks.append(("paragraph", " ".join(_line_text(line) for line in lines)))
+        return [{**lines[0], "gap": gap}, *lines[1:]]
+
+    def close(title: str) -> list[dict]:
+        """A heading set as close under a table as its rows are, at its first column's left
+        edge, as pdf-biol-C2's reference list's is."""
+        return [{**line, "gap": TABLE_ROW} for line in heading(title)]
+
+    opening, discussed, closing, concluded, beside_it = (one.split() for one in TABLE_THIRD)
+    third = [*paragraph(opening), *table([], rows_of(draw(st.integers(2, 3))), TABLE_COLUMN),
+             *close("Discussion"), *apart(paragraph(discussed)),
+             *table([], rows_of(draw(st.integers(2, 3))), TABLE_COLUMN)]
+    third += [*small(list(TABLE_PLENTY) * 2, TABLE_ROW), *paragraph(closing)]
+    fourth = [*paragraph(beside_it),
+              *table(["Table", "6.", f"{draw(capital)}."], rows_of(draw(st.integers(2, 3))),
+                     TABLE_COLUMN),
+              *close("Conclusions"), *small(concluded, TABLE_ROW),
+              *paragraph(list(TABLE_PLENTY) * 12)]
+    # A fourth page: a table in the left column, and in the right, under a paragraph two
+    # lines longer than the left column's over it, a note set small level with one of its
+    # rows.
+    told, beside_told, counted = TABLE_LEVEL
+    told_lines = paragraph(told.split())
+    level_rows = rows_of(draw(st.integers(2, 3)))
+    level = table(["Table", "7.", f"{draw(capital)}."], level_rows, TABLE_COLUMN)
+    beside_lines = paragraph(beside_told.split())
+    assert len(beside_lines) == len(told_lines) + 2
+    # The rows stand one under the other by their size and the space between them
+    # (`laid_out`), the first that space under the legend; the note as far under the
+    # paragraph as the row it is level with under the legend, less the paragraph's two
+    # more lines: a row under the first.
+    row = draw(st.integers(1, len(level_rows) - 1))
+    blocks.append(("paragraph", counted))
+    note = {"words": tuple(counted.split()), "size": size,
+            "gap": (row + 1) * (size * 1.22 + TABLE_ROW) - 2 * BODY_LEADING}
+    fifth = ([], [*told_lines, *level], [*beside_lines, note])
+    # A fifth page: the same, with a heading of the text's size in the right column, level
+    # with one of the table's rows, then its paragraph. No space is set between the text
+    # and the heading as between the text and a display (`AROUND`): the heading's own is
+    # that much more than the note's. The paragraph under it stands a little apart, so
+    # that the heading is a block of its own.
+    opened, over_it, titled, under_it = TABLE_HEADED
+    opened_lines = paragraph(opened.split())
+    headed_rows = rows_of(draw(st.integers(2, 3)))
+    headed = table(["Table", "8.", f"{draw(capital)}."], headed_rows, TABLE_COLUMN)
+    over_lines = paragraph(over_it.split())
+    assert len(opened_lines) == len(over_lines)
+    row = draw(st.integers(0, len(headed_rows) - 1))
+    # A heading of no section's name the reading knows: a paragraph of its own.
+    blocks.append(("paragraph", titled))
+    title = {"words": (titled,), "justified": False, "raised": (),
+             "gap": AROUND + (row + 1) * (size * 1.22 + TABLE_ROW)}
+    under_lines = paragraph(under_it.split())
+    under_lines[0] = {**under_lines[0], "gap": TABLE_ROW}
+    sixth = ([], [*opened_lines, *headed], [*over_lines, title, *under_lines])
+    # A sixth page: the fifth's, the table with a row of one cell, a label over the rows
+    # after it, and the heading level with that row (round 2 of #1122: that row opened no
+    # grid of its own, so nothing left the heading out, and its row took it in the table).
+    def side(page: int, column: int) -> list[dict]:
+        return paragraph(TABLE_SIDES[page][column].split())
+
+    opened_lines = side(0, 0)
+    labelled_rows = rows_of(draw(st.integers(2, 3)))
+    label = draw(st.integers(1, len(labelled_rows) - 1))
+    labelled_rows.insert(label, [draw(capital)])
+    labelled = table(["Table", "9.", f"{draw(capital)}."], labelled_rows, TABLE_COLUMN)
+    over_lines = side(0, 1)
+    assert len(opened_lines) == len(over_lines)
+    blocks.append(("paragraph", titled))
+    title = {**title, "gap": AROUND + (label + 1) * (size * 1.22 + TABLE_ROW)}
+    under_lines = paragraph(under_it.split())
+    under_lines[0] = {**under_lines[0], "gap": TABLE_ROW}
+    seventh = ([], [*opened_lines, *labelled], [*over_lines, title, *under_lines])
+    # A seventh page: the fourth's note, under a right column whose text ends over the
+    # table, level with one of its rows after the head row (round 2 of #1122: no text read
+    # beside the table stood over the note, and its row took it in the table). A note is
+    # set as far under a paragraph as the row it is level with under the legend.
+    opened_lines = side(1, 0)
+    noted_rows = rows_of(draw(st.integers(2, 3)))
+    noted_table = table(["Table", "10.", f"{draw(capital)}."], noted_rows, TABLE_COLUMN)
+    over_lines = side(1, 1)
+    assert len(opened_lines) == len(over_lines)
+    row = draw(st.integers(1, len(noted_rows) - 1))
+    blocks.append(("paragraph", counted))
+    lone = {"words": tuple(counted.split()), "size": size,
+            "gap": (row + 1) * (size * 1.22 + TABLE_ROW)}
+    eighth = ([], [*opened_lines, *noted_table], [*over_lines, lone])
+    # An eighth page: under both columns' text, a table across the page under a legend
+    # narrower than the left column, its head row and one row too few to be a grid, so
+    # that its cells in the right column are read in it by their rows: its head row stands
+    # in both columns (pmc-PMC7308533 of the reading measure, among others, whose cells the
+    # first rule of round 2 of #1122 read as the text).
+    left_text, right_text = side(2, 0), side(2, 1)
+    across_rows = [[draw(capital), "Count", draw(capital), "Count"],
+                   [draw(word), number(), draw(word), number()]]
+    across_foot = table(["Table", "11.", f"{draw(capital)}."], across_rows, TABLE_ACROSS)
+    ninth = ([], left_text, right_text, across_foot)
+    # A ninth page: the seventh's, in the right column a paragraph of two lines level with
+    # the table's head row and the next, and the note right under it, level with the last
+    # of the table's three rows under its head row: the text read beside the table stands
+    # over the note, which is the text's (round 1 of #1122), though a block of the right
+    # column stands level with the head row.
+    opened_lines = side(3, 0)
+    banded = table(["Table", "12.", f"{draw(capital)}."], rows_of(3), TABLE_COLUMN)
+    over_lines = side(3, 1)
+    assert len(opened_lines) == len(over_lines)
+    level_lines = paragraph(TABLE_BANDED.split())
+    assert len(level_lines) == 2
+    level_lines[0] = {**level_lines[0], "gap": AROUND + size * 1.22 + TABLE_ROW}
+    blocks.append(("paragraph", counted))
+    under_it_all = {"words": tuple(counted.split()), "size": size}
+    tenth = ([], [*opened_lines, *banded], [*over_lines, *level_lines, under_it_all])
+    head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
+    return {"pages": [(across, left, right), ([], second, beside, foot), ([], third, fourth),
+                      fifth, sixth, seventh, eighth, ninth, tenth], "head": head,
+            "blocks": blocks}
+
+
 def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure: bool,
              size: float, restated: tuple, renamed: tuple, where: str,
              label: str | None = None) -> dict[str, Any]:  # fmt: skip
@@ -3975,6 +4363,7 @@ def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure
             own[0] = {**own[0], "gap": LAYOUT_DRAWING}
         lines = [*own, {**legend[0], "gap": 14.0}, *legend[1:]]
         shown = [*legend, *own]
+        paragraphs = (len(shown),)
     else:
         # Under a legend at the text's size, which the space around a display already sets
         # apart from its cells.
@@ -3983,8 +4372,9 @@ def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure
         note = {"words": ("Note.", "Counts", "by", "site."), "size": size, "gap": LAYOUT_CELLS}
         lines = [*legend, row, note]
         shown = [*legend, row, note]
+        paragraphs = (len(legend), 1, 1)
     return {"lines": lines, "block": ("display", tuple(_line_text(line) for line in shown),
-                                      "figure" if figure else "table")}  # fmt: skip
+                                      "figure" if figure else "table", paragraphs)}  # fmt: skip
 
 
 #: A first page's sidebar (`pdf_sidebars`): the size it is set at, smaller than the text's,
@@ -14082,6 +14472,17 @@ DATA_LETTERS = ("A", "B", "C", "H")
 #: statement's title: no number without its stop, and no statement.
 ONE_LETTER_TITLES = ("A data sharing agreement between the sites",
                      "A data availability audit of the registries")  # fmt: skip
+#: The Code availability statement's headings, where G4 looks for the package's DOI besides
+#: the data statement (`data_statement.CODE_HEADING`), which a generated paper numbers in
+#: letters; none is a Data availability statement's.
+CODE_TITLES = ("Code availability", "Software availability", "Code availability statement",
+               "Availability of code", "Availability of software",
+               "Code and materials availability")  # fmt: skip
+#: The same for a Code availability statement's title: a Methods subsection, no statement.
+CODE_ONE_LETTER_TITLES = ("A software availability survey of the sites",
+                          "A code availability audit of the registries")  # fmt: skip
+#: What every generated paper's Code availability statement says.
+CODE_BODY = "The code is in the repository."
 #: What a Declarations section says before its statements, stating none of them.
 DECLARED_OPENING = "The statements below are the authors' own."
 #: The headings every generated paper holds with nothing printed under them.
@@ -14092,7 +14493,8 @@ DECLARED_PLANTED = ("Limitations", "Notes on the data", "Supplementary figures",
 @st.composite
 def statement_papers(
     draw: st.DrawFn,
-) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]]:
+) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str],
+           list[tuple[str | None, str]]]:
     """A paper that makes every standard statement, each in a form of its own, and the
     papers made from it: for each kind, the paper without its statement, a label of it left
     over a comment or a placeholder in its Declarations section, and again over a comment
@@ -14107,7 +14509,11 @@ def statement_papers(
     Data availability statement is under a heading numbered in letters, under a title G4's
     data checks read too, in any case: after a Roman numeral with its stop, the same numeral
     without it ("I", "V" and "X" among those drawn, which are words of one letter too) and a
-    capital letter with its stop, each in every example.
+    capital letter with its stop, each in every example; and the same for the Code
+    availability statement, where G4 looks for the package's DOI, each paper with its
+    heading's title (`data_statement.CODE_HEADING`), and the paper without it, None, the Data
+    availability statement in these under a title of `DATA_TITLES_READ`, which no Code
+    availability heading is.
 
     In every example the five kinds other than ethics take, between them, each of five
     forms: a heading, a label that opens its paragraph, a plain label, a label alone in its
@@ -14115,18 +14521,20 @@ def statement_papers(
     after a plain label alone, a sentence of the Methods or a denial in the Introduction.
     Every example also holds a Methods heading whose words are all in its subsections, one of
     them titled with a word of one letter before a Data availability statement's title ("A
-    data sharing agreement between the sites"), which is no number and no statement; a
-    heading over a comment ("Limitations"), one over an empty subsection alone ("Appendix"
-    over "Notes on the data", Markdown's comment idiom under it), one over a placeholder G6
-    passes ("Supplementary figures") and one over a placeholder G6 fails ("Supplementary
-    tables", which is not empty); the reference list's own heading, and one whose last word
-    is the list's, as the last heading ("Supplementary references") and before it ("Key
-    references", which is empty), with nothing under them; and "Availability of code", which
-    is no data statement, in an order drawn (rounds 1 and 2 of #819). The ethics statement
-    opens like a label of its own kind ("Ethics committee:"), and the papers made from this
-    one write it after a label too, and a Declarations section's sentences of seven words or
-    more each wholly in emphasis, which are sentences still. Titles outside any list a reading
-    might keep are among those drawn ("Study funding", "Compliance with ethical standards").
+    data sharing agreement between the sites") and one before a Code availability
+    statement's ("A software availability survey of the sites"), which are no number and no
+    statement; a heading over a comment ("Limitations"), one over an empty subsection alone
+    ("Appendix" over "Notes on the data", Markdown's comment idiom under it), one over a
+    placeholder G6 passes ("Supplementary figures") and one over a placeholder G6 fails
+    ("Supplementary tables", which is not empty); the reference list's own heading, and one
+    whose last word is the list's, as the last heading ("Supplementary references") and
+    before it ("Key references", which is empty), with nothing under them; and "Availability
+    of code", which is no data statement, in an order drawn (rounds 1 and 2 of #819). The
+    ethics statement opens like a label of its own kind ("Ethics committee:"), and the papers
+    made from this one write it after a label too, and a Declarations section's sentences of
+    seven words or more each wholly in emphasis, which are sentences still. Titles outside any
+    list a reading might keep are among those drawn ("Study funding", "Compliance with
+    ethical standards").
     Each is in every example, not one among several drawn, so that a rule broken
     for any of them fails under every seed. A heading emptied leaves a label of its kind
     over a comment beside it, and a Declarations section's paragraphs stand two blank lines
@@ -14163,11 +14571,14 @@ def statement_papers(
     one_letter = draw(st.sampled_from(ONE_LETTER_TITLES))
     numeral, letter = draw(st.sampled_from(DATA_NUMERALS)), draw(st.sampled_from(DATA_LETTERS))
     read = case[draw(st.sampled_from(sorted(case)))](draw(st.sampled_from(DATA_TITLES_READ)))
+    one_letter_code = draw(st.sampled_from(CODE_ONE_LETTER_TITLES))
+    code = case[draw(st.sampled_from(sorted(case)))](draw(st.sampled_from(CODE_TITLES)))
 
     def paper(left_out: str | None = None, emptied: str | None = None,
               left_in: str = "declarations", shaped: dict[str, str] | None = None,
               retitled: dict[str, str] | None = None,
-              emphasised: bool = False) -> str:  # fmt: skip
+              emphasised: bool = False,
+              coded: str | None = "Availability of code") -> str:  # fmt: skip
         shapes = {**forms, **(shaped or {})}
         named = {**titles, **(retitled or {})}
 
@@ -14186,7 +14597,8 @@ def statement_papers(
             design += " " + ETHICS_IN_METHODS
         blocks = {
             "methods": f"# Methods\n\n## Design\n\n{design}\n\n## {one_letter}\n\n"
-                       "The sites shared their records weekly.\n",
+                       f"The sites shared their records weekly.\n\n## {one_letter_code}\n\n"
+                       "The sites ran the same scripts.\n",
             "limitations": f"# Limitations\n\n{comment.format(words['limitations'])}\n",
             "appendix": f"# Appendix\n\n## Notes on the data\n\n{DECLARED_IDIOM}\n",
             "figures": f"# Supplementary figures\n\n{placeholder}\n",
@@ -14195,9 +14607,10 @@ def statement_papers(
             # Not the document's last heading: the bibliography is not printed under it.
             "key": "# Key references\n",
             "own": own_list,
-            # A heading that names code and no data, which is no data statement.
-            "code": "# Availability of code\n\nThe code is in the repository.\n",
         }
+        # A heading that names code and no data, which is no data statement.
+        if coded is not None:
+            blocks["code"] = f"# {coded}\n\n{CODE_BODY}\n"
         labels = []
         for kind, form in shapes.items():
             if not written(kind):
@@ -14261,8 +14674,188 @@ def statement_papers(
                  for title in DATA_TITLES_NEW]  # fmt: skip
     numbered = [paper(shaped={"data": "heading"}, retitled={"data": number + read})
                 for number in (f"{numeral}. ", f"{numeral} ", f"{letter}. ")]  # fmt: skip
+    # The data statement under a title the code's heading does not read, so that the code's
+    # heading is the only one of its kind ("Code and data availability" is both).
+    code_titled: list[tuple[str | None, str]] = [
+        (title, paper(coded=title, retitled={"data": read}))
+        for title in (f"{numeral}. {code}", f"{numeral} {code}", f"{letter}. {code}", None)]
     return (paper(), removed, [(kind, shown[kind], paper(emptied=kind)) for kind in headed],
-            restated, numbered)
+            restated, numbered, code_titled)
+
+
+# ------------------------------------------------- what an audited paper's statements say
+
+#: A sentence of each kind that says nothing an audit's note on the statements is about
+#: (`auditing.statements`), none of them a name: each says something. The funding
+#: statement's promises a publication that is no deposit of data.
+NOTED_BODIES = {
+    "data": ("The extract is held by the agency and can be requested from it.",
+             "The counts are printed in the tables of the supplement."),
+    "ethics": ("The committee of the hospital approved the protocol.",
+               "No approval was needed for flying kites."),
+    "funding": ("The funder will publish its own report of the work.",
+                "The department of the first author paid for the work."),
+    "interests": ("AB holds a patent pending on the method.",
+                  "AB has applied for a patent (pending) on the device."),
+    "contributions": ("AB drew the kites and CD timed the flights.",
+                      "Both authors checked the wind tables."),
+    "ai_use": ("A language model corrected the English of two paragraphs.",
+               "A language model suggested the wording of the title."),
+}  # fmt: skip
+#: A sentence that says its statement is still to come (`statement-placeholder`).
+PENDING_SENTENCES = (
+    "The disclosures of two co-authors are pending.", "The grant number is still pending.",
+    "The details of AB and CD remain pending.", "The names of the funders are to be added.",
+    "The reference of the committee is to be confirmed.", "Placeholder for the second funder.",
+    "The disclosures of AB, CD and EF are still pending.", "Funding details (grant numbers) are"
+    " pending.", "Funding details to follow.", "The authors' disclosures are pending.",
+    "To follow.",
+)  # fmt: skip
+#: Placeholders of the forms with names joined by a comma and with a possessive, in every
+#: noisy competing interests statement, and of "to follow" in every noisy funding statement:
+#: each a note of its own (round 4 of #1120).
+PENDING_BY_NAMES = (" The disclosures of AB, CD and EF are still pending. CD's disclosure is"
+                    " pending.")
+PENDING_TO_FOLLOW = " Details to follow."
+#: An Ethics sentence that ends in "to follow" and is no placeholder (round 4 of #1120).
+AGREED_TO_FOLLOW = (" The study adhered to the Declaration of Helsinki, which all investigators"
+                    " agreed to follow.")
+#: A Data availability statement that promises a deposit and names nothing to find it by
+#: (`data-deposit-promised`).
+PROMISED_DEPOSITS = (
+    "The flight logs and the wind tables will be archived in Zenodo.",
+    "The code will be deposited in Dryad.", "The tables will also be uploaded to Figshare.",
+    "The scripts will be made publicly available on GitHub.",
+    "We will make the counts openly available in the OSF.",
+    "The tables are to be deposited upon acceptance.",
+)  # fmt: skip
+#: Data put off to acceptance or publication with no verb of depositing, a promise all the same
+#: (round 2 of #1120): one in a data statement of its own in every noisy paper.
+PUT_OFF_PROMISES = (
+    "The counts will be made available on acceptance.",
+    "The data will be shared upon acceptance.",
+    "Data will be made available in a public repository upon publication.",
+)  # fmt: skip
+#: The same promise that names the deposit, and data offered on request, none of them noted.
+NAMED_DEPOSITS = (
+    "The flight logs will be archived in Zenodo (https://doi.org/10.5281/zenodo.1234567).",
+    "The reads will be deposited in GEO under GSE123456.",
+    "The tables will be uploaded to Figshare (https://doi.org/10.6084/m9.figshare.7654321).",
+)  # fmt: skip
+ON_REQUEST = (
+    "The data will be made available on reasonable request to the authors.",
+    "The scripts will be released to researchers who request them from the first author.",
+    "The logs will be available after publication to investigators whose proposal is approved.",
+)  # fmt: skip
+#: A name of no standard kind, which ends the statement before it in a Declarations section.
+OTHER_NAMES = ("Animal welfare", "Consent for publication", "Code availability")
+#: What a data statement says after its promise or its offer, none of it a name: a sentence
+#: of five words, one in the past and one of initials; and data on publication or acceptance,
+#: and data shared after publication with no end to the clause, which promise no deposit
+#: (rounds 1 to 3 of #1120).
+SAID_AFTER_DATA = (" The logs list each flight. Logs checked twice. AB and CD. Data on publication"
+                   " counts came from Scopus. Data on acceptance rates were released by the"
+                   " journals. Data on publication counts are publicly available from PubMed."
+                   " Data on publication and citation counts were obtained from Scopus. Data"
+                   " will be shared after publication with investigators approved by the board.")
+#: Things a competing interests statement discloses as pending, which say nothing of the
+#: statement's own text, the statement's matter named elsewhere in the sentence or opening it
+#: before a clause of something else, or after a possessive (rounds 1, 2, 4 and 5 of #1120).
+PENDING_FACTS = (" AB is an inventor on a patent application that is pending. A grant"
+                 " application of CD is currently pending. EF has received funding from the"
+                 " Kite Trust and is an inventor on a patent application that is pending. As"
+                 " listed in the disclosure form, GH has a grant application that is pending."
+                 " Funding for AB's travel was received from Pfizer, and AB holds a patent"
+                 " application that is pending. AB's patent application is pending. AB's"
+                 " funding is pending.")
+#: Statements G4 reads as one kind under other names, each pair in the same words, which are
+#: two statements and not one printed twice (Basile, 2026-12-17, "Same name too").
+OTHER_NAMES_ALIKE = ("# Acknowledgements\n\nNot applicable.\n\n# Grant support\n\nNot "
+                     "applicable.\n\nDisclosures: None.\n\nConflicts of interest: None.\n")
+#: How a second copy of a statement differs from the first as typed and not in its words.
+COPIED = (str.lower, str.upper, lambda text: text.rstrip("."), lambda text: f" {text}  ")
+
+
+@st.composite
+def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
+    """A paper whose statements the audit notes, the notes it is owed as (code, kind), and a
+    paper whose statements it notes nothing of (`auditing.statements`). Each example holds one
+    of every kind of input, so that a rule broken for any of them fails under every seed:
+
+    - a Declarations section of run-in statements, each opened by a sentence that is only its
+      name, one with a sentence saying it is still to come and the data statement promising a
+      deposit with no identifier, ended by a name of no kind and holding sentences that are no
+      name: one of five words, one in the past and one of initials;
+    - three statements printed again in their words as other cases and marks type them, one
+      under a numbered heading, one after a label in emphasis and one after a plain label, and
+      one of another kind printed again in other words;
+    - a data statement of its own that puts data off to acceptance or publication with no
+      verb of depositing (`PUT_OFF_PROMISES`);
+    - in the competing interests statement, placeholders whose subject joins names by a
+      comma and opens on a possessive, and in the funding statement one of "to follow"
+      (`PENDING_BY_NAMES`, `PENDING_TO_FOLLOW`), each a note of its own;
+    - outside any Declarations section, sentences that are only names before a placeholder and
+      a promise, which open nothing;
+    - in the quiet paper, a disclosure of a patent pending, a funder's promise to publish, data
+      offered on request, a promised deposit that names its DOI or accession, and every copy in
+      other words;
+    - in both, data on publication or acceptance, patent and grant applications pending in
+      sentences that name the statement's matter elsewhere (`PENDING_FACTS`), an Ethics
+      sentence that ends in "to follow" (`AGREED_TO_FOLLOW`), and statements of one kind
+      under other names in the same words (`OTHER_NAMES_ALIKE`), none of them noted."""
+    kinds = draw(st.permutations(list(NOTED_BODIES)))
+    titles = {kind: draw(st.sampled_from(DECLARED_TITLES[kind])) for kind in kinds}
+    bodies = {kind: draw(st.sampled_from(NOTED_BODIES[kind])) for kind in kinds}
+    pending = draw(st.sampled_from(kinds))
+    first = {**bodies,
+             "data": draw(st.sampled_from(PROMISED_DEPOSITS)) + SAID_AFTER_DATA}
+    other_name = draw(st.sampled_from(OTHER_NAMES))
+    said = {kind: first[kind] + (f" {draw(st.sampled_from(PENDING_SENTENCES))}"
+                                 if kind == pending else "") for kind in kinds}  # fmt: skip
+    said["interests"] += PENDING_FACTS + PENDING_BY_NAMES
+    said["funding"] += PENDING_TO_FOLLOW
+    said["ethics"] += AGREED_TO_FOLLOW
+    copied = ["data", *draw(st.permutations([kind for kind in kinds if kind != "data"]))[:3]]
+    forms = draw(st.permutations(["heading", "label", "plain label"]))
+    # Three of the four ways, so that two at least change the copy's letters or marks.
+    changed = draw(st.permutations(COPIED))[:3]
+    # A copy's heading is numbered, which names no other statement (round 2 of #1120).
+    number = draw(st.sampled_from(("6.", "2.1", "3")))
+
+    def copy(kind: str, form: str, text: str) -> str:
+        title = titles[kind]
+        return {"heading": f"# {number} {title}\n\n{text}\n",
+                "label": f"# Further statements\n\n**{title}:** {text}\n",
+                "plain label": f"# Other statements\n\n{title}: {text}\n"}[form]
+
+    def paper(statements: dict[str, str], copies: list[str]) -> str:
+        # The data statement is followed by a name of no kind, which ends it.
+        run_in = " ".join(f"{titles[kind]}. {statements[kind]}"
+                          + (f" {other_name}. Not needed." if kind == "data" else "")
+                          for kind in kinds)  # fmt: skip
+        outside = (f"{titles[pending]}. {draw(st.sampled_from(PENDING_SENTENCES))} "
+                   f"{titles['data']}. {draw(st.sampled_from(PROMISED_DEPOSITS))}")
+        return ("# Introduction\n\nWe read 412 records.\n\n# Discussion\n\n"
+                f"{outside}\n\n# Declarations\n\n{run_in}\n\n" + "\n".join(copies)
+                + f"\n{OTHER_NAMES_ALIKE}\n# References\n")  # fmt: skip
+
+    noisy = [copy(kind, form, change(said[kind]))
+             for kind, form, change in zip(copied[:3], forms, changed, strict=True)]
+    other = copied[3]
+    noisy.append(copy(other, "heading", f"{bodies[other]} It was read again in 2024."))
+    noisy.append(f"# Data sharing\n\n{draw(st.sampled_from(PUT_OFF_PROMISES))}\n")
+    owed = [("statement-placeholder", pending), ("data-deposit-promised", "data"),
+            ("data-deposit-promised", "data"), ("statement-placeholder", "interests"),
+            ("statement-placeholder", "interests"), ("statement-placeholder", "funding"),
+            *(("statement-printed-twice", kind) for kind in copied[:3])]
+    quiet_said = {**bodies, "data": draw(st.sampled_from(ON_REQUEST)) + SAID_AFTER_DATA,
+                  "funding": NOTED_BODIES["funding"][0],
+                  "ethics": bodies["ethics"] + AGREED_TO_FOLLOW,
+                  "interests": draw(st.sampled_from(NOTED_BODIES["interests"])) + PENDING_FACTS}
+    quiet = [copy("data", forms[0], draw(st.sampled_from(NAMED_DEPOSITS))),
+             *(copy(kind, form, f"{quiet_said[kind]} It was read again in 2024.")
+               for kind, form in zip(copied[1:3], forms[1:], strict=True))]
+    return paper(said, noisy), sorted(owed), paper(quiet_said, quiet)
 
 
 # --------------------------------------------------- the head over a fetched PDF's title
@@ -30682,6 +31275,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                        "head": drawn["head"]}),
     "pdf sidebars": pdf_sidebars().map(lambda drawn: {"pages": drawn["pages"],
                                                       "head": drawn["head"]}),
+    "pdf tables": pdf_tables().map(lambda drawn: {"pages": drawn["pages"],
+                                                  "head": drawn["head"]}),
     "line cuts": line_cuts().map(lambda drawn: {key: drawn[key] for key in (
         "texts", "cited", "paragraphs", "headings")}),
     "hyphens dropped": hyphen_dropped().map(lambda drawn: drawn[0]),
@@ -30995,12 +31590,20 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "statements": st.one_of(
         statement_papers().flatmap(lambda drawn: st.sampled_from(
             [drawn[0], *(text for _kind, text in drawn[1]),
-             *(text for _kind, _title, text in drawn[2]), *drawn[3], *drawn[4]])),
+             *(text for _kind, _title, text in drawn[2]), *drawn[3], *drawn[4],
+             *(text for _title, text in drawn[5])])),
         texts(),
     ),  # fmt: skip
     "data statement found": st.one_of(
         statement_papers().flatmap(lambda drawn: st.sampled_from(
             [drawn[0], *(text for _kind, text in drawn[1]), *drawn[3], *drawn[4]])),
+        texts(),
+    ),  # fmt: skip
+    "statement notes": statement_notes().flatmap(
+        lambda drawn: st.sampled_from([{"text": drawn[0]}, {"text": drawn[2]}])),
+    "code statement found": st.one_of(
+        statement_papers().flatmap(lambda drawn: st.sampled_from(
+            [drawn[0], *drawn[3], *(text for _title, text in drawn[5])])),
         texts(),
     ),  # fmt: skip
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),

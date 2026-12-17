@@ -120,6 +120,9 @@ class GateRun:
     #: The paper's tables and figures held to the order ICMJE asks for, as G2 holds a
     #: project's (`auditing.displays`); None where they could not be read.
     displays: object = None
+    #: G4's notes on what the paper's statements say, whatever the journal
+    #: (`auditing.statements`).
+    statements: list[Finding] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -576,6 +579,9 @@ def run_gates(
                 project = audit_project(root, staged, english, known)
             language = check_language(project, running=staged.running, pdf=staged.from_pdf,
                                       displays=staged.displays)  # fmt: skip
+            from manuscript_guard.auditing.statements import notes_of
+
+            statements = notes_of(project)
         except Exception as exc:  # noqa: BLE001 - a gate that raised is said, not hidden
             from manuscript_guard.diagnostics import crashes
 
@@ -611,6 +617,7 @@ def run_gates(
             corrections=corrections,
             read=staged.read,
             displays=displays,
+            statements=[put_back(f) for f in statements],
         )
 
 

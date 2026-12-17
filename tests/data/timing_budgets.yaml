@@ -290,3 +290,9 @@ reads:
   - where: tests/test_verify.py::test_a_helper_the_script_imports_is_not_followed
     kind: timestamp
     why: Sets two helpers' modification times ten seconds ahead. Times nothing.
+
+  - where: tests/test_codex_sandbox.py::_AppServer
+    kind: timestamp
+    why: >-
+      Sets the one deadline for the exchange with `codex app-server`, 150 s, so that a stalled
+      Codex fails in the test with its last words before CI's limit for the job. Times nothing.

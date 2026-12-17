@@ -3572,8 +3572,11 @@ Open, recorded as each change landed:
   digits, `_`, `.` and `-` made `_` (`literature/sources.filed_name`), so the item of
   `o'brien2020` or of an identifier key said "none in the project". It names the copy now, and
   an answer given on the item before is one about an earlier version of it, asked once more.
-  Two keys filed under one name, `smith:2020` and `smith_2020`, each name the other's copy,
-  as the folder holds one file for both. Accepted.
+  So is one on an item that showed a file whose name only begins with the key's: the item
+  names a file of the key's filed name and one suffix, or `.abstract.` and one, so neither
+  `smith2020.notes.md` nor the copy of `<doi>.s001` is shown as a copy of `smith2020` or
+  `<doi>`. Two keys filed under one name, `smith:2020` and `smith_2020`, each name the other's
+  copy, as the folder holds one file for both. Accepted.
 - **A passage confirms an identifier key whoever recorded it.** A passage of a sentence that
   cites the key, found in the work's stored source, confirms that the work is the one cited
   whether a person or an agent recorded it, as the design's answer 4 has it: the source holds

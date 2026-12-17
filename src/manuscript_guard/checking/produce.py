@@ -1069,6 +1069,10 @@ def _passage_evidence(key: str, held) -> dict:
     }
 
 
+#: What follows a key's filed name in the name of one of its stored copies.
+_ONE_COPY = re.compile(r"\.(?:abstract\.)?[^.]+")
+
+
 def reference_items(project, literature, keys: Iterable[str]) -> dict[str, dict]:
     """The reference item of each of `keys` that `references.bib` holds, as the checker asks
     it now, its digest included: what a co-author's answer on it is held to (G7's
@@ -1096,12 +1100,14 @@ def _reference_items(project, literature, only: frozenset[str] | None = None) ->
         if only is not None and key not in only:
             continue
         facts = _rows_for(record, REFERENCE_FIELDS)
-        # Under the name a source is filed by: an identifier key's `:` and `/` are not in it,
-        # and a copy of one was never found.
-        stored = sorted(
-            path.name
-            for path in (project.path("literature") / "sources").glob(filed_name(key, ".*"))
-        ) if (project.path("literature") / "sources").is_dir() else []
+        # Under the name a source is filed by, the key's `:` and `/` made `_`, or a copy of an
+        # identifier key was never found; and that name with one suffix, or `.abstract.` and
+        # one: a DOI holds dots, and the copy of `<doi>.s001` is not `<doi>`'s (round 2 of 2c).
+        sources = project.path("literature") / "sources"
+        stem = filed_name(key, ".")[:-1]
+        stored = sorted(path.name for path in sources.glob(stem + ".*")
+                        if _ONE_COPY.fullmatch(path.name[len(stem):])
+                        ) if sources.is_dir() else []  # fmt: skip
         said = ", ".join(stored)
         # A copy recorded, kept out of git and not on this computer, as in CI.
         elsewhere = kept.of(key)

@@ -233,11 +233,16 @@ def _settled_by_an_author(project: Project, signable: Signable) -> tuple[Finding
         return _waiting(signable, f"{path.name} signs another finding; an author runs {command}")
     person = _author_of(project, record)
     if person is None or not _signed_by(record, person):
+        # True whether nobody has the name, two authors share it, or the ORCID iD is now
+        # another author's (round 2 of 2c).
+        named = "that name and ORCID iD" if record.get("orcid") else "that name"
         return _waiting(
-            signable, f"{path.name} was signed by {record['person']}, whom authors.yaml does "
-            f"not list as an author; an author signs it off with {command}"
+            signable, f"{path.name} was signed by {record['person']}, and authors.yaml lists "
+            f"no one author of {named}; an author signs it off with {command}"
         )  # fmt: skip
-    return _standing(signable, record, person, command_for(signable.id, f'"{person.name}"'))
+    # By the ORCID iD where there is one: `sign` refuses a name two authors share.
+    who = str(person.orcid) if person.orcid else f'"{person.name}"'
+    return _standing(signable, record, person, command_for(signable.id, who))
 
 
 def _author_of(project: Project, record: dict) -> Holder | None:

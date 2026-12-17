@@ -24583,7 +24583,28 @@ def test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing
                        encoding="utf-8")  # fmt: skip
     [found] = _unconfirmed(project)
     assert found.severity != INFO
-    assert "whom authors.yaml does not list as an author" in found.hint
+    assert "authors.yaml lists no one author of that name and ORCID iD" in found.hint
+
+
+def test_a_sign_off_whose_orcid_authors_yaml_now_gives_another_author_is_said_as_it_is(
+    project: Path,
+) -> None:
+    """The sign-off names Ada Example and her ORCID iD, which authors.yaml now gives Blaise
+    Sample: it counts for neither, and the hint says no one author has that name and ORCID iD,
+    not that she is no author (round 2 of 2c)."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+
+    _written_doi_key(project)
+    assert main(["sign", "--as", "Example", "--finding", _CONFIRMING, str(project)]) == 0
+    authors = project / "authors.yaml"
+    text = authors.read_text(encoding="utf-8").replace("    orcid: 0000-0002-1825-0097\n", "")
+    authors.write_text(text.replace("0000-0001-5109-3700", "0000-0002-1825-0097"),
+                       encoding="utf-8")  # fmt: skip
+    [found] = _unconfirmed(project)
+    assert found.severity != INFO
+    assert "was signed by Ada Example, and authors.yaml lists no one author of that name and "\
+        "ORCID iD" in found.hint, found.hint
 
 
 def test_an_author_whose_full_name_another_shares_confirms_an_identifier_key(
@@ -24604,6 +24625,14 @@ def test_an_author_whose_full_name_another_shares_confirms_an_identifier_key(
                  str(project)]) == 0  # fmt: skip
     [found] = _unconfirmed(project)
     assert found.severity == INFO, found.hint
+    # The work changed: the command to sign again names her by her ORCID iD, which `sign`
+    # takes, and not by the name two authors share, which it refuses (round 2 of 2c).
+    _identifier_record(project, _DOI_KEY, crossref={**_KEYED_WORK, "title": "Another work"})
+    _write_entries(project, _DOI_KEY)
+    [again] = _unconfirmed(project)
+    assert "--as 0000-0001-5109-3700 --finding" in again.hint, again.hint
+    _identifier_record(project, _DOI_KEY, crossref=_KEYED_WORK)
+    _write_entries(project, _DOI_KEY)
     path_of(load_project(project)[0], _CONFIRMING).unlink()
     _answer(project, "Ada Example", "ok")
     assert _unconfirmed(project) == []
@@ -24705,6 +24734,29 @@ def test_an_identifier_key_s_reference_item_names_its_stored_copy(project: Path)
     literature, _ = load_literature(project / "literature")
     item = reference_items(load_project(project)[0], literature, [_DOI_KEY])[_DOI_KEY]
     assert item["evidence"][0]["rows"][0] == ["Stored copy", filed_name(_DOI_KEY, ".txt")]
+
+
+def test_an_identifier_key_s_item_names_no_copy_of_a_work_whose_doi_extends_its_own(
+    project: Path,
+) -> None:
+    """A DOI holds dots, and a supplementary item's extends its article's: the copy of
+    `<doi>.s001` is not the article's (round 2 of 2c)."""
+    from manuscript_guard.checking.produce import reference_items
+    from manuscript_guard.contracts.literature import load_literature
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / filed_name(_DOI_KEY + ".s001", ".pdf")).write_bytes(b"%PDF-1.4")
+    literature, _ = load_literature(project / "literature")
+    item = reference_items(load_project(project)[0], literature, [_DOI_KEY])[_DOI_KEY]
+    assert item["evidence"][0]["rows"][0] == ["Stored copy", "none in the project"]
+    (sources / filed_name(_DOI_KEY, ".abstract.txt")).write_text("Liver.", encoding="utf-8")
+    literature, _ = load_literature(project / "literature")
+    item = reference_items(load_project(project)[0], literature, [_DOI_KEY])[_DOI_KEY]
+    assert item["evidence"][0]["rows"][0] == ["Stored copy",
+                                              filed_name(_DOI_KEY, ".abstract.txt")]  # fmt: skip
 
 
 def _passage(root: Path, sentence: str, words: str) -> None:

@@ -217,8 +217,8 @@ confirms the key, its message names the registered title, first author and year,
 author sees at every `check` which work the identifier resolved to.
 - A passage, in `literature/passages.yaml`, from a sentence that cites the key, found in the
   work's stored source ("A cited statement carries the passage that supports it"), or
-  recorded where the copy is kept out of git and not on this computer, as G7 counts such a
-  passage elsewhere, so that CI says what the author's computer says (Basile, 2026-12-17).
+  recorded where the copy is kept out of git and not on this computer, which G7 counts as
+  unchecked rather than failed, as it does such a passage elsewhere (Basile, 2026-12-17).
   This is the strongest of the three: someone read the work.
 - A co-author's answer "ok" on the key's reference item in the co-author check (reference
   items take the default answers of `checking/items.py`, "ok", "wrong" and "unsure";

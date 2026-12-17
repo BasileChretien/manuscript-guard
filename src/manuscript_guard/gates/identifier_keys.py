@@ -79,15 +79,23 @@ def unreadable(key: IdentifierKey) -> str:
     return "".join(dict.fromkeys(each for each in key.identifier if each in UNREADABLE))
 
 
+def identified(citekey: str) -> IdentifierKey | None:
+    """The identifier of a well-formed identifier key, which is no Zotero item's and is never
+    asked of Zotero, whether or not pandoc can read it (round 1 of #1156: a key pandoc cannot
+    read, asked of Zotero, made `sync-bib` fail as a whole). None for any other key, a
+    malformed one among them (round 1 of #1115)."""
+    key = identifier_key(citekey)
+    if key is None or key.kind not in LOOKED_UP or malformed(key) is not None:
+        return None
+    return key
+
+
 def looked_up(citekey: str) -> IdentifierKey | None:
     """The identifier of a key `lookup` asks the registries for and writes an entry of: a
     well-formed identifier key that pandoc can read in a `.bib` entry. None for any other
     key."""
-    key = identifier_key(citekey)
-    if (key is None or key.kind not in LOOKED_UP or malformed(key) is not None
-            or unreadable(key)):  # fmt: skip
-        return None
-    return key
+    key = identified(citekey)
+    return None if key is None or unreadable(key) else key
 
 
 def normal(key: IdentifierKey) -> str:
@@ -164,22 +172,35 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
 _NAMES = {"doi": "DOI", "pmid": "PMID", "arxiv": "arXiv identifier", "isbn": "ISBN"}
 
 
+def cut_doi(whole: str) -> str:
+    """A DOI key cut short, as `cut_short` gives it whole, to the comma or the quotation mark
+    glued to it, which ends the key rather than holding a character of the DOI."""
+    return re.split(r'[,"]', whole, maxsplit=1)[0]
+
+
 def _unreadable_finding(use, whole: str | None) -> Finding | None:
     """A well-formed identifier key, or the whole of a DOI key cut short, that holds a
     character pandoc cannot read in a `.bib` key: said whether or not references.bib holds an
     entry under it, since pandoc reads none of the file. In braces cannot help, so it is said
-    in place of the key cut short."""
+    in place of the key cut short. A cut key is read up to a comma or a quotation mark glued
+    to it, which ends a citation's key and opens its locator, or closes a quotation (round 1
+    of #1156: `[@doi:10.1016/S0140-6736(20)30183-5,p. 4]` was said to hold ",")."""
+    if whole is not None:
+        whole = cut_doi(whole)
     key = identifier_key(whole or use.citekey)
     if key is None or malformed(key) is not None or not (held := unreadable(key)):
         return None
     named = " and ".join(f'"{each}"' for each in held)
     cited = cited_as(whole) if whole is not None else cited_as(use.citekey, use.raw)
+    # A LaTeX paper's build compiles its references.bib with BibTeX or biber, not pandoc.
+    then = (", so no entry is written under it" if use.path.suffix == ".tex"
+            else ", and the build would read none of the file")  # fmt: skip
     return Finding(
         gate=GATE,
         code="identifier-key-unreadable",
         message=f"{cited} is cited by its {_NAMES[key.kind]}, which holds {named}: pandoc "
         "cannot read a key holding " + ("it" if len(held) == 1 else "them") + " in "
-        "references.bib, and the build would read none of the file",
+        "references.bib" + then,
         path=use.path,
         line=use.line,
         hint="cite the work under a key of your own: its key in Zotero, or an entry you write "

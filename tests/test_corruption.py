@@ -24261,12 +24261,73 @@ def test_an_entry_written_by_hand_under_a_key_pandoc_cannot_read_is_refused_and_
     keeps the entry, which is the author's text."""
     from manuscript_guard.literature.written import kept
 
-    _cite_by_identifier(project, _CUT_SICI)
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nBraced [@{{{_CUT_SICI}}}].\n", encoding="utf-8")  # fmt: skip
     bib = project / "literature" / "references.bib"
-    entry = f"@article{{{_CUT_SICI},\n  title = {{Two methods}},\n  year = {{1998}}\n}}\n"
+    entry = (f"@article{{{_CUT_SICI},\n  title = {{Two methods}},\n  year = {{1998}},\n"
+             f"  doi = {{{_CUT_SICI.removeprefix('doi:')}}}\n}}\n")
     bib.write_text(bib.read_text(encoding="utf-8") + "\n" + entry, encoding="utf-8")
-    assert "identifier-key-unreadable" in _codes(project)
+    codes = _codes(project)
+    assert "identifier-key-unreadable" in codes
+    # Round 1 of #1156: `lookup` asks nothing for the key, so nothing sends the author to it.
+    assert "lookup-missing" not in codes, codes
     assert entry in kept(bib.read_text(encoding="utf-8"))
+
+
+def test_g7_asks_zotero_nothing_of_a_key_pandoc_cannot_read(
+    project: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Round 1 of #1156: a well-formed DOI key is no Zotero item's, whether or not pandoc can
+    read it, so G7 does not ask Zotero for one it refuses. (Written plain, pandoc cuts it to
+    `doi:10.1002/`, a malformed key, which is asked of Zotero as on main.)"""
+    from manuscript_guard.gates import citations as citations_module
+    from manuscript_guard.zotero import Lookup
+
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nBraced [@{{{_CUT_SICI}}}].\n", encoding="utf-8")  # fmt: skip
+    asked: list[tuple[str, ...]] = []
+    monkeypatch.setattr(citations_module, "available", lambda: True)
+    monkeypatch.setattr(citations_module, "lookup",
+                        lambda keys: asked.append(tuple(keys)) or Lookup())  # fmt: skip
+    assert "identifier-key-unreadable" in {f.code for f in _g7(project, closed=False).findings}
+    assert asked and not any(_CUT_SICI in keys for keys in asked), asked
+
+
+def test_a_locator_or_a_quotation_mark_glued_to_a_cut_doi_key_is_no_part_of_it(
+    project: Path,
+) -> None:
+    """Round 1 of #1156: a comma glued to a DOI key cut short opens its locator, and a
+    quotation mark closes a quotation, so neither is read as a character of the DOI pandoc
+    cannot read: the Lancet DOI is said cut short, as before, and a SICI DOI is refused under
+    its own whole key."""
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nA claim [@{_CUT_LANCET},p. 4], \"as @{_CUT_LANCET}\" and "
+                         f"[@{_CUT_SICI},p. 4].\n", encoding="utf-8")  # fmt: skip
+    found = sorted((f.code, f.message.split(" ", 1)[0]) for f in _g7(project).failures
+                   if f.code.startswith("identifier-key-"))  # fmt: skip
+    cut = "@" + _CUT_LANCET.split("(", 1)[0]
+    assert found == [("identifier-key-cut", cut), ("identifier-key-cut", cut),
+                     ("identifier-key-unreadable", f"@{{{_CUT_SICI}}}")], found
+
+
+def test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_read(
+    project: Path,
+) -> None:
+    """Round 1 of #1156: a LaTeX paper's build compiles references.bib with BibTeX or biber,
+    so G7 does not say its build would read none of the file; it says no entry is written."""
+    folder = project / "manuscript"
+    for path in folder.rglob("*.md"):
+        path.unlink()
+    (folder / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\n"
+        "A claim \\cite{doi:10.5555/a<b}.\n\\end{document}\n", encoding="utf-8")
+    said = [f.message for f in _g7(project).failures if f.code == "identifier-key-unreadable"]
+    assert said == ['\\cite{doi:10.5555/a<b} is cited by its DOI, which holds "<": pandoc '
+                    "cannot read a key holding it in references.bib, so no entry is written "
+                    "under it"], said
 
 
 def test_an_entry_written_before_such_keys_were_refused_leaves_the_block(project: Path) -> None:

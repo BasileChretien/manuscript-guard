@@ -21292,21 +21292,25 @@ from generated import unreadable_cited  # noqa: E402
 
 @holds(50, unreadable_cited())
 def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
-    drawn: tuple[str, list[str], list[str]],
+    drawn: tuple[str, list[str], list[str], int],
 ) -> None:
     """G7 refuses each DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key,
-    braced or written plain and cut short at a bracket, and `lookup` asks nothing for it; a DOI
-    key holding only what pandoc reads is neither refused nor passed over."""
-    text, unreadable, readable = drawn
+    braced or written plain and cut short at a bracket, a locator glued to it or not, and
+    `lookup` asks nothing for it; a DOI key holding only what pandoc reads is neither refused
+    nor passed over, and one cut short with a locator or a quotation mark glued to it is said
+    cut, as before (round 1 of #1156)."""
+    text, unreadable, readable, cut = drawn
     refused, said = [], []
     for use in citations_module.find_citations(text, MAIN):
         found = identifier_keys_module.key_finding(use, frozenset())
-        whole = identifier_keys_module.cut_short(use.citekey, use.glued) or use.citekey
+        whole = identifier_keys_module.cut_short(use.citekey, use.glued)
+        whole = identifier_keys_module.cut_doi(whole) if whole else use.citekey
         if found is not None and found.code == "identifier-key-unreadable":
             refused.append(whole)
         elif found is not None:
-            said.append((whole, found.code))
-    assert sorted(refused) == sorted(unreadable) and said == [], (text, said)
+            said.append(found.code)
+    assert sorted(refused) == sorted(unreadable), (text, refused)
+    assert said == ["identifier-key-cut"] * cut, (text, said)
     assert [key for key in unreadable if identifier_keys_module.looked_up(key)] == [], text
     assert all(identifier_keys_module.looked_up(key) for key in readable), text
 
@@ -21375,6 +21379,10 @@ def _a_key_pandoc_cannot_read_is_looked_up(patch: pytest.MonkeyPatch) -> None:
         return key if key is not None and shaped(key) is None else None
 
     patch.setattr(identifier_keys_module, "looked_up", looked_up)
+
+
+def _a_comma_glued_to_a_cut_key_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "cut_doi", lambda whole: whole)
 
 
 def _a_key_cut_short_is_judged_as_read(patch: pytest.MonkeyPatch) -> None:
@@ -40544,6 +40552,10 @@ BROKEN = {
     ),
     "a key cut short is judged as read": (
         _a_key_cut_short_is_judged_as_read,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a comma glued to a cut key is the DOI's": (
+        _a_comma_glued_to_a_cut_key_is_the_doi_s,
         test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
     ),
     "a braced key keeps its braces": (

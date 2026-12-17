@@ -55,9 +55,6 @@ a fix".
     read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
     to the References. Pinned by
     `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
-  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
-    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
-    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.
@@ -13447,6 +13444,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     other line breaks, a column of line numbers kept or dropped), so a place, a heading found
     or a number split can differ between machines; the report names the build that read it.
     Accepted.
+  - Under poppler the drawing order is kept where it holds 95% or more of the layout order's
+    words, each counted where it holds a letter (`auditing.pdf.DRAWN_WORDS`): one that runs a
+    few of its words together is kept as it is, and those words are not read as such. The
+    words are counted, not matched, so a drawing order that leaves out a few lines the layout
+    order reads, for instance, is kept while the count holds. Below the bound the layout order
+    is kept though the line numbers the PDF prints in its margin are read in the drawing order
+    alone, and its places then carry no number the PDF prints.
+    Pinned by `tests/test_audit_pdf.py::test_under_poppler_a_drawing_order_that_runs_words_together_gives_way_to_the_layout_order`
+    and `tests/test_properties.py::test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages`.
   - Two `pdftotext`s may read one PDF (`pdf_program`). Its lines are read by the first on
     `PATH` that reads a one-page PDF made for the test, else by the one
     `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it
@@ -14232,8 +14238,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
     14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
-    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
-    poppler read, and how often that changes the findings is not measured. Each report names
+    (`auditing.pdf`) unless it holds fewer than 95% of the layout order's words
+    (`DRAWN_WORDS`), so the two builds' drawing orders are mostly what the page and a computer
+    with poppler read; a PDF near the bound may fall on one side of it under poppler 26.11 and
+    on the other under a computer's poppler, each then keeping another order. How often either
+    changes the findings is not measured. Each report names
     the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text
@@ -15754,11 +15763,41 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in its name, keeps what follows the space. Accepted.
 - **A re-wrap that begins a line with what opens a block cuts the sentence there.** The
   splitter frozen for keys (`keys._BLOCK`, as decided on 2026-11-19) takes a line that
-  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` does. So
+  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` did until
+  round 2 of #1114 (it now cuts there only where pandoc opens a block, below). So
   "significant (P > 0.05) in men." wrapped before `> 0.05)`, or a sentence wrapped before
   `2012. `, is two sentences, and every key placed in it moves; a re-wrap at any other space
   moves none. Pinned by
   `tests/test_finding_keys.py::test_a_rewrap_that_begins_a_line_with_a_block_sign_cuts_its_sentence`.
+- **A sentence is cut at a line opening on a block's mark only where the walk sees a block
+  open.** `claims` cuts at a line opening on a quotation's `>`, a heading's `#`, a list's
+  marker, a number and its stop or bracket, or a table's `|`, unless the walk of
+  `text/blocks.py` reads the line as going on the paragraph, the list item or the quotation's
+  paragraph above it, as pandoc does (`blank_before_blockquote`, `blank_before_header`; round
+  2 of #1114): "p" over "> 0.05" is one sentence. Every reader of `claims.sentence_pieces`
+  cuts so in Markdown: G8, `reworded`, the software the Methods name, the interval words, the
+  places of quotes, `communicate`, `compare`, and the audit's cited sentences and causal words.
+  The rule only takes cuts away, so a block that opens on no mark, a paragraph straight under a
+  heading, goes on the sentence above it as before. Pinned by
+  `tests/test_claims.py::test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence`.
+  - Pandoc's rules are Markdown's. A PDF's lines, read by the audit and by `compare`, and a
+    LaTeX file as written, read by the audit and for the places of quotes, are cut at every line
+    opening on a mark, as before round 2 of #1114 (round 1 of #1134): a PDF's text has no blank
+    line between its blocks, and read as Markdown, a list's items went on the line leading to
+    them. So a PDF's paragraph or a LaTeX paragraph wrapped before "> 0.05" is two sentences.
+    Pinned by
+    `tests/test_audit_claims.py::test_a_pdf_s_line_opening_on_a_list_s_marker_opens_a_sentence`,
+    `tests/test_audit_claims.py::test_a_latex_file_s_line_opening_on_a_list_s_marker_opens_a_sentence`
+    and `tests/test_claims.py::test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_mark`.
+  - A line of a footnote, a line of a quotation that opens in a list item, which the walk reads
+    as the item's lazy lines without looking into the quotation, and a line of a paragraph under
+    a heading, a table or a line block in a list item, which the walk reads as one block to the
+    item's next blank line, opens a sentence where it opens on a mark, though pandoc reads it as
+    the text above it. Pinned by
+    `tests/test_pandoc_agreement.py::test_a_marked_line_the_walk_does_not_read_into_is_still_cut`.
+  - A quotation is read as a document of its own to 32 quotations deep, and deeper each of
+    its lines opening on `>` opens a sentence; a grid table's cell written over two lines is
+    cut at each line opening on `|`. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the
@@ -16426,6 +16465,34 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A link shows the code that made an item, at a commit that holds it as it ran. It does
     not show that the code is right, nor that the reader can open it: a private
     repository's links are written all the same (Basile, 2026-12-15). Accepted.
+
+- **The language server shows `check`'s findings, and reads only G2's pass as the author
+  types** ([editor.md](../editor.md)). Between saves, an edited document shows G2's pass over
+  its unsaved text, and the check's other findings for it moved by the lines added or removed
+  above them; a finding on a line edited stays on that line until the save. Pinned by
+  `tests/test_lsp_reading.py::test_an_edited_document_shows_the_pass_over_its_text_in_place_of_the_check_s`.
+  - A finding has no end column, so the underline covers the word at its column: it stops at
+    white space and leaves out a trailing comma, semicolon, colon, full stop or closing
+    bracket, and does not cover all the finding is about. Pinned by
+    `tests/test_lsp_reading.py::test_the_underline_runs_to_the_end_of_the_word`.
+  - A LaTeX file is read on save only. Accepted.
+  - The pass as the author types reads the namespace, the reference list and the stage as
+    they were when the last check run ended, or when `paper.yaml` or a results file last
+    changed on disk. Accepted.
+  - An input changed outside the editor, and outside `paper.yaml` and the results folder,
+    is read at the next run; and where the client offers no registration of watched files,
+    a change to those two is read at the next run too. Accepted.
+  - After the daily update, the pass as the author types keeps the version the server
+    started with until the editor starts it again, while each check run uses the new one.
+    Accepted.
+  - On the first line of a file saved with a byte-order mark, `check` reads the mark as a
+    character, in front of a `---` or a `#` for instance, so its reading of that line may
+    differ from the pass as the author types, which never sees the mark. The columns of
+    that line's findings are moved back by one. Accepted.
+  - There is no quick fix and no hover. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
+    first on its module path, so a `.py` file there named like a module the tool imports
+    is imported in its place. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

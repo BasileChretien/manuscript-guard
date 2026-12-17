@@ -861,6 +861,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A structured Abstract's Background is read by its run-in labels.
 - A finding's key is as stable as its subject and its sentence, and some codes name no subject yet.
 - A re-wrap that begins a line with what opens a block cuts the sentence there.
+- A sentence is cut at a line opening on a block's mark only where the walk sees a block open.
 - What says a citation is not a Zotero field reads the source and the document.
 - The editor's report parts each finding by its code.
 - The letter asks what the editor's report parts, and in English.
@@ -904,3 +905,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - A `.bib` title is read as locked Title Case by its capitals and its braces alone.
 - A Word paper's reference list under no heading is found only by a field, a content control or a style this reads (Basile, 2026-12-14).
 - Links to the code are written in the documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org
+- The language server shows `check`'s findings, and reads only G2's pass as the author types

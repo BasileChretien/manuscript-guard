@@ -84,13 +84,15 @@ def _to_unicode() -> bytes:
 @dataclass(frozen=True)
 class Piece:
     """Text set at (x, y) points from the bottom left of a page, at `size` points, raised by
-    `rise` points (a superscript)."""
+    `rise` points (a superscript); turned a quarter to the left where `turned`, reading up
+    the page from (x, y), as a figure's y-axis label is set."""
 
     x: float
     y: float
     text: str
     size: float = 9.0
     rise: float = 0.0
+    turned: bool = False
 
 
 def _encoded(text: str) -> bytes:
@@ -111,10 +113,10 @@ def _encoded(text: str) -> bytes:
 def _content(pieces: list[Piece]) -> bytes:
     lines = []
     for piece in pieces:
+        place = b"0 1 -1 0 %g %g Tm" if piece.turned else b"%g %g Td"
         lines.append(
-            b"BT /F1 %g Tf %g Ts %g %g Td (" % (piece.size, piece.rise, piece.x, piece.y)
-            + _encoded(piece.text)
-            + b") Tj ET"
+            b"BT /F1 %g Tf %g Ts " % (piece.size, piece.rise) + place % (piece.x, piece.y)
+            + b" (" + _encoded(piece.text) + b") Tj ET"
         )
     return b"\n".join(lines)
 
@@ -211,6 +213,18 @@ def typeset(
         pages.append(page)
     return pdf(pages, author)
 
+
+
+def turned_page(labels: list[tuple[tuple[str, ...], float]]) -> bytes:
+    """A page of a heading and a sentence set level at its top, then figures' y-axis
+    labels, each `(words, size)` set turned (`Piece.turned`), each 120 points right of the
+    one before and 90 points higher, so that no two stand on one baseline."""
+    pieces = [Piece(LEFT, TOP, "Results", size=11.0),
+              Piece(LEFT, TOP - 16, "The counts rose in each year of the study.", size=10.0)]
+    for at, (words, size) in enumerate(labels):
+        pieces.append(Piece(70.0 + 120.0 * at, 200.0 + 90.0 * at, " ".join(words), size=size,
+                            turned=True))
+    return pdf([pieces])
 
 def _furniture(index: int, head: str | None, foot: str | None, first: int | None) -> list[Piece]:
     pieces = []

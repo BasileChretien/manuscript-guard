@@ -301,23 +301,49 @@ class Line:
                 out[at] = out[at].lstrip()
         return "".join(out)
 
+    @property
+    def turned(self) -> bool:
+        """Whether it is set turned a quarter, as a figure's y-axis label is: each two of
+        its words in a row one above the other, apart up the page and overlapping across
+        it by more than half the narrower's width. A level line's two words in a row stand
+        on one baseline, so never one above the other."""
+        return len(self.words) > 1 and all(
+            (before.y1 <= word.y0 or word.y1 <= before.y0)
+            and min(before.x1, word.x1) - max(before.x0, word.x0)
+            > 0.5 * min(before.x1 - before.x0, word.x1 - word.x0)
+            for before, word in zip(self.words, self.words[1:], strict=False))  # fmt: skip
+
     def _spaced(self, texts):
         """Each of `texts`, the words' in order, with the space before it that stands
-        before its word."""
-        heights = sorted(word.y1 - word.y0 for word in self.words)
-        least = JOINED * heights[len(heights) // 2]
-        capitals = CAPITALS * heights[len(heights) // 2]
+        before its word: the gap between two words and their size measured along the line
+        and across it, so up the page and across it in a turned line (`turned`)."""
+        turned = self.turned
+        sizes = [_across(word, turned) for word in self.words]
+        middle = sorted(sizes)[len(sizes) // 2]
+        least, capitals = JOINED * middle, CAPITALS * middle
         for at, text in enumerate(texts):
             word = self.words[at]
-            gap = word.x0 - self.words[at - 1].x1 if at else 0.0
+            gap = _along(self.words[at - 1], word, turned) if at else 0.0
             close = at and not word.raised and (gap < least or (
-                gap < capitals and not _sized_alike(word.y1 - word.y0,
-                                                    self.words[at - 1].y1 - self.words[at - 1].y0)))
+                gap < capitals and not _sized_alike(sizes[at], sizes[at - 1])))
             yield text if not at or close else " " + text
 
     @property
     def height(self) -> float:
         return self.y1 - self.y0
+
+
+def _across(word: Word, turned: bool) -> float:
+    """A word's size: its height, or its width in a turned line (`Line.turned`)."""
+    return word.x1 - word.x0 if turned else word.y1 - word.y0
+
+
+def _along(before: Word, word: Word, turned: bool) -> float:
+    """How far `word` stands from the word before it along their line, below nothing where
+    the two overlap: across the page, or up or down it in a turned line."""
+    if turned:
+        return max(word.y0 - before.y1, before.y0 - word.y1)
+    return word.x0 - before.x1
 
 
 def _sized_alike(one: float, other: float) -> bool:
@@ -825,8 +851,9 @@ def _raised(line: Line) -> None:
     """Each word of the line that is a citation set as a superscript marked: numbers, commas
     and dashes (`CITATION`) set smaller than the line's words and raised above its foot,
     after a word of three letters or more or a stop (`CITED`). A raised number after a unit,
-    "m 2", follows no such word."""
-    if len(line.words) < 2:
+    "m 2", follows no such word. A turned line's words have no height to compare, the height
+    of each being its length (`Line.turned`), so none of them is raised."""
+    if len(line.words) < 2 or line.turned:
         return
     heights = sorted(word.y1 - word.y0 for word in line.words)
     body = heights[len(heights) // 2]

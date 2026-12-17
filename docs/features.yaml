@@ -1303,7 +1303,8 @@ features:
       each cell apart, and not its running heads, its line numbers or the publisher's
       matter, the sidebar beside its first page's text and the blocks that open on a
       publisher's label, a licence, how to cite it, its editors, its dates; a word a line
-      cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; the
+      cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; a
+      line set turned on its side, a figure's y-axis label, is read word by word; the
       language checks ask nothing of a line that a maths font read wrongly, where a short
       form's definition and use still count.
     status: partial
@@ -1318,6 +1319,8 @@ features:
       - tests/test_corruption.py::test_a_short_form_xpdf_joins_without_its_hyphen_is_the_form_with_it
       - tests/test_properties.py::test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it
       - tests/test_properties.py::test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them
+      - tests/test_properties.py::test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised
+      - tests/test_corruption.py::test_a_line_a_pdf_sets_turned_is_read_word_by_word
       - tests/test_audit_pdf.py::test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines
       - tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before
       - tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read

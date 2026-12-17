@@ -1,8 +1,8 @@
 # A work cited by its identifier is looked up, and its entry written from the answer
 
-Designed 2026-12-16. Three of its pull requests are built: the reader with G7's checks of an
-identifier key's form, the lookup of a DOI or PMID key with its written entry, and the lookup
-of an arXiv identifier or an ISBN; the confirmation at submission and the build are not.
+Designed 2026-12-16. Four of its pull requests are built: the reader with G7's checks of an
+identifier key's form, the lookup of a DOI or PMID key with its written entry, the lookup of
+an arXiv identifier or an ISBN, and the confirmation at submission; the build is not.
 Zotero with Better BibTeX is the first thing a newcomer has to install, and without it the
 build falls back to a
 `references.bib` written by hand
@@ -281,7 +281,7 @@ commands.md`, `docs/install.md`: Zotero becomes optional).
      `isbn-unconfirmed`; record schema 4. A DOI only DataCite knows gets its entry here.
      Built.
    - **2c, the confirmation at submission:** `identifier-key-unconfirmed`, `sign` for any
-     author, the checker's answers.
+     author, the checker's answers. Built.
 3. **The build and the example.** Citeproc whenever an identifier key is cited; the LaTeX
    keys; the example's DOI. Workstream A2 (links from each figure, table and number to its
    script) also edits `build/document.py`, and whichever of the two opens second merges main

@@ -21514,6 +21514,60 @@ def _datacite_is_asked_for_the_version_cited(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(catalogues_module, "without_version", lambda identifier: identifier)
 
 
+# ---------------------------------------------- an identifier key confirmed by a person, G7
+
+from generated import ANSWER_AUTHORS, answer_histories  # noqa: E402
+
+from manuscript_guard.checking import store as checking_store_module  # noqa: E402
+from manuscript_guard.gates import identifier_confirmation as confirmation_module  # noqa: E402
+
+
+@holds(100, answer_histories())
+def test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands(
+    drawn: dict,
+) -> None:
+    """A co-author's answer confirms an identifier key's item where the answer of theirs that
+    counts is "ok" and they are an author: their latest about the item as it stands, which an
+    answer about its earlier version, given later, does not take the place of."""
+    rows, now = drawn["rows"], drawn["now"]
+    decisions = [checking_store_module.Decision(
+        when=f"2026-12-17T09:{n:02d}:00", by=one["by"], id=one["id"], group="reference",
+        title=one["id"], status=one["status"], note="", digest=one["digest"], bundle="b1",
+    ) for n, one in enumerate(rows)]  # fmt: skip
+    standing: dict[tuple[str, str], str] = {}
+    for one in rows:
+        if one["digest"] == now[one["id"]]:
+            standing[(one["by"], one["id"])] = one["status"]
+    wanted = {item for (by, item), status in standing.items()
+              if status == "ok" and by in ANSWER_AUTHORS}  # fmt: skip
+    found = confirmation_module.answered_ok(decisions, now, ANSWER_AUTHORS.__contains__)
+    assert found == wanted, rows
+
+
+def _the_first_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        first: dict = {}
+        for one in decisions:
+            first.setdefault((one.by, one.id), one)
+        return tuple(one for one in first.values() if one.digest == now.get(one.id))
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _an_answer_on_an_earlier_version_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        last = {(one.by, one.id): one for one in decisions}
+        return tuple(one for one in last.values() if one.id in now)
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _anyone_s_ok_counts(patch: pytest.MonkeyPatch) -> None:
+    original = confirmation_module.answered_ok
+    patch.setattr(confirmation_module, "answered_ok",
+                  lambda decisions, now, _author: original(decisions, now, lambda _who: True))
+
+
 # ------------------------------------------------------- a citation typed as text, G2
 
 from generated import typed_citations  # noqa: E402
@@ -40212,6 +40266,18 @@ BROKEN = {
     "DataCite is asked for the version of an arXiv preprint cited": (
         _datacite_is_asked_for_the_version_cited,
         test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it,
+    ),
+    "the first answer of a person on an item counts": (
+        _the_first_answer_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "an answer about an item's earlier version counts": (
+        _an_answer_on_an_earlier_version_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "anyone's ok confirms an identifier key": (
+        _anyone_s_ok_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
     ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,

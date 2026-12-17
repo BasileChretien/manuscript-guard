@@ -24492,6 +24492,249 @@ def test_an_isbn_key_s_record_of_another_isbn_is_not_its_record(project: Path) -
     assert "identifier-key-not-looked-up" in _codes(project)
 
 
+# An identifier key's written entry names the work its registry has under the identifier, so
+# G7's comparisons of the entry with the record always agree. Before submission each such key
+# needs a person's word that it is the work cited: a passage found in its stored source, a
+# co-author's "ok" on its reference item, or any author's sign-off (DESIGN.md, "A work cited by
+# its identifier is looked up, and its entry written from the answer", "Confirmed at
+# submission").
+
+_UNCONFIRMED = "identifier-key-unconfirmed"
+_CONFIRMING = f"G7/identifier/{_DOI_KEY}"
+
+
+def _written_doi_key(root: Path, work: dict | None = None) -> None:
+    """The DOI key cited, looked up and its entry written, as `lookup` leaves a project."""
+    _cite_by_identifier(root, _DOI_KEY)
+    _identifier_record(root, _DOI_KEY, crossref=work or _KEYED_WORK)
+    _write_entries(root, _DOI_KEY)
+
+
+def _unconfirmed(root: Path) -> list:
+    return [f for f in _g7(root).findings if f.code == _UNCONFIRMED]
+
+
+def test_an_identifier_key_no_person_confirmed_fails_at_submission(project: Path) -> None:
+    """Its message names the work the identifier resolved to, and its hint the three ways to
+    confirm it; it is not due before submission."""
+    from manuscript_guard.policy import INTERNAL_REVIEW, SUBMISSION, apply_stage
+
+    _written_doi_key(project)
+    report = _g7(project)
+    found = [f for f in report.failures if f.code == _UNCONFIRMED]
+    assert [f.message for f in found] == [
+        f"@{_DOI_KEY} is cited by its DOI, which names \"Liver injury reported in a "
+        "registry\" (Doe, 2021), and no person has confirmed that it is the work cited"]
+    hint = found[0].hint
+    assert "`manuscript-guard passages --missing`" in hint
+    assert "`manuscript-guard checker build`" in hint
+    assert f"`manuscript-guard sign --as <author> --finding {_CONFIRMING}`" in hint
+    review, _ = apply_stage(report, INTERNAL_REVIEW)
+    assert _UNCONFIRMED not in {f.code for f in review.failures}
+    submission, _ = apply_stage(report, SUBMISSION)
+    assert _UNCONFIRMED in {f.code for f in submission.failures}
+
+
+def test_a_key_with_an_entry_of_the_author_s_own_needs_no_confirmation(project: Path) -> None:
+    """An entry the author wrote under the key, outside the block, is the author's: only an
+    entry `lookup` wrote is asked about."""
+    _cite_by_identifier(project, _DOI_KEY)
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + f"\n@article{{{_DOI_KEY},\n  author = "
+                   "{Doe, Jane}, title = {Liver injury reported in a registry},\n  year = {2021},"
+                   f"\n  doi = {{{_KEYED_DOI}}},\n}}\n", encoding="utf-8")  # fmt: skip
+    assert _unconfirmed(project) == []
+
+
+def test_any_author_s_sign_off_confirms_an_identifier_key_until_its_work_changes(
+    project: Path, capsys
+) -> None:
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+
+    _written_doi_key(project)
+    assert main(["sign", "--as", "Sample", "--finding", _CONFIRMING, str(project)]) == 0
+    assert "Blaise Sample, an author, signed off" in capsys.readouterr().out
+    [signed] = _unconfirmed(project)
+    assert signed.severity == INFO
+    assert "signed off by Blaise Sample, an author, on" in signed.message
+    # The registry's title changed: the sign-off was of another work's title.
+    _identifier_record(project, _DOI_KEY, crossref={**_KEYED_WORK, "title": "Another work"})
+    _write_entries(project, _DOI_KEY)
+    [again] = _unconfirmed(project)
+    assert again.severity != INFO
+    assert "Blaise Sample signed it off on" in again.hint and "changed since" in again.hint
+
+
+def test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing(
+    project: Path, capsys
+) -> None:
+    """`sign` refuses a person `authors.yaml` does not list; a sign-off written in the name of
+    one, or of an author since taken off the list, confirms nothing."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+
+    _written_doi_key(project)
+    assert main(["sign", "--as", "Nobody Here", "--finding", _CONFIRMING, str(project)]) == 2
+    assert "is not an author in authors.yaml" in capsys.readouterr().err
+    assert main(["sign", "--as", "Sample", "--finding", _CONFIRMING, str(project)]) == 0
+    authors = project / "authors.yaml"
+    authors.write_text(authors.read_text(encoding="utf-8").replace("Sample", "Other"),
+                       encoding="utf-8")  # fmt: skip
+    [found] = _unconfirmed(project)
+    assert found.severity != INFO
+    assert "whom authors.yaml does not list as an author" in found.hint
+
+
+def _answer(root: Path, by: str, status: str, *, digest: str | None = None) -> None:
+    """A row of `checks/decisions.csv` as `checker import` writes one: `by`'s answer on the
+    DOI key's reference item, as the checker asks it now unless `digest` says otherwise."""
+    import csv
+
+    from manuscript_guard.checking.store import FIELDS
+    from manuscript_guard.cli import _checking_items
+
+    [item] = [one for one in _checking_items(load_project(root)[0], None).items
+              if one["group"] == "reference" and one["title"].startswith(_DOI_KEY)]
+    path = root / "checks" / "decisions.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = not path.exists()
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
+        if new:
+            writer.writeheader()
+        writer.writerow({"when": "2026-12-17T09:00:00", "by": by, "id": item["id"],
+                         "group": "reference", "title": item["title"], "status": status,
+                         "note": "", "digest": digest or item["digest"],
+                         "bundle": "b1"})  # fmt: skip
+
+
+def test_a_co_author_s_ok_on_the_reference_item_as_it_stands_confirms_the_key(
+    project: Path,
+) -> None:
+    """The checker's own item, its digest as `checker` gives it: an author's latest answer
+    "ok" confirms the key; a later "wrong" of theirs, an answer about an earlier version of the
+    item, and someone `authors.yaml` does not list do not."""
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    assert _unconfirmed(project) == []
+    _answer(project, "Ada Example", "wrong")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _answer(project, "Ada Example", "ok", digest="0" * 64)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _answer(project, "Somebody Else", "ok")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _answer(project, "Blaise Sample", "ok")
+    assert _unconfirmed(project) == []
+
+
+def test_a_co_author_s_ok_counts_no_longer_once_the_written_entry_changes(project: Path) -> None:
+    """The item's digest covers the entry's fields: an "ok" on the title the registry gave
+    then is not one on the title it gives now."""
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    _identifier_record(project, _DOI_KEY, crossref={**_KEYED_WORK, "title": "Another work"})
+    _write_entries(project, _DOI_KEY)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+
+
+def test_a_co_author_s_ok_counts_no_longer_once_a_copy_is_stored(project: Path) -> None:
+    """The item shows the work's stored copy, and an answer counts on the item as it stands
+    (Known gaps)."""
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / filed_name(_DOI_KEY, ".txt")).write_text("Liver injury.", encoding="utf-8")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+
+
+def test_an_identifier_key_s_reference_item_names_its_stored_copy(project: Path) -> None:
+    """The source of a key holding `:` and `/` is stored under the name `filed_name` gives it,
+    which the item looked for under the key as typed and never found."""
+    from manuscript_guard.checking.produce import reference_items
+    from manuscript_guard.contracts.literature import load_literature
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / filed_name(_DOI_KEY, ".txt")).write_text("Liver injury.", encoding="utf-8")
+    literature, _ = load_literature(project / "literature")
+    item = reference_items(load_project(project)[0], literature, [_DOI_KEY])[_DOI_KEY]
+    assert item["evidence"][0]["rows"][0] == ["Stored copy", filed_name(_DOI_KEY, ".txt")]
+
+
+def _passage(root: Path, sentence: str, words: str) -> None:
+    (root / "literature" / "passages.yaml").write_text(yaml.safe_dump({
+        "schema": "manuscript-guard/passages/1", "passages": [
+            {"sentence": sentence, "citekey": _DOI_KEY, "passage": words,
+             "locator": "Results, p. 3"}]}), encoding="utf-8")  # fmt: skip
+
+
+def test_a_passage_found_in_the_stored_source_confirms_an_identifier_key(project: Path) -> None:
+    """A passage of the sentence that cites the key, found in the work's stored source; one
+    not found there, one of a sentence the manuscript no longer has, and one with no source
+    stored do not confirm it."""
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    citing = f"Registries agree [@{_DOI_KEY}]."
+    words = "liver injury was reported in each registry we read"
+    _passage(project, citing, words)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]  # no source stored
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    stored = sources / filed_name(_DOI_KEY, ".txt")
+    stored.write_text(f"Results. In short, {words}, in 2021.", encoding="utf-8")
+    assert _unconfirmed(project) == []
+    _passage(project, f"Registries disagree [@{_DOI_KEY}].", words)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _passage(project, citing, "words the work never holds anywhere at all")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+
+
+def test_a_passage_whose_copy_is_kept_out_of_git_confirms_an_identifier_key(
+    project: Path,
+) -> None:
+    """A passage whose work's copy the record lists, kept out of git and not on this computer,
+    counts as G7 counts such a passage, checked where the copy is (Basile, 2026-12-17), so that
+    CI says what the author's computer says. A copy missing with nothing to say it is kept
+    away confirms nothing."""
+    from kept_away import keep_away
+
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    words = "liver injury was reported in each registry we read"
+    _passage(project, f"Registries agree [@{_DOI_KEY}].", words)
+    name = filed_name(_DOI_KEY, ".txt")
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / name).write_text(f"Results. In short, {words}.", encoding="utf-8")
+    keep_away(project, name, _DOI_KEY, repository=False)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    (sources / name).write_text(f"Results. In short, {words}.", encoding="utf-8")
+    keep_away(project, name, _DOI_KEY)
+    assert _unconfirmed(project) == []
+
+
+def test_a_sign_off_id_with_a_bracket_is_quoted_in_the_hint(project: Path) -> None:
+    """A DOI may hold a bracket or a semicolon, which a shell reads: the hint's command gives
+    the id quoted."""
+    key = "doi:10.1016/S0140-6736(20)30183-5"
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + f"\nRegistries agree [@{{{key}}}].\n",
+                    encoding="utf-8")  # fmt: skip
+    _identifier_record(project, key, crossref={**_KEYED_WORK,
+                                               "doi": "10.1016/s0140-6736(20)30183-5"})
+    _write_entries(project, key)
+    [found] = _unconfirmed(project)
+    assert f'--finding "G7/identifier/{key}"`' in found.hint
+
+
 # An entry of `references.bib` a Word paper cites only as typed text. `init --from` makes a
 # group a key only if each of its parts names an entry, so one unknown author leaves the
 # rest typed, and G7 said of them that nothing cites them (the real-paper corpus, window C:

@@ -1069,21 +1069,38 @@ def _passage_evidence(key: str, held) -> dict:
     }
 
 
-def _reference_items(project, literature) -> list[dict]:
+def reference_items(project, literature, keys: Iterable[str]) -> dict[str, dict]:
+    """The reference item of each of `keys` that `references.bib` holds, as the checker asks
+    it now, its digest included: what a co-author's answer on it is held to (G7's
+    `identifier-key-unconfirmed`)."""
+    from manuscript_guard.checking.items import digest_of
+
+    wanted = frozenset(keys)
+    items = _reference_items(project, literature, wanted)
+    by_id = {_identifier("ref", key): key for key in wanted}
+    return {by_id[item["id"]]: {**item, "digest": digest_of(item)} for item in items}
+
+
+def _reference_items(project, literature, only: frozenset[str] | None = None) -> list[dict]:
     cited = {
         str((value.detail or {}).get("citekey"))
         for value in literature.values.values()
         if (value.detail or {}).get("citekey")
     }
     from manuscript_guard.literature.away import away
+    from manuscript_guard.literature.sources import filed_name
 
     kept = away(project)
     items = []
     for key, record in sorted(_bib_records(project).items()):
+        if only is not None and key not in only:
+            continue
         facts = _rows_for(record, REFERENCE_FIELDS)
+        # Under the name a source is filed by: an identifier key's `:` and `/` are not in it,
+        # and a copy of one was never found.
         stored = sorted(
             path.name
-            for path in (project.path("literature") / "sources").glob(f"{key}.*")
+            for path in (project.path("literature") / "sources").glob(filed_name(key, ".*"))
         ) if (project.path("literature") / "sources").is_dir() else []
         said = ", ".join(stored)
         # A copy recorded, kept out of git and not on this computer, as in CI.

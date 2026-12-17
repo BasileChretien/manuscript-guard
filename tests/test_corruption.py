@@ -4302,6 +4302,32 @@ def test_a_deposit_put_off_and_a_numbered_copy_are_noted_and_a_pending_applicati
     assert noted == ["data-deposit-promised", "statement-printed-twice"], noted
 
 
+def test_a_statement_s_own_word_pending_and_a_future_deposit_put_off_are_read_strictly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 3 of #1120: "The disclosures of AB, CD and EF are still pending." was no
+    placeholder once a comma cut its subject; "Data on publication and citation counts were
+    obtained" promised a deposit; and "as proposed in the protocol" excused a real promise.
+    Read strictly (Basile, 2026-12-17, "Strict exact forms"), each is read as it is."""
+    import json
+
+    from manuscript_guard.cli import main
+
+    paper = tmp_path / "paper.md"
+    paper.write_text(
+        "# Results\n\nOf 412 records, 77 had the outcome.\n\n# Competing interests\n\n"
+        "The disclosures of AB, CD and EF are still pending.\n\n# Data availability\n\n"
+        "Data on publication and citation counts were obtained from Scopus. The logs will be "
+        "deposited in Dryad upon publication, as proposed in the protocol.\n", encoding="utf-8")
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    found = [item for item in said["findings"] if item["section"] == "Statements (G4)"]
+    noted = sorted((item["code"], item["line"]) for item in found)
+    assert noted == [("data-deposit-promised", 11), ("statement-placeholder", 7)], noted
+    promised = next(item for item in found if item["code"] == "data-deposit-promised")
+    assert "Dryad" in promised["message"], promised["message"]
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -1291,14 +1291,15 @@ features:
       - tests/test_corruption.py::test_a_pdf_s_placeholder_promised_deposit_and_second_statement_are_noted_by_the_audit
       - tests/test_corruption.py::test_a_pdf_s_statements_that_say_nothing_still_to_come_or_twice_are_not_noted
       - tests/test_corruption.py::test_a_deposit_put_off_and_a_numbered_copy_are_noted_and_a_pending_application_is_not
+      - tests/test_corruption.py::test_a_statement_s_own_word_pending_and_a_future_deposit_put_off_are_read_strictly
     docs: docs/audit.md
     limits: >-
       A run-in heading is read under a Declarations heading only; a statement is printed twice
       only under the same name in the same words, a heading's number aside; "is pending" is a
-      placeholder only where its subject is what the statement is made of; a promise is a
-      deposit verb in the future tense or data put off to acceptance or publication, in any
-      tense, and an offer on request is none; a statement in both the main text and the
-      supplement is printed once in each.
+      placeholder only in a sentence that opens on what the statement is made of; a promise is
+      a deposit verb in the future tense, or a future deposit, sharing or making available
+      with acceptance or publication ending its clause, and an offer on request is none; a
+      statement in both the main text and the supplement is printed once in each.
 
   - id: audit-page
     stage: others

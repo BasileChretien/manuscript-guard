@@ -404,19 +404,21 @@ name ("Funding.", "Data availability."), which is how a run-in heading reads onc
 lost its bold. It makes three notes, none counted by `--strict`:
 
 - `statement-placeholder`: a sentence of a statement that says its text is still to come ("to
-  be added", "to be confirmed"), or whose subject of "is pending" is something the statement
-  is made of, its disclosures, details, grant number or identifier ("The disclosures of two
-  co-authors are still pending."); or a statement that says only that. A "patent pending", or
-  a patent or grant application that is pending, is a disclosure and says no such thing, even
-  where the sentence names funding or a disclosure form elsewhere. "TBD", "TODO" and "XXX" are
-  G6's.
-- `data-deposit-promised`: a Data availability statement that promises a deposit ("will
-  archive", "will be deposited", "will be made publicly available", "to be deposited upon
-  acceptance", "will be made available on acceptance") and names no DOI, accession number,
-  handle or archived link. Acceptance or publication as a word of a noun puts nothing off
-  ("Data on publication counts are publicly available from PubMed.", "Data on acceptance rates
-  were released by the journals."), and data offered on request, or to those whose proposal
-  is approved, are no promise of a deposit.
+  be added", "to be confirmed", "Details to follow."), or one that opens on something the
+  statement is made of, its disclosures, details, funding, grant number or identifier, and
+  says it is pending ("The disclosures of two co-authors are still pending.", "Funding details
+  (grant numbers) are pending."); or a statement that says only that. A "patent pending", or a
+  patent or grant application that is pending, is a disclosure and says no such thing. "TBD",
+  "TODO" and "XXX" are G6's. The sentence is read strictly, by these forms only (Basile,
+  2026-12-17, "Strict exact forms").
+- `data-deposit-promised`: a Data availability statement that promises a deposit and names no
+  DOI, accession number, handle or archived link. A promise is a deposit verb in the future
+  tense ("will archive", "will be deposited"), data "will be made publicly available", or
+  data that will be deposited, shared or made available with acceptance or publication ending
+  the clause ("are to be deposited upon acceptance", "will be made available on
+  acceptance."). Nothing else is read as one: "Data on publication counts were obtained from
+  Scopus." promises nothing, and nor do data offered on request or to those whose proposal is
+  approved (Basile, 2026-12-17, "Strict exact forms").
 - `statement-printed-twice`: a statement of a kind whose name and words are those of an
   earlier one, case, marks, white space and a heading's number ("6. Funding") aside, with
   where the first stands. Two statements

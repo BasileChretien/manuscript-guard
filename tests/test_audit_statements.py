@@ -88,9 +88,14 @@ def test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarat
     "The grant numbers are to be added.",
     "The committee's reference is to be confirmed.",
     "Placeholder for the funders.",
-    # Each "is pending" is weighed, and a subject of two names is one (round 2 of #1120).
-    "AB's patent application is pending, and the disclosures of CD are pending.",
     "Funding information for CD and EF is pending.",
+    # The statement's own word opens the sentence, whatever stands before "is pending"
+    # (round 3 of #1120; Basile, 2026-12-17, "Strict exact forms").
+    "The disclosures of AB, CD and EF are still pending.",
+    "Funding details (grant numbers) are pending.",
+    "Funding information has been requested and is pending.",
+    "The disclosure reports are pending.",
+    "Details of the second grant to follow.",
 ])  # fmt: skip
 def test_a_sentence_saying_its_statement_is_still_to_come_is_noted(said: str) -> None:
     text = f"# Funding\n\nThe Kite Trust paid for the work. {said}\n"
@@ -108,6 +113,9 @@ def test_a_sentence_saying_its_statement_is_still_to_come_is_noted(said: str) ->
     "AB has received funding from Pfizer and is an inventor on a patent application that is "
     "pending.",
     "As listed in the ICMJE disclosure form, CD has a grant application that is pending.",
+    # A sentence that does not open on the statement's own word (round 3 of #1120).
+    "Our application for funding is pending.",
+    "CD holds funding from the Kite Trust for a grant application that is pending.",
 ])  # fmt: skip
 def test_a_disclosure_that_names_something_pending_is_no_placeholder(said: str) -> None:
     assert _noted(f"# Competing interests\n\n{said}\n") == []
@@ -126,11 +134,13 @@ def test_a_statement_that_says_only_that_it_is_to_come_is_noted_once() -> None:
     "The code will be made publicly available on GitHub.",
     "We will make the tables openly available in the OSF.",
     "The tables are to be deposited upon acceptance.",
-    "The code is released on publication of the paper.",
     # Made available or shared, put off to acceptance or publication (round 2 of #1120).
     "The data will be made available on acceptance.",
     "Data will be made available in a public repository upon publication.",
     "The data will be shared upon acceptance.",
+    # A proposal named that is no offer to those whose proposal is approved (round 3).
+    "The data will be deposited in Dryad upon publication, as proposed in the protocol.",
+    "Data will be archived on OSF upon acceptance of this proposal.",
 ])  # fmt: skip
 def test_a_data_statement_promising_a_deposit_and_naming_nothing_is_noted(said: str) -> None:
     assert _noted(f"# Data availability\n\n{said}\n") == [(PROMISED, 3)]
@@ -148,6 +158,13 @@ def test_a_data_statement_promising_a_deposit_and_naming_nothing_is_noted(said: 
     # Acceptance and publication as a noun's (round 2 of #1120).
     "Data on publication counts are publicly available from PubMed.",
     "Data on acceptance rates were released by the journals.",
+    # Acceptance or publication in a noun, or no future (round 3 of #1120).
+    "Data on publication and citation counts were obtained from Scopus.",
+    "Data on the acceptance of vaccines were obtained from the national survey.",
+    "Data on publication in high-impact journals were extracted from Web of Science.",
+    "The logs were deposited upon publication of the protocol.",
+    "Data will be shared after publication with investigators approved by the steering "
+    "committee.",
 ])  # fmt: skip
 def test_a_data_statement_with_an_identifier_or_on_request_is_not_noted(said: str) -> None:
     assert _noted(f"# Data availability\n\n{said}\n") == []
@@ -159,19 +176,19 @@ def test_a_promise_to_share_is_not_read_as_a_deposit() -> None:
     assert _noted("# Data availability\n\nThe code will be shared on GitHub.\n") == []
 
 
-def test_a_deposit_put_off_to_publication_is_read_as_a_promise_in_any_tense() -> None:
-    """Known gaps: the tense of a sentence that puts data off to publication is not read
-    (round 2 of #1120)."""
-    text = "# Data availability\n\nThe logs were deposited upon publication of the protocol.\n"
-    assert _noted(text) == [(PROMISED, 3)]
-
-
-def test_a_pending_subject_after_a_preposition_is_read_whole() -> None:
-    """Known gaps: the subject of "is pending" runs back to the last mark or verb, so
-    "funding" before "for a grant application" is in it (round 2 of #1120)."""
-    text = ("# Competing interests\n\nCD holds funding from the Kite Trust for a grant "
-            "application that is pending.\n")
-    assert _noted(text) == [(PLACEHOLDER, 3)]
+@pytest.mark.parametrize("text", [
+    "# Competing interests\n\nAB's patent application is pending, and the disclosures of CD "
+    "are pending.\n",
+    "# Data availability\n\nThe code is released on publication of the paper.\n",
+    "# Data availability\n\nWe will make the data available upon publication.\n",
+    "# Data availability\n\nData will be made available upon publication in Dryad.\n",
+    "# Data availability\n\nUpon publication, the data will be shared.\n",
+])  # fmt: skip
+def test_what_the_strict_reading_leaves_unnoted(text: str) -> None:
+    """Known gaps: "is pending" only after the statement's own word opening the sentence, and
+    data put off only by a future verb before acceptance or publication ending its clause
+    (Basile, 2026-12-17, "Strict exact forms", round 3 of #1120)."""
+    assert _noted(text) == []
 
 
 def test_a_promise_of_a_deposit_in_another_statement_is_not_noted() -> None:

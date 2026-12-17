@@ -36849,13 +36849,14 @@ def test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_tw
     drawn: tuple[str, list[tuple[str, str]], str],
 ) -> None:
     """Whatever their names, their order and the forms of their copies, the audit notes a
-    statement that says it is still to come, a data statement that promises a deposit and
-    names nothing to find it by, and each statement printed again in its name and words, a
-    heading's number aside; and nothing of a patent pending, a patent or grant application
-    pending, a funder's promise, data on request or on publication or acceptance, a deposit
-    named, a copy in other words, statements of one kind under other names, or a run-in name
-    outside a Declarations section (`auditing.statements`; Basile, 2026-12-16 and
-    2026-12-17; round 2 of #1120)."""
+    statement that says it is still to come, a data statement that promises a deposit or
+    data put off to acceptance and names nothing to find it by, and each statement printed
+    again in its name and words, a heading's number aside; and nothing of a patent pending, a
+    patent or grant application pending, a funder's promise, data on request or on
+    publication or acceptance, data shared after publication with whoever is approved, a
+    deposit named, a copy in other words, statements of one kind under other names, or a
+    run-in name outside a Declarations section (`auditing.statements`; Basile, 2026-12-16 and
+    2026-12-17, "Strict exact forms"; rounds 2 and 3 of #1120)."""
     noisy, owed, quiet = drawn
     assert _statement_notes(noisy) == owed, noisy
     assert _statement_notes(quiet) == [], quiet
@@ -36872,12 +36873,23 @@ def _a_patent_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
 
 
 def _anything_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(audit_statements, "_OWN_MATTER", re.compile(""))
+    patch.setattr(audit_statements, "_OWN_PENDING",
+                  re.compile(audit_statements._PENDING_VERB, re.IGNORECASE))
+
+
+def _the_statement_s_word_anywhere_before_pending_is_a_placeholder(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    patch.setattr(audit_statements, "_OWN_PENDING", re.compile(
+        rf"\b{audit_statements._OWN_MATTER}\b[^.;]*?{audit_statements._PENDING_VERB}",
+        re.IGNORECASE))
+
+
+_ANY_PUT_OFF = r"\b(?:(?:up)?on|after)\s+(?:the\s+)?(?:acceptance|publication)\b"
 
 
 def _publication_alone_promises_a_deposit(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(audit_statements, "_PUT_OFF", re.compile(
-        r"\b(?:(?:up)?on|after)\s+(?:the\s+)?(?:acceptance|publication)\b", re.IGNORECASE))
+    patch.setattr(audit_statements, "_PUT_OFF", re.compile(_ANY_PUT_OFF, re.IGNORECASE))
 
 
 def _a_deposit_put_off_needs_a_verb_of_depositing(patch: pytest.MonkeyPatch) -> None:
@@ -36885,23 +36897,13 @@ def _a_deposit_put_off_needs_a_verb_of_depositing(patch: pytest.MonkeyPatch) -> 
                            re.IGNORECASE)
     patch.setattr(audit_statements, "_promises", lambda sentence: (
         audit_statements._PROMISE.search(sentence) is not None
-        or (audit_statements._PUT_OFF.search(sentence) is not None
+        or (re.search(_ANY_PUT_OFF, sentence, re.IGNORECASE) is not None
             and deposited.search(sentence) is not None)))
 
 
-def _the_whole_sentence_is_the_subject_of_pending(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(audit_statements, "_subject", lambda before: before)
-
-
-def _only_the_first_pending_is_weighed(patch: pytest.MonkeyPatch) -> None:
-    def still_to_come(sentence: str) -> bool:
-        if re.search(audit_statements._TO_COME, sentence, re.IGNORECASE):
-            return True
-        pending = re.search(audit_statements._PENDING_VERB, sentence, re.IGNORECASE)
-        return pending is not None and audit_statements._OWN_MATTER.search(
-            audit_statements._subject(sentence[: pending.start()])) is not None
-
-    patch.setattr(audit_statements, "_still_to_come", still_to_come)
+def _a_deposit_put_off_needs_no_end_to_its_clause(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_PUT_OFF", re.compile(
+        audit_statements._PUT_OFF.pattern.rsplit("(?=", 1)[0], re.IGNORECASE))
 
 
 def _a_heading_s_number_names_a_statement(patch: pytest.MonkeyPatch) -> None:
@@ -36972,12 +36974,12 @@ BROKEN = {
         _a_deposit_put_off_needs_a_verb_of_depositing,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
     ),
-    "the whole sentence is the subject of pending": (
-        _the_whole_sentence_is_the_subject_of_pending,
+    "the statement's word anywhere before pending is a placeholder": (
+        _the_statement_s_word_anywhere_before_pending_is_a_placeholder,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
     ),
-    "only the first pending is weighed": (
-        _only_the_first_pending_is_weighed,
+    "a deposit put off needs no end to its clause": (
+        _a_deposit_put_off_needs_no_end_to_its_clause,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
     ),
     "a heading's number names a statement": (

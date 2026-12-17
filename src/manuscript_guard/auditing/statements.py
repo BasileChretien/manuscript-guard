@@ -50,26 +50,23 @@ CODES = (PLACEHOLDER, PROMISED, TWICE)
 
 #: Something said to be pending, "are pending", "is still pending", "remains pending".
 _PENDING_VERB = r"\b(?:is|are|remains?|still)\s+(?:still\s+|currently\s+)?pending\b"
-#: A sentence that says its statement's text is still to come whatever it is about.
+#: A sentence that says its statement's text is still to come whatever it is about: "to be
+#: added", "placeholder", "Details to follow." (round 3 of #1120).
 _TO_COME = (r"\bto be (?:added|confirmed|checked|completed|written|filled in|decided"
-            r"|determined|provided|supplied)\b|\bplaceholder\b")
+            r"|determined|provided|supplied)\b|\bplaceholder\b|\bto follow\W*$")
 #: Either: a sentence with one is no statement's name (`_named`).
 _PENDING = re.compile(f"{_PENDING_VERB}|{_TO_COME}", re.IGNORECASE)
-#: What a statement is made of, which the subject of "is pending" names where the statement is
-#: still to come, "Disclosures from the other authors are pending." (Basile, 2026-12-17,
-#: "Statement's own matter"); a patent application or a grant application that is pending is
-#: a disclosure (round 1 of #1120).
-_OWN_MATTER = re.compile(
-    r"\b(?:disclosures?|declarations?|details?|information|statements?|texts?|contributions?"
-    r"|funding|funders?|numbers?|identifiers?|DOIs?|accessions?|links?)\b",
-    re.IGNORECASE,
-)
-#: Where the subject of "is pending" starts: after a mark, or after the verb before it, as in
-#: "AB has received funding and is an inventor on a patent application that is pending"
-#: (round 2 of #1120).
-_SUBJECT_STARTS = re.compile(
-    r"[,;:()]|\b(?:is|are|was|were|has|have|had|holds?|held|receive[sd]?|declare[sd]?"
-    r"|reports?|reported|lists?|listed)\b",
+#: What a statement is made of (Basile, 2026-12-17, "Statement's own matter").
+_OWN_MATTER = (r"(?:disclosures?|declarations?|details?|information|statements?|texts?"
+               r"|contributions?|funding|funders?|numbers?|identifiers?|DOIs?|accessions?|links?)")
+#: A sentence that says its statement is still to come with "is pending": it opens on the
+#: statement's own word, after at most a determiner and one word, "The disclosures of AB, CD
+#: and EF are still pending.", "The grant number is pending." A patent application or a grant
+#: application that is pending is a disclosure (round 1 of #1120). Read strictly after three
+#: fix-only rounds, as #384 and #801 were (Basile, 2026-12-17, "Strict exact forms").
+_OWN_PENDING = re.compile(
+    rf"^\W*(?:(?:the|our|all|any|these|those|its|their)\s+)?(?:[^\W\d_][\w-]*\s+)?"
+    rf"{_OWN_MATTER}\b[^.;]*?{_PENDING_VERB}",
     re.IGNORECASE,
 )
 #: A verb of depositing, in any tense.
@@ -84,17 +81,20 @@ _PROMISE = re.compile(
     rf"|\bwill(?:\s+(?:also|soon|then|later))?\s+(?:be\s+made|make)\b[^.;]{{0,80}}?{_PUBLIC}",
     re.IGNORECASE,
 )
-#: A deposit put off to the paper's acceptance or publication, "will be made available on
-#: acceptance". Acceptance or publication followed by a word of its own noun, "Data on
-#: publication counts", "on acceptance rates", puts nothing off (rounds 1 and 2 of #1120).
+#: Data put off to the paper's acceptance or publication: a verb in the future of depositing,
+#: sharing or making available, then acceptance or publication ending its clause, "will be
+#: made available on acceptance.", "are to be deposited upon publication of the paper,"
+#: (Basile, 2026-12-17, "Strict exact forms", round 3 of #1120).
 _PUT_OFF = re.compile(
-    r"\b(?:(?:up)?on|after)\s+(?:the\s+)?(?:acceptance|publication)\b"
-    r"(?!\s+(?!(?:of|by|in|and|or|to|for|at|with|from|through|via|on|as)\b)[^\W\d_])",
+    rf"\b(?:will|shall|(?:is|are)\s+to)\s+(?:also\s+)?be\s+(?:{_DEPOSIT}|shared"
+    r"|(?:made\s+(?:publicly\s+|openly\s+|freely\s+)?)?available)\b[^.;]*?"
+    r"\b(?:(?:up)?on|after)\s+(?:the\s+)?(?:acceptance|publication)"
+    r"(?:\s+of\s+(?:the|this|our)\s+(?:paper|article|manuscript|study|work))?(?=\s*(?:[.,;:)]|$))",
     re.IGNORECASE,
 )
 #: A sentence that offers the data to whoever asks, or to those whose proposal is approved,
-#: which promises no deposit.
-_ON_REQUEST = re.compile(r"\brequest|\bpropos(?:al|als|ed)\b", re.IGNORECASE)
+#: which promises no deposit (round 3 of #1120).
+_ON_REQUEST = re.compile(r"\brequest|\bpropos\w*\b[^.;]*\bapproved\b", re.IGNORECASE)
 #: Words a statement's name holds none of: a sentence with one says something.
 _SAYS = re.compile(
     r"\b(?:is|are|was|were|be|been|has|have|had|will|would|shall|should|may|can|did|does"
@@ -272,24 +272,15 @@ def _copy_of(statement: Statement) -> tuple[str, str, str]:
 
 def _still_to_come(sentence: str) -> bool:
     """Whether a sentence of a statement says part of it is still to come: "to be added",
-    "placeholder", or something of what the statement is made of (`_OWN_MATTER`) as the
-    subject of a "pending", any of them."""
-    if re.search(_TO_COME, sentence, re.IGNORECASE):
-        return True
-    return any(_OWN_MATTER.search(_subject(sentence[: pending.start()])) is not None
-               for pending in re.finditer(_PENDING_VERB, sentence, re.IGNORECASE))
-
-
-def _subject(before: str) -> str:
-    """The subject of a verb `before` ends at: what follows the last mark or verb in it
-    (`_SUBJECT_STARTS`)."""
-    starts = [found.end() for found in _SUBJECT_STARTS.finditer(before)]
-    return before[starts[-1]:] if starts else before
+    "placeholder", "to follow", or "is pending" after the statement's own word opening the
+    sentence (`_OWN_PENDING`)."""
+    return (re.search(_TO_COME, sentence.strip(), re.IGNORECASE) is not None
+            or _OWN_PENDING.search(sentence.strip()) is not None)
 
 
 def _promises(sentence: str) -> bool:
     """Whether a sentence promises a deposit: a verb of depositing in the future tense, the data
-    to be made public, or data put off to acceptance or publication."""
+    to be made public, or data put off to acceptance or publication (`_PUT_OFF`)."""
     return _PROMISE.search(sentence) is not None or _PUT_OFF.search(sentence) is not None
 
 

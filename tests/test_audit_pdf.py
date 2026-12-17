@@ -1570,6 +1570,121 @@ def test_a_pdf_s_abstract_under_a_run_in_label_is_compared_with_its_results(
     assert abstract.body.startswith("Of 412 patients, 77 (18.7%)"), abstract.body
 
 
+#: A paper reviewed on 2026-12-16 (made up here: it is unpublished): its Abstract ran on
+#: through its box of highlights, and a number of the box was matched in the Results with an
+#: unrelated one. `{summary}` is the box's name.
+SUMMARY_PAPER = [
+    "A study of falls", "Abstract",
+    "Of 412 patients, 77 (18.7%) fell in the year.",
+    "{summary}",
+    "Most of them, 93%, recovered within weeks.",
+    "Introduction", "Falls harm older people [1].",
+    "Methods", "We read 412 records [2].",
+    "Results", "Of 412 patients, 77 (18.7%) fell in the year.",
+    "The model's agreement was 93.00% across sites.",
+    "Discussion", "It was so.",
+    "References", "1. Smith A. A paper. J Things. 2019;12:345-56.",
+    "2. Jones B. Another. J Things. 2020;13:1-9.",
+]  # fmt: skip
+#: The same paper with a structured Abstract, its box after the Abstract's last part.
+SUMMARY_PAPER_PARTS = [
+    *SUMMARY_PAPER[:2], "Background", "Falls harm older people.", "Results",
+    SUMMARY_PAPER[2], "Conclusions", "Falls are common.", *SUMMARY_PAPER[3:],
+]  # fmt: skip
+
+
+def _summary_named(lines: list[str], name: str) -> list[str]:
+    return [line.replace("{summary}", name) for line in lines]
+
+
+def _summary_titles():
+    from manuscript_guard.text.section_names import PAPER_SUMMARIES
+
+    return sorted(PAPER_SUMMARIES)
+
+
+@pytest.mark.parametrize("name", _summary_titles())
+@pytest.mark.parametrize("structured", [False, True])
+def test_a_line_that_names_a_summary_of_the_paper_ends_a_pdf_s_abstract(
+    name: str, structured: bool
+) -> None:
+    """Basile, 2026-12-16: a PDF's line under the Abstract that holds a summary of the paper's
+    name alone ends the Abstract, as a heading named so ends a Word paper's: it is a heading
+    at the Abstract's level, after a structured Abstract's parts too, and what stands under
+    it is its own, not the Abstract's (`auditing.pdf.headings_of`, `PdfText.placed`)."""
+    from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
+
+    title = name[:1].upper() + name[1:]
+    lines = _summary_named(SUMMARY_PAPER_PARTS if structured else SUMMARY_PAPER, title)
+    headings, _run_in = headings_of(lines)
+    at = lines.index(title) + 1
+    assert (at, title) in headings, headings
+    pdf = PdfText(Path("p.pdf"), "test", 1, "\n".join(lines),
+                  tuple(Place(1, line) for line in range(1, len(lines) + 1)), headings)  # fmt: skip
+    levels = {line: level for line, _title, level in pdf.placed}
+    assert levels[at] == levels[lines.index("Abstract") + 1] == levels[
+        lines.index("Introduction") + 1], pdf.placed
+    if structured:
+        assert levels[lines.index("Conclusions") + 1] > levels[at], pdf.placed
+
+
+#: Round 1 of #1126: a structured Abstract and a main text of the same names, where a box set
+#: among the Abstract's parts made a heading cut the parts there and the paper unplaced.
+SUMMARY_AMONG_PARTS = [
+    "A study of falls", "Abstract", "Background", "Falls harm.", "Methods",
+    "We read 412 records.", "Results", "Of 412 patients, 77 fell.", "Conclusions",
+    "They matter.", "Introduction", "Text.", "Methods", "Text.", "Results",
+    "Of 412 patients, 77 fell.", "Discussion", "Text.",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("before", ["Background", "Results", "Introduction"])
+def test_a_pdf_s_summary_among_a_structured_abstract_s_parts_is_its_text(before: str) -> None:
+    """Round 1 of #1126: "Highlights" set between "Abstract" and its first part, or between
+    two parts, is the text, as before this pull request, and the paper is placed, its parts
+    under the Abstract; set after the last part, it is a heading at the Abstract's level."""
+    from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
+
+    at = SUMMARY_AMONG_PARTS.index(before)
+    lines = [*SUMMARY_AMONG_PARTS[:at], "Highlights", "Up to 93% recovered.",
+             *SUMMARY_AMONG_PARTS[at:]]  # fmt: skip
+    headings, _run_in = headings_of(lines)
+    pdf = PdfText(Path("p.pdf"), "test", 1, "\n".join(lines),
+                  tuple(Place(1, line) for line in range(1, len(lines) + 1)), headings)  # fmt: skip
+    assert pdf.placed is not None, headings
+    levels = {line: level for line, _title, level in pdf.placed}
+    abstract, highlights = lines.index("Abstract") + 1, lines.index("Highlights") + 1
+    assert levels[lines.index("Conclusions") + 1] > levels[abstract], pdf.placed
+    assert levels[lines.index("Introduction") + 1] == levels[abstract], pdf.placed
+    if before == "Introduction":
+        assert levels[highlights] == levels[abstract], pdf.placed
+    else:
+        assert highlights not in levels, pdf.placed
+
+
+def test_a_summary_s_name_in_a_sentence_or_in_small_letters_ends_no_pdf_s_abstract() -> None:
+    from manuscript_guard.auditing.pdf import headings_of
+
+    for name in ("highlights", "Highlights of the cohort follow.", "Highlights and limits"):
+        lines = _summary_named(SUMMARY_PAPER, name)
+        headings, _run_in = headings_of(lines)
+        assert lines.index(name) + 1 not in {line for line, _title in headings}, headings
+
+
+@needs_pdftotext
+@pytest.mark.parametrize("structured", [False, True])
+def test_a_pdf_s_box_of_highlights_is_not_compared_as_the_abstract_s(
+    tmp_path: Path, capsys, structured: bool
+) -> None:
+    """Before, the box's "93%" was the Abstract's, and was matched with the Results' unrelated
+    "93.00%": the Abstract's numbers are its own three, each found in the Results."""
+    lines = _summary_named(SUMMARY_PAPER_PARTS if structured else SUMMARY_PAPER, "Highlights")
+    paper = write(tmp_path / "paper.pdf", lines, per_column=40)
+    _code, report, _err = audited(capsys, str(paper))
+    counts = report["counts"]
+    assert (counts["abstract_numbers"], counts["abstract_matched"]) == (3, 3), counts
+
+
 #: pdf-psych-A2 of the real-paper corpus: four experiments, each with its "Method" and its
 #: "Results and Discussion" under "Experiment N: <title>". Each name stood on four lines,
 #: and its headings were placed nowhere. Its prose names an experiment with no colon after

@@ -1,0 +1,25 @@
+# Normalise line endings, and check them out as LF everywhere.
+#
+# manuscript-guard's digests are taken over file bytes. Without this, Git hands Windows CRLF
+# and Linux LF for the same commit, the digests disagree across machines, and `check` reports
+# an edit nobody made. `eol=lf` makes the working copy match the repository on every platform,
+# so a digest computed anywhere is valid everywhere.
+* text=auto eol=lf
+
+# Binary: never touch these.
+*.docx binary
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.tif  binary
+*.tiff binary
+*.eps  binary
+*.xlsx binary
+*.zip  binary
+*.RData binary
+
+# An SVG figure is text, but it is kept byte for byte: svglite on Windows writes CRLF, and
+# normalised to LF it is no longer the file figures/*.render.json and its review recorded, so
+# both read as changed in every other checkout.
+*.svg  binary

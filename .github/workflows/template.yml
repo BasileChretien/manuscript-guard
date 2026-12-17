@@ -1,0 +1,161 @@
+name: Template
+
+# The template repository a new paper's repository starts from,
+# https://github.com/BasileChretien/manuscript-guard-template, written anew at each release:
+# what `manuscript-guard init --github-actions` writes, pinned to that release. Its files are
+# template/ at the release's tag with the version put in (tools/template.py, whose copy
+# tests/test_template.py holds to `init`).
+#
+# It starts as pages.yml does, when a run of publish.yml has finished, and goes on only where
+# that run released: where its job that tags the commit succeeded, and then from the newest
+# `v` tag, which that job has just made. By hand, it writes the tag it is given: the first
+# push, or one that failed. Nothing runs until the repository variable
+# MANUSCRIPT_GUARD_TEMPLATE is `true` (CONTRIBUTING.md, "The template repository").
+#
+# zizmor reports every workflow_run as dangerous: the workflow is matched by its name, so a
+# fork's pull request that adds a workflow of that name would start this one here. Nothing of
+# that run is used. The files come from a `v` tag of this repository, never from the run's
+# commit or its artefacts, and the `which` job goes on only after a run of publish.yml itself,
+# which only workflow_run starts, with this repository for its head.
+#
+# The push is made with a deploy key of the template repository, which can write there and
+# nowhere else. Its private half is the secret TEMPLATE_DEPLOY_KEY of the `template`
+# environment, which only main can use. The job that holds it installs nothing and runs
+# nothing of PyPI's: Python's standard library writes the files, git and ssh push them.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Publish to PyPI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag to write the template from, as v0.2.560"
+        required: true
+
+permissions: {}
+
+# One push at a time, and none cancelled: a later release's template replaces an earlier
+# one's when it gets there.
+concurrency:
+  group: template
+  cancel-in-progress: false
+
+jobs:
+  which:
+    name: Which release?
+    if: >-
+      github.repository == 'BasileChretien/manuscript-guard'
+      && vars.MANUSCRIPT_GUARD_TEMPLATE == 'true'
+      && (github.event_name == 'workflow_dispatch'
+          || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.event == 'workflow_run'
+              && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: tag
+        shell: bash
+        env:
+          GIVEN: ${{ inputs.tag }}
+          RUN: ${{ github.event.workflow_run.id }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -n "$GIVEN" ]; then
+            tag="$GIVEN"
+          else
+            tagged=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq \
+              '[.jobs[] | select(.name == "Tag the commit and make the GitHub Release" and .conclusion == "success")] | length')
+            tag=""
+            if [ "$tagged" != "0" ]; then
+              tag=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+            fi
+          fi
+          if [ -n "$tag" ]; then
+            # A version's tag and nothing else: the next job writes its number into files.
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$tag is not a release's tag"; exit 1; }
+            git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null || { echo "::error::no tag $tag"; exit 1; }
+            git cat-file -e "refs/tags/$tag:tools/template.py" 2> /dev/null \
+              || { echo "::error::$tag has no tools/template.py: its template cannot be written"; exit 1; }
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release: ${tag:-none}"
+
+  push:
+    name: Push to the template repository
+    needs: which
+    if: needs.which.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: template
+      url: https://github.com/BasileChretien/manuscript-guard-template
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.tag }}
+      - name: Write the template at this release
+        env:
+          TAG: ${{ needs.which.outputs.tag }}
+        # Isolated (-I) and without the site packages (-S): the standard library and this
+        # file, and nothing a folder, the environment or an installed package could put first.
+        run: python3 -I -S tools/template.py --release "${TAG#v}" "$RUNNER_TEMP/template"
+      - name: Push it, where it changed
+        env:
+          DEPLOY_KEY: ${{ secrets.TEMPLATE_DEPLOY_KEY }}
+          TAG: ${{ needs.which.outputs.tag }}
+          TARGET: BasileChretien/manuscript-guard-template
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::the template environment has no secret TEMPLATE_DEPLOY_KEY"; exit 1
+          fi
+          # GitHub's host key, as https://api.github.com/meta lists it: written here, so that
+          # the push never trusts a key learned over the network.
+          known="$RUNNER_TEMP/known_hosts"
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$known"
+          # The key is held by an agent, in memory, and never written to a file.
+          eval "$(ssh-agent -s)" > /dev/null
+          trap 'ssh-agent -k > /dev/null' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | ssh-add - 2> /dev/null
+          export GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known -o GlobalKnownHostsFile=/dev/null"
+          git init --quiet "$RUNNER_TEMP/target"
+          cd "$RUNNER_TEMP/target"
+          git remote add origin "git@github.com:$TARGET.git"
+          # main as the template repository has it, or nothing before its first push. Not a
+          # clone, which checks out whatever the repository's HEAD names, and nothing where
+          # that is not main: the commit below would then have no parent, and be refused.
+          found=0
+          git ls-remote --exit-code --heads origin main > /dev/null || found=$?
+          case "$found" in
+            0) git fetch --quiet origin main && git checkout --quiet -b main FETCH_HEAD ;;
+            2) echo "The template repository has no main yet: this is its first push." ;;
+            *) echo "::error::the template repository cannot be read (git ls-remote exited $found)"; exit 1 ;;
+          esac
+          # The template is what the release writes and nothing else, so a file the release
+          # no longer writes goes.
+          git rm -r --quiet --ignore-unmatch .
+          cp -a "$RUNNER_TEMP/template/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The template repository holds what $TAG writes already."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "manuscript-guard ${TAG#v}" \
+            -m "Written by tools/template.py at https://github.com/$GITHUB_REPOSITORY/tree/$TAG"
+          git push --quiet origin HEAD:main
+          echo "Pushed what $TAG writes to https://github.com/$TARGET."

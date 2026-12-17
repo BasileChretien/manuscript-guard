@@ -35,7 +35,7 @@ A new paper kept on GitHub can start without `init`. The template repository,
 [manuscript-guard-template](https://github.com/BasileChretien/manuscript-guard-template),
 holds what `manuscript-guard init --github-actions` writes for a new paper, with the
 workflow below and the [pre-commit configuration](#before-each-commit-with-pre-commit), both
-naming the newest release. Its **Use this template** button makes a repository of yours from
+naming a release, normally the newest. Its **Use this template** button makes a repository of yours from
 it, private or public, with one commit and none of the template's history. GitHub runs the
 workflow on that commit, and `check` passes there, at the `design` stage. The template's
 README says what to do next: give the paper its title, then run `manuscript-guard next`.

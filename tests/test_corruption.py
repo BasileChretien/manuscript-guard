@@ -24492,6 +24492,99 @@ def test_an_isbn_key_s_record_of_another_isbn_is_not_its_record(project: Path) -
     assert "identifier-key-not-looked-up" in _codes(project)
 
 
+# The work the example cites by its DOI, open access and stored, its record and entry committed.
+_EXAMPLE_DOI_KEY = "doi:10.3389/fphar.2024.1488725"
+_EXAMPLE_DOI_CITED = f" [@{_EXAMPLE_DOI_KEY}]"
+
+
+def _no_zotero_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Zotero that fails the test if a build asks it anything or fetches its filter."""
+    from manuscript_guard.build import document
+
+    def asked(*_args, **_kwargs):
+        raise AssertionError("the build asked Zotero, or fetched Better BibTeX's filter")
+
+    monkeypatch.setattr(document, "ensure_zotero_lua", asked)
+    monkeypatch.setattr(document, "_require_zotero", asked)
+
+
+def _zotero_fields(document: Path) -> int:
+    with zipfile.ZipFile(document) as archive:
+        return archive.read("word/document.xml").decode("utf-8").count("ADDIN ZOTERO")
+
+
+def test_a_paper_citing_a_work_by_its_doi_is_built_by_citeproc_and_asks_zotero_nothing(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A work cited by its identifier has no Zotero item, so a live build of the example asked
+    Zotero for it and stopped. `build` with no `--offline` builds the paper and its supplement
+    as `--offline` does, asks Zotero nothing, and says so (the design's answer 3)."""
+    from manuscript_guard.cli import main
+
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project)]) == 0
+    said = capsys.readouterr().out
+    assert f"cites @{_EXAMPLE_DOI_KEY} by its identifier, so the paper and its supplement" in said
+    assert "Word's Zotero fields need every key to be Zotero's" in said, said
+    assert "manuscript.docx (offline)" in said, said
+    built = project / "build" / "manuscript.docx"
+    assert _zotero_fields(built) == 0
+    with zipfile.ZipFile(built) as archive:
+        assert "Fusaroli" in archive.read("word/document.xml").decode("utf-8")
+
+
+def test_a_work_cited_by_its_doi_in_the_supplement_alone_is_built_by_citeproc_in_both(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The supplement's key is read too, and both documents are citeproc's, so neither has a
+    reference list Zotero fills beside one citeproc wrote."""
+    from manuscript_guard.cli import main
+
+    paper = main_md(project)
+    paper.write_text(paper.read_text(encoding="utf-8").replace(_EXAMPLE_DOI_CITED, ""),
+                     encoding="utf-8")  # fmt: skip
+    supplement = next((project / "manuscript" / "supplementary").glob("*.md"))
+    supplement.write_text(supplement.read_text(encoding="utf-8")
+                          + f"\nReporting has drawn concern{_EXAMPLE_DOI_CITED}.\n",
+                          encoding="utf-8")  # fmt: skip
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    assert "by its identifier, so the paper and its supplement" in said, said
+    assert "(offline)" in said, said
+    for document in (project / "build").glob("*.docx"):
+        assert _zotero_fields(document) == 0, document
+
+
+def test_a_build_given_offline_says_no_word_of_citeproc_and_a_zotero_paper_is_built_live(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`--offline` was asked, so the note is not said; and a paper whose every key is Zotero's
+    is built live, as before: the identifier key in a comment is no citation."""
+    from manuscript_guard.cli import main
+
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--offline"]) == 0
+    assert "by its identifier" not in capsys.readouterr().out
+    text = main_md(project).read_text(encoding="utf-8")
+    main_md(project).write_text(
+        text.replace(_EXAMPLE_DOI_CITED, "") + f"\n<!-- {_EXAMPLE_DOI_CITED} -->\n",
+        encoding="utf-8")  # fmt: skip
+    monkeypatch.undo()
+    from manuscript_guard.build import document
+
+    reached: list[str] = []
+
+    def stopped(_cache):
+        reached.append("filter")
+        raise document.BuildError("stopped where the live build fetches its filter")
+
+    monkeypatch.setattr(document, "ensure_zotero_lua", stopped)
+    monkeypatch.setattr(document, "_require_zotero", lambda keys: merge_all([]))
+    assert main(["build", str(project), "--skip-checks"]) == 2
+    assert reached == ["filter"] and "by its identifier" not in capsys.readouterr().out
+
+
 # An entry of `references.bib` a Word paper cites only as typed text. `init --from` makes a
 # group a key only if each of its parts names an entry, so one unknown author leaves the
 # rest typed, and G7 said of them that nothing cites them (the real-paper corpus, window C:

@@ -21254,6 +21254,41 @@ def test_a_latex_citation_reads_an_identifier_key_whole(drawn: tuple[str, list[s
             if identifier_keys_module.cut_short(use.citekey, use.glued)] == [], text  # fmt: skip
 
 
+from generated import build_cited  # noqa: E402
+
+from manuscript_guard.build import document as document_module  # noqa: E402
+from manuscript_guard.build.assemble import Assembled  # noqa: E402
+
+_BUILD_FILES = {"main": Path("manuscript/main.md"),
+                "supplement": Path("manuscript/supplementary/S1.md")}  # fmt: skip
+
+
+@holds(50, build_cited())
+def test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints(
+    drawn: tuple[dict[str, str], list[str]],
+) -> None:
+    """A Markdown build is citeproc's where the main text or the supplement cites a work by its
+    identifier (the design's answer 3): it finds each identifier key either file's prose cites,
+    and none that a comment or code holds, where pandoc prints no citation, nor a Zotero key."""
+    texts, keys = drawn
+    assembled = [Assembled(_BUILD_FILES[name], text) for name, text in texts.items()]
+    assert list(document_module.cited_by_identifier(assembled)) == sorted(set(keys)), texts
+
+
+def _a_build_reads_only_the_main_text(patch: pytest.MonkeyPatch) -> None:
+    read = document_module.cited_by_identifier
+    patch.setattr(document_module, "cited_by_identifier",
+                  lambda assembled: read([a for a in assembled if a.path.name == "main.md"]))
+
+
+def _a_build_reads_comments_and_code(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(document_module, "outside_code", lambda text: text)
+
+
+def _a_build_takes_any_key_for_an_identifier(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "looked_up", lambda key: key)
+
+
 def _a_braced_key_is_not_read(patch: pytest.MonkeyPatch) -> None:
     plain, glued = citekeys_module.PLAIN, citations_module._NOT_GLUED
     patch.setattr(citations_module, "KEY_IN_BODY",
@@ -40293,6 +40328,18 @@ BROKEN = {
     ),
     "a braced key is not read": (
         _a_braced_key_is_not_read, test_an_identifier_key_is_read_as_pandoc_reads_it,
+    ),
+    "a build reads only the main text": (
+        _a_build_reads_only_the_main_text,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "a build reads comments and code": (
+        _a_build_reads_comments_and_code,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "a build takes any key for an identifier": (
+        _a_build_takes_any_key_for_an_identifier,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
     ),
     "a braced key keeps its braces": (
         _a_braced_key_keeps_its_braces, test_an_identifier_key_is_read_as_pandoc_reads_it,

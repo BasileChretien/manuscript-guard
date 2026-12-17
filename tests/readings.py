@@ -5484,6 +5484,22 @@ def _marked_up() -> Reading:
     return marked_up
 
 
+@reading("build identifier keys")
+def _build_identifier_keys() -> Reading:
+    """The identifier keys a Markdown build finds cited in the main text and the supplement,
+    for which it builds both by citeproc (`document.cited_by_identifier`)."""
+    from manuscript_guard.build.assemble import Assembled
+    from manuscript_guard.build.document import cited_by_identifier
+
+    places = {"main": "manuscript/main.md", "supplement": "manuscript/supplementary/S1.md"}
+
+    def read(given: dict[str, str]) -> list[str]:
+        return list(cited_by_identifier(
+            [Assembled(Path(places[name]), text) for name, text in given.items()]))
+
+    return read
+
+
 @reading("remit figures")
 def _remit_figures() -> Reading:
     """Whether G11 takes a review remit to ask for the figures, which no model is sent, so

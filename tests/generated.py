@@ -24350,6 +24350,39 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
     return text, keys, cut
 
 
+#: The places of a paper where a build finds no citation (`document.cited_by_identifier`), as
+#: pandoc prints none there: a comment, inline code and a code block, `{c}` the citation.
+UNPRINTED_PLACES = ("<!-- {c} -->", "`{c}`", "\n\n```\n{c}\n```\n\n")
+
+
+@st.composite
+def build_cited(draw: st.DrawFn) -> tuple[dict[str, str], list[str]]:
+    """A paper's main text and its supplement, each citing a work by its identifier in its prose,
+    beside a Zotero key, and holding another in every place of `UNPRINTED_PLACES`, in an order
+    drawn; and the identifier keys their prose cites, for which a build is citeproc's. Both
+    files and every place in every example, so that a rule broken for one fails under any
+    seed."""
+
+    def citation() -> tuple[str, str]:
+        kind = draw(st.sampled_from(sorted(IDENTIFIER_KEYS)))
+        key = f"{kind}:{draw(st.sampled_from(IDENTIFIER_KEYS[kind]))}"
+        shape = draw(st.sampled_from(IDENTIFIER_KEY_SHAPES))
+        return key, shape.format(k=key, m=draw(st.sampled_from(KEY_MARKS)))
+
+    texts, keys = {}, []
+    for name in ("main", "supplement"):
+        key, cited = citation()
+        keys.append(key)
+        pieces = [cited, "[@smith2020]",
+                  *(place.format(c=citation()[1]) for place in UNPRINTED_PLACES)]
+        texts[name] = "".join(
+            f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
+            f"{piece}\n"
+            for piece in draw(st.permutations(pieces))
+        )
+    return texts, keys
+
+
 #: The words of a registry's title, by kind (`registry_titles`): a name, which a title in
 #: sentence case gives a capital past its first word; an acronym and a word in mixed case,
 #: which pandoc keeps as they are; a word in small letters; a small word a title in Title
@@ -30180,6 +30213,7 @@ def remits(draw: st.DrawFn) -> tuple[str, str, str]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "build identifier keys": build_cited().map(lambda drawn: drawn[0]),
     "remit figures": remits().flatmap(st.sampled_from),
     "trace places": trace_places(),
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),

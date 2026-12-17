@@ -350,6 +350,9 @@ LITERATURE_ROUTES = {
 NO_ACTION = frozenset({"plan-complete", "reference-found", "pointers-unchecked",
                        # The build's note that it added the toolkit's own reference.
                        "toolkit-entry-added",
+                       # The build's note that citeproc formats a paper that cites a work
+                       # by its identifier.
+                       "citations-by-citeproc",
                        "tex-not-judged", "tex-words-not-read",
                        # What `audit` passed over for its list of journals' style guides
                        # (`auditing.undefined`): a note in its own report, never `check`'s.

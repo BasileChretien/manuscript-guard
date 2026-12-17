@@ -6,7 +6,9 @@ schema: manuscript-guard/passages/1
 # words and the citation key: the citation groups, the case and the line breaks do not
 # matter, and a reworded sentence leaves its passage stale.
 #
-# The sources are invented, as the ledger says.
+# The sources are invented, as the ledger says, but for one. The article cited by its DOI is
+# real and open access (CC BY 4.0): its text is stored as Europe PMC serves it, and its
+# record and its entry are the ones `manuscript-guard lookup` wrote.
 
 passages:
   - sentence: >-
@@ -20,3 +22,12 @@ passages:
     # support: supports        # supports | partly | does-not
     # judged_by: "A Person"
     # judged_on: 2026-10-20
+
+  - sentence: >-
+      The number of published disproportionality analyses has risen quickly in recent years,
+      and with it concern about a lack of transparency and about results being misread.
+    citekey: "doi:10.3389/fphar.2024.1488725"
+    passage: >-
+      this trend was accompanied by concerns on lack of transparency and misinterpretation of
+      results
+    locator: "Abstract"

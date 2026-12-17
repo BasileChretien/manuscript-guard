@@ -397,6 +397,41 @@ def document_files(project, assembled, *, supplementary: bool = False) -> list:
     ]
 
 
+#: The note of a build citeproc formats because a work is cited by its identifier.
+BY_CITEPROC = "citations-by-citeproc"
+
+
+def cited_by_identifier(assembled) -> tuple[str, ...]:
+    """The identifier keys the paper or its supplement cites, `@doi:...` and the like, as the
+    build reads its text (`outside_code`). Any one has no Zotero item, so a live build of
+    either document is one citeproc formats, and both are, as `--offline` builds them: then
+    neither has two reference lists, and their numbers run as an offline build's do."""
+    from manuscript_guard.gates.identifier_keys import looked_up
+    from manuscript_guard.zotero import find_citations
+
+    keys = {use.citekey for item in assembled
+            for use in find_citations(outside_code(item.text), item.path)}  # fmt: skip
+    return tuple(sorted(key for key in keys if looked_up(key) is not None))
+
+
+def citeproc_note(keys: tuple[str, ...]) -> Finding:
+    """The note that a build asked live is one citeproc formats, for the identifier keys
+    `cited_by_identifier` found."""
+    shown = ", ".join(f"@{key}" for key in keys[:3])
+    if len(keys) > 3:
+        shown += f" and {len(keys) - 3} more"
+    which = "its identifier" if len(keys) == 1 else "their identifiers"
+    return Finding(
+        gate=GATE, code=BY_CITEPROC, severity=INFO,
+        message=f"the manuscript cites {shown} by {which}, so the paper and its supplement "
+        "are built as `build --offline` builds them: citeproc formats every citation from "
+        "literature/references.bib, and Zotero is not asked. Word's Zotero fields need every "
+        "key to be Zotero's",
+        hint="for Zotero fields, add each of these works to Zotero and cite it under its "
+        "Better BibTeX key",
+    )  # fmt: skip
+
+
 def document_text(ordered: list, prologue: str = "", epilogue: str = "") -> str:
     """The text of a document under its header: its files, each starting afresh."""
     return prologue + _BETWEEN_FILES.join(a.text for a in ordered) + epilogue

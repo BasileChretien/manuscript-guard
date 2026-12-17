@@ -11818,6 +11818,41 @@ Open, recorded as each change landed:
   installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
   which asks the person's yes. Pinned by
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
+- **`doctor` gives conda's line where it finds no conda.** A conda environment that mamba or
+  micromamba keeps, with no conda on `PATH` and no `CONDA_EXE`, is given `conda update` all
+  the same, for a terminal that has conda. The daily update cannot start it there and names
+  manuscript-guard left for `doctor --install`, which cannot start it either (2026-12-17).
+  Pinned by
+  `tests/test_doctor_conda.py::test_conda_is_the_one_its_activation_names_else_the_one_on_path`.
+- **A conda or pixi copy is held to conda-forge's record at anaconda.org.** An environment
+  that takes manuscript-guard from a mirror of conda-forge, or from another channel, is told of
+  the version conda-forge has, which its own channel may not have yet; until it does, the daily
+  update runs conda or pixi for nothing and names manuscript-guard left (2026-12-17).
+  Accepted.
+- **pip's copy in a conda environment is named left by each day's update while it is out of
+  date.** The daily update does not run pip there (Basile, 2026-12-17), so each day's notice
+  names it for `doctor --install` until that runs. Pinned by
+  `tests/test_doctor_conda.py::test_the_daily_update_leaves_pip_in_a_conda_environment_for_the_yes`.
+- **A copy uv's pip put in a conda environment is given pip's line.** doctor tells conda's own
+  copy from another by conda's record of the package, and reads any other in a conda
+  environment as pip's, INSTALLER aside: `uv pip install --python` would update it as well,
+  and pip writes `pip` in INSTALLER where uv wrote `uv` (2026-12-17). Accepted.
+- **A pixi workspace's copy is not asked about a newer version.** doctor says that
+  `pixi update manuscript-guard`, run in the workspace, updates it, and asks conda-forge
+  nothing, as it asks CRAN nothing for an renv project (2026-12-17). Pinned by
+  `tests/test_doctor_conda.py::test_a_pixi_workspace_s_copy_is_left_at_its_lock`.
+- **The session-start warning gives a conda or pixi copy pip's line.** Where the plugin is
+  older than the tool, the warning names `pip install manuscript-guard==<number>`, and pipx's
+  line, for the plugin's release, whatever installed the copy: it does not ask, as doctor
+  does, whether conda or pixi did (round 1 of the review of #1145). Pinned by
+  `tests/test_doctor_conda.py::test_the_session_start_hook_names_pip_s_pin_whatever_installed_the_copy`.
+- **doctor asks conda-forge's record once more, with no limit of its own, where pandoc or
+  poppler is missing.** Whether to offer pixi turns on whether conda-forge has
+  manuscript-guard, and that question is asked after the versions are, outside their two
+  minutes, held only by each request's own minute; for a conda or pixi copy it repeats the
+  question the versions asked. On a network that drops what it is sent rather than refusing
+  it, doctor can wait a minute more, and says the same (round 1 of the review of #1145).
+  Accepted.
 
 - **A lookup takes a start that reaches no registry for a computer with no network.** Where
   no host has yet been reached and three requests or more, to two hosts or more, have reached
@@ -14871,9 +14906,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A list of abbreviations whose first entry stands on its label's line, "**Abbreviations:**
     FDA: Food and Drug Administration", or whose entries run on with commas, "Abbreviations:
     FDA, Food and Drug Administration; WHO, ...", is no glossary of entries to G14, on the
-    title page or elsewhere: that entry, or every one, defines nothing. The title page reads
-    it as the rest of the paper does. Pinned by
+    title page or elsewhere: that first entry defines nothing, and the comma pairs define as
+    a note's do, each where its words spell its short form, but are no glossary's entries,
+    so a line of them is a use as any line is (Basile, 2026-12-16, "Label or run"). The title
+    page reads it as the rest of the paper does. Pinned by
     `tests/test_language.py::test_a_list_on_the_title_page_is_read_as_with_no_title_page`.
+  - A note's comma pairs, "HCQ, hydroxychloroquine", define only after an "Abbreviations:" label or
+    in a run of two or more that a semicolon or a stop divides (Basile, 2026-12-16, "Label or
+    run"): a lone pair with no label, "We began. ICU, intensive care unit. Then ...", defines
+    nothing, and a single capital, "P, pia mater", is no short form and ends a run, so a run
+    of one pair on each side of it defines neither. A pair whose long form holds a comma, a
+    bracket or a stop that ends no sentence, "FDA, U.S. Food and Drug Administration", is
+    none, nor is one a comma rather than a semicolon divides from the next. A pair whose long
+    form runs past its line's end, as a PDF's note may wrap "ICU, intensive care" over "unit;",
+    defines nothing, though the run is read on past it (Basile, 2026-12-17, "Defines
+    nothing"). Pinned by
+    `tests/test_language.py::test_a_comma_pair_that_is_no_note_s_defines_nothing`,
+    `tests/test_language.py::test_comma_pairs_are_read_where_they_stand_in_a_run` and
+    `tests/test_language.py::test_a_comma_pair_whose_long_form_runs_past_its_line_defines_nothing`.
   - The other languages are read by a few words each: an abstract's name in French,
     Spanish, Portuguese, German and Italian; a salutation in French, Spanish and German; a
     label in French, Spanish, German and Italian; an institution's word in those four; and a
@@ -16506,6 +16556,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
     every installer writes again. A module of an editable install changed by hand after
     the spare started, with `__init__.py` left as it was, is checked as the spare imported
     it. Accepted.
+- **The VS Code and Positron extension starts the server, and no test starts an editor**
+  ([editor.md](../editor.md)). CI installs the extension from its lockfile, compiles it and
+  packages the `.vsix`, and its search for the program runs in Node with `vscode` stood in for.
+  The server's tests hold what it shows, and a test reads what the extension declares, among it
+  that a workspace's settings cannot set `manuscriptGuard.command`. Pinned by
+  `tests/test_vscode_extension.py::test_a_workspace_s_settings_cannot_set_the_program`.
+  - It is not on the VS Code Marketplace or Open VSX until the maintainer publishes it: it is
+    built from the repository and installed from its `.vsix`. Accepted.
+  - It looks for the program when it starts. A copy installed or upgraded without its Install
+    button is used after "manuscript-guard: Restart server", or in a new window. Accepted.
+  - A copy on `PATH` too old to have `lsp` gets no Install button, since it does not say how it
+    was installed: the notification names `manuscript-guard doctor` (Basile, 2026-12-17).
+    Accepted.
+  - It is not bundled: the `.vsix` holds its dependencies' files as npm installs them, some
+    370. Accepted.
+  - Zed starts a language server only from an extension, and the toolkit has none for it.
+    Accepted.
+  - The Python environment chosen in the Python extension may be one the workspace holds, its
+    `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
+    workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
+    a trusted workspace only. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

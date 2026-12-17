@@ -1,6 +1,7 @@
 """The landing page at the root of the site (web/landing/): what its policy lets it load, that
 each of its links leads somewhere once the site is built, that each picture has its words, and
-that where it repeats the README or the brand it says what they say.
+that where it repeats the README or the brand it says what they say. Its translations
+(web/landing/<code>/index.html) are held to the same, and to the English page's markup.
 
 The page in a real browser, loading under its own policy and asking no other host, is held by
 CI's `web` job (`web/test/browser.mjs`).
@@ -11,6 +12,7 @@ from __future__ import annotations
 import html
 import importlib.util
 import json
+import posixpath
 import re
 from pathlib import Path
 
@@ -18,8 +20,22 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
-PAGE = WEB / "landing" / "index.html"
+LANDING = WEB / "landing"
+PAGE = LANDING / "index.html"
+#: The translations of the page, each the index.html of a folder named by its language.
+TRANSLATED = sorted(LANDING.glob("*/index.html"))
+PAGES = [PAGE, *TRANSLATED]
+#: The language each page declares, by its folder ("." for the English page).
+LANGUAGES = {".": "en", "ja": "ja", "zh": "zh-Hans"}
 REPOSITORY = "https://github.com/BasileChretien/manuscript-guard"
+
+
+def where(page: Path) -> str:
+    """The page's folder in the site, "." for the English page."""
+    return page.parent.relative_to(LANDING).as_posix()
+
+
+each_page = pytest.mark.parametrize("each", PAGES, ids=where)
 
 
 def script(name: str, path: Path):
@@ -34,15 +50,16 @@ def build_script():
     return script("web_build", WEB / "build.py")
 
 
-def page() -> str:
-    return PAGE.read_text(encoding="utf-8")
+def page(each: Path = PAGE) -> str:
+    return each.read_text(encoding="utf-8")
 
 
-def test_the_landing_page_may_load_its_own_files_and_do_nothing_else() -> None:
+@each_page
+def test_the_landing_page_may_load_its_own_files_and_do_nothing_else(each: Path) -> None:
     """It runs no script and sends nothing. A style written into the page, as an attribute or
     an element, would be refused by its own policy and the page would show unstyled, so there
     is none; and the policy comes before the first thing the page loads."""
-    text = page()
+    text = page(each)
     policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', text).group(1)
     rules = {rule.split()[0]: rule.split()[1:] for rule in policy.split(";") if rule.strip()}
     assert rules == {
@@ -54,16 +71,19 @@ def test_the_landing_page_may_load_its_own_files_and_do_nothing_else() -> None:
     assert not re.search(r"<style|\sstyle=", text, re.IGNORECASE)
 
 
+@each_page
 def test_each_link_of_the_landing_page_leads_somewhere_once_the_site_is_built(
-    tmp_path: Path,
+    tmp_path: Path, each: Path
 ) -> None:
-    """A relative address names a file of the built site, or the audit page's folder; a
-    fragment, an id of the page; a link into the repository, a file there; and an address on
-    the site itself, such as the social preview a card is drawn from, a file built."""
+    """A relative address names a file of the built site, from the page's own folder, or the
+    audit page's folder; a fragment, an id of the page; a link into the repository, a file
+    there; and an address on the site itself, such as the social preview a card is drawn
+    from, a file built."""
     build = build_script()
-    shown = build.landing(tmp_path)
-    assert shown, "the landing page shows no picture"
-    text = page()
+    assert build.landing(tmp_path), "the landing page shows no picture"
+    text = page(each)
+    shown = build.pictures(text)
+    assert shown, f"{where(each)} shows no picture"
     # A picture from anywhere else would be refused by the page's policy. Headless browsers
     # draw the light scheme, so a dark <source> is never loaded by browser.mjs: it is held
     # here (round 1 of #559).
@@ -79,8 +99,9 @@ def test_each_link_of_the_landing_page_leads_somewhere_once_the_site_is_built(
                  *re.findall(rf'content="({re.escape(build.SITE)}[^"]*)"', text)]
     checked = 0
     for address in addresses:
+        folder = where(each)
         if address.startswith(build.SITE):
-            address = address.removeprefix(build.SITE) or "index.html"
+            address, folder = address.removeprefix(build.SITE) or "./", "."
         elif address.startswith(REPOSITORY + "/blob/main/"):
             path = address.removeprefix(REPOSITORY + "/blob/main/").split("#")[0]
             assert (ROOT / path).is_file(), f"{address}: no {path} in the repository"
@@ -90,12 +111,16 @@ def test_each_link_of_the_landing_page_leads_somewhere_once_the_site_is_built(
             continue  # another site
         if address.startswith("#"):
             assert address[1:] in ids, f"{address}: no such id on the page"
-        elif address == f"{build.AUDIT}/":
+            checked += 1
+            continue
+        served = posixpath.normpath(posixpath.join(folder, address))
+        assert not served.startswith(".."), f"{address} leaves the site"
+        if served == build.AUDIT:
             assert (WEB / "index.html").is_file()  # the audit page, built in that folder
-        elif address == "./":
-            pass
+        elif address.endswith("/"):
+            assert (tmp_path / served / "index.html").is_file(), f"{address}: no page there"
         else:
-            assert (tmp_path / address).is_file(), f"{address} is not in the built site"
+            assert (tmp_path / served).is_file(), f"{address} is not in the built site"
         checked += 1
     assert checked >= len(shown) + 5
 
@@ -115,7 +140,8 @@ def test_a_picture_the_landing_page_names_that_docs_img_lacks_stops_the_build(
     (landing / "style.css").write_text("", encoding="utf-8")
     monkeypatch.setattr(build, "LANDING", landing)
     monkeypatch.setattr(build, "MEDIA", landing / "media")
-    with pytest.raises(SystemExit, match="nothing was built"):
+    monkeypatch.setattr(build, "TRANSLATIONS", ())
+    with pytest.raises(SystemExit, match="which is not a file"):
         build.landing(tmp_path / "site")
     assert not (tmp_path / "site").exists(), "the build stopped after copying"
 
@@ -141,43 +167,54 @@ def alt(text: str, source: str) -> str:
     return " ".join(html.unescape(found.group(1)).split())
 
 
-def test_each_picture_on_the_landing_page_has_its_words() -> None:
+@each_page
+def test_each_picture_on_the_landing_page_has_its_words(each: Path) -> None:
     """Every picture has alternative text, empty for a drawing whose name is written beside
-    it, and the banner's is the character sheet's."""
-    text = page()
+    it, and the English banner's is the character sheet's."""
+    text = page(each)
     pictures = re.findall(r"<img\b[^>]*>", text)
     assert pictures and all(re.search(r'\salt="', picture) for picture in pictures)
+    if each != PAGE:
+        assert alt(text, "../img/brand/banner-light.svg"), "the banner has no words"
+        return
     sheet = (ROOT / "brand" / "README.md").read_text(encoding="utf-8")
     assert alt(text, "img/brand/banner-light.svg") == alt(
         sheet, "../docs/img/brand/banner-light.svg"
     )
 
 
-def video() -> tuple[str, str]:
+def video(each: Path = PAGE) -> tuple[str, str]:
     """The page's one video: its opening tag, and the whole element."""
-    (whole,) = re.findall(r"<video\b[^>]*>.*?</video>", page(), re.DOTALL)
+    (whole,) = re.findall(r"<video\b[^>]*>.*?</video>", page(each), re.DOTALL)
     return re.match(r"<video\b[^>]*>", whole).group(), whole
 
 
+@each_page
 def test_the_video_plays_muted_with_controls_and_its_captions_and_still_frame(
-    tmp_path: Path,
+    tmp_path: Path, each: Path
 ) -> None:
     """It plays muted and loops, as Basile chose, with controls to pause it. Its captions are
     in a WebVTT track as well as on screen, and its still frame takes its place for a reader
     who asks for less motion, by a rule of the style, since the page runs no script."""
-    opening, whole = video()
+    opening, whole = video(each)
     for attribute in ("autoplay", "muted", "loop", "playsinline", "controls"):
         assert re.search(rf"\s{attribute}[\s>]", opening), f"the video is not {attribute}"
     poster = re.search(r'\sposter="([^"]+)"', opening).group(1)
-    track = re.search(r'<track\b[^>]*\skind="captions"[^>]*>', whole).group()
-    captions = re.search(r'\ssrc="([^"]+)"', track).group(1)
+    tracks = re.findall(r'<track\b[^>]*\skind="captions"[^>]*>', whole)
+    captions = [re.search(r'\ssrc="([^"]+)"', track).group(1) for track in tracks]
     film = re.search(r'<source\b[^>]*\ssrc="([^"]+)"[^>]*\stype="video/mp4"', whole).group(1)
     build_script().landing(tmp_path)
-    for name in (poster, captions, film):
-        assert (tmp_path / name).is_file(), f"{name} is not in the built site"
-    assert (tmp_path / film).stat().st_size < 4_000_000, "the video is 4 MB or more"
-    assert (tmp_path / captions).read_text(encoding="utf-8").startswith("WEBVTT\n")
-    assert alt(page(), poster), "the still frame has no words"
+
+    def served(name: str) -> Path:
+        return tmp_path / posixpath.normpath(posixpath.join(where(each), name))
+
+    assert captions, "the video has no captions"
+    for name in (poster, *captions, film):
+        assert served(name).is_file(), f"{name} is not in the built site"
+    assert served(film).stat().st_size < 4_000_000, "the video is 4 MB or more"
+    for name in captions:
+        assert served(name).read_text(encoding="utf-8").startswith("WEBVTT\n")
+    assert alt(page(each), poster), "the still frame has no words"
     css = (WEB / "landing" / "style.css").read_text(encoding="utf-8")
     assert re.search(r"\.film \.still \{ display: none; \}\s*@media \(prefers-reduced-motion: "
                      r"reduce\) \{\s*\.film video \{ display: none; \}\s*\.film \.still \{ "
@@ -265,9 +302,12 @@ def test_the_videos_terminal_prints_what_check_prints() -> None:
     assert re.sub(r"<[^>]*>", "", shown) == figures.QUOTED
 
 
-def test_each_villain_on_the_landing_page_is_named_with_the_gate_the_banner_gives_it() -> None:
+@each_page
+def test_each_villain_on_the_landing_page_is_named_with_the_gate_the_banner_gives_it(
+    each: Path,
+) -> None:
     brand = script("brand_assets", ROOT / "tools" / "brand_assets.py")
-    cards = re.findall(r'<li class="foe">(.*?)</li>', page(), re.DOTALL)
+    cards = re.findall(r'<li class="foe">(.*?)</li>', page(each), re.DOTALL)
     shown = {
         re.search(r"img/brand/([a-z-]+)-light\.svg", card).group(1):
             re.search(r'<span class="gate">(G\d+)</span>', card).group(1)
@@ -276,28 +316,38 @@ def test_each_villain_on_the_landing_page_is_named_with_the_gate_the_banner_give
     assert shown == dict(brand.CAST)
 
 
-def test_the_status_on_the_landing_page_has_the_readmes_numbers() -> None:
-    """Each number of the page's status is one the README's box of evidence gives. A number
-    changed in the README and not here fails; a sentence changed around the same number does
-    not, which a reader of the diff has to see."""
-    status = page().split('<section id="status">', 1)[1].split("</section>", 1)[0]
+@each_page
+def test_the_status_on_the_landing_page_has_the_readmes_numbers(each: Path) -> None:
+    """Each number of the page's status is one the README's box of evidence gives, and a
+    translation's status has each number the English one has. A number changed in the README
+    and not here fails; a sentence changed around the same number does not, which a reader
+    of the diff has to see."""
+
+    def status_of(text: str) -> str:
+        return text.split('<section id="status">', 1)[1].split("</section>", 1)[0]
+
+    status = status_of(page(each))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     box = readme.split("> **What it rests on so far.**", 1)[1].split("[Status](#status)", 1)[0]
     numbers = re.findall(r"\d[\d,.]*\d|\d", re.sub(r"<[^>]+>", " ", status))
     assert numbers
+    english = re.findall(r"\d[\d,.]*\d|\d", re.sub(r"<[^>]+>", " ", status_of(page())))
+    assert sorted(numbers) == sorted(english), "the translation's numbers are not the page's"
     scope = "740 references of 16 published open-access pharmacology and epidemiology papers"
     flat = " ".join(re.sub(r"<[^>]+>", " ", status).split())
-    assert scope in " ".join(box.replace(">", " ").split()) and scope in flat, scope
+    assert scope in " ".join(box.replace(">", " ").split()), scope
+    assert each != PAGE or scope in flat, scope
     for number in numbers:
         assert re.search(rf"(?<![\d,.]){re.escape(number)}(?![\d,]|\.\d)", box), (
             f"the landing page's status says {number}; the README's box does not"
         )
 
 
-def test_the_commands_on_the_landing_page_are_the_readmes() -> None:
+@each_page
+def test_the_commands_on_the_landing_page_are_the_readmes(each: Path) -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     fenced = {block.strip() for block in re.findall(r"```bash\n(.*?)```", readme, re.DOTALL)}
-    blocks = re.findall(r"<pre><code>(.*?)</code></pre>", page(), re.DOTALL)
+    blocks = re.findall(r"<pre><code>(.*?)</code></pre>", page(each), re.DOTALL)
     assert blocks
     for block in blocks:
         assert html.unescape(block).strip() in fenced, f"not a command of the README: {block}"
@@ -309,3 +359,93 @@ def test_the_checks_of_the_site_open_the_audit_page_where_the_build_puts_it() ->
     assert check.AUDIT == build.AUDIT
     browser = (WEB / "test" / "browser.mjs").read_text(encoding="utf-8")
     assert f'const AUDIT = "/{build.AUDIT}/";' in browser
+
+
+# --------------------------------------------------------------------------- translations
+
+
+def test_each_translation_is_one_the_site_builds() -> None:
+    """A folder of web/landing with a page in it is a translation web/build.py copies, and
+    each it copies is there: one left out of TRANSLATIONS would be held here and never
+    served."""
+    build = build_script()
+    assert [where(each) for each in TRANSLATED] == sorted(build.TRANSLATIONS)
+    assert set(build.TRANSLATIONS) | {"."} == set(LANGUAGES)
+
+
+@each_page
+def test_each_page_says_its_language_and_leads_to_the_others(each: Path) -> None:
+    """The page declares its language, names every page as an alternate in its language,
+    and its switch shows its own language as plain text and the others as links."""
+    text = page(each)
+    own = LANGUAGES[where(each)]
+    assert re.search(rf'<html lang="{own}">', text), f"{where(each)} does not say it is {own}"
+    alternate = r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">'
+    alternates = dict(re.findall(alternate, text))
+    assert set(alternates) == set(LANGUAGES.values())
+    for folder, language in LANGUAGES.items():
+        assert posixpath.normpath(posixpath.join(where(each), alternates[language])) == folder
+    switch = re.search(r'<span class="langs">(.*?)</span>\s*</nav>', text, re.DOTALL).group(1)
+    assert re.search(rf'<span lang="{own}" aria-current="page">', switch)
+    linked = re.findall(r'<a href="[^"]+" hreflang="([^"]+)" lang="([^"]+)">', switch)
+    assert sorted(code for code, again in linked if code == again) == sorted(
+        set(LANGUAGES.values()) - {own}
+    )
+
+
+def markup(text: str) -> dict[str, object]:
+    """What a translation keeps of the English page: its ids, the classes of its elements in
+    order, the pictures and media it names, and its links to other sites."""
+    named = sorted(set(re.findall(r'(?:src|srcset|poster)="(?:\.\./)?([^"]+)"', text)))
+    return {
+        "ids": re.findall(r'\sid="([^"]+)"', text),
+        "classes": [name for name in re.findall(r'\sclass="([^"]+)"', text)
+                    if name not in {"langs", "translated"}],  # fmt: skip
+        "pictures": [name for name in named if not re.search(r"vord\.[a-z-]+\.vtt$", name)],
+        "elsewhere": sorted(set(re.findall(r'href="(https://[^"]+)"', text))),
+    }
+
+
+@pytest.mark.parametrize("each", TRANSLATED, ids=where)
+def test_a_translation_keeps_the_english_pages_markup(each: Path) -> None:
+    """A section, a picture or a link added to the English page and not to a translation
+    fails here, so that a translation cannot fall behind without a word; its words are its
+    translator's to keep."""
+    english, translated = markup(page()), markup(page(each))
+    for part, kept in english.items():
+        assert translated[part] == kept, f"{where(each)}: its {part} are not the English page's"
+
+
+@pytest.mark.parametrize("each", TRANSLATED, ids=where)
+def test_a_translations_captions_keep_the_times_and_the_page_lists_them(each: Path) -> None:
+    """Its captions file has the English file's cues at the same times, in its language, and
+    its track is the one shown first; the page's list of the video's words is its file's."""
+    _, whole = video(each)
+    own = LANGUAGES[where(each)]
+    track = re.search(rf'<track kind="captions" src="\.\./media/(vord\.{where(each)}\.vtt)" '
+                      rf'srclang="{own}" label="[^"]+" default>', whole)  # fmt: skip
+    assert track, f"{where(each)}'s video has no captions of its own shown first"
+    english = cues((LANDING / "media" / "vord.en.vtt").read_text(encoding="utf-8"))
+    translated = cues((LANDING / "media" / track.group(1)).read_text(encoding="utf-8"))
+    assert [cue[:2] for cue in translated] == [cue[:2] for cue in english]
+    listed = re.search(r'<ol class="words">(.*?)</ol>', page(each), re.DOTALL).group(1)
+    items = [" ".join(html.unescape(re.sub(r"<[^>]+>", "", item)).split())
+             for item in re.findall(r"<li>(.*?)</li>", listed, re.DOTALL)]  # fmt: skip
+    assert items == [words for _, _, words in translated]
+
+
+@pytest.mark.parametrize("each", TRANSLATED, ids=where)
+def test_a_translation_counts_the_gates_there_are(each: Path) -> None:
+    """The English page's count is held by tests/test_docs.py; a translation writes it in
+    figures, the first number of the gates' lane."""
+    import importlib
+    import pkgutil
+
+    import manuscript_guard.gates
+
+    gates = {
+        getattr(importlib.import_module(f"manuscript_guard.gates.{module.name}"), "GATE", None)
+        for module in pkgutil.iter_modules(manuscript_guard.gates.__path__)
+    } - {None}
+    lane = re.search(r'<li class="lane gates">.*?<p>(.*?)</p>', page(each), re.DOTALL).group(1)
+    assert re.search(r"\d+", lane).group() == str(len(gates))

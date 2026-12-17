@@ -1365,6 +1365,56 @@ def test_a_doi_cut_at_a_lines_end_is_not_sent(tmp_path: Path, registries,  # noq
         ("10.1056/nejmoa20: not looked up: it may continue on the next line", 1)]
 
 
+#: A made-up reference list's entries, each a PDF's line, their authors' initials "AB" and
+#: "CD".
+LIST_ENTRIES = [f"{n}. {name} AB, Lee CD. Falls in older patients, part {n}. J Things. "
+                f"20{10 + n};{n}:{n}1-{n}9." for n, name in enumerate(
+                    ("Smith", "Jones", "Brown", "Klein", "Moreau", "Rossi", "Tanaka", "Novak",
+                     "Silva", "Haddad", "Okafor", "Larsen"), 1)]  # fmt: skip
+
+
+@needs_pdftotext
+@pytest.mark.parametrize("name", ["References", "REFERENCES", "Bibliography", "Literature cited"])
+def test_a_pdf_s_list_under_a_title_that_goes_on_is_read_as_its_list(
+    tmp_path: Path, capsys, name: str
+) -> None:
+    """A paper reviewed on 2026-12-16: its supplement's list stood under "References for the
+    supplementary tables", repeated at the next page's top, and was read as its text, the
+    authors' initials asked as short forms and no list found. The title is the list's
+    heading, and its repeat is text of the list (`auditing.pdf._list_named`)."""
+    title = f"{name} for the supplementary tables"
+    title = title.upper() if name.isupper() else title
+    lines = ["Supplementary material", "Supplementary Table S1. The studies read",
+             "Smith 2011 cohort 412", "Jones 2012 case-control 388", title, *LIST_ENTRIES[:9]]
+    paper = write(tmp_path / "paper.pdf", [*lines, title, *LIST_ENTRIES[9:]],
+                  per_column=len(lines))  # fmt: skip
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f["message"] for f in found(report, "not-audited")]
+    assert any("page 1, line 5 to page 2, line 4, read as the reference list" in one
+               for one in said), said  # fmt: skip
+    assert report["counts"]["reference_entries"] == len(LIST_ENTRIES)
+    assert not found(report, "abbreviation-undefined")
+
+
+@needs_pdftotext
+@pytest.mark.parametrize("label", ["", "0 "])
+def test_a_pdf_s_list_ends_before_the_figure_s_page_after_it(tmp_path: Path, capsys,
+                                                             label: str) -> None:  # fmt: skip
+    """A paper reviewed on 2026-12-16: its list ran from its heading on to the end of the next
+    figure's page, the figure's words and legend never audited. The list ends with its last
+    entry, before the figure's words, and before its legend where `pdftotext` reads a label
+    level with the legend's first line in front of it, which ended no list
+    (`audit._end_at_a_page_with_no_entry`)."""
+    lines = ["Falls in older patients", "Introduction", "Falls harm older people [1-6].",
+             "Results", "Of 412 patients, 77 fell [1].", "References", *LIST_ENTRIES[:6]]
+    figure = ["Cases by month", "Controls by month",
+              f"{label}Figure 1. Scores by month among the 412 patients, 2019."]
+    paper = write(tmp_path / "paper.pdf", [*lines, *figure], per_column=len(lines))
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f["message"] for f in found(report, "not-audited") if "reference list" in f["message"]]
+    assert said == ["paper.pdf: page 1, lines 6-12, read as the reference list"], said
+
+
 # --------------------------------------- a run-in "Abstract:", and a study's own heading
 
 #: pdf-socio-B1 of the real-paper corpus, in MDPI's layout: its Abstract titled by a run-in

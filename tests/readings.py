@@ -2001,6 +2001,26 @@ def _title_held() -> Reading:
     return held
 
 
+@reading("written titles")
+def _written_titles() -> Reading:
+    """A registry's title as `lookup` writes it into the entry of a work cited by its DOI or
+    PMID (`literature/written.title`), and the words G7 compares of the written title once
+    `references.bib` is read, its braces gone."""
+    from manuscript_guard.gates.lookups import title_words
+    from manuscript_guard.literature.bibfile import read_entries
+    from manuscript_guard.literature.written import title
+
+    def written(given: str) -> list[Any]:
+        value = title(given)
+        with tempfile.TemporaryDirectory() as folder:
+            bib = Path(folder) / "references.bib"
+            bib.write_text(f"@article{{k,\n  title = {{{value}}},\n}}\n", encoding="utf-8")
+            read = read_entries(bib)["k"]["title"]
+        return [value, title_words(read)]
+
+    return written
+
+
 @reading("title alike")
 def _title_alike() -> Reading:
     """How alike a cited title is to a registered one, each way, by which G7 takes a work a

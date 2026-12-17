@@ -29,6 +29,7 @@ from manuscript_guard.comparing.differences import GATE
 from manuscript_guard.comparing.versions import Version, read_version
 from manuscript_guard.findings import INFO, posix_path
 from manuscript_guard.keys import NONE, keyed_json
+from manuscript_guard.text.once import texts_once
 
 VERSIONS = "Versions"
 AUDITED = "v2 audited"
@@ -53,6 +54,7 @@ class Comparison:
     exact: list[tuple[Item, str]] = field(default_factory=list)
 
 
+@texts_once()
 def compare(old: Path, new: Path, letter: Path | None = None,
             comments: Path | None = None) -> Comparison:  # fmt: skip
     """The two versions read and set side by side, v2 audited, and the letter and the

@@ -38,9 +38,11 @@ from manuscript_guard.text.masking import (
     html_comments,
     metadata_blocks,
 )
+from manuscript_guard.text.once import read_once
 from manuscript_guard.text.placeholders import PLACEHOLDER
 
 
+@read_once
 def _scanned(text: str, *, metadata: bool = True) -> tuple[str, list[tuple[int, int]]]:
     """`scannable(text)`, and where its comments were in `text`."""
     # Front matter too, now that setext headings are recognised: its closing `---` sits
@@ -68,6 +70,7 @@ def _scanned(text: str, *, metadata: bool = True) -> tuple[str, list[tuple[int, 
     return blank(text, spans), comments
 
 
+@read_once
 def scannable(text: str, *, metadata: bool = True) -> str:
     """`text` with code fences and HTML comments blanked, offsets preserved, and, unless
     `metadata` is false, the YAML blocks of the body.
@@ -940,6 +943,7 @@ class Blocks:
     nesting: tuple[tuple[int, int], ...] = ()
 
 
+@read_once
 def read_blocks(text: str) -> Blocks:
     walk = _Walk(text).run()
     return Blocks(tuple(walk.found), tuple(walk.items), tuple(walk.nesting))
@@ -997,6 +1001,7 @@ class Unprinted(str):
     __slots__ = ()
 
 
+@read_once
 def section_breaks(text: str) -> list[Heading]:
     """Every heading pandoc prints, and every line shaped like one that it prints as text.
 

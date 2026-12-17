@@ -736,7 +736,9 @@ def test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up(
 ) -> None:
     """Round 2 of #1110: where the run first reaches nothing at the abstracts, with no lookup
     cache, the table and stderr said that only the cache was read. No abstract was obtained,
-    and no cache is named; the work not sent is not said as asked (round 3)."""
+    and no cache is named; the work not sent is not said as asked (round 3). Known gaps, "A
+    lookup takes a start that reaches no registry for a computer with no network": its cell
+    says it "did not answer (not asked, ...)"."""
     monkeypatch.delenv(http.NETWORK_OFF, raising=False)
     sent: list[str] = []
 
@@ -759,6 +761,7 @@ def test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up(
     written = table.read_text(encoding="utf-8")
     assert "No abstract was obtained: no connection to pubmed or europepmc" in written
     assert "lookup cache" not in written and "lookup cache" not in err
+    assert f"Europe PMC did not answer ({http.NOT_ASKED})" in written
 
 
 def test_europe_pmc_s_work_under_another_identifier_is_none(registries) -> None:

@@ -179,7 +179,7 @@ features:
     title: Start from a template
     says: >-
       A template repository on GitHub starts a paper's repository with what `init` writes,
-      the workflow and the pre-commit hook included, at the newest release.
+      the workflow and the pre-commit hook included, at a release, normally the newest.
     status: works
     tests: [tests/test_template.py]
     docs: docs/github-actions.md#starting-a-paper-from-the-template

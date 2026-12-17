@@ -15,8 +15,16 @@ name: Pages
 #
 # The page is built and checked as CI's `web` job builds and checks it (the audit-page
 # action), from the tag's own files, and deployed only if the check passed.
+#
+# zizmor reports every workflow_run as dangerous: the workflow is matched by its name, so a
+# fork's pull request that adds a workflow of that name would start this one here, with a
+# token that may deploy the page. Nothing of that run is used. The page is built from a `v`
+# tag of this repository, never from the run's commit or its artefacts, and the `which` job
+# goes on only after a run of publish.yml itself: only workflow_run starts that file, and its
+# head is this repository. A run a fork's pull request started has the event pull_request and
+# the fork for its head.
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["Publish to PyPI"]
     types: [completed]
   workflow_dispatch:
@@ -39,7 +47,9 @@ jobs:
     if: >-
       github.repository == 'BasileChretien/manuscript-guard'
       && (github.event_name == 'workflow_dispatch'
-          || github.event.workflow_run.conclusion == 'success')
+          || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.event == 'workflow_run'
+              && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -48,8 +58,9 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: tag
         shell: bash
@@ -84,11 +95,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           ref: ${{ needs.which.outputs.tag }}
-      - uses: ./.github/actions/audit-page
-      - uses: actions/upload-pages-artifact@v5
+      # The tag's own action, from the files just checked out: `$/` would take the one at the
+      # commit that runs, main's, which may build the page another way than the release did.
+      - uses: ./.github/actions/audit-page # zizmor: ignore[self-repository]
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
 
@@ -104,4 +118,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

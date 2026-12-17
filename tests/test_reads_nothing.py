@@ -129,6 +129,9 @@ COMMANDS = {
                    "a project or outside one"),
     "install-skills": Zero("the plugin's skills", why="it refuses when it finds none (exit 2)"),
     "journal": Zero("the journal profiles", why="it lists what there is, none included"),
+    "lsp": Zero("the editor's messages, and the project of each document it is sent",
+                why="it is a server and waits on its input, so it is not run here; a file "
+                "in no project gets no diagnostics, and its log says so"),
     "lookup": Zero("the DOIs and PMIDs of the cited references", exits=2,
                    argv=("lookup", "{project}")),
     "methods": Zero("the analysis files", why="it prints `analysis_files`, 0 included"),
@@ -307,6 +310,8 @@ LATEX = {
     "explain": ("reads", ("explain", "{tex}")),
     "fetch": ("no manuscript", ("fetch", "STROBE")),
     "hook": ("reads", ("hook", "session-start")),
+    # Each save runs `check`, which reads it; the reading while typing reads Markdown only.
+    "lsp": ("reads", ("lsp",)),
     "impact": ("refuses", ("impact", "{project}/paper.yaml")),
     "import": ("refuses", ("import", "{project}/returned.docx", "{project}")),
     # Without `--latex` it would put `main.md` beside `main.tex` (step 12).

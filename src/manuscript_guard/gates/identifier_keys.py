@@ -117,12 +117,14 @@ def normal(key: IdentifierKey) -> str:
 def cut_short(citekey: str, glued: str) -> str | None:
     """The whole key a plain DOI key was cut from, where the text glued to it (`glued`, what
     `zotero.find_citations` read after the key with no space) is the rest of a DOI: a bracket
-    or a semicolon and more. None for any other key, and for one that was not cut."""
+    or a semicolon and more. None for any other key, and for one that was not cut. It ends
+    where `cut_doi` ends it, and then without the stops and the bracket of the sentence's
+    before that: `"as @doi:10.1016/S0140-6736(20)30183-5."` is that DOI (round 3 of #1156)."""
     key = identifier_key(citekey)
     # The stops a plain key can hold come first, then the character that ended it.
     if key is None or key.kind != "doi" or _RUNS_ON.match(glued.lstrip(".:")) is None:
         return None
-    return _balanced(citekey + glued)
+    return _balanced(cut_doi(citekey + glued))
 
 
 def _balanced(written: str) -> str:
@@ -142,9 +144,6 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
     the key. A key with an entry of the author's is that entry's, and is checked as any
     other is. None for any other citation."""
     whole = cut_short(use.citekey, use.glued)
-    if whole is not None:
-        # Its hint names the DOI without what is glued to it (round 2 of #1156).
-        whole = cut_doi(whole)
     if (said := _unreadable_finding(use, whole)) is not None:
         return said
     if whole is not None:
@@ -186,9 +185,9 @@ def _unreadable_finding(use, whole: str | None) -> Finding | None:
     """A well-formed identifier key, or the whole of a DOI key cut short, that holds a
     character pandoc cannot read in a `.bib` key: said whether or not references.bib holds an
     entry under it, since pandoc reads none of the file. In braces cannot help, so it is said
-    in place of the key cut short. `whole` is a cut key as `cut_doi` reads it, up to what ends
-    the key: `[@doi:10.1016/S0140-6736(20)30183-5,p. 4]` was said to hold "," (round 1 of
-    #1156)."""
+    in place of the key cut short. `whole` is a cut key as `cut_short` reads it, up to what
+    ends the key: `[@doi:10.1016/S0140-6736(20)30183-5,p. 4]` was said to hold "," (round 1
+    of #1156)."""
     key = identifier_key(whole or use.citekey)
     if key is None or malformed(key) is not None or not (held := unreadable(key)):
         return None

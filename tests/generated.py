@@ -24459,8 +24459,9 @@ def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[s
     """Text citing a braced DOI key that holds each character of `UNREADABLE_IN_KEYS` and each
     of `READABLE_IN_KEYS`, in a group, with a locator or narrative, the SICI DOI written
     plain, and with a comma and a locator glued to it; and a DOI of `CUT_READABLE` written
-    plain with a comma and a locator glued to it, in quotation marks (round 1 of #1156), and
-    with the next key of its group glued to it, braced (round 2), in an order drawn among drawn
+    plain with a comma and a locator glued to it, in quotation marks (round 1 of #1156), with
+    the next key of its group glued to it, braced (round 2), and in quotation marks with a
+    period or a bracket of the sentence's inside them (round 3), in an order drawn among drawn
     words. Then the whole keys pandoc cannot read, those it can, and the DOI of each citation
     cut short of one it can read. Every kind in every example, so that a rule broken for one
     fails under any seed."""
@@ -24476,13 +24477,14 @@ def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[s
     unreadable += [SICI_KEY, SICI_KEY]
     cut = draw(st.sampled_from(CUT_READABLE))
     group = f"{draw(st.sampled_from(('', '-')))}@{{{draw(st.sampled_from(GROUP_KEYS))}}}"
-    pieces += [f"[@{cut},p. {draw(st.integers(1, 99))}]", f'"as @{cut}"', f"[@{cut};{group}]"]
+    pieces += [f"[@{cut},p. {draw(st.integers(1, 99))}]", f'"as @{cut}"', f"[@{cut};{group}]",
+               f'"as @{cut}."', f'"(see @{cut})"']
     text = "".join(
         f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
         f"{piece}{draw(st.sampled_from((' ', '. ', chr(10))))}"
         for piece in draw(st.permutations(pieces))
     )
-    return text, unreadable, readable, [cut] * 3
+    return text, unreadable, readable, [cut] * 5
 
 
 #: The words of a registry's title, by kind (`registry_titles`): a name, which a title in

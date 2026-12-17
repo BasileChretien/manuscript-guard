@@ -37,11 +37,11 @@ expected:
   - reading: report passages
     why: >-
       a line of a reviewer's report that opens on ">" under a line of the report's own goes on
-      with that paragraph, as pandoc reads it (round 2 of #1114), and the number in brackets on
-      it is the report's citation. The generated reports now hold six such paragraphs, each
-      citing work 4 on that line, which the base leaves out as quotations and the working tree
-      reads; and a quotation under a heading and one past a line without its mark, which both
-      leave out
+      with that line's sentence, as pandoc reads the paragraph (#1134): in each of the six
+      wrapped paragraphs the sentence citing work 4 is now the whole sentence on the line it
+      opens on, "The rate held at p > 0.05 in wrapped cohort 1 [4].", where the base cut it
+      at the ">" line and held only what followed to the passages. The entry of #1127 for
+      this reading is spent
   - reading: spreads of named means
     why: >-
       GRIMMER tries the samples of two to four whole numbers (B2, where scrutiny 1.0.0 refused
@@ -453,8 +453,11 @@ expected:
       it replaces, of a number after a link, is spent
   - reading: reworded
     why: >-
-      a number after a link on its line is counted among a sentence's numbers, where the
-      link's target hid it up to the next `)`
+      a sentence a paragraph wraps onto a line opening on a list's marker, a quotation's ">"
+      or another block's mark is one sentence, as pandoc reads the paragraph (round 2 of
+      #1114), so a claim moved in it is told on the line the sentence opens on, one line up
+      from the marked line the base cut it at. The entry it replaces, of a number after a
+      link, is spent
   - reading: import
     why: >-
       under "would merge into" and "NOT merged into" the import prints each changed
@@ -820,3 +823,16 @@ expected:
       it and the bare one stands alone; the base read the text as it stands, and G14 called
       "GPSRT" a short form never defined (item 10 of an author's paper's audit; Basile,
       2026-12-15, "Hyphen-dropped only")
+  - reading: claims sentences
+    why: >-
+      a line opening on a quotation's ">", a heading's "#", a list's marker, a number and its
+      stop or bracket, or a table's "|" opens a sentence only where pandoc opens a block there
+      (round 2 of #1114; Basile, 2026-12-16, "A: all five shapes"): the base cuts at every such
+      line, so that "p" over "> 0.05" is two sentences, and the working tree reads a line a
+      paragraph, a list item or a quotation's paragraph goes on in the sentence above it
+  - reading: communicate anchors
+    why: >-
+      a line opening on a block's mark under a paragraph's or a list item's line, "ALT was"
+      over "> 3 times its upper bound.", or "|-1.0" under an item's "___", is that text's, as
+      pandoc reads it (round 2 of #1114), so the lines are one claiming sentence where the
+      base read two

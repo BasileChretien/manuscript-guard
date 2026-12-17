@@ -192,10 +192,9 @@ def _sentences(text: str) -> list[int]:
     the next, and a stretch with no letter of prose, an item that is only a code span, is
     one of its own. A cut just after one of `ABBREVIATIONS` is not made, unless a block,
     a blank line, a heading or an item of a list, opens there."""
-    from manuscript_guard.claims import _BLOCK, readable, sentence_spans
+    from manuscript_guard.claims import block_cuts, readable, sentence_spans
 
-    read = readable(text)
-    blocks = {found.start() + 1 for found in _BLOCK.finditer(read)}
+    blocks = block_cuts(text, readable(text))
     cuts = {0, len(text)}
     for start, _first, end in sentence_spans(text):
         cuts.update((start, end))

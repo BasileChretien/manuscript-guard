@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
 
-import yaml
+from manuscript_guard.shipped import shipped_yaml
 
 AUTHORS, CORRESPONDING, CONTRIBUTIONS = "authors", "corresponding", "contributions"
 FUNDING, INTERESTS, ETHICS, DATA = "funding", "interests", "ethics", "data"
@@ -94,7 +94,7 @@ class Open:
 def table() -> dict[str, Question]:
     """The questions, by id, in the order they are asked."""
     source = resources.files("manuscript_guard").joinpath("data", "author_questions.yaml")
-    held = yaml.safe_load(source.read_text(encoding="utf-8"))["questions"]
+    held = shipped_yaml(source)["questions"]
     return {one["id"]: Question(**{key: " ".join(str(value).split())
                                    for key, value in one.items()}) for one in held}  # fmt: skip
 

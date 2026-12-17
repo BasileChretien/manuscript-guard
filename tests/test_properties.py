@@ -21350,8 +21350,8 @@ def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kep
 ) -> None:
     """The block is added after the file as it was, byte for byte; read back whole; written
     again with other entries, the rest of the file unchanged; and what `sync-bib` keeps is the
-    author's entries under DOI or PMID keys and the block, and not one under an arXiv key,
-    which Zotero is asked for (round 1 of #1115)."""
+    author's entries under identifier keys and the block, and not one under a malformed
+    identifier key, which Zotero is asked for (round 1 of #1115)."""
     outside, first, second = drawn
     once = written_module.with_block(outside, first)
     assert once.startswith(outside), (outside, once)
@@ -21362,10 +21362,12 @@ def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kep
         written_module.parts(once).before + written_module.parts(once).after)
     assert written_module.hand_written(twice) == {"smith2020", "doe2019",
                                                   "doi:10.1038/nature12373", "pmid:15317031",
-                                                  "arxiv:2101.00001"}  # fmt: skip
+                                                  "isbn:9780262033848",
+                                                  "arxiv:17060.3762"}  # fmt: skip
     kept = written_module.kept(twice)
     assert kept.endswith(written_module.END + "\n") and second in kept, kept
     assert "@article{doi:10.1038/nature12373," in kept and "@misc{pmid:15317031," in kept
+    assert "@book{isbn:9780262033848," in kept
     assert "smith2020" not in kept and "jabref" not in kept and "arxiv" not in kept, kept
     assert written_module.with_block(twice, "") == written_module.parts(twice).before + (
         written_module._block("") + written_module.parts(twice).after)
@@ -21415,6 +21417,101 @@ def _sync_bib_keeps_every_identifier_key(patch: pytest.MonkeyPatch) -> None:
 def _sync_bib_keeps_only_the_block(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(written_module, "kept", lambda text: written_module._block(
         written_module.parts(text).inside or ""))  # fmt: skip
+
+
+# ------------------------------------- a work cited by its arXiv identifier or ISBN, G7
+
+from generated import arxiv_identifiers, catalogue_titles, isbns  # noqa: E402
+
+from manuscript_guard.lookup import catalogues as catalogues_module  # noqa: E402
+
+
+def _rests_on_one_word(library: str, citoid: str, subtitle: str = "") -> str | None:
+    """What G7 says of an ISBN both catalogues have, under these titles."""
+    found = {"status": "found", "title": library, **({"subtitle": subtitle} if subtitle else {})}
+    return written_module.unconfirmed({"open_library": found,
+                                       "citoid": {"status": "found", "title": citoid}})
+
+
+@holds(100, catalogue_titles())
+def test_two_catalogues_agree_on_a_title_whichever_gives_which(drawn: dict[str, str]) -> None:
+    """An ISBN rests on both catalogues' word where each title holds 85% of the other's words
+    (`literature/written.unconfirmed`): a title agrees with itself in any case, and with
+    itself and its subtitle, which Open Library keeps apart and Citoid writes after a colon;
+    the title with two words or more added, and another book's, disagree with it, whichever
+    catalogue gives which."""
+    title, subtitle = drawn["title"], drawn["subtitle"]
+    assert _rests_on_one_word(title, drawn["cased"]) is None
+    assert _rests_on_one_word(drawn["cased"], title) is None
+    assert _rests_on_one_word(title, f"{title}: {subtitle}", subtitle) is None
+    assert _rests_on_one_word(title, title, subtitle) is None
+    for library, citoid in ((title, drawn["added"]), (drawn["added"], title),
+                            (title, drawn["other"]), (drawn["other"], title)):  # fmt: skip
+        assert _rests_on_one_word(library, citoid) is not None, (library, citoid)
+
+
+@holds(100, isbns())
+def test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book(drawn: dict[str, str]) -> None:
+    """An ISBN-10 and the ISBN-13 it equals, hyphens anywhere, are one book's key: the record
+    of each is bound to the same thirteen digits (`gates/identifier_keys.normal`); an ISBN-13
+    that opens with 979 is its own."""
+    for written, digits in ((drawn["ten"], drawn["digits"]), (drawn["thirteen"], drawn["digits"]),
+                            (drawn["other"], drawn["other_digits"])):  # fmt: skip
+        key = identifier_keys_module.looked_up(f"isbn:{written}")
+        assert key is not None and identifier_keys_module.normal(key) == digits, written
+
+
+@holds(100, arxiv_identifiers())
+def test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it(
+    drawn: dict[str, str],
+) -> None:
+    """DataCite registers a preprint's DOI without a version, `10.48550/arXiv.<id>`; arXiv's
+    API is asked for the identifier as cited, where DataCite does not know it. Each form of
+    identifier, cited with its version and without."""
+    from datetime import date
+
+    from manuscript_guard.lookup import run as lookup_run
+    from manuscript_guard.lookup.http import Response
+
+    services = lookup_run.Services(datacite="https://d.test/", arxiv="https://a.test/q")
+    for identifier in (drawn["new"], drawn["old"]):
+        for cited in (identifier, f"{identifier}v{drawn['version']}"):
+            assert identifier_keys_module.looked_up(f"arxiv:{cited}") is not None, cited
+            asked = []
+
+            def ask(request, asked=asked):
+                asked.append(request)
+                return Response(404, {}, b"{}")
+
+            planned = lookup_run.Planned(f"arxiv:{cited}", arxiv=cited, written=True)
+            lookup_run.look_up(planned, ask, services, lookup_run.Credentials(),
+                               date(2026, 12, 16))  # fmt: skip
+            assert [r.url for r in asked] == [
+                f"https://d.test/10.48550/arxiv.{identifier}",
+                f"https://a.test/q?id_list={cited.replace('/', '%2F')}"], (cited, asked)
+
+
+def _catalogues_agree_one_way(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.lookups import TITLE_HELD, title_held
+
+    patch.setattr(written_module, "_titles_agree", lambda library, theirs: (
+        title_held(library.get("title") or "", theirs) or 0) >= TITLE_HELD)  # fmt: skip
+
+
+def _a_catalogue_s_subtitle_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    original = written_module._titles_agree
+    patch.setattr(written_module, "_titles_agree", lambda library, theirs: original(
+        {"title": library.get("title")}, theirs))  # fmt: skip
+
+
+def _an_isbn_10_is_looked_up_as_typed(patch: pytest.MonkeyPatch) -> None:
+    original = identifier_keys_module.normal
+    patch.setattr(identifier_keys_module, "normal", lambda key: re.sub(
+        r"[\s-]", "", key.identifier) if key.kind == "isbn" else original(key))  # fmt: skip
+
+
+def _datacite_is_asked_for_the_version_cited(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(catalogues_module, "without_version", lambda identifier: identifier)
 
 
 # ------------------------------------------------------- a citation typed as text, G2
@@ -24288,6 +24385,63 @@ def test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands(
     report = compare(before, after, MAIN)
     assert [(one.code, one.line) for one in report.findings] == expected, report.findings
     assert report.ok
+
+
+from generated import marked_wraps  # noqa: E402
+
+
+@holds(40, marked_wraps())
+def test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Pandoc lets no quotation, heading, list or table interrupt a paragraph, and reads a
+    quotation's lines, their marks taken off, as a document of their own. So a hard wrap that
+    puts a block's mark at a line's start, in a paragraph, a quotation's paragraph or a list
+    item, leaves the line in its sentence, while an item, a heading, a table's row, a line of a
+    line block and a quotation's second paragraph each open one (round 2 of #1114). Every block
+    of `MARKED_BLOCKS` is in each example, and each mark of `BLOCK_MARKS` opens a line in each
+    of its paragraphs."""
+    text, keys = drawn
+    assert READINGS["claims sentences"]()(text) == keys, text
+
+
+#: A line opening on a block's mark, as `claims.block_cuts` finds one: its offset is the one
+#: after the line feed.
+_MARKED_LINE = re.compile(r"\n[ \t]*(?:#|>|[-*+][ \t]|\d+[.)][ \t]|\|)")
+
+
+@holds(40, marked_wraps())
+def test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Pandoc's rules are Markdown's: a PDF's lines, with no blank line between its blocks,
+    open a sentence at every line opening on a block's mark, as `claims` reads them, as the
+    audit's view of a PDF reads them and as `compare` reads a PDF version: no sentence runs
+    over such a line's start (round 1 of #1134). Each example opens lines on every mark of
+    `BLOCK_MARKS`, in paragraphs, quotations and list items."""
+    from manuscript_guard.audit import _Source, _views
+    from manuscript_guard.comparing.differences import _Read, claim_moves
+    from manuscript_guard.comparing.versions import Version
+
+    text, _keys = drawn
+    marked = [found.start() + 1 for found in _MARKED_LINE.finditer(text)]
+    pdf = _Source(Path("paper.pdf"), text, text, text, text, (), True, True, wrapped=True)
+    (view,) = _views(pdf)
+    read = {
+        "claims": [(first, end) for _start, first, end in
+                   claims_module.sentence_spans(text, markdown=False)],
+        "audit": [(sentence.first, sentence.end) for sentence in view.sentences],
+        "compare": [(first, end) for _start, first, end in
+                    _Read(Version(Path("v.pdf"), "PDF", text, (), (), ())).spans],
+    }  # fmt: skip
+    for reader, spans in read.items():
+        over = [(first, end) for first, end in spans if any(first < at < end for at in marked)]
+        assert not over, (reader, [text[first:end] for first, end in over], text)
+    # Compare's Claims section: a claim made stronger in a list's item is placed on the item.
+    was, now = (Version(Path("v.pdf"), "PDF", f"{text}\nWe kept:\n1. data that {said} harm\n",
+                        (), (), ()) for said in ("may cause", "causes"))  # fmt: skip
+    moved = [item.line for item in claim_moves(was, now)]
+    assert moved == [now.text.count("\n")], ("compare claims", moved, text)
 
 
 # ------------------------------------------------- a communication's anchors and its claims
@@ -29736,6 +29890,96 @@ def _inline_code_is_read_as_prose(patch: pytest.MonkeyPatch) -> None:
 
 def _a_comment_is_read_as_prose(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(claims_module, "mask", lambda text: text)
+
+
+def _read_going_on_afresh(patch: pytest.MonkeyPatch) -> None:
+    """`lines_going_on` without its cache, so that a rule broken under it is read, and the
+    cache keeps no answer of the broken rule's."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", blocks.lines_going_on.__wrapped__)
+
+
+def _every_line_opening_on_a_mark_opens_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    """The cut before round 2 of #1114: "p" over "> 0.05" was two sentences."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", lambda text: frozenset())
+
+
+def _a_quotation_s_lines_are_not_read_as_a_document(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_DEEPEST_QUOTE", 0)
+
+
+def _every_line_of_a_quotation_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        return real(text, depth) | {number for first, last in walk.quotes
+                                    for number in range(first + 1, last + 1)}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_s_next_item_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        items = set(walk.items)
+        return real(text, depth) | {number for number, line in enumerate(walk.lines)
+                                    if line.start in items}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_item_s_lines_are_read_as_a_quotation_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks._Walk, "_no_paragraph", lambda self, index: True)
+
+
+def _an_item_s_block_is_a_paragraph_unless_it_is_quoted(patch: pytest.MonkeyPatch) -> None:
+    """The walk as round 2 of #1114 left it: an item's block is read as a paragraph unless it
+    opens on `>`."""
+    from manuscript_guard.text import blocks
+
+    def quoted(self, index: int) -> bool:
+        shown = self.lines[index].shown
+        found = self._marker(index)
+        if found is not None:
+            base, item = found
+            shown = (shown.expandtabs(4)[base:] if base else shown)[item.end() :]
+        return shown.lstrip(" \t").startswith(">")
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks._Walk, "_no_paragraph", quoted)
+
+
+def _a_text_that_is_no_markdown_is_read_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    real = claims_module.block_cuts
+    patch.setattr(claims_module, "block_cuts",
+                  lambda text, read, markdown=True: real(text, read))  # fmt: skip
+
+
+def _the_audit_reads_a_pdf_s_lines_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    real = claims_module.sentence_pieces
+
+    def pieces(text, read, lines=False, cuts=(), markdown=True):
+        return real(text, read, lines, cuts)
+
+    patch.setattr(claims_module, "sentence_pieces", pieces)
 
 
 def _a_deleted_stretch_is_left_out(patch: pytest.MonkeyPatch) -> None:
@@ -40299,6 +40543,22 @@ BROKEN = {
         _sync_bib_keeps_only_the_block,
         test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
     ),
+    "an ISBN's two titles agree where Citoid's holds Open Library's": (
+        _catalogues_agree_one_way,
+        test_two_catalogues_agree_on_a_title_whichever_gives_which,
+    ),
+    "a catalogue's subtitle is not read": (
+        _a_catalogue_s_subtitle_is_not_read,
+        test_two_catalogues_agree_on_a_title_whichever_gives_which,
+    ),
+    "an ISBN-10 key is looked up as typed": (
+        _an_isbn_10_is_looked_up_as_typed,
+        test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book,
+    ),
+    "DataCite is asked for the version of an arXiv preprint cited": (
+        _datacite_is_asked_for_the_version_cited,
+        test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it,
+    ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
@@ -47287,6 +47547,38 @@ BROKEN = {
     "a comment is read for a claim's words": (
         _a_comment_is_read_as_prose,
         test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands,
+    ),
+    "a sentence is cut at every line opening on a block's mark": (
+        _every_line_opening_on_a_mark_opens_a_sentence,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a quotation's lines are not read as a document of their own": (
+        _a_quotation_s_lines_are_not_read_as_a_document,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "every line of a quotation goes on its sentence": (
+        _every_line_of_a_quotation_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list's next item goes on the sentence above it": (
+        _a_list_s_next_item_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list item's lines are read as a quotation's": (
+        _a_list_item_s_lines_are_read_as_a_quotation_s,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list item's heading, table or line block is read as a paragraph": (
+        _an_item_s_block_is_a_paragraph_unless_it_is_quoted,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a text that is no Markdown is read as Markdown": (
+        _a_text_that_is_no_markdown_is_read_as_markdown,
+        test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark,
+    ),
+    "the audit reads a PDF's lines as Markdown": (
+        _the_audit_reads_a_pdf_s_lines_as_markdown,
+        test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark,
     ),
     **{
         what: (

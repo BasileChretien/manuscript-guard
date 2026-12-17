@@ -578,6 +578,20 @@ def _summaries() -> Reading:
     return summaries
 
 
+@reading("claims sentences")
+def _claims_sentences() -> Reading:
+    """Each sentence of a Markdown text as `claims` cuts it, by its key: the cut G8,
+    `reworded`, the software named in the Methods, the interval words, the places of quotes,
+    `communicate` and the audit's cited sentences and causal words all read through
+    (`claims.sentence_pieces`)."""
+    from manuscript_guard.claims import sentences
+
+    def cut(text: str) -> list[str]:
+        return [one.key for one in sentences(text)]
+
+    return cut
+
+
 @reading("summary claims")
 def _summary_claims() -> Reading:
     """Each sentence of a file's summaries G8 says claims more than every Results sentence
@@ -2019,6 +2033,25 @@ def _written_titles() -> Reading:
         return [value, title_words(read)]
 
     return written
+
+
+@reading("catalogue titles")
+def _catalogue_titles() -> Reading:
+    """Whether the entry of a book cited by its ISBN rests on one catalogue's word, where
+    Open Library gives one title, with its subtitle apart, and Citoid another, each way round
+    (`literature/written.unconfirmed`)."""
+    from manuscript_guard.literature.written import unconfirmed
+
+    def one(library: str, subtitle: str, citoid: str) -> str | None:
+        found = {"status": "found", "title": library, "subtitle": subtitle}
+        return unconfirmed({"open_library": found, "citoid": {"status": "found",
+                                                              "title": citoid}})  # fmt: skip
+
+    def said(given: dict[str, str]) -> list[str | None]:
+        return [one(given["library"], given["subtitle"], given["citoid"]),
+                one(given["citoid"], given["subtitle"], given["library"])]
+
+    return said
 
 
 @reading("title alike")

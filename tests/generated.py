@@ -20352,6 +20352,8 @@ _SIMPLE = (
 #: a quotation, a row, and a line that holds only a comment, which is blanked and so a
 #: blank line. "2)" is the ordered item no stop also cuts: "1." is one.
 _BLOCK_OPENERS = ("- ", "* ", "+ ", "1. ", "2) ", "# ", "> ", "| ", "<!-- a note -->\n")
+#: The marks of `_BLOCK_OPENERS` pandoc reads into a list item's paragraph above them (#1134).
+_ITEM_GOES_ON = ("# ", "> ", "| ")
 _PLAIN = tuple(word for word in FILLER if word != "the")
 
 
@@ -20478,6 +20480,8 @@ def claim_edits(draw: st.DrawFn) -> tuple[str, str, list[tuple[str, int]]]:
             # Lines that open blocks, with no stop at their ends: only the lines cut them.
             # One paragraph for each way a line opens one, the edited line opened so, since
             # a rule broken for one of them is seen only there. The lines around it stand.
+            # A heading's, a quotation's or a table's mark goes on with the item above it,
+            # as pandoc reads it, so the sentence the edit changed opens on that item.
             for opener in draw(st.permutations(_BLOCK_OPENERS)):
                 was, now, told = pair(draw(st.sampled_from(_SIMPLE)))
                 mark = next(marks)
@@ -20486,7 +20490,8 @@ def claim_edits(draw: st.DrawFn) -> tuple[str, str, list[tuple[str, int]]]:
                 item_was = opener + written(was, mark, stop=False)
                 item_now = opener + written(now, mark, stop=False)
                 before.append(f"{top}\n{item_was}\n{low}")
-                after.append((f"{top}\n{item_now}\n{low}", told, f"{top}\n{opener}"))
+                ahead = "" if opener in _ITEM_GOES_ON else f"{top}\n{opener}"
+                after.append((f"{top}\n{item_now}\n{low}", told, ahead))
         else:
             was, now, told = pair(did)
             mark = next(marks)
@@ -24549,7 +24554,8 @@ BIB_OUTSIDES = (
     "@comment{jabref-meta: databaseType:biblatex;}\n\n",
     "@article{doi:10.1038/nature12373,\n  title = {Mine},\n}  \n",
     "@misc{pmid:15317031, title = {Also mine}}\n\n\n",
-    "@article{arxiv:2101.00001, title = {Zotero's}}\n",
+    "@book{isbn:9780262033848, title = {Mine too}}\n",
+    "@article{arxiv:17060.3762, title = {Zotero's}}\n",
 )
 
 
@@ -24568,6 +24574,64 @@ def bib_with_entries(draw: st.DrawFn) -> tuple[str, str, str]:
         return "\n".join(f"@article{{{key},\n  title = {{{key[-1]}}},\n}}\n" for key in keys)
 
     return outside, entries(), entries()
+
+
+#: The words of a book's title as a catalogue gives it, and of another book's, none of them
+#: one of the first's.
+CATALOGUE_WORDS = ("introduction", "algorithms", "clinical", "pharmacology", "drug", "safety",
+                   "principles", "practice", "handbook", "of", "and", "the")
+CATALOGUE_OTHER = ("history", "france", "gardening", "selected", "poems", "letters")
+
+
+@st.composite
+def catalogue_titles(draw: st.DrawFn) -> dict[str, str]:
+    """Two catalogues' titles of one ISBN, with every kind of difference in each example:
+    the title of three to eight words; its words each in a case drawn; a subtitle of two to
+    four words, which Open Library keeps apart and Citoid writes after a colon; the title with
+    two to four words added, which holds less than 85% of its words; and another book's."""
+    words = draw(st.lists(st.sampled_from(CATALOGUE_WORDS), min_size=3, max_size=8))
+    title = " ".join(words)
+    cased = " ".join(draw(st.sampled_from((w, w.capitalize(), w.upper()))) for w in words)
+    subtitle, added = (" ".join(draw(st.lists(st.sampled_from(CATALOGUE_WORDS), min_size=2,
+                                              max_size=4))) for _ in range(2))  # fmt: skip
+    other = draw(st.lists(st.sampled_from(CATALOGUE_OTHER), min_size=3, max_size=6))
+    return {"title": title[0].upper() + title[1:], "cased": cased, "subtitle": subtitle,
+            "added": f"{title} {added}", "other": " ".join(other)}  # fmt: skip
+
+
+@st.composite
+def isbns(draw: st.DrawFn) -> dict[str, str]:
+    """A book's ISBN as the ISBN-10 and as the ISBN-13 it equals, each with hyphens where
+    drawn; and an ISBN-13 that opens with 979, which has no ISBN-10. `digits` is the ISBN-13
+    the first two name, without hyphens."""
+    body = draw(st.text("0123456789", min_size=9, max_size=9))
+    ten = sum((10 - at) * int(d) for at, d in enumerate(body))
+    ten = body + "0123456789X"[(11 - ten % 11) % 11]
+    digits = _isbn13("978" + body)
+    other = _isbn13("979" + draw(st.text("0123456789", min_size=9, max_size=9)))
+
+    def hyphened(written: str) -> str:
+        cuts = draw(st.sets(st.integers(1, len(written) - 1), max_size=4))
+        return "".join(("-" if at in cuts else "") + c for at, c in enumerate(written))
+
+    return {"ten": hyphened(ten), "thirteen": hyphened(digits), "digits": digits,
+            "other": hyphened(other), "other_digits": other}  # fmt: skip
+
+
+def _isbn13(twelve: str) -> str:
+    check = (10 - sum(int(d) * (1 if at % 2 == 0 else 3) for at, d in enumerate(twelve)) % 10)
+    return twelve + str(check % 10)
+
+
+@st.composite
+def arxiv_identifiers(draw: st.DrawFn) -> dict[str, str]:
+    """An arXiv identifier of each form, without a version: since 2007's, "2101.01234", and
+    the one before, "hep-th/9901001" or "math.GT/0309136"; and a version to cite each at."""
+    month = draw(st.integers(1, 12))
+    new = f"{draw(st.integers(7, 29)):02d}{month:02d}.{draw(st.integers(1, 99999)):05d}"
+    archive = draw(st.sampled_from(("hep-th", "math.GT", "cond-mat", "astro-ph", "q-bio")))
+    old = f"{archive}/{draw(st.integers(91, 99)):02d}{month:02d}{draw(st.integers(1, 999)):03d}"
+    return {"new": new, "old": old, "version": str(draw(st.integers(1, 12)))}
 
 
 #: Whole blocks for the reading of citations (`INPUTS`): identifier keys plain, braced and
@@ -29118,6 +29182,163 @@ def rewrapped(text: str, every: int = 3) -> str:
     return "\n".join(wrapped(line) for line in text.split("\n"))
 
 
+# ---------------------------------------------- a sentence at a line opening on a block's mark
+
+#: What opens a block where a line begins with it, each with the word after it: a quotation's
+#: ">", a heading's "#", a list's marker, a number and its stop or bracket, a table's "|".
+#: Wrapped to a line's start inside a paragraph, each is the paragraph's text to pandoc, which
+#: lets no quotation, heading, list or table interrupt one (`claims.block_cuts`).
+BLOCK_MARKS = ("> 0.05", "# 3", "- 3", "* 3", "+ 3", "2019. by", "3) and", "|d| of")
+#: The marks a list item's line may open on and stay the item's: the others open an item.
+_ITEM_MARKS = ("> 0.05", "# 3", "|d| of")
+#: The blocks of a `marked_wraps` document, each in every example: a paragraph, a quotation, a
+#: quotation in a quotation and a quotation of two paragraphs, each hard-wrapped before every
+#: mark; a list and a numbered list whose items' lines open on marks, one in a quotation; a
+#: heading straight over a quotation and over a list; a table; a line block; and a list whose
+#: items hold blocks that open no paragraph (`ITEM_BLOCKS`).
+MARKED_BLOCKS = ("paragraph", "quotation", "nested quotation", "quotation's paragraphs",
+                 "list", "numbered list", "list in a quotation", "heading over a quotation",
+                 "heading over a list", "table", "line block", "list of blocks")  # fmt: skip
+#: The blocks of a "list of blocks", an item each in every example, each under the item's
+#: paragraph after a blank line but the last, on the item's marker: a heading's hashes, a
+#: table, a line block and a title over its underline, each with a line opening on a mark
+#: under it that pandoc opens a block at (round 1 of #1134).
+ITEM_BLOCKS = ("heading", "table", "line block", "setext heading", "heading on the marker")
+
+
+def _marked_lines(draw: st.DrawFn, marks: tuple[str, ...]) -> list[str]:
+    """Words of `FILLER` with each of `marks` among them, wrapped onto lines at drawn spaces
+    and before every mark, never after one: a mark alone at a line's end could underline the
+    line above it as a heading."""
+    units = [draw(st.sampled_from(FILLER)) for _ in range(draw(st.integers(1, 3)))]
+    for mark in draw(st.permutations(marks)):
+        units += [mark, *(draw(st.sampled_from(FILLER)) for _ in range(draw(st.integers(1, 3))))]
+    lines = [units[0]]
+    for unit in units[1:]:
+        if unit in marks or draw(st.integers(0, 3)) == 0:
+            lines.append(unit)
+        else:
+            lines[-1] += " " + unit
+    return lines
+
+
+def _quoted(draw: st.DrawFn, lines: list[str], marks: str) -> list[str]:
+    """`lines` as a quotation's, each after `marks`, a line after the first sometimes with one
+    mark fewer or none, as pandoc's lazy lines go on with a quotation's paragraph."""
+    shorter = (marks[2:], "") if len(marks) > 2 else ("",)
+    return [marks + lines[0]] + [
+        (draw(st.sampled_from(shorter)) if draw(st.integers(0, 3)) == 0 else marks) + line
+        for line in lines[1:]
+    ]
+
+
+def _items(draw: st.DrawFn, markers: list[str]) -> list[list[str]]:
+    """A list's items, each after its marker, its lines after the first opening on a mark of
+    `_ITEM_MARKS` or a word, indented to the item's text or at the margin."""
+    found = []
+    for marker in markers:
+        lines = _marked_lines(draw, _ITEM_MARKS)
+        indent = " " * len(marker)
+        found.append([marker + lines[0]] + [(indent if draw(st.booleans()) else "") + line
+                                            for line in lines[1:]])  # fmt: skip
+    return found
+
+
+def _item_block(draw: st.DrawFn, kind: str, marker: str,
+                words: Callable[[], str]) -> tuple[list[str], list[list[str]]]:
+    """An item of a "list of blocks", holding a block of the `kind` drawn, and its sentences'
+    lines. The item's paragraph is hard-wrapped before each of `_ITEM_MARKS`."""
+    indent = " " * len(marker)
+    heading = "#" * draw(st.integers(1, 3)) + " " + words()
+    quoted = "> " + words()
+    if kind == "heading on the marker":
+        return [marker + heading, indent + quoted], [[marker + heading], [quoted]]
+    lines = _marked_lines(draw, _ITEM_MARKS)
+    paragraph = [marker + lines[0], *(indent + line for line in lines[1:])]
+    lines = [*paragraph, ""]
+    if kind == "heading":
+        inner = [[heading], [quoted]]
+    elif kind == "table":
+        inner = [[f"| {words()} | {words()} |"] for _ in range(draw(st.integers(2, 3)))]
+        lines += [indent + inner[0][0], indent + "|---|---|"]
+        return [*lines, *(indent + row[0] for row in inner[1:])], [paragraph, *inner]
+    elif kind == "line block":
+        inner = [[f"| {words()}"] for _ in range(draw(st.integers(2, 3)))]
+    else:
+        title = words()
+        underline = draw(st.sampled_from(("---", "===", "----")))
+        lines += [indent + title, indent + underline]
+        return [*lines, indent + quoted], [paragraph, [title, underline], [quoted]]
+    return [*lines, *(indent + one[0] for one in inner)], [paragraph, *inner]
+
+
+def _key(lines: list[str]) -> str:
+    """A sentence on `lines` as `claims` keys it: its words, one space between each."""
+    return " ".join(" ".join(lines).split())
+
+
+@st.composite
+def marked_wraps(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """A Markdown document of every block of `MARKED_BLOCKS`, in a drawn order and parted by
+    blank lines, and the sentences `claims` reads in it, each by its key. Every paragraph, a
+    quotation's included, is hard-wrapped before each mark of `BLOCK_MARKS` (an item's lines
+    before each of `_ITEM_MARKS`), so each kind of mark opens a line in every example. A
+    paragraph, a quotation's paragraph, an item, a heading, a table's row and a line of a line
+    block are one sentence each, as no word holds a stop but "2019." before one in lower case;
+    the line between a quotation's paragraphs, ">", and a table's rule hold none."""
+
+    def words() -> str:
+        return " ".join(draw(st.sampled_from(FILLER)) for _ in range(draw(st.integers(1, 3))))
+
+    def block(kind: str) -> tuple[list[str], list[list[str]]]:
+        """The block's lines and its sentences' lines."""
+        if kind == "paragraph":
+            lines = _marked_lines(draw, BLOCK_MARKS)
+            return lines, [lines]
+        if kind in ("quotation", "nested quotation"):
+            lines = _quoted(draw, _marked_lines(draw, BLOCK_MARKS),
+                            "> " if kind == "quotation" else "> > ")
+            return lines, [lines]
+        if kind == "quotation's paragraphs":
+            first = _quoted(draw, _marked_lines(draw, BLOCK_MARKS), "> ")
+            second = ["> " + line for line in _marked_lines(draw, BLOCK_MARKS)]
+            return [*first, ">", *second], [first, second]
+        if kind in ("list", "numbered list", "list in a quotation"):
+            count = draw(st.integers(2, 3))
+            markers = ([f"{n}. " for n in range(1, count + 1)] if kind == "numbered list"
+                       else [draw(st.sampled_from("-*+")) + " "] * count)  # fmt: skip
+            items = _items(draw, markers)
+            if kind == "list in a quotation":
+                items = [["> " + line for line in item] for item in items]
+            return [line for item in items for line in item], items
+        if kind.startswith("heading over"):
+            title = ["#" * draw(st.integers(1, 3)) + " " + words()]
+            under, sentences = block("quotation" if kind.endswith("quotation") else "list")
+            return [*title, *under], [title, *sentences]
+        if kind == "table":
+            rows = [[f"| {words()} | {words()} |"] for _ in range(draw(st.integers(2, 4)))]
+            return [rows[0][0], "|---|---|", *(row[0] for row in rows[1:])], rows
+        if kind == "list of blocks":
+            # A blank line between items: a line opening on a marker under a quotation's
+            # line would be its lazy line.
+            marker = draw(st.sampled_from("-*+")) + " "
+            lines, sentences = [], []
+            for one in draw(st.permutations(ITEM_BLOCKS)):
+                item, said = _item_block(draw, one, marker, words)
+                lines += [*([""] if lines else []), *item]
+                sentences += said
+            return lines, sentences
+        lines = [[f"| {words()}"] for _ in range(draw(st.integers(2, 3)))]
+        return [line[0] for line in lines], lines
+
+    text, keys = [], []
+    for kind in draw(st.permutations(MARKED_BLOCKS)):
+        lines, sentences = block(kind)
+        text.append("\n".join(lines))
+        keys += [_key(one) for one in sentences]
+    return "\n\n".join(text) + "\n", keys
+
+
 # ------------------------------------------------------- what a figure script names by number
 
 #: R's colour names with digits that a figure script names a colour by: grey and gray from
@@ -30126,6 +30347,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         typed_list_papers().flatmap(
             lambda drawn: st.sampled_from([typed_list_body(paper) for _k, paper, _p in drawn]))),
     "checker sentences": texts(),
+    "claims sentences": marked_wraps().map(lambda drawn: drawn[0]),
     "checker methods": method_claims().flatmap(lambda drawn: st.sampled_from(drawn[:3])),
     "prose quotations": texts(QUOTED),
     "passages": passage_files().map(lambda drawn: drawn[0]),
@@ -30595,6 +30817,13 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "title held": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "written titles": st.one_of(
         registry_titles().flatmap(lambda drawn: st.sampled_from(drawn[:2])), lines()),
+    "catalogue titles": st.one_of(
+        catalogue_titles().flatmap(lambda drawn: st.sampled_from([
+            {"library": drawn["title"], "subtitle": "", "citoid": drawn[kind]}
+            for kind in ("cased", "added", "other")] + [
+            {"library": drawn["title"], "subtitle": drawn["subtitle"],
+             "citoid": f"{drawn['title']}: {drawn['subtitle']}"}])),
+        st.fixed_dictionaries({"library": lines(), "subtitle": lines(), "citoid": lines()})),
     "title alike": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "search words": lines(),
     "authors cited": lines(),

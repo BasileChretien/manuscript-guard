@@ -24,6 +24,7 @@ import yaml
 
 from manuscript_guard import __version__
 from manuscript_guard.auditing import editor
+from manuscript_guard.shipped import shipped_yaml
 
 DATA = Path(__file__).parent.parent / "data" / "letter.yaml"
 FLAG = "--letter"
@@ -54,7 +55,11 @@ class Sentences:
 
 def read(text: str) -> Sentences:
     """The sentences `text` holds, refused with a `ValueError` that says where it is wrong."""
-    raw = yaml.safe_load(text)
+    return _sentences(yaml.safe_load(text))
+
+
+def _sentences(raw: object) -> Sentences:
+    """`read`, of the document `raw`."""
     if not isinstance(raw, dict) or not isinstance(raw.get("kinds"), dict):
         raise ValueError(f"{DATA.name}: needs `kinds`, a mapping, and `further`")
     said = {**raw["kinds"], "further": raw.get("further")}
@@ -68,7 +73,7 @@ def read(text: str) -> Sentences:
 @cache
 def sentences() -> Sentences:
     """The sentences the package ships."""
-    return read(DATA.read_text(encoding="utf-8"))
+    return _sentences(shipped_yaml(DATA))
 
 
 def asked(kind) -> str:

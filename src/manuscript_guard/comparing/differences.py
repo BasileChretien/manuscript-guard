@@ -380,8 +380,10 @@ class _Read:
         text, self.line = prose(version, tables=tables)
         self.text = text
         self.facts = facts(text)
-        self.sentences = claims.sentences(text)
-        spans = claims.sentence_spans(text)
+        # A PDF's lines are no Markdown: a line opening on a list's marker opens a sentence.
+        markdown = version.kind != "PDF"
+        self.sentences = claims.sentences(text, markdown)
+        spans = claims.sentence_spans(text, markdown)
         starts = [start for start, _first, _end in spans]
         self.spans = spans
         self.of = [bisect_right(starts, fact.start) - 1 for fact in self.facts]
@@ -572,5 +574,5 @@ def claim_moves(old: Version, new: Version) -> list[Item]:
     return [
         measured(_item(CLAIMS, finding.code, finding.message.replace("before the edit", "in v1"),
                        new, line(finding.line), WARN))
-        for finding in claims.moved(was, now)
+        for finding in claims.moved(was, now, markdown=(old.kind != "PDF", new.kind != "PDF"))
     ]  # fmt: skip

@@ -366,11 +366,12 @@ def comment_items_of(text: str) -> list[tuple[str, int, str]]:
     return found
 
 
-def _sentences(text: str) -> tuple[list, list[tuple[int, int]], str]:
-    """A version's sentences, where each stands in the text all of them make, folded."""
-    read = claims.sentences(text)
+def _sentences(text: str, markdown: bool) -> tuple[list, list[tuple[int, int]], str]:
+    """A version's sentences, where each stands in the text all of them make, folded;
+    `markdown` is false for a PDF's text (`claims.block_cuts`)."""
+    read = claims.sentences(text, markdown)
     joined, spans = "", []
-    for _start, first, end in claims.sentence_spans(text):
+    for _start, first, end in claims.sentence_spans(text, markdown):
         said = folded(text[first:end])
         spans.append((len(joined), len(joined) + len(said)))
         joined += said + " "
@@ -381,14 +382,14 @@ def now_reads(quote: str, old: Version, new: Version) -> tuple[str, str | None]:
     """What v2 has where a passage of v1 stood: "changed" with v2's sentences there, or with
     None where they cannot be lined up; or "gone" where v2 has no sentence in its place."""
     before_text, after_text = prose(old, apart=False)[0], prose(new, apart=False)[0]
-    was, spans, joined = _sentences(before_text)
-    now = claims.sentences(after_text)
+    was, spans, joined = _sentences(before_text, old.kind != "PDF")
+    now = claims.sentences(after_text, new.kind != "PDF")
     at = joined.find(quote)
     if at < 0:
         return "changed", None
     stood = {k for k, (start, end) in enumerate(spans) if start < at + len(quote) and at < end}
     index = {id(sentence): k for k, sentence in enumerate(was)}
-    now_spans = claims.sentence_spans(after_text)
+    now_spans = claims.sentence_spans(after_text, new.kind != "PDF")
     now_index = {id(sentence): k for k, sentence in enumerate(now)}
     for before, after in claims.changed(was, now):
         if stood & {index[id(sentence)] for sentence in before}:

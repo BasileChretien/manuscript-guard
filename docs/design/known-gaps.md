@@ -81,9 +81,6 @@ a fix".
     read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
     to the References. Pinned by
     `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
-  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
-    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
-    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.
@@ -3547,18 +3544,42 @@ Open, recorded as each change landed:
   deposited after the lookup is not in the record until `lookup` asks again (`lookup-stale`
   after `lookup.max_age_days`). A new version that keeps the work's DOI, as a preprint
   server's do, is no notice and is not said. Accepted.
-- **A DOI only doi.org or DataCite knows gets no written entry.** A work cited by its DOI
-  as the key, `@doi:...`, has its entry written from Crossref's answer. A DOI that another
-  agency registered (JaLC, mEDRA, KISTI) is known to doi.org only, which gives nothing to
-  write from; DataCite's record keeps a title, a type and a year, not the creators, until the
-  second lookup pull request keeps them. Either is `identifier-key-unwritten`, whose hint is to
+- **A DOI only doi.org knows gets no written entry.** A work cited by its DOI as the key,
+  `@doi:...`, has its entry written from Crossref's answer, or DataCite's where only DataCite
+  knows it. A DOI that another agency registered (JaLC, mEDRA, KISTI) is known to doi.org
+  only, which gives nothing to write from, and is `identifier-key-unwritten`, whose hint is to
   cite the work under a key of `references.bib`.
   Pinned by `tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why`.
 - **A written entry holds what the record keeps, and no more.** The record keeps no issue
-  number, no publisher and no preprint server's name, so a written article has no issue, a
-  book no publisher, and a preprint, written `@online`, no server. A PMID's entry takes its
+  number, no publisher and no preprint server's name from Crossref, so a written article has
+  no issue, a book Crossref registered no publisher, and a preprint Crossref registered,
+  written `@online`, no server. A PMID's entry takes its
   pages from PubMed's `pages` and not from its `elocation`, which is most often the DOI again:
   an article numbered rather than paginated has no pages. Accepted.
+- **A book cited by its ISBN is the catalogues' word for one edition.** An ISBN names one
+  edition in one format. Open Library and Wikimedia's Citoid are both asked, and the entry is
+  written from Open Library's record, with the edition and the place Citoid gives where their
+  titles agree. Two catalogues that agree on a title do not show that the edition cited is the
+  one read, and neither is an authority: Citoid listed the authors of *Introduction to
+  Algorithms* as its editors. Where one alone has the ISBN, or their titles disagree, the entry
+  is written all the same and `isbn-unconfirmed` says so from internal review (Basile,
+  2026-12-16); the author holds it against the title page. Accepted.
+- **An arXiv preprint DataCite does not know yet is written from arXiv's answer.** An arXiv
+  identifier is asked of DataCite under the DOI arXiv registers for it, and of arXiv's API only
+  where DataCite does not know it. arXiv's answer gives no version count and no date per
+  version, so an entry written from it is dated by the version arXiv answered for, and names no
+  published version unless arXiv's `arxiv:doi` gives one; it stays so until `lookup --again`,
+  which `lookup-stale` asks for once the record is older than `lookup.max_age_days`. A version
+  above the last DataCite knows writes no entry, and each `lookup` asks again until DataCite
+  knows it. A withdrawal, which arXiv states in a comment, is not read. arXiv answered HTTP 429 to a request four seconds after another on 2026-12-16, although
+  `lookup` waits three seconds between two: the key is then unwritten until the next `lookup`.
+  Pinned by `tests/test_corruption.py::test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why`,
+  `tests/test_corruption.py::test_an_arxiv_key_of_a_version_datacite_does_not_know_is_asked_again`
+  and `tests/test_lookup_catalogues.py::test_arxiv_is_asked_once_every_three_seconds`.
+- **A record looked up before DataCite's creators were kept is asked again.** A DOI key whose
+  record is of the third version and that only DataCite knows writes no entry, and the next
+  `lookup` asks again for every record of that version, so a project's first `lookup` after
+  the upgrade asks the registries again for every cited work. Accepted.
 - **A written title in Title Case prints its names in small letters under a style in
   sentence case.** Which words of a title deposited in Title Case are names cannot be told, so
   it is written unlocked, and pandoc lowers them with the rest of the title (Basile,
@@ -15730,11 +15751,41 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in its name, keeps what follows the space. Accepted.
 - **A re-wrap that begins a line with what opens a block cuts the sentence there.** The
   splitter frozen for keys (`keys._BLOCK`, as decided on 2026-11-19) takes a line that
-  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` does. So
+  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` did until
+  round 2 of #1114 (it now cuts there only where pandoc opens a block, below). So
   "significant (P > 0.05) in men." wrapped before `> 0.05)`, or a sentence wrapped before
   `2012. `, is two sentences, and every key placed in it moves; a re-wrap at any other space
   moves none. Pinned by
   `tests/test_finding_keys.py::test_a_rewrap_that_begins_a_line_with_a_block_sign_cuts_its_sentence`.
+- **A sentence is cut at a line opening on a block's mark only where the walk sees a block
+  open.** `claims` cuts at a line opening on a quotation's `>`, a heading's `#`, a list's
+  marker, a number and its stop or bracket, or a table's `|`, unless the walk of
+  `text/blocks.py` reads the line as going on the paragraph, the list item or the quotation's
+  paragraph above it, as pandoc does (`blank_before_blockquote`, `blank_before_header`; round
+  2 of #1114): "p" over "> 0.05" is one sentence. Every reader of `claims.sentence_pieces`
+  cuts so in Markdown: G8, `reworded`, the software the Methods name, the interval words, the
+  places of quotes, `communicate`, `compare`, and the audit's cited sentences and causal words.
+  The rule only takes cuts away, so a block that opens on no mark, a paragraph straight under a
+  heading, goes on the sentence above it as before. Pinned by
+  `tests/test_claims.py::test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence`.
+  - Pandoc's rules are Markdown's. A PDF's lines, read by the audit and by `compare`, and a
+    LaTeX file as written, read by the audit and for the places of quotes, are cut at every line
+    opening on a mark, as before round 2 of #1114 (round 1 of #1134): a PDF's text has no blank
+    line between its blocks, and read as Markdown, a list's items went on the line leading to
+    them. So a PDF's paragraph or a LaTeX paragraph wrapped before "> 0.05" is two sentences.
+    Pinned by
+    `tests/test_audit_claims.py::test_a_pdf_s_line_opening_on_a_list_s_marker_opens_a_sentence`,
+    `tests/test_audit_claims.py::test_a_latex_file_s_line_opening_on_a_list_s_marker_opens_a_sentence`
+    and `tests/test_claims.py::test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_mark`.
+  - A line of a footnote, a line of a quotation that opens in a list item, which the walk reads
+    as the item's lazy lines without looking into the quotation, and a line of a paragraph under
+    a heading, a table or a line block in a list item, which the walk reads as one block to the
+    item's next blank line, opens a sentence where it opens on a mark, though pandoc reads it as
+    the text above it. Pinned by
+    `tests/test_pandoc_agreement.py::test_a_marked_line_the_walk_does_not_read_into_is_still_cut`.
+  - A quotation is read as a document of its own to 32 quotations deep, and deeper each of
+    its lines opening on `>` opens a sentence; a grid table's cell written over two lines is
+    cut at each line opening on `|`. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the

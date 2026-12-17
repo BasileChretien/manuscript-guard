@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import re
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -81,7 +81,8 @@ def check_report(report: Path, passages: Path | None = None, *, lookup: bool = F
                                + "; ".join(map(str, read.unreadable)))  # fmt: skip
         rows = read.cited.rows
         checked = Checked(dry_run=dry_run)
-        checked.said += read_as_prose(read_text(report), {row.line for row in rows})
+        text = read_text(report)
+        checked.said += read_as_prose(text, citing_lines(text, rows))
         checked.findings += _unlisted(report, read)
         entries = _cited_entries(rows)
         sent = lookup and not dry_run
@@ -154,6 +155,30 @@ def unquoted(text: str) -> str:
     lines = text.split("\n")
     return "\n".join(line[len(line.rstrip("\r")):] if quoted else line
                       for line, quoted in zip(lines, quoted_lines(lines), strict=True))  # fmt: skip
+
+
+def citing_lines(text: str, rows: Iterable[Any]) -> set[int]:
+    """The lines of `text` each citing sentence of `rows` stands on, from its own line to
+    the one it ends on: a sentence goes on past a hard wrap that opens a line on ">" under
+    the report's own (`claims.block_cuts`). A sentence the audit read in other words than
+    the lines' (a comment taken out, say) stands on its own line alone."""
+    lines = text.split("\n")
+    return {at for row in rows for at in _spanned(lines, row.line, row.sentence)}
+
+
+def _spanned(lines: list[str], first: int, sentence: str) -> range:
+    """The lines from `first` that `sentence`, its words one space apart, stands on."""
+    joined, ends = "", []
+    for line in lines[first - 1:]:
+        if not line.strip():
+            break
+        joined += " ".join(line.split()) + " "
+        ends.append(len(joined))
+        found = joined.find(sentence)
+        if found >= 0:
+            end = found + len(sentence)
+            return range(first, first + next(n for n, at in enumerate(ends) if at >= end) + 1)
+    return range(first, first + 1)
 
 
 def read_as_prose(text: str, cited: set[int]) -> list[str]:

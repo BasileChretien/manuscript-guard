@@ -578,6 +578,20 @@ def _summaries() -> Reading:
     return summaries
 
 
+@reading("claims sentences")
+def _claims_sentences() -> Reading:
+    """Each sentence of a Markdown text as `claims` cuts it, by its key: the cut G8,
+    `reworded`, the software named in the Methods, the interval words, the places of quotes,
+    `communicate` and the audit's cited sentences and causal words all read through
+    (`claims.sentence_pieces`)."""
+    from manuscript_guard.claims import sentences
+
+    def cut(text: str) -> list[str]:
+        return [one.key for one in sentences(text)]
+
+    return cut
+
+
 @reading("summary claims")
 def _summary_claims() -> Reading:
     """Each sentence of a file's summaries G8 says claims more than every Results sentence
@@ -2021,6 +2035,25 @@ def _written_titles() -> Reading:
     return written
 
 
+@reading("catalogue titles")
+def _catalogue_titles() -> Reading:
+    """Whether the entry of a book cited by its ISBN rests on one catalogue's word, where
+    Open Library gives one title, with its subtitle apart, and Citoid another, each way round
+    (`literature/written.unconfirmed`)."""
+    from manuscript_guard.literature.written import unconfirmed
+
+    def one(library: str, subtitle: str, citoid: str) -> str | None:
+        found = {"status": "found", "title": library, "subtitle": subtitle}
+        return unconfirmed({"open_library": found, "citoid": {"status": "found",
+                                                              "title": citoid}})  # fmt: skip
+
+    def said(given: dict[str, str]) -> list[str | None]:
+        return [one(given["library"], given["subtitle"], given["citoid"]),
+                one(given["citoid"], given["subtitle"], given["library"])]
+
+    return said
+
+
 @reading("title alike")
 def _title_alike() -> Reading:
     """How alike a cited title is to a registered one, each way, by which G7 takes a work a
@@ -2789,6 +2822,23 @@ def _word_lists_marked_converted() -> Reading:
                              for one in getattr(converted, "references_followed", ())],
                 "unread": [list(one)
                            for one in getattr(converted, "unheaded_lines", ())]}  # fmt: skip
+
+    return read
+
+
+@reading("pdf order kept")
+def _pdf_order_kept() -> Reading:
+    """Which of a PDF's two readings the audit keeps, and whether the margin's numbers are
+    read in it (`auditing.pdf._kept`): its layout order and its drawing order as `pdftotext`
+    would give them, under the program named."""
+    from manuscript_guard.auditing.pdf import _kept
+    from manuscript_guard.proof.reading import _paged
+
+    def read(given: dict[str, str]) -> dict[str, Any]:
+        found = [(_paged(f"pdftotext, {order}", given[order].split("\f")), given[order])
+                 for order in ("layout order", "drawing order")]  # fmt: skip
+        paged, _text = _kept([one for one in found if one[0].lines], given["family"])
+        return {"kept": paged.reader.split(", ")[-1], "numbered": paged.numbered}
 
     return read
 

@@ -389,7 +389,7 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         print(f"manuscript-guard: {exc}, so nothing was looked up: put the two lines back as "
               "`lookup` wrote them, or remove both", file=sys.stderr)  # fmt: skip
         return 2
-    # A key that is a work's DOI or PMID needs no references.bib: its entry is written.
+    # A key that is a work's identifier needs no references.bib: its entry is written.
     if not bib.is_file() and not any(one.written for one in planned):
         print(f"manuscript-guard: nothing to look up: there is no "
               f"{bib.relative_to(project.root).as_posix()}", file=sys.stderr)  # fmt: skip
@@ -405,6 +405,11 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         for one in due:
             ids = ", ".join(f"{k} {v}" for k, v in (("DOI", one.doi), ("PMID", one.pmid)) if v)
             what = f"look up {ids}" if ids else "search PubMed, Crossref and OpenAlex for its title"
+            if one.arxiv:
+                what = (f"ask DataCite about arXiv {one.arxiv}, and arXiv where DataCite does "
+                        "not know it")  # fmt: skip
+            if one.isbn:
+                what = f"ask Open Library and Citoid about ISBN {one.isbn}"
             if one.doi and not one.pmid:
                 what += ", and ask PubMed for the DOI's PMID"
             if one.written and one.pmid:
@@ -413,7 +418,7 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         print(f"{len(due)} to look up, {len(planned) - len(due)} not; nothing was sent")
         keys = sum(1 for one in planned if one.written)
         if keys:
-            print(f"{keys} key(s) cited by their DOI or PMID: their entries would be written "
+            print(f"{keys} key(s) cited by their identifier: their entries would be written "
                   "into literature/references.bib from the records")  # fmt: skip
         by_doi = sum(1 for one in due if one.doi and not one.pmid)
         if by_doi:

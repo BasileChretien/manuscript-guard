@@ -24145,9 +24145,11 @@ def _cite_by_identifier(root: Path, *keys: str) -> None:
                     encoding="utf-8")  # fmt: skip
 
 
-def _identifier_record(root: Path, key: str, *, on: str = "2026-10-01", **sources) -> None:
-    """Write the lookup record of a DOI or PMID key as `lookup` writes one: bound to the
-    key's identifier, with what each registry said."""
+def _identifier_record(root: Path, key: str, *, on: str = "2026-10-01", schema: str = "",
+                       **sources) -> None:  # fmt: skip
+    """Write the lookup record of an identifier key as `lookup` writes one: bound to the
+    key's identifier, with what each registry said; of an older version where `schema` names
+    one."""
     from manuscript_guard.gates.identifier_keys import looked_up, normal
     from manuscript_guard.literature.lookups import (
         SCHEMA,
@@ -24159,7 +24161,7 @@ def _identifier_record(root: Path, key: str, *, on: str = "2026-10-01", **source
     identifier = looked_up(key)
     assert identifier is not None
     value = normal(identifier)
-    record = {"schema": SCHEMA, "citekey": key, "looked_up_on": on,
+    record = {"schema": schema or SCHEMA, "citekey": key, "looked_up_on": on,
               "entry_sha256": identifier_digest(identifier.kind, value),
               "identifiers": {identifier.kind: value}, "sources": sources}  # fmt: skip
     record["answers_sha256"] = answers_digest(record)
@@ -24197,8 +24199,10 @@ def test_a_doi_or_pmid_key_never_looked_up_fails_from_drafting(project: Path) ->
       "doi_org": {"status": "absent"}}, "no registry knows the DOI", False),
     ({"crossref": {"status": "unresolvable", "why": "a timeout"}},
      "no answer came from Crossref", True),
-    ({"crossref": {"status": "absent"}, "datacite": {"status": "found", "title": "Data",
-      "type": "Dataset", "year": 2020}}, "only DataCite knows the DOI", False),
+    # A record of the third version kept DataCite's title and year, not its creators.
+    ({"schema": "manuscript-guard/lookup/3", "crossref": {"status": "absent"},
+      "datacite": {"status": "found", "title": "Data", "type": "Dataset", "year": 2020}},
+     "it was looked up before DataCite's creators were kept", True),
 ])  # fmt: skip
 def test_a_doi_key_whose_record_writes_no_entry_is_said_why(
     project: Path, sources: dict, said: str, again: bool
@@ -24293,6 +24297,199 @@ def test_identifier_keys_alone_need_no_zotero_and_no_references_bib(project: Pat
     codes = {f.code for f in _g7(project).findings}
     assert not {"no-reference-source", "pinning-unchecked"} & codes, codes
     assert "identifier-key-not-looked-up" in codes
+
+
+_ARXIV_KEY = "arxiv:1207.7214v1"
+#: DataCite's record of the DOI arXiv registers for 1207.7214, as `lookup` keeps it.
+_PREPRINT = {"status": "found", "doi": "10.48550/arxiv.1207.7214", "type": "Text",
+             "title": "Observation of a new particle in the search for the Standard Model Higgs "
+                      "boson with the ATLAS detector at the LHC", "year": 2012,
+             "authors": [{"group": "The ATLAS Collaboration"}], "publisher": "arXiv",
+             "version": "2", "submitted": {"v1": "2012-07-31", "v2": "2013-08-31"},
+             "version_of": ["10.1016/j.physletb.2012.08.020"]}  # fmt: skip
+_ISBN_KEY = "isbn:0-262-03384-4"
+_LIBRARY_BOOK = {"status": "found", "title": "Introduction to Algorithms", "year": 2009,
+                 "authors": [{"family": "Cormen", "given": "Thomas H."}],
+                 "publisher": "The MIT Press"}  # fmt: skip
+_CATALOGUED = {"status": "found", "type": "book", "title": "Introduction to algorithms",
+               "edition": "3rd ed", "place": "Cambridge, Mass", "year": 2009}  # fmt: skip
+
+
+def _codes(root: Path) -> set[str]:
+    return {f.code for f in _g7(root).findings}
+
+
+def test_a_doi_only_datacite_knows_is_written_from_datacite_s_record(project: Path) -> None:
+    """A dataset's DOI: its entry is written from the creators, the publisher and the year
+    DataCite keeps, and nothing says it has none."""
+    _cite_by_identifier(project, _DOI_KEY)
+    _identifier_record(project, _DOI_KEY, crossref={"status": "absent"}, datacite={
+        "status": "found", "doi": _KEYED_DOI, "type": "Dataset", "title": "Liver injury data",
+        "year": 2020, "authors": [{"family": "Doe", "given": "Jane"}], "publisher": "Dryad"})
+    _write_entries(project, _DOI_KEY)
+    bib = (project / "literature" / "references.bib").read_text(encoding="utf-8")
+    assert f"@dataset{{{_DOI_KEY}," in bib and "publisher = {Dryad}" in bib, bib
+    assert not {"identifier-key-unwritten", "identifier-entries-stale",
+                "identifier-key-not-looked-up"} & _codes(project)  # fmt: skip
+
+
+def test_an_arxiv_key_is_written_and_said_published_since(project: Path) -> None:
+    """The preprint's entry names the version cited and is dated by it; DataCite's
+    `IsVersionOf` is the journal's version, which G7 says, and the version's year is the
+    work's, not a year that disagrees."""
+    key = "arxiv:1207.7214v2"
+    _cite_by_identifier(project, key)
+    _identifier_record(project, key, datacite=_PREPRINT)
+    _write_entries(project, key)
+    bib = (project / "literature" / "references.bib").read_text(encoding="utf-8")
+    assert "eprint = {1207.7214v2}" in bib and "date = {2013-08-31}" in bib, bib
+    report = _g7(project)
+    published = [f.message for f in report.findings if f.code == "preprint-published"]
+    assert published == [f"@{key} is a preprint, published since as "
+                         "doi:10.1016/j.physletb.2012.08.020"], report.findings
+    assert not {"reference-year-mismatch", "identifier-key-unwritten",
+                "identifier-entries-stale"} & {f.code for f in report.findings}  # fmt: skip
+
+
+def test_a_zenodo_record_s_version_of_is_no_publication(project: Path) -> None:
+    """At Zenodo, `IsVersionOf` names the record of all of a deposit's versions: read as a
+    preprint's publication, it was a false alarm on every cited deposit."""
+    _cite_by_identifier(project, _DOI_KEY)
+    _identifier_record(project, _DOI_KEY, crossref={"status": "absent"}, datacite={
+        **_PREPRINT, "doi": _KEYED_DOI, "type": "Software", "submitted": {},
+        "version_of": ["10.5281/zenodo.1"]})  # fmt: skip
+    _write_entries(project, _DOI_KEY)
+    assert "preprint-published" not in _codes(project)
+
+
+@pytest.mark.parametrize(("key", "sources", "said"), [
+    ("arxiv:1207.7214v3", {"datacite": _PREPRINT},
+     "the key names version 3, and DataCite knows 2 version(s) of the preprint"),
+    (_ARXIV_KEY, {"datacite": {"status": "absent"}, "arxiv": {"status": "absent"}},
+     "neither DataCite nor arXiv knows the arXiv identifier"),
+    (_ARXIV_KEY, {"datacite": {"status": "absent"},
+                  "arxiv": {"status": "refused", "why": "arXiv answered for another one"}},
+     "DataCite does not know it, and arXiv answered for another one"),
+    (_ISBN_KEY, {"open_library": {"status": "absent"}, "citoid": {"status": "absent"}},
+     "neither Open Library nor Citoid has the ISBN"),
+    (_ISBN_KEY, {"open_library": {"status": "absent"},
+                 "citoid": {"status": "unresolvable", "why": "HTTP 503"}},
+     "no answer came from Citoid"),
+])  # fmt: skip
+def test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why(
+    project: Path, key: str, sources: dict, said: str
+) -> None:
+    _cite_by_identifier(project, key)
+    _identifier_record(project, key, **sources)
+    unwritten = [f.message for f in _g7(project).failures
+                 if f.code == "identifier-key-unwritten"]  # fmt: skip
+    assert len(unwritten) == 1 and said in unwritten[0], unwritten
+
+
+def test_an_isbn_on_one_catalogue_s_word_is_unconfirmed_from_internal_review(
+    project: Path,
+) -> None:
+    """Written from the catalogue that has it, and said where only one has it or the two
+    disagree; not where they agree. An ISBN-10 key is bound to the ISBN-13 it equals."""
+    from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, apply_stage
+
+    _cite_by_identifier(project, _ISBN_KEY)
+    bib = project / "literature" / "references.bib"
+    for citoid, said in (
+        ({"status": "absent"}, "only Open Library has it, and Citoid does not"),
+        ({**_CATALOGUED, "title": "A history of France"},
+         "Open Library names it 'Introduction to Algorithms' and Citoid 'A history of France', "
+         "titles that disagree"),
+        (_CATALOGUED, None),
+    ):  # fmt: skip
+        _identifier_record(project, _ISBN_KEY, open_library=_LIBRARY_BOOK, citoid=citoid)
+        _write_entries(project, _ISBN_KEY)
+        written = bib.read_text(encoding="utf-8")
+        assert f"@book{{{_ISBN_KEY}," in written and "isbn = {9780262033848}" in written
+        assert ("edition = {3}" in written) is (said is None), written
+        report = _g7(project)
+        unsure = [f.message for f in report.failures if f.code == "isbn-unconfirmed"]
+        assert unsure == ([] if said is None else [
+            f"@{_ISBN_KEY} is cited by its ISBN, and its entry rests on one catalogue's "
+            f"word: {said}"]), unsure  # fmt: skip
+        assert "identifier-entries-stale" not in {f.code for f in report.findings}
+        if said is not None:
+            drafting, _ = apply_stage(report, DRAFTING)
+            assert "isbn-unconfirmed" not in {f.code for f in drafting.failures}
+            reviewed, _ = apply_stage(report, INTERNAL_REVIEW)
+            assert "isbn-unconfirmed" in {f.code for f in reviewed.failures}
+
+
+def test_an_arxiv_key_of_a_version_datacite_does_not_know_is_asked_again(
+    project: Path,
+) -> None:
+    """DataCite registers a version a day or two after arXiv: the key is unwritten, its hint
+    is the `lookup` that asks again, and that `lookup` does ask again (round 1 of #1128)."""
+    from manuscript_guard.lookup import run as lookup_run
+
+    key = "arxiv:1207.7214v3"
+    _cite_by_identifier(project, key)
+    _identifier_record(project, key, datacite=_PREPRINT)
+    unwritten = [f for f in _g7(project).failures if f.code == "identifier-key-unwritten"]
+    assert len(unwritten) == 1, unwritten
+    assert "DataCite knows 2 version(s)" in unwritten[0].message, unwritten[0].message
+    assert "asks again" in unwritten[0].hint and "--again" not in unwritten[0].message
+    planned = [one for one in lookup_run.plan(load_project(project)[0]) if one.citekey == key]
+    assert len(planned) == 1 and not planned[0].skipped, planned
+    assert "version" in planned[0].again, planned
+
+
+def test_a_doi_key_of_an_old_arxiv_identifier_links_it_with_its_capitals(
+    project: Path,
+) -> None:
+    """DataCite gives the DOI in small letters, and an arXiv identifier of the old form names
+    its archive with capitals that arXiv's address needs: `math.GT/0309136` (round 1 of
+    #1128)."""
+    key = "doi:10.48550/arXiv.math.GT/0309136"
+    _cite_by_identifier(project, key)
+    _identifier_record(project, key, crossref={"status": "absent"}, datacite={
+        **_PREPRINT, "doi": "10.48550/arxiv.math.gt/0309136", "version": "1",
+        "submitted": {"v1": "2003-09-08"}, "version_of": []})  # fmt: skip
+    _write_entries(project, key)
+    bib = (project / "literature" / "references.bib").read_text(encoding="utf-8")
+    assert "eprint = {math.GT/0309136}" in bib, bib
+
+
+def test_a_book_open_library_lists_no_authors_of_takes_citoid_s(project: Path) -> None:
+    """Where both catalogues hold the ISBN under one title and only Citoid names who wrote or
+    edited it, the entry takes Citoid's names, rather than none, which G7 fails as a book
+    with no author (round 1 of #1128)."""
+    _cite_by_identifier(project, _ISBN_KEY)
+    bib = project / "literature" / "references.bib"
+    unnamed = {k: v for k, v in _LIBRARY_BOOK.items() if k != "authors"}
+    for citoid, field in (({**_CATALOGUED, "editors": [{"family": "Cormen", "given": "Thomas H."}]},
+                           "editor = {Cormen, Thomas H.}"),
+                          ({**_CATALOGUED, "authors": [{"family": "Cormen", "given": "Thomas H."}]},
+                           "author = {Cormen, Thomas H.}")):  # fmt: skip
+        _identifier_record(project, _ISBN_KEY, open_library=unnamed, citoid=citoid)
+        _write_entries(project, _ISBN_KEY)
+        assert field in bib.read_text(encoding="utf-8"), bib.read_text(encoding="utf-8")
+        assert "reference-field-missing" not in _codes(project)
+
+
+def test_an_isbn_key_s_record_of_another_isbn_is_not_its_record(project: Path) -> None:
+    """The record is bound to the ISBN-13 the key's ISBN-10 equals: one of another book's
+    was not written by `lookup` for the key, and writes no entry."""
+    from manuscript_guard.literature.lookups import (
+        SCHEMA,
+        answers_digest,
+        identifier_digest,
+        write_record,
+    )
+
+    _cite_by_identifier(project, _ISBN_KEY)
+    record = {"schema": SCHEMA, "citekey": _ISBN_KEY, "looked_up_on": "2026-12-16",
+              "entry_sha256": identifier_digest("isbn", "9780306406157"),
+              "identifiers": {"isbn": "9780306406157"},
+              "sources": {"open_library": _LIBRARY_BOOK, "citoid": _CATALOGUED}}  # fmt: skip
+    record["answers_sha256"] = answers_digest(record)
+    write_record(load_project(project)[0], record)
+    assert "identifier-key-not-looked-up" in _codes(project)
 
 
 # An entry of `references.bib` a Word paper cites only as typed text. `init --from` makes a

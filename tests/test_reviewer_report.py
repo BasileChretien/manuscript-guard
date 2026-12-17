@@ -498,40 +498,42 @@ def test_the_lines_after_a_quote_keep_their_numbers(tmp_path: Path, looked, caps
     assert f"report.md:{line} report-citation-no-entry" in out
 
 
-@pytest.mark.parametrize("typed", [
-    "The effect held at p\n> 0.05 in the cohort of [9].",
-    "The effect held at p\n   > 0.05 and p\n   > 0.01 in the cohort of [9].",
-    "The authors write:\n> Rates rose after the change [9].",
-    "1. The rise is not tested.\n   > Rates rose after the change [9].",
+@pytest.mark.parametrize(("typed", "first", "marked"), [
+    ("The effect held at p\n> 0.05 in the cohort of [9].", 0, [1]),
+    ("The effect held at p\n   > 0.05 and p\n   > 0.01 in the cohort of [9].", 0, [1, 2]),
+    ("The authors write:\n> Rates rose after the change [9].", 0, [1]),
+    ("1. The rise is not tested.\n   > Rates rose after the change [9].", 1, [1]),
 ])  # fmt: skip
 def test_a_line_opening_on_a_mark_under_the_report_s_own_is_the_report_s(
-    tmp_path: Path, looked, capsys, typed: str
+    tmp_path: Path, looked, capsys, typed: str, first: int, marked: list[int]
 ) -> None:
     """Round 2 of #1114: a hard-wrapped line of the reviewer's own that opened on ">" was
     left out as a quotation, and its citation of a work with no entry passed. Pandoc reads
-    such a line as the paragraph's (`blank_before_blockquote`), and so does the check, which
-    says why: a quotation needs a blank line above it."""
+    such a line as the paragraph's (`blank_before_blockquote`), and so do the check and the
+    audit under it: the citing sentence is the paragraph's from its first line, unless a stop
+    ends one before the line, and the check says of each such line it stands on why: a
+    quotation needs a blank line above it."""
     text = REPORT.replace("## References", typed + "\n\n## References")
-    line = text.splitlines().index(typed.splitlines()[-1]) + 1
+    opens = text.splitlines().index(typed.splitlines()[0]) + 1
     code, out = checked(tmp_path, written(tmp_path, text, GOOD_PASSAGES), "--lookup",
                         capsys=capsys)  # fmt: skip
     assert code == 1, out
-    assert f"report.md:{line} report-citation-no-entry" in out
-    assert f"line {line}: it opens on \">\" under a line of the report's own" in out
+    assert f"report.md:{opens + first} report-citation-no-entry" in out
+    for line in marked:
+        assert f"line {opens + line}: it opens on \">\" under a line of the report's own" in out
     assert "a quotation of the paper needs a blank line above it" in out
 
 
-def test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark(
+def test_the_sentence_of_a_line_opening_on_a_mark_is_the_paragraph_s(
     tmp_path: Path, looked, capsys
 ) -> None:
-    """The audit reads a paragraph's line that opens on ">" as the start of a sentence, so
-    the citing sentence is the line's, not the paragraph's (Known gaps)."""
+    """The audit reads a paragraph's line that opens on ">" as the paragraph's, as pandoc
+    does, so the citing sentence is the paragraph's, not the line's (round 2 of #1114)."""
     text = REPORT.replace("## References", "The effect held at p\n> 0.05 in the cohort of "
                           "[9].\n\n## References")  # fmt: skip
     _code, out = checked(tmp_path, written(tmp_path, text, GOOD_PASSAGES), "--lookup",
                          capsys=capsys)  # fmt: skip
-    assert "> 0.05 in the cohort of [9]." in out
-    assert "The effect held at p > 0.05" not in out
+    assert "The effect held at p > 0.05 in the cohort of [9]." in out
 
 
 #: Where a line opening on ">" opens a quotation and where it goes on with the paragraph

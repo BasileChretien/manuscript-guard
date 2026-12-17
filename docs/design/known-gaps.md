@@ -16549,7 +16549,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Under Python 3.10, which has no `PYTHONSAFEPATH`, a check run in a process of its own
     puts the project's root first on its module path, so a `.py` file there named like a
     module the tool imports is imported in its place. A run in the project's spare has the
-    package's own folder there instead. Accepted.
+    folder the package is installed in there instead (`site-packages`, or `src` in an
+    editable install), ahead of the standard library, so a module installed there under the
+    name of one of the standard library's, an old backport for instance, is imported in
+    its place in the spare. Accepted.
   - The spare process of each open project holds about 90 MB of memory while it waits,
     for as long as the server runs. Accepted.
   - A spare tells that the tool was installed again by the package's `__init__.py`, which

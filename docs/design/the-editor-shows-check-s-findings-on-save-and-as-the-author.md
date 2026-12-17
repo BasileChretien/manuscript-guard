@@ -64,10 +64,10 @@ said in the server's log, and replaced; one that ended unseen as it waited, and 
 after the word, hands its run to a new process. Every installer writes the package's
 `__init__.py` again, or removes it: where it changed since a spare started, the spare runs
 nothing and the run starts its own process, so the first run after the daily update uses the
-new version. A spare waits in the package's folder, not the project's, so that on Windows the
-project's folder can be moved while the editor is open. When the editor shuts the server
-down, the server stops its spares and reads their pipes to the end. A server that ends
-otherwise closes their standard input, and a spare ends on that too.
+new version. A spare waits in the folder the package is installed in, not the project's, so
+that on Windows the project's folder can be moved while the editor is open. When the editor
+shuts the server down, the server stops its spares and reads their pipes to the end. A server
+that ends otherwise closes their standard input, and a spare ends on that too.
 
 Measured on 2026-12-17 on a copy of the example, in five pairs alternating on a loaded
 machine: a run in a new process took 15.8 s (median) from the ask to its report, and a run

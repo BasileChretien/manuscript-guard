@@ -109,8 +109,8 @@ class Spare:
 
 async def start_spare(root: Path, *, python: str = sys.executable) -> Spare | None:
     """A spare for the project at `root`; None where the interpreter could not be started,
-    which the next run, in a process of its own, says. It waits in the package's folder, not
-    the project's (spare.py)."""
+    which the next run, in a process of its own, says. It waits in the folder the package is
+    installed in (`site-packages`, or `src` in an editable install), not the project's."""
     try:
         child = await asyncio.create_subprocess_exec(
             *spare_command(python, root),

@@ -220,12 +220,13 @@ def test_the_annotated_copy_contains_the_tables_and_the_figure(project: Path) ->
 
 
 @needs_pandoc
-def test_the_annotated_copy_prints_the_manuscript_file_s_own_front_matter(
+def test_the_annotated_copy_prints_no_manuscript_file_s_own_front_matter(
     project: Path, capsys
 ) -> None:
-    """A known gap (DESIGN.md, Known gaps, "The annotated copy prints a manuscript file's
-    own front matter"): a subtitle in main.md's YAML block prints in the annotated copy, its
-    number listed as in the front matter, and not in the manuscript, whose build strips it."""
+    """A subtitle in main.md's YAML block prints neither in the manuscript, whose build strips
+    the block, nor in the annotated copy, which strips it too since it was found to print the
+    block's title over paper.yaml's (Known gaps, closed); its number is still listed as in the
+    front matter."""
     import json
     import re
 
@@ -251,7 +252,7 @@ def test_the_annotated_copy_prints_the_manuscript_file_s_own_front_matter(
     assert main(["build", str(project), "--offline", "--skip-checks"]) == 0
     assert main(["build", str(project), "--offline", "--annotated", "--skip-checks"]) == 0
     assert "A look at 412 reports" not in printed("manuscript.UNCHECKED.docx")
-    assert "A look at 412 reports" in printed("manuscript.annotated.docx")
+    assert "A look at 412 reports" not in printed("manuscript.annotated.docx")
     _text, marks = marked(project)
     assert [mark.unmarked for mark in marks if mark.shown == "412"] == [IN_FRONT_MATTER]
 

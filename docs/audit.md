@@ -136,6 +136,7 @@ section in full and every finding with its place, its context and its hint, as o
 | Abstract against Results | each number of the Abstract looked for where the paper reports, and each of its intervals and tests held to its one counterpart there, ending with what a match is worth | an interval or a test that differs from its counterpart |
 | Small cells recoverable by subtraction | each count held back ("<5") that a total beside it gives away, with the count it can only be | one a printed total gives away |
 | Writing (G6) and Language (G14) | what `check` says of the words, on a project made for the paper | no |
+| Statements (G4) | a statement that says it is still to come, a Data availability statement that promises a deposit and names nothing to find it by, and a statement printed twice, whatever the journal | no |
 | References (G7) | the reference list counted, its numbered citations held to it, and with `--lookup` what the registries say | no |
 | Journal (G4), with `--journal` | the main document held to the journal's profile: its limits, abstract, sections, statements, data statement and boxes; what was not checked; the profile's rules no gate checks, as a checklist | no |
 | Document, with `--journal` | each .docx's tracked changes, comments and hidden text, and the names Word keeps; with `--authors`, an author named where the review is blind | an author named where the review is blind |
@@ -404,6 +405,42 @@ from a PDF, a LaTeX or Word paper's own PDF among them: a PDF's paragraphs are g
 table's or a legend's words read as prose. Of the 81 such findings judged on real papers,
 from PDF papers and from LaTeX papers' own PDFs, 35 were right. From Word, LaTeX or Markdown
 it is still a warning.
+
+**The statements.** Whatever the journal, and with no `--journal`, the audit reads each
+paper's statements as `check` finds them: under a heading of their kind, after a paragraph's
+label of it, and, under a Declarations heading, after a sentence that is only a statement's
+name ("Funding.", "Data availability."), which is how a run-in heading reads once a PDF has
+lost its bold. It makes three notes, none counted by `--strict`:
+
+- `statement-placeholder`: a sentence of a statement that says its text is still to come ("to
+  be added", "to be confirmed", "placeholder"); or a whole sentence, from its first word to
+  its stop, of one of two forms. One is "[The|Our] [<possessive> [kind]
+  disclosure|declaration | [kind] <what the statement is made of>]
+  [details|information|number|form|report] [(…)] [of|for|from <names>] is/are/remains
+  [still|currently] pending.": "The disclosures of AB, CD and EF are still pending.", "CD's disclosure is still pending.", "The approval number is
+  pending.". After a possessive only a disclosure or a declaration is read, so "AB's funding
+  is pending." says nothing of the statement. The other is "[<what it is made of>]
+  [details|information] to follow.": "To follow.", "Funding details to follow.". Or a
+  statement that says only that it is to come. A "patent pending", or a patent or grant
+  application that is pending, is a disclosure and says no such thing, even after a clause
+  that names the statement's matter. "TBD", "TODO" and "XXX" are G6's. These forms are
+  the only ones read (Basile, 2026-12-17, "Strict exact forms").
+- `data-deposit-promised`: a Data availability statement that promises a deposit and names no
+  DOI, accession number, handle or archived link. A promise is a deposit verb in the future
+  tense ("will archive", "will be deposited"), data "will be made publicly available", or
+  data that will be deposited, shared or made available with acceptance or publication ending
+  the clause ("are to be deposited upon acceptance", "will be made available on
+  acceptance."). Nothing else is read as one: "Data on publication counts were obtained from
+  Scopus." promises nothing, and nor do data offered on request or to those whose proposal is
+  approved (Basile, 2026-12-17, "Strict exact forms").
+- `statement-printed-twice`: a statement of a kind whose name and words are those of an
+  earlier one, case, marks, white space and a heading's number ("6. Funding") aside, with
+  where the first stands. Two statements
+  that `check` reads as one kind under other names, "Funding" and "Acknowledgements" each
+  saying "Not applicable.", are two. The other two notes are said of the first copy only.
+
+The main text and the supplement are each read as one document: a statement printed in both is
+printed once in each.
 
 **The tables and figures.** G2 holds a project's tables and figures to the order ICMJE asks
 for ("Number tables consecutively in the order of their first citation in the text"), and the

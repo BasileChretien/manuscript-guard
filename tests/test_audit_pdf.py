@@ -2277,12 +2277,13 @@ def test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_wor
         ("Figure 1. Scores by town.", 7.0, 8.0)], blank=60.0)
 
 def _no_sidebar_at_a_column_s_top(tmp_path: Path, capsys,
-                                  display: list[tuple[str, float, float]],
+                                  display: list[tuple[str, float, float] | dict],
                                   blank: float = 12.0) -> None:
-    """A first page whose right column opens on `display`, its lines `(said, size, gap)`,
-    over the text, and whose left column opens on the Abstract and then, `blank` points
-    under it, Methods: the short form the display uses, which Methods defines, is not called
-    unused, and the report leaves nothing out as the publisher's."""
+    """A first page whose right column opens on `display`, its lines `(said, size, gap)` or
+    as `laid_out` takes them, over the text, and whose left column opens on the Abstract
+    and then, `blank` points under it, Methods: the short form the display uses, which
+    Methods defines, is not called unused, and the report leaves nothing out as the
+    publisher's."""
     from generated import _set_lines
     from proof_pdf import BODY, COLUMN, knows_word_places, laid_out
 
@@ -2300,7 +2301,7 @@ def _no_sidebar_at_a_column_s_top(tmp_path: Path, capsys,
     left = [text("Abstract"), *paragraph(2), text("Methods", gap=blank),
             text("Anxiety was scored on the Hospital"), text("Anxiety Scale (HAS) at each visit."),
             *paragraph(5)]
-    right = [*(text(said, size, gap) for said, size, gap in display),
+    right = [*(line if isinstance(line, dict) else text(*line) for line in display),
              {**paragraph(6)[0], "gap": 12.0}, *paragraph(6)[1:]]
     data, _places = laid_out([(across, left, right)])
     paper = tmp_path / "paper.pdf"
@@ -2340,7 +2341,7 @@ def test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s(tmp_path: Path) -
     blocks = pages[0].blocks
     texts = [one for one in blocks if len(one.lines) >= 2
              and abs(pdf_layout._size(one) - height) <= pdf_layout.SAME_SIZE * height]
-    shown = pdf_layout._displays(blocks, height, texts)
+    shown = pdf_layout._displays(blocks, height, pdf_layout._usual_width(pages), texts)
     said = {line.text.strip(): id(block) in shown for block in blocks for line in block.lines}
     assert said["South 18 45"] and not said["Visits were made each week."], said
 
@@ -2677,6 +2678,301 @@ def test_an_entry_numbered_alone_is_read_without_its_number(tmp_path: Path) -> N
     assert by_title.cited(first).family == "Chamilos"
     typed = replace(census.entries[0], text="1 in 5 adults were seen. J Ex 2007; 1: 2-3.")
     assert by_title._text(typed, census.style).startswith("1 in 5 adults")
+
+
+def test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar(
+    tmp_path: Path, capsys
+) -> None:
+    """The tables fix: a table at the top of the first page's right column whose last
+    column stands past its short legend's right edge, beside the left column's text: those
+    cells are the table's, found by its grid, and none is the publisher's sidebar, so the
+    short form the last column's head uses is used there (before, its cells were taken out
+    and HAS was called unused)."""
+    def row(*cells: str) -> dict:
+        return {"words": cells, "size": 7.0, "at": (0.0, 70.0, 120.0), "gap": 3.0}
+
+    _no_sidebar_at_a_column_s_top(tmp_path, capsys, [
+        ("Table 1. Scores.", 7.0, 0.0), row("Town", "Falls", "HAS score"),
+        row("North", "12", "30"), row("South", "18", "45"), row("East", "9", "41")])
+
+
+def _table_paper(tmp_path: Path, pages: list[list[dict]]) -> Path:
+    """A paper of one column a page, each page's lines as `laid_out` takes them."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    data, _places = laid_out([(lines, [], []) for lines in pages])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    return paper
+
+
+def _said(words: str, size: float = 9.0, gap: float = 0.0) -> dict:
+    return {"words": tuple(words.split()), "size": size, **({"gap": gap} if gap else {})}
+
+
+def _row(cells: list[str], gap: float = 2.0) -> dict:
+    return {"words": tuple(cells), "size": 7.0, "at": (0.0, 110.0, 210.0), "gap": gap}
+
+
+_TEXT = "We read the records of the cohort and kept them all, and we read them again."
+
+
+@pytest.mark.parametrize("legend", ["above", "below"])
+def test_a_pdf_table_s_note_defines_the_short_form_its_cells_use(
+    tmp_path: Path, capsys, legend: str
+) -> None:
+    """A paper reviewed on 2026-12-16: a short form a table's cell uses and the note under
+    that table defines, "RR = risk ratio", is not used before it is defined, with the
+    table's legend over its cells or under them: the cells, the legend and the note are one
+    display, which stands alone. With the legend under the cells, the legend and the note
+    were read as a display apart from the cells, and RR was used before it was defined."""
+    caption = _said("Table 1. Relapse by group.", 7.0, 4.0)
+    rows = [_row(["Group", "Cases", "RR (95% CI)"], 4.0), _row(["Control", "12", "1.00"]),
+            _row(["Treated", "7", "0.58 (0.31-0.94)"]), _row(["Mixed", "9", "0.75 (0.40-1.21)"])]
+    note = _said("RR = risk ratio; CI = confidence interval.", 7.0, 3.0)
+    table = [caption, *rows, note] if legend == "above" else [*rows, caption, note]
+    paper = _table_paper(tmp_path, [
+        [_said("Relapse after treatment in two towns", 14.0), _said("Abstract", gap=8.0),
+         *(_said(_TEXT) for _ in range(4)), _said("Methods", gap=10.0),
+         *(_said(_TEXT) for _ in range(6)), {**table[0], "gap": 12.0}, *table[1:],
+         _said("Results", gap=12.0), *(_said(_TEXT) for _ in range(6))],
+        [_said("Discussion"), *(_said(_TEXT) for _ in range(4))]])
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f for f in report["findings"] if "RR" in f["message"] or " CI" in f["message"]]
+    assert not said, said
+
+
+@pytest.mark.parametrize(("beside", "gap", "line"), [
+    (9, 0.0, 31), (9, 2.16, 31), (9, 9.16, 31), (2, 89.16, 24), (2, 78.62, 24),
+])  # fmt: skip
+def test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s(
+    tmp_path: Path, capsys, beside: int, gap: float, line: int
+) -> None:
+    """Round 1 of #1122: a note set small at the foot of the right column, level with the
+    last row of a table at the left column's foot, is the text's, as it is set lower:
+    the table's HR is used before the note defines it. Read as a cell of the table, by
+    its grid or by its row, the note was the table's, and the finding was lost. Round 2:
+    so it is under a right column whose text ends above the table, the note level with
+    its last row or with the row over it."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def row(cells: list[str], gap: float = 2.0) -> dict:
+        return {**_row(cells, gap), "at": (0.0, 90.0, 160.0)}
+
+    short = "We read the records of the cohort again."
+    note = "BMI = body mass index; HR = hazard ratio."
+    left = [*(_said(short) for _ in range(6)), _said("Table 2. Falls by group.", 7.0, 12.0),
+            row(["Group", "Cases", "HR"], 4.0), row(["Control", "12", "1.00"]),
+            row(["Treated", "7", "0.58"]), row(["Mixed", "9", "0.75"])]
+    right = [_said("The BMI of each patient was read."), *(_said(short) for _ in range(beside)),
+             _said(note, 7.0, gap)]
+    data, _places = laid_out([([_said("Falls in two towns", 14.0)], left, right)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    shown = _displays_of(paper)
+    assert shown[note] is None, shown
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f["message"] for f in report["findings"] if f["message"].startswith("HR ")]
+    assert said == [f"HR is used here, and defined later at page 1, line {line}"], said
+
+
+@pytest.mark.parametrize("gap", [83.52, 81.67])
+def test_a_heading_of_the_other_column_level_with_a_one_cell_row_is_the_text_s(
+    tmp_path: Path, gap: float
+) -> None:
+    """Round 2 of #1122: on a page set in two columns, a heading of the right column, under
+    text that ends above a table in the left column, level with a row of one cell, its tops
+    or its feet, is the text's, as main reads it: that row opened no grid of its own, so
+    nothing left the heading out, and it was the table's by its row."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def row(cells: list[str], gap: float = 2.0) -> dict:
+        return {**_row(cells, gap), "at": (0.0, 90.0)[: len(cells)]}
+
+    short = "We read the records of the cohort again."
+    left = [*(_said(short) for _ in range(6)), _said("Table 8. Reports by group.", 7.0, 12.0),
+            row(["Group", "Count"], 4.0), row(["Wards"]), row(["North", "12"]),
+            row(["South", "7"])]
+    right = [*(_said(short) for _ in range(3)),
+             {"words": ("Data", "analysis"), "size": 9.0, "gap": gap},
+             _said("The falls of each ward were counted by month.", 9.0, 3.0),
+             *(_said(short) for _ in range(6))]
+    data, _places = laid_out([([_said("Falls in two towns", 14.0)], left, right)])
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    shown = _displays_of(paper)
+    assert shown["Data analysis"] is None and shown["Wards"] is not None, shown
+
+
+def test_a_pdf_grid_leaves_out_words_of_the_other_column_and_keeps_a_number() -> None:
+    """Round 1 of #1122: on a page set in two columns, a grid's row leaves out a block of
+    words that stands on a side of the page's middle on which no block of its other rows
+    stands, a heading of the other column level with a row, and keeps a number or a
+    figure's tick there (pmc-PMC13226656 of the reading measure, whose ticks were read as
+    its text without that), and on a page of one column, everything."""
+    from manuscript_guard.auditing.pdf_layout import Block, Line, Word, _in_its_columns
+
+    def block(x0: float, y0: float, text: str) -> Block:
+        x1 = x0 + 5.0 * len(text)
+        line = Line(x0, y0, x1, y0 + 7.0, [Word(x0, y0, x1, y0 + 7.0, text)])
+        return Block(x0, y0, x1, y0 + 7.0, [line])
+
+    rows = [[block(56.0, y, "Group"), block(146.0, y, "1.00")] for y in (100.0, 110.0, 120.0)]
+    for one, stays in ((block(310.0, 110.0, "Data analysis"), False),
+                       (block(310.0, 110.0, "-0.5"), True)):  # fmt: skip
+        run = [rows[0], [*rows[1], one], rows[2]]
+        kept = _in_its_columns(run, 263.0)
+        assert any(other is one for row in kept for other in row) is stays, (one, kept)
+        assert _in_its_columns(run, None) == run
+
+
+def _displays_of(paper: Path) -> dict[str, int | None]:
+    """The display each line of `paper` is read in, by its words."""
+    from manuscript_guard.auditing import pdf_layout
+
+    layout = pdf_layout.rebuilt(pdf_layout.markup(paper)[0])
+    return {row.text: row.display for row in layout.rows}
+
+
+def _stacked(name: str) -> list[dict]:
+    return [_row([f"{name}group", "Cases", "Ratio"]), _row([f"{name}control", "12", "1.00"]),
+            _row([f"{name}treated", "7", "0.58"]), _row([f"{name}mixed", "9", "0.75"])]
+
+
+@pytest.mark.parametrize("captions", ["above", "below", "none over the first"])
+def test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend(
+    tmp_path: Path, captions: str
+) -> None:
+    """The tables fix: two tables set one right under the other are two displays, each with
+    its own cells and its own legend, whether each legend is set over its table, each under
+    it, or the first table has none: a legend between them ends the first table's grid,
+    and goes with the table it stands nearer to; and a table whose legend is under it takes
+    no grid under that legend. Each of these rules broken, the second table's cells or
+    legend were read in the first's display."""
+    one, two = _said("Table 1. Relapse by group.", 7.0), _said("Table 2. Deaths by group.", 7.0)
+    near, far = 4.0, 12.0
+    first, second = _stacked("One"), _stacked("Two")
+    tables = {
+        "above": [{**one, "gap": far}, *first, {**two, "gap": far}, *second],
+        "below": [*first, {**one, "gap": near}, {**second[0], "gap": far}, *second[1:],
+                  {**two, "gap": near}],
+        "none over the first": [*first, {**two, "gap": far}, *second],
+    }[captions]
+    paper = _table_paper(tmp_path, [
+        [_said("Relapse after treatment in two towns", 14.0), _said("Abstract", gap=8.0),
+         *(_said(_TEXT) for _ in range(4)), {**tables[0], "gap": 12.0}, *tables[1:],
+         _said("Results", gap=12.0), *(_said(_TEXT) for _ in range(4))]])
+    shown = _displays_of(paper)
+    a = {shown[row] for row in shown if row.startswith("One")}
+    b = {shown[row] for row in shown if row.startswith("Two")}
+    assert len(a) == 1 and len(b) == 1 and a != b and None not in a | b, shown
+    if captions != "none over the first":
+        assert shown["Table 1. Relapse by group."] in a, shown
+    assert shown["Table 2. Deaths by group."] in b, shown
+
+
+_UNDER_A_TABLE = {
+    # A reference list's heading set at the left edge of a table of datasets over it, and its
+    # entries set small: pdf-biol-C2 of the real-paper corpus, whose list was read in the
+    # table.
+    "a heading under a table with no legend": (False, [
+        _said("References"), _said("1. Smith A. A paper on falls. J Things. 2019;12:345-56.", 7.0),
+        _said("2. Jones B. Another paper on falls. J Things. 2020;13:1-9.", 7.0)]),
+    "a note under a table with no legend": (False, [
+        _said("These are the counts of the records that were read again at every site of the "
+              "cohort, in the week they were read.", 7.0, 3.0),
+        _said("None was left out.", 7.0)]),
+    "a heading under a table with its legend": (True, [
+        _said("References"), _said("1. Smith A. A paper on falls. J Things. 2019;12:345-56.", 7.0),
+        _said("2. Jones B. Another paper on falls. J Things. 2020;13:1-9.", 7.0)]),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", sorted(_UNDER_A_TABLE))
+def test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s(
+    tmp_path: Path, kind: str
+) -> None:
+    """pdf-biol-C2 of the real-paper corpus: a table found by its grid alone, with no legend,
+    is its cells, and what stands under it is the text's; a heading is no cell of a grid, and
+    under any table it is the text's and ends the table. Before, the reference list's heading
+    under a table of datasets was a row of the table, and its entries were read in it."""
+    labelled, under = _UNDER_A_TABLE[kind]
+    rows = [_row(["Dataset", "Year", "Source"], 4.0), _row(["Cohort", "2012", "Registry"]),
+            _row(["Records", "2016", "Archive"]), _row(["Reports", "2019", "Survey"])]
+    legend = [_said("Table 1. Datasets read.", 7.0, 4.0)] if labelled else []
+    paper = _table_paper(tmp_path, [
+        [_said("Relapse after treatment in two towns", 14.0), _said("Abstract", gap=8.0),
+         *(_said(_TEXT) for _ in range(4)), _said("Data availability", gap=10.0),
+         *(_said(_TEXT) for _ in range(3)), *legend, {**rows[0], "gap": 12.0}, *rows[1:],
+         *under]])
+    shown = _displays_of(paper)
+    held = {shown[cell] for cell in ("Dataset", "Cohort", "Records", "Reports")}
+    assert len(held) == 1 and None not in held, shown
+    said = [" ".join(line["words"]) for line in under]
+    assert [shown.get(one) for one in said] == [None] * len(said), shown
+
+
+def test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole(
+    tmp_path: Path,
+) -> None:
+    """The tables fix: a table in each column, their rows at the same heights, one set half
+    a row lower than the other, are two displays, each with all its cells. Read as one run
+    of rows down the whole page, a row of the other column's table ended each run, and the
+    tables were read as the text. Rows on the same baselines are one table's across the page
+    (DESIGN.md, Known gaps)."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def column(name: str, lower: float) -> list[dict]:
+        rows = [{**_row([f"{name}group", f"{name}cases"]), "at": (0.0, 90.0)}]
+        rows += [{**_row([f"{name}{at}", f"{at}{name}"]), "at": (0.0, 90.0)}
+                 for at in range(1, 4)]  # fmt: skip
+        return [*(_said(_TEXT) for _ in range(2)), {**rows[0], "gap": 12.0 + lower}, *rows[1:],
+                _said(_TEXT, gap=12.0), *(_said(_TEXT) for _ in range(3))]
+
+    data, _places = laid_out([([_said("Relapse after treatment in two towns", 14.0)],
+                               column("Left", 0.0), column("Right", 4.5))])  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(data)
+    shown = _displays_of(paper)
+    for name in ("Left", "Right"):
+        held = {shown.get(cell) for cell in (f"{name}group", f"{name}cases", f"{name}1",
+                                             f"1{name}", f"{name}3", f"3{name}")}  # fmt: skip
+        assert len(held) == 1 and None not in held, (name, shown)
+    assert shown["Leftgroup"] != shown["Rightgroup"], shown
+
+
+def test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there(
+    tmp_path: Path,
+) -> None:
+    """The tables fix: a table whose rows go on from a page's foot onto the next page's
+    top, its legend and a note set under its rows there, is one display with them: what
+    stands under the table is measured on the page it has gone on onto (before, the legend
+    was read as a display apart, and the note in it)."""
+    rows = [_row([f"Row{at}", str(at), f"0.{at}"]) for at in range(1, 9)]
+    paper = _table_paper(tmp_path, [
+        [_said("Relapse after treatment in two towns", 14.0), _said("Abstract", gap=8.0),
+         *(_said(_TEXT) for _ in range(52)), {**rows[0], "gap": 12.0}, *rows[1:4]],
+        [*rows[4:], _said("Table 1. Relapse by group.", 7.0, 4.0),
+         _said("RR = risk ratio.", 7.0, 3.0), _said("Results", gap=12.0),
+         *(_said(_TEXT) for _ in range(4))]])
+    shown = _displays_of(paper)
+    held = {shown[f"Row{at}"] for at in range(1, 9)}
+    assert len(held) == 1 and None not in held, shown
+    assert shown["Table 1. Relapse by group."] in held, shown
+    assert shown["RR = risk ratio."] in held, shown
 
 
 # ------------------------------------------------- a PubMed link, and a DOI cut at a hyphen

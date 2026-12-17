@@ -75,6 +75,8 @@ WRITING = "Writing (G6)"
 LANGUAGE = "Language (G14)"
 REFERENCES = "References (G7)"
 JOURNAL = "Journal (G4)"
+#: G4's notes on what the statements say, whatever the journal (`auditing.statements`).
+STATEMENTS = "Statements (G4)"
 DOCUMENT = "Document"
 DISPLAYS = "Tables and figures (G2)"
 CAUSAL = "Causal words"
@@ -285,7 +287,8 @@ def items(report) -> list[Item]:
         if run.note:
             found.append(about(Item(WRITING, "G6", "gates-not-run", run.note, INFO, False,
                                     run.paper), Path(run.paper).name, NONE))  # fmt: skip
-        for section, findings in ((WRITING, run.writing), (LANGUAGE, run.language)):
+        for section, findings in ((WRITING, run.writing), (LANGUAGE, run.language),
+                                  (STATEMENTS, run.statements)):  # fmt: skip
             found += [_from_finding(section, finding, run.places) for finding in findings]
     for census in report.references:
         found += [
@@ -1132,6 +1135,8 @@ def _sections(
     shown = _displays(report, show) if report.gates else []
     if shown and (details or display_items(report)):
         out.append((f"{DISPLAYS} (not counted by --strict)", shown))
+    if any(run.statements for run in report.gates):
+        out.append((f"{STATEMENTS} (not counted by --strict)", _statements(report, root, show)))
     if report.references and (details or _anything_in_references(report)):
         out.append((f"{REFERENCES} (not counted by --strict)", _references(report, show)))
     if getattr(report, "registration", None) is not None:
@@ -1702,6 +1707,16 @@ def _journal(run, root: Path | None, show) -> list[str]:
             lines.append(f"    [ ] {rule}")
             if quote:
                 lines.append(f"        \"{quote}\"")
+    return lines
+
+
+def _statements(report, root: Path | None, show: _Show) -> list[str]:
+    """G4's notes on each paper's statements, under the paper's name."""
+    lines: list[str] = []
+    for run in report.gates:
+        if run.statements:
+            lines.append(f"  {show(run.paper)}")
+            lines.append(_rendered(run.statements, root, show.within(run.paper, run.places)))
     return lines
 
 

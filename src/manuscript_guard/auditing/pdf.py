@@ -44,7 +44,8 @@ Abstract all the same (window C of the real-paper corpus, row 8). So does a line
 Abstract that holds a summary of the paper's name alone, "Highlights", "Author summary",
 "Significance" (`text.section_names.PAPER_SUMMARIES`), as a heading named so ends a Word
 paper's (Basile, 2026-12-16): it is a heading, and what stands under it is the summary's
-(`_summary`). A structured abstract's parts end at it, as at an Introduction.
+(`_summary`). A structured abstract's parts end at it, as at an Introduction; it is read
+only under the last of them, and one among them is the text (round 1 of #1126).
 
 Two lines are headings besides, each only where the names read nothing (Basile, 2026-11-15,
 decisions 22 and 23, after the real-paper corpus; round 1 of #686). Where no line names the
@@ -336,8 +337,8 @@ def headings_of(texts: Sequence[str]) -> tuple[tuple[tuple[int, str], ...], froz
     """The headings of a PDF's lines, each `(line, title)`, lines from 1, and the lines of
     those that are a run-in label: each line that holds a section's name alone
     (`heading_title`); the Abstract's run-in label, where none of them names the Abstract
-    (`_run_in`); the first line under the Abstract that holds a summary of the paper's name
-    alone (`_summary`); the keywords' run-in label that ends the Abstract's words
+    (`_run_in`); the first line under the Abstract's last heading that holds a summary of the
+    paper's name alone (`_summary`); the keywords' run-in label that ends the Abstract's words
     (`_keywords`); and the studies' own headings, where the paper's names cannot be placed
     without them (`_studies`). Each new shape is read only where the names read nothing, as
     a Word paper's run-in label is read where no heading names the Abstract (Basile,
@@ -403,16 +404,21 @@ def _keywords(texts: Sequence[str], named: list[tuple[int, str]],
 
 def _summary(texts: Sequence[str], named: list[tuple[int, str]],
              run_in: frozenset[int]) -> tuple[int, str] | None:  # fmt: skip
-    """The heading that ends the Abstract at a summary of the paper: the first line after the
-    Abstract's heading or its run-in label, before the heading the Abstract ends at, that
-    holds a summary's name alone (`summary_name_alone`), "Highlights", "Author summary",
-    "Significance", `(line, name)`; as a heading named so ends a Word paper's Abstract
-    (Basile, 2026-12-16, after a paper reviewed that day, whose Abstract ran on through its
-    box of highlights, a number of which was matched in the Results). None where none does,
-    where no heading names the Abstract, or where it ends is not read; a summary before the
-    Abstract, or after it, is no heading, and one after the first is the first's. A run-in
-    "Keywords:" ends the Abstract at the next heading (`_ended`), so a summary after the
-    keywords is one too."""
+    """The heading that ends the Abstract at a summary of the paper: the first line under the
+    Abstract's last heading, its own or its run-in label where it has no parts, else its
+    last part's, before the heading the Abstract ends at, that holds a summary's name alone
+    (`summary_name_alone`), "Highlights", "Author summary", "Significance", `(line, name)`;
+    as a heading named so ends a Word paper's Abstract (Basile, 2026-12-16, after a paper
+    reviewed that day, whose Abstract ran on through its box of highlights, a number of
+    which was matched in the Results). None where none does, where no heading names the
+    Abstract, or where it ends is not read; a summary before the Abstract, or after it, is
+    no heading, and one after the first is the first's. A run-in "Keywords:" ends the
+    Abstract at the next heading (`_ended`), so a summary after the keywords is one too.
+
+    A summary set among a structured Abstract's parts, or between its heading and its first
+    part, is the text, as before: as a heading it would end the parts there
+    (`text.section_names.abstract_end`), and the parts after it, at the main text's level,
+    would leave the paper's names unplaced (round 1 of #1126)."""
     first = next((at for at, (_line, title) in enumerate(named) if names_abstract(title)),
                  None)  # fmt: skip
     if first is None:
@@ -424,7 +430,7 @@ def _summary(texts: Sequence[str], named: list[tuple[int, str]],
     if end is None:
         return None
     stop = named[first + end][0] if first + end < len(named) else len(lines) + 1
-    return next(((at, title) for at in range(named[first][0] + 1, stop)
+    return next(((at, title) for at in range(named[first + end - 1][0] + 1, stop)
                  if (title := summary_name_alone(lines[at - 1])) is not None), None)  # fmt: skip
 
 

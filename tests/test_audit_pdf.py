@@ -1509,6 +1509,40 @@ def test_a_line_that_names_a_summary_of_the_paper_ends_a_pdf_s_abstract(
         assert levels[lines.index("Conclusions") + 1] > levels[at], pdf.placed
 
 
+#: Round 1 of #1126: a structured Abstract and a main text of the same names, where a box set
+#: among the Abstract's parts made a heading cut the parts there and the paper unplaced.
+SUMMARY_AMONG_PARTS = [
+    "A study of falls", "Abstract", "Background", "Falls harm.", "Methods",
+    "We read 412 records.", "Results", "Of 412 patients, 77 fell.", "Conclusions",
+    "They matter.", "Introduction", "Text.", "Methods", "Text.", "Results",
+    "Of 412 patients, 77 fell.", "Discussion", "Text.",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("before", ["Background", "Results", "Introduction"])
+def test_a_pdf_s_summary_among_a_structured_abstract_s_parts_is_its_text(before: str) -> None:
+    """Round 1 of #1126: "Highlights" set between "Abstract" and its first part, or between
+    two parts, is the text, as before this pull request, and the paper is placed, its parts
+    under the Abstract; set after the last part, it is a heading at the Abstract's level."""
+    from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
+
+    at = SUMMARY_AMONG_PARTS.index(before)
+    lines = [*SUMMARY_AMONG_PARTS[:at], "Highlights", "Up to 93% recovered.",
+             *SUMMARY_AMONG_PARTS[at:]]  # fmt: skip
+    headings, _run_in = headings_of(lines)
+    pdf = PdfText(Path("p.pdf"), "test", 1, "\n".join(lines),
+                  tuple(Place(1, line) for line in range(1, len(lines) + 1)), headings)  # fmt: skip
+    assert pdf.placed is not None, headings
+    levels = {line: level for line, _title, level in pdf.placed}
+    abstract, highlights = lines.index("Abstract") + 1, lines.index("Highlights") + 1
+    assert levels[lines.index("Conclusions") + 1] > levels[abstract], pdf.placed
+    assert levels[lines.index("Introduction") + 1] == levels[abstract], pdf.placed
+    if before == "Introduction":
+        assert levels[highlights] == levels[abstract], pdf.placed
+    else:
+        assert highlights not in levels, pdf.placed
+
+
 def test_a_summary_s_name_in_a_sentence_or_in_small_letters_ends_no_pdf_s_abstract() -> None:
     from manuscript_guard.auditing.pdf import headings_of
 

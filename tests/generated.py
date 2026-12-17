@@ -26896,7 +26896,10 @@ def pdf_keywords_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[int
 #: the Abstract's words, under its run-in label, after a structured Abstract's parts, after
 #: its run-in "Keywords:" with words after it, and before one, the line is a heading that ends
 #: the Abstract; a second one after it, one before the Abstract, one in the Results, one in a
-#: paper with no Abstract, one in a sentence and one in small letters are none.
+#: paper with no Abstract, one in a sentence and one in small letters are none, and so are one
+#: between a structured Abstract's heading and its first part and one between two of its parts,
+#: whose main text names its parts again (round 1 of #1126: as headings, they cut the parts
+#: there and left the paper unplaced).
 PDF_SUMMARY_PAPERS = {
     "under the Abstract's words": (
         ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{summary}", 1),
@@ -26911,6 +26914,18 @@ PDF_SUMMARY_PAPERS = {
         ("We read {w}.", None), ("Results", 2), ("Of 412 {w}, 77 fell.", None),
         ("Conclusions", 2), ("They matter.", None), ("{summary}", 1),
         ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "between a structured Abstract's heading and its parts": (
+        ("Abstract", 1), ("{summary}", None), ("Up to 93% {w} recovered.", None),
+        ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2), ("We read {w}.", None),
+        ("Results", 2), ("Of 412 {w}, 77 fell.", None), ("Conclusions", 2),
+        ("They matter.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "among a structured Abstract's parts": (
+        ("Abstract", 1), ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2),
+        ("We read {w}.", None), ("{summary}", None), ("Up to 93% {w} recovered.", None),
+        ("Results", 2), ("Of 412 {w}, 77 fell.", None), ("Conclusions", 2),
+        ("They matter.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
         ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
     "after its keywords": (
         ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("Keywords: falls; records", 1),

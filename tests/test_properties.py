@@ -33124,7 +33124,8 @@ def test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper(
     label, a structured Abstract's parts and its run-in "Keywords:", and one before the
     keywords takes them; a second one after it, one before the Abstract, one in the Results,
     one in a paper with no Abstract, one in a sentence and one in small letters are no
-    heading (`auditing.pdf.headings_of`, `PdfText.placed`; Basile, 2026-12-16, after a paper
+    heading, nor is one among a structured Abstract's parts or before them (round 1 of
+    #1126) (`auditing.pdf.headings_of`, `PdfText.placed`; Basile, 2026-12-16, after a paper
     reviewed that day whose Abstract ran on through its box of highlights)."""
     from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
 
@@ -33151,6 +33152,30 @@ def _a_pdf_s_summary_is_a_heading_anywhere(patch: pytest.MonkeyPatch) -> None:
     def summary(texts, named, run_in):
         return next(((at, title) for at, text in enumerate(texts, 1)
                      if (title := pdf.summary_name_alone(text)) is not None), None)  # fmt: skip
+
+    patch.setattr(pdf, "_summary", summary)
+
+
+def _a_pdf_s_summary_among_an_abstract_s_parts_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    """As #1126 had it before its round 1: the summary looked for from the Abstract's heading,
+    so that one among a structured Abstract's parts, or before them, cut the parts there."""
+    from manuscript_guard.auditing import pdf
+
+    def summary(texts, named, run_in):
+        first = next((at for at, (_line, title) in enumerate(named)
+                      if pdf.names_abstract(title)), None)  # fmt: skip
+        if first is None:
+            return None
+        lines = list(texts)
+        end = pdf.abstract_end([title for _line, title in named[first:]],
+                               pdf._worded(lines, named, run_in)[first:],
+                               pdf._ended(lines, named, run_in)[first:])  # fmt: skip
+        if end is None:
+            return None
+        stop = named[first + end][0] if first + end < len(named) else len(lines) + 1
+        return next(((at, title) for at in range(named[first][0] + 1, stop)
+                     if (title := pdf.summary_name_alone(lines[at - 1])) is not None),
+                    None)  # fmt: skip
 
     patch.setattr(pdf, "_summary", summary)
 
@@ -37614,6 +37639,10 @@ BROKEN = {
     ),
     "a PDF's summary of the paper is a heading anywhere": (
         _a_pdf_s_summary_is_a_heading_anywhere,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary among a structured Abstract's parts is a heading": (
+        _a_pdf_s_summary_among_an_abstract_s_parts_is_a_heading,
         test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
     ),
     "a PDF's summary's name in small letters is a heading": (

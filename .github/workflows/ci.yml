@@ -19,6 +19,14 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Every job reads the repository and writes nothing to it: the caches and the artefacts go
+# through the runner's own token, not this one. Without this line a job had the repository's
+# default, which is read today and becomes write if that setting is changed. And no checkout
+# keeps the token in .git/config, where a step that uploads the working folder would carry it
+# off: nothing here pushes.
+permissions:
+  contents: read
+
 env:
   # The build, the import round trip and the checks on what pandoc prints all need pandoc,
   # and each skips without it: before this was set, no test job had pandoc, and none failed
@@ -59,15 +67,17 @@ jobs:
     # too, so that version was never released: a cancelled run on main releases nothing.
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
       # pip keeps what it downloads between runs, as every job here does, and starts afresh
       # when pyproject.toml, which names the dependencies, changes.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pandoc --version
@@ -81,7 +91,7 @@ jobs:
       # Windows has Git's, Xpdf 4.00, which gives no word's place: it stays on PATH, where
       # every other reader of a PDF uses it and the tests of the Xpdf fallback run, and
       # poppler's is named by MANUSCRIPT_GUARD_POPPLER (docs/install.md).
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         timeout-minutes: 8
         with:
           environment-name: poppler
@@ -139,13 +149,15 @@ jobs:
         latexmk texlive-latex-base texlive-latex-recommended texlive-fonts-recommended
         cm-super-minimal texlive-luatex poppler-utils
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       # The runner's Ubuntu mirror now and then sends these packages at about 50 kB/s from
@@ -183,7 +195,7 @@ jobs:
           echo "key=tex-debs-$(sha256sum < "$RUNNER_TEMP/tex-debs.txt" | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Restore the kept TeX packages
         id: tex-cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/tex-debs
           key: ${{ steps.tex.outputs.key }}
@@ -208,7 +220,7 @@ jobs:
             cp "/var/cache/apt/archives/$name" ~/tex-debs/ || echo "::warning::apt-get did not keep $name"
           done < "$RUNNER_TEMP/tex-debs.txt"
       - if: steps.tex-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/tex-debs
           key: ${{ steps.tex.outputs.key }}
@@ -246,13 +258,15 @@ jobs:
     # 69 on 15 October, so these limits will need raising again.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 160 || 90 }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pandoc --version
@@ -266,7 +280,7 @@ jobs:
       # Windows has Git's, Xpdf 4.00, which gives no word's place: it stays on PATH, where
       # every other reader of a PDF uses it and the tests of the Xpdf fallback run, and
       # poppler's is named by MANUSCRIPT_GUARD_POPPLER (docs/install.md).
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         timeout-minutes: 8
         with:
           environment-name: poppler
@@ -335,20 +349,22 @@ jobs:
       MANUSCRIPT_GUARD_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
     steps:
       # Two commits deep: the merge, and the commit of the base branch it was made on.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           fetch-depth: 2
-      # A push has no merge to read its base from: main as it was is fetched by its hash.
+      # A push has no merge to read its base from: main as it was is fetched by its hash. The
+      # repository is public, so the fetch needs no token, and the checkout keeps none.
       - if: github.event_name != 'pull_request'
         run: git fetch --no-tags --depth=1 origin "$MANUSCRIPT_GUARD_BASE"
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
       # Every pytest run here is held to the same requirement, and where pandoc is on the
       # path `check` has it read each document, in the base's process as in this one's.
-      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pip install -e ".[dev]"
@@ -371,11 +387,15 @@ jobs:
     # Healthy, it takes seconds: 18 at the most, in the 28 runs measured in October 2026.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
-      - run: npm install -g @anthropic-ai/claude-code@${{ matrix.claude }}
+      # The latest release is installed on purpose, by its name, beside the oldest verified:
+      # no lockfile can hold a version that is meant to move.
+      - run: npm install -g @anthropic-ai/claude-code@${{ matrix.claude }} # zizmor: ignore[adhoc-packages]
       - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict' || '' }} .
       - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict' || '' }} plugin
 
@@ -398,19 +418,22 @@ jobs:
     env:
       MANUSCRIPT_GUARD_REQUIRE_CODEX: "1"
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
-      - run: npm install -g @openai/codex@${{ matrix.codex }}
+      # As for Claude Code above: the latest release on purpose, beside the first one run here.
+      - run: npm install -g @openai/codex@${{ matrix.codex }} # zizmor: ignore[adhoc-packages]
       - run: codex --version
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
       # These tests call no pandoc, but every pytest run here is held to the same requirement.
-      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pip install -e ".[dev]"
@@ -429,8 +452,10 @@ jobs:
     # the step and says so rather than taking the whole job's time.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -441,7 +466,7 @@ jobs:
       - name: The week, for the R environment's cache
         id: week
         run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
-      - uses: mamba-org/setup-micromamba@v2
+      - uses: mamba-org/setup-micromamba@add3a49764cedee8ee24e82dfde87f5bc2914462 # v2.0.7
         timeout-minutes: 8
         with:
           environment-name: r-interop
@@ -477,7 +502,7 @@ jobs:
       # test_r_emitter.py calls no pandoc, but every pytest run here runs under the same
       # requirement, which refuses any pandoc but the pinned one. One rule for every job,
       # rather than an exception to remember.
-      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       # statcheck brings R Markdown, and with it conda-forge's pandoc, which the login shell
@@ -488,9 +513,12 @@ jobs:
       - run: pip install -e ".[dev]"
       # The login shell puts the conda environment first on PATH, where a Python of its own
       # would run pytest without the package pip installed: setup-python's is named.
+      # The folder reaches the script through the environment, never written into it.
       - shell: bash -el {0}
+        env:
+          PANDOC_FOLDER: ${{ steps.pandoc.outputs.folder }}
         run: |
-          export PATH="${{ steps.pandoc.outputs.folder }}:$PATH"
+          export PATH="$PANDOC_FOLDER:$PATH"
           which python; python --version; which Rscript; pandoc --version | head -n 1
           "$pythonLocation/bin/python" --version
           "$pythonLocation/bin/python" -m pytest -q -rs tests/test_r_emitter.py tests/test_r_quality.py tests/test_oracles.py
@@ -512,13 +540,15 @@ jobs:
     # the 29 runs measured in October 2026.
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pandoc --version
@@ -604,11 +634,13 @@ jobs:
     outputs:
       ok: ${{ steps.typed.outputs.ok }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      # The action at the commit that runs, which is the commit checked out: `./` and `$/`
+      # name the same files here.
       - id: example
-        uses: ./
+        uses: ./ # zizmor: ignore[self-repository]
         with:
           path: example
           artifact-name: example
@@ -636,7 +668,7 @@ jobs:
           bound() { grep -o '{{results\.cohort\.n_reports}}' "$1" | wc -l; }
           [ "$(bound example-typed/manuscript/main.md)" -lt "$(bound example/manuscript/main.md)" ]
       - id: typed
-        uses: ./
+        uses: ./ # zizmor: ignore[self-repository]
         continue-on-error: true
         with:
           path: example-typed
@@ -681,8 +713,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/audit-page
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      # The checkout is the commit that runs, so `./` and `$/` name the same action.
+      - uses: ./.github/actions/audit-page # zizmor: ignore[self-repository]
       # The page a co-author is sent (docs/co-authors.md), built from the example the step
       # above ran, in each browser: its storage, its download, its dialog, its clipboard and
       # its keys (web/test/checker.mjs). A step of this job and not of the composite action,

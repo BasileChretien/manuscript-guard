@@ -456,9 +456,9 @@ what it does. Each takes `--help`.
 - **[Setup & Guide](docs/commands.md#setup--guide):** start a project (`init`), or start it
   from the authors' answers (`setup`), say which programs to install beside it (`doctor`),
   say what to do now (`next`), and write a setting of `paper.yaml` (`set`).
-- **[Checking & Audit](docs/commands.md#checking--audit):** run every gate (`check`), audit a
-  paper written some other way (`audit`), and set a revision beside the version before it
-  (`compare`).
+- **[Checking & Audit](docs/commands.md#checking--audit):** run every gate (`check`), show its
+  findings in the editor (`lsp`), audit a paper written some other way (`audit`), and set a
+  revision beside the version before it (`compare`).
 - **[Analysis & Data](docs/commands.md#analysis--data):** run the analysis again and compare
   every value (`verify`), take in what a script writes on its own (`harvest`), and register
   the folder, kept from the agent by the operating system, that holds the data (`vault`).
@@ -552,6 +552,7 @@ everywhere.
 | [One number, followed through the code](docs/one-number.md) | one value of the example from the analysis to the document: who handles it at each step, and the test that fails if the step is broken |
 | [Features](docs/features.md) | everything it is meant to do, on one picture of a paper's stages, each feature with what does it and the tests that prove it |
 | [What is checked](docs/gates.md) | each gate and what it holds, and what `check` says when it ends |
+| [Findings in the editor](docs/editor.md) | `lsp`, the language server: `check`'s findings underlined in the editor, after each save and as you type |
 | [Commands](docs/commands.md) | every command, in the groups of `manuscript-guard --help`, with what it does |
 | [Agent tools](docs/agent-tools.md) | Claude Code, Codex and the others: installing, updating, what each enforces |
 | [A review panel read by several models](docs/review-panel.md) | internal review by people, an agent, or models from several providers |

@@ -10,7 +10,7 @@
     "pyodide": "314.0.7"
   },
   "devDependencies": {
-    "esbuild": "0.27.3",
+    "esbuild": "0.28.1",
     "puppeteer-core": "24.43.1"
   }
 }

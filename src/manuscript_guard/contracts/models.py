@@ -13,9 +13,8 @@ from dataclasses import dataclass, field
 from importlib.resources import files
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.contracts.values import RESULTS, Value
+from manuscript_guard.shipped import shipped_yaml
 
 #: What an outcome or a term is, when the analysis did not declare it.
 UNDECLARED = "undeclared"
@@ -36,8 +35,7 @@ class Engine:
 
 @functools.cache
 def _listed() -> dict:
-    text = files("manuscript_guard.data").joinpath("models.yaml").read_text(encoding="utf-8")
-    return yaml.safe_load(text)
+    return shipped_yaml(files("manuscript_guard.data").joinpath("models.yaml"))
 
 
 @functools.cache

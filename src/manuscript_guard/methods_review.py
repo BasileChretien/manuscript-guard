@@ -28,6 +28,7 @@ from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.shipped import shipped_yaml
 
 REVIEW = Path("design") / "methods_review.yaml"
 SCHEMA = "manuscript-guard/methods-review/1"
@@ -159,9 +160,7 @@ def _folded(text: str) -> str:
 @lru_cache(maxsize=1)
 def standards_table() -> dict[str, dict]:
     """The built-in table of standards (`data/method_standards.yaml`), by id."""
-    import yaml
-
-    return yaml.safe_load(STANDARDS.read_text(encoding="utf-8"))["standards"]
+    return shipped_yaml(STANDARDS)["standards"]
 
 
 def built_in_standards() -> dict[str, Standard]:

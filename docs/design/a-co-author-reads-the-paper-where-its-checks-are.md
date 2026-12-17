@@ -28,18 +28,22 @@ paper beside it. That is cheaper, and it keeps the going back and forth the feed
 The paper as the build makes it: the Markdown pandoc is handed, every binding put in, the
 tables and figures placed, the supplement after it under its own title. It is rendered once a
 build, and every co-author's page carries the same rendering. Citations are printed as an
-offline build prints them: by citeproc, from `literature/references.bib`, in the journal's
-style where `manuscript-guard style` keeps it and in pandoc's own otherwise. That holds also
-where the Word copy was built live, with Zotero's fields. The figures are carried in the file,
+offline build prints them: by citeproc, from `literature/references.bib`, in the style the
+build was given with `--csl`, else in the journal's where `manuscript-guard style` keeps it,
+else in pandoc's own. That holds also where the Word copy was built live, with Zotero's
+fields; a work `references.bib` does not hold is printed as pandoc prints a key it cannot
+find, and `build` says so. The figures are carried in the file,
 as the page's other pictures are, so that it still opens offline with nothing beside it.
 
 **Each number is marked by what backs it**, in the four tiers of the annotated copy: traced to
 a result or a stored source, resting on a person's signed word, exempt by a rule (nobody
-checked it), and bound to nothing. The marks are the annotated copy's own (`annotate.py`), made
+checked it), and a defect: bound to no source, or to words nothing checked, or to an attestation
+nobody signed. The marks are the annotated copy's own (`annotate.py`), made
 during the same substitution, so the page and the annotated copy cannot classify a number
 differently. Selecting one shows its binding or the rule that classed it, what backs it and,
-where it is exempt, that no one checked it. A number the annotated copy cannot mark in the text, in code or an equation, is
-listed after the paper with the reason, as its appendix lists it.
+where it is exempt, that no one checked it. A number the annotated copy cannot mark in the
+text, in code or an equation, is listed after the paper with the reason, as its appendix lists
+it.
 
 **Each item stands at its sentence.** A sentence the page asks about is marked where it is in
 the paragraph; selecting it opens the item, with the same evidence and the same answers, beside
@@ -60,23 +64,25 @@ checks, as the exempt tier does for a number.
 sentence, and "read by G6 and G14" beside each line would tell a reader nothing. What a
 co-author needs is what a part of the text rests on and whether someone has confirmed it. Nor
 the open findings of `check` (Basile, 2026-12-17): they are the author's to fix, and a
-co-author reading a draft would be reading the author's to-do list. A number bound to nothing is
-still marked, as the annotated copy marks it.
+co-author reading a draft would be reading the author's to-do list. A defect is still marked,
+as the annotated copy marks it.
 
 ## The page follows the paper
 
 Until now a page was written again only where what it asks, or shows beside its items, had
-changed. With the paper in it, a page whose items are the same and whose paper is not is
-written again too (Basile, 2026-12-17): the page and the Word copy a co-author holds then show
-the same text. `build` says of such a page that only the paper changed and nothing new is
+changed, or a release had changed the page around them. With the paper in it, a page whose
+items are the same and whose paper is not is written again too (Basile, 2026-12-17): the page
+and the Word copy a co-author holds then show the same text. `build` says of such a page that only the paper changed and nothing new is
 asked. The answers given are kept, since the browser keeps them under the items' digests and
 the person, and the answers file is matched to items, not to the page's text.
 
 ## A note on any paragraph
 
 A co-author may attach a note to any paragraph of the view, not only to an item (Basile,
-2026-12-17). The note goes back in the answers file with the paragraph's words and their
-digest; `checker import` files it under `review/comments/` as a comment left in Word is filed,
+2026-12-17). The note goes back in the answers file with what a comment from Word is filed
+with: the digest of the paragraph's source, by which G11 finds it (`paragraph_sha256`), and
+what the paper was built from. `checker import` files it under `review/comments/` as a comment
+left in Word is filed,
 and G11 holds it until the author answers it ("A co-author's comment is filed, and answered").
 A co-author who only reads and remarks then needs nothing but the page.
 
@@ -84,13 +90,15 @@ A co-author who only reads and remarks then needs nothing but the page.
 
 **The whole unpublished paper**, beside the cited works' pages it already carried. The page's
 notice says both, and the page stays out of git as before. `build` writes no page in CI or for
-a LaTeX manuscript, as now, and a page `checker build` writes for a LaTeX manuscript carries
-no view of the paper, which annotating a LaTeX source does not yet make.
+a LaTeX manuscript, and `checker` refuses a LaTeX manuscript, as now.
 
-**Size.** The paper's text and figures are counted first, and the cited works' pages get what
-remains under the 24 MB a page may come to: they are drawn smaller, or left out and named, as
-they are now. A figure over the 4 MB one picture may be, or in a form a browser does not show
-without help (PDF, EPS, TIFF), is named with where to see it rather than carried.
+**Size.** The paper's text is counted first. Its figures are carried in the order they come
+while together they take no more than 8 MB of the page and the page stays under the 24 MB it may
+come to; a figure past either, one over the 4 MB a picture may be, or one in a form a browser
+does not show without help (PDF, EPS, TIFF), is named with where to see it rather than carried.
+The cited works' pages get what remains: they are drawn smaller, or left out and named, as
+they are now. Where the paper's text alone would take a page over the limit, the page is
+written without the view, and says why: no page that is written today is refused for it.
 
 **Nothing in the text runs.** The view is pandoc's HTML of a document tree the toolkit cleans
 first. Raw HTML and TeX are left out; a link is kept only to `https:`, `http:` or `mailto:`, or

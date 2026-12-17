@@ -5466,8 +5466,8 @@ def test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised(
     drawn: dict[str, Any],
 ) -> None:
     """Item 11(b) of an audited paper's defects (2026-12-15): a figure's y-axis label, set
-    turned a quarter and reading up the page, is read as set, whatever its words, size and
-    place: its words apart along the line as it runs, as a level line's are, and none of
+    turned a quarter and reading up the page or down it, is read as set, whatever its words,
+    size and place: its words apart along the line as it runs, as a level line's are, and none of
     them a superscript citation for G6, a short number after a word of three letters
     included."""
     from proof_pdf import turned_page
@@ -5482,7 +5482,7 @@ def test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised(
         paper.write_bytes(turned_page(drawn["labels"]))
         layout, _text = pdf_layout.read_layout(paper)
     read = [(row.text, row.cited) for row in layout.rows]
-    for words, _size in drawn["labels"]:
+    for words, _size, _down in drawn["labels"]:
         said = " ".join(words)
         assert (said, said) in read, (said, read)
 
@@ -5511,6 +5511,27 @@ def _a_turned_line_s_short_number_may_be_raised(patch: pytest.MonkeyPatch) -> No
                 word.raised = True
 
     patch.setattr(pdf_layout, "_raised", raised)
+
+
+def _a_turned_line_s_gaps_are_measured_reading_up_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def along(before, word, turned) -> float:
+        # A word above the one before it, as in a line reading up; reading down, the gap
+        # comes out below nothing and the words are read as one.
+        return before.y0 - word.y1 if turned else word.x0 - before.x1
+
+    patch.setattr(pdf_layout, "_along", along)
+
+
+def _a_turned_line_s_gaps_are_measured_reading_down_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def along(before, word, turned) -> float:
+        return word.y0 - before.y1 if turned else word.x0 - before.x1
+
+    patch.setattr(pdf_layout, "_along", along)
+
 
 @holds(12, pdf_sidebars())
 def test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands(
@@ -39153,6 +39174,14 @@ BROKEN = {
     ),
     "a short number in a PDF's turned line may be raised": (
         _a_turned_line_s_short_number_may_be_raised,
+        test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised,
+    ),
+    "a PDF's turned line's gaps are measured reading up only": (
+        _a_turned_line_s_gaps_are_measured_reading_up_only,
+        test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised,
+    ),
+    "a PDF's turned line's gaps are measured reading down only": (
+        _a_turned_line_s_gaps_are_measured_reading_down_only,
         test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised,
     ),
     "a PDF's blocks are read in poppler's flow order": (

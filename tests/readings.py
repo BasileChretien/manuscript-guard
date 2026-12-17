@@ -3001,7 +3001,7 @@ def _pdf_turned_lines() -> Reading:
         raise Unavailable("the pdftotext found gives no word's place (poppler's does)")
 
     def read(given: dict[str, Any]) -> list[list[str]]:
-        labels = [(tuple(words), size) for words, size in given["labels"]]
+        labels = [(tuple(words), size, down) for words, size, down in given["labels"]]
         with tempfile.TemporaryDirectory(prefix="mg-reading-") as folder:
             paper = Path(folder) / "paper.pdf"
             paper.write_bytes(turned_page(labels))

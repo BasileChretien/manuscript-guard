@@ -60,8 +60,8 @@ as a superscript read as one. A word a line cuts with a hyphen is joined on that
 form keeps the hyphen, "RE-" then "AIM", and a word in lower case, "com-" then "prises", is
 joined as Xpdf's `pdftotext` joins it, the hyphen dropped, unless the paper prints its two
 words joined by a hyphen inside a line, "well-known", where the hyphen stays. A line set
-turned on its side, as a figure's y-axis label is, is read word by word up the page as a
-level line is read across it, and a short number in it is no superscript citation. Their
+turned on its side, as a figure's y-axis label is, is read word by word up or down the page
+as a level line is read across it, and a short number in it is no superscript citation. Their
 places are still a page and a line, counted down the page in reading order, left column
 first. Where no
 poppler's `pdftotext` reads a PDF here, Xpdf's giving no word's place, those checks read the

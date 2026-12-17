@@ -510,6 +510,38 @@ def test_a_mark_cut_inside_code_leaves_the_other_paragraphs_marked(project: Path
     assert not any("We used" in one for one in passages(paper.payload({}))[ror["id"]])
 
 
+@needs_pandoc
+def test_a_passage_in_a_figure_s_caption_is_marked_there(project: Path) -> None:
+    """Pandoc keeps a figure's caption twice, as its caption and as its picture's alternative
+    text: the second is no other span carrying the mark's name, and the passage is marked in
+    the caption (round 2 of #1162)."""
+    written(project, "![Forest plot. The ROR was {{lit.background.class_ror}}. Bars show the "
+                     "intervals.](figures/forest.png)")
+    items = items_of(project)
+    paper = render(load_project(project)[0], items)
+    ror = item_with(items, "The ROR was [class_ror].", "literature")
+    assert paper.unplaced == ()
+    assert any(one.startswith("The ROR was") for one in passages(paper.payload({}))[ror["id"]])
+
+
+def test_a_citation_s_words_kept_twice_by_pandoc_name_a_mark_once() -> None:
+    """With citeproc, pandoc keeps a citation's prefix in the citation and in the words it
+    writes for it, and a picture's alternative text beside a figure's caption: only what the
+    page shows is counted (round 2 of #1162)."""
+    from manuscript_guard.checking.reading import _named_twice
+
+    said = {"t": "Span", "c": [["", ["mg-said"], [["data-said", "mgsaid1"]]],
+                               [{"t": "Str", "c": "A"}]]}  # fmt: skip
+    cite = {"t": "Cite", "c": [[{"citationId": "k", "citationPrefix": [said],
+                                 "citationSuffix": []}], [said]]}  # fmt: skip
+    image = {"t": "Image", "c": [["", [], []], [said], ["f.png", ""]]}
+    figure = {"t": "Figure", "c": [["", [], []], [None, [{"t": "Plain", "c": [said]}]],
+                                   [{"t": "Plain", "c": [image]}]]}  # fmt: skip
+    assert _named_twice([{"blocks": [{"t": "Para", "c": [cite]}]}]) == set()
+    assert _named_twice([{"blocks": [figure]}]) == set()
+    assert _named_twice([{"blocks": [{"t": "Para", "c": [said, said]}]}]) == {"mgsaid1"}
+
+
 def test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so(monkeypatch) -> None:
     """Where pandoc reads a file otherwise with its marks and no mark can be found in what
     changed, all of the file's marks are left out, each with that reason, not the reason of a

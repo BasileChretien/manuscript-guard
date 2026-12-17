@@ -46,6 +46,10 @@ _STYLE_TIER = {style: tier for tier, (style, _colour, _meaning) in TIERS.items()
 NAMED_TWICE = "another span of the text carries the name of its mark"
 #: Why an item is not marked where the page's HTML lost its mark.
 NOT_SHOWN = "the view did not find where it stands"
+#: Where a kind of node holds again words the page shows elsewhere: a picture's alternative
+#: text, which is its figure's caption too, and a citation's list, whose prefix and suffix
+#: citeproc writes in the citation's words.
+_SHOWN_ONCE = {"Image": 1, "Cite": 0}
 #: Where each kind of node holds its attributes in its content.
 _ATTRIBUTED = {"Header": 1, "Div": 0, "Span": 0, "Code": 0, "CodeBlock": 0, "Table": 0,
                "Figure": 0}
@@ -238,7 +242,11 @@ def _named_twice(trees: list[dict]) -> set[str]:
     """The names more than one passage span carries, in the documents and their titles alike:
     pandoc reads an attribute's character references and the title's Markdown, so a name the
     view gave may come back from a span an author wrote, however it was written (round 1 of
-    #1162). Such a name is no mark of the view's."""
+    #1162). Such a name is no mark of the view's.
+
+    Only what the page shows is counted. Pandoc keeps a figure's caption again as its picture's
+    alternative text, and with citeproc a citation's prefix and suffix again in the words it
+    writes for the citation: neither copy is a second span (round 2 of #1162)."""
     from manuscript_guard.checking.placing import SAID
 
     seen: dict[str, int] = {}
@@ -248,12 +256,16 @@ def _named_twice(trees: list[dict]) -> set[str]:
         if isinstance(node, list):
             work.extend(node)
         elif isinstance(node, dict):
-            if node.get("t") == "Span" and isinstance(node.get("c"), list) and node["c"]:
-                (_id, classes, pairs), *_rest = node["c"]
+            kind, content = node.get("t"), node.get("c")
+            if kind == "Span" and isinstance(content, list) and content:
+                (_id, classes, pairs), *_rest = content
                 anchor = dict(pairs).get("data-said") if SAID in classes else None
                 if anchor:
                     seen[anchor] = seen.get(anchor, 0) + 1
-            work.extend(node.values())
+            if kind in _SHOWN_ONCE and isinstance(content, list):
+                work.extend(one for at, one in enumerate(content) if at != _SHOWN_ONCE[kind])
+            else:
+                work.extend(node.values())
     return {anchor for anchor, count in seen.items() if count > 1}
 
 

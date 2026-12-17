@@ -53407,3 +53407,71 @@ def test_a_report_s_passage_retyped_from_memory_fails_its_check(
     code, out = checked(unlisted, written(unlisted, text, GOOD_PASSAGES), "--lookup",
                         capsys=capsys)  # fmt: skip
     assert code == 1 and "report-citation-no-entry" in out, out
+
+
+# ------------------------------------------------- a conda or pixi copy is never given pip
+
+
+def test_a_copy_conda_or_pixi_installed_is_never_given_pip(tmp_path: Path, monkeypatch) -> None:
+    """Basile's choice of 2026-12-17: never pip inside a conda environment. Each environment
+    is built as conda and pixi leave one, as the conda-forge recipe's trial found them:
+    `conda-meta/` with conda's record of the package, `conda` in INSTALLER, and pixi's own
+    file. doctor's report, its JSON and the daily update's commands name no pip for any of
+    them. The same copy with `conda-meta/` gone, as doctor read every copy before, is given
+    pip's line, and the daily update runs it: the check below catches that."""
+    import subprocess
+    import sys
+    from datetime import date
+    from importlib import metadata
+
+    from test_doctor_conda import RECORD, _env, _forge, _machine
+    from test_doctor_versions import Answers, _Dist, _seen
+
+    from manuscript_guard.doctor import daily, planning, probe, say, versions
+    from manuscript_guard.doctor.planning import Project
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.delenv("PIXI_HOME", raising=False)
+    monkeypatch.setattr(metadata, "distribution", lambda _name: _Dist(
+        "0.2.553", {"INSTALLER": "conda", "direct_url.json": json.dumps(
+            {"url": "file:///build/work", "dir_info": {}})}))
+    pip = Answers({(sys.executable, "-m", "pip", "index"): (
+        0, "manuscript-guard (0.2.560)\n  LATEST:    0.2.560\n")})
+
+    def said_and_run(prefix: Path) -> tuple[str, list[list[str]]]:
+        monkeypatch.setattr(sys, "prefix", str(prefix))
+        mine = versions.own()
+        machine = _machine(tmp_path, programs=("conda", "pixi"), run=pip, own=lambda: mine,
+                           get=_forge())  # fmt: skip
+        found = versions.check(machine, _seen())
+        planned = planning.plan(_seen(), Project(), probe.WINDOWS, machine.which, found)
+        ran: list[list[str]] = []
+
+        def runner(argv, **_kwargs):
+            ran.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+        daily.run(tmp_path, machine=machine, runner=runner, out=lambda _line: None,
+                  today=date(2026, 12, 17), transport=lambda *_: None)  # fmt: skip
+        shown = say.text(_seen(), Project(), planned, found)
+        shown += say.as_json(_seen(), Project(), planned, found)
+        return shown + "\n".join(" ".join(argv) for argv in planned.updates), ran
+
+    def pip_in(text: str, ran: list[list[str]]) -> bool:
+        # pypdf's own line, `pip install pypdf`, is another package's.
+        return bool(re.search(r"\bpip install\b[^\n]*\bmanuscript-guard\b", text)) or any(
+            "pip" in argv for argv in ran)
+
+    environments = {
+        "conda": _env(tmp_path / "envs" / "papers", RECORD),
+        "pixi global": _env(home / ".pixi" / "envs" / "manuscript-guard", RECORD),
+        "pixi workspace": _env(tmp_path / "paper" / ".pixi" / "envs" / "default", RECORD,
+                               pixi={"manifest_path": str(tmp_path / "paper" / "pixi.toml")}),
+    }
+    for name, prefix in environments.items():
+        shown, ran = said_and_run(prefix)
+        assert not pip_in(shown, ran), f"a {name} copy was given pip:\n{shown}\n{ran}"
+    shutil.rmtree(environments["conda"] / "conda-meta")
+    shown, ran = said_and_run(environments["conda"])
+    assert pip_in(shown, ran), "with conda-meta gone, the copy is pip's, as doctor read it"

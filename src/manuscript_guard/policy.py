@@ -206,6 +206,9 @@ BINDS_AT = {
     # A book's entry written from one catalogue's word: the author holds it against the book
     # before the co-authors read the draft.
     "isbn-unconfirmed": INTERNAL_REVIEW,
+    # An identifier key's written entry no person has confirmed is the work cited: a passage,
+    # a co-author's "ok" or an author's sign-off, before the paper is sent.
+    "identifier-key-unconfirmed": SUBMISSION,
     # Model artefacts are never acceptable in text anyone will read.
     "model-artefact": DRAFTING,
     # A cited work with neither a stored copy nor an exception that counts, an exception no

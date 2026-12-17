@@ -553,7 +553,7 @@ everywhere.
 | [One number, followed through the code](docs/one-number.md) | one value of the example from the analysis to the document: who handles it at each step, and the test that fails if the step is broken |
 | [Features](docs/features.md) | everything it is meant to do, on one picture of a paper's stages, each feature with what does it and the tests that prove it |
 | [What is checked](docs/gates.md) | each gate and what it holds, and what `check` says when it ends |
-| [Findings in the editor](docs/editor.md) | `lsp`, the language server: `check`'s findings underlined in the editor, after each save and as you type |
+| [Findings in the editor](docs/editor.md) | `lsp`, the language server, and the VS Code and Positron extension: `check`'s findings underlined in the editor, after each save and as you type |
 | [Commands](docs/commands.md) | every command, in the groups of `manuscript-guard --help`, with what it does |
 | [Agent tools](docs/agent-tools.md) | Claude Code, Codex and the others: installing, updating, what each enforces |
 | [A review panel read by several models](docs/review-panel.md) | internal review by people, an agent, or models from several providers |

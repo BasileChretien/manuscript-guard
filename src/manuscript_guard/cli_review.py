@@ -1840,10 +1840,19 @@ def cmd_sign(args: argparse.Namespace) -> int:
     from manuscript_guard.approvals import NoSuchAuthor
     from manuscript_guard.deposit import package_signables
     from manuscript_guard.gates.design_review import override_signables
+    from manuscript_guard.gates.identifier_confirmation import identifier_signables
     from manuscript_guard.gates.journal_quotes import manual_signables
     from manuscript_guard.gates.models import signables
     from manuscript_guard.panel.custodian import send_signables
-    from manuscript_guard.sign_offs import CORRESPONDING, ROLES, holder, is_holder, sign
+    from manuscript_guard.sign_offs import (
+        ANY_AUTHOR,
+        CORRESPONDING,
+        ROLES,
+        author_named,
+        holder,
+        is_holder,
+        sign,
+    )
 
     # As `deposit` refuses it where it labels nothing (round 2 of #460).
     if args.retrospective is not None and not args.finding.startswith("DEPOSIT/"):
@@ -1855,6 +1864,9 @@ def cmd_sign(args: argparse.Namespace) -> int:
     _namespace, results, _literature, _loaded = load_namespace(project)
     standing = signables(project, results) + override_signables(project) + \
         manual_signables(project) + send_signables(project)  # fmt: skip
+    # An identifier key's, only where one is asked for: its work is read from its record.
+    if args.finding.startswith("G7/identifier/"):
+        standing += identifier_signables(project)
     # The package's, only where a sign-off of one is asked for: they are worked out from
     # every file the package would hold.
     if args.finding.startswith("PACKAGE/"):
@@ -1896,6 +1908,17 @@ def cmd_sign(args: argparse.Namespace) -> int:
         return 2
     signable = found[0]
     role = ROLES[signable.role]
+    if signable.role == ANY_AUTHOR:
+        # Any author authors.yaml lists signs that an identifier key names the work cited.
+        try:
+            person = author_named(project, args.as_)
+        except NoSuchAuthor as exc:
+            print(f"manuscript-guard: {exc}; any author signs off {signable.id}",
+                  file=sys.stderr)  # fmt: skip
+            return 2
+        path = sign(project, signable, person, args.note)
+        print(f"{person.name}, {role}, signed off {signable.id} as it stands: {path}")
+        return 0
     try:
         person = holder(project, signable.role)
     except NoSuchAuthor as exc:
@@ -2307,7 +2330,8 @@ def add_import(sub: argparse._SubParsersAction) -> None:
     sign_.add_argument("path", nargs="?", type=Path, default=Path("."))
     sign_.add_argument(
         "--as", dest="as_", required=True,
-        help="the person authors.yaml names for the role: ORCID iD, e-mail address or name",
+        help="the person authors.yaml names for the role, or any author for an identifier "
+        "key's finding: ORCID iD, e-mail address or name",
     )  # fmt: skip
     sign_.add_argument(
         "--finding", required=True, help="the id the finding's hint names, such as "

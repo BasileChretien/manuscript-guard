@@ -655,9 +655,8 @@ features:
       - tests/test_pandoc_agreement.py::test_the_toolkit_reads_the_citations_pandoc_reads
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
     limits: >-
-      A written entry is not yet confirmed by a person at submission. A work whose DOI pandoc
-      cannot read in a key, or biber where it reads the bibliography, is cited under a key of
-      the author's own. A class file that loads biblatex is not read.
+      A work whose DOI pandoc cannot read in a key, or biber where it reads the bibliography,
+      is cited under a key of the author's own. A class file that loads biblatex is not read.
 
   - id: identifier-entries
     stage: cite
@@ -695,8 +694,34 @@ features:
       - tests/test_properties.py::test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
     limits: >-
-      A written entry is not yet confirmed by a person at submission. Word's Zotero fields
-      need every key to be Zotero's, so a paper citing a work by its identifier has none.
+      Word's Zotero fields need every key to be Zotero's, so a paper citing a work by its
+      identifier has none.
+
+  - id: identifier-confirmed
+    stage: cite
+    title: A written entry confirmed
+    says: >-
+      Asks, before submission, that a person confirm each work whose entry `lookup` wrote is
+      the one cited: a passage of it found in its stored source, a co-author's "ok" on its
+      reference item as it stands, or any author's sign-off of its title, first author and
+      year; and names that work at every check until one does.
+    status: works
+    commands: [sign, checker, passages]
+    gates: [G7]
+    skills: [literature-verify, co-author-checking]
+    tests:
+      - tests/test_corruption.py::test_an_identifier_key_no_person_confirmed_fails_at_submission
+      - tests/test_corruption.py::test_any_author_s_sign_off_confirms_an_identifier_key_until_its_work_changes
+      - tests/test_corruption.py::test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing
+      - tests/test_corruption.py::test_a_co_author_s_ok_on_the_reference_item_as_it_stands_confirms_the_key
+      - tests/test_corruption.py::test_a_co_author_s_ok_counts_no_longer_once_the_written_entry_changes
+      - tests/test_corruption.py::test_a_passage_found_in_the_stored_source_confirms_an_identifier_key
+      - tests/test_corruption.py::test_a_passage_whose_copy_is_kept_out_of_git_confirms_an_identifier_key
+      - tests/test_properties.py::test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      A co-author's answer counts on the item as the checker shows it, so it counts no longer
+      once a copy of the work is stored after it.
 
   - id: sources-gathered
     stage: cite
@@ -863,11 +888,14 @@ features:
     says: >-
       Shows check's findings in the editor, each at its place, after each save and when the
       results change; and, as the author types in a Markdown file, G2's reading of its
-      numbers before the save, held to the paper's stage as check holds them.
+      numbers before the save, held to the paper's stage as check holds them. VS Code and
+      Positron start it through the toolkit's extension, which offers to install what is
+      missing.
     status: works
     commands: [lsp]
     tests: [tests/test_lsp.py, tests/test_lsp_reading.py,
-      tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage]
+      tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage,
+      tests/test_vscode_extension.py]
     docs: docs/editor.md
     limits: >-
       The underline covers the word at a finding's column; a LaTeX file is read on save only,

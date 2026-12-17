@@ -29,7 +29,8 @@ failure from internal review on (the author's rule, 2026-11-26):
   funding, interests, ethics and contributions, as G4 reads the declarations, the
   Acknowledgements among the funding statement's; the Data availability statement's, in the
   forms journals ask for ("Data availability", "Code and data availability", "Data,
-  Materials, and Software Availability", "Data accessibility"), or the profile's own; the
+  Materials, and Software Availability", "Data accessibility"), numbered in digits or in
+  letters ("6.", "IV.", "IV", "A.", `data_statement.NUMBERED`), or the profile's own; the
   AI-use statement's (`ai_use.default_places`). An ethics statement may also be a sentence of
   the Methods that holds the words of its heading, or a sentence anywhere that says no
   approval was needed (`no_approval`, as G4 reads a denial); and any of them a sentence of a
@@ -68,6 +69,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.gates.data_statement import NUMBERED
 from manuscript_guard.text.blocks import find_headings, scannable
 from manuscript_guard.text.masking import (
     blank,
@@ -125,8 +127,9 @@ _DATA_TITLE = (
     r"(?:availability|accessibility|sharing)"
     r"|availability of (?:the )?(?:(?:code|software) and (?:the )?)?data"
 )
-#: The same as a heading or a label opens with it, its number aside, and in a sentence.
-_DATA_HEADING = re.compile(rf"^[\W\d]*(?:{_DATA_TITLE})\b", re.IGNORECASE)
+#: The same as a heading or a label opens with it, its number aside, in digits or in letters
+#: (`data_statement.NUMBERED`), and in a sentence.
+_DATA_HEADING = re.compile(rf"{NUMBERED}(?:{_DATA_TITLE})\b", re.IGNORECASE)
 _DATA_WORDS = re.compile(rf"\b(?:{_DATA_TITLE})\b", re.IGNORECASE)
 #: What a section or a label holds that says only that its text is still to come: read whole,
 #: its marks and stops aside. One G6 already fails as `model-artefact` ("TBD", "XXX",

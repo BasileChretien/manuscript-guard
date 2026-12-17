@@ -12517,6 +12517,10 @@ def test_a_dataset_written_as_misc_with_its_type_field_is_named_by_its_doi(
          "# Data availability"),
         ("", "# 7. Data availability"),
         ("", "# Data and code availability"),
+        # A number in letters, as IEEE's template numbers a section and letters a subsection.
+        ("", "# IV. Data availability"),
+        ("", "# IV Data availability"),
+        ("", "# A. DATA AVAILABILITY"),
     ],
 )  # fmt: skip
 def test_the_statement_is_found_under_its_heading_however_written(
@@ -51937,6 +51941,33 @@ def test_a_declarations_section_of_labels_over_comments_is_caught(project: Path)
     assert _statement_findings(project, "internal-review") == [
         ("declaration-missing", "fail", subject)
         for subject in ("data", "ethics", "funding", "interests")]
+
+
+@pytest.mark.parametrize("number", ["IV. ", "IV ", "A. "])
+def test_a_data_statement_under_a_heading_numbered_in_letters_is_not_missing(
+    project: Path, number: str
+) -> None:
+    """IEEE's template numbers a section with a Roman numeral and letters a subsection: "IV.
+    Data availability" is the statement, as "6. Data availability" is. G4 said it was
+    missing, while it read "IV. Funding" as the funding statement."""
+    (project / "profiles" / "journals" / "demo-journal.yaml").unlink()
+    _replaced(main_md(project), "# Data availability", f"# {number}Data availability")
+    assert _statement_findings(project, "submission") == [
+        ("declaration-missing", "fail", "contributions")]
+
+
+def test_a_heading_opening_with_a_word_of_one_letter_is_no_data_statement(project: Path) -> None:
+    """"A" without its stop is a word: a Methods subsection on a data sharing agreement does
+    not stand in for the Data availability statement, its heading taken out (its paragraph,
+    which says no ethical approval was required, stays the ethics statement)."""
+    (project / "profiles" / "journals" / "demo-journal.yaml").unlink()
+    path = main_md(project)
+    _replaced(path, "# Data availability\n\n", "")
+    _replaced(path, "# Results", "## A data sharing agreement between the sites\n\n"
+              "The sites shared their records weekly.\n\n# Results")
+    assert _statement_findings(project, "submission") == [
+        ("declaration-missing", "fail", "contributions"),
+        ("declaration-missing", "fail", "data")]
 
 
 # --------------------------------------------------------------------------------------

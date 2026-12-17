@@ -118,19 +118,22 @@ def render(project) -> Paper:
 
 
 def _style(project) -> tuple[Path | None, list[str]]:
-    """The style the paper's citations are printed in, and what to say of it. The one
-    `build/manuscript.docx` was built in, offline, as the record it names says (`_built_in`):
-    the copy a co-author holds, and the same on every path that writes the pages, `build`,
-    `set stage` or `checker build`, so that none writes them again for a style alone (round 2
-    of #1157). Otherwise the one an offline build given no `--csl` formats in, the journal's
-    where it is kept, else pandoc's own, saying so where the journal names one the project
-    does not keep (`cli._journal_style`, which prints it)."""
+    """The style the paper's citations are printed in, and what to say of it: the one
+    `build/manuscript.docx` was formatted in where it says (`_built_in`), the copy a co-author
+    holds, and the same on every path that writes the pages, `build`, `set stage` or `checker
+    build`, so that none writes them again for a style alone (round 2 of #1157). Otherwise the
+    journal's (`_journals`)."""
+    said, style = _built_in(project)
+    return (style, []) if said else _journals(project)
+
+
+def _journals(project) -> tuple[Path | None, list[str]]:
+    """The style an offline build given no `--csl` formats in: the journal's where it is kept,
+    else pandoc's own, saying so where the journal names one the project does not keep
+    (`cli._journal_style`, which prints it). The style a live copy's citations are in too."""
     from manuscript_guard.gates.journal import _profile
     from manuscript_guard.journal_style import profile_style, stored
 
-    built = _built_in(project)
-    if built is not None:
-        return built, []
     document = _profile(project)
     named = profile_style(document) if document is not None else ""
     found = stored(project, named) if named else None
@@ -140,27 +143,39 @@ def _style(project) -> tuple[Path | None, list[str]]:
     return (None if found is None else found.path), []
 
 
-def _built_in(project) -> Path | None:
-    """The style `build/manuscript.docx` was formatted in, where it was built offline in one
-    and the record it names says so (`roundtrip.read_citations`, which trusts a record only
-    where its bytes are the ones the document names): from the project's root, as the record
-    keeps a style inside the project. None for a copy built live, or with no record, or whose
-    style is no longer there."""
-    from manuscript_guard.roundtrip import RoundTripError, read_citations
+def _built_in(project) -> tuple[bool, Path | None]:
+    """What `build/manuscript.docx` says of the style it was formatted in. (True, the style)
+    where it was built offline in one and the record it names says which
+    (`roundtrip.read_citations`, which trusts a record only where its bytes are the ones the
+    document names), from the project's root as the record keeps a style inside the project.
+    (True, None) where it was built offline in pandoc's own, and records none: a journal style
+    kept since does not change how that copy prints (round 3 of #1157). (False, None) where it
+    says nothing this can use: no copy, one built live (formatted in Zotero, in the journal's
+    style), one that cannot be read, or a style no longer there."""
+    from manuscript_guard.roundtrip import (
+        OFFLINE_CITATIONS,
+        RoundTripError,
+        cited_of,
+        read_citations,
+    )
 
     build = project.path("build")
     document = build / "manuscript.docx"
     if not document.is_file():
-        return None
+        return False, None
     try:
         named = read_citations(build, document).get("style")
-    except RoundTripError:
-        return None
+        cited = cited_of(document)
+    except (RoundTripError, ValueError):
+        # ValueError: a part of the document that is not UTF-8 (round 3 of #1157).
+        return False, None
+    if cited == OFFLINE_CITATIONS:
+        return True, None
     if not named:
-        return None
+        return False, None
     found = Path(named)
     found = found if found.is_absolute() else project.root / found
-    return found if found.is_file() else None
+    return (True, found) if found.is_file() else (False, None)
 
 
 def _ordered(project, marked, supplementary: bool) -> list:

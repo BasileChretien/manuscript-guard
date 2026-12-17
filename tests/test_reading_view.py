@@ -244,6 +244,45 @@ def test_every_path_draws_the_paper_in_the_style_of_the_word_copy(project: Path,
                for page in pages(project))  # fmt: skip
 
 
+@needs_pandoc
+def test_a_copy_in_pandoc_s_style_keeps_it_when_a_journal_style_is_kept_after(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A copy built offline with no style prints in pandoc's own and records none: a journal
+    style kept after does not change how it prints, nor the page. With no copy, the page takes
+    the journal's (round 3 of #1157)."""
+    from manuscript_guard.checking import reading
+
+    style = project / "numbered.csl"
+    style.write_text(NUMBERED, encoding="utf-8")
+    assert cli.main(["build", str(project), "--offline"]) == 0
+    monkeypatch.setattr(reading, "_journals", lambda project: (style, []))
+    write_pages(project)
+    assert all("(Fictional and Fictional 2019)" in payload(page)["paper"]["html"]
+               for page in pages(project))  # fmt: skip
+    (project / "build" / "manuscript.docx").unlink()
+    write_pages(project)
+    assert all(re.search(r"\[\d\]", payload(page)["paper"]["html"]) for page in pages(project))
+
+
+def test_a_copy_whose_properties_are_not_utf8_leaves_the_style_to_the_journal(
+    project: Path,
+) -> None:
+    """A part that is not UTF-8 is a copy that says nothing of its style, not a fault that
+    leaves the pages without the paper (round 3 of #1157)."""
+    import zipfile
+
+    from manuscript_guard.checking.reading import _built_in
+
+    document = project / "build" / "manuscript.docx"
+    document.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(document, "w") as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("docProps/custom.xml",
+                         '<?xml version="1.0" encoding="UTF-16"?><Properties/>'.encode("utf-16"))
+    assert _built_in(load_project(project)[0]) == (False, None)
+
+
 def test_without_pandoc_the_pages_are_written_without_the_paper(
     project: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:

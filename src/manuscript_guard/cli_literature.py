@@ -233,15 +233,20 @@ def _references_search(project, args: argparse.Namespace) -> int:
 
 def cmd_sync_bib(args: argparse.Namespace) -> int:
     """Rewrite literature/references.bib from what the manuscript cites."""
+    from manuscript_guard.literature.written import Broken
     from manuscript_guard.text.reader import CitationsUnknown
     from manuscript_guard.zotero import ZoteroUnavailable
 
     project, _ = load_project(args.path)
     try:
         path, count = _cli().sync_bib(project)
-    except (ZoteroUnavailable, CitationsUnknown) as exc:
+    except (ZoteroUnavailable, CitationsUnknown, Broken) as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
+    if not count:
+        print("every cited key is a work's DOI or PMID, whose entry `manuscript-guard lookup` "
+              f"writes: Zotero was not asked, and {path} is as it was")  # fmt: skip
+        return 0
     print(f"wrote {count} reference{'' if count == 1 else 's'} to {path}")
     return 0
 
@@ -363,15 +368,15 @@ def cmd_lookup(args: argparse.Namespace) -> int:
     if args.registrations:
         return _lookup_registrations(project, args)
     from manuscript_guard.gates.numbers import _is_latex
+    from manuscript_guard.literature.written import Broken
     from manuscript_guard.text.reader import CitationsUnknown
 
     # A LaTeX manuscript's citations are read as G7 reads them (`text/reader.citation_uses`);
     # `why_no_manuscript` looks for Markdown only, and said a paper's `.tex` was not read.
     empty = None if _is_latex(project) else _cli().why_no_manuscript(project)
     bib = project.path("literature") / lookup.BIB_FILE
-    if empty or not bib.is_file():
-        reason = empty or f"there is no {bib.relative_to(project.root).as_posix()}"
-        print(f"manuscript-guard: nothing to look up: {reason}", file=sys.stderr)
+    if empty:
+        print(f"manuscript-guard: nothing to look up: {empty}", file=sys.stderr)
         return 2
     try:
         # A part the LaTeX reader refuses hides the keys after it: "1 looked up", or "cites
@@ -379,6 +384,15 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         planned = lookup.plan(project, again=args.again, whole=True)
     except CitationsUnknown as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
+        return 2
+    except Broken as exc:
+        print(f"manuscript-guard: {exc}, so nothing was looked up: put the two lines back as "
+              "`lookup` wrote them, or remove both", file=sys.stderr)  # fmt: skip
+        return 2
+    # A key that is a work's DOI or PMID needs no references.bib: its entry is written.
+    if not bib.is_file() and not any(one.written for one in planned):
+        print(f"manuscript-guard: nothing to look up: there is no "
+              f"{bib.relative_to(project.root).as_posix()}", file=sys.stderr)  # fmt: skip
         return 2
     due = [p for p in planned if not p.skipped]
     for one in planned:
@@ -393,17 +407,28 @@ def cmd_lookup(args: argparse.Namespace) -> int:
             what = f"look up {ids}" if ids else "search PubMed, Crossref and OpenAlex for its title"
             if one.doi and not one.pmid:
                 what += ", and ask PubMed for the DOI's PMID"
+            if one.written and one.pmid:
+                what += ", and Crossref and OpenAlex about the DOI PubMed gives it"
             print(f"@{one.citekey}: would {what} ({one.again})")
         print(f"{len(due)} to look up, {len(planned) - len(due)} not; nothing was sent")
+        keys = sum(1 for one in planned if one.written)
+        if keys:
+            print(f"{keys} key(s) cited by their DOI or PMID: their entries would be written "
+                  "into literature/references.bib from the records")  # fmt: skip
         by_doi = sum(1 for one in due if one.doi and not one.pmid)
         if by_doi:
             # A search, and a summary where it finds one PMID: one or two requests each.
             print(f"{by_doi} DOI(s) with no PMID would each add one or two requests to "
                   f"PubMed ({by_doi} to {2 * by_doi}), for the PMID and its record")
         return 0
-    written = lookup.run(
-        project, planned, credentials=lookup.Credentials.from_environment(project)
-    )
+    try:
+        written = lookup.run(
+            project, planned, credentials=lookup.Credentials.from_environment(project)
+        )
+    except Broken as exc:
+        print(f"manuscript-guard: {exc}; the records are written, and no entry is: put the "
+              "two lines back as `lookup` wrote them, or remove both", file=sys.stderr)  # fmt: skip
+        return 2
     late = sum(
         1
         for _one, record, _path in written

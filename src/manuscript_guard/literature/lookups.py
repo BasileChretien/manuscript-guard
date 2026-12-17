@@ -35,6 +35,13 @@ def entry_digest(fields: dict[str, str]) -> str:
     return _digest(fields)
 
 
+def identifier_digest(kind: str, identifier: str) -> str:
+    """What the record of a key that is a work's identifier is bound to: the identifier
+    alone, of its kind (`doi`, `pmid`), as `gates/identifier_keys.normal` writes it. The
+    entry is written from the record, so the record cannot be bound to it."""
+    return _digest({kind: identifier})
+
+
 #: What `answers_sha256` digests: everything in a record but the digest itself.
 ANSWERED = ("schema", "citekey", "looked_up_on", "entry_sha256", "identifiers", "sources")
 
@@ -94,6 +101,7 @@ __all__ = [
     "answers_digest",
     "entry_digest",
     "file_name",
+    "identifier_digest",
     "folder",
     "read_record",
     "record_path",

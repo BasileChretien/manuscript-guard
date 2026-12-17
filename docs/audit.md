@@ -837,7 +837,15 @@ on its line. "Keywords" alone on its line, "Keywords:" with nothing after it, a 
 with no colon and IEEE's "Index Terms—falls, records" end nothing. A heading over the Abstract or the Introduction, the
 paper's title, names no section; one over a Methods subsection does, and the words under
 it before that subsection are searched. A number reported to more places counts as matched as a
-rounding, "53%" in the Abstract for "53.3%" in the Results, and is listed apart. An
+rounding, "53%" in the Abstract for "53.3%" in the Results, and is listed apart. Each number
+found is a note that says where, so that it can be checked by eye: "93% in the Abstract is
+found at page 5, line 12 (Results)", at the first line that holds it, in the order of the
+files and their lines, with the title of the heading over that line where the place does not
+name it, and "and 2 more" where other lines hold it too; a line once however often it holds
+the number. A rounding's note says the same, and its lines are those of the number it
+rounds, unless the number is printed as given elsewhere, which is then where it is found. A
+range is found where each of its ends is, and a number of the Abstract's Background found
+only in the Introduction, there (the author, 2026-12-16). An
 identifier, a word with a number in it ("v8", "rs75015950", "chr15", "ieu-a-1185"), is
 matched only as printed, the same word there, and never by the number it holds. A number in
 scientific notation, `$-3.2 \times 10^{8}$`, and a power alone, a number with a caret and a

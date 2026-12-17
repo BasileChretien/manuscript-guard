@@ -203,6 +203,7 @@ features:
       - tests/test_study_types.py
       - tests/test_differential.py::test_every_plan_sections_asked_input_holds_each_kind_of_section
       - tests/test_corruption.py::test_a_heading_names_its_section_exactly_whatever_its_words
+      - tests/test_g12_software.py
     docs: docs/stages.md
 
   - id: data-sources
@@ -428,6 +429,7 @@ features:
       - tests/test_binding.py
       - tests/test_rules.py
       - tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values
+      - tests/test_g2_findings.py
 
   - id: render
     stage: write
@@ -599,6 +601,7 @@ features:
       - tests/test_title_case.py
       - tests/test_corruption.py::test_an_entry_cited_only_as_typed_text_is_a_note_with_what_sync_bib_would_do
       - tests/test_corruption.py::test_an_entry_nothing_cites_even_as_typed_text_stays_a_warning
+      - tests/test_g7_findings.py
       - tests/test_corruption.py::test_the_entries_nothing_cites_are_one_note_where_only_cited_works_print
       - tests/test_corruption.py::test_a_list_that_prints_every_entry_keeps_a_warning_for_each
       - tests/test_corruption.py::test_a_latex_paper_s_nocite_of_every_entry_keeps_the_warnings
@@ -642,6 +645,30 @@ features:
     limits: >-
       The work is not looked up yet, and no entry is written from the answer: until then an
       identifier key needs an entry in references.bib, as any other key does.
+
+  - id: identifier-entries
+    stage: cite
+    title: Entries from a DOI or PMID
+    says: >-
+      Looks up a work cited by its DOI or PMID as the key, writes its entry into
+      references.bib from the registry's answer, and says where no entry could be written or
+      the written entries are not what the records write.
+    status: partial
+    commands: [lookup, sync-bib]
+    gates: [G7]
+    tests:
+      - tests/test_written_entries.py
+      - tests/test_corruption.py::test_a_doi_or_pmid_key_never_looked_up_fails_from_drafting
+      - tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why
+      - tests/test_corruption.py::test_the_written_entries_not_as_the_records_write_them_are_stale
+      - tests/test_corruption.py::test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is
+      - tests/test_properties.py::test_g7_reads_a_written_title_as_the_registry_gave_it
+      - tests/test_properties.py::test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      An arXiv identifier or an ISBN is not looked up yet, a written entry is not yet
+      confirmed by a person at submission, and the build does not yet read the written
+      entries through citeproc whenever an identifier key is cited.
 
   - id: sources-gathered
     stage: cite
@@ -1143,7 +1170,9 @@ features:
       outputs given, one printed at fewer places than stored said apart as a rounding, one
       stored as a proportion as a percentage and a name with a digit in it as a name, its
       Abstract against its Results, its words and its references, each numbered entry held to
-      the citations of it. With the lookups on, a reference with no DOI is looked up by its
+      the citations of it. Each number of the Abstract found where the paper reports is said
+      found at the first line that holds it, under the heading over that line, and how many
+      more lines hold it. With the lookups on, a reference with no DOI is looked up by its
       title, one that is or may be a conference paper in OpenAlex too where Crossref has none.
       In a Word or Markdown paper, every entry
       is reported where the text cites nothing by number and no author of the list with a
@@ -1187,6 +1216,7 @@ features:
       - tests/test_corruption.py::test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit
       - tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it
       - tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s
+      - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

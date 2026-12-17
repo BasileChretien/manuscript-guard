@@ -842,11 +842,14 @@ features:
     says: >-
       Shows check's findings in the editor, each at its place, after each save and when the
       results change; and, as the author types in a Markdown file, G2's reading of its
-      numbers before the save, held to the paper's stage as check holds them.
+      numbers before the save, held to the paper's stage as check holds them. VS Code and
+      Positron start it through the toolkit's extension, which offers to install what is
+      missing.
     status: works
     commands: [lsp]
     tests: [tests/test_lsp.py, tests/test_lsp_reading.py,
-      tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage]
+      tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage,
+      tests/test_vscode_extension.py]
     docs: docs/editor.md
     limits: >-
       The underline covers the word at a finding's column; a LaTeX file is read on save only,

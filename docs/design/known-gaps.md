@@ -16467,6 +16467,27 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
     first on its module path, so a `.py` file there named like a module the tool imports
     is imported in its place. Accepted.
+- **The VS Code and Positron extension starts the server, and no test starts an editor**
+  ([editor.md](../editor.md)). CI installs the extension from its lockfile, compiles it and
+  packages the `.vsix`, and its search for the program runs in Node with `vscode` stood in for.
+  The server's tests hold what it shows, and a test reads what the extension declares, among it
+  that a workspace's settings cannot set `manuscriptGuard.command`. Pinned by
+  `tests/test_vscode_extension.py::test_a_workspace_s_settings_cannot_set_the_program`.
+  - It is not on the VS Code Marketplace or Open VSX until the maintainer publishes it: it is
+    built from the repository and installed from its `.vsix`. Accepted.
+  - It looks for the program when it starts. A copy installed or upgraded without its Install
+    button is used after "manuscript-guard: Restart server", or in a new window. Accepted.
+  - A copy on `PATH` too old to have `lsp` gets no Install button, since it does not say how it
+    was installed: the notification names `manuscript-guard doctor` (Basile, 2026-12-17).
+    Accepted.
+  - It is not bundled: the `.vsix` holds its dependencies' files as npm installs them, some
+    370. Accepted.
+  - Zed starts a language server only from an extension, and the toolkit has none for it.
+    Accepted.
+  - The Python environment chosen in the Python extension may be one the workspace holds, its
+    `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
+    workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
+    a trusted workspace only. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

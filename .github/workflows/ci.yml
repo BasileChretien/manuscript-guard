@@ -696,3 +696,28 @@ jobs:
           node web/test/checker.mjs "$page" chrome || failed=1
           node web/test/checker.mjs "$page" firefox || failed=1
           exit "$failed"
+
+  vscode-extension:
+    # The VS Code extension (editors/vscode, docs/editor.md): installed from its lockfile,
+    # compiled, its search for the program tested, and packaged as the `.vsix` a publisher
+    # uploads. No editor is downloaded
+    # (Basile, 2026-12-16): the server's tests hold what it shows, and
+    # tests/test_vscode_extension.py what the extension declares.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - run: npm ci
+      - run: npm run compile
+      # The search for the program, in Node with `vscode` stood in for (test/program.test.js).
+      - run: npm test
+      - run: npm run package

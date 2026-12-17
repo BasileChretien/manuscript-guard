@@ -1128,6 +1128,18 @@ DEFINING = (
     ("each held a new rank spot (NR band; Box 1)", "(NR", "NR"),
     ("the HCQ (hydroxychloroquine) dose", "HCQ (", "HCQ"),
     ("the MTX (Methotrexate,) dose", "MTX (", "MTX"),
+    # A note's comma pairs (Basile, 2026-12-16, "Label or run"): after a label, a semicolon
+    # dividing them, in bold or not, one pair alone, the label after a sentence (a label that
+    # opens its paragraph opens a glossary, which may run over the next piece,
+    # `glossary.opened`); and in a run of two with no label, after a sentence, a stop or a
+    # semicolon dividing them, a long form of one word, and one after a pair whose long form
+    # runs past its line's end, which is read on past (round 1 of #1118).
+    ("Values are counts. Abbreviations: GSR, grey stone ratio; DRM, dark river mark.", "DRM,",
+     "DRM"),
+    ("Values are means. **Abbreviations:** KTR, keel tide ratio.", "KTR,", "KTR"),
+    ("Counts are given. TFX, tall fern index. BLR, bright lake ratio.", "TFX,", "TFX"),
+    ("HBX, hydroboraxine; PLX, pale lake index.", "HBX,", "HBX"),
+    ("SFJ, slow fen\nindex; WMR, wide marsh ratio.", "WMR,", "WMR"),
 )  # fmt: skip
 
 #: A dash definition at the very end of the text, which every example of `bracketed` ends
@@ -1280,6 +1292,20 @@ NOT_DEFINING = (
     ("answers were coded (fully agree, FG; fully disagree, FDG)", "FG;", "FG"),
     ("the odds rose (OR 3; Table 2)", "(OR", "OR"),
     ("the spread of the data (SD 12; Table 1)", "(SD", "SD"),
+    # Comma pairs that are no note's: one alone after a sentence, one inside a sentence,
+    # a label's pair whose words do not spell its short form, and one whose long form would
+    # run on into a list item, nor a pair after it, since the run ends before the item; and
+    # pairs whose long form runs past its line's end, in a run and before the next sentence,
+    # which define nothing (Basile, 2026-12-17, "Defines nothing"; round 1 of #1118).
+    ("We began. QSR, quiet stone ratio. Then we read it.", "QSR,", "QSR"),
+    ("Then in NMQ, narrow moor quality, it was high.", "NMQ,", "NMQ"),
+    ("Values are rates. Abbreviations: KLM, the index; PQW, pale quarry width.", "KLM,",
+     "KLM"),
+    ("Values are sums. Abbreviations: NMR, narrow\n- moor ratio", "NMR,", "NMR"),
+    ("SFL, soft fen\n- lane; WMT, wide marsh tide.", "WMT,", "WMT"),
+    ("SFK, soft fen\nkey; WMS, wide marsh scale.", "SFK,", "SFK"),
+    ("Abbreviations: QCI, quiet cove index; ICV, inner cave vault\nData are shown.", "ICV,",
+     "ICV"),
 )  # fmt: skip
 
 #: What has capitals together and is no abbreviation: a time of day, `11:00AM` read as
@@ -3210,6 +3236,146 @@ def glossaries_untitled(draw: st.DrawFn) -> dict[str, Any]:
                            for short in (*undefined, NOT_AN_OPENER[2])),
                          ("abbreviation-unused", GLOSSARY_UNUSED[1])]),
     }  # fmt: skip
+
+
+# ------------------------------------- the audit: a PDF's word cut at a line's end, staged
+
+#: Words in lower case a PDF's line cuts, each at a place drawn, which the paper never prints
+#: with a hyphen: joined as Xpdf's pdftotext joins them, the hyphen dropped (Basile,
+#: 2026-12-16, "As Xpdf, paper's own").
+LINE_CUT_WORDS = ("comprises", "analysis", "throughout", "measurement", "particular")
+#: Compounds a PDF's line cuts at their own hyphen, which the paper also prints whole in a
+#: line, at a sentence's start: joined with the hyphen kept.
+LINE_CUT_COMPOUNDS = ("well-known", "log-linear", "self-reported", "non-smoking", "long-term")
+#: Short forms cut at their hyphen: joined with it kept, as before (S4 of 2026-11-26).
+LINE_CUT_FORMS = ("RE-AIM", "GPS-RT", "SARS-CoV")
+#: A word cut whose rest holds a hyphen of its own: the rest is taken whole.
+LINE_CUT_HYPHENED_REST = ("a re-", "analysis-based count", "a reanalysis-based", "count")
+#: Lines' ends that join with nothing: a web address cut at one of its hyphens, a rest that
+#: opens on a capital and one that opens on a digit; and a suspended hyphen, its rest "and",
+#: "or", "versus" or "vs", or "to" before a hyphened word, which ends no word (rounds 1 and 3
+#: of #1123).
+LINE_CUT_NOTHING = (("see https://example.org/kites-and-", "winds/report for it"),
+                    ("an anti-", "Inflammatory arm"), ("the pre-", "2019 cohort"),
+                    ("in low-", "and middle-income sites"), ("the short-", "or long-term arm"),
+                    ("the short-", "versus long-term arm"), ("in low-", "vs. high-income sites"),
+                    ("from low-", "to middle-income towns"))  # fmt: skip
+#: Words cut before a rest that is a word, "do-" then "nor": joined (round 2 of #1123).
+LINE_CUT_BEFORE_A_WORD = (("do", "nor"), ("mi", "nor"), ("pho", "to"))
+#: What follows a cut word's rest on its line: nothing, words, or a mark and words.
+LINE_CUT_TAILS = ("", " forty kites were flown.", ", read twice.")
+LINE_CUT_FILLER = ("and the records were kept.", "and the cohort was read.")
+
+
+@st.composite
+def line_cuts(draw: st.DrawFn) -> dict[str, Any]:
+    """A PDF's lines as the audit rebuilds them (`auditing.gates._joined`), in an order
+    drawn, with one cut of each kind at a line's end: a word in lower case the paper never
+    prints with a hyphen (`LINE_CUT_WORDS`), a compound it prints whole in another line
+    (`LINE_CUT_COMPOUNDS`), a short form (`LINE_CUT_FORMS`), a word whose rest holds a
+    hyphen (`LINE_CUT_HYPHENED_REST`), each of `LINE_CUT_NOTHING`, a word whose rest is a
+    word (`LINE_CUT_BEFORE_A_WORD`), and a word of
+    `LINE_CUT_WORDS` whose rest opens the next paragraph and one whose rest is a heading; and
+    the lines and G6's copy of them as they are joined. G6's copy holds a citation after the
+    first word's rest. Each item is `texts`, `cited`, `paragraphs`, `headings` (the line from
+    1 a heading stands on, and its title) and `joined` and `joined_cited`, the lines and the
+    copy as joined."""
+    words = draw(st.permutations(LINE_CUT_WORDS))[:3]
+    cuts = [draw(st.integers(2, len(word) - 2)) for word in words]
+    tails = [draw(st.sampled_from(LINE_CUT_TAILS)) for _ in range(5)]
+    head_word, rest_word = draw(st.sampled_from(LINE_CUT_BEFORE_A_WORD))
+    compound = draw(st.sampled_from(LINE_CUT_COMPOUNDS))
+    form = draw(st.sampled_from(LINE_CUT_FORMS))
+    head, rest = compound.split("-", 1)
+    form_head, form_rest = form.split("-", 1)
+    word, cut = words[0], cuts[0]
+    # Each piece: its two lines, the two joined, G6's second line, and how the second stands:
+    # in the paragraph, opening the next one, or a heading.
+    pieces = [
+        ("The sample " + word[:cut] + "-", word[cut:] + tails[0], "The sample " + word,
+         tails[0].lstrip(), word[cut:] + " [3]" + tails[0], "in"),
+        ("The winds are " + head + "-", rest + tails[1], "The winds are " + compound,
+         tails[1].lstrip(), None, "in"),
+        ("the (" + form_head + "-", form_rest + ")" + tails[2], "the (" + form,
+         ")" + tails[2], None, "in"),
+        (LINE_CUT_HYPHENED_REST[0], LINE_CUT_HYPHENED_REST[1], *LINE_CUT_HYPHENED_REST[2:],
+         None, "in"),
+        *((first, second, first, second, None, "in") for first, second in LINE_CUT_NOTHING),
+        ("A " + head_word + "-", rest_word + tails[4], "A " + head_word + rest_word,
+         tails[4].lstrip(), None, "in"),
+        ("The " + words[1][:cuts[1]] + "-", words[1][cuts[1]:] + tails[3],
+         "The " + words[1][:cuts[1]] + "-", words[1][cuts[1]:] + tails[3], None, "next"),
+        ("The " + words[2][:cuts[2]] + "-", words[2][cuts[2]:],
+         "The " + words[2][:cuts[2]] + "-", words[2][cuts[2]:], None, "heading"),
+    ]
+    order = draw(st.permutations(range(len(pieces))))
+    whole = f"{compound.capitalize()} winds blew."
+    where_whole = draw(st.integers(0, len(order)))
+    out: dict[str, Any] = {"texts": [], "cited": [], "paragraphs": [], "headings": {},
+                           "joined": [], "joined_cited": []}
+    paragraph = 1
+
+    def line(text: str, cited: str, joined: str, joined_cited: str) -> None:
+        out["texts"].append(text)
+        out["cited"].append(cited)
+        out["joined"].append(joined)
+        out["joined_cited"].append(joined_cited)
+        out["paragraphs"].append(paragraph)
+
+    for at, which in enumerate(order):
+        if at == where_whole:
+            line(whole, whole, whole, whole)
+        if draw(st.booleans()):
+            filler = draw(st.sampled_from(LINE_CUT_FILLER))
+            line(filler, filler, filler, filler)
+        first, second, joined_first, joined_second, cited_second, stands = pieces[which]
+        line(first, first, joined_first, joined_first)
+        if stands == "next":
+            paragraph += 1
+        cited = second if cited_second is None else cited_second
+        joined_cited = (joined_second if cited_second is None
+                        else cited_second[len(word) - cut:].lstrip())  # fmt: skip
+        line(second, cited, joined_second, joined_cited)
+        if stands == "heading":
+            out["headings"][len(out["texts"])] = (second, 1)
+            # A heading ends its paragraph: what follows it is the next one's.
+            paragraph += 1
+    if where_whole == len(order):
+        line(whole, whole, whole, whole)
+    out["paragraphs"] = tuple(out["paragraphs"])
+    return out
+
+
+#: Short forms a paper prints with hyphens, each also printed in another line without them,
+#: as Xpdf's pdftotext prints one it joins across a line's end: read with them (Basile,
+#: 2026-12-15, "Hyphen-dropped only").
+HYPHEN_DROPPED_FORMS = ("GPS-RT", "SARS-CoV-2", "IL-6", "COVID-19", "RE-AIM")
+#: What is printed without a hyphen and keeps none, each with what the paper prints with
+#: one: a word two hyphened forms give, a first part of one letter, a compound in lower case
+#: and a name.
+HYPHEN_KEPT_OUT = (("AB-CD and ABC-D were read.", "ABCD"), ("T-cell counts were read.", "Tcell"),
+                   ("A well-known wind.", "wellknown"), ("Kaplan-Meier curves.", "KaplanMeier"))
+
+
+@st.composite
+def hyphen_dropped(draw: st.DrawFn) -> tuple[list[str], list[str]]:
+    """Lines of a PDF's text as pdftotext gives them where the audit does not rebuild them
+    (`auditing.gates._hyphens_put_back`), in an order drawn: two short forms of
+    `HYPHEN_DROPPED_FORMS` each printed with its hyphens and again without them, alone, and
+    inside a longer word and after a hyphen, where they stay as they are; and each of
+    `HYPHEN_KEPT_OUT`, its hyphened words and the word without them. Each is (the lines, the
+    lines as read)."""
+    forms = draw(st.permutations(HYPHEN_DROPPED_FORMS))[:2]
+    lines: list[tuple[str, str]] = []
+    for form in forms:
+        bare = form.replace("-", "")
+        lines += [(f"The {form} cases were read.", f"The {form} cases were read."),
+                  (f"The {bare} cases rose.", f"The {form} cases rose."),
+                  (f"Its {bare}s and pre-{bare} fell.", f"Its {bare}s and pre-{bare} fell.")]
+    for printed, bare in HYPHEN_KEPT_OUT:
+        lines += [(printed, printed), (f"The {bare} rose.", f"The {bare} rose.")]
+    order = draw(st.permutations(range(len(lines))))
+    return [lines[at][0] for at in order], [lines[at][1] for at in order]
 
 
 # ------------------------------------------------------- a table or a figure stands alone
@@ -24508,6 +24674,49 @@ LATEX_IDENTIFIER_SHAPES = ("\\cite{{{k}}}", "\\citep[p.~4]{{{k}}}", "\\citet{{{k
                            "\\cite{{{k},smith2020}}")  # fmt: skip
 
 
+#: The people of a generated co-author check: two authors, and someone `authors.yaml` does not
+#: list.
+ANSWERING = ("Ada Example", "Blaise Sample", "Somebody Else")
+ANSWER_AUTHORS = frozenset(ANSWERING[:2])
+#: The answers of the co-author check that are not "ok".
+_NOT_OK = ("wrong", "unsure", "code")
+
+
+@st.composite
+def answer_histories(draw: st.DrawFn) -> dict[str, Any]:
+    """The record of a co-author check on four reference items, each with the digest it has
+    now and an earlier one: `rows` in the order `checker import` appends them, `now` the
+    digests. Each history holds one row of every kind a rule may misread, on items of their
+    own: an author's "ok" and a later answer of theirs that is not, on the item as it stands;
+    an author's answer that is not "ok" on the item as it stands and their later "ok" on its
+    earlier version; and an "ok" by someone `authors.yaml` does not list. Rows drawn in among
+    them answer the fourth item, by anyone, about either version."""
+    items = ("ref-a", "ref-b", "ref-c", "ref-d")
+    now = {item: f"{item}-now" for item in items}
+
+    def row(by: str, item: str, status: str, current: bool) -> dict[str, str]:
+        return {"by": by, "id": item, "status": status,
+                "digest": now[item] if current else f"{item}-then"}  # fmt: skip
+
+    first, second, third = draw(st.permutations(items[:3]))
+    kinds = [
+        [row(ANSWERING[0], first, "ok", True),
+         row(ANSWERING[0], first, draw(st.sampled_from(_NOT_OK)), True)],
+        [row(ANSWERING[1], second, draw(st.sampled_from(_NOT_OK)), True),
+         row(ANSWERING[1], second, "ok", False)],
+        [row(ANSWERING[2], third, "ok", True)],
+    ]  # fmt: skip
+    rest = draw(st.lists(st.builds(row, st.sampled_from(ANSWERING), st.just(items[3]),
+                                   st.sampled_from(("ok", *_NOT_OK)), st.booleans()),
+                         max_size=8))  # fmt: skip
+    # Each kind's rows keep their order among the rest.
+    rows: list[dict[str, str]] = []
+    queues = [*kinds, rest]
+    while any(queues):
+        rows.append(queues[draw(st.sampled_from([n for n, q in enumerate(queues) if q]))].pop(0))
+    return {"rows": rows, "now": now}
+
+
 @st.composite
 def latex_identifier_cited(draw: st.DrawFn) -> tuple[str, list[str]]:
     """A LaTeX document citing an identifier of every kind and each DOI of `CUT_DOIS` in
@@ -30402,6 +30611,9 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                        "head": drawn["head"]}),
     "pdf sidebars": pdf_sidebars().map(lambda drawn: {"pages": drawn["pages"],
                                                       "head": drawn["head"]}),
+    "line cuts": line_cuts().map(lambda drawn: {key: drawn[key] for key in (
+        "texts", "cited", "paragraphs", "headings")}),
+    "hyphens dropped": hyphen_dropped().map(lambda drawn: drawn[0]),
     "word paragraphs": word_paragraphs().map(lambda drawn: drawn[0]),
     "hard-broken glossaries": hard_broken_glossaries(),
     "pdf order kept": pdf_two_readings().flatmap(lambda drawn: st.sampled_from([
@@ -30860,6 +31072,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             "known": st.lists(st.sampled_from(("ROR", "CI", "II")), max_size=2),
         }
     ),
+    "definitions by shape": bracketed().map(lambda drawn: {"text": drawn[0]}),
     "abbreviation edits": st.one_of(
         st.fixed_dictionaries({
             "text": texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS)),

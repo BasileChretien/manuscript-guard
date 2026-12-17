@@ -1,0 +1,115 @@
+{
+  "name": "manuscript-guard",
+  "version": "0.0.0",
+  "displayName": "manuscript-guard",
+  "description": "Shows manuscript-guard's check of a scientific paper in the editor: each finding at its place, after each save and as you type.",
+  "publisher": "manuscript-guard",
+  "license": "MIT",
+  "icon": "icon.png",
+  "homepage": "https://github.com/BasileChretien/manuscript-guard/blob/main/docs/editor.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BasileChretien/manuscript-guard.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/BasileChretien/manuscript-guard/issues"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Linters"
+  ],
+  "keywords": [
+    "manuscript",
+    "science",
+    "markdown",
+    "latex",
+    "reproducibility"
+  ],
+  "activationEvents": [
+    "workspaceContains:**/paper.yaml",
+    "onLanguage:markdown",
+    "onLanguage:latex"
+  ],
+  "main": "./out/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "The check runs git and other programs in the project's folder, and a repository's git configuration can name a program for git to run."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "manuscriptGuard.checkNow",
+        "title": "Check now",
+        "category": "manuscript-guard"
+      },
+      {
+        "command": "manuscriptGuard.restart",
+        "title": "Restart server",
+        "category": "manuscript-guard"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "manuscript-guard",
+        "required": [
+          "task"
+        ],
+        "properties": {
+          "task": {
+            "type": "string",
+            "description": "What the task does: install, the one the extension runs."
+          }
+        }
+      }
+    ],
+    "configuration": {
+      "title": "manuscript-guard",
+      "properties": {
+        "manuscriptGuard.command": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "markdownDescription": "The program that runs manuscript-guard, and its arguments, before `lsp`: for instance `[\"/path/to/manuscript-guard\"]`, or `[\"/path/to/python\", \"-m\", \"manuscript_guard\"]`. Empty, the extension looks in the Python environment chosen in the Python extension or in Positron, then for `manuscript-guard` on `PATH`."
+        },
+        "manuscriptGuard.checkWhileTyping": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Read the numbers of a Markdown file as you type, 300 ms after the last change. Off, the findings wait for the save."
+        },
+        "manuscriptGuard.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "markdownDescription": "Write the messages between the editor and the server to the output panel."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "test": "node --test test/*.test.js",
+    "package": "vsce package --out manuscript-guard.vsix"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.91.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "5.9.3"
+  }
+}

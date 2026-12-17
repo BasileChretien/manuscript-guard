@@ -7,10 +7,11 @@ typed yes of 2026-12-11. It never starts on a CI runner (`on_a_runner`), under `
 from `doctor`, `init`, a hook or pre-commit, where no request may leave
 the machine (`MANUSCRIPT_GUARD_NO_NETWORK`, as in the test suite), or where
 `MANUSCRIPT_GUARD_NO_UPDATES` is set. It takes nothing that asks for an administrator's
-rights: apt's sudo is not run, and winget is held to installers for the user alone. Each
-program it could not update or install is named for `doctor --install`, which asks the
-person's yes. What it did is kept in `report.json`, and the next `doctor` or `next` says it
-once (`notice`).
+rights: apt's sudo is not run, and winget is held to installers for the user alone. Nor does
+it run pip in a conda environment (Basile, 2026-12-17): a copy conda or pixi installed is
+updated by conda or pixi, and pip's own copy there waits for the yes. Each program it could
+not update or install is named for `doctor --install`, which asks the person's yes. What it
+did is kept in `report.json`, and the next `doctor` or `next` says it once (`notice`).
 
 Nothing in it may stop the command that started it: every failure to start is silent, and
 the run itself writes to its own log.
@@ -28,7 +29,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import date
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from manuscript_guard.digest_cache import in_ci
 
@@ -176,9 +177,13 @@ def unattended(argv: tuple[str, ...]) -> tuple[tuple[str, ...], ...]:
     for an administrator's rights, and asks nothing. It is given one program at a time: where
     one of several ids finds no copy for the user (a program installed for every user), winget
     stops the whole command ("Not all queries returned one result", 0x8A150067) and the others
-    are not updated either, as winget 1.30's log showed on 2026-12-12."""
+    are not updated either, as winget 1.30's log showed on 2026-12-12.
+
+    conda asks before it changes an environment, and is answered `--yes`."""
     if argv and argv[0] == "sudo":
         return ()
+    if len(argv) > 1 and argv[1] == "update" and PureWindowsPath(argv[0]).stem.lower() == "conda":
+        return ((*argv, "--yes"),)
     if argv[:2] not in (("winget", "install"), ("winget", "upgrade")):
         return (argv,)
     options: list[str] = []
@@ -222,7 +227,13 @@ def run(root: Path, *, machine=None, here: Path | None = None, runner: Callable 
     planned = doctor.plan(seen, project, machine.system, machine.which, latest,
                           install=project.root is not None)
     ran, skipped = [], []
+    held = {tuple(argv) for version in latest.values() if version.attended
+            for argv in version.commands}  # fmt: skip
     for argv in (*planned.commands, *planned.updates):
+        if tuple(argv) in held:
+            skipped.append(" ".join(argv))
+            out(f"not run without your yes, as pip in a conda environment: {' '.join(argv)}")
+            continue
         commands = unattended(tuple(argv))
         if not commands:
             skipped.append(" ".join(argv))
@@ -337,7 +348,8 @@ def notice(environ: Mapping[str, str] | None = None) -> str | None:
     if names("left") or report.get("skipped"):
         left = names("left") or "what asks for an administrator's rights"
         said += (f". Left for `manuscript-guard doctor --install`, which asks your yes: {left}"
-                 " (an administrator's rights, or a failed install, as its log says)")
+                 " (an administrator's rights, pip in a conda environment, or a failed "
+                 "install, as its log says)")
     said += (". A program that was open meanwhile, a Claude session among them, keeps the old "
              f"version until it is restarted. To turn the daily update off, set {OFF}=1.")
     with contextlib.suppress(OSError):

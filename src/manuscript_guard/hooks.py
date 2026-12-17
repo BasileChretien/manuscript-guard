@@ -316,9 +316,8 @@ def _approves(command: str) -> str | None:
     joined = re.sub(r"[\\`]\r?\n", " ", command)
     if _SIGN.search(joined):
         return (
-            "`manuscript-guard sign` records that the person authors.yaml names for a role "
-            "judged a finding acceptable. Only that person can say so: run it yourself, as "
-            "yourself."
+            "`manuscript-guard sign` records that a person authors.yaml names judged a "
+            "finding acceptable. Only that person can say so: run it yourself, as yourself."
         )
     if _REFUSES.search(joined):
         return (

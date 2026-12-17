@@ -4461,6 +4461,75 @@ def test_a_short_form_a_pdf_breaks_at_a_line_s_end_is_one(tmp_path: Path) -> Non
     assert not [f for f in run.language if "AIM" in f.message], run.language
 
 
+def test_a_lower_case_word_a_pdf_cuts_at_a_line_s_end_is_one(tmp_path: Path) -> None:
+    """Item 11(a) of an audited paper: under poppler, whose lines are rebuilt, a word cut at a
+    line's end, "com-" then "prises", stayed two words, and G14 read "prises" as the British
+    spelling of "prizes" in a paper written in American. Rebuilt, it is joined as Xpdf's
+    pdftotext joins it, its hyphen dropped, and a compound the paper prints with its hyphen,
+    "log-linear", keeps it (Basile, 2026-12-16, "As Xpdf, paper's own")."""
+    left = _set_lines("Methods", *_UNSAID, "The color of each kite was noted in the center",
+                      "of the field. The sample com-", "prises forty kites flown in a log-",
+                      "linear trend. A log-linear model was fitted.",
+                      "The behavior of the flyers was analyzed.")
+    from manuscript_guard.auditing.gates import _staged_pdf
+
+    run = _rebuilt_run(tmp_path, [([], left, _set_lines(*_UNSAID))])
+    assert not [f for f in run.language if f.code.startswith("spelling")], run.language
+    staged = _staged_pdf(tmp_path / "paper.pdf", True).files["main.md"]
+    assert "sample comprises" in staged and "a log-linear" in staged, staged
+
+
+def test_a_suspended_hyphen_at_a_pdf_line_s_end_joins_no_word(tmp_path: Path) -> None:
+    """A suspended hyphen at a line's end, "low-" then "and middle-income", was joined into
+    "lowand", so G14 said LMICs was defined with another meaning and quoted a word the paper
+    never printed (round 1 of #1123). A rest that is "and", "or" or "to" ends no cut word: the
+    line is left as printed, and G14 says the form is defined again, as it did."""
+    from manuscript_guard.auditing.gates import _staged_pdf
+
+    left = _set_lines("Methods", *_UNSAID,
+                      "We studied low- and middle-income countries (LMICs) first.", *_UNSAID,
+                      "Most trials in low-", "and middle-income countries (LMICs) were small.",
+                      "The LMICs held.")  # fmt: skip
+    run = _rebuilt_run(tmp_path, [([], left, _set_lines(*_UNSAID))])
+    said = [f.message for f in [*run.writing, *run.language]]
+    assert not [message for message in said if "lowand" in message], said
+    assert [message for message in said if "defined again" in message], said
+    staged = _staged_pdf(tmp_path / "paper.pdf", True).files["main.md"]
+    assert "lowand" not in staged and "Most trials in low-" in staged, staged
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_short_form_xpdf_joins_without_its_hyphen_is_the_form_with_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Item 10 of an audited paper: Xpdf's pdftotext, which gives no word's place, joins a
+    short form cut at its hyphen across a line's end without the hyphen, "GPS-" and "RT"
+    becoming "GPSRT", and G14 read "GPSRT" as a short form used and never defined. Where the
+    paper prints the form with its hyphen, the form without it is read as that one (Basile,
+    2026-12-15, "Hyphen-dropped only"); a form it never prints with one is still said."""
+    import sys
+
+    from manuscript_guard.auditing import pdf as pdf_module
+    from manuscript_guard.auditing.gates import run_gates
+    from manuscript_guard.auditing.pdf_layout import NotRebuilt
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    def xpdf(_path: Path) -> None:
+        raise NotRebuilt("pdftotext 4.00 (Xpdf) gives no word's place (-bbox-layout)")
+
+    monkeypatch.setattr(pdf_module, "read_paragraphs", xpdf)
+    lines = ["Methods", "Real-time GPS (GPS-RT) was read in each site.",
+             "The GPSRT cases rose in the second year.", "The QPRS cases fell."]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    run = run_gates(paper, paragraphs=True)
+    said = [f.message for f in run.language if f.code.startswith("abbreviation")]
+    assert not [message for message in said if "GPSRT" in message], said
+    assert [message for message in said if "QPRS" in message], said
+
+
 def test_a_pdf_s_heading_with_a_format_character_ends_its_abstract(tmp_path: Path) -> None:
     """pdf-multi-C4 of the real-paper corpus: a zero-width non-joiner after "1." hid its
     heading "1. Introduction", so the Abstract ran on, and a form defined there and again in
@@ -24490,6 +24559,346 @@ def test_an_isbn_key_s_record_of_another_isbn_is_not_its_record(project: Path) -
     record["answers_sha256"] = answers_digest(record)
     write_record(load_project(project)[0], record)
     assert "identifier-key-not-looked-up" in _codes(project)
+
+
+# An identifier key's written entry names the work its registry has under the identifier, so
+# G7's comparisons of the entry with the record always agree. Before submission each such key
+# needs a person's word that it is the work cited: a passage found in its stored source, a
+# co-author's "ok" on its reference item, or any author's sign-off (DESIGN.md, "A work cited by
+# its identifier is looked up, and its entry written from the answer", "Confirmed at
+# submission").
+
+_UNCONFIRMED = "identifier-key-unconfirmed"
+_CONFIRMING = f"G7/identifier/{_DOI_KEY}"
+
+
+def _written_doi_key(root: Path, work: dict | None = None) -> None:
+    """The DOI key cited, looked up and its entry written, as `lookup` leaves a project."""
+    _cite_by_identifier(root, _DOI_KEY)
+    _identifier_record(root, _DOI_KEY, crossref=work or _KEYED_WORK)
+    _write_entries(root, _DOI_KEY)
+
+
+def _unconfirmed(root: Path) -> list:
+    return [f for f in _g7(root).findings if f.code == _UNCONFIRMED]
+
+
+def test_an_identifier_key_no_person_confirmed_fails_at_submission(project: Path) -> None:
+    """Its message names the work the identifier resolved to, and its hint the three ways to
+    confirm it; it is not due before submission."""
+    from manuscript_guard.policy import INTERNAL_REVIEW, SUBMISSION, apply_stage
+
+    _written_doi_key(project)
+    report = _g7(project)
+    found = [f for f in report.failures if f.code == _UNCONFIRMED]
+    assert [f.message for f in found] == [
+        f"@{_DOI_KEY} is cited by its DOI, which names \"Liver injury reported in a "
+        "registry\" (Doe, 2021), and no person has confirmed that it is the work cited"]
+    hint = found[0].hint
+    assert "`manuscript-guard passages --missing`" in hint
+    assert "`manuscript-guard checker build`" in hint
+    assert f"`manuscript-guard sign --as <author> --finding {_CONFIRMING}`" in hint
+    review, _ = apply_stage(report, INTERNAL_REVIEW)
+    assert _UNCONFIRMED not in {f.code for f in review.failures}
+    submission, _ = apply_stage(report, SUBMISSION)
+    assert _UNCONFIRMED in {f.code for f in submission.failures}
+
+
+def test_a_key_with_an_entry_of_the_author_s_own_needs_no_confirmation(project: Path) -> None:
+    """An entry the author wrote under the key, outside the block, is the author's: only an
+    entry `lookup` wrote is asked about."""
+    _cite_by_identifier(project, _DOI_KEY)
+    bib = project / "literature" / "references.bib"
+    bib.write_text(bib.read_text(encoding="utf-8") + f"\n@article{{{_DOI_KEY},\n  author = "
+                   "{Doe, Jane}, title = {Liver injury reported in a registry},\n  year = {2021},"
+                   f"\n  doi = {{{_KEYED_DOI}}},\n}}\n", encoding="utf-8")  # fmt: skip
+    assert _unconfirmed(project) == []
+
+
+def test_any_author_s_sign_off_confirms_an_identifier_key_until_its_work_changes(
+    project: Path, capsys
+) -> None:
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+
+    _written_doi_key(project)
+    assert main(["sign", "--as", "Sample", "--finding", _CONFIRMING, str(project)]) == 0
+    assert "Blaise Sample, an author, signed off" in capsys.readouterr().out
+    [signed] = _unconfirmed(project)
+    assert signed.severity == INFO
+    assert "signed off by Blaise Sample, an author, on" in signed.message
+    # The registry's title changed: the sign-off was of another work's title.
+    _identifier_record(project, _DOI_KEY, crossref={**_KEYED_WORK, "title": "Another work"})
+    _write_entries(project, _DOI_KEY)
+    [again] = _unconfirmed(project)
+    assert again.severity != INFO
+    assert "Blaise Sample signed it off on" in again.hint and "changed since" in again.hint
+
+
+def test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing(
+    project: Path, capsys
+) -> None:
+    """`sign` refuses a person `authors.yaml` does not list; a sign-off written in the name of
+    one, or of an author since taken off the list, confirms nothing."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+
+    _written_doi_key(project)
+    assert main(["sign", "--as", "Nobody Here", "--finding", _CONFIRMING, str(project)]) == 2
+    assert "is not an author in authors.yaml" in capsys.readouterr().err
+    # Blaise Sample has no ORCID iD, so the sign-off names him by name alone; then he is
+    # taken off the list, and no author has that name (round 3 of 2c).
+    authors = project / "authors.yaml"
+    authors.write_text(authors.read_text(encoding="utf-8").replace(
+        "    orcid: 0000-0001-5109-3700\n", ""), encoding="utf-8")  # fmt: skip
+    assert main(["sign", "--as", "Sample", "--finding", _CONFIRMING, str(project)]) == 0
+    authors.write_text(authors.read_text(encoding="utf-8").replace("Sample", "Other"),
+                       encoding="utf-8")  # fmt: skip
+    [found] = _unconfirmed(project)
+    assert found.severity != INFO
+    assert "was signed by Blaise Sample, and authors.yaml lists no one author of that name;" \
+        in found.hint, found.hint
+
+
+def test_a_sign_off_whose_orcid_authors_yaml_now_gives_another_author_is_said_as_it_is(
+    project: Path,
+) -> None:
+    """The sign-off names Ada Example and her ORCID iD, which authors.yaml now gives Blaise
+    Sample: it counts for neither, and the hint says no one author has that name and ORCID iD,
+    not that she is no author (round 2 of 2c)."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+
+    _written_doi_key(project)
+    assert main(["sign", "--as", "Example", "--finding", _CONFIRMING, str(project)]) == 0
+    authors = project / "authors.yaml"
+    text = authors.read_text(encoding="utf-8").replace("    orcid: 0000-0002-1825-0097\n", "")
+    authors.write_text(text.replace("0000-0001-5109-3700", "0000-0002-1825-0097"),
+                       encoding="utf-8")  # fmt: skip
+    [found] = _unconfirmed(project)
+    assert found.severity != INFO
+    assert "was signed by Ada Example, and authors.yaml lists no one author of that name and "\
+        "ORCID iD" in found.hint, found.hint
+
+
+def test_an_author_whose_full_name_another_shares_confirms_an_identifier_key(
+    project: Path,
+) -> None:
+    """Two authors of one name (round 1 of 2c): one signs by her ORCID iD, and the sign-off
+    is read as hers; an "ok" given in the name counts, since it names an author either way."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.findings import INFO
+    from manuscript_guard.sign_offs import path_of
+
+    authors = project / "authors.yaml"
+    text = authors.read_text(encoding="utf-8").replace("roles:\n  statistician: Sample\n", "")
+    text = text.replace("given: Blaise\n    family: Sample", "given: Ada\n    family: Example")
+    authors.write_text(text, encoding="utf-8")
+    _written_doi_key(project)
+    assert main(["sign", "--as", "0000-0001-5109-3700", "--finding", _CONFIRMING,
+                 str(project)]) == 0  # fmt: skip
+    [found] = _unconfirmed(project)
+    assert found.severity == INFO, found.hint
+    # The work changed: the command to sign again names her by her ORCID iD, which `sign`
+    # takes, and not by the name two authors share, which it refuses (round 2 of 2c).
+    _identifier_record(project, _DOI_KEY, crossref={**_KEYED_WORK, "title": "Another work"})
+    _write_entries(project, _DOI_KEY)
+    [again] = _unconfirmed(project)
+    assert "--as 0000-0001-5109-3700 --finding" in again.hint, again.hint
+    _identifier_record(project, _DOI_KEY, crossref=_KEYED_WORK)
+    _write_entries(project, _DOI_KEY)
+    path_of(load_project(project)[0], _CONFIRMING).unlink()
+    _answer(project, "Ada Example", "ok")
+    assert _unconfirmed(project) == []
+
+
+def test_an_unreadable_sign_off_of_an_identifier_key_is_said_whatever_confirms_it(
+    project: Path,
+) -> None:
+    """A co-author's "ok" confirms the key, and a sign-off of it that cannot be read is still
+    said, as it is where a passage confirms it (round 1 of 2c)."""
+    from manuscript_guard.sign_offs import path_of
+
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    path = path_of(load_project(project)[0], _CONFIRMING)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("person: [\n", encoding="utf-8")
+    report = _g7(project)
+    assert "schema-violation" in {f.code for f in report.findings}, report.render(project)
+    assert _UNCONFIRMED not in {f.code for f in report.findings}
+
+
+def _answer(root: Path, by: str, status: str, *, digest: str | None = None) -> None:
+    """A row of `checks/decisions.csv` as `checker import` writes one: `by`'s answer on the
+    DOI key's reference item, as the checker asks it now unless `digest` says otherwise."""
+    import csv
+
+    from manuscript_guard.checking.store import FIELDS
+    from manuscript_guard.cli import _checking_items
+
+    [item] = [one for one in _checking_items(load_project(root)[0], None).items
+              if one["group"] == "reference" and one["title"].startswith(_DOI_KEY)]
+    path = root / "checks" / "decisions.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = not path.exists()
+    with path.open("a", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
+        if new:
+            writer.writeheader()
+        writer.writerow({"when": "2026-12-17T09:00:00", "by": by, "id": item["id"],
+                         "group": "reference", "title": item["title"], "status": status,
+                         "note": "", "digest": digest or item["digest"],
+                         "bundle": "b1"})  # fmt: skip
+
+
+def test_a_co_author_s_ok_on_the_reference_item_as_it_stands_confirms_the_key(
+    project: Path,
+) -> None:
+    """The checker's own item, its digest as `checker` gives it: an author's latest answer
+    "ok" confirms the key; a later "wrong" of theirs, an answer about an earlier version of the
+    item, and someone `authors.yaml` does not list do not."""
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    assert _unconfirmed(project) == []
+    _answer(project, "Ada Example", "wrong")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _answer(project, "Ada Example", "ok", digest="0" * 64)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _answer(project, "Somebody Else", "ok")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _answer(project, "Blaise Sample", "ok")
+    assert _unconfirmed(project) == []
+
+
+def test_a_co_author_s_ok_counts_no_longer_once_the_written_entry_changes(project: Path) -> None:
+    """The item's digest covers the entry's fields: an "ok" on the title the registry gave
+    then is not one on the title it gives now."""
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    _identifier_record(project, _DOI_KEY, crossref={**_KEYED_WORK, "title": "Another work"})
+    _write_entries(project, _DOI_KEY)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+
+
+def test_a_co_author_s_ok_counts_no_longer_once_a_copy_is_stored(project: Path) -> None:
+    """The item shows the work's stored copy, and an answer counts on the item as it stands
+    (Known gaps)."""
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    _answer(project, "Ada Example", "ok")
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / filed_name(_DOI_KEY, ".txt")).write_text("Liver injury.", encoding="utf-8")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+
+
+def test_an_identifier_key_s_reference_item_names_its_stored_copy(project: Path) -> None:
+    """The source of a key holding `:` and `/` is stored under the name `filed_name` gives it,
+    which the item looked for under the key as typed and never found."""
+    from manuscript_guard.checking.produce import reference_items
+    from manuscript_guard.contracts.literature import load_literature
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / filed_name(_DOI_KEY, ".txt")).write_text("Liver injury.", encoding="utf-8")
+    literature, _ = load_literature(project / "literature")
+    item = reference_items(load_project(project)[0], literature, [_DOI_KEY])[_DOI_KEY]
+    assert item["evidence"][0]["rows"][0] == ["Stored copy", filed_name(_DOI_KEY, ".txt")]
+
+
+def test_an_identifier_key_s_item_names_no_copy_of_a_work_whose_doi_extends_its_own(
+    project: Path,
+) -> None:
+    """A DOI holds dots, and a supplementary item's extends its article's: the copy of
+    `<doi>.s001` is not the article's (round 2 of 2c)."""
+    from manuscript_guard.checking.produce import reference_items
+    from manuscript_guard.contracts.literature import load_literature
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / filed_name(_DOI_KEY + ".s001", ".pdf")).write_bytes(b"%PDF-1.4")
+    literature, _ = load_literature(project / "literature")
+    item = reference_items(load_project(project)[0], literature, [_DOI_KEY])[_DOI_KEY]
+    assert item["evidence"][0]["rows"][0] == ["Stored copy", "none in the project"]
+    (sources / filed_name(_DOI_KEY, ".abstract.txt")).write_text("Liver.", encoding="utf-8")
+    literature, _ = load_literature(project / "literature")
+    item = reference_items(load_project(project)[0], literature, [_DOI_KEY])[_DOI_KEY]
+    assert item["evidence"][0]["rows"][0] == ["Stored copy",
+                                              filed_name(_DOI_KEY, ".abstract.txt")]  # fmt: skip
+
+
+def _passage(root: Path, sentence: str, words: str) -> None:
+    (root / "literature" / "passages.yaml").write_text(yaml.safe_dump({
+        "schema": "manuscript-guard/passages/1", "passages": [
+            {"sentence": sentence, "citekey": _DOI_KEY, "passage": words,
+             "locator": "Results, p. 3"}]}), encoding="utf-8")  # fmt: skip
+
+
+def test_a_passage_found_in_the_stored_source_confirms_an_identifier_key(project: Path) -> None:
+    """A passage of the sentence that cites the key, found in the work's stored source; one
+    not found there, one of a sentence the manuscript no longer has, and one with no source
+    stored do not confirm it."""
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    citing = f"Registries agree [@{_DOI_KEY}]."
+    words = "liver injury was reported in each registry we read"
+    _passage(project, citing, words)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]  # no source stored
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    stored = sources / filed_name(_DOI_KEY, ".txt")
+    stored.write_text(f"Results. In short, {words}, in 2021.", encoding="utf-8")
+    assert _unconfirmed(project) == []
+    _passage(project, f"Registries disagree [@{_DOI_KEY}].", words)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    _passage(project, citing, "words the work never holds anywhere at all")
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+
+
+def test_a_passage_whose_copy_is_kept_out_of_git_confirms_an_identifier_key(
+    project: Path,
+) -> None:
+    """A passage whose work's copy the record lists, kept out of git and not on this computer,
+    counts as G7 counts such a passage, checked where the copy is (Basile, 2026-12-17), so that
+    CI says what the author's computer says. A copy missing with nothing to say it is kept
+    away confirms nothing."""
+    from kept_away import keep_away
+
+    from manuscript_guard.literature.sources import filed_name
+
+    _written_doi_key(project)
+    words = "liver injury was reported in each registry we read"
+    _passage(project, f"Registries agree [@{_DOI_KEY}].", words)
+    name = filed_name(_DOI_KEY, ".txt")
+    sources = project / "literature" / "sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (sources / name).write_text(f"Results. In short, {words}.", encoding="utf-8")
+    keep_away(project, name, _DOI_KEY, repository=False)
+    assert [f.code for f in _unconfirmed(project)] == [_UNCONFIRMED]
+    (sources / name).write_text(f"Results. In short, {words}.", encoding="utf-8")
+    keep_away(project, name, _DOI_KEY)
+    assert _unconfirmed(project) == []
+
+
+def test_a_sign_off_id_with_a_bracket_is_quoted_in_the_hint(project: Path) -> None:
+    """A DOI may hold a bracket or a semicolon, which a shell reads: the hint's command gives
+    the id quoted."""
+    key = "doi:10.1016/S0140-6736(20)30183-5"
+    main = main_md(project)
+    main.write_text(main.read_text(encoding="utf-8") + f"\nRegistries agree [@{{{key}}}].\n",
+                    encoding="utf-8")  # fmt: skip
+    _identifier_record(project, key, crossref={**_KEYED_WORK,
+                                               "doi": "10.1016/s0140-6736(20)30183-5"})
+    _write_entries(project, key)
+    [found] = _unconfirmed(project)
+    assert f'--finding "G7/identifier/{key}"`' in found.hint
 
 
 # An entry of `references.bib` a Word paper cites only as typed text. `init --from` makes a
@@ -53479,6 +53888,55 @@ def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_i
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
 
 
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_table_note_of_comma_pairs_defines_its_short_forms(tmp_path: Path) -> None:
+    """A table's note "HCQ, hydroxychloroquine. ICU, intensive care unit." in a PDF defined
+    nothing, so each form it defines was asked about as never defined (an author's paper,
+    2026-12-16). The note defines them, and only the forms nothing defines are asked about
+    (Basile, 2026-12-16, "Label or run")."""
+    import sys
+
+    from manuscript_guard.auditing.gates import run_gates
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "We pooled 12 studies of three outcomes.", "Methods",
+             "We read the records of the KRBV.", "Results", "Counts are numbers of studies.",
+             "HCQ, hydroxychloroquine. ICU, intensive care unit.", "BMI, body mass index.",
+             "Discussion", "The HCQ, ICU and BMI results agree."]  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    asked = " ".join(finding.message for finding in run_gates(paper).language
+                     if finding.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked, asked
+    assert not {"HCQ", "ICU", "BMI"} & set(re.findall(r"\b[A-Z]{2,}\b", asked)), asked
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_note_s_pair_takes_no_words_of_the_next_line(tmp_path: Path) -> None:
+    """A note's last pair with no divider, "ICU, intensive care unit", took the next line's
+    words, so G14 said ICU was defined again as "intensive care unit Data are shown" (round 1
+    of #1118). A long form that runs past its line's end defines nothing (Basile, 2026-12-17,
+    "Defines nothing"), and nothing is said of ICU."""
+    import sys
+
+    from manuscript_guard.auditing.gates import run_gates
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "We pooled 12 studies of three outcomes.", "Methods",
+             "We read the records of the KRBV.", "Results",
+             "The intensive care unit (ICU) was full.",
+             "Abbreviations: CI, confidence interval; ICU, intensive care unit",
+             "Data are shown.", "Discussion", "The ICU results agree."]  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    said = [finding.message for finding in run_gates(paper).language if "ICU" in finding.message]
+    assert said == [], said
+
+
 def test_an_entry_whose_last_author_s_initial_is_p_is_looked_up_by_its_title_not_its_journal(
 ) -> None:
     """A last author's single initial "P." was read as "p." for a page, so the authors ran on
@@ -53604,3 +54062,71 @@ def test_a_report_s_passage_retyped_from_memory_fails_its_check(
     code, out = checked(unlisted, written(unlisted, text, GOOD_PASSAGES), "--lookup",
                         capsys=capsys)  # fmt: skip
     assert code == 1 and "report-citation-no-entry" in out, out
+
+
+# ------------------------------------------------- a conda or pixi copy is never given pip
+
+
+def test_a_copy_conda_or_pixi_installed_is_never_given_pip(tmp_path: Path, monkeypatch) -> None:
+    """Basile's choice of 2026-12-17: never pip inside a conda environment. Each environment
+    is built as conda and pixi leave one, as the conda-forge recipe's trial found them:
+    `conda-meta/` with conda's record of the package, `conda` in INSTALLER, and pixi's own
+    file. doctor's report, its JSON and the daily update's commands name no pip for any of
+    them. The same copy with `conda-meta/` gone, as doctor read every copy before, is given
+    pip's line, and the daily update runs it: the check below catches that."""
+    import subprocess
+    import sys
+    from datetime import date
+    from importlib import metadata
+
+    from test_doctor_conda import RECORD, _env, _forge, _machine
+    from test_doctor_versions import Answers, _Dist, _seen
+
+    from manuscript_guard.doctor import daily, planning, probe, say, versions
+    from manuscript_guard.doctor.planning import Project
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.delenv("PIXI_HOME", raising=False)
+    monkeypatch.setattr(metadata, "distribution", lambda _name: _Dist(
+        "0.2.553", {"INSTALLER": "conda", "direct_url.json": json.dumps(
+            {"url": "file:///build/work", "dir_info": {}})}))
+    pip = Answers({(sys.executable, "-m", "pip", "index"): (
+        0, "manuscript-guard (0.2.560)\n  LATEST:    0.2.560\n")})
+
+    def said_and_run(prefix: Path) -> tuple[str, list[list[str]]]:
+        monkeypatch.setattr(sys, "prefix", str(prefix))
+        mine = versions.own()
+        machine = _machine(tmp_path, programs=("conda", "pixi"), run=pip, own=lambda: mine,
+                           get=_forge())  # fmt: skip
+        found = versions.check(machine, _seen())
+        planned = planning.plan(_seen(), Project(), probe.WINDOWS, machine.which, found)
+        ran: list[list[str]] = []
+
+        def runner(argv, **_kwargs):
+            ran.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+        daily.run(tmp_path, machine=machine, runner=runner, out=lambda _line: None,
+                  today=date(2026, 12, 17), transport=lambda *_: None)  # fmt: skip
+        shown = say.text(_seen(), Project(), planned, found)
+        shown += say.as_json(_seen(), Project(), planned, found)
+        return shown + "\n".join(" ".join(argv) for argv in planned.updates), ran
+
+    def pip_in(text: str, ran: list[list[str]]) -> bool:
+        # pypdf's own line, `pip install pypdf`, is another package's.
+        return bool(re.search(r"\bpip install\b[^\n]*\bmanuscript-guard\b", text)) or any(
+            "pip" in argv for argv in ran)
+
+    environments = {
+        "conda": _env(tmp_path / "envs" / "papers", RECORD),
+        "pixi global": _env(home / ".pixi" / "envs" / "manuscript-guard", RECORD),
+        "pixi workspace": _env(tmp_path / "paper" / ".pixi" / "envs" / "default", RECORD,
+                               pixi={"manifest_path": str(tmp_path / "paper" / "pixi.toml")}),
+    }
+    for name, prefix in environments.items():
+        shown, ran = said_and_run(prefix)
+        assert not pip_in(shown, ran), f"a {name} copy was given pip:\n{shown}\n{ran}"
+    shutil.rmtree(environments["conda"] / "conda-meta")
+    shown, ran = said_and_run(environments["conda"])
+    assert pip_in(shown, ran), "with conda-meta gone, the copy is pip's, as doctor read it"

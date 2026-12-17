@@ -4,7 +4,8 @@ The report is read as the audit reads a Markdown paper (`audit.audit`, `cited=Tr
 numbered reference list under a heading, each entry's DOIs and PMIDs, and each number in
 brackets with the sentence it stands in (`auditing.cited`). A line of a block quote is left
 out (`unquoted`): it holds the paper's words, as the skeleton quotes them, and the citations
-in it are the paper's. It fails on
+in it are the paper's. A line opening on ">" under a line of the report's own goes on with
+that paragraph, as pandoc reads it, and is the report's. It fails on
 
 - a citation with no entry (`report-citation-no-entry`), and citations no list can hold
   (`report-citations-unread`: by author and year, or numbers with no numbered list);
@@ -72,12 +73,15 @@ def check_report(report: Path, passages: Path | None = None, *, lookup: bool = F
         raise RefusedError(f"--report-check {report} does not exist")
     if passages is not None and not passages.is_file():
         raise RefusedError(f"--passages {passages} does not exist")
+    from manuscript_guard.audit import read_text
+
     with read_report(report) as read:
         if not read.papers:
             raise RefusedError(f"--report-check {report} could not be read: "
                                + "; ".join(map(str, read.unreadable)))  # fmt: skip
         rows = read.cited.rows
         checked = Checked(dry_run=dry_run)
+        checked.said += read_as_prose(read_text(report), {row.line for row in rows})
         checked.findings += _unlisted(report, read)
         entries = _cited_entries(rows)
         sent = lookup and not dry_run
@@ -98,19 +102,69 @@ def check_report(report: Path, passages: Path | None = None, *, lookup: bool = F
 
 # ----------------------------------------------------------------------- the report read
 
-#: A line of a block quote: ">" after any spaces, which is a quotation however deep in a list
-#: it stands, or else a block of code; neither is the reviewer's prose.
+#: A line that opens on ">" after any spaces: a line of a block quote, however deep in a list
+#: it stands, or else of a block of code, where it opens a block (`quoted_lines`).
 _QUOTED = re.compile(r"[ \t]*>")
+#: A line that, opening a block, is a heading or a rule, so that the next line opens one.
+_OPENS_AND_ENDS = re.compile(r" {0,3}(?:#{1,6}(?:[ \t].*)?|(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}"
+                             r"|(?:_[ \t]*){3,})")  # fmt: skip
+#: A heading's underline, under a paragraph's first line.
+_UNDERLINE = re.compile(r" {0,3}(?:=+|-+)[ \t]*")
+#: A code block's fence, which ends a paragraph above it and opens a block under it.
+_FENCE = re.compile(r" {0,3}(?:`{3,}|~{3,})")
+#: What the line above is, for `quoted_lines`: blank or none, one that ends its block, a
+#: paragraph's first line, another of its lines, a quotation's.
+_OPEN, _ENDED, _FIRST, _PARAGRAPH, _QUOTING = "open", "ended", "first", "paragraph", "quoting"
+
+
+def quoted_lines(lines: list[str]) -> list[bool]:
+    """For each of `lines`, whether it is a line of a block quote, as pandoc reads one
+    (`blank_before_blockquote`): a line opening on ">" where a block opens, at the start,
+    under a blank line, a heading, a rule or a fence, and each line opening on ">" after it
+    up to a blank line. One under a paragraph's line goes on with that paragraph, a hard
+    wrap's "> 0.05" in the reviewer's own sentence. A line without its ">" in a quotation
+    is not one, nor one that opens on a list's marker."""
+    found, above = [], _OPEN
+    for line in lines:
+        bare = line.rstrip("\r\n")
+        marked = bool(_QUOTED.match(bare))
+        above = _next(above, bare, marked)
+        found.append(marked and above == _QUOTING)
+    return found
+
+
+def _next(above: str, bare: str, marked: bool) -> str:
+    """What the line `bare`, opening on ">" if `marked`, is under a line that is `above`."""
+    if not bare.strip():
+        return _OPEN
+    if above == _QUOTING or (marked and above in (_OPEN, _ENDED)):
+        return _QUOTING
+    if above in (_OPEN, _ENDED):
+        return _ENDED if _OPENS_AND_ENDS.fullmatch(bare) or _FENCE.match(bare) else _FIRST
+    if _FENCE.match(bare) or (above == _FIRST and _UNDERLINE.fullmatch(bare)):
+        return _ENDED
+    return _PARAGRAPH
 
 
 def unquoted(text: str) -> str:
-    """`text` with each line of a block quote left empty and every line in its place. A
-    quoted line holds the paper's words, as the skeleton quotes a finding's, and a number in
-    brackets in it is the paper's citation, not the report's. A line that goes on with a
-    quotation without its own ">", or that opens on a list's marker, is read as the
-    report's."""
-    return "".join(line[len(line.rstrip("\r\n")):] if _QUOTED.match(line) else line
-                   for line in text.splitlines(keepends=True))  # fmt: skip
+    """`text` with each line of a block quote left empty and every line in its place
+    (`quoted_lines`). A quoted line holds the paper's words, as the skeleton quotes a
+    finding's, and a number in brackets in it is the paper's citation, not the report's. A
+    line ends at a line feed alone, as pandoc's and the audit's do."""
+    lines = text.split("\n")
+    return "\n".join(line[len(line.rstrip("\r")):] if quoted else line
+                      for line, quoted in zip(lines, quoted_lines(lines), strict=True))  # fmt: skip
+
+
+def read_as_prose(text: str, cited: set[int]) -> list[str]:
+    """What is said of each line of `text` among `cited` that opens on ">" and is read as
+    the report's, since it goes on with the paragraph above it."""
+    lines = text.split("\n")
+    return [f"line {at}: it opens on \">\" under a line of the report's own, so it is read "
+            "as the report's, as pandoc reads it: a quotation of the paper needs a blank line "
+            "above it"
+            for at, (line, quoted) in enumerate(zip(lines, quoted_lines(lines), strict=True), 1)
+            if at in cited and not quoted and _QUOTED.match(line)]  # fmt: skip
 
 
 @contextmanager

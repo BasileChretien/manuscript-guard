@@ -396,6 +396,10 @@ class AbstractRead:
     not_found: list = field(default_factory=list)
     #: Each number found as printed, as its `Candidate`: `matched` of them.
     found: list = field(default_factory=list)
+    #: Where each number of `found` and of `rounded` was found, by its `found_key`: each
+    #: place `(path, titles, line)` once a line, in the order of the files and their lines
+    #: (`_found_at`), so that the first is said with how many more (Basile, 2026-12-16).
+    found_at: dict = field(default_factory=dict)
     #: Each percentage written beside both its counts that they give, and each that they do
     #: not, as its `Candidate`; and for each of the shares they do not give, wherever its
     #: percentage was read, the arithmetic finding, as the audit's `Disagreement`.
@@ -583,6 +587,7 @@ def _set_aside(where: Callable[[int], object], sections: list[Section], walk,
     starts: list[int] = [0]
     asides: list[Aside | None] = [None]
     background: list[bool] = [False]
+    over: list[tuple[str, ...]] = [()]
     chain: list[Section] = []
     for section in sections:
         while chain and chain[-1].level >= section.level:
@@ -590,6 +595,7 @@ def _set_aside(where: Callable[[int], object], sections: list[Section], walk,
         chain.append(section)
         starts.append(section.line)
         named = [one for one in chain if id(one) not in titles]
+        over.append(tuple(" ".join(plain_title(one.title).split()) for one in named))
         # Every heading over it that reports nothing, one `--results` gave already among them:
         # each is to be named for the line to be searched (round 1 of #700).
         nothing = [one for one in named if _reports_nothing(one, walk)]
@@ -611,7 +617,25 @@ def _set_aside(where: Callable[[int], object], sections: list[Section], walk,
             return found
         return asides[index] or found
 
-    return at
+    return _Placing(at, starts, over)
+
+
+class _Placing:
+    """Where each line of one document stands (`placed`), given by a call with the line; and
+    the titles of the headings over a line (`titles`), outermost first, as the paper prints
+    them, the paper's own title apart, which a number the Abstract gives is said to be found
+    under (`AbstractRead.found_at`)."""
+
+    def __init__(self, at: Callable[[int], object], starts: list[int],
+                 over: list[tuple[str, ...]]) -> None:  # fmt: skip
+        self._at, self._starts, self._over = at, starts, over
+
+    def __call__(self, line: int) -> object:
+        return self._at(line)
+
+    def titles(self, line: int) -> tuple[str, ...]:
+        """The titles of the headings over `line`, its own where it is a heading's."""
+        return self._over[bisect_right(self._starts, line) - 1]
 
 
 def plain_title(title: str) -> str:
@@ -1254,14 +1278,10 @@ def against_results(pieces: list[Piece], answers: Answers | None = None,
         return read
     read.compared = True
     split = [(piece, *_parts(piece)) for piece in pieces]
-    printed = [number for _piece, _abstract, reported, _lines in split
-               for number in _numbers(reported)]  # fmt: skip
-    exact = {normalise_number(number) for number in printed}
-    rounded = {found for number in printed for found in coarser(number)}
-    words = {word for _piece, _abstract, reported, _lines in split for word in _words(reported)}
-    printed_powers = {power.key for piece, _abstract, reported, _lines in split if piece.text
-                      for power in powers(piece.text, reported, ties(piece.path, piece.text))
-                      if not power.scale}  # fmt: skip
+    # What the paper reports, each line read once, and where each number stands.
+    reporting = _Reported(pieces)
+    exact, rounded = set(reporting.exact), set(reporting.rounded)
+    words, printed_powers = set(reporting.words), set(reporting.powers)
     read.discrimination = measure_discrimination(exact | {value for value, _at in rounded})
     intervals = [(piece, reported, found) for piece, _a, reported, _l in split
                  for found in reported_intervals(reported)]  # fmt: skip
@@ -1285,6 +1305,7 @@ def against_results(pieces: list[Piece], answers: Answers | None = None,
             off, parts = _off_its_counts(atom, parts, written)
             states = [("exact" if part in printed_powers else "") if part in looked.powered
                       else _state(part, exact, rounded, words) for part in parts]  # fmt: skip
+            reported = states
             if background(atom) and "" in states and not off:
                 # A Background number given in the Introduction is found there.
                 states = [state or aside.state(part, part in looked.powered, introduction=True)
@@ -1307,10 +1328,42 @@ def against_results(pieces: list[Piece], answers: Answers | None = None,
                     read.not_found.append(candidate)
             elif "rounded" in states:
                 read.rounded.append(candidate)
+                read.found_at[found_key(candidate)] = _found_at(
+                    parts, reported, states, looked.powered, reporting, aside)
             else:
                 read.matched += 1
                 read.found.append(candidate)
+                read.found_at[found_key(candidate)] = _found_at(
+                    parts, reported, states, looked.powered, reporting, aside)
     return read
+
+
+def found_key(candidate) -> tuple:
+    """What a number of the Abstract is known by in `AbstractRead.found_at`: its file, its
+    line and its offset."""
+    return candidate.source, candidate.line, candidate.at
+
+
+def _found_at(parts: list[str], reported: list[str], states: list[str],
+              powered: frozenset[str], reporting: _Reported,
+              aside: _Elsewhere) -> tuple[tuple, ...]:  # fmt: skip
+    """Where an Abstract's atom is found, each place `(path, titles, line)` once a line, in
+    the order of the files and their lines: each part where the paper reports
+    (`_Reported`), as printed or only as a rounding as its state there says; a part found
+    only in the Introduction or its material (`states`, a Background's number), there."""
+    found: list[tuple] = []
+    for part, there, state in zip(parts, reported, states, strict=True):
+        exact, rounded = (reporting if there else aside)._found(part, part in powered)
+        found += [place for place in (exact if state == "exact" else rounded)
+                  if there or Aside(place[1]).introduction]  # fmt: skip
+    return _once_a_line(found, reporting.order)
+
+
+def _once_a_line(places: list[tuple], order: dict[Path, int]) -> tuple[tuple, ...]:
+    """Each place `(path, titles, line)` once a line, however often the line holds what
+    was looked for, in the order of the files (`order`) and their lines."""
+    once = {(place[0], place[2]): place for place in reversed(places)}
+    return tuple(sorted(once.values(), key=lambda one: (order.get(one[0], 0), one[2])))
 
 
 def _in_background(piece: Piece, abstract: str, lines: set[int]) -> Callable[[Atom], bool]:
@@ -1336,45 +1389,36 @@ def _line_starts(piece: Piece) -> list[int]:
     return starts
 
 
-class _Elsewhere:
-    """The numbers the sections that report nothing give where a paper may yet report
-    (`Aside`), each line of them in every file read, as the comparison reads the numbers
-    where the paper reports: as printed, each rounding, each word holding letters and each
-    power; each with where it stands, `(path, titles, line)`."""
+class _Places:
+    """The numbers of some lines of the files read, as the comparison reads the numbers where
+    the paper reports: as printed, each rounding, each word holding letters and each power;
+    each with where it stands, `(path, titles, line)`."""
 
-    def __init__(self, pieces: list[Piece]) -> None:
-        from manuscript_guard.audit import normalise_number
-
+    def __init__(self) -> None:
         self.exact: dict[str, list] = {}
         self.rounded: dict[tuple[str, int], list] = {}
         self.words: dict[str, list] = {}
         self.powers: dict[str, list] = {}
-        for piece in pieces:
-            if piece.place is None or not piece.abstract:
-                continue
-            starts = _line_starts(piece)
-            placed = {}
-            for line in range(1, len(starts) + 1):
-                found = piece.place(line)
-                if isinstance(found, Aside) and where(piece, line) == "":
-                    placed[line] = (piece.path, found.titles, line)
-            if not placed:
-                continue
-            text = _kept(piece.hidden, placed.__contains__, piece.lined)
-            for line, place in placed.items():
-                end = starts[line] - 1 if line < len(starts) else len(text)
-                row = text[starts[line - 1] : end]
-                for number in _numbers(row):
-                    self.exact.setdefault(normalise_number(number), []).append(place)
-                    for one in coarser(number):
-                        self.rounded.setdefault(one, []).append(place)
-                for word in _words(row):
-                    self.words.setdefault(word, []).append(place)
-            if piece.text:
-                for power in powers(piece.text, text, ties(piece.path, piece.text)):
-                    place = placed.get(piece.line(power.start))
-                    if place is not None and not power.scale:
-                        self.powers.setdefault(power.key, []).append(place)
+
+    def _add(self, piece: Piece, starts: list[int], placed: dict[int, tuple]) -> None:
+        """The numbers of the lines of one file that `placed` gives a place, each there."""
+        from manuscript_guard.audit import normalise_number
+
+        text = _kept(piece.hidden, placed.__contains__, piece.lined)
+        for line, place in placed.items():
+            end = starts[line] - 1 if line < len(starts) else len(text)
+            row = text[starts[line - 1] : end]
+            for number in _numbers(row):
+                self.exact.setdefault(normalise_number(number), []).append(place)
+                for one in coarser(number):
+                    self.rounded.setdefault(one, []).append(place)
+            for word in _words(row):
+                self.words.setdefault(word, []).append(place)
+        if piece.text:
+            for power in powers(piece.text, text, ties(piece.path, piece.text)):
+                place = placed.get(piece.line(power.start))
+                if place is not None and not power.scale:
+                    self.powers.setdefault(power.key, []).append(place)
 
     def _found(self, part: str, powered: bool) -> tuple[list, list]:
         """Where one part of an Abstract's atom stands among these lines as printed, and
@@ -1390,6 +1434,46 @@ class _Elsewhere:
             words = self.words.get(part, []) if any(c.isalpha() for c in part) else []
             return [*self.exact.get(value, []), *words], []
         return self.exact.get(value, []), self.rounded.get((value, places[1]), [])
+
+
+class _Reported(_Places):
+    """The numbers of the lines where the paper reports (`where`), in every file read, each
+    under the titles of the headings over it (`_Placing.titles`): where each number the
+    Abstract gives is found is said (Basile, 2026-12-16, item 13 of a paper reviewed then).
+    `order` is each file's place among them."""
+
+    def __init__(self, pieces: list[Piece]) -> None:
+        super().__init__()
+        self.order = {piece.path: at for at, piece in reversed(list(enumerate(pieces)))}
+        for piece in pieces:
+            starts = _line_starts(piece)
+            titled = getattr(piece.place, "titles", None)
+            placed = {line: (piece.path, titled(line) if titled is not None else (), line)
+                      for line in range(1, len(starts) + 1)
+                      if where(piece, line) == "reported"}  # fmt: skip
+            if placed:
+                self._add(piece, starts, placed)
+
+
+class _Elsewhere(_Places):
+    """The numbers the sections that report nothing give where a paper may yet report
+    (`Aside`), each line of them in every file read, as the comparison reads the numbers
+    where the paper reports: as printed, each rounding, each word holding letters and each
+    power; each with where it stands, `(path, titles, line)`."""
+
+    def __init__(self, pieces: list[Piece]) -> None:
+        super().__init__()
+        for piece in pieces:
+            if piece.place is None or not piece.abstract:
+                continue
+            starts = _line_starts(piece)
+            placed = {}
+            for line in range(1, len(starts) + 1):
+                found = piece.place(line)
+                if isinstance(found, Aside) and where(piece, line) == "":
+                    placed[line] = (piece.path, found.titles, line)
+            if placed:
+                self._add(piece, starts, placed)
 
     def state(self, part: str, powered: bool, *, introduction: bool = False) -> str:
         """How one part is found among these lines, "exact", "rounded" or "": as printed

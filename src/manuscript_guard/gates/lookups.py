@@ -40,7 +40,8 @@ from manuscript_guard.gates.identifiers import doi_of, pmid_of
 from manuscript_guard.gates.spelling import _variants
 from manuscript_guard.literature import names
 from manuscript_guard.literature.bibfile import read_entries
-from manuscript_guard.literature.lookups import answers_digest, entry_digest, record_path
+from manuscript_guard.literature.lookups import answers_digest, record_path
+from manuscript_guard.literature.written import binding
 
 GATE = "G7"
 BIB_FILE = "references.bib"
@@ -420,8 +421,9 @@ def _judge(
                 _REDO,
             )
         )
-    wanted = {k: v for k, v in (("doi", doi_of(fields)), ("pmid", pmid_of(fields))) if v}
-    if entry_digest(fields) != record["entry_sha256"]:
+    # An entry `lookup` wrote is bound to its key's identifier, not to its fields.
+    digest, wanted = binding(project, citekey, fields)
+    if digest != record["entry_sha256"]:
         found.append(
             _finding(
                 "lookup-entry-changed",
@@ -598,7 +600,7 @@ def _sealed(project: Project, citekey: str, fields: dict[str, str] | None) -> di
     record, _problems = _read(project, citekey)
     if record is None or answers_digest(record) != record["answers_sha256"]:
         return None
-    wanted = {k: v for k, v in (("doi", doi_of(fields)), ("pmid", pmid_of(fields))) if v}
+    _digest, wanted = binding(project, citekey, fields)
     return record if wanted and record["identifiers"] == wanted else None
 
 

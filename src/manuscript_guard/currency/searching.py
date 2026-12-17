@@ -132,7 +132,14 @@ def _claim(project: Project, entry_id: str) -> Claim:
     if fields is None or cited is None:
         raise Refused(f"@{entry.citekey} has no DOI and no PMID in references.bib, and the "
                       "works store keys a work by one of them")  # fmt: skip
-    planned = next((one for one in lookup.plan(project) if one.citekey == entry.citekey), None)
+    from manuscript_guard.literature.written import Broken
+
+    try:
+        planned = next((one for one in lookup.plan(project) if one.citekey == entry.citekey),
+                       None)  # fmt: skip
+    except Broken as exc:
+        # The lines around the entries `lookup` writes are not one pair (`lookup/run.plan`).
+        raise Refused(f"{exc}: put them back as `lookup` wrote them, or remove both") from exc
     reason = ("the manuscript does not cite it" if planned is None
               else "" if planned.skipped == "up to date"
               else planned.again or planned.skipped)  # fmt: skip

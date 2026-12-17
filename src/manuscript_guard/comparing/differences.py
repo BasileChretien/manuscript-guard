@@ -574,5 +574,5 @@ def claim_moves(old: Version, new: Version) -> list[Item]:
     return [
         measured(_item(CLAIMS, finding.code, finding.message.replace("before the edit", "in v1"),
                        new, line(finding.line), WARN))
-        for finding in claims.moved(was, now)
+        for finding in claims.moved(was, now, markdown=(old.kind != "PDF", new.kind != "PDF"))
     ]  # fmt: skip

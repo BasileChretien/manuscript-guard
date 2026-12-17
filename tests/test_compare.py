@@ -266,6 +266,14 @@ def test_a_pdf_version_s_line_opening_on_a_list_s_marker_opens_a_sentence() -> N
     }
 
 
+def test_a_claim_moved_in_a_pdf_version_s_list_item_is_placed_on_the_item() -> None:
+    """Round 2 of #1134: compare's Claims section cuts a PDF version's lines as `_Read` does."""
+    was, now = (Version(Path("v.pdf"), "PDF", "Patients were excluded if they had:\n1. renal "
+                        f"failure\n2. hepatic failure that {said} harm\n", (), (), ())
+                for said in ("may cause", "causes"))  # fmt: skip
+    assert [item.line for item in differences.claim_moves(was, now)] == [3]
+
+
 def test_a_pdf_version_s_list_item_is_its_sentence_where_a_letter_quotes_it() -> None:
     assert letters.now_reads("2. hepatic failure", _listed("PDF"), _listed("PDF", "liver")) == (
         "changed", "2. liver failure")

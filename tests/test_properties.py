@@ -24323,7 +24323,7 @@ def test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_ma
     over such a line's start (round 1 of #1134). Each example opens lines on every mark of
     `BLOCK_MARKS`, in paragraphs, quotations and list items."""
     from manuscript_guard.audit import _Source, _views
-    from manuscript_guard.comparing.differences import _Read
+    from manuscript_guard.comparing.differences import _Read, claim_moves
     from manuscript_guard.comparing.versions import Version
 
     text, _keys = drawn
@@ -24340,6 +24340,11 @@ def test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_ma
     for reader, spans in read.items():
         over = [(first, end) for first, end in spans if any(first < at < end for at in marked)]
         assert not over, (reader, [text[first:end] for first, end in over], text)
+    # Compare's Claims section: a claim made stronger in a list's item is placed on the item.
+    was, now = (Version(Path("v.pdf"), "PDF", f"{text}\nWe kept:\n1. data that {said} harm\n",
+                        (), (), ()) for said in ("may cause", "causes"))  # fmt: skip
+    moved = [item.line for item in claim_moves(was, now)]
+    assert moved == [now.text.count("\n")], ("compare claims", moved, text)
 
 
 # ------------------------------------------------- a communication's anchors and its claims

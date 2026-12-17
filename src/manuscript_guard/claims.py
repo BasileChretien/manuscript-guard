@@ -508,9 +508,12 @@ def compare_pair(source: str, said: str) -> Finding | None:
     return _finding((was, now), None)
 
 
-def moved(before: str, after: str, path: Path | None = None) -> list[Finding]:
+def moved(before: str, after: str, path: Path | None = None,
+          markdown: tuple[bool, bool] = (True, True)) -> list[Finding]:  # fmt: skip
     """A warning for each sentence, or stretch of sentences, whose claim an edit made
-    stronger, weaker or turned round, placed on the line where it stands now."""
-    found = (_finding(unit, path) for unit in changed(sentences(before), sentences(after)))
+    stronger, weaker or turned round, placed on the line where it stands now. `markdown`
+    says of each text whether it is Markdown, false for a PDF's (`block_cuts`)."""
+    found = (_finding(unit, path) for unit in changed(sentences(before, markdown[0]),
+                                                      sentences(after, markdown[1])))
     return [finding for finding in found if finding is not None]
 

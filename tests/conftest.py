@@ -130,6 +130,8 @@ _TERMINAL: int | None = None
 TIMING = "timing"
 #: The mark of a test that asks the Zotero running on this machine. See `zotero_kept_away`.
 REAL_ZOTERO = "real_zotero"
+#: The mark of a test whose checker pages show the paper. See `paper_view_left_out`.
+PAPER_VIEW = "paper_view"
 
 
 #: The option that runs one part of the suite. See `part_of`.
@@ -175,6 +177,7 @@ def pytest_configure(config: pytest.Config) -> None:
     global _TERMINAL
     config.addinivalue_line("markers", f"{TIMING}: reads a clock; CI runs it apart, in one process")
     config.addinivalue_line("markers", f"{REAL_ZOTERO}: asks the Zotero running on this machine")
+    config.addinivalue_line("markers", f"{PAPER_VIEW}: its checker pages show the paper")
     try:
         _TERMINAL = os.dup(sys.stderr.fileno())
     except (AttributeError, OSError, ValueError):
@@ -204,6 +207,22 @@ def pytest_configure(config: pytest.Config) -> None:
     version = line.group(1) if line else "unreadable"
     if version != wanted:
         raise pytest.UsageError(f"{REQUIRE_PANDOC}={wanted}, but pandoc on PATH is {version}")
+
+
+@pytest.fixture(autouse=True)
+def paper_view_left_out(request: pytest.FixtureRequest):
+    """A checker page is built without the paper, unless the test is marked `paper_view`.
+    Putting the paper in takes pandoc seconds a build (`checking/reading.py`), and a hundred
+    tests build pages to ask of something else; tests/test_reading_view.py holds the view.
+    With a patch of its own, as `zotero_kept_away` has, for the reason it gives."""
+    if request.node.get_closest_marker(PAPER_VIEW) is not None:
+        yield
+        return
+    from manuscript_guard import cli
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(cli, "_paper_for_pages", lambda project, csl: (None, []))
+        yield
 
 
 @pytest.fixture(autouse=True)

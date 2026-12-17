@@ -746,11 +746,12 @@ def _round_begun(project, stage: str) -> bool:
             or (project.root / "checks").is_dir())  # fmt: skip
 
 
-def _round_pages(project) -> None:
+def _round_pages(project, csl: Path | None = None) -> None:
     """Write each author's checker page where the one there is not the one this manuscript
     would make, as `checker build --all` writes them, and say so: from `build` and from
     `set stage`, so that a draft does not go round the co-authors without its pages, or with
-    pages older than it is (#804).
+    pages older than it is (#804). The paper they show prints its citations in `csl` where the
+    build was given one.
 
     Never the reason a build or a `set` fails: what keeps a page from being written is said,
     whatever it is, the document or the setting being done (an error the tool did not expect
@@ -767,7 +768,8 @@ def _round_pages(project) -> None:
     in_ci = os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no", "off")
     if in_ci or manuscript_format(project.path("manuscript")) == LATEX:
         return
-    asked = argparse.Namespace(name="", every=True, leave_out=[], to="", title=None, output=None)
+    asked = argparse.Namespace(name="", every=True, leave_out=[], to="", title=None, output=None,
+                               csl=csl)  # fmt: skip
     try:
         items = _checking_items(project, None, build=True)
         _checker_build(project, items, asked, changed_only=True)
@@ -897,6 +899,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
     as_it_was = unwritten = replaced = 0
     sources = SourcePages(project, say=print)
+    paper, told = _paper_for_pages(project, getattr(args, "csl", None))
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -906,7 +909,9 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         written = _write_page(project, items, out, person=key, shown=name, orcid=orcid,
                               title=given.get("title", title), to=given.get("to", to),
                               chosen=tuple(given), replaces=out if kept else None,
-                              sources=sources)  # fmt: skip
+                              sources=sources, paper=paper)  # fmt: skip
+        if written is not None:
+            told += [line for line in written.told if line not in told]
         if written is None and changed_only:  # said, and the others are the paper's
             unwritten += 1
             continue
@@ -939,6 +944,8 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
         return 0
     if as_it_was:
         print(f"{as_it_was} other page{' is' if as_it_was == 1 else 's are'} as before.")
+    for line in told:
+        print(f"{line}.")
     if replaced:
         print("The answers to a page replaced still import, its row being kept in "
               f"{REGISTER}; an answer about an item whose words or evidence have changed since "
@@ -1019,15 +1026,36 @@ def _pages_git_takes(project, written: list[Path]) -> list[str]:
 
 class _Written(NamedTuple):
     """A page written: its size, 0 where the page it replaces asks what it would and nothing
-    is written, and what it changes of that page (`bundle.why_replaced`)."""
+    is written, what it changes of that page (`bundle.why_replaced`), and what it left out of
+    the paper (`Built.told`)."""
 
     size: int
     why: tuple[str, ...] = ()
+    told: tuple[str, ...] = ()
+
+
+def _paper_for_pages(project, csl: Path | None):
+    """The paper the pages show, made once for all of them, and what to say of it; no paper
+    where it cannot be made, and the pages are written without it (`reading.render`)."""
+    from manuscript_guard.checking.reading import ReadingError, render
+    from manuscript_guard.diagnostics import crashes
+
+    try:
+        paper = render(project, csl)
+    except ReadingError as exc:
+        return None, [f"The pages carry no view of the paper: {exc}"]
+    except Exception as exc:  # noqa: BLE001 - the pages are written without it
+        if crashes.debugging():
+            raise
+        crashes.record(exc, kind=crashes.COMMAND, name="the paper in the co-authors' pages")
+        return None, ["The pages carry no view of the paper: it could not be made "
+                      f"({type(exc).__name__}: {exc})"]  # fmt: skip
+    return paper, list(paper.said)
 
 
 def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: str, title: str,
                 to: str, chosen: tuple[str, ...] = (), replaces: Path | None = None,
-                sources=None) -> _Written | None:  # fmt: skip
+                sources=None, paper=None) -> _Written | None:  # fmt: skip
     """Write one page and its row, and return its size and what it changes of the page it
     `replaces`; None, said, where either fails. Nothing is written, and a size of 0 returned,
     where the page it `replaces` asks what it would.
@@ -1049,12 +1077,13 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
         if replaces is not None:
             # Compared before a page of any work is drawn, which is what takes the time.
             build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
-                       shown=shown, chosen=chosen, sources=sources, drawn=False)  # fmt: skip
+                       shown=shown, chosen=chosen, sources=sources, drawn=False,
+                       paper=paper)  # fmt: skip
             if same_page(replaces, part):
                 return _Written(0)
             why = tuple(why_replaced(replaces, part))
         built = build_page(items, person=person, title=title, out=part, to=to, orcid=orcid,
-                           shown=shown, chosen=chosen, sources=sources)  # fmt: skip
+                           shown=shown, chosen=chosen, sources=sources, paper=paper)  # fmt: skip
         registered.append_row(project.root, Row(
             built_on=built.built_on, person=built.person, orcid=built.orcid,
             bundle=built.bundle, token_sha256=token_sha256(built.token),
@@ -1062,7 +1091,7 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
         ))  # fmt: skip
         # Once the row is written it stays, if this fails: no answers match a page never sent.
         os.replace(part, out)
-        return _Written(built.size, why)
+        return _Written(built.size, why, built.told)
     except BundleError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return None

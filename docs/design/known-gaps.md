@@ -583,6 +583,12 @@ a fix".
   be only its abstract, on each item citing the work and in `checker build`'s list, until the
   entry's depth is changed. Accepted.
   Pinned by `tests/test_checking.py::test_the_depth_is_the_ledgers_and_not_the_files`.
+- **The paper on a checker page prints its citations as an offline build does.** Citeproc reads
+  them from `literature/references.bib`, also where the Word copy a co-author holds was built
+  live and formatted in Zotero: the two cite the same works, and may print them differently
+  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again.
+  Accepted.
+  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

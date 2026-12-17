@@ -1037,16 +1037,19 @@ features:
       sentence says what its source says, with the page of the stored source and the passage
       outlined, and records the answers. The pages are written with the paper from internal
       review on, and not while a cited work has neither a stored copy nor a signed exception;
-      a work with an exception is shown with it and with what stands in for it.
+      a work with an exception is shown with it and with what stands in for it. Each page opens
+      on the paper itself, every number marked as the annotated copy marks it.
     status: works
     commands: [checker]
     skills: [co-author-checking]
-    tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py]
+    tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py,
+            tests/test_reading_view.py]
     docs: docs/co-authors.md
     limits: >-
       A cited work's page is shown only from a stored PDF, and its first page where the passage's
       is not found; where no copy is stored, each item citing the work says so, with the work's
-      exception.
+      exception. The paper is shown only where pandoc is installed, and its items are not yet
+      marked in it.
 
   - id: approvals
     stage: review

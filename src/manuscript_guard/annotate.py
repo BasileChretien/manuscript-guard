@@ -103,7 +103,9 @@ IN_CODE = "in code, where a mark would print as text"
 IN_EQUATION = "in an equation, which a mark would break"
 IN_MARKUP = "inside markup a mark would break"
 IN_LINK = "in a link's text, where a mark, itself a link, cannot go"
-IN_FRONT_MATTER = "in the front matter"
+#: A number in a file's own header: the Word copy, the annotated copy and the reading view
+#: take the header out, so no reader finds it in the paper (round 1 of #1165).
+IN_FRONT_MATTER = "in the file's own header, which the paper does not print"
 IN_LIST = "an ordered list's number, which a mark would make text"
 IN_DEFINITION = "in a link's definition, which a mark would break"
 READ_OTHERWISE = "with a mark there, pandoc read the paragraph differently"
@@ -261,7 +263,7 @@ def annotate_assembled(project, assembled, namespace, results, pandoc: str, inse
     copy and a co-author's reading view both take it: the files with their marks, and the
     marks in document order. `inserts`, by each file's resolved path, as `annotate` takes
     them."""
-    from manuscript_guard.build.assemble import Assembled, strip_front_matter
+    from manuscript_guard.build.assemble import Assembled
     from manuscript_guard.contracts import read_text
     from manuscript_guard.gates.pointers import display_numbers
 
@@ -277,10 +279,23 @@ def annotate_assembled(project, assembled, namespace, results, pandoc: str, inse
                                inserts=(inserts or {}).get(item.path.resolve(), ()))  # fmt: skip
         # Without the file's own header, as `assemble` gives a file: the title printed is
         # paper.yaml's, here as in the Word copy, and a stale one in main.md is printed nowhere.
-        marked.append(Assembled(path=item.path, text=strip_front_matter(text)[0],
+        marked.append(Assembled(path=item.path, text=_without_header(text, source),
                                 nocite=item.nocite))  # fmt: skip
         marks.extend(found)
     return marked, marks
+
+
+def _without_header(text: str, source: str) -> str:
+    """`text`, annotated from `source`, without the header `source` opens with. The header is
+    found in the file as written, as `assemble` finds it (`strip_front_matter`), and cut from
+    `text` at the line that closes it, whatever the values put in it make of its YAML (round 1
+    of #1165): one that YAML cannot read was left in, for pandoc to refuse."""
+    from manuscript_guard.text.masking import _FRONT_MATTER_BLOCK, FRONTMATTER
+
+    if FRONTMATTER.match(source) is None:
+        return text
+    block = _FRONT_MATTER_BLOCK.match(text)
+    return text if block is None else text[block.end() :].lstrip("\n")
 
 
 class _Unmarkable:
@@ -526,15 +541,19 @@ def _checked(text: str, pieces: list[_Piece], marks: list[Mark], pandoc: str) ->
     would have made curly, changes its block, and every mark there is taken out: which one
     did it is not worked out, and a number left unmarked is listed in the appendix all the
     same. What still reads differently then loses every mark in the file, so the copy never
-    reads otherwise than the manuscript does."""
+    reads otherwise than the manuscript does.
+
+    The file is read as the copy prints it, without its own header (`_without_header`): read
+    with it, a value put in the header that YAML cannot read made pandoc refuse the file, and
+    its marks were kept unchecked (round 1 of #1167)."""
     showing = {mark.anchor for mark in marks if not mark.unmarked}
     try:
-        plain = _blocks(_render(text, pieces, set()), pandoc)
+        plain = _blocks(_without_header(_render(text, pieces, set()), text), pandoc)
         if plain is None:
             return marks  # pandoc cannot read the manuscript; the build says so
         expected = [_key(block) for block in plain]
         for _attempt in range(2):
-            read = _blocks(_render(text, pieces, showing), pandoc)
+            read = _blocks(_without_header(_render(text, pieces, showing), text), pandoc)
             if read is None:
                 break
             changed = _changed_blocks(read, expected)

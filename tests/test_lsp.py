@@ -140,6 +140,27 @@ def test_an_editor_is_shown_the_check_on_save_and_g2_s_reading_as_the_author_typ
         client.close()
 
 
+def test_a_server_shut_down_with_a_spare_waiting_ends_it_and_complains_of_nothing(
+    tmp_path: Path,
+) -> None:
+    """The first run of a project starts the next run's spare beside it, so a spare is waiting
+    when the editor shuts the server down. Its pipes left open, asyncio would write a
+    traceback for each to the server's error output, which the editor shows in its log."""
+    from manuscript_guard.scaffold import init_project
+
+    paper = tmp_path / "paper"
+    init_project(paper)
+    client = Client(paper)
+    try:
+        client.open(paper / "manuscript" / "main.md")
+        client.wait_run(0)
+    finally:
+        client.close()
+    said = b"".join(client.stderr).decode("utf-8", errors="replace")
+    assert client.process.returncode == 0, said[-3000:]
+    assert "Exception ignored" not in said and "unclosed" not in said, said[-3000:]
+
+
 def test_without_pygls_lsp_says_which_command_installs_it(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

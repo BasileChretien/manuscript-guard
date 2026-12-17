@@ -1208,6 +1208,19 @@ def _statements() -> Reading:
     return read
 
 
+@reading("data statement found")
+def _data_statement_found() -> Reading:
+    from manuscript_guard.gates.data_statement import statement_text
+
+    def read(text: str) -> str | None:
+        """The text G4's data checks read as a main text's Data availability statement, where
+        the journal's profile names no heading of its own, or None where it finds none
+        (`data_statement.statement_text`)."""
+        return statement_text(text)
+
+    return read
+
+
 @reading("deposit named")
 def _deposit_named() -> Reading:
     from manuscript_guard.gates import data_statement
@@ -2898,6 +2911,33 @@ def _pdf_paragraphs() -> Reading:
                               text.of_display, strict=True)],
                 "g14": staged.files["main.md"], "g6": staged.cited["main.md"],
                 "displays": [list(span) for span in staged.displays["main.md"]]}  # fmt: skip
+
+    return read
+
+
+@reading("line cuts")
+def _line_cuts() -> Reading:
+    from manuscript_guard.auditing import gates
+
+    def read(given: dict[str, Any]) -> list[list[str]]:
+        """A PDF's rebuilt lines and G6's copy of them with each word cut at a line's end
+        joined (`auditing.gates._joined`)."""
+        headings = {int(line): tuple(said) for line, said in given["headings"].items()}
+        texts, cited = gates._joined(list(given["texts"]), list(given["cited"]),
+                                     tuple(given["paragraphs"]), headings)
+        return [texts, cited]
+
+    return read
+
+
+@reading("hyphens dropped")
+def _hyphens_dropped() -> Reading:
+    from manuscript_guard.auditing import gates
+
+    def read(texts: list[str]) -> list[str]:
+        """A PDF's lines as pdftotext gives them, each short form the paper prints with
+        hyphens read with them (`auditing.gates._hyphens_put_back`)."""
+        return gates._hyphens_put_back(list(texts))
 
     return read
 

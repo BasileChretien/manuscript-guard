@@ -2424,7 +2424,11 @@ def test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_
     And decision 29's shapes, each read through the same letters: a word or a whole number
     after a bracket's short form and nothing else, each short form of a bracket that lists
     them, "X = long form" and "X: long form" with the long form the words after the sign
-    whole, short forms a slash joins, "known as X" and its kin, and a heading."""
+    whole, short forms a slash joins, "known as X" and its kin, and a heading. And a note's
+    comma pairs, "HCQ, hydroxychloroquine", after an "Abbreviations:" label or in a run of two with
+    none, and never a lone pair in a sentence (Basile, 2026-12-16, "Label or run"), nor one whose
+    long form runs past its line's end, though the run is read on past it (Basile, 2026-12-17,
+    "Defines nothing")."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     defined = {at: short for at, short, _long in read.definitions}
@@ -4270,6 +4274,46 @@ def _a_bracket_s_list_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> N
                 for item in language_gate._LISTED_ITEM.finditer(bracket.group(1))]  # fmt: skip
 
     patch.setattr(language_gate, "_listed_inside", listed)
+
+
+def _a_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_comma_pairs", lambda prose: [])
+
+
+def _a_lone_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_FEWEST_IN_A_RUN", 1)
+
+
+def _a_label_s_lone_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_PAIRS_LABEL", re.compile("(?!)"))
+
+
+def _a_comma_pair_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate._spelt_after
+
+    def spelt(short: str, words: list[str], one_word: bool = False) -> str | None:
+        return " ".join(words) if one_word else real(short, words, one_word)
+
+    patch.setattr(language_gate, "_spelt_after", spelt)
+
+
+def _a_comma_pair_s_long_form_runs_into_a_list_item(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    block = r"(?![ \t>]*(?:[-*+][ \t]|\d{1,9}[.)][ \t]|\\item(?![A-Za-z])|\||#))"
+    assert block in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR", re.compile(pattern.replace(block, "")))
+
+
+def _a_wrapped_comma_pair_ends_its_run(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    wrapped = r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))"
+    assert wrapped in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR",
+                  re.compile(pattern.replace(wrapped, r"(?:(?!)")))  # fmt: skip
+
+
+def _a_wrapped_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_COMMA_PAIR_WRAPS", re.compile("(?!)"))
 
 
 def _a_sign_after_a_short_form_defines_nothing(patch: pytest.MonkeyPatch) -> None:
@@ -21597,6 +21641,60 @@ def _an_isbn_10_is_looked_up_as_typed(patch: pytest.MonkeyPatch) -> None:
 
 def _datacite_is_asked_for_the_version_cited(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(catalogues_module, "without_version", lambda identifier: identifier)
+
+
+# ---------------------------------------------- an identifier key confirmed by a person, G7
+
+from generated import ANSWER_AUTHORS, answer_histories  # noqa: E402
+
+from manuscript_guard.checking import store as checking_store_module  # noqa: E402
+from manuscript_guard.gates import identifier_confirmation as confirmation_module  # noqa: E402
+
+
+@holds(100, answer_histories())
+def test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands(
+    drawn: dict,
+) -> None:
+    """A co-author's answer confirms an identifier key's item where the answer of theirs that
+    counts is "ok" and they are an author: their latest about the item as it stands, which an
+    answer about its earlier version, given later, does not take the place of."""
+    rows, now = drawn["rows"], drawn["now"]
+    decisions = [checking_store_module.Decision(
+        when=f"2026-12-17T09:{n:02d}:00", by=one["by"], id=one["id"], group="reference",
+        title=one["id"], status=one["status"], note="", digest=one["digest"], bundle="b1",
+    ) for n, one in enumerate(rows)]  # fmt: skip
+    standing: dict[tuple[str, str], str] = {}
+    for one in rows:
+        if one["digest"] == now[one["id"]]:
+            standing[(one["by"], one["id"])] = one["status"]
+    wanted = {item for (by, item), status in standing.items()
+              if status == "ok" and by in ANSWER_AUTHORS}  # fmt: skip
+    found = confirmation_module.answered_ok(decisions, now, ANSWER_AUTHORS.__contains__)
+    assert found == wanted, rows
+
+
+def _the_first_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        first: dict = {}
+        for one in decisions:
+            first.setdefault((one.by, one.id), one)
+        return tuple(one for one in first.values() if one.digest == now.get(one.id))
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _an_answer_on_an_earlier_version_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        last = {(one.by, one.id): one for one in decisions}
+        return tuple(one for one in last.values() if one.id in now)
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _anyone_s_ok_counts(patch: pytest.MonkeyPatch) -> None:
+    original = confirmation_module.answered_ok
+    patch.setattr(confirmation_module, "answered_ok",
+                  lambda decisions, now, _author: original(decisions, now, lambda _who: True))
 
 
 # ------------------------------------------------------- a citation typed as text, G2
@@ -40738,6 +40836,18 @@ BROKEN = {
         _datacite_is_asked_for_the_version_cited,
         test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it,
     ),
+    "the first answer of a person on an item counts": (
+        _the_first_answer_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "an answer about an item's earlier version counts": (
+        _an_answer_on_an_earlier_version_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "anyone's ok confirms an identifier key": (
+        _anyone_s_ok_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
@@ -42550,6 +42660,34 @@ BROKEN = {
     ),
     "a bracket's list defines whatever its words": (
         _a_bracket_s_list_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a note's comma pair defines nothing": (
+        _a_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a lone comma pair defines": (
+        _a_lone_comma_pair_defines,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a label's lone comma pair defines nothing": (
+        _a_label_s_lone_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair defines whatever its words": (
+        _a_comma_pair_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair's long form runs into a list item": (
+        _a_comma_pair_s_long_form_runs_into_a_list_item,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair ends its run": (
+        _a_wrapped_comma_pair_ends_its_run,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair defines": (
+        _a_wrapped_comma_pair_defines,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
     "an equals sign or a colon after a short form defines nothing": (

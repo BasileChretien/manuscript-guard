@@ -1128,6 +1128,18 @@ DEFINING = (
     ("each held a new rank spot (NR band; Box 1)", "(NR", "NR"),
     ("the HCQ (hydroxychloroquine) dose", "HCQ (", "HCQ"),
     ("the MTX (Methotrexate,) dose", "MTX (", "MTX"),
+    # A note's comma pairs (Basile, 2026-12-16, "Label or run"): after a label, a semicolon
+    # dividing them, in bold or not, one pair alone, the label after a sentence (a label that
+    # opens its paragraph opens a glossary, which may run over the next piece,
+    # `glossary.opened`); and in a run of two with no label, after a sentence, a stop or a
+    # semicolon dividing them, a long form of one word, and one after a pair whose long form
+    # runs past its line's end, which is read on past (round 1 of #1118).
+    ("Values are counts. Abbreviations: GSR, grey stone ratio; DRM, dark river mark.", "DRM,",
+     "DRM"),
+    ("Values are means. **Abbreviations:** KTR, keel tide ratio.", "KTR,", "KTR"),
+    ("Counts are given. TFX, tall fern index. BLR, bright lake ratio.", "TFX,", "TFX"),
+    ("HBX, hydroboraxine; PLX, pale lake index.", "HBX,", "HBX"),
+    ("SFJ, slow fen\nindex; WMR, wide marsh ratio.", "WMR,", "WMR"),
 )  # fmt: skip
 
 #: A dash definition at the very end of the text, which every example of `bracketed` ends
@@ -1280,6 +1292,20 @@ NOT_DEFINING = (
     ("answers were coded (fully agree, FG; fully disagree, FDG)", "FG;", "FG"),
     ("the odds rose (OR 3; Table 2)", "(OR", "OR"),
     ("the spread of the data (SD 12; Table 1)", "(SD", "SD"),
+    # Comma pairs that are no note's: one alone after a sentence, one inside a sentence,
+    # a label's pair whose words do not spell its short form, and one whose long form would
+    # run on into a list item, nor a pair after it, since the run ends before the item; and
+    # pairs whose long form runs past its line's end, in a run and before the next sentence,
+    # which define nothing (Basile, 2026-12-17, "Defines nothing"; round 1 of #1118).
+    ("We began. QSR, quiet stone ratio. Then we read it.", "QSR,", "QSR"),
+    ("Then in NMQ, narrow moor quality, it was high.", "NMQ,", "NMQ"),
+    ("Values are rates. Abbreviations: KLM, the index; PQW, pale quarry width.", "KLM,",
+     "KLM"),
+    ("Values are sums. Abbreviations: NMR, narrow\n- moor ratio", "NMR,", "NMR"),
+    ("SFL, soft fen\n- lane; WMT, wide marsh tide.", "WMT,", "WMT"),
+    ("SFK, soft fen\nkey; WMS, wide marsh scale.", "SFK,", "SFK"),
+    ("Abbreviations: QCI, quiet cove index; ICV, inner cave vault\nData are shown.", "ICV,",
+     "ICV"),
 )  # fmt: skip
 
 #: What has capitals together and is no abbreviation: a time of day, `11:00AM` read as
@@ -24554,6 +24580,49 @@ LATEX_IDENTIFIER_SHAPES = ("\\cite{{{k}}}", "\\citep[p.~4]{{{k}}}", "\\citet{{{k
                            "\\cite{{{k},smith2020}}")  # fmt: skip
 
 
+#: The people of a generated co-author check: two authors, and someone `authors.yaml` does not
+#: list.
+ANSWERING = ("Ada Example", "Blaise Sample", "Somebody Else")
+ANSWER_AUTHORS = frozenset(ANSWERING[:2])
+#: The answers of the co-author check that are not "ok".
+_NOT_OK = ("wrong", "unsure", "code")
+
+
+@st.composite
+def answer_histories(draw: st.DrawFn) -> dict[str, Any]:
+    """The record of a co-author check on four reference items, each with the digest it has
+    now and an earlier one: `rows` in the order `checker import` appends them, `now` the
+    digests. Each history holds one row of every kind a rule may misread, on items of their
+    own: an author's "ok" and a later answer of theirs that is not, on the item as it stands;
+    an author's answer that is not "ok" on the item as it stands and their later "ok" on its
+    earlier version; and an "ok" by someone `authors.yaml` does not list. Rows drawn in among
+    them answer the fourth item, by anyone, about either version."""
+    items = ("ref-a", "ref-b", "ref-c", "ref-d")
+    now = {item: f"{item}-now" for item in items}
+
+    def row(by: str, item: str, status: str, current: bool) -> dict[str, str]:
+        return {"by": by, "id": item, "status": status,
+                "digest": now[item] if current else f"{item}-then"}  # fmt: skip
+
+    first, second, third = draw(st.permutations(items[:3]))
+    kinds = [
+        [row(ANSWERING[0], first, "ok", True),
+         row(ANSWERING[0], first, draw(st.sampled_from(_NOT_OK)), True)],
+        [row(ANSWERING[1], second, draw(st.sampled_from(_NOT_OK)), True),
+         row(ANSWERING[1], second, "ok", False)],
+        [row(ANSWERING[2], third, "ok", True)],
+    ]  # fmt: skip
+    rest = draw(st.lists(st.builds(row, st.sampled_from(ANSWERING), st.just(items[3]),
+                                   st.sampled_from(("ok", *_NOT_OK)), st.booleans()),
+                         max_size=8))  # fmt: skip
+    # Each kind's rows keep their order among the rest.
+    rows: list[dict[str, str]] = []
+    queues = [*kinds, rest]
+    while any(queues):
+        rows.append(queues[draw(st.sampled_from([n for n, q in enumerate(queues) if q]))].pop(0))
+    return {"rows": rows, "now": now}
+
+
 @st.composite
 def latex_identifier_cited(draw: st.DrawFn) -> tuple[str, list[str]]:
     """A LaTeX document citing an identifier of every kind and each DOI of `CUT_DOIS` in
@@ -30907,6 +30976,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             "known": st.lists(st.sampled_from(("ROR", "CI", "II")), max_size=2),
         }
     ),
+    "definitions by shape": bracketed().map(lambda drawn: {"text": drawn[0]}),
     "abbreviation edits": st.one_of(
         st.fixed_dictionaries({
             "text": texts((), (*ABBREVIATION_BLOCKS, *REFERENCE_BLOCKS)),

@@ -1,8 +1,8 @@
 # A work cited by its identifier is looked up, and its entry written from the answer
 
-Designed 2026-12-16. Three of its pull requests are built: the reader with G7's checks of an
-identifier key's form, the lookup of a DOI or PMID key with its written entry, and the lookup
-of an arXiv identifier or an ISBN; the confirmation at submission and the build are not.
+Designed 2026-12-16. Four of its pull requests are built: the reader with G7's checks of an
+identifier key's form, the lookup of a DOI or PMID key with its written entry, the lookup of
+an arXiv identifier or an ISBN, and the confirmation at submission; the build is not.
 Zotero with Better BibTeX is the first thing a newcomer has to install, and without it the
 build falls back to a
 `references.bib` written by hand
@@ -215,12 +215,14 @@ cited for a claim the work never made. A typed DOI with an invented title is the
 fabrication in references an AI drafts, and here no title is typed, so nothing can disagree.
 
 **Confirmed at submission.** Each identifier key with a written entry needs one of three
-things. While drafting and in internal review the finding is demoted. Its message names the
-registered title, first author and year, so the author sees at every `check` which work the
-identifier resolved to.
+things. While drafting and in internal review the finding is demoted. Until one of them
+confirms the key, its message names the registered title, first author and year, so the
+author sees at every `check` which work the identifier resolved to.
 - A passage, in `literature/passages.yaml`, from a sentence that cites the key, found in the
-  work's stored source ("A cited statement carries the passage that supports it"). This is
-  the strongest of the three: someone read the work.
+  work's stored source ("A cited statement carries the passage that supports it"), or
+  recorded where the copy is kept out of git and not on this computer, which G7 counts as
+  unchecked rather than failed, as it does such a passage elsewhere (Basile, 2026-12-17).
+  This is the strongest of the three: someone read the work.
 - A co-author's answer "ok" on the key's reference item in the co-author check (reference
   items take the default answers of `checking/items.py`, "ok", "wrong" and "unsure";
   `checks/decisions.csv` keeps the latest answer of each person), given on the item as it now
@@ -232,8 +234,9 @@ identifier resolved to.
   people a role names until now; this finding takes any author. The hooks put an agent's
   `sign` to the person, as they do for every sign-off.
 
-`next` sends the first five codes to `literature-verify`, and `identifier-key-unconfirmed` to
-it or to `co-author-checking`.
+`next` sends the first five codes to `literature-verify`, and `identifier-key-unconfirmed` there
+too, with its hint as the step: the agent may record a passage, and the hint names the
+co-author check and the sign-off, which are people's.
 
 ## The build
 
@@ -284,7 +287,7 @@ commands.md`, `docs/install.md`: Zotero becomes optional).
      `isbn-unconfirmed`; record schema 4. A DOI only DataCite knows gets its entry here.
      Built.
    - **2c, the confirmation at submission:** `identifier-key-unconfirmed`, `sign` for any
-     author, the checker's answers.
+     author, the checker's answers. Built.
 3. **The build and the example.** Citeproc whenever an identifier key is cited; the LaTeX
    keys; the example's DOI. Workstream A2 (links from each figure, table and number to its
    script) also edits `build/document.py`, and whichever of the two opens second merges main

@@ -13,7 +13,10 @@
       "minLength": 1,
       "description": "The id the finding's hint names, such as G15/model-few-events/adjusted."
     },
-    "role": { "enum": ["statistician", "data_custodian", "ethics_lead", "corresponding_author"] },
+    "role": {
+      "enum": ["statistician", "data_custodian", "ethics_lead", "corresponding_author", "author"],
+      "description": "The role authors.yaml names the person for, or `author`: a finding any author it lists signs off, that an identifier key names the work cited (G7)."
+    },
     "person": {
       "type": "string",
       "minLength": 1,

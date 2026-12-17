@@ -131,6 +131,10 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
         out += ["To install what is missing, run:", f"  {plan.line}", ""]
     elif plan.no_manager and missing:
         out += [f"No package manager was found: {plan.no_manager}.", ""]
+    if plan.conda_forge:
+        out += ["Or, with pixi (https://pixi.sh), install a copy of manuscript-guard of its own "
+                "from conda-forge, which brings pandoc and poppler with it:",
+                f"  {' '.join(plan.conda_forge)}", ""]
     if plan.updates:
         which = "these, a line each" if len(plan.updates) > 1 else "this"
         out += [f"To update what is out of date, run {which}:",
@@ -194,6 +198,7 @@ def as_json(seen: dict[str, Seen], project: Project, plan: Plan,
             "updates": [list(argv) for argv in plan.updates],
             "update_lines": list(plan.update_lines),
             "updated": list(plan.updated),
+            "conda_forge": " ".join(plan.conda_forge) or None,
         },
         "versions": [{
             "key": version.key, "state": version.state, "said": version.said,

@@ -412,9 +412,10 @@ jobs:
         codex: ["0.160.0", "latest"]
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    # Healthy, it takes under a minute: two at the most, in the 27 runs measured in October
-    # 2026.
-    timeout-minutes: 5
+    # Healthy, it took under a minute, two at the most, in the 27 runs measured in October
+    # 2026; tests/test_codex_sandbox.py adds some twenty seconds, and gives up by itself after
+    # 150.
+    timeout-minutes: 8
     env:
       MANUSCRIPT_GUARD_REQUIRE_CODEX: "1"
     steps:
@@ -437,7 +438,9 @@ jobs:
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pip install -e ".[dev]"
-      - run: pytest -q -rs tests/test_plugin.py -k "codex or hooks_file"
+      # tests/test_codex_sandbox.py runs Codex's own agent, with a stand-in for its model on a
+      # loopback port, to see that it sets the variable `lookup` reads for a network that is off.
+      - run: pytest -q -rs tests/test_plugin.py tests/test_codex_sandbox.py -k "codex or hooks_file"
 
   r-interop:
     # The results contract is only a contract if a second language can honour it.

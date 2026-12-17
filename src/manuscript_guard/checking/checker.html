@@ -121,7 +121,24 @@
   #markinfo .shown { font-size: 20px; font-weight: 600; margin: 4px 0; }
   #markinfo p { margin: 4px 0; overflow-wrap: anywhere; }
   .figure-gone { display: block; color: var(--bad); font: 14px system-ui, sans-serif; }
-  #unmarked { max-width: 46em; margin-top: 32px; font-size: 15px; }
+  #unmarked, #unasked { max-width: 46em; margin-top: 32px; font-size: 15px; }
+  /* A passage the page asks about (placing.py): dotted until every item there is answered. */
+  .mg-said { cursor: pointer; text-decoration: underline dotted 2px #6f7f9f;
+             text-underline-offset: 4px; text-decoration-skip-ink: none; }
+  .mg-said.done { text-decoration: underline solid 2px var(--ok); }
+  .mg-said.none { cursor: auto; text-decoration: none; }
+  .mg-said:focus, .mg-said.sel { background: #e9eefa; outline: none; }
+  .underline { text-decoration: underline dotted 2px #6f7f9f; text-underline-offset: 4px; }
+  body.reading-item .paper { grid-template-columns: minmax(0, 40em) minmax(340px, 1fr); }
+  body.reading.reading-item #answers { display: inline; }
+  body.reading.reading-item #note { display: inline-block; }
+  body.reading.reading-item #why:not([hidden]) { display: inline; }
+  #markinfo { max-height: calc(100vh - 170px); overflow: auto; }
+  #itemsat button, #unasked button { display: block; width: 100%; text-align: left; font: inherit;
+    font-size: 14px; background: none; border: 1px solid var(--line); border-radius: 4px;
+    padding: 5px 8px; margin: 3px 0; cursor: pointer; }
+  #unasked button { display: inline; width: auto; }
+  #itemsat button.cur { border-color: var(--ink); }
   @media print { #side, .bar, .tabs, .views, #markinfo { display: none; } }
 </style>
 </head>
@@ -143,9 +160,14 @@
   <div class="legend" id="legend"></div>
   <div class="paper">
     <div id="doc"></div>
-    <aside id="markinfo">Select a marked number to see what backs it.</aside>
+    <aside id="markinfo">
+      <div id="markwhat">Select a marked number to see what backs it, or an underlined
+        sentence to check it.</div>
+      <div id="itemhere" hidden><div id="itemsat"></div></div>
+    </aside>
   </div>
   <div id="unmarked"></div>
+  <div id="unasked"></div>
 </section>
 
 <div class="wrap">
@@ -415,8 +437,11 @@ function answer(status) {
   S.answers[it.id] = { id: it.id, group: it.group, digest: it.digest, title: it.title, status, note,
     at: stamp() };
   keep();
-  if (S.pos < S.list.length - 1) S.pos += 1;
+  // Read in the paper, the item stays beside its sentence, which shows it answered.
+  const reading = document.body.classList.contains("reading");
+  if (!reading && S.pos < S.list.length - 1) S.pos += 1;
   render();
+  if (reading) { renderAt(); markAsked(); }
 }
 
 // A clicked button keeps the focus, and Space or Enter then presses it again, on the next item:
@@ -468,7 +493,11 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.body.classList.contains("reading")) {
     const mark = e.target.closest && e.target.closest(".mg-mark");
-    if (mark && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); showMark(mark); }
+    const at = !mark && e.target.closest && e.target.closest(".mg-said:not(.none)");
+    if ((mark || at) && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      if (mark) showMark(mark); else showAsked(at);
+    }
     return;
   }
   if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
@@ -490,13 +519,69 @@ const TIER = { traced: "Traced", attested: "Attested", exempt: "Exempt", defect:
 function showMark(el) {
   const m = MARKS[el.dataset.mark];
   if (!m) return;
-  $("doc").querySelectorAll(".mg-mark.sel").forEach((one) => one.classList.remove("sel"));
+  unselect();
   el.classList.add("sel");
-  $("markinfo").innerHTML =
+  $("markwhat").hidden = false;
+  $("itemhere").hidden = true;
+  document.body.classList.remove("reading-item");
+  $("markwhat").innerHTML =
     `<div><span class="swatch mg-${esc(m.tier)}"></span><b>${esc(TIER[m.tier] || m.tier)}</b></div>` +
     `<p class="shown">${esc(m.shown)}</p><p>${esc(m.label)}</p>` +
     (m.detail ? `<p class="note">${esc(m.detail)}</p>` : "") +
     `<p class="note">${esc((PAPER.tiers || {})[m.tier] || "")}</p>`;
+}
+function unselect() {
+  $("doc").querySelectorAll(".sel").forEach((one) => one.classList.remove("sel"));
+}
+// Each passage an item asks about, by its anchor, and the items this page carries.
+const ITEMS = Object.fromEntries(BUNDLE.items.map((it) => [String(it.id), it]));
+const ASKED = Object.fromEntries((PAPER.asked || []).map((a) => [a.anchor, a.items]));
+const AT = { ids: [], id: null };
+function askedAt(el) {
+  const ids = [];
+  for (let at = el; at; at = at.parentElement && at.parentElement.closest(".mg-said")) {
+    (ASKED[at.dataset.said] || []).forEach((id) => { if (ITEMS[id] && !ids.includes(id)) ids.push(id); });
+  }
+  return ids;
+}
+function markAsked() {
+  $("doc").querySelectorAll(".mg-said").forEach((el) => {
+    const ids = (ASKED[el.dataset.said] || []).filter((id) => ITEMS[id]);
+    el.classList.toggle("none", !ids.length);
+    el.classList.toggle("done", ids.length > 0 && ids.every((id) => statusOf(ITEMS[id]) !== "todo"));
+    if (ids.length) { el.tabIndex = 0; el.setAttribute("role", "button"); }
+  });
+}
+function showAsked(el) {
+  const ids = askedAt(el);
+  if (!ids.length) return;
+  unselect();
+  el.classList.add("sel");
+  openItem(ids[0], ids);
+}
+// The item opened beside the text: the same box, evidence and answers as the second view's,
+// moved into the side, so that an answer given here is the one given there.
+function openItem(id, ids) {
+  AT.ids = ids || [id];
+  AT.id = id;
+  S.group = null;
+  rebuild(false);
+  S.pos = Math.max(0, S.list.findIndex((it) => String(it.id) === String(id)));
+  $("itemhere").append($("item"));
+  $("itemhere").hidden = false;
+  $("markwhat").hidden = true;
+  document.body.classList.add("reading-item");
+  renderAt();
+  render();
+}
+function renderAt() {
+  $("itemsat").innerHTML = AT.ids.length > 1
+    ? `<p class="note">${AT.ids.length} items ask about this passage:</p>` + AT.ids.map((one) =>
+      `<button data-open="${esc(one)}" class="${one === AT.id ? "cur" : ""}">` +
+      `<span class="dot ${statusOf(ITEMS[one])}"></span>${esc(ITEMS[one].title)}</button>`).join("")
+    : "";
+  $("itemsat").querySelectorAll("[data-open]").forEach((b) =>
+    b.onclick = pressed(() => openItem(b.dataset.open, AT.ids)));
 }
 function renderPaper() {
   if (!PAPER.html) return false;
@@ -513,15 +598,32 @@ function renderPaper() {
     if (/^(https?:|mailto:)/i.test(a.getAttribute("href"))) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
   });
   $("doc").querySelectorAll(".mg-mark").forEach((el) => { el.tabIndex = 0; el.setAttribute("role", "button"); });
+  markAsked();
   $("doc").addEventListener("click", (e) => {
     const el = e.target.closest(".mg-mark");
-    if (el) showMark(el);
+    if (el) { showMark(el); return; }
+    const at = e.target.closest(".mg-said:not(.none)");
+    if (at) showAsked(at);
   });
   const counts = {};
   (PAPER.marks || []).forEach((m) => { counts[m.tier] = (counts[m.tier] || 0) + 1; });
   $("legend").innerHTML = Object.keys(TIER).filter((t) => counts[t]).map((t) =>
     `<span><span class="swatch mg-${esc(t)}"></span>${esc(counts[t])} ${esc(TIER[t].toLowerCase())}: ` +
     `${esc((PAPER.tiers || {})[t] || "")}</span>`).join("");
+  const asked = $("doc").querySelectorAll(".mg-said:not(.none)").length;
+  if (asked) {
+    $("legend").innerHTML += `<span><span class="underline">underlined</span>: ${esc(asked)} ` +
+      `passage${asked === 1 ? "" : "s"} this page asks you to check; select one to answer</span>`;
+  }
+  const unplaced = (PAPER.unplaced || []).filter((u) => ITEMS[u.id]);
+  const nowhere = BUNDLE.items.filter((it) => !(it.sentences || []).length).length;
+  $("unasked").innerHTML = (unplaced.length ? `<h3>Items not marked in the text</h3><ul>` +
+    unplaced.map((u) => `<li><button data-open="${esc(u.id)}">${esc(ITEMS[u.id].title)}</button>: ` +
+      `${esc(u.why)}</li>`).join("") + `</ul>` : "") +
+    (nowhere ? `<p class="note">${esc(nowhere)} more item${nowhere === 1 ? " asks" : "s ask"} about ` +
+      `no sentence of the paper: see Check item by item.</p>` : "");
+  $("unasked").querySelectorAll("[data-open]").forEach((b) =>
+    b.onclick = pressed(() => openItem(b.dataset.open)));
   const unmarked = (PAPER.marks || []).filter((m) => m.unmarked);
   $("unmarked").innerHTML = unmarked.length ? `<h3>Numbers not marked in the text</h3><ul>` +
     unmarked.map((m) => `<li><span class="swatch mg-${esc(m.tier)}"></span><b>${esc(m.shown)}</b> ` +
@@ -529,6 +631,14 @@ function renderPaper() {
   return true;
 }
 function view(reading) {
+  if (!reading) {
+    // The item's box goes back to the second view.
+    document.querySelector(".wrap main").append($("item"));
+    document.body.classList.remove("reading-item");
+    $("itemhere").hidden = true;
+    $("markwhat").hidden = false;
+    unselect();
+  }
   document.body.classList.toggle("reading", reading);
   $("reading").hidden = !reading;
   $("toread").classList.toggle("on", reading);

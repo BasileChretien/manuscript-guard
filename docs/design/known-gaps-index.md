@@ -49,6 +49,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A passage whose words stand together only as the page is laid out is not outlined.
 - On the checker page, a file's depth is the ledger's.
 - The paper on a checker page prints its citations as an offline build does.
+- On a checker page's paper, a question is marked at its sentence only where the mark leaves pandoc's reading as it was.
 - A methods item's code is read from disk, and only what the step's digest holds.
 - An "ok" given on code edited and not yet run again is about the old code.
 - A cross-reference in a Methods item prints only where the count is exact.

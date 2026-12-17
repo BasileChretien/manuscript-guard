@@ -619,11 +619,27 @@ a fix".
   them from `literature/references.bib`, in the style `build/manuscript.docx` was built in where
   it was built offline, and otherwise in the journal's style. Where that Word copy was built
   live and formatted in Zotero, the two cite the same works and may print them differently
-  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again; a PDF
-  that `build --latex --csl` makes in another style prints them in that style, and the page in
-  the Word copy's. Accepted.
-  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`
-  and `tests/test_reading_view.py::test_every_path_draws_the_paper_in_the_style_of_the_word_copy`.
+  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again.
+  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`,
+  `tests/test_reading_view.py::test_every_path_draws_the_paper_in_the_style_of_the_word_copy`
+  and `tests/test_reading_view.py::test_a_copy_in_pandoc_s_style_keeps_it_when_a_journal_style_is_kept_after`.
+  - A document other than `build/manuscript.docx` is not read for its style: for instance a
+    PDF that `build --latex --csl` makes in another style, or a copy built with `-o` outside
+    `build/`, prints its citations in that style, and the page in the Word copy's. Accepted.
+- **On a checker page's paper, a question is marked at its sentence only where the mark leaves
+  pandoc's reading as it was.** A mark is a span around the passage, and where emphasis, a link
+  or a footnote runs from the sentence into the next, or the sentence is cut inside inline code,
+  the span would cut it: that paragraph's marks are left out, and each question none of whose
+  sentences is marked is listed after the paper with the reason, and is answered in the second
+  view. Accepted.
+  Pinned by `tests/test_reading_view.py::test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked`
+  and `tests/test_reading_view.py::test_a_mark_cut_inside_code_leaves_the_other_paragraphs_marked`.
+  - Where nothing in what pandoc reads otherwise names a mark, all of that file's marks are left
+    out, each of its questions listed with that reason. Pinned by
+    `tests/test_reading_view.py::test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so`.
+  - Where pandoc does not read the file within the view's time, none of its passages is marked,
+    and each question says so. Pinned by
+    `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

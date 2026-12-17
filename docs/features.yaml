@@ -1083,7 +1083,8 @@ features:
       outlined, and records the answers. The pages are written with the paper from internal
       review on, and not while a cited work has neither a stored copy nor a signed exception;
       a work with an exception is shown with it and with what stands in for it. Each page opens
-      on the paper itself, every number marked as the annotated copy marks it.
+      on the paper itself, every number marked as the annotated copy marks it and each sentence
+      a question asks about underlined, opening that question beside the text.
     status: works
     commands: [checker]
     skills: [co-author-checking]
@@ -1093,8 +1094,9 @@ features:
     limits: >-
       A cited work's page is shown only from a stored PDF, and its first page where the passage's
       is not found; where no copy is stored, each item citing the work says so, with the work's
-      exception. The paper is shown only where pandoc is installed, and its items are not yet
-      marked in it.
+      exception. The paper is shown only where pandoc is installed, and a question is marked at
+      its sentence only where pandoc reads the paragraph the same with the mark; any other is
+      listed after the paper with why.
 
   - id: approvals
     stage: review

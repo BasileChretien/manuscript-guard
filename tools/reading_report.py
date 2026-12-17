@@ -40,6 +40,10 @@ TOTALS = (
      "garbled_held", "garbled_words"),
     ("Words taken out as the publisher's matter that the XML's text holds", "publisher_held",
      "publisher_words"),
+    ("Words read as the text that the XML holds only in a table", "tabled_words",
+     "prose_words"),
+    ("Words of a table read in a display next to another cell's", "cells_joined",
+     "cell_pairs"),
 )
 FLAGS = frozenset({"list_found", "list_whole", "told"})
 #: The columns of the tables by style, by publisher and by journal.

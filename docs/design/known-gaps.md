@@ -138,7 +138,9 @@ a fix".
   - A PDF's lines as `pdftotext` reads them hold no table that G14 can find, so where they
     are not rebuilt into paragraphs (Xpdf's `pdftotext`, "A PDF's paragraphs are rebuilt
     from where each word is set", below) a PDF's tables, captions and notes are read as the
-    text's, as before. Those lines come with no blank line but around a heading, so a
+    text's, as before: a short form a table's cell uses and the note under the table
+    defines, for instance, is used before it is defined there (a paper reviewed on
+    2026-12-16). Those lines come with no blank line but around a heading, so a
     legend's line found by its shape made the whole section under the heading a display
     (window C of the real-paper corpus, row 6): a file `audit` staged from them is read with
     no display. Where the lines are rebuilt, the displays are found by where their words
@@ -8736,11 +8738,6 @@ Open, recorded as each change landed:
   are lower-cased as pandoc does, `ß` kept apart from `ss`; a backslash before a letter or
   a digit, `1.2\pm0.3`, `data\2021\05`, `12\²`, reads the same inside a mark; and an
   ordered list's own numbers take none, where marked they made the list a paragraph.
-- **The annotated copy prints a manuscript file's own front matter.** The annotated build
-  re-reads each source whole, where the build strips its YAML block, so whatever pandoc
-  prints from that block prints in the annotated copy and not in the manuscript, its
-  numbers listed as "in the front matter".
-  Pinned by `tests/test_annotate.py::test_the_annotated_copy_prints_the_manuscript_file_s_own_front_matter`.
 - **An interval is only checked in prose when it was emitted as one.** `em.interval()`
   publishes the estimate and both bounds together, verifies that the bounds bracket the
   estimate, and records which end each bound is — which is what lets G2 refuse
@@ -13296,9 +13293,100 @@ What papers converted from Word showed (see "What papers converted from Word sho
     may differ between poppler's releases: the suite is held to 24.04.0
     (`MANUSCRIPT_GUARD_REQUIRE_POPPLER` in CI), and the corpus was measured with it.
     Accepted.
-  - A display is found only by the label its legend opens on, "Figure 2.", "Fig. 2",
-    "Table 1:", at the start of its block. A legend without one, a table without a legend,
-    and a figure's words with no legend under them are read as the text's. Accepted.
+  - A display is found by the label its legend opens on, "Figure 2.", "Fig. 2", "Table
+    1:", at the start of its block, and a table also by the grid its cells are set in: three
+    rows or more of two cells or more, one under the other on the same left edges, each cell
+    set small, or narrow and short, and narrower than four fifths of the text's line
+    (`pdf_layout._grids`; the tables fix, the author's go-ahead of 2026-12-14). A legend
+    without a label, a table of fewer rows or of cells set at the text's size and wide
+    with no legend, and a figure's words with no legend under them are read as the text's.
+    Accepted.
+  - A table is one display, each of its cells a paragraph of its own, so that no long form
+    and no sign runs from one into the next: one across both columns with the text under
+    it, one whose legend is read before the next column's text, and one with no legend that
+    goes on onto the next page's top.
+    Pinned by `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table's legend set under its cells joins the table found by its grid over it, and
+    the note under the legend joins with them, so that a short form a cell uses and the
+    note defines, "RR = risk ratio", is not used before it is defined (a paper reviewed on
+    2026-12-16). A legend between two tables set one right under the other ends the first
+    one's grid and goes with the table it stands nearer to; a table whose legend is under
+    it takes no table under that legend; and under a table that goes on onto the next page,
+    the legend and the note set there join it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_table_s_note_defines_the_short_form_its_cells_use`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend`,
+    `tests/test_audit_pdf.py::test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A legend between two tables that stands as near to the last row of the one over it as
+    to the first row of the one under it goes with the one under it. Accepted.
+  - A table found by its grid alone, with no legend, is its cells and what stands in their
+    rows: what stands under it is the text's, a note set small under it among them. A line
+    that holds a section's name alone is no cell of a grid, and under any table it is the
+    text's and ends the table (pdf-biol-C2 of the real-paper corpus, whose reference list's
+    heading and entries were read in a table of datasets over them). And each row of a grid
+    goes on with the rows over it that it is aligned with, so that two tables side by side
+    in two columns, their rows at the same heights, are two grids.
+    Pinned by `tests/test_audit_pdf.py::test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - Two tables side by side in two columns whose rows stand on the same baselines are read
+    as one table across the page, as a table set across both columns with no cell across the
+    page's middle is. Accepted.
+  - On a page set in two columns, the other column's words level with a row of a table are
+    the text's. A block of two words or more in a grid's row, on a side of the page's middle
+    where no block of its other rows stands, is no cell of it, and the table's rows do not
+    take it back. A block in the other column from a table, its legend and its cells,
+    stands in none of its rows where it stands under that column's text read beside the
+    table and reaching below its top, or where no block of that column stands from the
+    table's top to the foot of its first cell, its head row (`_Flow.in_the_other_column`).
+    So a note set small at the foot of the other column, level with a row of a table at its
+    own column's foot, is the text's, as it is set lower, whether that column's text runs
+    on beside the table (round 1 of #1122, where the table's short form the note defines
+    was no longer used before it) or ends above it (round 2); and so is a heading of the
+    other column level with a row (pmc-PMC11332986, pmc-PMC9569071 and pmc-PMC12968076 of
+    the reading measure and pdf-multi-2 of the corpus, whose headings were read in a table,
+    the first table cut in two at it), a row of one cell, a label, among them (round 2). A
+    table set across the page under a legend in one column has cells of its head row in
+    both, and those of the other column are its (pmc-PMC7308533). Pinned by
+    `tests/test_audit_pdf.py::test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_a_heading_of_the_other_column_level_with_a_one_cell_row_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_a_pdf_grid_leaves_out_words_of_the_other_column_and_keeps_a_number`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+    - A number, a figure's tick or one word of the other column, in a grid's row, stays a
+      cell of it: a figure's ticks were read as the text without that (pmc-PMC13226656).
+      Accepted.
+    - A block of the other column standing from a table's top to the foot of its head row,
+      a heading, a note or the first line of a paragraph, makes the table one set across
+      the page: a note or a heading of that column level with a row is then read in the
+      table by its row, unless the text read beside the table stands over it, or a grid's
+      row leaves it out. A table set across the page may set a group's heading alone in the
+      other column's half of its head row, "Cervical Cancer Screening" (pmc-PMC10291770,
+      pmc-PMC10610336 and pmc-PMC10637598): leaving the block that stands level with a row
+      out of that span read those three headings as the text, and changed nothing else in
+      the 245 PDFs of the reading measure and the corpus. Accepted.
+  - A table whose rows at a page's foot are too few to be found as a grid is read as the
+    text there, and the rest of it, a grid at the next page's top, is read where the
+    paragraph those rows left open ends: after the first lines of a reference list set under
+    it, for instance (pdf-biol-C2). Accepted.
+  - A table's cells, found by their grid, are never the publisher's sidebar of a first page,
+    though no legend over them reaches them: a table at the top of a column, beside the
+    other column's text, whose last column stands past its legend's right edge, is read
+    whole where it stands.
+    Pinned by `tests/test_audit_pdf.py::test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table set across both columns is read a column of the page at a time, a row's left
+    half with the left column's; and a grid that opens a page goes on with the table read
+    last on the page before only where nothing else was read after it, so that a table that
+    goes on after a figure, for instance, is a table of its own there. Accepted.
+  - Two cells on one baseline closer than three of the line's heights are made one line, as
+    any two lines are (`_one_baseline`): a long label beside its value, "Primary registry
+    and trial identifying number" then "ClinicalTrials.gov NCT04446611" (pdf-med-C1), is one
+    cell, and a long form may run from one into the other. Accepted.
+  - A short line under a table, on the left edge of one of its columns and within four of
+    the text's line heights, is read as a row of one cell of its grid, as a label over a
+    group of its rows is set: a heading set so close under a table is read as the table's,
+    unless it holds a section's name alone. Taking no row of one cell read 759 words more of
+    the reading set's tables as the text (the tables measure, 2026-12-15). Accepted.
   - A label with no stop after it opens a legend where the title after it opens on a
     capital and another letter, a bracket or panels' letters before it or not, "Fig. 2 Three
     classes", "Fig. 3 (a) Schematic", or where its block is set smaller than the text; a
@@ -16138,6 +16226,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     availability" is a data statement here, while the profile's data policy is not applied
     to it and no package DOI is looked for in it.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
+  - A Data availability heading's number is set aside, for this check and for G4's own data
+    checks alike, in digits ("6.", "6.1") or in letters in capitals: a Roman numeral with its
+    stop or without ("IV.", "IV"), as G4's reading of the declarations takes one off another
+    kind's heading, and a capital letter with its stop ("A."), as IEEE's template letters a
+    subsection (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not,
+    and the heading is then no data statement: G4's reading of the declarations sets none
+    aside either. A capital letter without its stop is a word ("A data sharing agreement").
+    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`.
   - Only the notes that say a statement is not stated give way to this check's finding. A
     label over a placeholder, with a grant on record, is also `funding-grant-missing` beside
     `declaration-missing`; a heading over one, with a model on record, is also
@@ -16627,9 +16723,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     differ from the pass as the author types, which never sees the mark. The columns of
     that line's findings are moved back by one. Accepted.
   - There is no quick fix and no hover. Accepted.
-  - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
-    first on its module path, so a `.py` file there named like a module the tool imports
-    is imported in its place. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, a check run in a process of its own
+    puts the project's root first on its module path, so a `.py` file there named like a
+    module the tool imports is imported in its place. A run in the project's spare has the
+    folder the package is installed in there instead (`site-packages`, or `src` in an
+    editable install), ahead of the standard library, so a module installed there under the
+    name of one of the standard library's, an old backport for instance, is imported in
+    its place in the spare. Accepted.
+  - The spare process of each open project holds about 90 MB of memory while it waits,
+    for as long as the server runs. Accepted.
+  - A spare tells that the tool was installed again by the package's `__init__.py`, which
+    every installer writes again. A module of an editable install changed by hand after
+    the spare started, with `__init__.py` left as it was, is checked as the spare imported
+    it. Accepted.
 - **The VS Code and Positron extension starts the server, and no test starts an editor**
   ([editor.md](../editor.md)). CI installs the extension from its lockfile, compiles it and
   packages the `.vsix`, and its search for the program runs in Node with `vscode` stood in for.
@@ -16651,6 +16757,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
     workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
     a trusted workspace only. Accepted.
+
+- **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
+  CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
+  template is written from the newest `v` tag, as pages.yml builds its page from it, and the
+  job that holds the deploy key runs that tag's `tools/template.py`. So a tag of that form
+  pushed on any commit by someone who can write to this repository would be taken for the
+  release: its number written into the template, and its script run beside the key, which
+  can write to the template repository and nowhere else. Tying the tag to the run's release
+  would need the commit that run released, and the run's head is not it: a run started by
+  `workflow_run` has main's head as it stood when it started (round 1 of #1144). Pinned by
+  `tests/test_template.py::test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

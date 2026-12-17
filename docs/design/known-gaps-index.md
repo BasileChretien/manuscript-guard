@@ -572,7 +572,6 @@ hand: run it after adding an entry, closing one or changing a title.
 - A value's unit is what G2 reads as one, and a dash after a number makes a range.
 - The annotated copy shows classification, not correctness.
 - Some numbers are listed in the annotated copy's appendix and not marked in its text.
-- The annotated copy prints a manuscript file's own front matter.
 - An interval is only checked in prose when it was emitted as one.
 - A stop typed against a binding ends a sentence for that binding alone.
 - A stop after an abbreviation ends a sentence between two bounds.
@@ -917,3 +916,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - Links to the code are written in the documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org
 - The language server shows `check`'s findings, and reads only G2's pass as the author types
 - The VS Code and Positron extension starts the server, and no test starts an editor
+- The template repository is written from the newest `v` tag

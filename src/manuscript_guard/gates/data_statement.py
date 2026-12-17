@@ -31,10 +31,21 @@ from manuscript_guard.text.sections import scannable, split_sections
 GATE = "G4"
 BIB_FILE = "references.bib"
 
+#: What stands before a Data availability statement's title in its heading or its label:
+#: marks and digits ("7.", "6.1", "**"), and a number in letters, a Roman numeral with its
+#: stop or without ("IV. ", "IV "), as G4's reading of the declarations takes one off "IV.
+#: Funding" (`disclosures._NUMBER`), or a capital letter with its stop ("A. "), as IEEE's
+#: template letters a subsection. Without it, "IV. Data availability" was no statement,
+#: though "6. Data availability" was. In capitals, as `_NUMBER` takes one, and only
+#: before the title: "A data sharing agreement" opens with a word, and "I" or "V" before a
+#: word that names no statement reads nothing. A pattern to put first in another, of no
+#: flags, to be read ignoring case.
+NUMBERED = r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.)\s+)?"
+
 #: The statement's heading where the profile names none, numbered or not: "7. Data
-#: availability", "Data and code availability".
+#: availability", "IV. Data availability", "Data and code availability".
 HEADING = (
-    r"(?i)^[\W\d]*(?:data (?:and code |and materials )?availability|availability of data"
+    rf"(?i){NUMBERED}(?:data (?:and code |and materials )?availability|availability of data"
     r"|data sharing)\b"
 )
 

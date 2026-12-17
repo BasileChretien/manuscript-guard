@@ -1,0 +1,50 @@
+schema: manuscript-guard/paper/1
+title: "Untitled manuscript"
+# The English the paper is in, en-GB or en-US, which G14 holds its spelling to. Left out,
+# the paper is held to the one its spellings show.
+# english_variant: en-GB
+
+# Where the work has got to. Move it along as you go; `manuscript-guard stages` lists what
+# each one starts to enforce. Written here rather than left to the default, because the
+# default is `drafting` — so a project on its first day was held to drafting standards, which
+# is the wall of red the stage ladder exists to prevent.
+#   design           the analysis plan; no analysis or manuscript yet
+#   analysis         writing and running the analysis
+#   drafting         writing the manuscript against results that exist
+#   internal-review  draft complete; panels, checklists and the journal's rules apply
+#   submission       the version you send anywhere
+stage: design
+
+# Set once you have chosen a journal; enables the journal gate.
+# target_journal: journal-of-examples
+
+# The study's design: the plan is asked for its sections, each from its guideline item.
+# cohort, case-control, cross-sectional, diagnostic-accuracy, case-report, case-series, qualitative,
+# self-controlled, disproportionality, trial, systematic-review, prediction-model, other.
+# study_type: cohort
+
+reporting_guideline: []
+
+# Numbers that are writing conventions rather than findings. Every addition needs a
+# reason, because an allowlist that grows without argument eventually swallows the
+# numbers it was meant to police.
+conventions: []
+
+# Tokens containing digits that are names, not claims.
+terms: []
+
+# Tables and figures the journal gets as files of their own, cited in the text and not
+# placed in it (a flow chart drawn by hand): counted with those placed by {{figure.<key>}}.
+# displays: {figures_as_files: 1}
+
+# The copies of cited works under literature/sources/ are left out of git by .gitignore, so
+# that a public repository does not publish them; literature/sources.yaml, the record of what
+# was stored, is committed, and a recorded copy missing in CI is noted, not failed. In a
+# private repository that commits them, take that line out of .gitignore and say so here:
+# literature: {sources_in_git: true}
+
+# Whether the documents built, submitted or deposited as a preprint, in Word or LaTeX, link
+# each table and figure to the script that made it, at a commit on a branch of origin, and
+# build/code-links.html lists every number and its script (only the page for a manuscript
+# in LaTeX); never where the journal reviews blind. Off until set here.
+# code_links: true

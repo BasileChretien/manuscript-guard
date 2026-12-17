@@ -174,6 +174,19 @@ features:
       - tests/test_doctor_daily.py::test_a_check_pre_commit_runs_does_not_start_it
     docs: docs/github-actions.md#before-each-commit-with-pre-commit
 
+  - id: template-repository
+    stage: start
+    title: Start from a template
+    says: >-
+      A template repository on GitHub starts a paper's repository with what `init` writes,
+      the workflow and the pre-commit hook included, at the newest release.
+    status: partial
+    tests: [tests/test_template.py]
+    docs: CONTRIBUTING.md#the-template-repository
+    limits: >-
+      The template repository is empty until the release workflow first pushes to it, once
+      its deploy key is in place.
+
   - id: report-issue
     stage: start
     title: Report a problem
@@ -876,7 +889,7 @@ features:
       missing.
     status: works
     commands: [lsp]
-    tests: [tests/test_lsp.py, tests/test_lsp_reading.py,
+    tests: [tests/test_lsp.py, tests/test_lsp_reading.py, tests/test_lsp_spare.py,
       tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage,
       tests/test_vscode_extension.py]
     docs: docs/editor.md
@@ -1287,8 +1300,9 @@ features:
     title: A PDF's paragraphs
     says: >-
       Reads a PDF paper's words where each is set on its page, so that the writing and
-      language checks read its paragraphs across columns and pages, its tables and legends
-      as tables and legends, and not its running heads, its line numbers or the publisher's
+      language checks read its paragraphs across columns and pages, its tables, under a
+      legend or found by the grid of their cells, and its legends as tables and legends,
+      each cell apart, and not its running heads, its line numbers or the publisher's
       matter, the sidebar beside its first page's text and the blocks that open on a
       publisher's label, a licence, how to cite it, its editors, its dates; a word a line
       cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; the
@@ -1299,6 +1313,7 @@ features:
     tests:
       - tests/test_properties.py::test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset
       - tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands
+      - tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph
       - tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over
       - tests/test_corruption.py::test_a_definition_a_pdf_s_column_and_a_legend_break_is_one
       - tests/test_corruption.py::test_a_lower_case_word_a_pdf_cuts_at_a_line_s_end_is_one
@@ -1316,6 +1331,12 @@ features:
       - tests/test_audit_pdf.py::test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words
       - tests/test_audit_pdf.py::test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken
       - tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s
+      - tests/test_audit_pdf.py::test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar
+      - tests/test_audit_pdf.py::test_a_pdf_table_s_note_defines_the_short_form_its_cells_use
+      - tests/test_audit_pdf.py::test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend
+      - tests/test_audit_pdf.py::test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there
+      - tests/test_audit_pdf.py::test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s
+      - tests/test_audit_pdf.py::test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole
     docs: docs/install.md
     limits: >-
       Needs poppler's pdftotext, Xpdf's giving no word's place; only the writing and

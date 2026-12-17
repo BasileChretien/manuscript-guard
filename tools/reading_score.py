@@ -13,6 +13,7 @@ import collections
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from itertools import pairwise
 
 from reading_key import Key, Reference, held, runs, shingles, squeezed, tokens, unbroken
 from reading_printed import CLOSE, LEAST_TITLE, Entry, Printed
@@ -34,6 +35,7 @@ COUNTS = (
     "cited_extra", "dropped_dois", "dropped_titles", "dropped_pmids",
     "prose_words", "prose_apart", "abstract_words", "abstract_read", "abstract_said",
     "abstract_more", "garbled_words", "garbled_held", "publisher_words", "publisher_held",
+    "tabled_words", "cell_pairs", "cells_joined",
 )  # fmt: skip
 #: Words in a row that the XML does not hold, at least, that count as read apart from it:
 #: fewer are a word the PDF breaks otherwise than the XML spells it, a symbol, a formula.
@@ -457,19 +459,60 @@ def _prose(found: Score, key: Key, printed: Printed, read: list | None) -> None:
     stretches = [(part, words) for part, words, _misread in lined]
     text = shingles(tokens(key.text))
     places = _places(key)
+    tables = Tables.of(key)
     for part, words, misread in lined:
         if part in ("garbled", "publisher"):
             found.counts[f"{part}_words"] += len(words)
             found.counts[f"{part}_held"] += sum(held(words, text))
+        if part == "display":
+            tables.joined(found, words)
         if part not in TEXT_PARTS:
             continue
         found.counts["prose_words"] += len(words)
+        found.counts["tabled_words"] += tables.read_as_text(words)
         for start, end in runs(held(words, text), RUN):
             found.counts["prose_apart"] += end - start
             where = (MISREAD if 2 * sum(misread[start:end]) > end - start
                      else _where(words[start:end], places))  # fmt: skip
             found.causes[f"read as the text: {where}"] += 1
     _abstract(found, key, printed, stretches, [("the XML's text", text), *places])
+
+
+@dataclass
+class Tables:
+    """What the XML's tables hold, to tell what of them is read as the text and what is read
+    in a display joined across their cells."""
+
+    #: The runs of words of the text less the tables' cells, and of the tables' cells, row by
+    #: row and each cell apart.
+    untabled: frozenset
+    tabled: frozenset
+    #: The words some cell holds, and each two words one cell holds side by side.
+    words: frozenset[str]
+    pairs: frozenset[tuple[str, str]]
+
+    @classmethod
+    def of(cls, key: Key) -> Tables:
+        cells = [tokens(cell) for cell in key.cells]
+        return cls(shingles(tokens(key.untabled)),
+                   shingles(tokens(key.tables)).union(*(shingles(cell) for cell in cells)),
+                   frozenset(word for cell in cells for word in cell),
+                   frozenset(pair for cell in cells for pair in pairwise(cell)))  # fmt: skip
+
+    def read_as_text(self, words: list[str]) -> int:
+        """How many of `words`, read as the text, only the tables' cells hold: in a run of
+        `RUN` or more the text less the cells does not hold, the words the cells hold."""
+        return sum(sum(held(words[start:end], self.tabled))
+                   for start, end in runs(held(words, self.untabled), RUN))  # fmt: skip
+
+    def joined(self, found: Score, words: list[str]) -> None:
+        """Each two words read side by side in a paragraph of a display that cells hold
+        (`cell_pairs`), and of them those no one cell holds side by side (`cells_joined`):
+        two cells read as one."""
+        for pair in pairwise(words):
+            if pair[0] in self.words and pair[1] in self.words:
+                found.counts["cell_pairs"] += 1
+                found.counts["cells_joined"] += pair not in self.pairs
 
 
 def misread(line: str) -> int:

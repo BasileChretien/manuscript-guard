@@ -157,6 +157,31 @@ def test_the_view_marks_each_number_as_the_annotated_copy_does(project: Path) ->
 
 
 @needs_pandoc
+def test_the_title_printed_is_paper_yaml_s_and_not_a_file_header_s(project: Path) -> None:
+    """A title left in main.md's own header is printed nowhere: not in the view, nor in the
+    annotated copy, as not in the Word copy (`assemble.strip_front_matter`). `check` only warns
+    of it, so a co-author would otherwise read the paper under its old title."""
+    from manuscript_guard.annotate import annotate_assembled
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.contracts import load_namespace
+
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(r'(?m)^title: "[^"]*"', 'title: "An old title"', text, count=1),
+                    encoding="utf-8")  # fmt: skip
+    assert "An old title" in path.read_text(encoding="utf-8")
+    loaded = load_project(project)[0]
+    html = render(loaded).html
+    assert "An old title" not in html
+    assert '<h1 class="mg-title">Reporting of hepatic injury' in html
+    namespace, results, _literature, _report = load_namespace(loaded)
+    assembled, _ = assemble(loaded, namespace, results)
+    marked, _marks = annotate_assembled(loaded, assembled, namespace, results, pandoc())
+    assert not any("An old title" in one.text for one in marked)
+
+
+@needs_pandoc
 def test_a_figure_is_carried_in_the_page(project: Path) -> None:
     write_pages(project)
     shown = payload(pages(project)[0])["paper"]

@@ -4414,6 +4414,55 @@ def test_a_pdf_s_legend_restating_the_text_says_nothing_and_another_meaning_is_a
     assert _rebuilt_said(run, "QS") == [("abbreviation-redefined", True)], run.language
 
 
+def _cells(*rows: tuple[str, ...], at: tuple[float, ...] = (0.0, 90.0)) -> list[dict]:
+    """A table's rows, each cell a block of its own set small (`proof_pdf.Set.at`)."""
+    return [{"words": row, "size": 7.5, "at": at[: len(row)], "gap": 3.0} for row in rows]
+
+
+#: Lines of words that say nothing, each spread over the column as a paragraph's line is:
+#: the text's measure, against which a table's cell is narrow.
+_SPREAD = [{"words": _set_words("and the records of each site were kept and the cohort was"),
+            "justified": True}] * 3
+
+
+def test_a_long_form_a_pdf_s_table_s_cells_run_into_defines_nothing(tmp_path: Path) -> None:
+    """The tables fix (pdf-multi-C4, pdf-pubh-C2): a table's cells read as one paragraph
+    ran a long form from one cell into the next, "trial stage" then "(TS)", and G14 warned
+    of the text's form defined again, in a table. Each cell is a paragraph of its own now,
+    and says nothing; a cell that gives the form another meaning of its own is still
+    asked about."""
+    left = [*_set_lines("Methods"), *_SPREAD, *_set_lines("read. The total score (TS) was read."),
+            {"words": _set_words("Table 1. Counts of the records by each site and score."),
+             "size": 7.5},
+            *_cells(("Site", "Score"), ("trial stage", "(TS)"), ("North", "12"), ("South", "14"))]
+    right = [*_set_lines("Results"), *_SPREAD, *_set_lines("read. The TS rose.")]
+    run = _rebuilt_run(tmp_path, [([], left, right)])
+    assert _rebuilt_said(run, "TS") == [], run.language
+    left[-3] = {**left[-3], "words": ("trial stage (TS)", "12")}
+    (tmp_path / "again").mkdir()
+    run = _rebuilt_run(tmp_path / "again", [([], left, right)])
+    assert _rebuilt_said(run, "TS") == [("abbreviation-redefined", True)], run.language
+
+
+def test_a_pdf_s_table_with_no_legend_is_one_display_across_its_pages(tmp_path: Path) -> None:
+    """The tables fix (pdf-med-C1): a protocol's trial registration data, a table with no
+    legend set from a column's end onto the next page, was read as the text, and its
+    definition, "National Fictional Agency (NFA)", made the text's own definition of the
+    form a second; read as the text on its first page and a table of its own on the next,
+    its use there was said used before the text's definition. Its grid of cells is one
+    display now, across both pages, whose definition covers its own uses."""
+    right = [*_SPREAD, *_set_lines("read."),
+             *_cells(("Category", "Detail"), ("Funder", "National Fictional Agency (NFA)"),
+                     ("Status", "Recruiting"))]
+    top = [*_cells(("Sponsor", "NFA"), ("Phase", "Two"), ("Sites", "Four")),
+           *_set_lines("Results"), *_SPREAD,
+           *_set_lines("read. The National Fictional Agency (NFA) paid.", "The NFA held.")]
+    pages = [([], [*_set_lines("Methods"), *_SPREAD, *_set_lines("read.")], right),
+             ([], top, [*_SPREAD, *_set_lines("read.")])]
+    run = _rebuilt_run(tmp_path, pages)
+    assert _rebuilt_said(run, "NFA") == [], run.language
+
+
 def test_a_short_form_in_a_pdf_s_running_head_is_owed_no_definition(tmp_path: Path) -> None:
     """S2 of the design: a running head holding a short form, "JFSR Reports 2026", stood
     among each page's lines and was asked defined. Rebuilt, what the pages repeat at their
@@ -12517,6 +12566,10 @@ def test_a_dataset_written_as_misc_with_its_type_field_is_named_by_its_doi(
          "# Data availability"),
         ("", "# 7. Data availability"),
         ("", "# Data and code availability"),
+        # A number in letters, as IEEE's template numbers a section and letters a subsection.
+        ("", "# IV. Data availability"),
+        ("", "# IV Data availability"),
+        ("", "# A. DATA AVAILABILITY"),
     ],
 )  # fmt: skip
 def test_the_statement_is_found_under_its_heading_however_written(
@@ -51937,6 +51990,33 @@ def test_a_declarations_section_of_labels_over_comments_is_caught(project: Path)
     assert _statement_findings(project, "internal-review") == [
         ("declaration-missing", "fail", subject)
         for subject in ("data", "ethics", "funding", "interests")]
+
+
+@pytest.mark.parametrize("number", ["IV. ", "IV ", "A. "])
+def test_a_data_statement_under_a_heading_numbered_in_letters_is_not_missing(
+    project: Path, number: str
+) -> None:
+    """IEEE's template numbers a section with a Roman numeral and letters a subsection: "IV.
+    Data availability" is the statement, as "6. Data availability" is. G4 said it was
+    missing, while it read "IV. Funding" as the funding statement."""
+    (project / "profiles" / "journals" / "demo-journal.yaml").unlink()
+    _replaced(main_md(project), "# Data availability", f"# {number}Data availability")
+    assert _statement_findings(project, "submission") == [
+        ("declaration-missing", "fail", "contributions")]
+
+
+def test_a_heading_opening_with_a_word_of_one_letter_is_no_data_statement(project: Path) -> None:
+    """"A" without its stop is a word: a Methods subsection on a data sharing agreement does
+    not stand in for the Data availability statement, its heading taken out (its paragraph,
+    which says no ethical approval was required, stays the ethics statement)."""
+    (project / "profiles" / "journals" / "demo-journal.yaml").unlink()
+    path = main_md(project)
+    _replaced(path, "# Data availability\n\n", "")
+    _replaced(path, "# Results", "## A data sharing agreement between the sites\n\n"
+              "The sites shared their records weekly.\n\n# Results")
+    assert _statement_findings(project, "submission") == [
+        ("declaration-missing", "fail", "contributions"),
+        ("declaration-missing", "fail", "data")]
 
 
 # --------------------------------------------------------------------------------------

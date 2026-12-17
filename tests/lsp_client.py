@@ -72,7 +72,8 @@ class Client:
         self.versions: dict[str, int] = {}
         self.stderr: list[bytes] = []
         threading.Thread(target=self._read, daemon=True).start()
-        threading.Thread(target=self._drain, daemon=True).start()
+        self.draining = threading.Thread(target=self._drain, daemon=True)
+        self.draining.start()
         capabilities = {
             "general": {"positionEncodings": list(encodings)},
             "window": {"workDoneProgress": progress},
@@ -221,3 +222,5 @@ class Client:
         except Exception:
             self.process.kill()
             self.process.wait(timeout=30)
+        # All the server wrote to its standard error, for a test to read.
+        self.draining.join(timeout=30)

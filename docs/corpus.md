@@ -701,7 +701,8 @@ one no `abstract-type` names (a graphical abstract, highlights and a plain-langu
 are not the paper's own), its title and its sections' titles with it. The text is the
 paper's own Abstracts, its body, its back matter and its tables and figures, less its
 reference list and its boxes ("Key points", "Strengths and limitations of this study", which
-JAMA and BMJ Open keep in the body). The rest are kept apart: the front matter (the title, the
+JAMA and BMJ Open keep in the body); its tables' cells are kept apart as well, row by row
+and each cell alone. The rest are kept apart: the front matter (the title, the
 authors as a page prints their names, their affiliations, the address for correspondence, an
 element or a note, the notes the publisher writes such as "Edited by" or "Present address",
 the licence, the dates, the keywords), the statements the front matter holds (the other notes,
@@ -774,6 +775,11 @@ after the title, its words as `w`, its numbers as `#` and an issue in brackets l
 - **Words taken out**: the words the audit takes out of what G6 and G14 read as the
   publisher's matter (`auditing.pdf_layout`), and of them those the XML's text holds, which is
   what taking them out costs.
+- **Tables**: of the words read as the text, those that the XML holds only in a table's cells,
+  in runs of four words or more that the text less its tables' cells does not hold, which is
+  where a table the audit did not find shows; and in each paragraph of a display, each two
+  words side by side that cells hold, and of them those that no one cell holds side by side,
+  which is where the audit read two of a table's cells as one.
 - **The Abstract**: its words read under the audit's Abstract, where the PDF prints it, and
   the words read under the audit's Abstract that are not the Abstract's, each counted as
   above. An Abstract the audit missed, or one that runs on into the Introduction or takes in

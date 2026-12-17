@@ -24,6 +24,20 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: statements
+    why: >-
+      a Data availability heading numbered in letters, a Roman numeral with its stop or
+      without it ("IV. Data availability", "IV Data availability") or a capital letter with
+      its stop ("A. Data availability"), is the statement, as one numbered in digits is
+      (data_statement.NUMBERED): the generated papers now hold one under each, and the base
+      says the data statement is missing from them. Every other paper reads the same, the
+      Methods subsection each now holds ("A data sharing agreement between the sites") a
+      statement of no kind on both sides
+  - reading: data statement found
+    why: >-
+      a new reading, G4's data checks' statement_text, over the same papers: under a heading
+      numbered in letters the working tree finds the statement and the base finds none; every
+      other paper gives the same text, or none, on both sides
   - reading: pdf headings
     why: >-
       a PDF's line under the Abstract's last heading that holds a summary of the paper's name
@@ -730,6 +744,21 @@ expected:
       two" is refused by the base and kept by the work's DOI, and "title over a supplement's
       head" is kept by the base, where it finds the title, and refused as a supplement in the
       working tree
+  - reading: pdf paragraphs
+    why: >-
+      a PDF's table is read a paragraph to a block (the tables fix, Basile's go-ahead of
+      2026-12-14): its legend one paragraph and its row of cells and its note each another,
+      where the base reads the legend and every block under it as one paragraph, so that a
+      long form or a sign could run from one cell into the next
+  - reading: pdf tables
+    why: >-
+      each table is one display read where the text it stands in ends, every cell a
+      paragraph of its own (the tables fix, Basile's go-ahead of 2026-12-14): the base reads
+      a table's cells as one paragraph with its legend, a table with no legend as the text,
+      a table across both columns a column at a time with the text under it between, a
+      legend read before the next column's text apart from the cells read after it, a cell
+      past a legend's right edge or set taller by a note's mark as the text, and a table
+      going on onto the next page as the text there
   - reading: submission in a body
     why: >-
       a commit's message is blanked only where no shell expands it or ends it elsewhere, and a

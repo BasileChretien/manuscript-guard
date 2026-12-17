@@ -3,8 +3,9 @@
 `manuscript-guard lsp` is a language server: an editor starts it and is shown `check`'s findings
 where they are, underlined in the text and listed with the editor's other problems. It speaks the
 Language Server Protocol over its standard input and output, so an editor that starts a language
-server from its settings can start it: Neovim, Helix, Emacs and others. VS Code, Positron and Zed
-start one only from an extension, and the toolkit has none for them yet.
+server from its settings can start it: Neovim, Helix, Emacs and others. VS Code and Positron start
+it through the toolkit's extension (below). Zed starts one only from an extension, and the toolkit
+has none for it.
 
 ## Install
 
@@ -20,7 +21,52 @@ Started without the extra, `manuscript-guard lsp` exits 2 and prints the command
 that copy, whether it was installed with pip, uv, pipx, as an editable checkout or run from a
 source tree. [Installing and upgrading](install.md) has the rest.
 
-## Start it from an editor
+## VS Code and Positron
+
+The extension in `editors/vscode` starts the server and shows its findings. It is not yet on the
+VS Code Marketplace or Open VSX. Build it from a checkout of this repository, with Node 22:
+
+```bash
+cd editors/vscode
+npm ci && npm run compile && npm run package    # writes manuscript-guard.vsix
+```
+
+then install that file with the command "Extensions: Install from VSIX...". Positron takes the
+same file.
+
+It looks for the program in this order:
+
+1. the setting `manuscriptGuard.command`, the program and its arguments before `lsp`. Only your
+   user settings can hold it, not a workspace's `.vscode/settings.json`;
+2. the Python environment chosen in the Python extension, or in Positron, run as `python -m
+   manuscript_guard`, where manuscript-guard is installed there;
+3. `manuscript-guard` on `PATH`;
+4. where an Install below puts it, since that folder is often not on `PATH`: uv's tools folder
+   (`uv tool dir --bin`), and `python -m manuscript_guard` with the Python on `PATH` (`py` on
+   Windows, `python3` elsewhere).
+
+The environment of step 2 may be one the workspace holds, such as its `.venv`, or one its
+settings name (the Python extension's `python.defaultInterpreterPath`), and the extension then
+runs manuscript-guard from it.
+
+Where no copy is found, or the copy lacks the extra, a notification says so and offers an
+Install button. The click runs the install command in a terminal you can see, and the server
+starts once that command succeeds. The command is the one `lsp` printed for that copy. Where
+there is no copy, it is the first of these that can run: pip in the environment of step 2, `uv
+tool install`, then pip with the Python on `PATH`. A copy too old to have `lsp` is upgraded the
+same way where the extension knows how it was installed; a `manuscript-guard` on `PATH` gets no
+button, and `manuscript-guard doctor` names the command that updates it. A copy that is there
+but cannot start the server is named, with the last line it wrote, and gets no button either.
+Nothing is installed without the click.
+
+The extension runs in a trusted workspace only, and not in a virtual one: the check runs git and
+other programs in the project's folder, a repository's git configuration can name a program for
+git to run, and the Python environment it runs may be the workspace's own. Its settings are `manuscriptGuard.command`, `manuscriptGuard.checkWhileTyping`
+and `manuscriptGuard.trace.server`, which writes the messages to the output panel. Its commands
+are "manuscript-guard: Check now", which checks the project of the file in front, and
+"manuscript-guard: Restart server", which looks for the program again.
+
+## Start it from another editor
 
 The command is `manuscript-guard lsp`, and it accepts `--stdio`. Give it Markdown and LaTeX files.
 

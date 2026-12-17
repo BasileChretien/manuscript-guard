@@ -2424,7 +2424,11 @@ def test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_
     And decision 29's shapes, each read through the same letters: a word or a whole number
     after a bracket's short form and nothing else, each short form of a bracket that lists
     them, "X = long form" and "X: long form" with the long form the words after the sign
-    whole, short forms a slash joins, "known as X" and its kin, and a heading."""
+    whole, short forms a slash joins, "known as X" and its kin, and a heading. And a note's
+    comma pairs, "HCQ, hydroxychloroquine", after an "Abbreviations:" label or in a run of two with
+    none, and never a lone pair in a sentence (Basile, 2026-12-16, "Label or run"), nor one whose
+    long form runs past its line's end, though the run is read on past it (Basile, 2026-12-17,
+    "Defines nothing")."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     defined = {at: short for at, short, _long in read.definitions}
@@ -4270,6 +4274,46 @@ def _a_bracket_s_list_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> N
                 for item in language_gate._LISTED_ITEM.finditer(bracket.group(1))]  # fmt: skip
 
     patch.setattr(language_gate, "_listed_inside", listed)
+
+
+def _a_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_comma_pairs", lambda prose: [])
+
+
+def _a_lone_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_FEWEST_IN_A_RUN", 1)
+
+
+def _a_label_s_lone_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_PAIRS_LABEL", re.compile("(?!)"))
+
+
+def _a_comma_pair_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate._spelt_after
+
+    def spelt(short: str, words: list[str], one_word: bool = False) -> str | None:
+        return " ".join(words) if one_word else real(short, words, one_word)
+
+    patch.setattr(language_gate, "_spelt_after", spelt)
+
+
+def _a_comma_pair_s_long_form_runs_into_a_list_item(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    block = r"(?![ \t>]*(?:[-*+][ \t]|\d{1,9}[.)][ \t]|\\item(?![A-Za-z])|\||#))"
+    assert block in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR", re.compile(pattern.replace(block, "")))
+
+
+def _a_wrapped_comma_pair_ends_its_run(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    wrapped = r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))"
+    assert wrapped in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR",
+                  re.compile(pattern.replace(wrapped, r"(?:(?!)")))  # fmt: skip
+
+
+def _a_wrapped_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_COMMA_PAIR_WRAPS", re.compile("(?!)"))
 
 
 def _a_sign_after_a_short_form_defines_nothing(patch: pytest.MonkeyPatch) -> None:
@@ -21595,6 +21639,60 @@ def _datacite_is_asked_for_the_version_cited(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(catalogues_module, "without_version", lambda identifier: identifier)
 
 
+# ---------------------------------------------- an identifier key confirmed by a person, G7
+
+from generated import ANSWER_AUTHORS, answer_histories  # noqa: E402
+
+from manuscript_guard.checking import store as checking_store_module  # noqa: E402
+from manuscript_guard.gates import identifier_confirmation as confirmation_module  # noqa: E402
+
+
+@holds(100, answer_histories())
+def test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands(
+    drawn: dict,
+) -> None:
+    """A co-author's answer confirms an identifier key's item where the answer of theirs that
+    counts is "ok" and they are an author: their latest about the item as it stands, which an
+    answer about its earlier version, given later, does not take the place of."""
+    rows, now = drawn["rows"], drawn["now"]
+    decisions = [checking_store_module.Decision(
+        when=f"2026-12-17T09:{n:02d}:00", by=one["by"], id=one["id"], group="reference",
+        title=one["id"], status=one["status"], note="", digest=one["digest"], bundle="b1",
+    ) for n, one in enumerate(rows)]  # fmt: skip
+    standing: dict[tuple[str, str], str] = {}
+    for one in rows:
+        if one["digest"] == now[one["id"]]:
+            standing[(one["by"], one["id"])] = one["status"]
+    wanted = {item for (by, item), status in standing.items()
+              if status == "ok" and by in ANSWER_AUTHORS}  # fmt: skip
+    found = confirmation_module.answered_ok(decisions, now, ANSWER_AUTHORS.__contains__)
+    assert found == wanted, rows
+
+
+def _the_first_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        first: dict = {}
+        for one in decisions:
+            first.setdefault((one.by, one.id), one)
+        return tuple(one for one in first.values() if one.digest == now.get(one.id))
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _an_answer_on_an_earlier_version_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        last = {(one.by, one.id): one for one in decisions}
+        return tuple(one for one in last.values() if one.id in now)
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _anyone_s_ok_counts(patch: pytest.MonkeyPatch) -> None:
+    original = confirmation_module.answered_ok
+    patch.setattr(confirmation_module, "answered_ok",
+                  lambda decisions, now, _author: original(decisions, now, lambda _who: True))
+
+
 # ------------------------------------------------------- a citation typed as text, G2
 
 from generated import typed_citations  # noqa: E402
@@ -37516,6 +37614,149 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
         sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
 
 
+from generated import hyphen_dropped, line_cuts  # noqa: E402
+
+
+@holds(200, line_cuts())
+def test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it(
+    drawn: dict[str, Any],
+) -> None:
+    """Item 11(a) of an audited paper: under poppler, whose lines the audit rebuilds, a word
+    cut at a line's end stayed two words, and G14 read the rest, "prises", as a British
+    spelling. A word in lower case cut at a line's end is joined on its first line as Xpdf's
+    pdftotext joins it, the hyphen dropped, unless the paper prints its two words joined by a
+    hyphen inside a line, in any case, where the hyphen stays (Basile, 2026-12-16, "As Xpdf,
+    paper's own"); its rest is taken with the hyphens of its own; a short form keeps its
+    hyphen; a rest that is a word, "do-" then "nor", is joined (round 2 of #1123); and a web
+    address, a rest in capitals or digits, a suspended hyphen before "and", "or", "versus" or
+    "vs", or before "to" and a hyphened word (rounds 1 and 3 of #1123), a rest in the next
+    paragraph and a rest that is a heading are not joined. G6's copy is joined as the lines are."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, cited = gates_module._joined(list(drawn["texts"]), list(drawn["cited"]),
+                                        drawn["paragraphs"], drawn["headings"])
+    assert texts == drawn["joined"], (drawn["texts"], texts)
+    assert cited == drawn["joined_cited"], (drawn["cited"], cited)
+
+
+@holds(200, hyphen_dropped())
+def test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them(
+    drawn: tuple[list[str], list[str]],
+) -> None:
+    """Item 10 of an audited paper: Xpdf's pdftotext joins a short form cut at its hyphen
+    across a line's end without the hyphen, "GPSRT", and G14 read it as a form never defined.
+    Where the audit does not rebuild a PDF's lines, a word that is a short form the paper
+    prints with hyphens, its hyphens taken out, is read with them (Basile, 2026-12-15,
+    "Hyphen-dropped only"); a word two printed forms give, one whose first part is one
+    letter, a compound in lower case, a name, and a form inside a longer word or after a
+    hyphen keep what they print."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, wanted = drawn
+    assert gates_module._hyphens_put_back(list(texts)) == wanted, texts
+
+
+def _a_cut_word_keeps_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    real = gates_module._word_cut
+
+    def kept(first: str, second: str, printed: frozenset[str]):
+        cut = real(first, second, printed)
+        return None if cut is None else (cut[0], True)
+
+    patch.setattr(gates_module, "_word_cut", kept)
+
+
+def _a_compound_s_hyphen_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_printed_pairs", lambda texts: frozenset())
+
+
+def _the_pairs_are_compared_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    def typed(texts: list[str]) -> frozenset[str]:
+        pairs: set[str] = set()
+        for text in texts:
+            for match in gates_module._HYPHENED_WORDS.finditer(text):
+                parts = match.group().split("-")
+                pairs.update(f"{one}-{other}" for one, other in zip(parts, parts[1:],
+                                                                    strict=False))
+        return frozenset(pairs)
+
+    patch.setattr(gates_module, "_printed_pairs", typed)
+
+
+def _a_web_address_cut_at_a_hyphen_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_CUT_WORD", re.compile(r"([^\W\d_]+(?:-[^\W\d_]+)*)-$"))
+
+
+def _a_rest_in_capitals_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_in_lower_case", lambda left, right: left[-1].islower())
+
+
+def _a_cut_word_s_rest_stops_at_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_WORD_REST", re.compile(r"[^\W\d_]+"))
+
+
+def _a_suspended_hyphen_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE", frozenset())
+
+
+def _a_rest_that_is_a_word_joins_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE",
+                  frozenset({"and", "or", "nor", "to", "versus", "vs"}))
+
+
+def _a_hyphen_suspended_before_to_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE_HYPHENED", frozenset())
+
+
+def _a_word_two_forms_give_takes_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_the_one", lambda printed: sorted(printed)[0])
+
+
+def _a_part_of_one_letter_is_a_short_form_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 1)
+
+
+def _a_hyphen_is_put_back_inside_a_longer_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_ALONE", r"({})")
+
+
+def _a_lower_case_compound_takes_its_hyphen_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_HYPHENED_FORM",
+                  re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![\w-])"))
+
+
+def _no_hyphen_is_put_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 99)
+
+
 from generated import pdf_two_readings  # noqa: E402
 
 
@@ -37584,6 +37825,62 @@ def _the_bound_holds_under_xpdf(patch: pytest.MonkeyPatch) -> None:
 
 
 BROKEN = {
+    "a cut word keeps its hyphen": (
+        _a_cut_word_keeps_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a compound's hyphen is dropped": (
+        _a_compound_s_hyphen_is_dropped,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "the pairs are compared as typed": (
+        _the_pairs_are_compared_as_typed,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a web address cut at a hyphen is joined": (
+        _a_web_address_cut_at_a_hyphen_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a rest in capitals is joined": (
+        _a_rest_in_capitals_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a cut word's rest stops at its hyphen": (
+        _a_cut_word_s_rest_stops_at_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a suspended hyphen cuts a word": (
+        _a_suspended_hyphen_cuts_a_word,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a hyphen suspended before to cuts a word": (
+        _a_hyphen_suspended_before_to_cuts_a_word,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a rest that is a word joins nothing": (
+        _a_rest_that_is_a_word_joins_nothing,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a word two forms give takes a hyphen": (
+        _a_word_two_forms_give_takes_a_hyphen,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a part of one letter is a short form's": (
+        _a_part_of_one_letter_is_a_short_form_s,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a hyphen is put back inside a longer word": (
+        _a_hyphen_is_put_back_inside_a_longer_word,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a lower-case compound takes its hyphen back": (
+        _a_lower_case_compound_takes_its_hyphen_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "no hyphen is put back": (
+        _no_hyphen_is_put_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
     "a found number is said at its last line": (
         _a_found_number_is_said_at_its_last_line,
         test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
@@ -40706,6 +41003,18 @@ BROKEN = {
         _datacite_is_asked_for_the_version_cited,
         test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it,
     ),
+    "the first answer of a person on an item counts": (
+        _the_first_answer_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "an answer about an item's earlier version counts": (
+        _an_answer_on_an_earlier_version_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "anyone's ok confirms an identifier key": (
+        _anyone_s_ok_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
@@ -42518,6 +42827,34 @@ BROKEN = {
     ),
     "a bracket's list defines whatever its words": (
         _a_bracket_s_list_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a note's comma pair defines nothing": (
+        _a_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a lone comma pair defines": (
+        _a_lone_comma_pair_defines,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a label's lone comma pair defines nothing": (
+        _a_label_s_lone_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair defines whatever its words": (
+        _a_comma_pair_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair's long form runs into a list item": (
+        _a_comma_pair_s_long_form_runs_into_a_list_item,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair ends its run": (
+        _a_wrapped_comma_pair_ends_its_run,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair defines": (
+        _a_wrapped_comma_pair_defines,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
     "an equals sign or a colon after a short form defines nothing": (

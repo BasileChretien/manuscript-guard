@@ -251,6 +251,28 @@ def annotate(
     return _render(text, kept, showing), marks
 
 
+def annotate_assembled(project, assembled, namespace, results, pandoc: str):
+    """Every file of an assembly annotated, anchors numbered across them, as the annotated
+    copy and a co-author's reading view both take it: the files with their marks, and the
+    marks in document order."""
+    from manuscript_guard.build.assemble import Assembled
+    from manuscript_guard.contracts import read_text
+    from manuscript_guard.gates.pointers import display_numbers
+
+    classifier = Classifier.load(project.extra_conventions, project.extra_terms)
+    numbers = display_numbers(project)
+    counter = [0]
+    marked: list[Assembled] = []
+    marks: list[Mark] = []
+    for item in assembled:
+        source = read_text(item.path) if item.path.exists() else item.text
+        text, found = annotate(source, namespace, classifier, counter=counter, results=results,
+                               project=project, pandoc=pandoc, numbers=numbers)  # fmt: skip
+        marked.append(Assembled(path=item.path, text=text, nocite=item.nocite))
+        marks.extend(found)
+    return marked, marks
+
+
 class _Unmarkable:
     """Where no mark can go: code, equations, a link's text and the front matter, found
     once a file."""

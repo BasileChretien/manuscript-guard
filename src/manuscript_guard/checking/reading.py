@@ -1,0 +1,385 @@
+"""The paper in a co-author's checker page, each number marked by what backs it.
+
+DESIGN.md, "A co-author reads the paper where its checks are", has the reasons; Basile chose
+the view on 2026-12-17. The paper is made as the build makes it, from the same assembly, every
+binding put in by the annotated copy's own substitution (`annotate.annotate_assembled`), so
+that the page and the annotated copy cannot class a number differently. Pandoc reads it with
+citeproc, as an offline build does, into a document tree, which is cleaned before pandoc writes
+it as HTML: raw HTML and TeX left out, a link kept only to the web, to mail or to a place in the
+page, no attribute an author wrote. The page puts that HTML in as it is, so nothing in the text
+may run. A figure is written as an empty picture the page fills from its data, where the page
+carries it (`bundle.build_page`, which decides what fits).
+
+It is made once a build, and every co-author's page carries the same.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from manuscript_guard.annotate import TIERS, Mark
+from manuscript_guard.checking.bundle import IMAGE_TYPES, MAX_IMAGE_BYTES
+
+#: How long pandoc may take over one document, reading or writing it.
+PANDOC_SECONDS = 120
+#: Where an identifier of each document starts, so that a heading such as "Notes" cannot take
+#: the identifier of one of the page's own controls.
+PREFIXES = {False: "mg-paper-", True: "mg-supplement-"}
+#: The classes citeproc gives the reference list and its entries, which the view styles.
+CITEPROC_CLASSES = frozenset({"references", "csl-bib-body", "hanging-indent", "csl-entry",
+                              "csl-left-margin", "csl-right-inline", "csl-block", "csl-indent"})
+#: The paragraph style `figure_caption.lua` gives a figure's caption, and the class it takes.
+CAPTION = ("Figure Caption", "mg-caption")
+#: A link kept: to the web, to mail, or to a place in the page.
+_KEPT_LINK = re.compile(r"(?i)^(?:https?:|mailto:|#)")
+#: An address with a scheme, or one from the root of a drive or a file system.
+_NOT_A_FILE = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]*:|/|\\)")
+_STYLE_TIER = {style: tier for tier, (style, _colour, _meaning) in TIERS.items()}
+#: Where each kind of node holds its attributes in its content.
+_ATTRIBUTED = {"Header": 1, "Div": 0, "Span": 0, "Code": 0, "CodeBlock": 0, "Table": 0,
+               "Figure": 0}
+
+
+class ReadingError(Exception):
+    """The paper cannot be put in the pages, and the message says why."""
+
+
+@dataclass(frozen=True)
+class Figure:
+    """A picture of the paper: the name the view knows it by, the name of its file, and the
+    picture as a data address a page shows without asking for anything; or why a page cannot
+    carry it."""
+
+    key: str
+    named: str
+    address: str = ""
+    why: str = ""
+
+
+@dataclass(frozen=True)
+class Paper:
+    """The paper as the pages carry it: its HTML, every number's mark in document order and
+    which of them stand in the text, its figures, and what to tell the author."""
+
+    html: str
+    marks: tuple[Mark, ...]
+    placed: frozenset[str]
+    figures: tuple[Figure, ...] = ()
+    said: tuple[str, ...] = ()
+
+    def payload(self, figures: dict[str, dict]) -> dict:
+        """What the page's data holds of it, with `figures` as the page carries them: each a
+        data address, or why it is not carried."""
+        return {
+            "html": self.html,
+            "marks": [{"anchor": mark.anchor, "tier": mark.tier, "shown": mark.shown,
+                       "label": mark.label, "detail": mark.detail,
+                       "unmarked": mark.unmarked or ("" if mark.anchor in self.placed else
+                                                     "the view did not find where it stands")}
+                      for mark in self.marks],  # fmt: skip
+            "tiers": {tier: meaning for tier, (_style, _colour, meaning) in TIERS.items()},
+            "figures": figures,
+        }
+
+
+def render(project) -> Paper:
+    """The paper and its supplement as a co-author's page shows them, citations in the style of
+    the Word copy the build made (`_style`). `ReadingError` where they cannot be made: no
+    pandoc, a manuscript that does not assemble, pandoc failing."""
+    from manuscript_guard.annotate import annotate_assembled
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import BuildError, pandoc
+    from manuscript_guard.contracts import ContractError, load_namespace
+
+    try:
+        exe = pandoc()
+        namespace, results, _literature, _report = load_namespace(project)
+        assembled, report = assemble(project, namespace, results)
+        if not report.ok:
+            raise ReadingError("the manuscript does not assemble; `manuscript-guard check` "
+                               "says why")  # fmt: skip
+        marked, marks = annotate_assembled(project, assembled, namespace, results, exe)
+        style, said = _style(project)
+        cleaner = _Cleaner(project, namespace, {m.anchor: m for m in marks if not m.unmarked},
+                           said)  # fmt: skip
+        parts = [_document(project, ordered, supplementary, exe, style, cleaner)
+                 for supplementary in (False, True)
+                 if (ordered := _ordered(project, marked, supplementary))]  # fmt: skip
+    except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
+        raise ReadingError(str(exc)) from exc
+    return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
+                 tuple(cleaner.figures), tuple(dict.fromkeys(said)))  # fmt: skip
+
+
+def _style(project) -> tuple[Path | None, list[str]]:
+    """The style the paper's citations are printed in, and what to say of it. The one
+    `build/manuscript.docx` was built in, offline, as the record it names says (`_built_in`):
+    the copy a co-author holds, and the same on every path that writes the pages, `build`,
+    `set stage` or `checker build`, so that none writes them again for a style alone (round 2
+    of #1157). Otherwise the one an offline build given no `--csl` formats in, the journal's
+    where it is kept, else pandoc's own, saying so where the journal names one the project
+    does not keep (`cli._journal_style`, which prints it)."""
+    from manuscript_guard.gates.journal import _profile
+    from manuscript_guard.journal_style import profile_style, stored
+
+    built = _built_in(project)
+    if built is not None:
+        return built, []
+    document = _profile(project)
+    named = profile_style(document) if document is not None else ""
+    found = stored(project, named) if named else None
+    if named and found is None:
+        return None, [f"The journal's citation style {named} is not kept, so the paper in the "
+                      "pages prints citations in pandoc's own; `manuscript-guard check` says why"]
+    return (None if found is None else found.path), []
+
+
+def _built_in(project) -> Path | None:
+    """The style `build/manuscript.docx` was formatted in, where it was built offline in one
+    and the record it names says so (`roundtrip.read_citations`, which trusts a record only
+    where its bytes are the ones the document names): from the project's root, as the record
+    keeps a style inside the project. None for a copy built live, or with no record, or whose
+    style is no longer there."""
+    from manuscript_guard.roundtrip import RoundTripError, read_citations
+
+    build = project.path("build")
+    document = build / "manuscript.docx"
+    if not document.is_file():
+        return None
+    try:
+        named = read_citations(build, document).get("style")
+    except RoundTripError:
+        return None
+    if not named:
+        return None
+    found = Path(named)
+    found = found if found.is_absolute() else project.root / found
+    return found if found.is_file() else None
+
+
+def _ordered(project, marked, supplementary: bool) -> list:
+    """The files of the paper or of its supplement in the order they are printed; none where
+    there is no supplement."""
+    from manuscript_guard.build.document import BuildError, document_files
+
+    try:
+        return document_files(project, marked, supplementary=supplementary)
+    except BuildError:
+        if supplementary:
+            return []
+        raise
+
+
+def _document(project, ordered, supplementary: bool, exe: str, style: Path | None,
+              cleaner: _Cleaner) -> str:  # fmt: skip
+    """One document, read by pandoc with citeproc, cleaned, and written as HTML."""
+    from manuscript_guard.build.document import _front_matter, document_nocite, document_text
+
+    nocite = document_nocite(ordered)
+    body = document_text(ordered)
+    text = _front_matter(project, supplementary=supplementary, nocite=nocite) + body
+    tree = _pandoc(exe, project, _reading(project, body, nocite, style), text, cleaner.said)
+    written = _pandoc(exe, project, ["-f", "json", "-t", "html5", "--wrap=none",
+                                     f"--id-prefix={PREFIXES[supplementary]}"],
+                      json.dumps(cleaner.document(json.loads(tree))), cleaner.said)  # fmt: skip
+    return f'<article class="mg-doc">{written}</article>'
+
+
+def _reading(project, body: str, nocite, style: Path | None) -> list[str]:
+    """What pandoc is told to read a document with: citeproc over `references.bib`, as an
+    offline build reads it (`build_document`), the toolkit's own entry where it is cited and the
+    file holds none. Where there is no `references.bib`, citeproc prints each key it cannot
+    find as it does, and says so."""
+    from manuscript_guard import software
+    from manuscript_guard.build.document import (
+        FIGURE_CAPTION_LUA,
+        _references_filter,
+        nocite_asks,
+        outside_code,
+        relative_to_root,
+    )
+    from manuscript_guard.gates.citations import bib_keys
+    from manuscript_guard.zotero import find_citations
+
+    where = Path("paper.md")
+    keys = tuple(sorted({use.citekey for use in find_citations(outside_code(body), where)}))
+    bib = project.path("literature") / "references.bib"
+    added = software.added_bibliography(bib_keys(project), keys,
+                                        project.path("build") / ".cache")  # fmt: skip
+    arguments = ["-f", "markdown", "-t", "json", f"--lua-filter={FIGURE_CAPTION_LUA.resolve()}"]
+    every, named = nocite_asks(nocite)
+    if find_citations(body, where) or every or named:
+        arguments += _references_filter(project, style, citeproc=True)
+    arguments.append("--citeproc")
+    arguments += [f"--bibliography={relative_to_root(project, one)}"
+                  for one in (bib, added) if one is not None and one.exists()]  # fmt: skip
+    if style is not None:
+        folder = relative_to_root(project, style.resolve().parent)
+        arguments += [f"--csl={relative_to_root(project, style.resolve())}",
+                      f"--resource-path=.{os.pathsep}{folder}"]  # fmt: skip
+    return arguments
+
+
+def _pandoc(exe: str, project, arguments: list[str], given: str, said: list[str]) -> str:
+    """Pandoc's output for `given`, run from the project's root; what it warns of, said."""
+    from manuscript_guard.build.document import BuildError
+
+    finished = subprocess.run([exe, *arguments], input=given, capture_output=True,
+                              encoding="utf-8", cwd=project.root.resolve(),
+                              timeout=PANDOC_SECONDS, check=False)  # fmt: skip
+    if finished.returncode != 0:
+        raise BuildError(f"pandoc could not put the paper in the pages: "
+                         f"{finished.stderr.strip()[:400]}")  # fmt: skip
+    said += [f"Pandoc, putting the paper in the pages, says: {line.strip()}"
+             for line in finished.stderr.splitlines() if line.strip()][:5]
+    return finished.stdout
+
+
+class _Cleaner:
+    """A document tree as pandoc's JSON holds it, made safe to put in a page as it is: raw
+    HTML and TeX left out, a link kept only where `_KEPT_LINK` allows, every attribute an author
+    wrote taken away, each number's mark made the view's, each picture one the page fills."""
+
+    def __init__(self, project, namespace, known: dict[str, Mark], said: list[str]) -> None:
+        self.project = project
+        self.namespace = namespace
+        self.known = known
+        self.said = said
+        self.placed: set[str] = set()
+        self.figures: list[Figure] = []
+        self.files: dict[Path, Figure] = {}
+
+    def document(self, tree: dict) -> dict:
+        blocks = [*_title_of(tree.get("meta") or {}, self._inner),
+                  *self._inner(tree.get("blocks") or [])]
+        return {**tree, "meta": {}, "blocks": blocks}
+
+    def one(self, node):
+        """A node cleaned, or None where it is left out."""
+        if isinstance(node, list):
+            return self._inner(node)
+        if not isinstance(node, dict) or "t" not in node:
+            return node
+        kind, content = node["t"], node.get("c")
+        if kind in ("RawBlock", "RawInline"):
+            return None
+        if kind == "Span" and (mark := self._mark(content)) is not None:
+            return mark
+        if kind == "Link":
+            return self._link(content)
+        if kind == "Image":
+            return self._image(content)
+        if kind in _ATTRIBUTED:
+            at = _ATTRIBUTED[kind]
+            content = [*content[:at], _attributes(content[at]), *content[at + 1 :]]
+        return {"t": kind, "c": self.one(content)} if "c" in node else {"t": kind}
+
+    def _inner(self, nodes: list) -> list:
+        """The nodes of a list cleaned, less those left out. A null that is no node stays: a
+        caption's short form is one where it has none."""
+        return [kept for node in nodes if (kept := self.one(node)) is not None or node is None]
+
+    def _mark(self, content) -> dict | None:
+        """The annotated copy's mark around a number, made the view's: a span the page knows
+        by its anchor, once. Any other span is an author's, and stays a plain one."""
+        (_id, _classes, pairs), inlines = content
+        style = dict(pairs).get("custom-style")
+        if style not in _STYLE_TIER or len(inlines) != 1 or inlines[0].get("t") != "Link":
+            return None
+        _attributes_, shown, (target, _title) = inlines[0]["c"]
+        anchor = target.removeprefix("#")
+        mark = self.known.get(anchor)
+        if mark is None or anchor in self.placed or _STYLE_TIER[style] != mark.tier:
+            return None
+        self.placed.add(anchor)
+        return {"t": "Span", "c": [["", ["mg-mark", f"mg-{mark.tier}"], [["data-mark", anchor]]],
+                                   self._inner(shown)]}  # fmt: skip
+
+    def _link(self, content) -> dict:
+        attributes, inlines, (target, title) = content
+        if _KEPT_LINK.match(target) and not target.startswith("#mg-n"):
+            return {"t": "Link", "c": [_attributes(attributes), self._inner(inlines),
+                                       [target, title]]}  # fmt: skip
+        return {"t": "Span", "c": [["", [], []], self._inner(inlines)]}
+
+    def _image(self, content) -> dict:
+        """A picture as one the page fills from its data by its name, with no address."""
+        _attributes_, alt, (target, _title) = content
+        root = self.project.root.resolve()
+        path = None if _NOT_A_FILE.match(target) else (root / target).resolve()
+        figure = self._figure(target, path)
+        alt = self._inner(alt) or _alt_of(self.project, self.namespace, path)
+        attributes = ["", ["mg-figure"], [["data-figure", figure.key]]]
+        return {"t": "Image", "c": [attributes, alt, ["", ""]]}
+
+    def _figure(self, target: str, path: Path | None) -> Figure:
+        """The figure at `target`, the file `path` where it names one, one for each file, read
+        once: the picture, or why a page cannot carry it."""
+        root = self.project.root.resolve()
+        if path is not None and path in self.files:
+            return self.files[path]
+        named = target.rsplit("/", 1)[-1] or target
+        kind = IMAGE_TYPES.get(path.suffix.lower(), "") if path is not None else ""
+        address = why = ""
+        if path is None or not path.is_relative_to(root) or not path.is_file():
+            why = "it is not a file of the project, and the page loads nothing else"
+        elif not kind:
+            why = f"a browser does not show a {path.suffix} picture in a page"
+        elif path.stat().st_size > MAX_IMAGE_BYTES:
+            why = (f"it comes to {path.stat().st_size // 1024 // 1024} MB, over the "
+                   f"{MAX_IMAGE_BYTES // 1024 // 1024} MB one picture may be")  # fmt: skip
+        else:
+            address = f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"
+        figure = Figure(f"figure-{len(self.figures) + 1}", named, address, why)
+        self.figures.append(figure)
+        if path is not None:
+            self.files[path] = figure
+        if why:
+            self.said.append(f"{named} is not shown in the paper in the pages: {why}")
+        return figure
+
+
+def _alt_of(project, namespace, path: Path | None) -> list[dict]:
+    """A bound figure's alternative text, as the Word copy carries it (`gates/figure_alt.py`):
+    the annotated copy places the picture without it."""
+    from manuscript_guard.gates.figure_alt import printed_alt, raw_alt
+
+    if path is None or path.parent != project.path("figures").resolve():
+        return []
+    raw = raw_alt(project, path.stem)
+    return [{"t": "Str", "c": printed_alt(raw, namespace)}] if raw else []
+
+
+def _attributes(attributes: list) -> list:
+    """An element's attributes as the view has them: its identifier, which pandoc prefixes,
+    citeproc's classes, and a figure's caption as the view's class; nothing an author wrote."""
+    identifier, classes, pairs = attributes
+    kept = [name for name in classes if name in CITEPROC_CLASSES]
+    if dict(pairs).get("custom-style") == CAPTION[0]:
+        kept.append(CAPTION[1])
+    return [identifier, kept, []]
+
+
+def _title_of(meta: dict, clean) -> list[dict]:
+    """The title and the short title as the Word copy prints them, at the head of the view,
+    their words cleaned by `clean` as the text's are: pandoc reads a title as Markdown, raw
+    HTML and all."""
+    blocks = []
+    for name in ("title", "subtitle"):
+        value = meta.get(name) or {}
+        inlines = (value.get("c") if value.get("t") == "MetaInlines"
+                   else [{"t": "Str", "c": value["c"]}] if value.get("t") == "MetaString"
+                   else None)  # fmt: skip
+        inlines = clean(inlines) if isinstance(inlines, list) else None
+        if not inlines:
+            continue
+        blocks.append({"t": "Header", "c": [1, ["", ["mg-title"], []], inlines]} if name == "title"
+                      else {"t": "Div", "c": [["", ["mg-subtitle"], []],
+                                              [{"t": "Para", "c": inlines}]]})  # fmt: skip
+    return blocks

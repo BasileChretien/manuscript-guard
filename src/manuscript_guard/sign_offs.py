@@ -4,7 +4,9 @@ Some findings are not the author's to close. A warning about a model the analysi
 for the statistician to judge, an exception to the rule on small cells for the data
 custodian. `authors.yaml` names these people under `roles:`, and a gate that raises such a
 finding hands it here as a `Signable`: the role that may sign it, an id, and the digest of
-what is signed. `manuscript-guard sign --as <person> --finding <id>` writes that digest to
+what is signed. A finding of the role `author` (`ANY_AUTHOR`) is signed by any author
+`authors.yaml` lists: that an identifier key names the work cited, which G7 asks before
+submission. `manuscript-guard sign --as <person> --finding <id>` writes that digest to
 `approvals/sign-offs/`, in a file named by the id (`path_of`). The gate then reports the
 finding as information that says who signed it and when. A sign-off by someone who no longer
 holds the role counts for nothing, and so does one of something that has changed since it
@@ -42,8 +44,14 @@ ROLES = {
     "data_custodian": "the data custodian",
     "ethics_lead": "the person responsible for ethics approval",
     "corresponding_author": "the corresponding author",
+    "author": "an author",
 }
 CORRESPONDING = "corresponding_author"
+#: The role of a finding any author signs off: `holder` names nobody for it, and the person is
+#: the author `--as` names (`author_named`).
+ANY_AUTHOR = "author"
+#: An id a shell reads as it is written, which a hint gives unquoted.
+_BARE_ID = re.compile(r"[\w./:-]+")
 
 #: How long the readable part of a sign-off's file name may be.
 _SLUG = 60
@@ -107,6 +115,20 @@ def holder(project: Project, role: str) -> Holder | None:
     return None
 
 
+def author_named(project: Project, said: str) -> Holder:
+    """The author `said` names, as `--as` gives it, for a finding any author signs off.
+    Raises NoSuchAuthor."""
+    author = find_author(project, said)
+    return Holder(name_of(author), author.get("orcid"), author.get("email"))
+
+
+def command_for(finding_id: str, who: str) -> str:
+    """The `sign` command that signs a finding off, with its id quoted where a shell would read
+    it otherwise: an identifier key's DOI may hold a bracket or a semicolon."""
+    shown = finding_id if _BARE_ID.fullmatch(finding_id) else f'"{finding_id}"'
+    return f"`manuscript-guard sign --as {who} --finding {shown}`"
+
+
 def is_holder(project: Project, person: Holder, said: str) -> bool:
     """Whether `said`, as `--as` gives it, names the person: as an author is found, by ORCID
     iD, e-mail address, full name or family name, or for someone who is not an author by
@@ -161,6 +183,8 @@ def settle(project: Project, signable: Signable) -> tuple[Finding, ...]:
     person the role names signed what is there now; otherwise the findings as raised, with
     a hint that says who signs them and how, and any fault in the record."""
     role = ROLES[signable.role]
+    if signable.role == ANY_AUTHOR:
+        return _settled_by_an_author(project, signable)
     try:
         person = holder(project, signable.role)
     except NoSuchAuthor as exc:
@@ -171,34 +195,94 @@ def settle(project: Project, signable: Signable) -> tuple[Finding, ...]:
         return _waiting(
             signable,
             f"{named} in authors.yaml; if they judge it acceptable, they sign it off with "
-            f"`manuscript-guard sign --as <them> --finding {signable.id}`",
+            f"{command_for(signable.id, '<them>')}",
         )
-    command = f'`manuscript-guard sign --as "{person.name}" --finding {signable.id}`'
+    command = command_for(signable.id, f'"{person.name}"')
     path = path_of(project, signable.id)
     if not path.is_file():
         return _waiting(
             signable, f"{person.name}, {role}, signs it off with {command} if they judge it "
             "acceptable"
         )  # fmt: skip
+    record, unread = _record(path, signable)
+    if record is None:
+        return unread
+    if record["finding"] != signable.id or record["role"] != signable.role:
+        return _waiting(signable, f"{path.name} signs another finding; {person.name} runs "
+                        f"{command}")  # fmt: skip
+    if not _signed_by(record, person):
+        return _waiting(
+            signable, f"{path.name} was signed by {record['person']}, who is not {role}; "
+            f"{person.name} signs it off with {command}"
+        )  # fmt: skip
+    return _standing(signable, record, person, command)
+
+
+def _settled_by_an_author(project: Project, signable: Signable) -> tuple[Finding, ...]:
+    """As `settle`, for a finding any author signs off: the record names an author
+    `authors.yaml` lists now."""
+    command = command_for(signable.id, "<author>")
+    path = path_of(project, signable.id)
+    if not path.is_file():
+        return _waiting(signable, f"any author signs it off with {command} if they judge it "
+                        "acceptable")  # fmt: skip
+    record, unread = _record(path, signable)
+    if record is None:
+        return unread
+    if record["finding"] != signable.id or record["role"] != signable.role:
+        return _waiting(signable, f"{path.name} signs another finding; an author runs {command}")
+    person = _author_of(project, record)
+    if person is None or not _signed_by(record, person):
+        # True whether nobody has the name, two authors share it, or the ORCID iD is now
+        # another author's (round 2 of 2c).
+        named = "that name and ORCID iD" if record.get("orcid") else "that name"
+        return _waiting(
+            signable, f"{path.name} was signed by {record['person']}, and authors.yaml lists "
+            f"no one author of {named}; an author signs it off with {command}"
+        )  # fmt: skip
+    # By the ORCID iD where there is one: `sign` refuses a name two authors share.
+    who = str(person.orcid) if person.orcid else f'"{person.name}"'
+    return _standing(signable, record, person, command_for(signable.id, who))
+
+
+def _author_of(project: Project, record: dict) -> Holder | None:
+    """The author a sign-off names: by its ORCID iD where it gives one, which tells apart two
+    authors of one name (round 1 of 2c), and otherwise by name; None for nobody listed."""
+    for said in (record.get("orcid"), record["person"]):
+        if said:
+            try:
+                return author_named(project, str(said))
+            except NoSuchAuthor:
+                continue
+    return None
+
+
+def _record(path: Path, signable: Signable) -> tuple[dict | None, tuple[Finding, ...]]:
+    """The sign-off in `path`, or None and the findings that say why it cannot be read."""
     try:
         record = read_structured(path)
     except ContractError as exc:
         # Round 1 of #304: raised, it stopped G15, and every finding of the gate went with it.
         unread = Finding(gate="G0", code="schema-violation", message=str(exc), path=path)
-        return (unread, *_waiting(signable, f"{path.name} is not a sign-off it can read"))
+        return None, (unread, *_waiting(signable, f"{path.name} is not a sign-off it can read"))
     checked = validate(record, "sign-off", path)
     if not checked.ok:
-        return checked.findings + _waiting(signable, f"{path.name} is not a sign-off it can read")
-    if record["finding"] != signable.id or record["role"] != signable.role:
-        return _waiting(signable, f"{path.name} signs another finding; {person.name} runs "
-                        f"{command}")  # fmt: skip
-    if record["person"] != person.name or (
-        person.orcid and record.get("orcid") and str(record["orcid"]) != str(person.orcid)
-    ):
-        return _waiting(
-            signable, f"{path.name} was signed by {record['person']}, who is not {role}; "
-            f"{person.name} signs it off with {command}"
-        )  # fmt: skip
+        return None, checked.findings + _waiting(
+            signable, f"{path.name} is not a sign-off it can read")  # fmt: skip
+    return record, ()
+
+
+def _signed_by(record: dict, person: Holder) -> bool:
+    """Whether a sign-off names the person: their name, and their ORCID iD where both give one."""
+    return record["person"] == person.name and not (
+        person.orcid and record.get("orcid") and str(record["orcid"]) != str(person.orcid))
+
+
+def _standing(signable: Signable, record: dict, person: Holder,
+              command: str) -> tuple[Finding, ...]:  # fmt: skip
+    """The signable's findings as a sign-off by its person leaves them: information naming
+    them where it signed what is there now, and otherwise the findings, with why not."""
+    role = ROLES[signable.role]
     untaken = dict(signable.earlier).get(record["signed_sha256"])
     if record["signed_sha256"] != signable.digest and untaken:
         return _waiting(

@@ -599,6 +599,19 @@ def _escaped(text: str) -> str:
     return _SPECIAL.sub(lambda found: _ESCAPES[found.group()], text)
 
 
+#: What `_text` and `title` write that is not the value's own text: an escape, a style's
+#: command and a brace.
+_WRITTEN = re.compile("|".join([*(re.escape(escaped) for escaped in _ESCAPES.values()),
+                                r"\\text(?:it|subscript|superscript)\{", r"[{}]"]))  # fmt: skip
+_READ_BACK = {escaped: character for character, escaped in _ESCAPES.items()}
+
+
+def plain(value: str) -> str:
+    """A value `lookup` wrote, read with its braces, as its words read: what `_text` and
+    `title` escape, lock or style, undone."""
+    return " ".join(_WRITTEN.sub(lambda found: _READ_BACK.get(found.group(), ""), value).split())
+
+
 # ------------------------------------------------------------------------ the block
 
 
@@ -639,5 +652,5 @@ def refresh(project: Project, cited: Iterable[str]) -> bool:
 
 __all__ = ["ARXIV_DOI", "BEGIN", "END", "Broken", "Parts", "Unwritten", "binding", "bound",
            "current", "entry", "expected", "hand_written", "inside_keys", "kept", "parts",
-           "record_of", "refresh", "title", "unconfirmed", "unknown_version", "with_block",
-           "written_keys"]
+           "plain", "record_of", "refresh", "title", "unconfirmed", "unknown_version",
+           "with_block", "written_keys"]

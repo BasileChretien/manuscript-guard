@@ -13,7 +13,9 @@ takes.
 
 The plan is one command for the system's package manager, winget, Homebrew or apt, naming
 every missing piece it installs, then the R packages through R itself, Better BibTeX's file,
-and a sentence and a link for each step only the person can take.
+and a sentence and a link for each step only the person can take. Where pandoc or poppler is
+missing and conda-forge has manuscript-guard, it offers pixi's one command too, which installs
+a copy of manuscript-guard of its own that brings both (`conda.PIXI_INSTALL`).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ import re
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from manuscript_guard.doctor.conda import PIXI_INSTALL
 from manuscript_guard.doctor.pieces import (
     ALWAYS,
     BY_KEY,
@@ -63,6 +66,8 @@ RENV = ("renv.lock", "renv/activate.R")
 #: The R emitter, as renv::install() takes it: not on CRAN, so from the repository's folder
 #: that `r_package.INSTALL` names.
 EMITTER_FOR_RENV = "BasileChretien/manuscript-guard/r/manuscriptguard"
+#: The pieces conda-forge's package brings with manuscript-guard, as its recipe names them.
+FROM_CONDA_FORGE = ("pandoc", "poppler")
 
 
 @dataclass(frozen=True)
@@ -265,6 +270,9 @@ class Plan:
     #: (`versions.check`).
     updates: tuple[tuple[str, ...], ...] = ()
     updated: tuple[str, ...] = ()
+    #: pixi's command that installs a copy of manuscript-guard from conda-forge, with pandoc
+    #: and poppler, where one of them is missing and conda-forge has the package.
+    conda_forge: tuple[str, ...] = ()
 
     @property
     def line(self) -> str:
@@ -358,11 +366,20 @@ def _lacking(seen: Seen) -> bool:
                                      and seen.key not in ("r", "r-packages"))  # fmt: skip
 
 
+def conda_forge_helps(seen: dict[str, Seen], project: Project) -> bool:
+    """Whether a piece conda-forge's package brings, pandoc or poppler, is needed here and
+    lacking."""
+    return any(need(BY_KEY[key], project) == NEEDED and _lacking(seen[key])
+               for key in FROM_CONDA_FORGE)  # fmt: skip
+
+
 def plan(seen: dict[str, Seen], project: Project, system: str, which,
-         versions: dict | None = None, *, install: bool = True) -> Plan:
+         versions: dict | None = None, *, install: bool = True,
+         conda_forge: bool = False) -> Plan:
     """What `--install` would do on this system for what the project needs and lacks, and
     for each program `versions` says is out of date; with `install` False, the updates
-    alone, as the daily update outside a project (`daily.run`)."""
+    alone, as the daily update outside a project (`daily.run`). Where `conda_forge`, conda-forge
+    has manuscript-guard, and pixi's command is offered beside the rest where it helps."""
     from manuscript_guard.doctor.versions import OUTDATED, update_commands
 
     needed = [piece for piece in PIECES if need(piece, project) == NEEDED]
@@ -393,6 +410,7 @@ def plan(seen: dict[str, Seen], project: Project, system: str, which,
         tuple(by_hand), tuple(fixes), no_manager if lacking else None,
         update_commands(outdated),
         tuple(version.key for version in outdated if version.prefix or version.commands),
+        PIXI_INSTALL if conda_forge and install and conda_forge_helps(seen, project) else (),
     )
 
 
@@ -403,5 +421,5 @@ def alone(piece: Piece, system: str) -> str | None:
     return " && ".join(" ".join(argv) for argv in found) or None
 
 
-__all__ = ["FOUND", "IF", "NEEDED", "NOT_NEEDED", "Plan", "Project", "alone", "in_project",
-           "need", "plan", "read_project"]
+__all__ = ["FOUND", "IF", "NEEDED", "NOT_NEEDED", "Plan", "Project", "alone",
+           "conda_forge_helps", "in_project", "need", "plan", "read_project"]

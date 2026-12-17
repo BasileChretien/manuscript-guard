@@ -7,7 +7,10 @@
 // holds it; each status key records its answer, an arrow moves between items, a key held with
 // Ctrl, Alt or Meta records nothing, and a key typed into the note box is the note's. A cited
 // work's page is drawn with its passage outlined, its frame opened there, and a work carried as
-// its PDF opens from the bytes the page holds, at its page. The page asks no host for anything.
+// its PDF opens from the bytes the page holds, at its page. The page opens on the paper, each
+// number marked: one selected says what backs it, the figure is drawn from the page's own data,
+// a link to the web opens apart, and no key records an answer until the items are shown. The
+// page asks no host for anything.
 //
 //   node web/test/checker.mjs <page.html> chrome|firefox [executable]
 //
@@ -100,7 +103,7 @@ const browser = await puppeteer.launch({ browser: browserName, executablePath: e
 
 // A page of its own context, where downloads go to a folder of their own; `before` runs
 // ahead of the page's script. `what` names the case in a failure.
-async function open(what, before, at = "/") {
+async function open(what, before, at = "/", reading = false) {
   const downloads = folder();
   const context = await browser.createBrowserContext(
     { downloadBehavior: { policy: "allow", downloadPath: downloads } });
@@ -113,8 +116,12 @@ async function open(what, before, at = "/") {
   if (before) await page.evaluateOnNewDocument(before);
   await page.goto(origin + at, { waitUntil: "load" });
   check(await drawn(page), `${what}: the page draws no item`);
+  if (CARRIES_PAPER && !reading) await page.click("#tocheck");
   return { context, page, downloads, errors, asked };
 }
+// The page as it opens shows the paper, where it carries one: the items are its second view, which
+// every case but the paper's own is about.
+const CARRIES_PAPER = Boolean((BUNDLE.paper || {}).html);
 // The first item drawn; a page whose script stopped draws none, which is a failure, not a crash.
 const drawn = (page) => page.waitForSelector("#item .ask").then(() => true, () => false);
 // The dialog open or shut, as asked. One left open is shut, so that what follows can run.
@@ -195,8 +202,10 @@ try {
       ["clipboard-read", "clipboard-write", "clipboard-sanitized-write"]);
   }
   let now = await state(page);
-  check(await page.evaluate(() => document.getElementById("private").hidden),
-    "a page that holds no work says it holds pages of works");
+  const notice = await page.evaluate(() => [document.getElementById("private").hidden,
+    document.getElementById("private").textContent]);
+  check(CARRIES_PAPER ? !notice[0] && /holds the paper, not yet published, for your/.test(notice[1])
+    : notice[0], `a page that holds no work says "${notice[0] ? "" : notice[1]}"`);
   check(now.id === items[0].id && now.shown === items[0].title && same(now.answers, {}),
     `the page opened on ${now.id} with ${JSON.stringify(now.answers)}`);
 
@@ -297,6 +306,50 @@ try {
     !url.startsWith(origin + "/"));
   check(!elsewhere.length, `the page asked ${elsewhere.join(", ")}`);
   await one.context.close();
+
+  // The paper, as the page opens on it. CI's build has pandoc, so the page carries it.
+  if (check(CARRIES_PAPER, "the page built from the example carries no paper")) {
+    const reader = await open("the paper", null, "/", true);
+    const read = (page) => page.evaluate(() => ({
+      reading: document.body.classList.contains("reading") && !document.getElementById("reading").hidden,
+      items: getComputedStyle(document.querySelector(".wrap")).display,
+      marks: [...document.querySelectorAll("#doc .mg-mark")].map((m) => m.dataset.mark),
+      legend: document.getElementById("legend").textContent,
+      info: document.getElementById("markinfo").textContent,
+      figures: [...document.querySelectorAll("#doc img")].map((img) =>
+        [img.src.startsWith("data:image/png;base64,"), img.complete && img.naturalWidth > 0]),
+      links: [...document.querySelectorAll("#doc a[href^='http']")].map((a) => [a.target, a.rel]),
+      answers: Object.keys(S.answers).length, pos: S.pos,
+    }));
+    let seen = await read(reader.page);
+    const placed = BUNDLE.paper.marks.filter((m) => !m.unmarked).map((m) => m.anchor);
+    check(seen.reading && seen.items === "none", `the page opens on ${JSON.stringify(seen)}`);
+    check(same([...seen.marks].sort(), [...placed].sort()) && /traced/.test(seen.legend),
+      `the paper marks ${seen.marks.length} numbers of ${placed.length}; legend "${seen.legend}"`);
+    check(seen.figures.length && seen.figures.every(([data, drawn]) => data && drawn),
+      `the figures: ${JSON.stringify(seen.figures)}`);
+    check(seen.links.every(([target, rel]) => target === "_blank" && /noopener/.test(rel)),
+      `the links: ${JSON.stringify(seen.links)}`);
+    const first = BUNDLE.paper.marks.find((m) => m.anchor === seen.marks[0]);
+    // In the middle of the window, clear of the header that stays at its top.
+    const selector = `#doc .mg-mark[data-mark="${first.anchor}"]`;
+    await reader.page.$eval(selector, (mark) => mark.scrollIntoView({ block: "center" }));
+    await reader.page.click(selector);
+    for (const key of ["y", "n", "u", "c", "ArrowRight"]) await reader.page.keyboard.press(key);
+    seen = await read(reader.page);
+    check(seen.info.includes(first.shown) && seen.info.includes(first.label),
+      `${first.shown} selected shows "${seen.info}"`);
+    check(seen.answers === 0 && seen.pos === 0, `keys pressed over the paper: ${JSON.stringify(seen)}`);
+    await reader.page.click("#tocheck");
+    await reader.page.keyboard.press("y");
+    seen = await read(reader.page);
+    check(!seen.reading && seen.answers === 1, `Y once the items are shown: ${JSON.stringify(seen)}`);
+    check(!reader.errors.length, `the paper's script failed: ${reader.errors.join("; ")}`);
+    const outside = reader.asked.filter((url) => /^(https?|wss?):/.test(url) && !url.startsWith(origin + "/"));
+    check(!outside.length, `the paper asked ${outside.join(", ")}`);
+    console.log(`the paper: ${seen.marks.length} numbers marked, ${seen.figures.length} figure(s)`);
+    await reader.context.close();
+  }
 
   // C answers only where the item's group lists it: on a literature item, with a note, it
   // records nothing.

@@ -49,6 +49,7 @@ dependencies = ["PyYAML>=6.0", "jsonschema>=4.0"]
 # run apart, in one process.
 # pypdf reads the typeset proofs tests/test_proof.py writes, where no pdftotext is installed,
 # and is pinned for the reason hypothesis is: another release reads a page otherwise.
+# pygls is the editor extra's, here so that tests/test_lsp.py speaks to the language server.
 dev = [
   "pytest>=7.3",
   "pytest-xdist>=3.5",
@@ -59,7 +60,11 @@ dev = [
   "hatch-fancy-pypi-readme>=24.1",
   "hypothesis==6.168.5",
   "pypdf==6.10.2",
+  "pygls>=2.1,<4",
 ]
+# `manuscript-guard lsp`, the language server an editor starts (docs/editor.md). pygls 2 is
+# the first release on lsprotocol 2025, and 3 dropped only Python 3.9 and 3.10.
+editor = ["pygls>=2.1,<4"]
 
 [project.scripts]
 manuscript-guard = "manuscript_guard.cli:main"

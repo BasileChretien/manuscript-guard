@@ -16440,6 +16440,34 @@ What papers converted from Word showed (see "What papers converted from Word sho
     not show that the code is right, nor that the reader can open it: a private
     repository's links are written all the same (Basile, 2026-12-15). Accepted.
 
+- **The language server shows `check`'s findings, and reads only G2's pass as the author
+  types** ([editor.md](../editor.md)). Between saves, an edited document shows G2's pass over
+  its unsaved text, and the check's other findings for it moved by the lines added or removed
+  above them; a finding on a line edited stays on that line until the save. Pinned by
+  `tests/test_lsp_reading.py::test_an_edited_document_shows_the_pass_over_its_text_in_place_of_the_check_s`.
+  - A finding has no end column, so the underline covers the word at its column: it stops at
+    white space and leaves out a trailing comma, semicolon, colon, full stop or closing
+    bracket, and does not cover all the finding is about. Pinned by
+    `tests/test_lsp_reading.py::test_the_underline_runs_to_the_end_of_the_word`.
+  - A LaTeX file is read on save only. Accepted.
+  - The pass as the author types reads the namespace, the reference list and the stage as
+    they were when the last check run ended, or when `paper.yaml` or a results file last
+    changed on disk. Accepted.
+  - An input changed outside the editor, and outside `paper.yaml` and the results folder,
+    is read at the next run; and where the client offers no registration of watched files,
+    a change to those two is read at the next run too. Accepted.
+  - After the daily update, the pass as the author types keeps the version the server
+    started with until the editor starts it again, while each check run uses the new one.
+    Accepted.
+  - On the first line of a file saved with a byte-order mark, `check` reads the mark as a
+    character, in front of a `---` or a `#` for instance, so its reading of that line may
+    differ from the pass as the author types, which never sees the mark. The columns of
+    that line's findings are moved back by one. Accepted.
+  - There is no quick fix and no hover. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
+    first on its module path, so a `.py` file there named like a module the tool imports
+    is imported in its place. Accepted.
+
 Closed since, and why each mattered (an open gap goes above this line):
 
 The entries closed since are in [known-gaps-closed.md](known-gaps-closed.md).

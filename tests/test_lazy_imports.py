@@ -234,6 +234,10 @@ NOT_AT_START = (
     "manuscript_guard.build.submission",
     "manuscript_guard.build",
     "jsonschema",
+    # The language server's library, imported by `lsp` alone.
+    "pygls",
+    "lsprotocol",
+    "manuscript_guard.editor.server",
 )
 
 

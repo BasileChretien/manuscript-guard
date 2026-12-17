@@ -119,9 +119,10 @@ save only.
   become a link. `Finding` withholds a key or a token as soon as it is made.
 
 An open document may have been edited since it was saved. Its diagnostics are then the check's
-for that file, without the findings G2's pass over one file makes (matched by gate and code
-together, since another gate may use the same code), together with that pass's findings on the
-unsaved text. The check's findings are moved by the lines added or removed above
+for that file, without the findings G2's pass over one file gave on the text the check read,
+together with that pass's findings on the unsaved text. The two are matched one for one by
+gate, code, line, column and message, since another check gives some of the same codes: G2's
+pointers give `unresolved-binding` of a `{{ref...}}` (round 1 of #1132). The check's findings are moved by the lines added or removed above
 them since the save. A finding on a line that was edited stays on that line until the next save.
 With the reading while typing off, the check's findings for the file all stand, moved the same
 way. Once the document is saved and that save's run has ended, the check's findings alone stand.

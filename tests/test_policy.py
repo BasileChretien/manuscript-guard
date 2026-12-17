@@ -543,6 +543,31 @@ def test_the_declared_stage_is_read_from_paper_yaml(project: Path) -> None:
     assert chosen == ANALYSIS
 
 
+@pytest.mark.parametrize(("stage", "severity"), [(ANALYSIS, INFO), (DRAFTING, FAIL)])
+def test_the_reading_while_typing_is_held_to_the_stage(
+    project: Path, stage: str, severity: str
+) -> None:
+    """The language server's reading of the text being typed goes through the stage policy as
+    `check` does: a number typed unbound is a note at `analysis`, where `unclassified-number`
+    does not bind yet, and a failure from `drafting` (design page of the language server)."""
+    from manuscript_guard.editor.unsaved import load, read_unsaved
+
+    path = project / "paper.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["stage"] = stage
+    path.write_text(yaml.safe_dump(document, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    main = project / "manuscript" / "main.md"
+    typed = main.read_text(encoding="utf-8").replace(
+        "# Results\n", "# Results\n\nWe saw 4.37.\n", 1)  # fmt: skip
+
+    loaded = load(project).loaded
+    assert loaded is not None and loaded.stage == stage
+    at = next(path for path in loaded.files.values() if path.name == "main.md")
+    found = [finding["severity"] for finding in read_unsaved(loaded, at, typed)
+             if finding["code"] == "unclassified-number" and "4.37" in finding["message"]]
+    assert found == [severity]
+
+
 def test_review_findings_do_not_block_a_draft_but_do_block_submission(project: Path) -> None:
     from manuscript_guard.running import run_all
 

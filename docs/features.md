@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 94 entries, 85 work, 7 work in part, and 2 are planned.
+Of the 95 entries, 86 work, 7 work in part, and 2 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 85 work, 7 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 86 work, 7 work in part and 2 are planned.">
 </picture>
 
 ## Start
@@ -116,6 +116,7 @@ Hold the paper to the journal, the guideline and its own records.
 | Feature | What it does | Status | Done by | Proved by |
 |---|---|---|---|---|
 | **[Run every check](gates.md)** | Runs every gate, offline and with no model, and says what fails, what warns, and what it checked. | works | [`check`](commands.md#checking--audit) | [`test_assurance.py`](../tests/test_assurance.py)<br>[`test_corruption.py`](../tests/test_corruption.py)<br>[`test_robustness.py`](../tests/test_robustness.py) |
+| **[Findings in the editor](editor.md)** | Shows check's findings in the editor, each at its place, after each save and when the results change; and, as the author types in a Markdown file, G2's reading of its numbers before the save, held to the paper's stage as check holds them. *The underline covers the word at a finding's column; a LaTeX file is read on save only, and as the author types only G2's pass over the file runs (Known gaps).* | works | [`lsp`](commands.md#checking--audit) | [`test_lsp.py`](../tests/test_lsp.py)<br>[`test_lsp_reading.py`](../tests/test_lsp_reading.py)<br>[`test_policy.py::test_the_reading_while_typing_is_held_to_the_stage`](../tests/test_policy.py) |
 | **[The journal's rules](journal-profiles.md)** | Keeps the target journal's instructions for authors, each rule quoted from its page, and holds the word counts, sections, figures and the format of the main document to them. The main text's count leaves out the boxes, the Keywords and the statements of the back matter unless the profile says the limit counts them, and says what it left out. | works | [`journal`](commands.md#setup--guide), [`style`](commands.md#setup--guide), [G4](gates.md), skill [`journal-profile`](agent-tools.md) | [`test_compliance.py`](../tests/test_compliance.py)<br>[`test_journal_boxes.py`](../tests/test_journal_boxes.py)<br>[`test_style.py`](../tests/test_style.py)<br>[`test_submission.py`](../tests/test_submission.py)<br>[`test_journal_saved_page.py`](../tests/test_journal_saved_page.py)<br>[`test_properties.py::test_the_main_text_s_count_leaves_out_the_boxes_keywords_and_statements_and_nothing_else`](../tests/test_properties.py) |
 | **Declarations** | The paper makes the statements every paper makes, data availability, ethics, funding, competing interests, contributions and AI use, each saying what the authors' records say, and no heading is left with nothing under it. The build writes the AI-use one from the records where the author places it, and `cite` says how to cite the toolkit in it. | works | [`cite`](commands.md#literature), [G4](gates.md) | [`test_disclosures.py`](../tests/test_disclosures.py)<br>[`test_ai_use.py`](../tests/test_ai_use.py)<br>[`test_statements.py`](../tests/test_statements.py)<br>[`test_statement.py`](../tests/test_statement.py) |
 | **[Questions for the authors](next.md)** | Asks, in fixed words, what only the authors can answer: who they are and in which order, who corresponds, and each one's roles, funding and competing interests. They come first in what to do next, and a paper with one open does not pass internal review. | works | [G4](gates.md) | [`test_author_questions.py`](../tests/test_author_questions.py) |

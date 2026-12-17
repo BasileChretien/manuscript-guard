@@ -24963,6 +24963,26 @@ def test_an_identifier_key_no_person_confirmed_fails_at_submission(project: Path
     assert _UNCONFIRMED in {f.code for f in submission.failures}
 
 
+def test_the_example_s_doi_is_confirmed_by_its_passage_and_fails_at_submission_without_it(
+    project: Path,
+) -> None:
+    """The example cites a real work by its DOI and records a passage of it, found in its
+    stored source, which confirms the key: G7 asks nothing of it. Without that passage the key
+    fails at submission, naming the work its DOI resolved to (A1, the build's PR with 2c)."""
+    from manuscript_guard.policy import SUBMISSION, apply_stage
+
+    assert _unconfirmed(project) == []
+    passages = project / "literature" / "passages.yaml"
+    text = passages.read_text(encoding="utf-8")
+    at = text.index(f'    citekey: "{EXAMPLE_DOI_KEY}"')
+    start, end = text.rindex("  - sentence:", 0, at), text.find("\n  - ", at)
+    passages.write_text(text[:start] + (text[end + 1:] if end != -1 else ""), encoding="utf-8")
+    submission, _ = apply_stage(_g7(project), SUBMISSION)
+    found = [f.message for f in submission.failures if f.code == _UNCONFIRMED]
+    assert len(found) == 1 and found[0].startswith(f"@{EXAMPLE_DOI_KEY} is cited by its DOI"), found
+    assert "(Fusaroli, 2024)" in found[0], found
+
+
 def test_a_key_with_an_entry_of_the_author_s_own_needs_no_confirmation(project: Path) -> None:
     """An entry the author wrote under the key, outside the block, is the author's: only an
     entry `lookup` wrote is asked about."""

@@ -37,7 +37,7 @@ refused, exit 2. Its tables are lines of text there, so their numbers are compar
 as the text's but no table's arithmetic is checked, and a line is a heading only where it
 holds a section's name alone; the singular "Result" only numbered, "3. Result", since a
 table's column headed "Result" is often a line of its own there. A PDF with no such line
-is said to be read as one text. Two lines are headings besides, each only where those
+is said to be read as one text. Three lines are headings besides, each only where those
 lines read nothing. Where no line names the Abstract, a line before the first heading that
 opens on a run-in "Abstract:" and goes on with a word, a capital first, as MDPI's layout
 sets it, not with a number or a bracket ("Abstract: 248 words"): the rest of the line is the
@@ -45,16 +45,25 @@ Abstract's first text, up to the next heading. And where the names cannot be pla
 repeated Method and Results cannot, a line after the Abstract that opens on "Experiment
 2:" or "Study II:", a colon after the number and a section's name after it: each study's
 heading over the sections it repeats, so that each study's Results are compared with the
-Abstract. A PDF in a folder is not read: name it.
+Abstract. And where no line names the reference list alone, the first line that opens on
+its name and goes on, "References for the supplementary tables", eight words at most with
+no stop or colon at its end, where an entry opens the line after it: the list's heading,
+and the same line repeated at the next page's top is text of the list. A PDF in a folder is
+not read: name it.
 
 For the writing and language checks (G6 and G14) alone, a PDF's lines are rebuilt into
 paragraphs from where poppler's `pdftotext` sets each word on its page: its columns read in
 order, a paragraph followed across a column, a page or a table, each table and figure
 legend read as a display, as in a Word paper, so that a legend that gives a short form the
 text's meaning says nothing and one that gives it another is asked about, and a citation set
-as a superscript read as one. Their places are still a page and a line, counted down the page
-in reading order, left column first. Where no poppler's `pdftotext` reads a PDF here, Xpdf's
-giving no word's place, those checks read the PDF's lines as before, and the report says so.
+as a superscript read as one. A word a line cuts with a hyphen is joined on that line: a short
+form keeps the hyphen, "RE-" then "AIM", and a word in lower case, "com-" then "prises", is
+joined as Xpdf's `pdftotext` joins it, the hyphen dropped, unless the paper prints its two
+words joined by a hyphen inside a line, "well-known", where the hyphen stays. Their places are
+still a page and a line, counted down the page in reading order, left column first. Where no
+poppler's `pdftotext` reads a PDF here, Xpdf's giving no word's place, those checks read the
+PDF's lines as before, and the report says so; a short form Xpdf joined across a line's end
+without its hyphen, "GPSRT", is read as the paper prints it elsewhere, "GPS-RT".
 The PDF's lines are read by the first `pdftotext` on `PATH` that reads a one-page PDF, else
 by the one `MANUSCRIPT_GUARD_POPPLER` names, and each word's place is asked of the variable's
 where it reads one, else of the first poppler that does, so that a program that does not run
@@ -793,8 +802,10 @@ every table of every file; the whole of a file with no Abstract, a supplement; a
 Markdown paper, a .docx or a PDF, the lines between a reference list's end and the next
 heading. A list ends before its next heading: once it holds an entry, at a table or a
 caption; in Markdown at a thematic break or a heading pandoc prints as text, entry or no
-entry; in a PDF at a caption or a back-matter title, and in a .docx under no heading at a
-typed caption, a table or a back-matter title, entry or no entry. What follows it, a table
+entry; in a PDF at a caption or a back-matter title, or at the first page after the last
+one that holds an entry, so that a figure's page after the list is the paper's, and in a
+.docx under no heading at a typed caption, a table or a back-matter title, entry or no
+entry. What follows it, a table
 typed as text, a caption, a legend or an appendix with no heading, stood under "References" and was not searched. A
 line anywhere in that stretch, after a caption, a table, a thematic break or a back-matter
 title, that has an entry's shape, or opens with the list's next entry number in the form
@@ -831,7 +842,15 @@ on its line. "Keywords" alone on its line, "Keywords:" with nothing after it, a 
 with no colon and IEEE's "Index Terms—falls, records" end nothing. A heading over the Abstract or the Introduction, the
 paper's title, names no section; one over a Methods subsection does, and the words under
 it before that subsection are searched. A number reported to more places counts as matched as a
-rounding, "53%" in the Abstract for "53.3%" in the Results, and is listed apart. An
+rounding, "53%" in the Abstract for "53.3%" in the Results, and is listed apart. Each number
+found is a note that says where, so that it can be checked by eye: "93% in the Abstract is
+found at page 5, line 12 (Results)", at the first line that holds it, in the order of the
+files and their lines, with the title of the heading over that line where the place does not
+name it, and "and 2 more" where other lines hold it too; a line once however often it holds
+the number. A rounding's note says the same, and its lines are those of the number it
+rounds, unless the number is printed as given elsewhere, which is then where it is found. A
+range is found where each of its ends is, and a number of the Abstract's Background found
+only in the Introduction, there (the author, 2026-12-16). An
 identifier, a word with a number in it ("v8", "rs75015950", "chr15", "ieu-a-1185"), is
 matched only as printed, the same word there, and never by the number it holds. A number in
 scientific notation, `$-3.2 \times 10^{8}$`, and a power alone, a number with a caret and a

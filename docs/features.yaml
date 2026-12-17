@@ -87,10 +87,12 @@ features:
       in the background and with no yes, but for what needs an administrator's rights, and
       the next `doctor` or `next` says what it did. `next` names what the project lacks.
       A pdftotext is asked to read a page, so one that is there and does not run is said.
+      A copy conda or pixi installed is held to conda-forge and updated by conda or pixi,
+      never by pip.
     status: works
     commands: [doctor]
     tests: [tests/test_doctor.py, tests/test_doctor_versions.py, tests/test_doctor_daily.py,
-            tests/test_guide.py]
+            tests/test_doctor_conda.py, tests/test_guide.py]
     docs: docs/install.md
 
   - id: what-next
@@ -172,6 +174,19 @@ features:
       - tests/test_doctor_daily.py::test_a_check_pre_commit_runs_does_not_start_it
     docs: docs/github-actions.md#before-each-commit-with-pre-commit
 
+  - id: template-repository
+    stage: start
+    title: Start from a template
+    says: >-
+      A template repository on GitHub starts a paper's repository with what `init` writes,
+      the workflow and the pre-commit hook included, at the newest release.
+    status: partial
+    tests: [tests/test_template.py]
+    docs: CONTRIBUTING.md#the-template-repository
+    limits: >-
+      The template repository is empty until the release workflow first pushes to it, once
+      its deploy key is in place.
+
   - id: report-issue
     stage: start
     title: Report a problem
@@ -203,6 +218,7 @@ features:
       - tests/test_study_types.py
       - tests/test_differential.py::test_every_plan_sections_asked_input_holds_each_kind_of_section
       - tests/test_corruption.py::test_a_heading_names_its_section_exactly_whatever_its_words
+      - tests/test_g12_software.py
     docs: docs/stages.md
 
   - id: data-sources
@@ -428,6 +444,7 @@ features:
       - tests/test_binding.py
       - tests/test_rules.py
       - tests/test_corruption.py::test_a_study_period_bound_in_the_title_passes_and_prints_its_values
+      - tests/test_g2_findings.py
 
   - id: render
     stage: write
@@ -599,6 +616,7 @@ features:
       - tests/test_title_case.py
       - tests/test_corruption.py::test_an_entry_cited_only_as_typed_text_is_a_note_with_what_sync_bib_would_do
       - tests/test_corruption.py::test_an_entry_nothing_cites_even_as_typed_text_stays_a_warning
+      - tests/test_g7_findings.py
       - tests/test_corruption.py::test_the_entries_nothing_cites_are_one_note_where_only_cited_works_print
       - tests/test_corruption.py::test_a_list_that_prints_every_entry_keeps_a_warning_for_each
       - tests/test_corruption.py::test_a_latex_paper_s_nocite_of_every_entry_keeps_the_warnings
@@ -619,6 +637,7 @@ features:
       - tests/test_zotero.py::test_lookup_asks_about_the_cited_keys_only
       - tests/test_zotero.py::test_sync_bib_writes_zoteros_export_of_the_cited_keys
       - tests/test_latex_cite.py::test_sync_bib_refuses_a_manuscript_its_reader_refuses
+      - tests/test_sync_bib.py
       - tests/test_sync_sources.py
       - tests/test_fetch_sources.py
 
@@ -640,8 +659,65 @@ features:
       - tests/test_pandoc_agreement.py::test_the_toolkit_reads_the_citations_pandoc_reads
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
     limits: >-
-      The work is not looked up yet, and no entry is written from the answer: until then an
-      identifier key needs an entry in references.bib, as any other key does.
+      The build does not yet read the written entries through citeproc whenever an identifier
+      key is cited.
+
+  - id: identifier-entries
+    stage: cite
+    title: Entries from an identifier
+    says: >-
+      Looks up a work cited by its DOI, PMID, arXiv identifier or ISBN as the key, writes its
+      entry into references.bib from the answer of the registry or catalogue that holds it,
+      and says where no entry could be written, where a book's entry rests on one catalogue's
+      word, or where the written entries are not what the records write.
+    status: partial
+    commands: [lookup, sync-bib]
+    gates: [G7]
+    tests:
+      - tests/test_written_entries.py
+      - tests/test_corruption.py::test_a_doi_or_pmid_key_never_looked_up_fails_from_drafting
+      - tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why
+      - tests/test_corruption.py::test_the_written_entries_not_as_the_records_write_them_are_stale
+      - tests/test_corruption.py::test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is
+      - tests/test_properties.py::test_g7_reads_a_written_title_as_the_registry_gave_it
+      - tests/test_properties.py::test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept
+      - tests/test_lookup_catalogues.py
+      - tests/test_corruption.py::test_an_arxiv_key_is_written_and_said_published_since
+      - tests/test_corruption.py::test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why
+      - tests/test_corruption.py::test_an_isbn_on_one_catalogue_s_word_is_unconfirmed_from_internal_review
+      - tests/test_properties.py::test_two_catalogues_agree_on_a_title_whichever_gives_which
+      - tests/test_properties.py::test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book
+      - tests/test_properties.py::test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      The build does not yet read the written entries through citeproc whenever an identifier
+      key is cited.
+
+  - id: identifier-confirmed
+    stage: cite
+    title: A written entry confirmed
+    says: >-
+      Asks, before submission, that a person confirm each work whose entry `lookup` wrote is
+      the one cited: a passage of it found in its stored source, a co-author's "ok" on its
+      reference item as it stands, or any author's sign-off of its title, first author and
+      year; and names that work at every check until one does.
+    status: works
+    commands: [sign, checker, passages]
+    gates: [G7]
+    skills: [literature-verify, co-author-checking]
+    tests:
+      - tests/test_corruption.py::test_an_identifier_key_no_person_confirmed_fails_at_submission
+      - tests/test_corruption.py::test_any_author_s_sign_off_confirms_an_identifier_key_until_its_work_changes
+      - tests/test_corruption.py::test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing
+      - tests/test_corruption.py::test_a_co_author_s_ok_on_the_reference_item_as_it_stands_confirms_the_key
+      - tests/test_corruption.py::test_a_co_author_s_ok_counts_no_longer_once_the_written_entry_changes
+      - tests/test_corruption.py::test_a_passage_found_in_the_stored_source_confirms_an_identifier_key
+      - tests/test_corruption.py::test_a_passage_whose_copy_is_kept_out_of_git_confirms_an_identifier_key
+      - tests/test_properties.py::test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      A co-author's answer counts on the item as the checker shows it, so it counts no longer
+      once a copy of the work is stored after it.
 
   - id: sources-gathered
     stage: cite
@@ -677,7 +753,7 @@ features:
     status: works
     commands: [lookup]
     gates: [G7]
-    tests: [tests/test_lookup.py]
+    tests: [tests/test_lookup.py, tests/test_codex_sandbox.py]
 
   - id: quoted-numbers
     stage: cite
@@ -801,6 +877,25 @@ features:
     commands: [check]
     tests: [tests/test_assurance.py, tests/test_corruption.py, tests/test_robustness.py]
     docs: docs/gates.md
+
+  - id: editor
+    stage: check
+    title: Findings in the editor
+    says: >-
+      Shows check's findings in the editor, each at its place, after each save and when the
+      results change; and, as the author types in a Markdown file, G2's reading of its
+      numbers before the save, held to the paper's stage as check holds them. VS Code and
+      Positron start it through the toolkit's extension, which offers to install what is
+      missing.
+    status: works
+    commands: [lsp]
+    tests: [tests/test_lsp.py, tests/test_lsp_reading.py, tests/test_lsp_spare.py,
+      tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage,
+      tests/test_vscode_extension.py]
+    docs: docs/editor.md
+    limits: >-
+      The underline covers the word at a finding's column; a LaTeX file is read on save only,
+      and as the author types only G2's pass over the file runs (Known gaps).
 
   - id: journal-rules
     stage: check
@@ -987,16 +1082,19 @@ features:
       sentence says what its source says, with the page of the stored source and the passage
       outlined, and records the answers. The pages are written with the paper from internal
       review on, and not while a cited work has neither a stored copy nor a signed exception;
-      a work with an exception is shown with it and with what stands in for it.
+      a work with an exception is shown with it and with what stands in for it. Each page opens
+      on the paper itself, every number marked as the annotated copy marks it.
     status: works
     commands: [checker]
     skills: [co-author-checking]
-    tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py]
+    tests: [tests/test_checking.py, tests/test_checker_pages.py, tests/test_source_pages.py,
+            tests/test_reading_view.py]
     docs: docs/co-authors.md
     limits: >-
       A cited work's page is shown only from a stored PDF, and its first page where the passage's
       is not found; where no copy is stored, each item citing the work says so, with the work's
-      exception.
+      exception. The paper is shown only where pandoc is installed, and its items are not yet
+      marked in it.
 
   - id: approvals
     stage: review
@@ -1143,13 +1241,18 @@ features:
       outputs given, one printed at fewer places than stored said apart as a rounding, one
       stored as a proportion as a percentage and a name with a digit in it as a name, its
       Abstract against its Results, its words and its references, each numbered entry held to
-      the citations of it. With the lookups on, a reference with no DOI is looked up by its
+      the citations of it. Each number of the Abstract found where the paper reports is said
+      found at the first line that holds it, under the heading over that line, and how many
+      more lines hold it. With the lookups on, a reference with no DOI is looked up by its
       title, one that is or may be a conference paper in OpenAlex too where Crossref has none.
       In a Word or Markdown paper, every entry
       is reported where the text cites nothing by number and no author of the list with a
       year; a PDF's list and a LaTeX paper's are never reported so. A PDF's list by author,
       with no number, is told into entries by the indent of its lines or by how each opens,
-      where the entries that gives are in alphabetical order. An article is known too where
+      where the entries that gives are in alphabetical order. A PDF's list is read under a
+      line that opens on its name and goes on, "References for the supplementary tables",
+      where no line names it alone, and ends before the first page after its last entry's,
+      so that a figure's page after it is read as the paper's. An article is known too where
       its journal is abbreviated with stops or its DOI is typed after its pages. A Word
       paper's list under no heading is found where its reference manager's field or the
       style "Bibliography" marks it, and `init --from` puts a heading "References" over it
@@ -1157,7 +1260,9 @@ features:
       read by a pdftotext that runs here: one that does not, as under an agent's sandbox, is
       passed over for the next, poppler is found where winget or Homebrew put it when PATH
       lacks it, and where none reads one the refusal says what each did and gives the
-      person the command that installs poppler.
+      person the command that installs poppler. A PDF's Abstract ends at a line under it that
+      holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
+      heading named so.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1170,6 +1275,7 @@ features:
       - tests/test_audit_pdf.py
       - tests/test_audit_unnumbered.py
       - tests/test_properties.py::test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order
+      - tests/test_properties.py::test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper
       - tests/test_corruption.py::test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up
       - tests/test_audit_journal_stops.py
       - tests/test_properties.py::test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed
@@ -1182,6 +1288,9 @@ features:
       - tests/test_properties.py::test_a_references_heading_is_made_over_each_marked_list_with_none
       - tests/test_pdf_program.py
       - tests/test_corruption.py::test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit
+      - tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it
+      - tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s
+      - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs
@@ -1189,19 +1298,26 @@ features:
     title: A PDF's paragraphs
     says: >-
       Reads a PDF paper's words where each is set on its page, so that the writing and
-      language checks read its paragraphs across columns and pages, its tables and legends
-      as tables and legends, and not its running heads, its line numbers or the publisher's
+      language checks read its paragraphs across columns and pages, its tables, under a
+      legend or found by the grid of their cells, and its legends as tables and legends,
+      each cell apart, and not its running heads, its line numbers or the publisher's
       matter, the sidebar beside its first page's text and the blocks that open on a
-      publisher's label, a licence, how to cite it, its editors, its dates; the language
-      checks ask nothing of a line that a maths font read wrongly, where a short form's
-      definition and use still count.
+      publisher's label, a licence, how to cite it, its editors, its dates; a word a line
+      cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; the
+      language checks ask nothing of a line that a maths font read wrongly, where a short
+      form's definition and use still count.
     status: partial
     commands: [audit]
     tests:
       - tests/test_properties.py::test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset
       - tests/test_properties.py::test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands
+      - tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph
       - tests/test_properties.py::test_a_line_of_a_maths_font_read_wrongly_is_passed_over
       - tests/test_corruption.py::test_a_definition_a_pdf_s_column_and_a_legend_break_is_one
+      - tests/test_corruption.py::test_a_lower_case_word_a_pdf_cuts_at_a_line_s_end_is_one
+      - tests/test_corruption.py::test_a_short_form_xpdf_joins_without_its_hyphen_is_the_form_with_it
+      - tests/test_properties.py::test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it
+      - tests/test_properties.py::test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them
       - tests/test_audit_pdf.py::test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines
       - tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before
       - tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read
@@ -1213,6 +1329,12 @@ features:
       - tests/test_audit_pdf.py::test_a_blank_of_the_other_column_past_a_figure_s_legend_cuts_none_of_its_words
       - tests/test_audit_pdf.py::test_a_first_page_s_sidebar_over_a_figure_in_its_strip_is_taken
       - tests/test_audit_pdf.py::test_a_block_far_under_a_pdf_s_legend_is_not_its_display_s
+      - tests/test_audit_pdf.py::test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar
+      - tests/test_audit_pdf.py::test_a_pdf_table_s_note_defines_the_short_form_its_cells_use
+      - tests/test_audit_pdf.py::test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend
+      - tests/test_audit_pdf.py::test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there
+      - tests/test_audit_pdf.py::test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s
+      - tests/test_audit_pdf.py::test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole
     docs: docs/install.md
     limits: >-
       Needs poppler's pdftotext, Xpdf's giving no word's place; only the writing and

@@ -18,6 +18,36 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own
+  hyphens aside** (`auditing/gates.py`, `_word_cut` and `_hyphens_put_back`; docs/audit.md;
+  2026-12-16): G6 and G14 read a word cut at a line's end as Xpdf gives it, except where the
+  paper prints the word with its hyphen inside a line (Basile, 2026-12-15, "Hyphen-dropped
+  only", and 2026-12-16, "As Xpdf, paper's own"). Accepted.
+  - A compound the paper prints only where a line cuts it, "well-" then "known" and never
+    "well-known" inside a line, is joined without its hyphen, "wellknown". Pinned by
+    `tests/test_audit_cut_words.py::test_a_compound_the_paper_never_prints_with_its_hyphen_is_joined_as_xpdf_joins_it`.
+  - Only a hyphen-minus at a line's end cuts a word: after a hyphen proper (U+2010) or a soft
+    hyphen the word stays in two parts. A rest that opens on a capital, "anti-" then
+    "Inflammatory", is not joined either, though Xpdf joins it, and nor is a hyphen a line ends
+    on before "and", "or", "versus" or "vs", or before "to" or "nor" and a hyphened word,
+    "low-" then "and middle-income" or "to middle-income", which is a suspended one (rounds 1
+    and 3 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_no_other_line_s_end_is_joined`.
+  - So a word cut before a rest that is "and" or "or", "Rol-" then "and Garros" or "col-" then
+    "or scale", stays in two parts, and so does one cut before "to" or "nor" with a hyphened
+    word next, "pho-" then "to self-portrait". A word cut before "to" or "nor" and a plain word
+    is joined, "do-" then "nor was" giving "donor" (rounds 2 and 3 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_word_cut_before_and_or_or_or_before_to_and_a_hyphened_word_stays_cut`
+    and `tests/test_audit_cut_words.py::test_a_word_cut_before_a_rest_that_is_a_word_is_joined`.
+  - A suspended hyphen before "to" or "nor" and a word with no hyphen is read as a cut word,
+    an accepted limit: "low-" then "to middle income" gives "lowto", and "short-" then "nor
+    long term" gives "shortnor" (round 4 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_suspended_hyphen_before_to_or_nor_and_a_plain_word_is_joined`.
+  - Where the lines are not rebuilt, a short form the paper itself types without the hyphen
+    it prints elsewhere, "GPSRT" beside "GPS-RT", is read with the hyphen too, so its two
+    spellings are not told apart. Pinned by
+    `tests/test_audit_cut_words.py::test_a_short_form_printed_without_its_hyphen_is_read_with_it`.
+
 - **`pip install manuscript-guard` takes the newest release, not the named one**
   (docs/install.md, "The named release"). PyPI has one line of releases and marks none, and
   the releases of every day are plain numbers there, so only a number typed after `==` gives
@@ -46,10 +76,15 @@ a fix".
     `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
   - The skeleton is drafted from one round, and an earlier round's findings are not in it.
     Accepted.
-  - A line that opens on `>`, after any spaces, is a quotation of the paper and is not read
-    (round 1 of #1114). A quotation's line that goes on without its own `>`, or one after a
+  - A line that opens on `>`, after any spaces, where a block opens is a quotation of the
+    paper and is not read (round 1 of #1114), and one under a line of a paragraph is the
+    paragraph's (round 2). A quotation's line that goes on without its own `>`, or one after a
     list's marker on the same line (`- > ...`), is read as the report's, and its numbers in
     brackets are held to the References. Accepted.
+  - A line that opens on `>` under an HTML comment, a table, a fenced div or a line block is
+    read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
+    to the References. Pinned by
+    `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.
@@ -103,7 +138,9 @@ a fix".
   - A PDF's lines as `pdftotext` reads them hold no table that G14 can find, so where they
     are not rebuilt into paragraphs (Xpdf's `pdftotext`, "A PDF's paragraphs are rebuilt
     from where each word is set", below) a PDF's tables, captions and notes are read as the
-    text's, as before. Those lines come with no blank line but around a heading, so a
+    text's, as before: a short form a table's cell uses and the note under the table
+    defines, for instance, is used before it is defined there (a paper reviewed on
+    2026-12-16). Those lines come with no blank line but around a heading, so a
     legend's line found by its shape made the whole section under the heading a display
     (window C of the real-paper corpus, row 6): a file `audit` staged from them is read with
     no display. Where the lines are rebuilt, the displays are found by where their words
@@ -578,6 +615,15 @@ a fix".
   be only its abstract, on each item citing the work and in `checker build`'s list, until the
   entry's depth is changed. Accepted.
   Pinned by `tests/test_checking.py::test_the_depth_is_the_ledgers_and_not_the_files`.
+- **The paper on a checker page prints its citations as an offline build does.** Citeproc reads
+  them from `literature/references.bib`, in the style `build/manuscript.docx` was built in where
+  it was built offline, and otherwise in the journal's style. Where that Word copy was built
+  live and formatted in Zotero, the two cite the same works and may print them differently
+  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again; a PDF
+  that `build --latex --csl` makes in another style prints them in that style, and the page in
+  the Word copy's. Accepted.
+  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`
+  and `tests/test_reading_view.py::test_every_path_draws_the_paper_in_the_style_of_the_word_copy`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records
@@ -3513,6 +3559,102 @@ Open, recorded as each change landed:
   deposited after the lookup is not in the record until `lookup` asks again (`lookup-stale`
   after `lookup.max_age_days`). A new version that keeps the work's DOI, as a preprint
   server's do, is no notice and is not said. Accepted.
+- **A DOI only doi.org knows gets no written entry.** A work cited by its DOI as the key,
+  `@doi:...`, has its entry written from Crossref's answer, or DataCite's where only DataCite
+  knows it. A DOI that another agency registered (JaLC, mEDRA, KISTI) is known to doi.org
+  only, which gives nothing to write from, and is `identifier-key-unwritten`, whose hint is to
+  cite the work under a key of `references.bib`.
+  Pinned by `tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why`.
+- **A written entry holds what the record keeps, and no more.** The record keeps no issue
+  number, no publisher and no preprint server's name from Crossref, so a written article has
+  no issue, a book Crossref registered no publisher, and a preprint Crossref registered,
+  written `@online`, no server. A PMID's entry takes its
+  pages from PubMed's `pages` and not from its `elocation`, which is most often the DOI again:
+  an article numbered rather than paginated has no pages. Accepted.
+- **A book cited by its ISBN is the catalogues' word for one edition.** An ISBN names one
+  edition in one format. Open Library and Wikimedia's Citoid are both asked, and the entry is
+  written from Open Library's record, with the edition and the place Citoid gives where their
+  titles agree. Two catalogues that agree on a title do not show that the edition cited is the
+  one read, and neither is an authority: Citoid listed the authors of *Introduction to
+  Algorithms* as its editors. Where one alone has the ISBN, or their titles disagree, the entry
+  is written all the same and `isbn-unconfirmed` says so from internal review (Basile,
+  2026-12-16); the author holds it against the title page. Accepted.
+- **An arXiv preprint DataCite does not know yet is written from arXiv's answer.** An arXiv
+  identifier is asked of DataCite under the DOI arXiv registers for it, and of arXiv's API only
+  where DataCite does not know it. arXiv's answer gives no version count and no date per
+  version, so an entry written from it is dated by the version arXiv answered for, and names no
+  published version unless arXiv's `arxiv:doi` gives one; it stays so until `lookup --again`,
+  which `lookup-stale` asks for once the record is older than `lookup.max_age_days`. A version
+  above the last DataCite knows writes no entry, and each `lookup` asks again until DataCite
+  knows it. A withdrawal, which arXiv states in a comment, is not read. arXiv answered HTTP 429 to a request four seconds after another on 2026-12-16, although
+  `lookup` waits three seconds between two: the key is then unwritten until the next `lookup`.
+  Pinned by `tests/test_corruption.py::test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why`,
+  `tests/test_corruption.py::test_an_arxiv_key_of_a_version_datacite_does_not_know_is_asked_again`
+  and `tests/test_lookup_catalogues.py::test_arxiv_is_asked_once_every_three_seconds`.
+- **A record looked up before DataCite's creators were kept is asked again.** A DOI key whose
+  record is of the third version and that only DataCite knows writes no entry, and the next
+  `lookup` asks again for every record of that version, so a project's first `lookup` after
+  the upgrade asks the registries again for every cited work. Accepted.
+- **A co-author's "ok" on an identifier key counts no longer once a copy of the work is
+  stored.** The checker's reference item shows what the project holds of the work, its stored
+  copy and whether a value is quoted from it, and an answer counts on the item as it stands,
+  as every item's does. An "ok" given before a copy was stored is one about an earlier version
+  of the item, and the key is `identifier-key-unconfirmed` again until a co-author answers
+  again, a passage is recorded, or an author signs it off. `checker build` makes no page while
+  a cited work has neither a copy nor an exception, so this meets a copy stored after the page
+  was built: the first one, in place of an exception, or another beside it.
+  Pinned by `tests/test_corruption.py::test_a_co_author_s_ok_counts_no_longer_once_a_copy_is_stored`.
+- **The reference item of a key a file name cannot hold shows its stored copy from 2c, and
+  an answer given on it before is asked again.** The co-author check looked for a key's copy
+  under the key as typed, while a copy is filed under the key with each character but letters,
+  digits, `_`, `.` and `-` made `_` (`literature/sources.filed_name`), so the item of
+  `o'brien2020` or of an identifier key said "none in the project". It names the copy now, and
+  an answer given on the item before is one about an earlier version of it, asked once more.
+  So is one on an item that showed a file whose name only begins with the key's: the item
+  names a file of the key's filed name and one suffix, or `.abstract.` and one, so neither
+  `smith2020.notes.md` nor the copy of `<doi>.s001` is shown as a copy of `smith2020` or
+  `<doi>`. Two keys filed under one name, `smith:2020` and `smith_2020`, each name the other's
+  copy, as the folder holds one file for both. Accepted.
+- **A passage confirms an identifier key whoever recorded it.** A passage of a sentence that
+  cites the key, found in the work's stored source, confirms that the work is the one cited
+  whether a person or an agent recorded it, as the design's answer 4 has it: the source holds
+  the words the sentence rests on. Whether the passage supports the sentence is a person's
+  judgement, recorded with it (`support`, `judged_by`), and the key's confirmation does not
+  ask for one. Accepted.
+- **A written title in Title Case prints its names in small letters under a style in
+  sentence case.** Which words of a title deposited in Title Case are names cannot be told, so
+  it is written unlocked, and pandoc lowers them with the rest of the title (Basile,
+  2026-12-16). A title in sentence case keeps them, locked. The author who wants other
+  capitals writes the entry by hand under the same key, outside the written entries.
+  Pinned by `tests/test_properties.py::test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case`.
+- **A written title's first word, and the word after its colon, print with a capital.** A
+  written title locks the words with a capital, as Better BibTeX locks a Zotero title's
+  (Basile, 2026-12-16), and no word in small letters. Pandoc (3.9.0.2) gives the first word
+  of any entry's title a capital, and the word after a colon, where the word is in small
+  letters throughout: "about 5 per: a and b" prints "About 5 per: A and b", and a title the
+  registry starts "α-synuclein" prints "Α-synuclein". A word that mixes cases or holds a
+  digit, `mRNA`, `p53`, prints as written. G7 compares titles with their case folded, so it
+  says nothing of this. Accepted.
+- **A tilde between two letters or a backslash in a registry's title is read otherwise by
+  G7.** A tilde is written `\~{}`, which pandoc prints as the character. G7 reads a written
+  title with its braces gone and takes `\~` for an accent on the letter after it, as in
+  `Espa\~{n}a`, so `y\~{}z` is the one word "yz" where the registry's `y~z` is two. A
+  backslash is written `\textbackslash{}`, which G7 reads as the word "backslash". Either
+  gives the written title a word the registry's lacks, and where the written title has six
+  words or fewer as G7 counts them, that one word puts it below `TITLE_HELD`: G7 says
+  `reference-title-mismatch` of an entry written from the record. A tilde before a word or
+  a number, `~5`, reads as the registry's.
+  Pinned by `tests/test_written_entries.py::test_a_tilde_between_letters_or_a_backslash_is_a_word_the_registry_lacks`.
+- **An entry of a .bib file is read only where its @ starts a line.** An entry written on
+  the line where the one before it closes, `}@article{key,`, is not read as an entry, by G7
+  nor by `lookup` nor by `sync-bib`, which keeps the author's entries under a DOI or PMID key
+  only where they start a line. Reading an `@` anywhere would take one inside a value, an
+  e-mail address in a note, for the start of an entry. Zotero, Better BibTeX and JabRef start
+  every entry on a line of its own. Accepted.
+- **`sync-bib` keeps an entry under a DOI or PMID key whether or not it is cited.** An entry
+  the author wrote by hand under such a key, outside the written entries, is not Zotero's, so
+  `sync-bib` keeps it as it stands; one nothing cites any more is the author's to delete, as
+  `reference-uncited` says. Accepted.
 - **A registration is held to the record as it stood the day it was asked.**
   ClinicalTrials.gov's API serves the record as it is now, not as it was registered: an
   outcome changed in the registry before the paper was written is held as registered. Only
@@ -3666,9 +3808,9 @@ Open, recorded as each change landed:
   compares nothing (round 1 of #379); in a list that mixes scripts, the first name in Latin
   letters is read as the first author. A name written "Smith J A", family name first and
   initials spaced with no comma, which Zotero never writes, is read by BibTeX's rule as
-  family name "A". DataCite's creators are not kept, so a dataset's authors are not
-  compared. A record of version 1 has no authors and compares none until `lookup` asks
-  again. Accepted.
+  family name "A". DataCite's creators are kept to write an identifier key's entry, and a
+  dataset's authors are not compared. A record of version 1 has no authors and compares none
+  until `lookup` asks again. Accepted.
 - **No test reads a skill for the user's language or for a reference added to the paper.**
   A skill that tells the agent which language to speak to the user in, or to add a
   reference to the paper itself, is caught by whoever reviews the skill, not by
@@ -11047,8 +11189,8 @@ Open, recorded as each change landed:
   with no space is read up to a square bracket, because a locator or a footnote's mark glued
   to a narrative key, `@doi:10.1038/x[p. 4]` or `@doi:10.1038/x[^2]`, is no part of the key
   to pandoc (round 1 of #1108). So `[@doi:10.1234/y[1]2]`, which pandoc reads as
-  `doi:10.1234/y` with the rest as text, matches nothing in the library and G7 does not say
-  it is cut short or give its braced form.
+  `doi:10.1234/y` with the rest as text, is said never looked up, and G7 does not say it is
+  cut short or give its braced form.
   Pinned by `tests/test_corruption.py::test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut`.
 - **A narrative key after an underscore or a backquote is not read.** Pandoc cites `@key` in
   `x_@key` and in `` `x`@key ``; the reader takes the underscore for part of a word and the
@@ -11743,6 +11885,86 @@ Open, recorded as each change landed:
   installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
   which asks the person's yes. Pinned by
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
+- **`doctor` gives conda's line where it finds no conda.** A conda environment that mamba or
+  micromamba keeps, with no conda on `PATH` and no `CONDA_EXE`, is given `conda update` all
+  the same, for a terminal that has conda. The daily update cannot start it there and names
+  manuscript-guard left for `doctor --install`, which cannot start it either (2026-12-17).
+  Pinned by
+  `tests/test_doctor_conda.py::test_conda_is_the_one_its_activation_names_else_the_one_on_path`.
+- **A conda or pixi copy is held to conda-forge's record at anaconda.org.** An environment
+  that takes manuscript-guard from a mirror of conda-forge, or from another channel, is told of
+  the version conda-forge has, which its own channel may not have yet; until it does, the daily
+  update runs conda or pixi for nothing and names manuscript-guard left (2026-12-17).
+  Accepted.
+- **pip's copy in a conda environment is named left by each day's update while it is out of
+  date.** The daily update does not run pip there (Basile, 2026-12-17), so each day's notice
+  names it for `doctor --install` until that runs. Pinned by
+  `tests/test_doctor_conda.py::test_the_daily_update_leaves_pip_in_a_conda_environment_for_the_yes`.
+- **A copy uv's pip put in a conda environment is given pip's line.** doctor tells conda's own
+  copy from another by conda's record of the package, and reads any other in a conda
+  environment as pip's, INSTALLER aside: `uv pip install --python` would update it as well,
+  and pip writes `pip` in INSTALLER where uv wrote `uv` (2026-12-17). Accepted.
+- **A pixi workspace's copy is not asked about a newer version.** doctor says that
+  `pixi update manuscript-guard`, run in the workspace, updates it, and asks conda-forge
+  nothing, as it asks CRAN nothing for an renv project (2026-12-17). Pinned by
+  `tests/test_doctor_conda.py::test_a_pixi_workspace_s_copy_is_left_at_its_lock`.
+- **The session-start warning gives a conda or pixi copy pip's line.** Where the plugin is
+  older than the tool, the warning names `pip install manuscript-guard==<number>`, and pipx's
+  line, for the plugin's release, whatever installed the copy: it does not ask, as doctor
+  does, whether conda or pixi did (round 1 of the review of #1145). Pinned by
+  `tests/test_doctor_conda.py::test_the_session_start_hook_names_pip_s_pin_whatever_installed_the_copy`.
+- **doctor asks conda-forge's record once more, with no limit of its own, where pandoc or
+  poppler is missing.** Whether to offer pixi turns on whether conda-forge has
+  manuscript-guard, and that question is asked after the versions are, outside their two
+  minutes, held only by each request's own minute; for a conda or pixi copy it repeats the
+  question the versions asked. On a network that drops what it is sent rather than refusing
+  it, doctor can wait a minute more, and says the same (round 1 of the review of #1145).
+  Accepted.
+
+- **A lookup takes a start that reaches no registry for a computer with no network.** Where
+  no host has yet been reached and three requests or more, to two hosts or more, have reached
+  none, or from the first such request under Codex with the network off
+  (`CODEX_SANDBOX_NETWORK_DISABLED=1`), nothing more is sent. `lookup` stops and says so once; `audit --lookup` keeps what
+  `--lookup-cache` holds and says each request it did not send was not asked (#1110,
+  2026-12-16). Pinned by
+  `tests/test_lookup.py::test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two`,
+  `tests/test_lookup.py::test_lookup_with_no_network_stops_says_why_once_and_writes_nothing`
+  and
+  `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`.
+  - A host that takes the connection and does not answer in time is counted as not reached,
+    like one that could not be connected to, so it counts toward the stop, and the stop's
+    message says there was no connection to it (round 1 of the review of #1110, round 1 of
+    #1129). Pinned by
+    `tests/test_lookup.py::test_a_host_that_takes_the_connection_and_never_answers_counts_as_unreached`.
+  - Outside Codex's variable, requests to one host alone never stop a run, however many reach
+    it not: that host is taken for a registry that is down, as before #1110 (rounds 1 and 2 of
+    #1129). Pinned by
+    `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
+  - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
+    advice to give Codex network access for the turn, and leaves the rest of an audit unasked.
+    Codex's own agent, in its `workspace-write` sandbox with no network in its settings, sets
+    the variable in a command run before it is granted the network for the turn, leaves it out
+    of one run after the grant, and sets it again in the next turn, the grant having ended
+    with its own: so held for Codex 0.160.0 and the latest on Linux, as CI's codex-plugin job
+    installs them, and seen on 2026-12-17 in the Codex desktop's 0.167 on Windows, whose
+    sandbox needs a setup on the machine that no test makes. Whether such a command then
+    reaches a host is left to Codex's sandbox and not tested. Pinned by
+    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`,
+    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`
+    and
+    `tests/test_codex_sandbox.py::test_codex_sets_its_network_variable_until_the_network_is_granted_for_the_turn`.
+  - A network that lets some registries through and not others is taken for one that lets
+    none through once the start has reached none: a registry asked after that is not asked,
+    though it would have answered. A firewall that blocks Crossref, OpenAlex and DataCite and
+    lets PubMed through, for instance, would do it (round 2 of the review of #1110). Pinned by
+    `tests/test_lookup.py::test_once_the_start_reached_no_host_a_host_that_would_answer_is_not_asked`.
+  - A request not sent is said in the words of one that went unanswered: "did not answer (not
+    asked, no registry having been reached)", in the audit's References and in the `--cited`
+    table's abstract cell, beside a report line that counts the work as not asked of Europe
+    PMC (round 4 of the review of #1110). Pinned by
+    `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`
+    and
+    `tests/test_audit_claims.py::test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up`.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -13060,9 +13282,100 @@ What papers converted from Word showed (see "What papers converted from Word sho
     may differ between poppler's releases: the suite is held to 24.04.0
     (`MANUSCRIPT_GUARD_REQUIRE_POPPLER` in CI), and the corpus was measured with it.
     Accepted.
-  - A display is found only by the label its legend opens on, "Figure 2.", "Fig. 2",
-    "Table 1:", at the start of its block. A legend without one, a table without a legend,
-    and a figure's words with no legend under them are read as the text's. Accepted.
+  - A display is found by the label its legend opens on, "Figure 2.", "Fig. 2", "Table
+    1:", at the start of its block, and a table also by the grid its cells are set in: three
+    rows or more of two cells or more, one under the other on the same left edges, each cell
+    set small, or narrow and short, and narrower than four fifths of the text's line
+    (`pdf_layout._grids`; the tables fix, the author's go-ahead of 2026-12-14). A legend
+    without a label, a table of fewer rows or of cells set at the text's size and wide
+    with no legend, and a figure's words with no legend under them are read as the text's.
+    Accepted.
+  - A table is one display, each of its cells a paragraph of its own, so that no long form
+    and no sign runs from one into the next: one across both columns with the text under
+    it, one whose legend is read before the next column's text, and one with no legend that
+    goes on onto the next page's top.
+    Pinned by `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table's legend set under its cells joins the table found by its grid over it, and
+    the note under the legend joins with them, so that a short form a cell uses and the
+    note defines, "RR = risk ratio", is not used before it is defined (a paper reviewed on
+    2026-12-16). A legend between two tables set one right under the other ends the first
+    one's grid and goes with the table it stands nearer to; a table whose legend is under
+    it takes no table under that legend; and under a table that goes on onto the next page,
+    the legend and the note set there join it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_table_s_note_defines_the_short_form_its_cells_use`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_stacked_are_two_displays_each_with_its_legend`,
+    `tests/test_audit_pdf.py::test_a_pdf_table_going_on_onto_the_next_page_keeps_the_legend_under_it_there`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A legend between two tables that stands as near to the last row of the one over it as
+    to the first row of the one under it goes with the one under it. Accepted.
+  - A table found by its grid alone, with no legend, is its cells and what stands in their
+    rows: what stands under it is the text's, a note set small under it among them. A line
+    that holds a section's name alone is no cell of a grid, and under any table it is the
+    text's and ends the table (pdf-biol-C2 of the real-paper corpus, whose reference list's
+    heading and entries were read in a table of datasets over them). And each row of a grid
+    goes on with the rows over it that it is aligned with, so that two tables side by side
+    in two columns, their rows at the same heights, are two grids.
+    Pinned by `tests/test_audit_pdf.py::test_what_stands_under_a_pdf_table_with_no_legend_or_a_heading_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_two_pdf_tables_side_by_side_in_two_columns_are_each_read_whole`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - Two tables side by side in two columns whose rows stand on the same baselines are read
+    as one table across the page, as a table set across both columns with no cell across the
+    page's middle is. Accepted.
+  - On a page set in two columns, the other column's words level with a row of a table are
+    the text's. A block of two words or more in a grid's row, on a side of the page's middle
+    where no block of its other rows stands, is no cell of it, and the table's rows do not
+    take it back. A block in the other column from a table, its legend and its cells,
+    stands in none of its rows where it stands under that column's text read beside the
+    table and reaching below its top, or where no block of that column stands from the
+    table's top to the foot of its first cell, its head row (`_Flow.in_the_other_column`).
+    So a note set small at the foot of the other column, level with a row of a table at its
+    own column's foot, is the text's, as it is set lower, whether that column's text runs
+    on beside the table (round 1 of #1122, where the table's short form the note defines
+    was no longer used before it) or ends above it (round 2); and so is a heading of the
+    other column level with a row (pmc-PMC11332986, pmc-PMC9569071 and pmc-PMC12968076 of
+    the reading measure and pdf-multi-2 of the corpus, whose headings were read in a table,
+    the first table cut in two at it), a row of one cell, a label, among them (round 2). A
+    table set across the page under a legend in one column has cells of its head row in
+    both, and those of the other column are its (pmc-PMC7308533). Pinned by
+    `tests/test_audit_pdf.py::test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_a_heading_of_the_other_column_level_with_a_one_cell_row_is_the_text_s`,
+    `tests/test_audit_pdf.py::test_a_pdf_grid_leaves_out_words_of_the_other_column_and_keeps_a_number`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+    - A number, a figure's tick or one word of the other column, in a grid's row, stays a
+      cell of it: a figure's ticks were read as the text without that (pmc-PMC13226656).
+      Accepted.
+    - A block of the other column standing from a table's top to the foot of its head row,
+      a heading, a note or the first line of a paragraph, makes the table one set across
+      the page: a note or a heading of that column level with a row is then read in the
+      table by its row, unless the text read beside the table stands over it, or a grid's
+      row leaves it out. A table set across the page may set a group's heading alone in the
+      other column's half of its head row, "Cervical Cancer Screening" (pmc-PMC10291770,
+      pmc-PMC10610336 and pmc-PMC10637598): leaving the block that stands level with a row
+      out of that span read those three headings as the text, and changed nothing else in
+      the 245 PDFs of the reading measure and the corpus. Accepted.
+  - A table whose rows at a page's foot are too few to be found as a grid is read as the
+    text there, and the rest of it, a grid at the next page's top, is read where the
+    paragraph those rows left open ends: after the first lines of a reference list set under
+    it, for instance (pdf-biol-C2). Accepted.
+  - A table's cells, found by their grid, are never the publisher's sidebar of a first page,
+    though no legend over them reaches them: a table at the top of a column, beside the
+    other column's text, whose last column stands past its legend's right edge, is read
+    whole where it stands.
+    Pinned by `tests/test_audit_pdf.py::test_a_table_s_cells_past_its_legend_at_a_first_page_s_column_top_are_no_sidebar`
+    and `tests/test_properties.py::test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph`.
+  - A table set across both columns is read a column of the page at a time, a row's left
+    half with the left column's; and a grid that opens a page goes on with the table read
+    last on the page before only where nothing else was read after it, so that a table that
+    goes on after a figure, for instance, is a table of its own there. Accepted.
+  - Two cells on one baseline closer than three of the line's heights are made one line, as
+    any two lines are (`_one_baseline`): a long label beside its value, "Primary registry
+    and trial identifying number" then "ClinicalTrials.gov NCT04446611" (pdf-med-C1), is one
+    cell, and a long form may run from one into the other. Accepted.
+  - A short line under a table, on the left edge of one of its columns and within four of
+    the text's line heights, is read as a row of one cell of its grid, as a label over a
+    group of its rows is set: a heading set so close under a table is read as the table's,
+    unless it holds a section's name alone. Taking no row of one cell read 759 words more of
+    the reading set's tables as the text (the tables measure, 2026-12-15). Accepted.
   - A label with no stop after it opens a legend where the title after it opens on a
     capital and another letter, a bracket or panels' letters before it or not, "Fig. 2 Three
     classes", "Fig. 3 (a) Schematic", or where its block is set smaller than the text; a
@@ -13302,6 +13615,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     other line breaks, a column of line numbers kept or dropped), so a place, a heading found
     or a number split can differ between machines; the report names the build that read it.
     Accepted.
+  - Under poppler the drawing order is kept where it holds 95% or more of the layout order's
+    words, each counted where it holds a letter (`auditing.pdf.DRAWN_WORDS`): one that runs a
+    few of its words together is kept as it is, and those words are not read as such. The
+    words are counted, not matched, so a drawing order that leaves out a few lines the layout
+    order reads, for instance, is kept while the count holds. Below the bound the layout order
+    is kept though the line numbers the PDF prints in its margin are read in the drawing order
+    alone, and its places then carry no number the PDF prints.
+    Pinned by `tests/test_audit_pdf.py::test_under_poppler_a_drawing_order_that_runs_words_together_gives_way_to_the_layout_order`
+    and `tests/test_properties.py::test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages`.
   - Two `pdftotext`s may read one PDF (`pdf_program`). Its lines are read by the first on
     `PATH` that reads a one-page PDF made for the test, else by the one
     `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it
@@ -13366,6 +13688,34 @@ What papers converted from Word showed (see "What papers converted from Word sho
     list carried onto a second line is read there as the main text's. Accepted. Pinned by
     `tests/test_audit_pdf.py::test_no_other_keywords_line_ends_a_pdf_s_abstract` and
     `tests/test_audit_pdf.py::test_a_pdf_s_keywords_are_a_paragraph_under_their_heading_and_the_body_the_main_text`.
+  - A PDF's Abstract ends at a line under it that holds a summary of the paper's name alone,
+    "Highlights", "AUTHOR SUMMARY", "Significance:" (`text.section_names.PAPER_SUMMARIES`),
+    as a Word paper's Abstract ends at a heading named so (Basile, 2026-12-16, after a paper
+    reviewed that day whose Abstract ran on through its box of highlights, a number of which
+    was matched in the Results with an unrelated one): the line is a heading at the
+    Abstract's level, a structured abstract's parts end at it, and what stands under it is
+    the summary's, not the Abstract's. Only the first such line under the Abstract's last
+    heading is read, its own or its last part's: a second box after it is the first's, and one
+    before the Abstract or in the main text is text; so is a name in small letters, or one that
+    opens a sentence; and so is one among a structured abstract's parts or between its heading
+    and its first part, as before (round 1 of #1126: as a heading it cut the parts there, and
+    the parts after it, at the main text's level, left the paper's names unplaced).
+    Pinned by `tests/test_properties.py::test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper`,
+    `tests/test_audit_pdf.py::test_a_line_that_names_a_summary_of_the_paper_ends_a_pdf_s_abstract`,
+    `tests/test_audit_pdf.py::test_a_pdf_s_summary_among_a_structured_abstract_s_parts_is_its_text`,
+    `tests/test_audit_pdf.py::test_a_summary_s_name_in_a_sentence_or_in_small_letters_ends_no_pdf_s_abstract`
+    and `tests/test_audit_pdf.py::test_a_pdf_s_box_of_highlights_is_not_compared_as_the_abstract_s`.
+  - A structured abstract's last part named as a summary of the paper is, "Significance" or
+    "Key findings", ends the Abstract there, and its words are the summary's, its numbers no
+    Abstract's; one named so among the parts is the text of the part before it. A box named
+    otherwise, "Research highlights" or "Key results", ends nothing, and its numbers are the
+    Abstract's. Accepted.
+  - What stands under a summary's line, down to the next heading, is the summary's. A main
+    text that opens with no heading, under a box of key points, is then the box's: a short
+    form used there before the Methods define it is reported nowhere (round 1 of #1126). Main
+    read that text as the Abstract's, and reported the short form as used and never defined
+    in the Abstract, which it was not; both report it as used before its definition where an
+    "Introduction" heads the text. Accepted.
   - In a two-column PDF read in drawing order, a run-in "Keywords:" drawn between two halves
     of the Abstract ends it there: the Abstract's later lines are the Keywords section's,
     and are never compared with the Results, where before the rule they were the Abstract's.
@@ -13401,6 +13751,40 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_pdf.py::test_a_table_s_column_headed_result_is_no_heading`,
     `tests/test_audit_pdf.py::test_a_numbered_result_beside_a_column_headed_result_is_placed`,
     `tests/test_audit_pdf.py::test_a_column_headed_result_in_the_discussion_opens_no_results`.
+  - Where no line names the reference list alone, the first line that opens on the list's
+    name and goes on, "References for the supplementary tables", is its heading, where the
+    line after it opens an entry; repeated at the next page's top, it is text of the list (a
+    paper reviewed on 2026-12-16).
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_under_a_title_that_goes_on_is_read_as_its_list`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it`.
+    - Such a title is read only with eight words at most, a capital first, a word after the
+      name and no stop, colon, semicolon or comma at its end: a longer one, one in small
+      letters, one that leads on with a colon, and a name with the first entry run in after
+      it, "References 1. Smith A", are text, and the list under them is read as the paper's
+      text, as before. Accepted.
+    - Beside a line that names a list alone, such a title is text: a supplement's list under
+      one, after a main text's list under "References", is read as more of the first list,
+      as before. Accepted.
+  - A PDF's reference list ends at the first line of the first page after the last one on
+    which a line of it opens an entry, on an entry's number and a capital, "12.", "[12]",
+    "(12)" as ACS numbers its entries, or "12)", on an author list ("Smith AB," "Smith J.A.,"
+    "Smith, A. B.", "Menzel, D.W.," as pdf-multi-C3 of the real-paper corpus sets its
+    entries, or a given name in full, "Groves, Robert M., and", as pdf-med-A1 does), after
+    an entry's number printed bare, "198 Cohen YC,", or not, or with an entry's shape: a
+    figure's page after the list is the paper's, its legend too where `pdftotext` reads a
+    label in front of the legend's first line (a paper reviewed on 2026-12-16). A figure set
+    amid the list, between pages of entries, stays in it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_ends_before_the_figure_s_page_after_it`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s`.
+    - What follows the last entry on its own page is still the list's, up to a caption or
+      the next heading; and the end of the last entry, where it runs on to the next page's
+      top with no entry after it there, is read as the paper's text. Accepted.
+    - A page after the list that holds a line of an author list's shape or one that opens on
+      a number in parentheses and a capital, a table's row "Group A, B and C" or a line
+      "Overall, A.B. was", "However, Smith and Lee" or "(1) The first aim" among them, keeps
+      the list running over it, as before; a page of entries
+      none of which opens in one of those ways, a corporate author's with no year on its
+      first two lines, ends it. Accepted.
   - A reference list whose entries are not told apart is counted by its identifiers, and its
     citations are held to nothing; one numbered entry that holds two DOIs (an article and its
     data, say) makes the whole list so. A wrapped line inside an entry that starts with the
@@ -14053,8 +14437,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
     14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
-    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
-    poppler read, and how often that changes the findings is not measured. Each report names
+    (`auditing.pdf`) unless it holds fewer than 95% of the layout order's words
+    (`DRAWN_WORDS`), so the two builds' drawing orders are mostly what the page and a computer
+    with poppler read; a PDF near the bound may fall on one side of it under poppler 26.11 and
+    on the other under a computer's poppler, each then keeping another order. How often either
+    changes the findings is not measured. Each report names
     the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text
@@ -14677,9 +15064,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A list of abbreviations whose first entry stands on its label's line, "**Abbreviations:**
     FDA: Food and Drug Administration", or whose entries run on with commas, "Abbreviations:
     FDA, Food and Drug Administration; WHO, ...", is no glossary of entries to G14, on the
-    title page or elsewhere: that entry, or every one, defines nothing. The title page reads
-    it as the rest of the paper does. Pinned by
+    title page or elsewhere: that first entry defines nothing, and the comma pairs define as
+    a note's do, each where its words spell its short form, but are no glossary's entries,
+    so a line of them is a use as any line is (Basile, 2026-12-16, "Label or run"). The title
+    page reads it as the rest of the paper does. Pinned by
     `tests/test_language.py::test_a_list_on_the_title_page_is_read_as_with_no_title_page`.
+  - A note's comma pairs, "HCQ, hydroxychloroquine", define only after an "Abbreviations:" label or
+    in a run of two or more that a semicolon or a stop divides (Basile, 2026-12-16, "Label or
+    run"): a lone pair with no label, "We began. ICU, intensive care unit. Then ...", defines
+    nothing, and a single capital, "P, pia mater", is no short form and ends a run, so a run
+    of one pair on each side of it defines neither. A pair whose long form holds a comma, a
+    bracket or a stop that ends no sentence, "FDA, U.S. Food and Drug Administration", is
+    none, nor is one a comma rather than a semicolon divides from the next. A pair whose long
+    form runs past its line's end, as a PDF's note may wrap "ICU, intensive care" over "unit;",
+    defines nothing, though the run is read on past it (Basile, 2026-12-17, "Defines
+    nothing"). Pinned by
+    `tests/test_language.py::test_a_comma_pair_that_is_no_note_s_defines_nothing`,
+    `tests/test_language.py::test_comma_pairs_are_read_where_they_stand_in_a_run` and
+    `tests/test_language.py::test_a_comma_pair_whose_long_form_runs_past_its_line_defines_nothing`.
   - The other languages are read by a few words each: an abstract's name in French,
     Spanish, Portuguese, German and Italian; a salutation in French, Spanish and German; a
     label in French, Spanish, German and Italian; an institution's word in those four; and a
@@ -15575,11 +15977,41 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in its name, keeps what follows the space. Accepted.
 - **A re-wrap that begins a line with what opens a block cuts the sentence there.** The
   splitter frozen for keys (`keys._BLOCK`, as decided on 2026-11-19) takes a line that
-  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` does. So
+  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` did until
+  round 2 of #1114 (it now cuts there only where pandoc opens a block, below). So
   "significant (P > 0.05) in men." wrapped before `> 0.05)`, or a sentence wrapped before
   `2012. `, is two sentences, and every key placed in it moves; a re-wrap at any other space
   moves none. Pinned by
   `tests/test_finding_keys.py::test_a_rewrap_that_begins_a_line_with_a_block_sign_cuts_its_sentence`.
+- **A sentence is cut at a line opening on a block's mark only where the walk sees a block
+  open.** `claims` cuts at a line opening on a quotation's `>`, a heading's `#`, a list's
+  marker, a number and its stop or bracket, or a table's `|`, unless the walk of
+  `text/blocks.py` reads the line as going on the paragraph, the list item or the quotation's
+  paragraph above it, as pandoc does (`blank_before_blockquote`, `blank_before_header`; round
+  2 of #1114): "p" over "> 0.05" is one sentence. Every reader of `claims.sentence_pieces`
+  cuts so in Markdown: G8, `reworded`, the software the Methods name, the interval words, the
+  places of quotes, `communicate`, `compare`, and the audit's cited sentences and causal words.
+  The rule only takes cuts away, so a block that opens on no mark, a paragraph straight under a
+  heading, goes on the sentence above it as before. Pinned by
+  `tests/test_claims.py::test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence`.
+  - Pandoc's rules are Markdown's. A PDF's lines, read by the audit and by `compare`, and a
+    LaTeX file as written, read by the audit and for the places of quotes, are cut at every line
+    opening on a mark, as before round 2 of #1114 (round 1 of #1134): a PDF's text has no blank
+    line between its blocks, and read as Markdown, a list's items went on the line leading to
+    them. So a PDF's paragraph or a LaTeX paragraph wrapped before "> 0.05" is two sentences.
+    Pinned by
+    `tests/test_audit_claims.py::test_a_pdf_s_line_opening_on_a_list_s_marker_opens_a_sentence`,
+    `tests/test_audit_claims.py::test_a_latex_file_s_line_opening_on_a_list_s_marker_opens_a_sentence`
+    and `tests/test_claims.py::test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_mark`.
+  - A line of a footnote, a line of a quotation that opens in a list item, which the walk reads
+    as the item's lazy lines without looking into the quotation, and a line of a paragraph under
+    a heading, a table or a line block in a list item, which the walk reads as one block to the
+    item's next blank line, opens a sentence where it opens on a mark, though pandoc reads it as
+    the text above it. Pinned by
+    `tests/test_pandoc_agreement.py::test_a_marked_line_the_walk_does_not_read_into_is_still_cut`.
+  - A quotation is read as a document of its own to 32 quotations deep, and deeper each of
+    its lines opening on `>` opens a sentence; a grid table's cell written over two lines is
+    cut at each line opening on `|`. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the
@@ -15783,6 +16215,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     availability" is a data statement here, while the profile's data policy is not applied
     to it and no package DOI is looked for in it.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
+  - A Data availability heading's number is set aside, for this check and for G4's own data
+    checks alike, in digits ("6.", "6.1") or in letters in capitals: a Roman numeral with its
+    stop or without ("IV.", "IV"), as G4's reading of the declarations takes one off another
+    kind's heading, and a capital letter with its stop ("A."), as IEEE's template letters a
+    subsection (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not,
+    and the heading is then no data statement: G4's reading of the declarations sets none
+    aside either. A capital letter without its stop is a word ("A data sharing agreement").
+    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`.
   - Only the notes that say a statement is not stated give way to this check's finding. A
     label over a placeholder, with a grant on record, is also `funding-grant-missing` beside
     `declaration-missing`; a heading over one, with a model on record, is also
@@ -16247,6 +16687,76 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A link shows the code that made an item, at a commit that holds it as it ran. It does
     not show that the code is right, nor that the reader can open it: a private
     repository's links are written all the same (Basile, 2026-12-15). Accepted.
+
+- **The language server shows `check`'s findings, and reads only G2's pass as the author
+  types** ([editor.md](../editor.md)). Between saves, an edited document shows G2's pass over
+  its unsaved text, and the check's other findings for it moved by the lines added or removed
+  above them; a finding on a line edited stays on that line until the save. Pinned by
+  `tests/test_lsp_reading.py::test_an_edited_document_shows_the_pass_over_its_text_in_place_of_the_check_s`.
+  - A finding has no end column, so the underline covers the word at its column: it stops at
+    white space and leaves out a trailing comma, semicolon, colon, full stop or closing
+    bracket, and does not cover all the finding is about. Pinned by
+    `tests/test_lsp_reading.py::test_the_underline_runs_to_the_end_of_the_word`.
+  - A LaTeX file is read on save only. Accepted.
+  - The pass as the author types reads the namespace, the reference list and the stage as
+    they were when the last check run ended, or when `paper.yaml` or a results file last
+    changed on disk. Accepted.
+  - An input changed outside the editor, and outside `paper.yaml` and the results folder,
+    is read at the next run; and where the client offers no registration of watched files,
+    a change to those two is read at the next run too. Accepted.
+  - After the daily update, the pass as the author types keeps the version the server
+    started with until the editor starts it again, while each check run uses the new one.
+    Accepted.
+  - On the first line of a file saved with a byte-order mark, `check` reads the mark as a
+    character, in front of a `---` or a `#` for instance, so its reading of that line may
+    differ from the pass as the author types, which never sees the mark. The columns of
+    that line's findings are moved back by one. Accepted.
+  - There is no quick fix and no hover. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, a check run in a process of its own
+    puts the project's root first on its module path, so a `.py` file there named like a
+    module the tool imports is imported in its place. A run in the project's spare has the
+    folder the package is installed in there instead (`site-packages`, or `src` in an
+    editable install), ahead of the standard library, so a module installed there under the
+    name of one of the standard library's, an old backport for instance, is imported in
+    its place in the spare. Accepted.
+  - The spare process of each open project holds about 90 MB of memory while it waits,
+    for as long as the server runs. Accepted.
+  - A spare tells that the tool was installed again by the package's `__init__.py`, which
+    every installer writes again. A module of an editable install changed by hand after
+    the spare started, with `__init__.py` left as it was, is checked as the spare imported
+    it. Accepted.
+- **The VS Code and Positron extension starts the server, and no test starts an editor**
+  ([editor.md](../editor.md)). CI installs the extension from its lockfile, compiles it and
+  packages the `.vsix`, and its search for the program runs in Node with `vscode` stood in for.
+  The server's tests hold what it shows, and a test reads what the extension declares, among it
+  that a workspace's settings cannot set `manuscriptGuard.command`. Pinned by
+  `tests/test_vscode_extension.py::test_a_workspace_s_settings_cannot_set_the_program`.
+  - It is not on the VS Code Marketplace or Open VSX until the maintainer publishes it: it is
+    built from the repository and installed from its `.vsix`. Accepted.
+  - It looks for the program when it starts. A copy installed or upgraded without its Install
+    button is used after "manuscript-guard: Restart server", or in a new window. Accepted.
+  - A copy on `PATH` too old to have `lsp` gets no Install button, since it does not say how it
+    was installed: the notification names `manuscript-guard doctor` (Basile, 2026-12-17).
+    Accepted.
+  - It is not bundled: the `.vsix` holds its dependencies' files as npm installs them, some
+    370. Accepted.
+  - Zed starts a language server only from an extension, and the toolkit has none for it.
+    Accepted.
+  - The Python environment chosen in the Python extension may be one the workspace holds, its
+    `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
+    workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
+    a trusted workspace only. Accepted.
+
+- **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
+  CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
+  template is written from the newest `v` tag, as pages.yml builds its page from it, and the
+  job that holds the deploy key runs that tag's `tools/template.py`. So a tag of that form
+  pushed on any commit by someone who can write to this repository would be taken for the
+  release: its number written into the template, and its script run beside the key, which
+  can write to the template repository and nowhere else. Tying the tag to the run's release
+  would need the commit that run released, and the run's head is not it: a run started by
+  `workflow_run` has main's head as it stood when it started (round 1 of #1144). Pinned by
+  `tests/test_template.py::test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

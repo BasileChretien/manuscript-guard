@@ -193,6 +193,17 @@ BINDS_AT = {
     # pandoc ends a plain key: pandoc finds no entry for it, or prints part of it as text.
     "identifier-key-malformed": DRAFTING,
     "identifier-key-cut": DRAFTING,
+    # An identifier key with no entry: never looked up, or looked up and no entry could be
+    # written; and the written entries not what the records write.
+    "identifier-key-not-looked-up": DRAFTING,
+    "identifier-key-unwritten": DRAFTING,
+    "identifier-entries-stale": DRAFTING,
+    # A book's entry written from one catalogue's word: the author holds it against the book
+    # before the co-authors read the draft.
+    "isbn-unconfirmed": INTERNAL_REVIEW,
+    # An identifier key's written entry no person has confirmed is the work cited: a passage,
+    # a co-author's "ok" or an author's sign-off, before the paper is sent.
+    "identifier-key-unconfirmed": SUBMISSION,
     # Model artefacts are never acceptable in text anyone will read.
     "model-artefact": DRAFTING,
     # A cited work with neither a stored copy nor an exception that counts, an exception no

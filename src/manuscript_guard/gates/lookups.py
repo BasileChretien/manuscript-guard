@@ -40,7 +40,8 @@ from manuscript_guard.gates.identifiers import doi_of, pmid_of
 from manuscript_guard.gates.spelling import _variants
 from manuscript_guard.literature import names
 from manuscript_guard.literature.bibfile import read_entries
-from manuscript_guard.literature.lookups import answers_digest, entry_digest, record_path
+from manuscript_guard.literature.lookups import answers_digest, record_path
+from manuscript_guard.literature.written import ARXIV_DOI, binding
 
 GATE = "G7"
 BIB_FILE = "references.bib"
@@ -420,8 +421,9 @@ def _judge(
                 _REDO,
             )
         )
-    wanted = {k: v for k, v in (("doi", doi_of(fields)), ("pmid", pmid_of(fields))) if v}
-    if entry_digest(fields) != record["entry_sha256"]:
+    # An entry `lookup` wrote is bound to its key's identifier, not to its fields.
+    digest, wanted = binding(project, citekey, fields)
+    if digest != record["entry_sha256"]:
         found.append(
             _finding(
                 "lookup-entry-changed",
@@ -598,7 +600,7 @@ def _sealed(project: Project, citekey: str, fields: dict[str, str] | None) -> di
     record, _problems = _read(project, citekey)
     if record is None or answers_digest(record) != record["answers_sha256"]:
         return None
-    wanted = {k: v for k, v in (("doi", doi_of(fields)), ("pmid", pmid_of(fields))) if v}
+    _digest, wanted = binding(project, citekey, fields)
     return record if wanted and record["identifiers"] == wanted else None
 
 
@@ -618,11 +620,25 @@ def currency_facts(project: Project, citekey: str, fields: dict[str, str] | None
     if any(n["type"] in UPDATING for n in crossref.get("updated_by", [])) \
             or _links(answers, "Update in"):  # fmt: skip
         said.append(f"has a later version (looked up on {record['looked_up_on']})")
-    if crossref.get("type") == "posted-content" and crossref.get("preprint_of"):
-        published = ", ".join(f"doi:{d}" for d in crossref["preprint_of"])
+    if published_as(answers):
+        published = ", ".join(f"doi:{d}" for d in published_as(answers))
         said.append(f"is a preprint published since as {published} (looked up on "
                     f"{record['looked_up_on']})")  # fmt: skip
     return said
+
+
+def published_as(answers: dict) -> list[str]:
+    """The DOIs a preprint was published as since: Crossref's `is-preprint-of` of posted
+    content; for an arXiv preprint, DataCite's `IsVersionOf` (which for a dataset at Zenodo
+    names the record of all its versions, not a publication, and is not read there), or the
+    DOI arXiv's own answer gives."""
+    crossref, datacite = _found(answers, "crossref"), _found(answers, "datacite")
+    if crossref.get("type") == "posted-content" and crossref.get("preprint_of"):
+        return list(crossref["preprint_of"])
+    if str(datacite.get("doi", "")).startswith(ARXIV_DOI) and datacite.get("version_of"):
+        return list(datacite["version_of"])
+    given = _found(answers, "arxiv").get("published_as")
+    return [given] if given else []
 
 
 def values_quoted_from(literature: Any) -> dict[str, list[Any]]:
@@ -724,8 +740,8 @@ def _standing(citekey, fields, answers, path, excuse) -> list[Finding]:
             f"@{citekey} carries a notice: {', '.join([*concerns, *linked])}",
             path, "read the notice before relying on the work", WARN,
         ))  # fmt: skip
-    if preprint and crossref.get("preprint_of"):
-        published = ", ".join(f"doi:{d}" for d in crossref["preprint_of"])
+    if published_as(answers):
+        published = ", ".join(f"doi:{d}" for d in published_as(answers))
         found.append(_finding(
             "preprint-published",
             f"@{citekey} is a preprint, published since as {published}",
@@ -847,7 +863,9 @@ def _year(citekey, fields, crossref, datacite, pubmed, path) -> list[Finding]:
     cited = _cited_year(fields)
     years = (
         list(crossref.get("years", {}).values())
-        or [y for y in (datacite.get("year"),) if y]
+        # And the year of each version of an arXiv preprint: a version cited is dated so.
+        or [y for y in (datacite.get("year"), *(int(d[:4]) for d in
+                                               (datacite.get("submitted") or {}).values())) if y]
         or [y for y in (pubmed.get("year"),) if y]
     )
     if cited is None or not years or any(abs(cited - y) <= YEAR_SLACK for y in years):

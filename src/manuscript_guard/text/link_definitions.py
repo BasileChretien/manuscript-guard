@@ -25,6 +25,7 @@ import bisect
 import re
 
 from manuscript_guard.text.attributes import attributes_end
+from manuscript_guard.text.once import read_once
 
 # The quotation marks that open a line, at the margin or in a quotation, which pandoc reads
 # only where a block may start. Their pattern is `(?:[ ]{0,3}>(?:[ ]{0,4}>)*[ ]?)?`, but that
@@ -322,6 +323,7 @@ def _as_typed(scanned: str, text: str, comments: list[tuple[int, int]]) -> str:
     return "".join([*pieces, scanned[at:]])
 
 
+@read_once
 def definitions(text: str, printing: bool = False) -> list[tuple[int, int, str, int]]:
     """Each link definition in `text` as pandoc reads one, or a line whose label holds a `@`,
     outside listings and comments: where it starts and ends, from its label's line to the

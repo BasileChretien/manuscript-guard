@@ -19,7 +19,7 @@ import yaml
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 
-SCHEMA = "manuscript-guard/lookup/3"
+SCHEMA = "manuscript-guard/lookup/4"
 FOLDER = "lookups"
 _SAFE = re.compile(r"[A-Za-z0-9._-]")
 
@@ -33,6 +33,13 @@ def entry_digest(fields: dict[str, str]) -> str:
     """The SHA-256 of a .bib entry's fields as the file writes them, in a fixed order, so
     that `sync-bib` writing the same fields in another order changes nothing."""
     return _digest(fields)
+
+
+def identifier_digest(kind: str, identifier: str) -> str:
+    """What the record of a key that is a work's identifier is bound to: the identifier
+    alone, of its kind (`doi`, `pmid`), as `gates/identifier_keys.normal` writes it. The
+    entry is written from the record, so the record cannot be bound to it."""
+    return _digest({kind: identifier})
 
 
 #: What `answers_sha256` digests: everything in a record but the digest itself.
@@ -94,6 +101,7 @@ __all__ = [
     "answers_digest",
     "entry_digest",
     "file_name",
+    "identifier_digest",
     "folder",
     "read_record",
     "record_path",

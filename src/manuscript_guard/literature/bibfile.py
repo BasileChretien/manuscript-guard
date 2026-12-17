@@ -38,20 +38,15 @@ def read_entries(path: Path, *, braces: bool = False) -> dict[str, dict[str, str
     concatenation, or read a biblatex extended name into its parts. A co-author sees each as the
     file writes it, `M{\\"u}ller` included; DESIGN.md's Known gaps carries that.
     """
-    text = path.read_text(encoding="utf-8", errors="replace")
+    return entries_in(path.read_text(encoding="utf-8", errors="replace"), braces=braces)
+
+
+def entries_in(text: str, *, braces: bool = False) -> dict[str, dict[str, str]]:
+    """Every entry of a `.bib` file's text, as `read_entries` reads the file's."""
     records: dict[str, dict[str, str]] = {}
-    # Anchored at a line start, so an `@` inside a value is not the start of an entry, and
-    # `@comment` is skipped: both were entries of their own before.
-    for start in re.finditer(r"^@(\w+)\s*\{\s*([^,\s]+)\s*,", text, re.MULTILINE):
-        kind, key = start.group(1), start.group(2)
-        if kind.lower() in {"comment", "preamble", "string"}:
-            continue
-        depth, index = 1, start.end()
-        while index < len(text) and depth:
-            depth += {"{": 1, "}": -1}.get(text[index], 0)
-            index += 1
+    for kind, key, _start, body, end in entry_spans(text):
         fields: dict[str, str] = {"type": kind}
-        for piece in _pieces(text[start.end() : index - 1]):
+        for piece in _pieces(text[body : end - 1]):
             name, sign, value = piece.partition("=")
             name = name.strip().lower()
             if not sign or not name.isidentifier():
@@ -69,6 +64,24 @@ def read_entries(path: Path, *, braces: bool = False) -> dict[str, dict[str, str
             fields[name] = " ".join(value.split())
         records[key] = fields
     return records
+
+
+def entry_spans(text: str) -> list[tuple[str, str, int, int, int]]:
+    """Each entry of a `.bib` file's text: its type, its key, where it begins, at its `@`,
+    where its fields begin, and where it ends, after its closing brace. Anchored at a line
+    start, so an `@` inside a value is not the start of an entry, and `@comment`,
+    `@preamble` and `@string` are passed over: each was an entry of its own before."""
+    found = []
+    for start in re.finditer(r"^@(\w+)\s*\{\s*([^,\s]+)\s*,", text, re.MULTILINE):
+        kind, key = start.group(1), start.group(2)
+        if kind.lower() in {"comment", "preamble", "string"}:
+            continue
+        depth, index = 1, start.end()
+        while index < len(text) and depth:
+            depth += {"{": 1, "}": -1}.get(text[index], 0)
+            index += 1
+        found.append((kind, key, start.start(), start.end(), index))
+    return found
 
 
 def _pieces(body: str) -> list[str]:

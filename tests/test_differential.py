@@ -90,6 +90,7 @@ EXAMPLES = dict.fromkeys(READINGS, 300) | {"check": 20, "import": 15, "finding k
                                             "numbers against outputs": 40,
                                             # A PDF typeset and read by pdftotext, twice.
                                             "pdf paragraphs": 20, "pdf sidebars": 20,
+                                            "pdf tables": 20,
                                             # A reviewer's report written and audited.
                                             "report passages": 40}
 #: And how many when the two sides are this same source under two hash seeds.
@@ -97,6 +98,7 @@ RESEEDED = dict.fromkeys(READINGS, 40) | {"check": 3, "import": 2, "finding keys
                                           "plan sections asked": 20,
                                           "case series comparison": 20, "pdf paragraphs": 4,
                                           "pdf sidebars": 4,
+                                          "pdf tables": 4,
                                           "design section headings": 20,
                                           "plan encodings": 20,
                                           "abstracts read apart": 6,
@@ -832,7 +834,7 @@ def test_a_base_that_cannot_make_a_reading_fails_unless_the_change_says_so(
     here: Reader, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The base here is a copy whose `_file` takes an argument this suite's readings do
-    not give. It cannot make the seventeen readings that go through it, and that is not the
+    not give. It cannot make the eighteen readings that go through it, and that is not the
     base lacking them: nothing was compared, so the run fails, unless the pull request
     says in `differential_expected.yaml` that it changed what those readings go through.
     A reading that does not go through `_file` is compared as ever."""
@@ -843,7 +845,7 @@ def test_a_base_that_cannot_make_a_reading_fails_unless_the_change_says_so(
                       "spelling edits", "abbreviation edits",
                       "notation of a PDF's text", "abbreviations of a PDF's text",
                       "organisations cited", "abstracts read apart",
-                      "licence codes", "hard-broken glossaries",
+                      "licence codes", "hard-broken glossaries", "definitions by shape",
                       "lines of a PDF's text a maths font read wrongly"}  # fmt: skip
         assert set(base.broken) == through_it, base.broken
         assert all(why.startswith("TypeError: ") for why in base.broken.values()), base.broken

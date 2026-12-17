@@ -61,6 +61,7 @@ from manuscript_guard.text.comments import unclear_comment_lines
 from manuscript_guard.text.docx import NotADocx, is_docx, read_docx_text, typed_heading_levels
 from manuscript_guard.text.fences import unclear_fence_lines
 from manuscript_guard.text.masking import NUL, front_matter_end, kept_breaks, mask
+from manuscript_guard.text.once import texts_once
 from manuscript_guard.text.reference_lists import (
     Listed,
     ends_a_list_alone,
@@ -1255,10 +1256,98 @@ def pdf_spans(pdf) -> list[tuple[int, int]]:
     """Where a PDF's reference lists are in its text (`auditing.pdf.PdfText`), as 0-based
     lines `[start, end)`: each from its heading, as in a .docx, to the next heading or to
     where a list under no heading ends (`_end_under_no_heading`), at a caption or a title of
-    back matter, since a PDF marks no heading but the lines `auditing.pdf` reads as one."""
+    back matter, since a PDF marks no heading but the lines `auditing.pdf` reads as one; and
+    before the pages after its last entry's (`_end_at_a_page_with_no_entry`). A
+    heading is read by its title, so a list under "References for the supplementary tables"
+    is one under "References" (`auditing.pdf._list_named`)."""
     lines = pdf.text.split("\n")
-    return [(start, _end_under_no_heading(lines, start, end))
-            for start, end in bibliography_spans(pdf.text, pdf.heading_lines)]  # fmt: skip
+    return [(start, _end_at_a_page_with_no_entry(pdf, lines, start,
+                                                 _end_under_no_heading(lines, start, end)))
+            for start, end in bibliography_spans(_titled(pdf), pdf.heading_lines)]  # fmt: skip
+
+
+def _titled(pdf) -> str:
+    """A PDF's text with each line read as the reference list's heading written as its title,
+    "References for the supplementary tables" as "References" (`auditing.pdf._list_named`),
+    so that the list is read from it as from a line that holds the name alone."""
+    from manuscript_guard.text.sections import Section
+
+    lines = pdf.text.split("\n")
+    for line, title in pdf.headings:
+        if Section(title, 1, "", 0).is_references:
+            lines[line - 1] = title
+    return "\n".join(lines)
+
+
+def _end_at_a_page_with_no_entry(pdf, lines: list[str], start: int, end: int) -> int:
+    """Where a PDF's list from `start` ends before `end`: at the first line of the first page
+    after the last one on which a line of the list opens an entry (`_opens_an_entry`). A list
+    ends with its last entry, and a page after it with none, a figure's set alone, its words
+    over its legend, is no more of it (a paper reviewed on 2026-12-16: its list ran on to the
+    end of the next figure's page, the figure's legend and its words unaudited). A page with
+    no entry between two that hold some, a figure set amid the list, stays in it."""
+    pages: dict[int, list[int]] = {}
+    for at in range(start + 1, end):
+        pages.setdefault(pdf.places[at].page, []).append(at)
+    held = [page for page, at in pages.items() if any(_opens_an_entry(lines, one) for one in at)]
+    after = sorted(page for page in pages if held and page > max(held))
+    return pages[after[0]][0] if after else end
+
+
+#: A line that opens on an author list as a reference list's entry does: a surname, then
+#: initials and a comma or a stop, "Smith AB,", or initials each with its stop set close,
+#: "Smith J.A.," (round 1 of #1138), or a comma and initials, each with its stop, set close
+#: or apart, "Smith, A. B.", "Menzel, D.W.,", "Graham, W.,", in whichever style the rest
+#: is set, "Smith AB, Lee CD (2019) Falls. J Things 12:345-56" among them, which no shape
+#: `looks_like_reference` knows reads whole (pdf-multi-C3 of the real-paper corpus).
+_AUTHOR_OPENING = re.compile(
+    rf"\s*[{_CAPITAL}][\w'’-]+(?:\s+[{_CAPITAL}]{{1,4}}[,.]"
+    rf"|\s+[{_CAPITAL}]\.(?:-?[{_CAPITAL}]\.){{1,3}},?"
+    rf"|,\s+[{_CAPITAL}]\.(?:[\s-]?[{_CAPITAL}]\.){{0,3}})(?:[\s,;]|$)"
+)
+
+
+#: A line that opens on an author list with the first person's given name in full, as
+#: Chicago and MLA set it: a surname, a comma, a given name, then its initials, a comma, a
+#: stop or "and", "Bursztyn, Leonardo, Aakaash Rao,", "Groves, Robert M., and Lars Lyberg.",
+#: "Ferguson, Neil. "Capturing" (pdf-med-A1 of the real-paper corpus). A given name is a
+#: capital and small letters, "Carl-Erik" too, so a list of genes, "Skipping, NTRK, ALK",
+#: opens none. A line of prose that opens so, "However, Smith and Lee", keeps a list running
+#: over its page, as before.
+_GIVEN = rf"[{_CAPITAL}][^\W\d_{_CAPITAL}]+"
+_NAMES_OPENING = re.compile(
+    rf"\s*[{_CAPITAL}][\w'’-]+,\s+{_GIVEN}(?:-{_GIVEN})?"
+    rf"(?:(?:\s+[{_CAPITAL}]\.)+|,|\.(?=\s|$)|\s+and\s)"
+)
+
+
+#: An entry's number printed bare before its author list, "198 Cohen YC, Zada M," (a paper
+#: of the reading measure, pmc-PMC11497354, whose last three entries were left out of its
+#: list under a first try).
+_BARE_NUMBER = re.compile(rf"\s*\d{{1,4}}\s+(?=[{_CAPITAL}])")
+
+
+#: An entry's number in parentheses, or before one, and a capital, "(12) Smith, J. A.;" as
+#: ACS numbers its entries, "12) Smith J": an entry, as one numbered "12." or "[12]" is
+#: (`auditing.pdf._NUMBERED_ENTRY`), whatever style follows (round 1 of #1138: a list so
+#: numbered ended at the last page where a line its entries wrapped to opened on authors).
+_PARENTHESISED_ENTRY = re.compile(rf"\s*\(?\d{{1,4}}\)\s+[{_CAPITAL}]")
+
+
+def _opens_an_entry(lines: list[str], at: int) -> bool:
+    """Whether line `at` of a PDF's text opens a reference list's entry: on an entry's number
+    and a capital, the number in parentheses or not (`_PARENTHESISED_ENTRY`), on an author
+    list (`_AUTHOR_OPENING`, `_NAMES_OPENING`), after a bare number (`_BARE_NUMBER`) or not,
+    or with an entry's shape (`looks_like_reference`), alone or with the line after it."""
+    from manuscript_guard.auditing.pdf import _NUMBERED_ENTRY
+
+    line = lines[at]
+    bare = _BARE_NUMBER.match(line)
+    authors = line[bare.end():] if bare else line
+    return bool(_NUMBERED_ENTRY.match(line) or _PARENTHESISED_ENTRY.match(line)
+                or _AUTHOR_OPENING.match(authors)
+                or _NAMES_OPENING.match(authors) or looks_like_reference(line)
+                or looks_like_reference(" ".join(lines[at : at + 2])))  # fmt: skip
 
 
 #: The number a reference list's entry opens with, in the form the list numbers it: "3.",
@@ -1790,6 +1879,7 @@ def is_lock_file(path: Path) -> bool:
     return path.name.startswith("~$")
 
 
+@texts_once()
 def audit(
     papers: list[Path],
     backing: list[Path] | None,
@@ -1993,7 +2083,8 @@ def _views(source: _Source) -> list:
         return [sentences.View(source.path, source.text, read, place=source.part,
                                cuts=sentences.latex_cuts(source.latex),
                                cites=tuple(sentences.latex_cites(source.latex, read)),
-                               headings=sentences.latex_headings(source.latex))]  # fmt: skip
+                               headings=sentences.latex_headings(source.latex),
+                               markdown=False)]  # fmt: skip
     # A .docx a paragraph a line, a PDF a line of a paragraph a line: neither is Markdown.
     typed = source.lines_are_blocks
     docx = typed and not source.wrapped
@@ -2019,7 +2110,8 @@ def _views(source: _Source) -> list:
     # A front matter's abstract first: it stands before the body (round 2 of #482).
     return [*views, sentences.View(
         source.path, source.text, read, lines=docx, place=source.part, cites=tuple(cites),
-        notes=notes, headings=sentences.line_spans(source.text, source.heading_lines))]
+        notes=notes, headings=sentences.line_spans(source.text, source.heading_lines),
+        markdown=not typed)]
 
 
 def _lists(report: AuditReport) -> dict[Path, object]:

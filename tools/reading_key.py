@@ -134,6 +134,12 @@ class Key:
     listed: str = ""
     #: The words of the texts it holds that are another's: a decision letter, a response.
     apart: str = ""
+    #: The words of its tables' cells (`table`), row by row, which `text` holds with the rest;
+    #: and `text` less them.
+    tables: str = ""
+    untabled: str = ""
+    #: The words of each cell of its tables, one string to a cell.
+    cells: tuple[str, ...] = ()
 
 
 def parse(data: bytes) -> ET.Element:
@@ -250,6 +256,7 @@ def key_of(data: bytes) -> Key:
         year=min((year for year in years if year), default=""), references=references,
         headings=tuple(_headings(article)), displays=_displays(own),
         cited=frozenset(cited), cites=cites, **_texts(article),
+        cells=tuple(words_of(one) for one in own if one.tag in ("td", "th")),
     )  # fmt: skip
 
 
@@ -260,11 +267,11 @@ def _texts(article: ET.Element) -> dict[str, str]:
     front = article.find("front")
     statements = list(_statements(front, frozenset(id(one) for one in abstracts)))
     left = frozenset({"ref-list", "boxed-text", *_APART})
-    text = [words_of(one, left) for one in abstracts]
-    text += [words_of(article.find(part), left) for part in ("body", "back", "floats-group")]
     return {
         "abstract": words_of(abstracts[0]) if abstracts else "",
-        "text": " ".join(one for one in text if one),
+        "text": _text(article, abstracts, left),
+        "untabled": _text(article, abstracts, left | {"table"}),
+        "tables": " ".join(words_of(one) for one in _own(article) if one.tag == "table"),
         "front": words_of(front, frozenset(_APART),
                           frozenset(id(one) for one in (*abstracts, *statements)),
                           given_first=True),
@@ -275,6 +282,14 @@ def _texts(article: ET.Element) -> dict[str, str]:
                            if one.tag == "ref-list"),
         "apart": " ".join(words_of(one) for one in article if one.tag in _APART),
     }  # fmt: skip
+
+
+def _text(article: ET.Element, abstracts: list[ET.Element], left: frozenset[str]) -> str:
+    """The words of the paper's own Abstracts, its body, its back matter and its floats, the
+    elements `left` names left out."""
+    text = [words_of(one, left) for one in abstracts]
+    text += [words_of(article.find(part), left) for part in ("body", "back", "floats-group")]
+    return " ".join(one for one in text if one)
 
 
 def _statements(element: ET.Element | None, abstracts: frozenset[int]) -> Iterator[ET.Element]:

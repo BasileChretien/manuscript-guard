@@ -578,6 +578,20 @@ def _summaries() -> Reading:
     return summaries
 
 
+@reading("claims sentences")
+def _claims_sentences() -> Reading:
+    """Each sentence of a Markdown text as `claims` cuts it, by its key: the cut G8,
+    `reworded`, the software named in the Methods, the interval words, the places of quotes,
+    `communicate` and the audit's cited sentences and causal words all read through
+    (`claims.sentence_pieces`)."""
+    from manuscript_guard.claims import sentences
+
+    def cut(text: str) -> list[str]:
+        return [one.key for one in sentences(text)]
+
+    return cut
+
+
 @reading("summary claims")
 def _summary_claims() -> Reading:
     """Each sentence of a file's summaries G8 says claims more than every Results sentence
@@ -1190,6 +1204,19 @@ def _statements() -> Reading:
         have nothing under them (`gates/statements.py`)."""
         return {"stated": stated(text),
                 "empty": [[heading.title, heading.line] for heading in empty_headings(text)]}
+
+    return read
+
+
+@reading("data statement found")
+def _data_statement_found() -> Reading:
+    from manuscript_guard.gates.data_statement import statement_text
+
+    def read(text: str) -> str | None:
+        """The text G4's data checks read as a main text's Data availability statement, where
+        the journal's profile names no heading of its own, or None where it finds none
+        (`data_statement.statement_text`)."""
+        return statement_text(text)
 
     return read
 
@@ -2001,6 +2028,45 @@ def _title_held() -> Reading:
     return held
 
 
+@reading("written titles")
+def _written_titles() -> Reading:
+    """A registry's title as `lookup` writes it into the entry of a work cited by its DOI or
+    PMID (`literature/written.title`), and the words G7 compares of the written title once
+    `references.bib` is read, its braces gone."""
+    from manuscript_guard.gates.lookups import title_words
+    from manuscript_guard.literature.bibfile import read_entries
+    from manuscript_guard.literature.written import title
+
+    def written(given: str) -> list[Any]:
+        value = title(given)
+        with tempfile.TemporaryDirectory() as folder:
+            bib = Path(folder) / "references.bib"
+            bib.write_text(f"@article{{k,\n  title = {{{value}}},\n}}\n", encoding="utf-8")
+            read = read_entries(bib)["k"]["title"]
+        return [value, title_words(read)]
+
+    return written
+
+
+@reading("catalogue titles")
+def _catalogue_titles() -> Reading:
+    """Whether the entry of a book cited by its ISBN rests on one catalogue's word, where
+    Open Library gives one title, with its subtitle apart, and Citoid another, each way round
+    (`literature/written.unconfirmed`)."""
+    from manuscript_guard.literature.written import unconfirmed
+
+    def one(library: str, subtitle: str, citoid: str) -> str | None:
+        found = {"status": "found", "title": library, "subtitle": subtitle}
+        return unconfirmed({"open_library": found, "citoid": {"status": "found",
+                                                              "title": citoid}})  # fmt: skip
+
+    def said(given: dict[str, str]) -> list[str | None]:
+        return [one(given["library"], given["subtitle"], given["citoid"]),
+                one(given["citoid"], given["subtitle"], given["library"])]
+
+    return said
+
+
 @reading("title alike")
 def _title_alike() -> Reading:
     """How alike a cited title is to a registered one, each way, by which G7 takes a work a
@@ -2773,6 +2839,23 @@ def _word_lists_marked_converted() -> Reading:
     return read
 
 
+@reading("pdf order kept")
+def _pdf_order_kept() -> Reading:
+    """Which of a PDF's two readings the audit keeps, and whether the margin's numbers are
+    read in it (`auditing.pdf._kept`): its layout order and its drawing order as `pdftotext`
+    would give them, under the program named."""
+    from manuscript_guard.auditing.pdf import _kept
+    from manuscript_guard.proof.reading import _paged
+
+    def read(given: dict[str, str]) -> dict[str, Any]:
+        found = [(_paged(f"pdftotext, {order}", given[order].split("\f")), given[order])
+                 for order in ("layout order", "drawing order")]  # fmt: skip
+        paged, _text = _kept([one for one in found if one[0].lines], given["family"])
+        return {"kept": paged.reader.split(", ")[-1], "numbered": paged.numbered}
+
+    return read
+
+
 @reading("pdf headings")
 def _pdf_headings() -> Reading:
     """The headings a PDF's lines are read as, each `(line, title)`, those that are the
@@ -2832,6 +2915,33 @@ def _pdf_paragraphs() -> Reading:
     return read
 
 
+@reading("line cuts")
+def _line_cuts() -> Reading:
+    from manuscript_guard.auditing import gates
+
+    def read(given: dict[str, Any]) -> list[list[str]]:
+        """A PDF's rebuilt lines and G6's copy of them with each word cut at a line's end
+        joined (`auditing.gates._joined`)."""
+        headings = {int(line): tuple(said) for line, said in given["headings"].items()}
+        texts, cited = gates._joined(list(given["texts"]), list(given["cited"]),
+                                     tuple(given["paragraphs"]), headings)
+        return [texts, cited]
+
+    return read
+
+
+@reading("hyphens dropped")
+def _hyphens_dropped() -> Reading:
+    from manuscript_guard.auditing import gates
+
+    def read(texts: list[str]) -> list[str]:
+        """A PDF's lines as pdftotext gives them, each short form the paper prints with
+        hyphens read with them (`auditing.gates._hyphens_put_back`)."""
+        return gates._hyphens_put_back(list(texts))
+
+    return read
+
+
 @reading("pdf sidebars")
 def _pdf_sidebars() -> Reading:
     """A PDF whose first page sets the publisher's sidebar (`generated.pdf_sidebars`) read
@@ -2861,6 +2971,14 @@ def _pdf_sidebars() -> Reading:
                 "found": sorted(found.code for found in [*run.writing, *run.language])}
 
     return read
+
+
+@reading("pdf tables")
+def _pdf_tables() -> Reading:
+    """`pdf paragraphs` of a paper that sets every kind of table the audit reads as one
+    display (`generated.pdf_tables`): under a legend and with none, across a page and in a
+    column, going on onto the next page; each cell set as a block of its own."""
+    return _pdf_paragraphs()
 
 
 @reading("word paragraphs")
@@ -3277,6 +3395,15 @@ def _abbreviations() -> Reading:
 
     _file("")
     return abbreviations
+
+
+@reading("definitions by shape")
+def _definitions_by_shape() -> Reading:
+    """`abbreviations`, of a text that holds every shape of definition and of none
+    (`generated.bracketed`): apart, since each of its examples holds every shape, a note's
+    comma pairs among them (Basile, 2026-12-16, "Label or run"), which the texts of
+    `abbreviations` draw only now and then."""
+    return _abbreviations()
 
 
 @reading("JATS full texts")

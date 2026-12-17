@@ -25,6 +25,7 @@ them.
 **[Check a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/)** ·
 **[Start a paper](docs/getting-started.md)** ·
 **[See it catch a mistake](https://github.com/BasileChretien/manuscript-guard#see-it-catch-a-mistake)** ·
+**[An invented paper, audited](docs/showcase.md)** ·
 **[For supervisors and groups](docs/teams.md)**
 
 ## See it catch a mistake
@@ -456,9 +457,9 @@ what it does. Each takes `--help`.
 - **[Setup & Guide](docs/commands.md#setup--guide):** start a project (`init`), or start it
   from the authors' answers (`setup`), say which programs to install beside it (`doctor`),
   say what to do now (`next`), and write a setting of `paper.yaml` (`set`).
-- **[Checking & Audit](docs/commands.md#checking--audit):** run every gate (`check`), audit a
-  paper written some other way (`audit`), and set a revision beside the version before it
-  (`compare`).
+- **[Checking & Audit](docs/commands.md#checking--audit):** run every gate (`check`), show its
+  findings in the editor (`lsp`), audit a paper written some other way (`audit`), and set a
+  revision beside the version before it (`compare`).
 - **[Analysis & Data](docs/commands.md#analysis--data):** run the analysis again and compare
   every value (`verify`), take in what a script writes on its own (`harvest`), and register
   the folder, kept from the agent by the operating system, that holds the data (`vault`).
@@ -552,6 +553,7 @@ everywhere.
 | [One number, followed through the code](docs/one-number.md) | one value of the example from the analysis to the document: who handles it at each step, and the test that fails if the step is broken |
 | [Features](docs/features.md) | everything it is meant to do, on one picture of a paper's stages, each feature with what does it and the tests that prove it |
 | [What is checked](docs/gates.md) | each gate and what it holds, and what `check` says when it ends |
+| [Findings in the editor](docs/editor.md) | `lsp`, the language server, and the VS Code and Positron extension: `check`'s findings underlined in the editor, after each save and as you type |
 | [Commands](docs/commands.md) | every command, in the groups of `manuscript-guard --help`, with what it does |
 | [Agent tools](docs/agent-tools.md) | Claude Code, Codex and the others: installing, updating, what each enforces |
 | [A review panel read by several models](docs/review-panel.md) | internal review by people, an agent, or models from several providers |
@@ -620,7 +622,9 @@ false alarm or a miss, reported with the smallest text that shows it. The
 report for you to read and post. A profile of a journal you submit to
 ([journal profiles](docs/journal-profiles.md)) and a recipe for a reporting checklist that
 is missing are contributions too.
-[Testers wanted](docs/testers.md) asks for one audit of your own paper.
+[Testers wanted](docs/testers.md) asks for one audit of your own paper; it is also in
+[Japanese](docs/testers.ja.md) and [Chinese](docs/testers.zh.md), as is the
+[landing page](https://basilechretien.github.io/manuscript-guard/).
 [CONTRIBUTING.md](CONTRIBUTING.md) says how, and [supporting the project](docs/funding.md)
 lists the ways to help, with and without money.
 

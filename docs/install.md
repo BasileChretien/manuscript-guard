@@ -115,6 +115,11 @@ pip install --upgrade manuscript-guard
 pipx upgrade manuscript-guard
 ```
 
+A copy that conda or pixi installed is theirs to update, not pip's:
+`conda update -c conda-forge manuscript-guard` in its environment, or `pixi global update
+manuscript-guard`. `doctor` gives the line for the copy you have (below). The warning below
+does not yet: it gives pip's line whatever installed the copy.
+
 The warning at the start of a session names the plugin's release, not the latest:
 `pip install manuscript-guard==<number>`, and for pipx `pipx install --force
 manuscript-guard==<number>`. Either moves a copy to that release wherever it was installed
@@ -163,18 +168,34 @@ a place renv fetches from (GitHub, GitLab, Bitbucket, a git remote or a URL). Ou
 project it lists what every project needs, and each of the others with the kind of project that needs
 it. It ends with one command for this system's package manager, winget on Windows, Homebrew
 on macOS or apt on Debian and Ubuntu, that installs every missing piece that manager can,
-and a link and a sentence for each step only you can take. It exits 1 while something needed
+and a link and a sentence for each step only you can take. Where pandoc or poppler is needed
+and missing (a LaTeX project needs only poppler) and conda-forge has manuscript-guard, it also
+offers `pixi global install manuscript-guard`, which installs a copy of manuscript-guard of
+its own from conda-forge, with pandoc and poppler. It exits 1 while something needed
 is missing, so a script can ask it too, and `--json` gives the same for an agent (schema
 `manuscript-guard/doctor/1`).
 
 It also says which of the programs it found have a newer version, as the package manager
 that installed them sees it: winget, Homebrew or apt; uv for a tool installed with `uv tool`,
-such as the Zotero MCP server; pip, or uv or pipx, for manuscript-guard itself; CRAN, for
+such as the Zotero MCP server; pip, or uv or pipx, for manuscript-guard itself, or
+conda-forge for a copy conda or pixi installed (below); CRAN, for
 the jsonlite and digest R loads; and GitHub's latest release for Better BibTeX. The
 plugin is held to the package, as the session-start hook holds them. A program the manager
 has no record of, one installed by hand, is said to have nothing newer from that manager. One
 whose manager does not answer in two minutes, offline for instance, is said not to be
 checked, and nothing fails for it. An editable install from a checkout is git's to update.
+A copy that conda or pixi installed is never given pip, which would put PyPI's files over
+conda's while conda's record of the package went on naming the old version. doctor knows one
+by the `conda-meta` folder of the environment it runs in, and holds it to the latest version
+conda-forge's record at anaconda.org names, since conda-forge has each release some time
+after PyPI. A conda environment's copy is updated by `conda update --prefix <the environment>
+-c conda-forge manuscript-guard`, and one pixi global installed, in `~/.pixi/envs` or under
+`PIXI_HOME` where that is set, by `pixi global update` of its environment
+(`manuscript-guard`, where `pixi global install manuscript-guard` made it). A copy in a pixi
+workspace's environment, wherever the workspace keeps it, stays at the workspace's lock, as an
+renv project's R packages do: doctor says that `pixi update manuscript-guard`, run in the
+workspace, updates it. A copy pip installed into a conda environment, or into one of pixi
+global's, keeps pip's line, which only `--install` runs, after your yes.
 The report ends with the commands that update what is out of date, a line each, to paste
 together. On Windows, a line that starts with `&` runs a program whose path is in double
 quotes, as a path with a space, a backslash or one of `' & ( ) ; , { } | < >` in it is, and
@@ -218,8 +239,10 @@ updates what is out of date and installs what the project needs and lacks, with 
 for what asks for an administrator's rights. Run outside a project, it installs nothing and
 only updates. On Windows, winget is held to installers for you
 alone, so a program installed for every user is left as it is, and so is one for which
-winget has no installer for you alone, such as R or Quarto. On Linux, nothing that needs `sudo` is run. It installs no optional piece, and leaves
-the R packages of an renv project at their lock. Better BibTeX's file is saved in your
+winget has no installer for you alone, such as R or Quarto. On Linux, nothing that needs `sudo` is run. It never runs pip in a conda environment:
+conda or pixi updates a copy they installed, conda told `--yes`, and pip's own copy there is
+left for `doctor --install`. It installs no optional piece, and leaves the R packages of an
+renv project, and a pixi workspace's copy, at their lock. Better BibTeX's file is saved in your
 Downloads folder, as above, for you to drag onto Zotero's Tools > Plugins window. The next
 `doctor` or `next` says once what it updated and installed, and names what it left for
 `doctor --install`, which asks your yes. A program that was open meanwhile keeps the old
@@ -270,7 +293,7 @@ Linux, doctor gives each piece's page.
 | | Needed for | Without it |
 |---|---|---|
 | **pandoc** | `build`, `submit`, and what `check` says of TeX in the text | You cannot produce a .docx. Every gate still runs but that one finding: `check` passes, and says in a note that the build judges TeX in the text |
-| **Zotero + Better BibTeX** | live citation fields, `sync-bib`, `sync-sources` | Builds fall back to the committed `references.bib`; citation-key pinning goes unchecked; sources are saved under `literature/sources/` by hand |
+| **Zotero + Better BibTeX** | live citation fields, `sync-bib`, `sync-sources` | Builds fall back to the committed `references.bib`; citation-key pinning goes unchecked; sources are saved under `literature/sources/` by hand. A work cited by its DOI, PMID, arXiv identifier or ISBN, `[@doi:10.1038/nature12373]`, needs no Zotero: `lookup` writes its entry |
 | **poppler** (`pdftotext`) or **pypdf** | reading PDF sources and PDF figures | Those sources are reported as unverifiable rather than passed |
 | **poppler** or **Xpdf** (`pdftotext`, `pdfinfo`) | `audit` and `compare` reading a PDF manuscript; `pdfinfo` reads its Author field for `--journal` | A PDF manuscript is refused with a sentence (pypdf is not used for it); without `pdfinfo` the Author field is said not to be read |
 | **poppler**'s `pdftotext` (not Xpdf's) | `audit` rebuilding a PDF manuscript's lines into paragraphs for G6 and G14, from where each word is set (below) | G6 and G14 read the PDF's lines as `pdftotext` gives them, and the report says why |

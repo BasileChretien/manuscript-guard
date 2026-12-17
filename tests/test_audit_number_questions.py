@@ -39,7 +39,10 @@ def _line(text: str, words: str) -> int:
 
 
 def _of(found: dict) -> list[dict]:
-    return [one for one in found["findings"] if one["section"] == report.ABSTRACT]
+    """The Abstract's findings but its notes of where a number was found, which
+    `test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more` holds."""
+    return [one for one in found["findings"]
+            if one["section"] == report.ABSTRACT and one["code"] != "abstract-found"]
 
 
 #: The shape of docx-med-B1 of the real-paper corpus: the Introduction holds the study's own

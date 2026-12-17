@@ -23,8 +23,7 @@ from functools import lru_cache
 from itertools import accumulate
 from pathlib import Path
 
-import yaml
-
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import without_spans
 from manuscript_guard.text.blocks import Unprinted, read_blocks
 from manuscript_guard.text.masking import comparison_escapes
@@ -114,7 +113,7 @@ def _pieces(document: dict) -> dict[str, str]:
 
 
 def _load_rules(filename: str, section: str, kind: str) -> tuple[Rule, ...]:
-    document = yaml.safe_load((DATA_DIR / filename).read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA_DIR / filename)
     return _rules_of(document, section, kind)
 
 
@@ -140,7 +139,7 @@ def _rules_of(document: dict, section: str, kind: str) -> tuple[Rule, ...]:
 def _shipped() -> tuple[tuple[Rule, ...], tuple[Rule, ...], tuple[str, ...]]:
     conventions = _load_rules("conventions.yaml", "conventions", CONVENTION)
     structural = _load_rules("structural.yaml", "structural", STRUCTURAL)
-    terms = yaml.safe_load((DATA_DIR / "terms.yaml").read_text(encoding="utf-8"))["terms"]
+    terms = shipped_yaml(DATA_DIR / "terms.yaml")["terms"]
     ordered = tuple(sorted((str(t).lower() for t in terms), key=len, reverse=True))
     return conventions, structural, ordered
 

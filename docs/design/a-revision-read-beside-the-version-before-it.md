@@ -96,17 +96,28 @@ text cannot give is claimed (`auditing.pdf`). `audit` reads a PDF named on its o
 **Reading.** `pdftotext`, in UTF-8, in both its orders (`proof.reading._pdftotext`), each read
 as `proof` reads one (`_paged`: the running head and foot, the page's number and the margin's
 line numbers taken out, the printed number of each line kept where the PDF prints them). One
-reading is kept: the one in which the margin's numbers were read; then, where the `pdftotext`
-is poppler's, the drawing order; then the one with more lines, then the layout order. On this
-machine's two builds (2026-10-30): Xpdf 4.00's layout order gives a paragraph a line, a page's
-text one line where a manuscript's lines are numbered, and its drawing order a line a line;
-poppler 24.04's layout order sets the margin's numbers apart as a column, which `_paged` drops,
-and its drawing order keeps each in front of its line. Poppler's drawing order is kept because
-its layout order, on two columns, sets a numbered reference list's first entry after lines of
-the column before, and the entries are then not told apart; its drawing order reads a page as
-Xpdf's does (Basile, 2026-12-16: lists told apart on the 200 papers of the reading measure, 179
-in poppler's drawing order, 178 by Xpdf, 119 as poppler's reading was kept before). Without
-`pdftotext` a PDF is refused with one sentence, exit 2, before anything is read: pypdf is no
+reading is kept. Where the `pdftotext` is poppler's and its drawing order holds fewer than 95%
+of the layout order's words, the layout order; otherwise the one in which the margin's numbers
+were read; then, under poppler, the drawing order; then the one with more lines, then the
+layout order. On this machine's two builds (2026-10-30): Xpdf 4.00's layout order gives a
+paragraph a line, a page's text one line where a manuscript's lines are numbered, and its
+drawing order a line a line; poppler 24.04's layout order sets the margin's numbers apart as a
+column, which `_paged` drops, and its drawing order keeps each in front of its line. Poppler's
+drawing order is kept because its layout order, on two columns, sets a numbered reference
+list's first entry after lines of the column before, and the entries are then not told apart;
+its drawing order reads a page as Xpdf's does (Basile, 2026-12-16: lists told apart on the 200
+papers of the reading measure, 179 in poppler's drawing order, 178 by Xpdf, 119 as poppler's
+reading was kept before). Where a PDF sets its words apart by where it draws them rather than
+by a space, poppler's drawing order runs them together ("Single-nucleusepigenomicprofiling")
+and holds fewer words, each counted where it holds a letter: 68% to 94% of the layout order's
+on the five PDFs measured that do it (three of the 200 papers, pdf-med-C6 and C8 of the
+real-paper corpus), and 97.5% or more on the 250 others. Below 95% the layout order is kept,
+though a reading run together often has more lines, and though the margin's numbers are read in
+the drawing order alone, so that its lines are then placed by page and line without the numbers
+the PDF prints (`auditing.pdf.DRAWN_WORDS`, Basile, 2026-12-16). A number is no word there:
+numbers left in a reading, the margin's among them where they are not read as line numbers,
+would lift a reading run together over the bound (review of #1131). Without `pdftotext` a PDF
+is refused with one sentence, exit 2, before anything is read: pypdf is no
 runtime dependency, and a PDF read some other way would not be read as this says. A PDF that
 gives no text, a scan, is refused too; one `pdftotext` fails on (a damaged or encrypted file)
 or does not answer is refused with that, not called a scan (round 1 of #486). `pdftotext` is

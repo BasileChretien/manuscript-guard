@@ -60,8 +60,6 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard import claims
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.communicate import (
@@ -76,6 +74,7 @@ from manuscript_guard.contracts import load_namespace
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.reworded import facts
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import VALUE_NAMESPACES, parse, substitute
 from manuscript_guard.text.tokens import find_atoms
@@ -102,7 +101,7 @@ CLAIM_CODES = {
 
 @lru_cache(maxsize=1)
 def channels() -> dict:
-    document = yaml.safe_load(CHANNELS.read_text(encoding="utf-8"))
+    document = shipped_yaml(CHANNELS)
     return document["channels"]
 
 

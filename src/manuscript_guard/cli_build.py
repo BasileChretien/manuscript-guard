@@ -23,7 +23,6 @@ from types import ModuleType
 from typing import TYPE_CHECKING
 
 from manuscript_guard import running
-from manuscript_guard.classify import Classifier
 from manuscript_guard.contracts import ContractError, load_namespace, load_project, read_text
 from manuscript_guard.findings import WARN, Finding, Report, merge_all
 from manuscript_guard.policy import STAGES, apply_stage, resolve_stage
@@ -317,36 +316,16 @@ def _build_annotated(project, namespace, results, assembled, args) -> int:
     one that reaches a journal.
     """
     from manuscript_guard.annotate import (
-        annotate,
+        annotate_assembled,
         appendix,
         figure_sheet,
         finish,
         legend,
         styled_reference,
     )
-    from manuscript_guard.build.assemble import Assembled
     from manuscript_guard.build.document import ANNOTATED, LIVE, OFFLINE, pandoc
-    from manuscript_guard.gates.pointers import display_numbers
 
-    classifier = Classifier.load(project.extra_conventions, project.extra_terms)
-    numbers = display_numbers(project)
-    counter = [0]
-    marked: list[Assembled] = []
-    marks = []
-    for item in assembled:
-        source = read_text(item.path) if item.path.exists() else item.text
-        text, found = annotate(
-            source,
-            namespace,
-            classifier,
-            counter=counter,
-            results=results,
-            project=project,
-            pandoc=pandoc(),
-            numbers=numbers,
-        )
-        marked.append(Assembled(path=item.path, text=text, nocite=item.nocite))
-        marks.extend(found)
+    marked, marks = annotate_assembled(project, assembled, namespace, results, pandoc())
 
     build_dir = project.path("build")
     reference = styled_reference(pandoc(), build_dir / ".cache" / "annotated-reference.docx")

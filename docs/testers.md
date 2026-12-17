@@ -1,5 +1,7 @@
 # Testers wanted
 
+**English** · [日本語](testers.ja.md) · [中文](testers.zh.md)
+
 manuscript-guard reads a scientific manuscript and says which of its numbers, words and
 references do not hold together. It is alpha. Its warnings have been judged on a set of real
 papers ([how often a warning is wrong](false-alarms.md)), and that set holds no results files,

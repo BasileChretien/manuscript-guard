@@ -68,8 +68,10 @@ or not checkable there. A sentence that claims more than its passage, "showed" f
 found an association, is a warning that names the words that moved: read it, and say what the
 work says.
 
-Quote the paper on lines that open on `>`, as the skeleton does: a quoted line is the paper's,
-and the numbers in brackets in it are not held to the report's References.
+Quote the paper on lines that open on `>`, with a blank line above, as the skeleton does: a
+quoted line is the paper's, and the numbers in brackets in it are not held to the report's
+References. A `>` straight under a line of the report's own is that paragraph's, as pandoc
+reads it, so rewrap a sentence that would put one at a line's start.
 
 ## A paper a journal sent to be refereed
 

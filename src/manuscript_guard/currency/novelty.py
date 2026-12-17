@@ -23,9 +23,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.shipped import shipped_yaml
 
 DATA = Path(__file__).parent.parent / "data" / "novelty_claims.yaml"
 #: The lists, in the order a sentence is read by them.
@@ -76,7 +75,7 @@ def _expanded(pattern: str, fragments: dict[str, str], depth: int = 0) -> str:
 @lru_cache(maxsize=1)
 def rules() -> tuple[Rule, ...]:
     """The three lists, in the order a sentence is read by them."""
-    document = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA)
     fragments = {name: " ".join(str(text).split()) for name, text in
                  (document.get("fragments") or {}).items()}  # fmt: skip
     out = []
@@ -91,7 +90,7 @@ def rules() -> tuple[Rule, ...]:
 @lru_cache(maxsize=1)
 def nothing_left_out() -> frozenset[str]:
     """The words a `not_searched` may not be, folded as `_folded_note` folds it."""
-    document = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA)
     return frozenset(_folded_note(str(word)) for word in document.get("nothing_left_out") or ())
 
 

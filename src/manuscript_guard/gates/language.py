@@ -56,8 +56,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import yaml
-
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.dictionary import load_dictionary
 from manuscript_guard.contracts.project import PAPER_FILE, Project
@@ -81,6 +79,7 @@ from manuscript_guard.keys import NONE, Keyed
 from manuscript_guard.keys import placed as placed_in
 from manuscript_guard.paths import SHIPPED_RECIPES
 from manuscript_guard.policy import DRAFTING
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import span_markup, strip_attributes
 from manuscript_guard.text.blocks import Heading, find_headings
 from manuscript_guard.text.inline import (
@@ -282,6 +281,36 @@ _PAIRED = re.compile(
     rf"(?<![\w/.\-])(?P<shorts>{_PARTS}(?:/{_PARTS})*)[ \t\N{{NO-BREAK SPACE}}]*(?P<sign>[=:])"
     r"(?=[ \t\N{NO-BREAK SPACE}]*(?P<long>[^;,.=:|()\[\]\r\n\x00]{1,300}))"
 )
+#: A comma pair, "HCQ, hydroxychloroquine", as a note's list of abbreviations gives it: a short
+#: form, a comma and its long form, ended by a semicolon or a stop or by its paragraph's end. The
+#: long form is matched on into the next line of its paragraph, but not into a line that opens a
+#: new block (`_NEW_BLOCK`), so that the run is read on past it; such a pair defines nothing
+#: (`_COMMA_PAIR_WRAPS`). It holds no comma, sign, bracket or cell's bar (Basile, 2026-12-16,
+#: "Label or run"; `_comma_pairs`).
+_COMMA_PAIR = re.compile(
+    rf"(?P<short>{_PARTS}),[ \t\N{{NO-BREAK SPACE}}]+(?P<long>[^;,.=:|()\[\]\r\n\x00]+"
+    r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))(?![ \t>]*(?:[-*+][ \t]|\d{1,9}[.)][ \t]|\\item(?![A-Za-z])"
+    r"|\||#))[^;,.=:|()\[\]\r\n\x00]+)*)(?P<end>[;.](?=\s|\Z)|(?=[ \t]*(?:\r?\n[ \t]*\r?\n|\Z)))"
+)
+#: A line break in a comma pair's long form: the pair defines nothing, as a long form after a
+#: sign that runs on defines nothing (`_RUNS_ON`), since the words after the break may be the
+#: next sentence's, "ICU, intensive care unit" over "Data are shown." (round 1 of #1118; Basile,
+#: 2026-12-17, "Defines nothing").
+_COMMA_PAIR_WRAPS = re.compile(r"\n")
+#: The label a note's list opens with, "Abbreviations:", in bold or not, and what may stand
+#: between it and its first pair.
+_PAIRS_LABEL = re.compile(
+    r"(?<![\w-])[*_]{0,3}abbreviations?[*_]{0,3}[ \t]*:[*_]{0,3}[ \t\N{NO-BREAK SPACE}]*",
+    re.IGNORECASE,
+)
+#: Where a pair of a run may open: a line's start, or after a semicolon, a stop or a colon and
+#: a space.
+_PAIR_OPENS = re.compile(r"^[ \t]*|(?<=[;.:])[ \t\N{NO-BREAK SPACE}]+", re.MULTILINE)
+#: What stands between two pairs of a run, after the first one's divider: spaces, and a line's
+#: end that is no paragraph's.
+_BETWEEN_PAIRS = re.compile(r"[ \t\N{NO-BREAK SPACE}]*(?:\r?\n(?![ \t]*(?:\r?\n|\Z))[ \t]*)?")
+#: How many pairs a run with no label holds at the least.
+_FEWEST_IN_A_RUN = 2
 #: A long form that runs on into the next line of its paragraph, no stop or separator at its
 #: line's end: "BDI = Beck Depression" over "Inventory.", which defines nothing, since a
 #: wrapped long form cannot be told from a sentence after it (Basile, 2026-11-16, "Wrapped
@@ -506,14 +535,14 @@ class _Scope:
 def _shipped() -> tuple[frozenset[str], frozenset[str]]:
     """What needs no definition anywhere: the shipped list and the names of the reporting
     guidelines the toolkit knows; and the names G2 already reads as names, in lower case."""
-    listed = yaml.safe_load((DATA / "abbreviations.yaml").read_text(encoding="utf-8"))
+    listed = shipped_yaml(DATA / "abbreviations.yaml")
     known = {str(entry) for entry in listed.get("known", ())}
     if SHIPPED_RECIPES.exists():
         for recipe in SHIPPED_RECIPES.glob("*.recipe.yaml"):
             name = recipe.name[: -len(".recipe.yaml")]
             # `TRIPOD-development` is a recipe; the guideline a manuscript names is TRIPOD.
             known.update((name, name.split("-")[0]))
-    terms = yaml.safe_load((DATA / "terms.yaml").read_text(encoding="utf-8"))
+    terms = shipped_yaml(DATA / "terms.yaml")
     return frozenset(known), frozenset(str(term).lower() for term in terms.get("terms", ()))
 
 
@@ -543,7 +572,7 @@ def _listed(value: object) -> set[str]:
 def _statistical() -> frozenset[str]:
     """The statistical abbreviations a style manual lets stand undefined
     (`data/statistical_abbreviations.yaml`)."""
-    listed = yaml.safe_load((DATA / "statistical_abbreviations.yaml").read_text(encoding="utf-8"))
+    listed = shipped_yaml(DATA / "statistical_abbreviations.yaml")
     return frozenset(str(entry) for entry in listed.get("exempt", ()))
 
 
@@ -1965,7 +1994,7 @@ def _definitions(
     bracketed = {at for at, _short, _long in found}
     found += [each for each in _dashed(prose, typed) if each[0] not in bracketed]
     taken = {at for at, _short, _long in found}
-    paired = _paired(prose, typed, frozenset(after_long))
+    paired = [*_paired(prose, typed, frozenset(after_long)), *_comma_pairs(prose)]
     for each in (*listed, *paired, *_named_as(prose), *_cited_as(prose, typed)):
         if each[0] not in taken:
             taken.add(each[0])
@@ -2183,6 +2212,43 @@ def _paired(
                 long = _paired_past_commas(prose, lines, pair, short, after_long)
             if long is not None:
                 found.append((pair.start("shorts") + start, _stem(short, long), long))
+    return found
+
+
+def _comma_pairs(prose: str) -> list[tuple[int, str, str]]:
+    """The definitions of a note's list of comma pairs, "HCQ, hydroxychloroquine" (`_COMMA_PAIR`):
+    each pair after an "Abbreviations:" label, and each of a run of two pairs or more with no
+    label, the pairs a semicolon or a stop divides (Basile, 2026-12-16, "Label or run"). A run
+    opens at a line's start or after a semicolon, a stop or a colon, and every pair of it has a
+    short form's shape (`_may_be_defined`). The long form is matched as one after a sign is
+    (`_spelt_after`), and may be one word as in a bracket after its short form, "HCQ,
+    hydroxychloroquine" (decision D8). A lone pair in a sentence, "In ICU, treatment ...", is none,
+    and nor is a pair whose words do not spell its short form. A pair whose long form runs past
+    its line's end, as a PDF's note may wrap one, defines nothing, but the run is read on past it
+    (`_COMMA_PAIR_WRAPS`; Basile, 2026-12-17, "Defines nothing")."""
+    found: list[tuple[int, str, str]] = []
+    labels = {label.end() for label in _PAIRS_LABEL.finditer(prose)}
+    read: set[int] = set()
+    for start in sorted(labels | {opens.end() for opens in _PAIR_OPENS.finditer(prose)}):
+        if start in read:
+            continue
+        run, at = [], start
+        while (pair := _COMMA_PAIR.match(prose, at)) is not None and _may_be_defined(
+                pair.group("short")):  # fmt: skip
+            run.append(pair)
+            at = _BETWEEN_PAIRS.match(prose, pair.end()).end()
+            read.add(at)
+            if not pair.group("end"):
+                break
+        if len(run) < (1 if start in labels else _FEWEST_IN_A_RUN):
+            continue
+        for pair in run:
+            if _COMMA_PAIR_WRAPS.search(pair.group("long")):
+                continue
+            short = pair.group("short")
+            long = _spelt_after(short, pair.group("long").split(), one_word=True)
+            if long is not None:
+                found.append((pair.start("short"), _stem(short, long), long))
     return found
 
 
@@ -2798,7 +2864,8 @@ def _assembled(
     entries = {at for at, _short, _long in listed}
     headed = _in_titles(titles, links=links, labels=labels, spanned=spanned)
     sentences = [*_definitions(prose, raw, links, labels, spanned), *headed]
-    paired = _paired(_unspanned(_unlinked(prose, links), spanned), raw)
+    unmarked = _unspanned(_unlinked(prose, links), spanned)
+    paired = [*_paired(unmarked, raw), *_comma_pairs(unmarked)]
     # A designation and a name underscores join define nothing, whatever stands beside them.
     apart = _no_short_forms(raw)
     definitions = [each for each in (*(each for each in sentences if each[0] not in entries),

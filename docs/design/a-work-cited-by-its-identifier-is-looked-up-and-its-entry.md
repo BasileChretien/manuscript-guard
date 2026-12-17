@@ -1,8 +1,10 @@
 # A work cited by its identifier is looked up, and its entry written from the answer
 
-Designed 2026-12-16. The first of its three pull requests is built: the reader, and G7's
-checks of an identifier key's form; the lookup and the build are not. Zotero with Better
-BibTeX is the first thing a newcomer has to install, and without it the build falls back to a
+Designed 2026-12-16. Four of its pull requests are built: the reader with G7's checks of an
+identifier key's form, the lookup of a DOI or PMID key with its written entry, the lookup of
+an arXiv identifier or an ISBN, and the confirmation at submission; the build is not.
+Zotero with Better BibTeX is the first thing a newcomer has to install, and without it the
+build falls back to a
 `references.bib` written by hand
 (`docs/install.md`). Manubot (github.com/manubot/manubot, BSD-2-Clause Plus Patent) lets an
 author cite `[@doi:10.1038/nature12373]` or `[@pmid:31978945]` and fetches the reference
@@ -23,6 +25,7 @@ the toolkit easier to adopt. Every fact below about pandoc or an outside service
 | 6. Where an arXiv identifier is looked up | DataCite, under arXiv's DOI `10.48550/arXiv.<id>`; arXiv's own API only where DataCite does not know it yet |
 | 7. How a person confirms a title | a co-author's answer on the reference's item in the co-author check (the question box said "correct", which is the checker's "ok"), or `manuscript-guard sign --as <author>` |
 | 8. What writes the entry | `lookup` writes it into a block of `references.bib` kept for written entries; `sync-bib` keeps the block |
+| 9. An ISBN one catalogue alone has, or whose titles disagree (2026-12-16) | its entry is written, from Open Library's record where it has one, and G7 says `isbn-unconfirmed` from internal review |
 
 The design's one idea: `lookup` writes each identifier key's entry into `references.bib` under
 that key. Everything that reads the file then works unchanged: G7, the offline build, the
@@ -104,7 +107,13 @@ from lower case is refused, as `lookup` refuses one today.
   last day or two), arXiv's API is asked: `https://export.arxiv.org/api/query?id_list=<id>`. It
   answers in Atom XML, read with `safexml`, and for an identifier it does not know it answers
   HTTP 200 with `opensearch:totalResults` 0. arXiv asks clients to send one request every three
-  seconds. The entry names the version cited, where the key names one.
+  seconds. On 2026-12-16 it answered HTTP 429 to a request four seconds after another, and
+  answered again twenty seconds later; an answer that does not come leaves the key unwritten,
+  and the next `lookup` asks again. The entry names the version cited, where the key names one.
+  DataCite gives the date each version was submitted (`dates`, `Submitted`, with
+  `dateInformation` `v1`, `v2`), and the entry is dated by the version cited, or by the first.
+  A version above the last one DataCite knows writes no entry: DataCite registers a new version
+  a day or two after arXiv, and the next `lookup` asks again.
 - **An ISBN** is asked of Open Library,
   `https://openlibrary.org/api/books?bibkeys=ISBN:<isbn>&format=json&jscmd=data`, and of
   Citoid, `https://en.wikipedia.org/api/rest_v1/data/citation/mediawiki/<isbn>`. Open Library
@@ -116,12 +125,16 @@ from lower case is refused, as `lookup` refuses one today.
   catalogue is an authority. For the made-up ISBN 978-1-111-11111-3, Open Library answered a
   test record titled "Abhishek test" and Citoid an unrelated Routledge book. For the third
   edition of *Introduction to Algorithms*, Citoid listed Cormen as its editor. So an ISBN
-  counts as found only where both catalogues have it and their titles agree by G7's rule: each
-  holds 85% of the other's words. The entry is written from Open Library's record, and
-  Citoid's fills in the place and the edition. What each one answers for an ISBN it does not
-  hold was not seen, since both held the made-up one; the lookup PR measures it with an ISBN
-  neither holds. Google Books answered HTTP 429, with a daily quota of 0, to a request without
-  a key, so it is not asked.
+  rests on both catalogues' word only where both have it and their titles agree by G7's rule:
+  each holds 85% of the other's words, Open Library's title read with its subtitle and
+  without. The entry is written from Open Library's record, and Citoid's fills in the place
+  and the edition where the two agree. Where one catalogue alone has it, or their titles
+  disagree, the entry is still written, from Open Library's record where it has one, and G7
+  says `isbn-unconfirmed` (answer 9). For ISBNs neither holds (978-0-9999999-9-8 and
+  979-12-99999-99-1, measured 2026-12-16), Open Library answered `{}` and Citoid HTTP 404 with
+  `{"error": "Unable to retrieve data from ISBN <isbn>"}`; Citoid's 404 without that error is
+  an answer that did not come. Google Books answered HTTP 429, with a daily quota of 0, to a
+  request without a key, so it is not asked.
 
 Each answer is `found`, `absent` or `unresolvable`, under the rules this page's sibling, "A
 reference is looked up once, and the answer is kept", gives for the registries asked today.
@@ -134,20 +147,36 @@ next `lookup` asks again for it, saying why (an entry in `OLDER`).
 
 ## The entry written
 
-After the records, `lookup` writes the block of `references.bib` that holds the written
-entries, between `@comment{manuscript-guard: the entries below are written by lookup from
+After the records, `lookup` writes the block of `references.bib` that holds the written entries,
+between `@comment{manuscript-guard: the entries below are written by lookup from
 literature/lookups; edit nothing here}` and `@comment{manuscript-guard: end of the written
 entries}`. BibTeX, biber, pandoc and the project's own readers (`literature/bibfile.py`,
 `gates/citations.py`) all pass over `@comment`. The block holds one entry for each cited
 identifier key whose record has something to write from, under its key and in BibLaTeX, the
-format `sync-bib` writes Zotero's entries in. Its type comes from the registry's type: a
-journal article is `@article`, a book `@book`, a chapter `@incollection`, a proceedings
-paper `@inproceedings`, a dataset `@dataset`, anything else `@misc`. A preprint carries its
-`eprint` and `eprinttype`, under the type pandoc's BibLaTeX reader takes for a preprint, which
-the lookup PR measures. Its values are escaped for LaTeX. Crossref's `<i>`,
-`<sub>` and `<sup>` become `\textit`, `\textsubscript` and `\textsuperscript`, and other
-markup is taken out. A title is written as the registry gives it, with no word locked in
-braces.
+format `sync-bib` writes Zotero's entries in. Its type comes from the registry's type: a journal
+article is `@article`, a book `@book`, a chapter `@incollection`, a proceedings paper
+`@inproceedings`, a dataset `@dataset`, a preprint (Crossref's `posted-content`) `@online`,
+anything else `@misc`. Pandoc's BibLaTeX reader (3.9.0.2, measured 2026-12-16) takes no type for
+CSL's `article`, the type of a preprint, and reads `@misc` as no type at all; `@online` it reads
+as a web page, which prints the title, the date and the DOI. DataCite's types
+(`resourceTypeGeneral`) map the same way, and `Software` is `@software`, with its version, which
+pandoc prints as "V. 1.2.0". An arXiv preprint is `@online` with `eprint` and
+`eprinttype = {arxiv}`, which pandoc reads as a web page at `arxiv.org/abs/<eprint>`; and a book
+cited by its ISBN is `@book`, with its edition as a number: "3rd ed" is 3, which Chicago prints
+as "3rd ed.". Its values are escaped for LaTeX. Crossref's `<i>`, `<sub>` and `<sup>` become `\textit`,
+`\textsubscript` and `\textsuperscript`, and other markup is taken out; a tilde and a circumflex
+are written as accents on nothing, `\~{}` and `\^{}`, which pandoc prints as the character and
+G7 reads as no word.
+
+A title's case is the registry's, and its words are locked as Better BibTeX locks a Zotero
+title's (Basile, 2026-12-16). Pandoc lowers every capital of an English title that braces
+leave free, unless the word is all capitals or mixed case: `COVID-19 in the United Kingdom`
+printed as "COVID-19 in the united kingdom". So in a title in sentence case, as PubMed always
+gives one and Crossref often does, each word with a capital past the first word and past a
+colon is locked, `in the {United} {Kingdom}`, and a style in sentence case prints the names
+as they are. A title in Title Case is written unlocked, because which of its words are names
+cannot be told: locked, it is what G7's `reference-title-locked` warns of
+(`literature/title_case.locked_words`), and that test decides it.
 
 The rest of the file is not touched. An author who wants an entry other than the registry's
 (a title the publisher deposited in capitals, a missing accent) writes it by hand under the
@@ -168,7 +197,7 @@ For an identifier key, G7 says what is wrong in place of `citation-unresolved`:
 |---|---|---|
 | `identifier-key-malformed` | the identifier fails G7's offline checks | drafting |
 | `identifier-key-cut` | a plain DOI key runs on, with no space, into text a DOI can hold, such as `(20)30183-5`; the message gives the braced form | drafting |
-| `identifier-key-not-looked-up` | no record; the hint is `manuscript-guard lookup` | drafting |
+| `identifier-key-not-looked-up` | no record, or one not as `lookup` wrote it for the key; the hint is `manuscript-guard lookup`, with `--again` for the second | drafting |
 | `identifier-key-unwritten` | a record that cannot give an entry: no registry has the identifier, an answer did not come, or only doi.org knows the DOI | drafting |
 | `identifier-entries-stale` | the block is not what the records write: edited by hand, or a record newer than the block. `lookup` writes it again, asking nobody whose record is current | drafting |
 | `isbn-unconfirmed` | one catalogue alone has the ISBN, or the two give titles that disagree | internal-review |
@@ -183,12 +212,14 @@ cited for a claim the work never made. A typed DOI with an invented title is the
 fabrication in references an AI drafts, and here no title is typed, so nothing can disagree.
 
 **Confirmed at submission.** Each identifier key with a written entry needs one of three
-things. While drafting and in internal review the finding is demoted. Its message names the
-registered title, first author and year, so the author sees at every `check` which work the
-identifier resolved to.
+things. While drafting and in internal review the finding is demoted. Until one of them
+confirms the key, its message names the registered title, first author and year, so the
+author sees at every `check` which work the identifier resolved to.
 - A passage, in `literature/passages.yaml`, from a sentence that cites the key, found in the
-  work's stored source ("A cited statement carries the passage that supports it"). This is
-  the strongest of the three: someone read the work.
+  work's stored source ("A cited statement carries the passage that supports it"), or
+  recorded where the copy is kept out of git and not on this computer, which G7 counts as
+  unchecked rather than failed, as it does such a passage elsewhere (Basile, 2026-12-17).
+  This is the strongest of the three: someone read the work.
 - A co-author's answer "ok" on the key's reference item in the co-author check (reference
   items take the default answers of `checking/items.py`, "ok", "wrong" and "unsure";
   `checks/decisions.csv` keeps the latest answer of each person), given on the item as it now
@@ -200,8 +231,9 @@ identifier resolved to.
   people a role names until now; this finding takes any author. The hooks put an agent's
   `sign` to the person, as they do for every sign-off.
 
-`next` sends the first five codes to `literature-verify`, and `identifier-key-unconfirmed` to
-it or to `co-author-checking`.
+`next` sends the first five codes to `literature-verify`, and `identifier-key-unconfirmed` there
+too, with its hint as the step: the agent may record a passage, and the hint names the
+co-author check and the sign-off, which are people's.
 
 ## The build
 
@@ -231,7 +263,7 @@ Each comes with its cases in `tests/test_corruption.py`, its rows in `docs/featu
 (redrawn by `python tools/feature_map.py`), its Known gaps entries and its docs (`docs/
 commands.md`, `docs/install.md`: Zotero becomes optional).
 
-1. **The reader and G7.** The one key grammar, plain and braced; masking; the identifier keys
+1. **The reader and G7** (#1108). The one key grammar, plain and braced; masking; the identifier keys
    recognised; `identifier-key-malformed` and `-cut`. Until the second, a well-formed
    identifier key with no entry is `citation-unresolved`, as any key with no entry is: the
    hint of `identifier-key-not-looked-up` names `manuscript-guard lookup`, which looks such
@@ -241,13 +273,18 @@ commands.md`, `docs/install.md`: Zotero becomes optional).
    and narrative, with the marks pandoc leaves out after them, cut DOIs, in Markdown and in
    LaTeX. Each has a `BROKEN` case that fails under a dozen seeds. The corpus gate runs,
    because `audit` reads pandoc keys in a real paper's text through the same pattern.
-2. **The lookup and `sync-bib`.** The plan for identifier keys; DataCite's creators and
-   relations; the arXiv, Open Library and Citoid clients, each tested against a server on a
-   loopback port; the block and `sync-bib`; `identifier-key-not-looked-up`,
-   `identifier-key-unwritten`,
-   `identifier-entries-stale`, `isbn-unconfirmed`; record schema 4. The confirmation at
-   submission (`identifier-key-unconfirmed`, `sign` for any author, the checker's answers) is
-   a PR of its own if this one grows past what one review can read.
+2. **The lookup and `sync-bib`**, in three pull requests, because one grew past what one
+   review can read (Basile, 2026-12-16):
+   - **2a, a DOI or PMID key.** The plan for them, the record bound to the identifier, the
+     block and `sync-bib`; `identifier-key-not-looked-up`, `identifier-key-unwritten` and
+     `identifier-entries-stale`. The record's schema is unchanged, so a DOI only DataCite
+     knows is `identifier-key-unwritten` until 2b keeps DataCite's creators. Built.
+   - **2b, an arXiv identifier or an ISBN.** DataCite's creators and relations; the arXiv,
+     Open Library and Citoid clients, each tested against a server on a loopback port;
+     `isbn-unconfirmed`; record schema 4. A DOI only DataCite knows gets its entry here.
+     Built.
+   - **2c, the confirmation at submission:** `identifier-key-unconfirmed`, `sign` for any
+     author, the checker's answers. Built.
 3. **The build and the example.** Citeproc whenever an identifier key is cited; the LaTeX
    keys; the example's DOI. Workstream A2 (links from each figure, table and number to its
    script) also edits `build/document.py`, and whichever of the two opens second merges main
@@ -262,5 +299,6 @@ Each becomes a Known gaps entry in the PR that meets it.
 - arXiv's withdrawal of a paper is not read: arXiv says it in a comment, not in a field.
 - An ISBN names one edition in one format. Two catalogues that agree on a title do not show
   that the edition cited is the one read.
-- A written entry prints the registry's title as deposited, its case included. To print it
-  otherwise, the author writes the entry by hand under the same key.
+- A written entry prints the registry's title in the registry's case. A title deposited in
+  Title Case is written unlocked, so a style in sentence case lowers its names with the rest.
+  To print it otherwise, the author writes the entry by hand under the same key.

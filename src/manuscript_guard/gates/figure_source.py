@@ -26,10 +26,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import (
     PYTHON,
     Argument,
@@ -170,7 +169,7 @@ class PlotVocabulary:
 
 @lru_cache(maxsize=1)
 def load_vocabulary() -> PlotVocabulary:
-    document = yaml.safe_load((DATA_DIR / "plot_params.yaml").read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA_DIR / "plot_params.yaml")
     colours = document["colour_names"]
     r_colours = {f"{grey}{level}" for grey in colours["r_grey"] for level in range(101)}
     r_colours |= {f"{name}{shade}" for name in colours["r_numbered"] for shade in range(1, 5)}

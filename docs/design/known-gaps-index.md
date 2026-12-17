@@ -7,6 +7,7 @@ hand: run it after adding an entry, closing one or changing a title.
 
 ## From the start
 
+- A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own hyphens aside
 - `pip install manuscript-guard` takes the newest release, not the named one
 - `review --report-check` holds a reviewer's report to the works it cites, within limits
 - `journal-format-not-in-quote` reads a format's name, not the sentence around it
@@ -47,6 +48,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A page turned on its side has no outline.
 - A passage whose words stand together only as the page is laid out is not outlined.
 - On the checker page, a file's depth is the ledger's.
+- The paper on a checker page prints its citations as an offline build does.
 - A methods item's code is read from disk, and only what the step's digest holds.
 - An "ok" given on code edited and not yet run again is about the old code.
 - A cross-reference in a Methods item prints only where the count is exact.
@@ -261,6 +263,19 @@ hand: run it after adding an entry, closing one or changing a title.
 - A work's kind is PubMed's word, where PubMed has the work.
 - The PMID PubMed gives a DOI is refused where the answer is not one.
 - A later version or a correction is as current as the record.
+- A DOI only doi.org knows gets no written entry.
+- A written entry holds what the record keeps, and no more.
+- A book cited by its ISBN is the catalogues' word for one edition.
+- An arXiv preprint DataCite does not know yet is written from arXiv's answer.
+- A record looked up before DataCite's creators were kept is asked again.
+- A co-author's "ok" on an identifier key counts no longer once a copy of the work is stored.
+- The reference item of a key a file name cannot hold shows its stored copy from 2c, and an answer given on it before is asked again.
+- A passage confirms an identifier key whoever recorded it.
+- A written title in Title Case prints its names in small letters under a style in sentence case.
+- A written title's first word, and the word after its colon, print with a capital.
+- A tilde between two letters or a backslash in a registry's title is read otherwise by G7.
+- An entry of a .bib file is read only where its @ starts a line.
+- `sync-bib` keeps an entry under a DOI or PMID key whether or not it is cited.
 - A registration is held to the record as it stood the day it was asked.
 - A quote proves its words are the registry's, and no more.
 - The EU PAS register is read from its pages.
@@ -710,6 +725,14 @@ hand: run it after adding an entry, closing one or changing a title.
 - The daily update runs only when a manuscript-guard command does.
 - The daily update knows a CI runner by its variables.
 - The daily update leaves what needs an administrator's rights.
+- `doctor` gives conda's line where it finds no conda.
+- A conda or pixi copy is held to conda-forge's record at anaconda.org.
+- pip's copy in a conda environment is named left by each day's update while it is out of date.
+- A copy uv's pip put in a conda environment is given pip's line.
+- A pixi workspace's copy is not asked about a newer version.
+- The session-start warning gives a conda or pixi copy pip's line.
+- doctor asks conda-forge's record once more, with no limit of its own, where pandoc or poppler is missing.
+- A lookup takes a start that reaches no registry for a computer with no network.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 
@@ -847,6 +870,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - A structured Abstract's Background is read by its run-in labels.
 - A finding's key is as stable as its subject and its sentence, and some codes name no subject yet.
 - A re-wrap that begins a line with what opens a block cuts the sentence there.
+- A sentence is cut at a line opening on a block's mark only where the walk sees a block open.
 - What says a citation is not a Zotero field reads the source and the document.
 - The editor's report parts each finding by its code.
 - The letter asks what the editor's report parts, and in English.
@@ -890,3 +914,6 @@ hand: run it after adding an entry, closing one or changing a title.
 - A `.bib` title is read as locked Title Case by its capitals and its braces alone.
 - A Word paper's reference list under no heading is found only by a field, a content control or a style this reads (Basile, 2026-12-14).
 - Links to the code are written in the documents of a Markdown manuscript, for a repository on github.com, gitlab.com or codeberg.org
+- The language server shows `check`'s findings, and reads only G2's pass as the author types
+- The VS Code and Positron extension starts the server, and no test starts an editor
+- The template repository is written from the newest `v` tag

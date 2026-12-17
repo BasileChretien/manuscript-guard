@@ -135,6 +135,7 @@ from generated import (
     figures_left_on,
     floored_means,
     flow_lists,
+    found_places_papers,
     generated,
     guideline_spellings,
     harvest_cells,
@@ -355,7 +356,7 @@ pytestmark = pytest.mark.usefixtures("stopped_if_stuck")
 #: about a hundred papers, one list of each kind, so that fifteen pairs read some 4,500. A
 #: report of "report passages" is written and audited for each input.
 PAIRS = dict.fromkeys(READINGS, 75) | {"check": 6, "import": 1, "finding keys": 6,
-                                      "pdf paragraphs": 6, "pdf sidebars": 6,
+                                      "pdf paragraphs": 6, "pdf sidebars": 6, "pdf tables": 6,
                                       "abstracts read apart": 15, "report passages": 20}
 
 #: The quotation marks the LaTeX reader writes for ``` `` ``` and `''`.
@@ -2423,7 +2424,11 @@ def test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_
     And decision 29's shapes, each read through the same letters: a word or a whole number
     after a bracket's short form and nothing else, each short form of a bracket that lists
     them, "X = long form" and "X: long form" with the long form the words after the sign
-    whole, short forms a slash joins, "known as X" and its kin, and a heading."""
+    whole, short forms a slash joins, "known as X" and its kin, and a heading. And a note's
+    comma pairs, "HCQ, hydroxychloroquine", after an "Abbreviations:" label or in a run of two with
+    none, and never a lone pair in a sentence (Basile, 2026-12-16, "Label or run"), nor one whose
+    long form runs past its line's end, though the run is read on past it (Basile, 2026-12-17,
+    "Defines nothing")."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     defined = {at: short for at, short, _long in read.definitions}
@@ -4271,6 +4276,46 @@ def _a_bracket_s_list_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> N
     patch.setattr(language_gate, "_listed_inside", listed)
 
 
+def _a_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_comma_pairs", lambda prose: [])
+
+
+def _a_lone_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_FEWEST_IN_A_RUN", 1)
+
+
+def _a_label_s_lone_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_PAIRS_LABEL", re.compile("(?!)"))
+
+
+def _a_comma_pair_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate._spelt_after
+
+    def spelt(short: str, words: list[str], one_word: bool = False) -> str | None:
+        return " ".join(words) if one_word else real(short, words, one_word)
+
+    patch.setattr(language_gate, "_spelt_after", spelt)
+
+
+def _a_comma_pair_s_long_form_runs_into_a_list_item(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    block = r"(?![ \t>]*(?:[-*+][ \t]|\d{1,9}[.)][ \t]|\\item(?![A-Za-z])|\||#))"
+    assert block in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR", re.compile(pattern.replace(block, "")))
+
+
+def _a_wrapped_comma_pair_ends_its_run(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    wrapped = r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))"
+    assert wrapped in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR",
+                  re.compile(pattern.replace(wrapped, r"(?:(?!)")))  # fmt: skip
+
+
+def _a_wrapped_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_COMMA_PAIR_WRAPS", re.compile("(?!)"))
+
+
 def _a_sign_after_a_short_form_defines_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(language_gate, "_paired", lambda prose, typed=None, after_long=frozenset(): [])
 
@@ -5313,34 +5358,42 @@ from proof_pdf import knows_word_places  # noqa: E402
 def _blocks_staged(text: str, displays: tuple[tuple[int, int], ...]) -> list[tuple]:
     """The staged Markdown of a PDF as blocks, `("heading", title)`, `("paragraph", its
     lines as one)` and `("display", its lines, ...)`, as `pdf_layouts` gives what is to be
-    read; a display's kind is not in the text, and is left out."""
-    shown = {at for first, last in displays for at in range(first, last + 1)}
+    read: a display's lines are those from its first to its last, the blank lines between
+    its paragraphs left out; its kind is not in the text, and is left out."""
+    ends = dict(displays)
+    lines = text.split("\n")
     out: list[tuple] = []
     current: list[str] = []
-    kind = ""
 
     def done() -> None:
         if current:
-            out.append(("display", tuple(current)) if kind == "display"
-                       else ("paragraph", " ".join(current)))  # fmt: skip
+            out.append(("paragraph", " ".join(current)))
         current.clear()
 
-    for at, line in enumerate(text.split("\n"), 1):
+    at = 1
+    while at <= len(lines):
+        line = lines[at - 1]
+        if at in ends:
+            done()
+            out.append(("display", tuple(one for one in lines[at - 1 : ends[at]] if one)))
+            at = ends[at] + 1
+            continue
         if not line:
             done()
         elif line.startswith("#"):
             done()
             out.append(("heading", line.lstrip("# ")))
         else:
-            kind = "display" if at in shown else "paragraph"
             current.append(line)
+        at += 1
     done()
     return out
 
 
 def _as_markdown(blocks: list[tuple]) -> tuple[str, tuple[tuple[int, int], ...]]:
-    """What `pdf_layouts` says is to be read, as Markdown, each display one block of its
-    lines, and where each display runs, `(first, last)` lines from 1."""
+    """What `pdf_layouts` says is to be read, as Markdown, each display its paragraphs, a
+    blank line between two, and where each display runs, `(first, last)` lines from 1. A
+    display that gives no paragraphs (`pdf_sidebars`) is one paragraph of its lines."""
     lines: list[str] = []
     spans = []
     for block in blocks:
@@ -5351,8 +5404,12 @@ def _as_markdown(blocks: list[tuple]) -> tuple[str, tuple[tuple[int, int], ...]]
         elif block[0] == "paragraph":
             lines.append(block[1])
         else:
-            spans.append((len(lines) + 1, len(lines) + len(block[1])))
-            lines += list(block[1])
+            first, said = len(lines) + 1, list(block[1])
+            for count in block[3] if len(block) > 3 else (len(said),):
+                lines += [*said[:count], ""]
+                said = said[count:]
+            lines.pop()
+            spans.append((first, len(lines)))
     return "\n".join(lines) + "\n", tuple(spans)
 
 
@@ -5617,7 +5674,7 @@ def _a_version_s_amendments_reach_down_their_column(patch: pytest.MonkeyPatch) -
 def _a_display_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_displays", lambda blocks, height, texts: set())
+    patch.setattr(pdf_layout, "_displays", lambda blocks, height, width, texts: set())
 
 
 def _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
@@ -5700,6 +5757,82 @@ def _a_pdf_s_statement_under_a_plain_label_is_not_quiet(patch: pytest.MonkeyPatc
     patch.setattr(language, "_plain_statements", lambda hidden, headings: [])
 
 
+from generated import pdf_tables  # noqa: E402
+
+
+@holds(20, pdf_tables())
+def test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph(
+    drawn: dict[str, Any],
+) -> None:
+    """The design of 2026-12-15 (#1091's sequel, "tables"): each table a PDF sets, with a
+    legend or with none, is one display read where the text it stands in ends, its legend
+    and every cell, each cell a paragraph of its own, so that no short form's long form and
+    no sign runs across two cells: a table across a page's top whose cells the text stands
+    under, one whose cell a note's mark sets taller than its row, and one past whose
+    legend's right edge a cell stands; one with no legend, going on onto the next page; and
+    one across a page's foot read after the next column's text. G14 finds on them what it
+    finds on the same paragraphs written as Markdown with the tables as displays."""
+    from proof_pdf import laid_out
+
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing import pdf as pdf_module
+
+    if not knows_word_places():
+        # In the body, so that the broken rules' cases skip with it (`BROKEN`).
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    data, _places = laid_out(drawn["pages"], head=drawn["head"], line_numbers=True)
+    pdf_module._REBUILT.clear()
+    with tempfile.TemporaryDirectory(prefix="mg-tables-") as folder:
+        paper = Path(folder) / "paper.pdf"
+        paper.write_bytes(data)
+        staged = gates._staged_pdf(paper, True)
+        assert staged.placer is not None, staged.read
+    text, displays = staged.files["main.md"], staged.displays.get("main.md") or ()
+    assert _cells_staged(text, displays) == _cells_wanted(drawn["blocks"]), text
+    expected, spans = _as_markdown(drawn["blocks"])
+    assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
+
+
+def _cells_staged(text: str, displays: tuple[tuple[int, int], ...]) -> list[tuple]:
+    """`_blocks_staged`, each display its paragraphs, in the order of their words: a table's
+    cells are read row by row, or a half of the page at a time, as its blocks stand."""
+    ends = dict(displays)
+    lines = text.split("\n")
+    staged = _blocks_staged(text, displays)
+    starts = iter(sorted(ends))
+    out = []
+    for block in staged:
+        if block[0] != "display":
+            out.append(block)
+            continue
+        start = next(starts)
+        groups, current = [], []
+        for line in lines[start - 1 : ends[start]]:
+            if line:
+                current.append(line)
+            elif current:
+                groups.append(tuple(current))
+                current = []
+        groups.append(tuple(current))
+        out.append(("display", tuple(sorted(groups))))
+    return out
+
+
+def _cells_wanted(blocks: list[tuple]) -> list[tuple]:
+    """What `pdf_tables` says is to be read, as `_cells_staged` gives what is read."""
+    out = []
+    for block in blocks:
+        if block[0] != "display":
+            out.append(block)
+            continue
+        said, groups = list(block[1]), []
+        for count in block[3]:
+            groups.append(tuple(said[:count]))
+            said = said[count:]
+        out.append(("display", tuple(sorted(groups))))
+    return out
+
+
 def _a_legend_without(patch: pytest.MonkeyPatch, old: str, new: str) -> None:
     from manuscript_guard.auditing import displays
 
@@ -5778,6 +5911,271 @@ def _a_display_is_its_legend_alone(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
     patch.setattr(pdf_layout._Flow, "of_display", lambda self, kind, block, page=0: False)
+
+
+def _a_table_s_cells_are_one_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._Flow.cell
+
+    def cell(self, page: int, block) -> None:
+        self.paragraph -= 1
+        real(self, page, block)
+
+    patch.setattr(pdf_layout._Flow, "cell", cell)
+
+
+def _a_cell_beside_its_row_is_not_the_table_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "in_a_row", lambda self, page, block: False)
+
+
+def _a_cell_taller_by_its_mark_is_not_the_table_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def of_display(self, kind: str, block, page: int = 0) -> bool:
+        if self.display is None or not (self.under_display(page, block)
+                                        or self.in_a_row(page, block)):  # fmt: skip
+            return False
+        sized = (abs(block.height - self.display_height) < pdf_layout.LEGEND_SIZE
+                 and self.display_height < self.height - pdf_layout.SMALLER)  # fmt: skip
+        return kind in ("fragment", "small") or sized
+
+    patch.setattr(pdf_layout._Flow, "of_display", of_display)
+
+
+def _a_legend_is_read_apart_from_its_cells(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "beside_display", lambda self, page, block: False)
+
+
+def _a_table_across_is_read_a_half_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_gathered", lambda read, grids: read)
+
+
+def _a_table_goes_on_as_another(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "goes_on", lambda self, page: False)
+
+
+def _a_table_without_a_legend_is_the_text_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_grids", lambda blocks, height, width, apart=None: [])
+
+
+def _a_row_of_one_cell_ends_a_grid(patch: pytest.MonkeyPatch) -> None:
+    """A row of one cell no row of its grid, and between two rows it parts them, as a
+    legend does."""
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._runs
+
+    def runs(rows, height, legends):
+        ones = [row[0] for row in rows if len(row) == 1]
+        return real([row for row in rows if len(row) > 1], height, [*legends, *ones])
+
+    patch.setattr(pdf_layout, "_runs", runs)
+
+
+def _a_raised_mark_parts_a_row(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_one_row",
+                  lambda one, other: abs(one.y0 - other.y0) <= pdf_layout.BASELINE)
+
+
+def _a_grid_takes_a_block_of_the_other_column_level_with_a_row(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """As the tables fix had it before its round 1: a block in one row with a grid's cells
+    was its cell, in whichever column of the page it stood."""
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_in_its_columns", lambda run, middle: run)
+
+
+def _a_block_a_grid_left_out_is_the_table_s_by_its_row(patch: pytest.MonkeyPatch) -> None:
+    """A block a grid's row left out as the other column's (`_Flow.apart`) is taken back
+    into the table by its row."""
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._Flow.in_a_row
+
+    def in_a_row(self, page, block):
+        kept, self.apart = self.apart, set()
+        try:
+            return real(self, page, block)
+        finally:
+            self.apart = kept
+
+    patch.setattr(pdf_layout._Flow, "in_a_row", in_a_row)
+
+
+def _a_block_of_the_other_column_is_in_a_table_s_rows(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before its round 1: a block in one row with a display's
+    cells was the display's, whichever column it stood in."""
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "in_the_other_column", lambda self, block: False)
+
+
+def _the_other_column_s_side(patch: pytest.MonkeyPatch, rule) -> None:
+    """`_Flow.in_the_other_column` as `rule(flow, block, side)` has it, where `block` stands
+    wholly in one column of a page set in two and the display being read in the other."""
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def in_the_other_column(self, block):
+        if self.middle is None or self.display_head is None:
+            return False
+        side = layout._column_side(self.display_left, self.display_right, self.middle)
+        if side == 0 or layout._column_side(block.x0, block.x1, self.middle) != -side:
+            return False
+        return rule(self, block, side)
+
+    patch.setattr(layout._Flow, "in_the_other_column", in_the_other_column)
+
+
+def _under_the_text_beside(flow, block) -> bool:
+    return any(left < block.x1 and block.x0 < right for left, right in flow.display_text)
+
+
+def _a_block_of_the_other_column_under_no_text_beside_a_table_is_in_its_rows(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """As the tables fix had it after its round 1: a block of the other column was the
+    table's by its row unless the text read beside the table stood over it."""
+    _the_other_column_s_side(patch, lambda flow, block, side: _under_the_text_beside(flow, block))
+
+
+def _a_table_under_a_legend_in_one_column_takes_none_of_the_other(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """A table whose legend and cells read so far stand in one column takes no block of the
+    other, though its head row stands in both."""
+    _the_other_column_s_side(patch, lambda flow, block, side: True)
+
+
+def _a_note_under_the_text_beside_a_table_across_its_head_band_is_in_its_rows(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Only the head row tells a table in one column: a note under the text read beside the
+    table is its by its row, where a block of that text stands level with the head row."""
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def alone(flow, block, side):
+        top, foot = flow.display_top - layout.BASELINE, flow.display_head.y1 + layout.BASELINE
+        return all(layout._column_side(one.x0, one.x1, flow.middle) == side
+                   for one in flow.blocks if top <= one.y0 <= foot)  # fmt: skip
+
+    _the_other_column_s_side(patch, alone)
+
+
+def _a_table_s_cells_no_legend_reaches_may_be_a_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def displays(blocks, height, width, texts):
+        # Before the tables fix: a display's blocks are its legend's and those under it.
+        legends = [one for one in blocks if layout._labelled(one, height)]
+        shown = {id(one) for one in legends}
+        for legend in legends:
+            shown |= layout._under(legend, blocks, height, texts)
+            if layout._figure_legend(legend, height):
+                shown |= layout._drawn(legend, blocks, height, texts)
+        return shown
+
+    patch.setattr(layout, "_displays", displays)
+
+
+def _a_legend_under_a_table_opens_a_display(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "under_its_table", lambda self, page, block: False)
+
+
+def _a_legend_between_two_tables_goes_with_the_one_above(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_table_below", lambda after, grids, page, met: None)
+
+
+def _a_grid_runs_through_a_legend(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_legend_between", lambda run, row, legends: False)
+
+
+def _a_grid_is_read_down_the_whole_page(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2: one run of rows down the page, which a
+    row that does not go on with it ends, so that a table in the other column, its rows at
+    the same heights, cut the first."""
+    from manuscript_guard.auditing import pdf_layout
+
+    def runs(rows, height, legends):
+        found, run = [], []
+        for row in sorted(rows, key=lambda one: one[0].y0):
+            if run and pdf_layout._grid_row(run, row, height) and not (
+                    pdf_layout._legend_between(run, row, legends)):  # fmt: skip
+                run.append(row)
+                continue
+            found.append(run)
+            run = [row] if len(row) > 1 else []
+        return [*found, run]
+
+    patch.setattr(pdf_layout, "_runs", runs)
+
+
+def _without_headings(patch: pytest.MonkeyPatch, owner: object, name: str) -> None:
+    """`owner.name` run as though no block held a section's name alone."""
+    from manuscript_guard.auditing import pdf_layout
+
+    kept, named = getattr(owner, name), pdf_layout._names_a_section
+
+    def run(*given, **options):
+        pdf_layout._names_a_section = lambda block: False
+        try:
+            return kept(*given, **options)
+        finally:
+            pdf_layout._names_a_section = named
+
+    patch.setattr(owner, name, run)
+
+
+def _a_grid_takes_a_heading_for_a_row(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2, whose reference list's heading, set at the
+    left edge of a table of datasets over it, was a row of the table."""
+    from manuscript_guard.auditing import pdf_layout
+
+    _without_headings(patch, pdf_layout, "_grids")
+
+
+def _a_heading_under_a_table_is_its_cell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    _without_headings(patch, pdf_layout._Flow, "read")
+
+
+def _a_table_with_no_legend_takes_what_stands_under_it(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2, whose reference entries, set small under
+    a table of datasets with no legend, were read in it."""
+    from manuscript_guard.auditing import pdf_layout
+
+    def of_display(self, kind, block, page=0):
+        if self.display is None or not (self.under_display(page, block)
+                                        or self.in_a_row(page, block)):  # fmt: skip
+            return False
+        apart = min(abs(block.height - self.display_height),
+                    abs(pdf_layout._size(block) - self.display_height))  # fmt: skip
+        sized = (apart < pdf_layout.LEGEND_SIZE
+                 and self.display_height < self.height - pdf_layout.SMALLER)  # fmt: skip
+        return kind in ("fragment", "small") or sized
+
+    patch.setattr(pdf_layout._Flow, "of_display", of_display)
 
 
 def _nothing_a_page_repeats_is_taken_out(patch: pytest.MonkeyPatch) -> None:
@@ -7601,12 +7999,12 @@ def _the_other_authors_say_none_for_all(patch: pytest.MonkeyPatch) -> None:
 
 # ------------------------------------------------- the statements every paper makes
 
-from generated import DECLARED_PLANTED, statement_papers  # noqa: E402
+from generated import DECLARED_BODIES, DECLARED_PLANTED, statement_papers  # noqa: E402
 
 
 @holds(100, statement_papers())
 def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said(
-    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str]],
+    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]],
 ) -> None:
     """G4 finds each statement every paper makes under a heading, numbered or not, after a
     label of any of four shapes, as a sentence of a Declarations section, and an ethics
@@ -7617,17 +8015,27 @@ def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_s
     empty subsection alone is no gap of its own. Each statement taken out is the one
     missing, its label left over a comment or a placeholder heading nothing, the label after
     it a Data availability or an AI-use one, a CRediT role stating no funding; and each
-    emptied under its heading is said by that heading alone (`gates/statements.py`)."""
+    emptied under its heading is said by that heading alone (`gates/statements.py`). A Data
+    availability heading numbered in letters, "IV. Data availability", "IV Data availability"
+    or "A. Data availability", is the statement for G4's data checks too, and a subsection
+    whose title opens with a word of one letter, "A data sharing agreement", is none for
+    either (`data_statement.NUMBERED`)."""
+    from manuscript_guard.gates.data_statement import statement_text
     from manuscript_guard.gates.statements import empty_headings, missing, stated
 
     planted = list(DECLARED_PLANTED)
-    paper, removed, emptied, restated = drawn
-    for text in (paper, *restated):
+    paper, removed, emptied, restated, numbered = drawn
+    for text in (paper, *restated, *numbered):
         shown = sorted(heading.title for heading in empty_headings(text))
         assert shown == sorted(planted), (shown, text)
         assert missing(stated(text)) == [], (stated(text), text)
+    for text in numbered:
+        found = statement_text(text)
+        assert found is not None and DECLARED_BODIES["data"] in found, (found, text)
     for kind, changed in removed:
         assert missing(stated(changed)) == [kind], (kind, stated(changed), changed)
+        if kind == "data":
+            assert statement_text(changed) is None, changed
     for kind, title, changed in emptied:
         said = stated(changed)
         assert said.get(kind) == "empty" and missing(said) == [], (kind, said, changed)
@@ -7767,7 +8175,41 @@ def _availability_of_code_is_a_data_statement(patch: pytest.MonkeyPatch) -> None
     from manuscript_guard.gates import statements
 
     title = statements._DATA_TITLE + "|availability of (?:the )?code"
-    patch.setattr(statements, "_DATA_HEADING", re.compile(rf"^[\W\d]*(?:{title})\b", re.I))
+    patch.setattr(statements, "_DATA_HEADING",
+                  re.compile(rf"{statements.NUMBERED}(?:{title})\b", re.I))
+
+
+def _numbered(patch: pytest.MonkeyPatch, number: str) -> None:
+    """Both readings of a Data availability heading with `number` before its title, in place
+    of `data_statement.NUMBERED`."""
+    from manuscript_guard.gates import data_statement, statements
+
+    patch.setattr(statements, "_DATA_HEADING",
+                  re.compile(rf"{number}(?:{statements._DATA_TITLE})\b", re.I))
+    patch.setattr(data_statement, "HEADING",
+                  data_statement.HEADING.replace(data_statement.NUMBERED, number, 1))
+
+
+def _a_data_heading_s_number_in_letters_is_part_of_its_title(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Marks and digits alone before the title, as both readings were written before."""
+    _numbered(patch, r"^[\W\d]*")
+
+
+def _g4_s_data_checks_read_no_number_in_letters(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import data_statement
+
+    patch.setattr(data_statement, "HEADING", data_statement.HEADING.replace(
+        data_statement.NUMBERED, r"^[\W\d]*", 1))
+
+
+def _a_roman_numeral_without_its_stop_is_no_number(patch: pytest.MonkeyPatch) -> None:
+    _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.|[A-Z]\.)\s+)?")
+
+
+def _a_word_of_one_letter_is_a_heading_s_number(patch: pytest.MonkeyPatch) -> None:
+    _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.?)\s+)?")
 
 
 def _a_label_opens_no_statement(patch: pytest.MonkeyPatch) -> None:
@@ -11493,6 +11935,121 @@ def _read_by_no_other_reader(text: str, suffix: str, named: tuple[str, ...]) -> 
             answers=answers).causal.found] for answers in (None, Answers(results=named))]
         assert found[0] and found[0] == found[1], (named, text, found)
 
+
+@holds(20, found_places_papers())
+def test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more(
+    drawn: tuple[str, str, list[tuple[int, str, str]]],
+) -> None:
+    """Basile, 2026-12-16 (item 13 of a paper reviewed then): each number of the Abstract
+    found where the paper reports is said found at the first line that holds it, in the order
+    of the files and their lines, under the heading over that line, with how many more lines
+    hold it, and so is one found only as a rounding. A line is counted once however often it
+    holds the number; a rounding's line is not, where the number is printed elsewhere; the
+    Discussion's line never; and a number of the Abstract's Background found only in the
+    Introduction is found there. A range's two ends are found on the two lines they stand on,
+    and a line of the supplement is named by its file."""
+    import tempfile
+
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.report import ABSTRACT, items
+    from manuscript_guard.classify import Classifier
+
+    paper, supplement, wanted = drawn
+    if not _AUDIT_RULES:
+        _AUDIT_RULES.append(Classifier.load(rendered=True))
+    with tempfile.TemporaryDirectory() as folder:
+        files = [Path(folder) / "paper.md", Path(folder) / "supplement.md"]
+        files[0].write_text(paper, encoding="utf-8")
+        files[1].write_text(supplement, encoding="utf-8")
+        report = audit(files, None, classifier=_AUDIT_RULES[0])
+    said = {(item.line, item.code): item.message for item in items(report)
+            if item.section == ABSTRACT}  # fmt: skip
+    assert len(said) == len(wanted), (said, paper)
+    for line, code, where in wanted:
+        lead = ("found" if code == "abstract-found" else
+                "found only as a rounding of a number the paper reports,")
+        assert said.get((line, code), "").endswith(f" in the Abstract is {lead}{where}"), (
+            line, code, where, said, paper)  # fmt: skip
+
+
+def _a_found_number_is_said_at_its_last_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda *given: real(*given)[::-1])
+
+
+def _a_number_printed_is_said_where_it_is_rounded(patch: pytest.MonkeyPatch) -> None:
+    """A part found as printed said found at its roundings' lines too."""
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, *rest: real(
+        parts, reported, ["rounded" if state == "exact" else state for state in states],
+        *rest) + real(parts, reported, states, *rest))  # fmt: skip
+
+
+def _a_line_is_counted_each_time_it_holds_the_number(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    patch.setattr(abstract, "_once_a_line", lambda places, order: tuple(sorted(
+        places, key=lambda one: (order.get(one[0], 0), one[2]))))  # fmt: skip
+
+
+def _a_found_number_is_said_under_the_outermost_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._Placing.titles
+    patch.setattr(abstract._Placing, "titles", lambda self, line: real(self, line)[:1])
+
+
+def _the_discussion_s_line_counts_where_a_number_is_found(patch: pytest.MonkeyPatch) -> None:
+    """A part found where the paper reports said found where it reports nothing too."""
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, powered, reporting,
+                  aside: real(parts, reported, states, powered, reporting, aside) + tuple(
+                      place for part, there in zip(parts, reported, strict=True) if there
+                      for place in aside._found(part, part in powered)[0]))  # fmt: skip
+
+
+def _a_background_number_is_said_found_where_the_paper_reports(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, powered, reporting,
+                  aside: real(parts, ["exact"] * len(parts), states, powered, reporting,
+                              aside))  # fmt: skip
+
+
+def _a_range_is_said_found_where_its_first_end_is(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, *rest: real(
+        parts[:1], reported[:1], states[:1], *rest))  # fmt: skip
+
+
+def _a_supplement_s_line_is_said_as_the_paper_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._Reported.__init__
+
+    def init(self, pieces):
+        real(self, pieces)
+        for listed in (*self.exact.values(), *self.rounded.values()):
+            listed[:] = [(pieces[0].path, titles, line) for _path, titles, line in listed]
+
+    patch.setattr(abstract._Reported, "__init__", init)
+
+
+def _a_found_number_is_not_said_where(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    patch.setattr(abstract, "_found_at", lambda *given: ())
 
 def _the_answers_are_ignored(patch: pytest.MonkeyPatch) -> None:
     """`--no-abstract` and `--no-results` read and not given to the section."""
@@ -15553,7 +16110,7 @@ def test_a_passage_belongs_to_its_sentence_by_its_words_and_its_work(
             assert stale == ("uncited" if how == "work not cited" else "changed"), (how, stale)
 
 
-from generated import REPORT_FOLDED, report_passage_files  # noqa: E402
+from generated import REPORT_FOLDED, REPORT_RUN_ON, report_passage_files  # noqa: E402
 
 
 @holds(40, report_passage_files())
@@ -15567,12 +16124,19 @@ def test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_i
     and the sentence is said to have no passage (`reviewer_report/passages.py`). A quotation
     of the paper is not the report's sentence, however it is quoted (round 1 of #1114): only
     the claims are held to a passage, each on its own line, and an entry belongs to its claim
-    alone."""
+    alone. A line of the report's own that opens on ">" under one of its paragraph's lines
+    goes on with that paragraph, as pandoc reads it (round 2 of #1114), and its citation is
+    the report's."""
     given, written = drawn
     read = READINGS["report passages"]()(given)
     claims = max(n for n, _how in written)
-    assert all(text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
-    assert len({line for line, _text in read["citing"]}) == claims, read["citing"]
+    claimed = {line for line, text in read["citing"] if text.startswith("Claim ")}
+    run_on = sorted(int(at) for _line, text in read["citing"]
+                    for at in re.findall(r"wrapped cohort (\d+)", text))  # fmt: skip
+    assert len(claimed) == claims, read["citing"]
+    assert run_on == list(range(1, len(REPORT_RUN_ON) + 1)), read["citing"]
+    assert len(read["citing"]) == len(run_on) + sum(
+        text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
     for belongs, (n, how) in zip(read["belongs"], written, strict=True):
         if how in REPORT_FOLDED:
             assert len(belongs) == 1, (how, belongs, given)
@@ -21165,6 +21729,286 @@ def _a_doi_key_holding_a_bracket_is_told_cut(patch: pytest.MonkeyPatch) -> None:
                   lambda citekey, _glued: citekey if "(" in citekey else None)  # fmt: skip
 
 
+# --------------------------------------------- an entry `lookup` writes for a DOI key, G7
+
+from generated import bib_with_entries, registry_titles  # noqa: E402
+
+from manuscript_guard.literature import written as written_module  # noqa: E402
+
+
+def _read_title(value: str) -> str:
+    """A written title as G7 reads it: through `references.bib`, its braces taken out."""
+    import tempfile
+
+    from manuscript_guard.literature.bibfile import read_entries
+
+    with tempfile.TemporaryDirectory() as folder:
+        bib = Path(folder) / "references.bib"
+        bib.write_text(f"@article{{k,\n  title = {{{value}}},\n}}\n", encoding="utf-8")
+        return read_entries(bib)["k"]["title"]
+
+
+@holds(100, registry_titles())
+def test_g7_reads_a_written_title_as_the_registry_gave_it(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """Every word of the title `lookup` writes is one of the registry's, as G7 reads both
+    (`gates/lookups.title_held`): its check of the title always agrees with the record the
+    entry was written from, in sentence case and in Title Case alike."""
+    from manuscript_guard.gates.lookups import title_held
+
+    for registered in drawn[:2]:
+        written_title = written_module.title(registered)
+        assert title_held(_read_title(written_title), registered) == 1.0, (registered,
+                                                                            written_title)
+
+
+@holds(100, registry_titles())
+def test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """Pandoc lowers the capitals braces leave free in an English title, so a written title
+    in sentence case locks each word with a capital past its first and its colon's, names
+    included (Basile, 2026-12-16); one in Title Case is written as given, which G7's
+    `reference-title-locked` would warn of locked."""
+    from manuscript_guard.literature.title_case import locked_words
+
+    sentence, titled, names = drawn
+    locked = written_module.title(sentence)
+    for name in names:
+        assert "{" + name + "}" in locked, (sentence, locked, name)
+    assert not locked.startswith("{"), locked
+    assert locked_words(locked) == (), locked
+    unlocked = written_module.title(titled)
+    assert locked_words(unlocked) == (), unlocked
+    # A word in braces of its own: a group no command takes and no backslash opens.
+    assert re.search(r"(?<![\w\\])\{[^\W\d_][^{}\s]*\}", unlocked) is None, unlocked
+
+
+@holds(100, bib_with_entries())
+def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept(
+    drawn: tuple[str, str, str],
+) -> None:
+    """The block is added after the file as it was, byte for byte; read back whole; written
+    again with other entries, the rest of the file unchanged; and what `sync-bib` keeps is the
+    author's entries under identifier keys and the block, and not one under a malformed
+    identifier key, which Zotero is asked for (round 1 of #1115)."""
+    outside, first, second = drawn
+    once = written_module.with_block(outside, first)
+    assert once.startswith(outside), (outside, once)
+    assert written_module.parts(once).inside == first
+    twice = written_module.with_block(once, second)
+    assert twice == written_module.with_block(outside, second), (once, twice)
+    assert written_module.parts(twice).before + written_module.parts(twice).after == (
+        written_module.parts(once).before + written_module.parts(once).after)
+    assert written_module.hand_written(twice) == {"smith2020", "doe2019",
+                                                  "doi:10.1038/nature12373", "pmid:15317031",
+                                                  "isbn:9780262033848",
+                                                  "arxiv:17060.3762"}  # fmt: skip
+    kept = written_module.kept(twice)
+    assert kept.endswith(written_module.END + "\n") and second in kept, kept
+    assert "@article{doi:10.1038/nature12373," in kept and "@misc{pmid:15317031," in kept
+    assert "@book{isbn:9780262033848," in kept
+    assert "smith2020" not in kept and "jabref" not in kept and "arxiv" not in kept, kept
+    assert written_module.with_block(twice, "") == written_module.parts(twice).before + (
+        written_module._block("") + written_module.parts(twice).after)
+
+
+def _a_title_case_title_is_locked(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "locked_words", lambda *_args: ())
+
+
+def _a_name_is_left_free(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "title", lambda value: written_module._written(
+        [(re.sub(r"\s+", " ", text), style) for text, style in written_module._segments(value)],
+        locking=False))  # fmt: skip
+
+
+def _a_tilde_is_its_command(patch: pytest.MonkeyPatch) -> None:
+    patch.setitem(written_module._ESCAPES, "~", r"\textasciitilde{}")
+
+
+def _the_block_takes_the_end_of_the_file(patch: pytest.MonkeyPatch) -> None:
+    original = written_module.with_block
+
+    def stripped(text: str, inside: str) -> str:
+        found = written_module.parts(text)
+        if found.inside is None:
+            return original(text.rstrip() + "\n", inside)
+        return original(text, inside)
+
+    patch.setattr(written_module, "with_block", stripped)
+
+
+def _sync_bib_keeps_every_identifier_key(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.identifier_keys import identifier_key
+    from manuscript_guard.literature.bibfile import entry_spans
+
+    def kept(text: str) -> str:
+        found = written_module.parts(text)
+        outside = found.before + found.after
+        hand = [outside[start:end].rstrip() + "\n" for _kind, key, start, _body, end
+                in entry_spans(outside) if identifier_key(key) is not None]  # fmt: skip
+        block = [written_module._block(found.inside)] if found.inside is not None else []
+        return "\n".join(hand + block)
+
+    patch.setattr(written_module, "kept", kept)
+
+
+def _sync_bib_keeps_only_the_block(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "kept", lambda text: written_module._block(
+        written_module.parts(text).inside or ""))  # fmt: skip
+
+
+# ------------------------------------- a work cited by its arXiv identifier or ISBN, G7
+
+from generated import arxiv_identifiers, catalogue_titles, isbns  # noqa: E402
+
+from manuscript_guard.lookup import catalogues as catalogues_module  # noqa: E402
+
+
+def _rests_on_one_word(library: str, citoid: str, subtitle: str = "") -> str | None:
+    """What G7 says of an ISBN both catalogues have, under these titles."""
+    found = {"status": "found", "title": library, **({"subtitle": subtitle} if subtitle else {})}
+    return written_module.unconfirmed({"open_library": found,
+                                       "citoid": {"status": "found", "title": citoid}})
+
+
+@holds(100, catalogue_titles())
+def test_two_catalogues_agree_on_a_title_whichever_gives_which(drawn: dict[str, str]) -> None:
+    """An ISBN rests on both catalogues' word where each title holds 85% of the other's words
+    (`literature/written.unconfirmed`): a title agrees with itself in any case, and with
+    itself and its subtitle, which Open Library keeps apart and Citoid writes after a colon;
+    the title with two words or more added, and another book's, disagree with it, whichever
+    catalogue gives which."""
+    title, subtitle = drawn["title"], drawn["subtitle"]
+    assert _rests_on_one_word(title, drawn["cased"]) is None
+    assert _rests_on_one_word(drawn["cased"], title) is None
+    assert _rests_on_one_word(title, f"{title}: {subtitle}", subtitle) is None
+    assert _rests_on_one_word(title, title, subtitle) is None
+    for library, citoid in ((title, drawn["added"]), (drawn["added"], title),
+                            (title, drawn["other"]), (drawn["other"], title)):  # fmt: skip
+        assert _rests_on_one_word(library, citoid) is not None, (library, citoid)
+
+
+@holds(100, isbns())
+def test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book(drawn: dict[str, str]) -> None:
+    """An ISBN-10 and the ISBN-13 it equals, hyphens anywhere, are one book's key: the record
+    of each is bound to the same thirteen digits (`gates/identifier_keys.normal`); an ISBN-13
+    that opens with 979 is its own."""
+    for written, digits in ((drawn["ten"], drawn["digits"]), (drawn["thirteen"], drawn["digits"]),
+                            (drawn["other"], drawn["other_digits"])):  # fmt: skip
+        key = identifier_keys_module.looked_up(f"isbn:{written}")
+        assert key is not None and identifier_keys_module.normal(key) == digits, written
+
+
+@holds(100, arxiv_identifiers())
+def test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it(
+    drawn: dict[str, str],
+) -> None:
+    """DataCite registers a preprint's DOI without a version, `10.48550/arXiv.<id>`; arXiv's
+    API is asked for the identifier as cited, where DataCite does not know it. Each form of
+    identifier, cited with its version and without."""
+    from datetime import date
+
+    from manuscript_guard.lookup import run as lookup_run
+    from manuscript_guard.lookup.http import Response
+
+    services = lookup_run.Services(datacite="https://d.test/", arxiv="https://a.test/q")
+    for identifier in (drawn["new"], drawn["old"]):
+        for cited in (identifier, f"{identifier}v{drawn['version']}"):
+            assert identifier_keys_module.looked_up(f"arxiv:{cited}") is not None, cited
+            asked = []
+
+            def ask(request, asked=asked):
+                asked.append(request)
+                return Response(404, {}, b"{}")
+
+            planned = lookup_run.Planned(f"arxiv:{cited}", arxiv=cited, written=True)
+            lookup_run.look_up(planned, ask, services, lookup_run.Credentials(),
+                               date(2026, 12, 16))  # fmt: skip
+            assert [r.url for r in asked] == [
+                f"https://d.test/10.48550/arxiv.{identifier}",
+                f"https://a.test/q?id_list={cited.replace('/', '%2F')}"], (cited, asked)
+
+
+def _catalogues_agree_one_way(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.lookups import TITLE_HELD, title_held
+
+    patch.setattr(written_module, "_titles_agree", lambda library, theirs: (
+        title_held(library.get("title") or "", theirs) or 0) >= TITLE_HELD)  # fmt: skip
+
+
+def _a_catalogue_s_subtitle_is_not_read(patch: pytest.MonkeyPatch) -> None:
+    original = written_module._titles_agree
+    patch.setattr(written_module, "_titles_agree", lambda library, theirs: original(
+        {"title": library.get("title")}, theirs))  # fmt: skip
+
+
+def _an_isbn_10_is_looked_up_as_typed(patch: pytest.MonkeyPatch) -> None:
+    original = identifier_keys_module.normal
+    patch.setattr(identifier_keys_module, "normal", lambda key: re.sub(
+        r"[\s-]", "", key.identifier) if key.kind == "isbn" else original(key))  # fmt: skip
+
+
+def _datacite_is_asked_for_the_version_cited(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(catalogues_module, "without_version", lambda identifier: identifier)
+
+
+# ---------------------------------------------- an identifier key confirmed by a person, G7
+
+from generated import ANSWER_AUTHORS, answer_histories  # noqa: E402
+
+from manuscript_guard.checking import store as checking_store_module  # noqa: E402
+from manuscript_guard.gates import identifier_confirmation as confirmation_module  # noqa: E402
+
+
+@holds(100, answer_histories())
+def test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands(
+    drawn: dict,
+) -> None:
+    """A co-author's answer confirms an identifier key's item where the answer of theirs that
+    counts is "ok" and they are an author: their latest about the item as it stands, which an
+    answer about its earlier version, given later, does not take the place of."""
+    rows, now = drawn["rows"], drawn["now"]
+    decisions = [checking_store_module.Decision(
+        when=f"2026-12-17T09:{n:02d}:00", by=one["by"], id=one["id"], group="reference",
+        title=one["id"], status=one["status"], note="", digest=one["digest"], bundle="b1",
+    ) for n, one in enumerate(rows)]  # fmt: skip
+    standing: dict[tuple[str, str], str] = {}
+    for one in rows:
+        if one["digest"] == now[one["id"]]:
+            standing[(one["by"], one["id"])] = one["status"]
+    wanted = {item for (by, item), status in standing.items()
+              if status == "ok" and by in ANSWER_AUTHORS}  # fmt: skip
+    found = confirmation_module.answered_ok(decisions, now, ANSWER_AUTHORS.__contains__)
+    assert found == wanted, rows
+
+
+def _the_first_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        first: dict = {}
+        for one in decisions:
+            first.setdefault((one.by, one.id), one)
+        return tuple(one for one in first.values() if one.digest == now.get(one.id))
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _an_answer_on_an_earlier_version_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        last = {(one.by, one.id): one for one in decisions}
+        return tuple(one for one in last.values() if one.id in now)
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _anyone_s_ok_counts(patch: pytest.MonkeyPatch) -> None:
+    original = confirmation_module.answered_ok
+    patch.setattr(confirmation_module, "answered_ok",
+                  lambda decisions, now, _author: original(decisions, now, lambda _who: True))
+
+
 # ------------------------------------------------------- a citation typed as text, G2
 
 from generated import typed_citations  # noqa: E402
@@ -24036,6 +24880,63 @@ def test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands(
     report = compare(before, after, MAIN)
     assert [(one.code, one.line) for one in report.findings] == expected, report.findings
     assert report.ok
+
+
+from generated import marked_wraps  # noqa: E402
+
+
+@holds(40, marked_wraps())
+def test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Pandoc lets no quotation, heading, list or table interrupt a paragraph, and reads a
+    quotation's lines, their marks taken off, as a document of their own. So a hard wrap that
+    puts a block's mark at a line's start, in a paragraph, a quotation's paragraph or a list
+    item, leaves the line in its sentence, while an item, a heading, a table's row, a line of a
+    line block and a quotation's second paragraph each open one (round 2 of #1114). Every block
+    of `MARKED_BLOCKS` is in each example, and each mark of `BLOCK_MARKS` opens a line in each
+    of its paragraphs."""
+    text, keys = drawn
+    assert READINGS["claims sentences"]()(text) == keys, text
+
+
+#: A line opening on a block's mark, as `claims.block_cuts` finds one: its offset is the one
+#: after the line feed.
+_MARKED_LINE = re.compile(r"\n[ \t]*(?:#|>|[-*+][ \t]|\d+[.)][ \t]|\|)")
+
+
+@holds(40, marked_wraps())
+def test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Pandoc's rules are Markdown's: a PDF's lines, with no blank line between its blocks,
+    open a sentence at every line opening on a block's mark, as `claims` reads them, as the
+    audit's view of a PDF reads them and as `compare` reads a PDF version: no sentence runs
+    over such a line's start (round 1 of #1134). Each example opens lines on every mark of
+    `BLOCK_MARKS`, in paragraphs, quotations and list items."""
+    from manuscript_guard.audit import _Source, _views
+    from manuscript_guard.comparing.differences import _Read, claim_moves
+    from manuscript_guard.comparing.versions import Version
+
+    text, _keys = drawn
+    marked = [found.start() + 1 for found in _MARKED_LINE.finditer(text)]
+    pdf = _Source(Path("paper.pdf"), text, text, text, text, (), True, True, wrapped=True)
+    (view,) = _views(pdf)
+    read = {
+        "claims": [(first, end) for _start, first, end in
+                   claims_module.sentence_spans(text, markdown=False)],
+        "audit": [(sentence.first, sentence.end) for sentence in view.sentences],
+        "compare": [(first, end) for _start, first, end in
+                    _Read(Version(Path("v.pdf"), "PDF", text, (), (), ())).spans],
+    }  # fmt: skip
+    for reader, spans in read.items():
+        over = [(first, end) for first, end in spans if any(first < at < end for at in marked)]
+        assert not over, (reader, [text[first:end] for first, end in over], text)
+    # Compare's Claims section: a claim made stronger in a list's item is placed on the item.
+    was, now = (Version(Path("v.pdf"), "PDF", f"{text}\nWe kept:\n1. data that {said} harm\n",
+                        (), (), ()) for said in ("may cause", "causes"))  # fmt: skip
+    moved = [item.line for item in claim_moves(was, now)]
+    assert moved == [now.text.count("\n")], ("compare claims", moved, text)
 
 
 # ------------------------------------------------- a communication's anchors and its claims
@@ -29486,6 +30387,96 @@ def _a_comment_is_read_as_prose(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(claims_module, "mask", lambda text: text)
 
 
+def _read_going_on_afresh(patch: pytest.MonkeyPatch) -> None:
+    """`lines_going_on` without its cache, so that a rule broken under it is read, and the
+    cache keeps no answer of the broken rule's."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", blocks.lines_going_on.__wrapped__)
+
+
+def _every_line_opening_on_a_mark_opens_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    """The cut before round 2 of #1114: "p" over "> 0.05" was two sentences."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", lambda text: frozenset())
+
+
+def _a_quotation_s_lines_are_not_read_as_a_document(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_DEEPEST_QUOTE", 0)
+
+
+def _every_line_of_a_quotation_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        return real(text, depth) | {number for first, last in walk.quotes
+                                    for number in range(first + 1, last + 1)}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_s_next_item_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        items = set(walk.items)
+        return real(text, depth) | {number for number, line in enumerate(walk.lines)
+                                    if line.start in items}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_item_s_lines_are_read_as_a_quotation_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks._Walk, "_no_paragraph", lambda self, index: True)
+
+
+def _an_item_s_block_is_a_paragraph_unless_it_is_quoted(patch: pytest.MonkeyPatch) -> None:
+    """The walk as round 2 of #1114 left it: an item's block is read as a paragraph unless it
+    opens on `>`."""
+    from manuscript_guard.text import blocks
+
+    def quoted(self, index: int) -> bool:
+        shown = self.lines[index].shown
+        found = self._marker(index)
+        if found is not None:
+            base, item = found
+            shown = (shown.expandtabs(4)[base:] if base else shown)[item.end() :]
+        return shown.lstrip(" \t").startswith(">")
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks._Walk, "_no_paragraph", quoted)
+
+
+def _a_text_that_is_no_markdown_is_read_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    real = claims_module.block_cuts
+    patch.setattr(claims_module, "block_cuts",
+                  lambda text, read, markdown=True: real(text, read))  # fmt: skip
+
+
+def _the_audit_reads_a_pdf_s_lines_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    real = claims_module.sentence_pieces
+
+    def pieces(text, read, lines=False, cuts=(), markdown=True):
+        return real(text, read, lines, cuts)
+
+    patch.setattr(claims_module, "sentence_pieces", pieces)
+
+
 def _a_deleted_stretch_is_left_out(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(markedup_writer._Emitter, "deleted", lambda self, atoms: None)
 
@@ -30784,6 +31775,36 @@ def _report_check_quotes_after_three_spaces_at_most(patch: pytest.MonkeyPatch) -
     from manuscript_guard.reviewer_report import check as report_check
 
     patch.setattr(report_check, "_QUOTED", re.compile(r"[ ]{0,3}>"))
+
+
+def _report_check_quotes_every_line_opening_on_a_mark(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #1114's rule: a hard wrap's "> 0.05" left out as a quotation."""
+    from manuscript_guard.reviewer_report import check as report_check
+
+    real = report_check._next
+    patch.setattr(report_check, "_next", lambda above, bare, marked: (
+        report_check._QUOTING if marked else real(above, bare, marked)))
+
+
+def _report_check_opens_a_quotation_under_a_blank_line_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    patch.setattr(report_check, "_OPENS_AND_ENDS", re.compile(r"(?!)"))
+
+
+def _report_check_ends_a_quotation_at_a_line_without_its_mark(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    real = report_check._next
+
+    def next_line(above: str, bare: str, marked: bool) -> str:
+        if above == report_check._QUOTING and bare.strip() and not marked:
+            return report_check._PARAGRAPH
+        return real(above, bare, marked)
+
+    patch.setattr(report_check, "_next", next_line)
 
 
 def _a_sentence_claiming_less_than_its_passage_warns(patch: pytest.MonkeyPatch) -> None:
@@ -33072,6 +34093,371 @@ def _a_pdf_s_keywords_end_nothing(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf
 
     patch.setattr(pdf, "_ended", lambda lines, headings, run_in: [False] * len(headings))
+
+
+from generated import pdf_summary_papers  # noqa: E402
+
+
+@holds(30, pdf_summary_papers())
+def test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper(
+    drawn: list[tuple[list[str], list[tuple[int, str]], set[int], tuple[int, ...]]],
+) -> None:
+    """A PDF's line under the Abstract that holds a summary of the paper's name alone,
+    "Highlights", "AUTHOR SUMMARY", "Significance:", ends the Abstract as a heading named so
+    ends a Word paper's: it is a heading at the Abstract's level, under its words, its run-in
+    label, a structured Abstract's parts and its run-in "Keywords:", and one before the
+    keywords takes them; a second one after it, one before the Abstract, one in the Results,
+    one in a paper with no Abstract, one in a sentence and one in small letters are no
+    heading, nor is one among a structured Abstract's parts or before them (round 1 of
+    #1126) (`auditing.pdf.headings_of`, `PdfText.placed`; Basile, 2026-12-16, after a paper
+    reviewed that day whose Abstract ran on through its box of highlights)."""
+    from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
+
+    for page, headings, run_in, levels in drawn:
+        found, run = headings_of(page)
+        assert list(found) == headings and run == run_in, page
+        pdf = PdfText(Path("p.pdf"), "test", 1, "\n".join(page),
+                      tuple(Place(1, at) for at in range(1, len(page) + 1)), found,
+                      run_in=run)  # fmt: skip
+        placed = pdf.placed
+        assert placed is not None and tuple(one[2] for one in placed) == levels, page
+
+
+def _a_pdf_s_summary_ends_no_abstract(patch: pytest.MonkeyPatch) -> None:
+    """As main had it before 2026-12-16: a summary's name alone under the Abstract is text."""
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_summary", lambda texts, named, run_in: None)
+
+
+def _a_pdf_s_summary_is_a_heading_anywhere(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    def summary(texts, named, run_in):
+        return next(((at, title) for at, text in enumerate(texts, 1)
+                     if (title := pdf.summary_name_alone(text)) is not None), None)  # fmt: skip
+
+    patch.setattr(pdf, "_summary", summary)
+
+
+def _a_pdf_s_summary_among_an_abstract_s_parts_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    """As #1126 had it before its round 1: the summary looked for from the Abstract's heading,
+    so that one among a structured Abstract's parts, or before them, cut the parts there."""
+    from manuscript_guard.auditing import pdf
+
+    def summary(texts, named, run_in):
+        first = next((at for at, (_line, title) in enumerate(named)
+                      if pdf.names_abstract(title)), None)  # fmt: skip
+        if first is None:
+            return None
+        lines = list(texts)
+        end = pdf.abstract_end([title for _line, title in named[first:]],
+                               pdf._worded(lines, named, run_in)[first:],
+                               pdf._ended(lines, named, run_in)[first:])  # fmt: skip
+        if end is None:
+            return None
+        stop = named[first + end][0] if first + end < len(named) else len(lines) + 1
+        return next(((at, title) for at in range(named[first][0] + 1, stop)
+                     if (title := pdf.summary_name_alone(lines[at - 1])) is not None),
+                    None)  # fmt: skip
+
+    patch.setattr(pdf, "_summary", summary)
+
+
+def _a_summary_s_name_in_small_letters_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+    from manuscript_guard.text.section_names import summary_name_alone
+
+    def alone(text):
+        return summary_name_alone(text[:1].upper() + text[1:])
+
+    patch.setattr(pdf, "summary_name_alone", alone)
+
+
+def _a_summary_s_name_opening_a_sentence_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+    from manuscript_guard.text.section_names import PAPER_SUMMARIES, summary_name_alone
+
+    def alone(text):
+        found = summary_name_alone(text)
+        if found is not None:
+            return found
+        return next((text[: len(name)] for name in sorted(PAPER_SUMMARIES, key=len, reverse=True)
+                     if text[: len(name)].casefold() == name and text[:1].isupper()
+                     and text[len(name) : len(name) + 1] == " "), None)  # fmt: skip
+
+    patch.setattr(pdf, "summary_name_alone", alone)
+
+
+def _a_structured_abstract_s_parts_run_on_past_a_summary(patch: pytest.MonkeyPatch) -> None:
+    """As main had it before 2026-12-16: a summary's title is one no abstract's part holds."""
+    from manuscript_guard.text import section_names
+
+    kept = section_names._parts_end
+
+    def parts_end(keys, first):
+        return kept(["" if key in section_names.PAPER_SUMMARIES else key for key in keys],
+                    first)  # fmt: skip
+
+    patch.setattr(section_names, "_parts_end", parts_end)
+
+
+def _a_pdf_s_keywords_are_read_before_its_summary(patch: pytest.MonkeyPatch) -> None:
+    """The summary looked for under the Abstract with its run-in "Keywords:" read first, so
+    that the Abstract ends at the keywords' heading and a box of highlights after them is
+    text."""
+    from manuscript_guard.auditing import pdf
+
+    kept = pdf._summary
+
+    def summary(texts, named, run_in):
+        keywords = pdf._keywords(texts, named, run_in)
+        if keywords is not None:
+            named, run_in = sorted([*named, keywords]), run_in | {keywords[0]}
+        return kept(texts, named, run_in)
+
+    patch.setattr(pdf, "_summary", summary)
+
+
+def _every_summary_under_a_pdf_s_abstract_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    """Each line that holds a summary's name alone after the first, up to the next heading,
+    a heading too."""
+    from manuscript_guard.auditing import pdf
+
+    kept = pdf.headings_of
+
+    def headings_of(texts):
+        found, run_in = kept(texts)
+        found = list(found)
+        at = next((n for n, (line, _title) in enumerate(found)
+                   if pdf.summary_name_alone(texts[line - 1]) is not None), None)  # fmt: skip
+        if at is None:
+            return tuple(found), run_in
+        stop = found[at + 1][0] if at + 1 < len(found) else len(texts) + 1
+        more = [(line, title) for line in range(found[at][0] + 1, stop)
+                if (title := pdf.summary_name_alone(texts[line - 1])) is not None]  # fmt: skip
+        return tuple(sorted([*found, *more])), run_in
+
+    patch.setattr(pdf, "headings_of", headings_of)
+
+
+from generated import pdf_list_end_papers, pdf_list_title_papers  # noqa: E402
+
+
+def _pdf_text_of(lines: list[tuple[int, str]]) -> Any:
+    """The text a PDF of `lines`, each `(page, text)`, is read as (`auditing.pdf._text_of`),
+    the lines as `pdftotext` would read them, none numbered."""
+    from types import SimpleNamespace
+
+    from manuscript_guard.auditing.pdf import _text_of
+
+    pages = max(page for page, _text in lines)
+    kept = SimpleNamespace(lines=[SimpleNamespace(page=page, text=text, number=None)
+                                  for page, text in lines],
+                           numbered=False, furniture=(), reader="test", pages=pages)  # fmt: skip
+    raw = "\f".join("\n".join(text for at, text in lines if at == page)
+                    for page in range(1, pages + 1))  # fmt: skip
+    return _text_of(Path("paper.pdf"), kept, raw)
+
+
+@holds(30, pdf_list_title_papers())
+def test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it(
+    drawn: list[tuple[list[str], list[tuple[int, str]]]],
+) -> None:
+    """Where no line names a PDF's reference list alone, the first line that opens on the
+    list's name and goes on, "References for the supplementary tables", is its heading under
+    that name, and the list runs from it; repeated, it is text of the list. A line that ends
+    on a stop or a colon, has no entry after it, is in small letters, is a sentence or runs
+    the first entry in after the name is no heading, nor is one beside a line that names the
+    list alone (a paper reviewed on 2026-12-16; `auditing.pdf._list_named`,
+    `audit.pdf_spans`)."""
+    from manuscript_guard.audit import pdf_spans
+    from manuscript_guard.auditing.pdf import headings_of
+    from manuscript_guard.text.sections import Section
+
+    for printed, headings in drawn:
+        assert list(headings_of(printed)[0]) == headings, printed
+        listed = [line for line, title in headings if Section(title, 1, "", 0).is_references]
+        spans = pdf_spans(_pdf_text_of([(1, text) for text in printed]))
+        assert spans == [(line - 1, len(printed)) for line in listed[:1]], printed
+
+
+@holds(30, pdf_list_end_papers())
+def test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s(
+    drawn: list[tuple[list[tuple[int, str]], int, int]],
+) -> None:
+    """A PDF's reference list ends at the first line of the first page after the last one
+    on which a line opens an entry: a figure's page after it, its words over its legend or
+    with none, or a page of words, is the paper's (a paper reviewed on 2026-12-16). A figure
+    set amid the list stays in it; an entry is read by its number, by its author list in a
+    style no shape reads whole, or by its shape, one an organisation wrote
+    (`audit._end_at_a_page_with_no_entry`)."""
+    from manuscript_guard.audit import pdf_spans
+
+    for printed, start, end in drawn:
+        assert pdf_spans(_pdf_text_of(printed)) == [(start, end)], printed
+
+
+def _a_pdf_s_list_title_that_goes_on_is_no_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_list_named", lambda texts, named: None)
+
+
+def _a_pdf_s_list_title_is_read_beside_one_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+    from manuscript_guard.text.sections import Section
+
+    real = pdf._list_named
+    patch.setattr(pdf, "_list_named", lambda texts, named: real(texts, [
+        one for one in named if not Section(one[1], 1, "", 0).is_references]))
+
+
+def _a_pdf_s_list_title_is_its_last(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._list_named
+
+    def named(texts: list[str], heads: list[tuple[int, str]]) -> tuple[int, str] | None:
+        if real(texts, heads) is None:
+            return None
+        return [(at, name) for at, text in enumerate(texts, 1)
+                if (name := pdf.list_title(text)) is not None
+                and pdf._entry_follows(texts, at)][-1]  # fmt: skip
+
+    patch.setattr(pdf, "_list_named", named)
+
+
+def _a_pdf_s_list_title_that_leads_on_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_LEADS_ON", ())
+
+
+def _a_pdf_s_list_title_with_no_entry_after_it_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_entry_follows", lambda texts, at: True)
+
+
+def _a_pdf_s_list_title_in_small_letters_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf.heading_title
+    patch.setattr(pdf, "heading_title", lambda text: real(text[:1].upper() + text[1:]))
+
+
+def _a_sentence_on_a_pdf_s_list_s_name_is_its_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "LIST_TITLE_WORDS", 100)
+
+
+def _a_pdf_s_first_entry_run_in_is_its_list_s_title(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_GOES_ON", re.compile(""))
+
+
+def _a_pdf_s_list_is_read_from_its_heading_s_words(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_titled", lambda pdf: pdf.text)
+
+
+def _a_pdf_s_list_runs_on_over_the_pages_after_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_end_at_a_page_with_no_entry", lambda pdf, lines, start, end: end)
+
+
+def _a_pdf_s_list_ends_at_its_first_page_with_no_entry(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    def ends(pdf: Any, lines: list[str], start: int, end: int) -> int:
+        pages: dict[int, list[int]] = {}
+        for at in range(start + 1, end):
+            pages.setdefault(pdf.places[at].page, []).append(at)
+        held = False
+        for page in sorted(pages):
+            opened = any(audit._opens_an_entry(lines, one) for one in pages[page])
+            if held and not opened:
+                return pages[page][0]
+            held = held or opened
+        return end
+
+    patch.setattr(audit, "_end_at_a_page_with_no_entry", ends)
+
+
+def _a_pdf_s_entry_is_not_read_by_its_authors(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_AUTHOR_OPENING", re.compile(r"(?!)"))
+
+
+def _a_pdf_s_entry_is_read_by_initials_after_its_surname_only(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    # The author list as it was read before pdf-multi-C3: initials after a comma had to be
+    # one letter and its stop, then a space, so "Menzel, D.W.," opened no entry.
+    capital = audit._CAPITAL
+    patch.setattr(audit, "_AUTHOR_OPENING", re.compile(
+        rf"\s*[{capital}][\w'’-]+(?:\s+[{capital}]{{1,4}}[,.]|,\s+[{capital}]\.)(?:\s|$)"))
+
+
+def _a_pdf_s_entry_is_not_read_by_a_given_name_in_full(patch: pytest.MonkeyPatch) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_NAMES_OPENING", re.compile(r"(?!)"))
+
+
+def _a_pdf_s_entry_numbered_with_no_stop_is_not_read_by_its_authors(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_BARE_NUMBER", re.compile(r"(?!)"))
+
+
+def _a_pdf_s_entry_numbered_in_parentheses_is_not_read_by_its_number(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_PARENTHESISED_ENTRY", re.compile(r"(?!)"))
+
+
+def _a_pdf_s_entry_is_not_read_by_initials_set_close_after_its_surname(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    # The author list as round 1 of #1138 found it: initials each with its stop, set close
+    # after the surname with no comma, "Smith J.A.,", opened no entry.
+    capital = audit._CAPITAL
+    patch.setattr(audit, "_AUTHOR_OPENING", re.compile(
+        rf"\s*[{capital}][\w'’-]+(?:\s+[{capital}]{{1,4}}[,.]"
+        rf"|,\s+[{capital}]\.(?:[\s-]?[{capital}]\.){{0,3}})(?:[\s,;]|$)"))
+
+
+def _a_pdf_s_entry_is_not_read_by_its_shape(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "looks_like_reference", lambda line: False)
 
 
 from generated import keywords_sections  # noqa: E402
@@ -36544,7 +37930,309 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
         sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
 
 
+from generated import hyphen_dropped, line_cuts  # noqa: E402
+
+
+@holds(200, line_cuts())
+def test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it(
+    drawn: dict[str, Any],
+) -> None:
+    """Item 11(a) of an audited paper: under poppler, whose lines the audit rebuilds, a word
+    cut at a line's end stayed two words, and G14 read the rest, "prises", as a British
+    spelling. A word in lower case cut at a line's end is joined on its first line as Xpdf's
+    pdftotext joins it, the hyphen dropped, unless the paper prints its two words joined by a
+    hyphen inside a line, in any case, where the hyphen stays (Basile, 2026-12-16, "As Xpdf,
+    paper's own"); its rest is taken with the hyphens of its own; a short form keeps its
+    hyphen; a rest that is a word, "do-" then "nor", is joined (round 2 of #1123); and a web
+    address, a rest in capitals or digits, a suspended hyphen before "and", "or", "versus" or
+    "vs", or before "to" and a hyphened word (rounds 1 and 3 of #1123), a rest in the next
+    paragraph and a rest that is a heading are not joined. G6's copy is joined as the lines are."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, cited = gates_module._joined(list(drawn["texts"]), list(drawn["cited"]),
+                                        drawn["paragraphs"], drawn["headings"])
+    assert texts == drawn["joined"], (drawn["texts"], texts)
+    assert cited == drawn["joined_cited"], (drawn["cited"], cited)
+
+
+@holds(200, hyphen_dropped())
+def test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them(
+    drawn: tuple[list[str], list[str]],
+) -> None:
+    """Item 10 of an audited paper: Xpdf's pdftotext joins a short form cut at its hyphen
+    across a line's end without the hyphen, "GPSRT", and G14 read it as a form never defined.
+    Where the audit does not rebuild a PDF's lines, a word that is a short form the paper
+    prints with hyphens, its hyphens taken out, is read with them (Basile, 2026-12-15,
+    "Hyphen-dropped only"); a word two printed forms give, one whose first part is one
+    letter, a compound in lower case, a name, and a form inside a longer word or after a
+    hyphen keep what they print."""
+    from manuscript_guard.auditing import gates as gates_module
+
+    texts, wanted = drawn
+    assert gates_module._hyphens_put_back(list(texts)) == wanted, texts
+
+
+def _a_cut_word_keeps_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    real = gates_module._word_cut
+
+    def kept(first: str, second: str, printed: frozenset[str]):
+        cut = real(first, second, printed)
+        return None if cut is None else (cut[0], True)
+
+    patch.setattr(gates_module, "_word_cut", kept)
+
+
+def _a_compound_s_hyphen_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_printed_pairs", lambda texts: frozenset())
+
+
+def _the_pairs_are_compared_as_typed(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    def typed(texts: list[str]) -> frozenset[str]:
+        pairs: set[str] = set()
+        for text in texts:
+            for match in gates_module._HYPHENED_WORDS.finditer(text):
+                parts = match.group().split("-")
+                pairs.update(f"{one}-{other}" for one, other in zip(parts, parts[1:],
+                                                                    strict=False))
+        return frozenset(pairs)
+
+    patch.setattr(gates_module, "_printed_pairs", typed)
+
+
+def _a_web_address_cut_at_a_hyphen_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_CUT_WORD", re.compile(r"([^\W\d_]+(?:-[^\W\d_]+)*)-$"))
+
+
+def _a_rest_in_capitals_is_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_in_lower_case", lambda left, right: left[-1].islower())
+
+
+def _a_cut_word_s_rest_stops_at_its_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_WORD_REST", re.compile(r"[^\W\d_]+"))
+
+
+def _a_suspended_hyphen_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE", frozenset())
+
+
+def _a_rest_that_is_a_word_joins_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE",
+                  frozenset({"and", "or", "nor", "to", "versus", "vs"}))
+
+
+def _a_hyphen_suspended_before_to_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE_HYPHENED", frozenset())
+
+
+def _a_word_two_forms_give_takes_a_hyphen(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_the_one", lambda printed: sorted(printed)[0])
+
+
+def _a_part_of_one_letter_is_a_short_form_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 1)
+
+
+def _a_hyphen_is_put_back_inside_a_longer_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_ALONE", r"({})")
+
+
+def _a_lower_case_compound_takes_its_hyphen_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_HYPHENED_FORM",
+                  re.compile(r"(?<![\w-])[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+(?![\w-])"))
+
+
+def _no_hyphen_is_put_back(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_FORM_LETTERS", 99)
+
+
+from generated import pdf_two_readings  # noqa: E402
+
+
+@holds(30, pdf_two_readings())
+def test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages(
+    drawn: list[tuple[str, str, str, str, bool]],
+) -> None:
+    """Under poppler a drawing order that holds fewer than 95% of the layout order's words, a
+    word counted on every page where it holds a letter, gives way to the layout order:
+    though the line numbers the PDF prints in its margin are read in it, which poppler's
+    layout order sets apart and drops; though numbers left in its text would lift it over
+    the bound were they words; and where its words run together on the pages after the
+    first alone. At 95% exactly it is kept, with the margin's numbers. Under Xpdf the words
+    decide nothing, and the reading with more lines is kept (`auditing.pdf._kept`,
+    `DRAWN_WORDS`; Basile, 2026-12-16; review of #1131)."""
+    from manuscript_guard.auditing.pdf import _kept
+    from manuscript_guard.proof.reading import _paged
+
+    for family, layout, drawing, kept, numbered in drawn:
+        found = [(_paged(f"pdftotext, {order}", text.split("\f")), text)
+                 for order, text in (("layout order", layout), ("drawing order", drawing))]
+        paged, _text = _kept(found, family)
+        assert (paged.reader.split(", ")[-1], paged.numbered) == (kept, numbered), (
+            family, drawing)
+
+
+def _a_numbered_reading_run_together_is_kept(patch: pytest.MonkeyPatch) -> None:
+    """As at 8f42fdc0a: the reading in which the margin's numbers are read came first."""
+    from manuscript_guard.auditing import pdf
+
+    def kept(found, family):
+        order = pdf._preferred(found, family)
+        return max(found, key=lambda one: (
+            one[0].numbered, bool(order) and one[0].reader.endswith(order), len(one[0].lines)))
+
+    patch.setattr(pdf, "_kept", kept)
+
+
+def _a_number_is_a_pdf_reading_s_word(patch: pytest.MonkeyPatch) -> None:
+    """As at 8f42fdc0a: every word was counted, a number among them."""
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_words", lambda paged: sum(len(line.text.split())
+                                                   for line in paged.lines))
+
+
+def _the_first_page_s_words_alone_are_counted(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._words
+    patch.setattr(pdf, "_words", lambda paged: real(SimpleNamespace(
+        lines=[line for line in paged.lines if line.page == 1])))
+
+
+def _a_reading_at_the_bound_gives_way(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "DRAWN_WORDS", pdf.DRAWN_WORDS + 1e-9)
+
+
+def _the_bound_holds_under_xpdf(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._preferred
+    patch.setattr(pdf, "_preferred", lambda found, family: real(found, "poppler"))
+
+
 BROKEN = {
+    "a cut word keeps its hyphen": (
+        _a_cut_word_keeps_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a compound's hyphen is dropped": (
+        _a_compound_s_hyphen_is_dropped,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "the pairs are compared as typed": (
+        _the_pairs_are_compared_as_typed,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a web address cut at a hyphen is joined": (
+        _a_web_address_cut_at_a_hyphen_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a rest in capitals is joined": (
+        _a_rest_in_capitals_is_joined,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a cut word's rest stops at its hyphen": (
+        _a_cut_word_s_rest_stops_at_its_hyphen,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a suspended hyphen cuts a word": (
+        _a_suspended_hyphen_cuts_a_word,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a hyphen suspended before to cuts a word": (
+        _a_hyphen_suspended_before_to_cuts_a_word,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a rest that is a word joins nothing": (
+        _a_rest_that_is_a_word_joins_nothing,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a word two forms give takes a hyphen": (
+        _a_word_two_forms_give_takes_a_hyphen,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a part of one letter is a short form's": (
+        _a_part_of_one_letter_is_a_short_form_s,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a hyphen is put back inside a longer word": (
+        _a_hyphen_is_put_back_inside_a_longer_word,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a lower-case compound takes its hyphen back": (
+        _a_lower_case_compound_takes_its_hyphen_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "no hyphen is put back": (
+        _no_hyphen_is_put_back,
+        test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
+    ),
+    "a found number is said at its last line": (
+        _a_found_number_is_said_at_its_last_line,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a number printed is said where it is rounded": (
+        _a_number_printed_is_said_where_it_is_rounded,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a line is counted each time it holds the number": (
+        _a_line_is_counted_each_time_it_holds_the_number,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a found number is said under the outermost heading": (
+        _a_found_number_is_said_under_the_outermost_heading,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "the Discussion's line counts where a number is found": (
+        _the_discussion_s_line_counts_where_a_number_is_found,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a Background number is said found where the paper reports": (
+        _a_background_number_is_said_found_where_the_paper_reports,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a range is said found where its first end is": (
+        _a_range_is_said_found_where_its_first_end_is,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a supplement's line is said as the paper's": (
+        _a_supplement_s_line_is_said_as_the_paper_s,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a found number is not said where": (
+        _a_found_number_is_not_said_where,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
     "every chart is a figure": (
         _every_chart_is_a_figure,
         test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,
@@ -37382,6 +39070,98 @@ BROKEN = {
         _a_display_is_its_legend_alone,
         test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset,
     ),
+    "a PDF's table's cells are one paragraph": (
+        _a_table_s_cells_are_one_paragraph,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's cell in a table's row past its legend is the text's": (
+        _a_cell_beside_its_row_is_not_the_table_s,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's cell set taller by a note's mark is the text's": (
+        _a_cell_taller_by_its_mark_is_not_the_table_s,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's legend read before the next column's text is apart from its cells": (
+        _a_legend_is_read_apart_from_its_cells,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table across both columns is read a column at a time": (
+        _a_table_across_is_read_a_half_at_a_time,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table going on onto the next page is another there": (
+        _a_table_goes_on_as_another,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table with no legend is the text's": (
+        _a_table_without_a_legend_is_the_text_s,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table's row of one cell ends its grid": (
+        _a_row_of_one_cell_ends_a_grid,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table's cells no legend reaches may be the first page's sidebar": (
+        _a_table_s_cells_no_legend_reaches_may_be_a_sidebar,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's legend set under its table's cells opens a display of its own": (
+        _a_legend_under_a_table_opens_a_display,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's legend between two tables goes with the table above it": (
+        _a_legend_between_two_tables_goes_with_the_one_above,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid runs on through a legend between two tables": (
+        _a_grid_runs_through_a_legend,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grids are one run of rows down the whole page": (
+        _a_grid_is_read_down_the_whole_page,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid takes a heading set under its rows for a row": (
+        _a_grid_takes_a_heading_for_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's heading under a table is a cell of it": (
+        _a_heading_under_a_table_is_its_cell,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table with no legend takes what stands under it": (
+        _a_table_with_no_legend_takes_what_stands_under_it,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's cell whose note's mark is raised stands in no row": (
+        _a_raised_mark_parts_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid takes a block of the other column level with a row": (
+        _a_grid_takes_a_block_of_the_other_column_level_with_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a block a PDF's grid left out is the table's by its row": (
+        _a_block_a_grid_left_out_is_the_table_s_by_its_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's block of the other column is in a table's rows": (
+        _a_block_of_the_other_column_is_in_a_table_s_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's block of the other column under no text beside a table is in its rows": (
+        _a_block_of_the_other_column_under_no_text_beside_a_table_is_in_its_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table under a legend in one column takes none of the other": (
+        _a_table_under_a_legend_in_one_column_takes_none_of_the_other,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's note under the text beside a table across its head band is in its rows": (
+        _a_note_under_the_text_beside_a_table_across_its_head_band_is_in_its_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
     "nothing a PDF's pages repeat is taken out": (
         _nothing_a_page_repeats_is_taken_out,
         test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset,
@@ -37449,6 +39229,110 @@ BROKEN = {
     "a run-in Keywords: ends no PDF's Abstract": (
         _a_pdf_s_keywords_end_nothing,
         test_a_run_in_keywords_ends_a_pdf_s_abstract_as_a_word_paper_s,
+    ),
+    "a PDF's summary of the paper ends no Abstract": (
+        _a_pdf_s_summary_ends_no_abstract,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary of the paper is a heading anywhere": (
+        _a_pdf_s_summary_is_a_heading_anywhere,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary among a structured Abstract's parts is a heading": (
+        _a_pdf_s_summary_among_an_abstract_s_parts_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary's name in small letters is a heading": (
+        _a_summary_s_name_in_small_letters_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary's name opening a sentence is a heading": (
+        _a_summary_s_name_opening_a_sentence_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a structured Abstract's parts run on past a summary of the paper": (
+        _a_structured_abstract_s_parts_run_on_past_a_summary,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's keywords are read before its summary of the paper": (
+        _a_pdf_s_keywords_are_read_before_its_summary,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "every summary of the paper under a PDF's Abstract is a heading": (
+        _every_summary_under_a_pdf_s_abstract_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's list title that goes on is no heading": (
+        _a_pdf_s_list_title_that_goes_on_is_no_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title is read beside one that names the list alone": (
+        _a_pdf_s_list_title_is_read_beside_one_alone,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title is its last line that opens on the list's name": (
+        _a_pdf_s_list_title_is_its_last,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title that ends on a stop or a colon is a heading": (
+        _a_pdf_s_list_title_that_leads_on_is_a_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title with no entry after it is a heading": (
+        _a_pdf_s_list_title_with_no_entry_after_it_is_a_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list title in small letters is a heading": (
+        _a_pdf_s_list_title_in_small_letters_is_a_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a sentence that opens on a PDF's list's name is its heading": (
+        _a_sentence_on_a_pdf_s_list_s_name_is_its_heading,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's first entry run in after the list's name is its title": (
+        _a_pdf_s_first_entry_run_in_is_its_list_s_title,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list is read from its heading's own words": (
+        _a_pdf_s_list_is_read_from_its_heading_s_words,
+        test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
+    ),
+    "a PDF's list runs on over the pages after its last entry": (
+        _a_pdf_s_list_runs_on_over_the_pages_after_it,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's list ends at its first page with no entry": (
+        _a_pdf_s_list_ends_at_its_first_page_with_no_entry,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is not read by its author list": (
+        _a_pdf_s_entry_is_not_read_by_its_authors,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is read by its authors only where one initial follows the comma": (
+        _a_pdf_s_entry_is_read_by_initials_after_its_surname_only,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is not read by a given name in full": (
+        _a_pdf_s_entry_is_not_read_by_a_given_name_in_full,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry numbered with no stop is not read by its authors": (
+        _a_pdf_s_entry_numbered_with_no_stop_is_not_read_by_its_authors,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry numbered in parentheses is not read by its number": (
+        _a_pdf_s_entry_numbered_in_parentheses_is_not_read_by_its_number,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is not read by initials set close after its surname": (
+        _a_pdf_s_entry_is_not_read_by_initials_set_close_after_its_surname,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is not read by its shape": (
+        _a_pdf_s_entry_is_not_read_by_its_shape,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
     ),
     "the PDF entry holds for every format": (
         _the_pdf_entry_holds_for_every_format,
@@ -37737,6 +39621,26 @@ BROKEN = {
     "the notes pandoc writes are under the last heading": (
         _the_notes_are_not_read,
         test_a_place_in_a_word_document_is_its_heading_and_its_paragraph_under_it,
+    ),
+    "a numbered PDF reading run together is kept": (
+        _a_numbered_reading_run_together_is_kept,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a number in a PDF reading is a word": (
+        _a_number_is_a_pdf_reading_s_word,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a PDF reading's first page's words alone are counted": (
+        _the_first_page_s_words_alone_are_counted,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a PDF reading at the bound gives way": (
+        _a_reading_at_the_bound_gives_way,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "the PDF reading's bound holds under Xpdf": (
+        _the_bound_holds_under_xpdf,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
     ),
     "a PDF's run-in Abstract label is read after its first heading": (
         _a_pdf_s_run_in_label_titles_an_abstract_anywhere,
@@ -39302,6 +41206,18 @@ BROKEN = {
         _report_check_quotes_after_three_spaces_at_most,
         test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
     ),
+    "a report's line opening on a mark is a quotation under any line": (
+        _report_check_quotes_every_line_opening_on_a_mark,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation opens under a blank line alone, not a heading": (
+        _report_check_opens_a_quotation_under_a_blank_line_alone,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation ends at a line without its mark": (
+        _report_check_ends_a_quotation_at_a_line_without_its_mark,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
     "a binding spaced otherwise is a difference": (
         _a_binding_spaced_otherwise_is_a_difference,
         test_a_passage_belongs_to_its_sentence_by_its_words_and_its_work,
@@ -39454,6 +41370,58 @@ BROKEN = {
     "the mask passes over a braced key": (
         _the_mask_with("citation-bare", r"(?<![\w`])-?@[A-Za-z][\w:.#$%&+?<>~/-]*"),
         test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript,
+    ),
+    "a written title in Title Case is locked": (
+        _a_title_case_title_is_locked,
+        test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case,
+    ),
+    "a name in a written title is left free": (
+        _a_name_is_left_free,
+        test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case,
+    ),
+    "a written tilde is its command": (
+        _a_tilde_is_its_command,
+        test_g7_reads_a_written_title_as_the_registry_gave_it,
+    ),
+    "the written entries take the end of the file": (
+        _the_block_takes_the_end_of_the_file,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "sync-bib keeps every identifier key's entry": (
+        _sync_bib_keeps_every_identifier_key,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "sync-bib keeps only the written entries": (
+        _sync_bib_keeps_only_the_block,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "an ISBN's two titles agree where Citoid's holds Open Library's": (
+        _catalogues_agree_one_way,
+        test_two_catalogues_agree_on_a_title_whichever_gives_which,
+    ),
+    "a catalogue's subtitle is not read": (
+        _a_catalogue_s_subtitle_is_not_read,
+        test_two_catalogues_agree_on_a_title_whichever_gives_which,
+    ),
+    "an ISBN-10 key is looked up as typed": (
+        _an_isbn_10_is_looked_up_as_typed,
+        test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book,
+    ),
+    "DataCite is asked for the version of an arXiv preprint cited": (
+        _datacite_is_asked_for_the_version_cited,
+        test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it,
+    ),
+    "the first answer of a person on an item counts": (
+        _the_first_answer_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "an answer about an item's earlier version counts": (
+        _an_answer_on_an_earlier_version_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "anyone's ok confirms an identifier key": (
+        _anyone_s_ok_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
     ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,
@@ -41267,6 +43235,34 @@ BROKEN = {
     ),
     "a bracket's list defines whatever its words": (
         _a_bracket_s_list_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a note's comma pair defines nothing": (
+        _a_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a lone comma pair defines": (
+        _a_lone_comma_pair_defines,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a label's lone comma pair defines nothing": (
+        _a_label_s_lone_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair defines whatever its words": (
+        _a_comma_pair_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair's long form runs into a list item": (
+        _a_comma_pair_s_long_form_runs_into_a_list_item,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair ends its run": (
+        _a_wrapped_comma_pair_ends_its_run,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair defines": (
+        _a_wrapped_comma_pair_defines,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
     "an equals sign or a colon after a short form defines nothing": (
@@ -46444,6 +48440,38 @@ BROKEN = {
         _a_comment_is_read_as_prose,
         test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands,
     ),
+    "a sentence is cut at every line opening on a block's mark": (
+        _every_line_opening_on_a_mark_opens_a_sentence,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a quotation's lines are not read as a document of their own": (
+        _a_quotation_s_lines_are_not_read_as_a_document,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "every line of a quotation goes on its sentence": (
+        _every_line_of_a_quotation_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list's next item goes on the sentence above it": (
+        _a_list_s_next_item_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list item's lines are read as a quotation's": (
+        _a_list_item_s_lines_are_read_as_a_quotation_s,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list item's heading, table or line block is read as a paragraph": (
+        _an_item_s_block_is_a_paragraph_unless_it_is_quoted,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a text that is no Markdown is read as Markdown": (
+        _a_text_that_is_no_markdown_is_read_as_markdown,
+        test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark,
+    ),
+    "the audit reads a PDF's lines as Markdown": (
+        _the_audit_reads_a_pdf_s_lines_as_markdown,
+        test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark,
+    ),
     **{
         what: (
             breaking,
@@ -48144,6 +50172,22 @@ BROKEN = {
     ),
     "Availability of code is a data statement": (
         _availability_of_code_is_a_data_statement,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a data heading's number in letters is part of its title": (
+        _a_data_heading_s_number_in_letters_is_part_of_its_title,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "G4's data checks read no number in letters": (
+        _g4_s_data_checks_read_no_number_in_letters,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a Roman numeral without its stop is no heading's number": (
+        _a_roman_numeral_without_its_stop_is_no_number,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a word of one letter is a heading's number": (
+        _a_word_of_one_letter_is_a_heading_s_number,
         test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
     ),
     "a tag in a saved page is a space": (

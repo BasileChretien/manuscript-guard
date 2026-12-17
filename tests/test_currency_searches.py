@@ -787,6 +787,26 @@ def test_the_command_refuses_what_it_cannot_run(marked: Path, monkeypatch, capsy
     assert said in capsys.readouterr().err
 
 
+
+def test_a_broken_block_of_written_entries_is_refused_before_a_search(
+    marked: Path, monkeypatch, capsys
+) -> None:
+    """`references --search` plans the claim's lookup, and the plan refuses a references.bib
+    whose lines around the written entries are not one pair: said as a refusal, not a
+    traceback (the review of #1115's merge)."""
+    from manuscript_guard.literature.written import BEGIN
+
+    bib = marked / "literature" / "references.bib"
+    bib.write_text(f"{BEGIN}\n{BEGIN}\n" + bib.read_text(encoding="utf-8"), encoding="utf-8")
+
+    def refused(request, timeout):
+        raise AssertionError("a request was sent")
+
+    monkeypatch.setattr(searching, "default_transport", refused)
+    argv = ["references", str(marked), "--search", "c1", "--terms", TERMS, "--as", "Ada"]
+    assert main(argv) == 2
+    assert "references.bib" in capsys.readouterr().err
+
 # ------------------------------------------------------------- the real transport, on loopback
 
 

@@ -219,7 +219,8 @@ def _read(name: str, text: str, latex: bool) -> _Text:
     if latex:
         cuts += [at for found in _ENVIRONMENT.finditer(text) for at in found.span()]
     sentences = []
-    for _start, first, end in sentence_pieces(text, _cut_on(text, latex), cuts=cuts):
+    for _start, first, end in sentence_pieces(text, _cut_on(text, latex), cuts=cuts,
+                                              markdown=not latex):
         piece = text[first:end]
         # As written, its white space folded: `plain` takes out every `_`, a binding's too.
         kept = normalise(piece)

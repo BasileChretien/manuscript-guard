@@ -44,6 +44,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from manuscript_guard.text.once import read_once
+
 # Up to three spaces of indent; four would be an indented code block, not a fence. A tab
 # in the indent reaches column four, since pandoc expands tabs to four columns first.
 _OPENER = re.compile(r"^(?P<indent>[ ]{0,3})(?P<fence>`{3,}|~{3,})(?P<info>[^\n]*)$")
@@ -355,6 +357,7 @@ def _raw_after(bare: str, raw: _Raw | None) -> _Raw | None:
     return raw
 
 
+@read_once
 def fenced_spans(text: str, begin: int = 0) -> list[Fence]:
     """Every fenced block, in document order, in time linear in the length of the text.
 

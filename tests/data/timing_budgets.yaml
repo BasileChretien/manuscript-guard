@@ -15,6 +15,12 @@
 # runners were up to about four times faster.
 
 reads:
+  - where: tests/lsp_client.py::Client
+    kind: timestamp
+    why: >-
+      The test client's deadline for the server's answer, a limit on waiting that fails the
+      test with what the server showed. Times nothing.
+
   - where: tests/test_audit.py::test_a_long_run_of_spaces_does_not_stall_the_heading_check
     kind: budget
     budget: 0.5
@@ -290,3 +296,9 @@ reads:
   - where: tests/test_verify.py::test_a_helper_the_script_imports_is_not_followed
     kind: timestamp
     why: Sets two helpers' modification times ten seconds ahead. Times nothing.
+
+  - where: tests/test_codex_sandbox.py::_AppServer
+    kind: timestamp
+    why: >-
+      Sets the one deadline for the exchange with `codex app-server`, 150 s, so that a stalled
+      Codex fails in the test with its last words before CI's limit for the job. Times nothing.

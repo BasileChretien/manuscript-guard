@@ -110,19 +110,49 @@ def _imports_lazy(tree: ast.Module) -> bool:
     return False
 
 
-def _holders() -> set[str]:
-    """Every module of the package that imports `_lazy`: the only ones that can put a name
-    off, read from the source so that a new one cannot be left out."""
-    found = set()
+#: What a module calls to put a name off. `load_all` puts none off.
+PUTTING_OFF = {"bind", "attribute_loader"}
+
+#: The modules that import `_lazy` only to call `load_all`: the language server's spare, which
+#: loads every name put off before the check it waits for (editor/spare.py).
+LOADING_ONLY = {"manuscript_guard.editor.spare"}
+
+
+def _puts_off(tree: ast.Module) -> bool:
+    return any(
+        isinstance(node, ast.Call)
+        and (
+            (isinstance(node.func, ast.Attribute) and node.func.attr in PUTTING_OFF)
+            or (isinstance(node.func, ast.Name) and node.func.id in PUTTING_OFF)
+        )
+        for node in ast.walk(tree)
+    )
+
+
+def _importers() -> dict[str, ast.Module]:
+    """Every module of the package that imports `_lazy`, read from the source so that a new
+    one cannot be left out."""
+    found = {}
     for path in SRC.rglob("*.py"):
-        if _imports_lazy(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        if _imports_lazy(tree):
             parts = path.relative_to(SRC.parent).with_suffix("").parts
-            found.add(".".join(parts[:-1] if parts[-1] == "__init__" else parts))
+            found[".".join(parts[:-1] if parts[-1] == "__init__" else parts)] = tree
     return found
+
+
+def _holders() -> set[str]:
+    """Every module that imports `_lazy` and calls `bind` or `attribute_loader`: the only
+    ones that can put a name off."""
+    return {name for name, tree in _importers().items() if _puts_off(tree)}
 
 
 def test_every_module_that_puts_a_name_off_is_held_here() -> None:
     assert _holders() == set(LAZY_MODULES)
+
+
+def test_a_module_that_imports_lazy_and_puts_nothing_off_is_named() -> None:
+    assert set(_importers()) - _holders() == LOADING_ONLY
 
 
 #: Imports the modules named and loads every name they put off, in a process of its own: as
@@ -234,6 +264,10 @@ NOT_AT_START = (
     "manuscript_guard.build.submission",
     "manuscript_guard.build",
     "jsonschema",
+    # The language server's library, imported by `lsp` alone.
+    "pygls",
+    "lsprotocol",
+    "manuscript_guard.editor.server",
 )
 
 

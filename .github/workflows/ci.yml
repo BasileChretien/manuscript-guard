@@ -392,9 +392,10 @@ jobs:
         codex: ["0.160.0", "latest"]
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    # Healthy, it takes under a minute: two at the most, in the 27 runs measured in October
-    # 2026.
-    timeout-minutes: 5
+    # Healthy, it took under a minute, two at the most, in the 27 runs measured in October
+    # 2026; tests/test_codex_sandbox.py adds some twenty seconds, and gives up by itself after
+    # 150.
+    timeout-minutes: 8
     env:
       MANUSCRIPT_GUARD_REQUIRE_CODEX: "1"
     steps:

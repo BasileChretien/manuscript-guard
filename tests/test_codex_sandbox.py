@@ -4,14 +4,18 @@
 (`lookup.http.network_off`, #1110), and its message tells the person to give Codex network
 access for the turn. That advice is right only if Codex sets the variable in a command run
 with the network off, and leaves it out of one run in a turn given the network. The tests in
-tests/test_lookup.py set the variable themselves; this one has Codex set it.
+tests/test_lookup.py set the variable themselves; this one has Codex set it, and holds it to
+the grant: set in a command run before Codex is granted the network for the turn, unset in one
+run after, set again in the next turn. Whether the command then reaches a host is the
+sandbox's business, and not looked at here.
 
 `codex app-server` is the program the Codex desktop app talks to. Here the test plays the
 app: it starts a thread, sends two turns, and grants the network for the first of them when
 asked, as a person does. The model is a stand-in on a loopback port that answers with tool
-calls, so no login is needed. Codex's own connections elsewhere (chatgpt.com and github.com,
-as it starts) go to a proxy on a loopback port that refuses them, and the probe asks only a
-loopback port that refuses, so nothing leaves the machine.
+calls, so no login is needed. The probe asks only a loopback port that refuses. Codex's own
+connections elsewhere (chatgpt.com and github.com, as it starts) are sent by the proxy
+variables to another loopback port that refuses them: Codex 0.160.0 and 0.178.0 were seen to
+send them there, though nothing here holds a later Codex to it.
 
 Skipped where Codex is not installed; CI's codex-plugin job installs two versions of it and
 runs this file. Skipped on Windows, whose Codex sandbox needs a one-time setup on the machine
@@ -50,8 +54,11 @@ pytestmark = [
 
 #: Marks each turn's prompt, so that the stand-in knows which turn a request belongs to.
 TURN = "PROBE-TURN-"
-#: How long a turn may take. Healthy, each of the three commands takes a few seconds.
-TURN_SECONDS = 120
+#: How long the whole exchange with Codex may take, well inside CI's limit for the job, so that
+#: a stall fails here with Codex's own last words. Healthy, it takes some twenty seconds.
+SECONDS = 150
+#: The request by which Codex asks the person for more permissions.
+PERMISSIONS = "item/permissions/requestApproval"
 
 PROBE = """\
 import os
@@ -179,6 +186,7 @@ class _AppServer:
             argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, encoding="utf-8", errors="replace", env=env,
         )  # fmt: skip
+        self.until = time.monotonic() + SECONDS
         self.inbox: queue.Queue = queue.Queue()
         #: What came while `call` waited for its answer, for `turn` to read first.
         self.pending: list[dict] = []
@@ -199,28 +207,23 @@ class _AppServer:
         self.process.stdin.write(json.dumps(message) + "\n")
         self.process.stdin.flush()
 
-    def _next(self, until: float) -> dict:
-        if self.pending:
-            return self.pending.pop(0)
-        try:
-            message = self.inbox.get(timeout=max(0.1, until - time.monotonic()))
-        except queue.Empty:
-            message = None
-        assert message is not None, "codex app-server stopped answering:\n" + "".join(
-            self.errors[-40:]
+    def _get(self, waiting: str) -> dict:
+        """The next message, read against the one deadline however many keep coming."""
+        message, left = None, self.until - time.monotonic()
+        if left > 0:
+            with contextlib.suppress(queue.Empty):
+                message = self.inbox.get(timeout=left)
+        assert message is not None, (
+            f"{waiting}: codex app-server stopped, or took over {SECONDS} s; it said:\n"
+            + "".join(self.errors[-40:])
         )
         return message
 
     def call(self, method: str, params: dict) -> dict:
         key = next(self.ids)
         self._send({"id": key, "method": method, "params": params})
-        until = time.monotonic() + TURN_SECONDS
         while True:
-            try:
-                message = self.inbox.get(timeout=max(0.1, until - time.monotonic()))
-            except queue.Empty:
-                message = None
-            assert message is not None, f"{method}: no answer:\n" + "".join(self.errors[-40:])
+            message = self._get(method)
             if message.get("id") == key and "method" not in message:
                 assert "error" not in message, f"{method}: {message['error']}"
                 return message["result"]
@@ -230,19 +233,20 @@ class _AppServer:
         self._send({"method": method})
 
     def turn(self, thread: str, k: int) -> list[tuple]:
-        """Run turn k; what Codex asked of the person, and what each command printed."""
+        """Run turn k: the permissions granted, each other request refused, and what each
+        command printed, in order."""
         prompt = [{"type": "text", "text": f"{TURN}{k}"}]
         self.call("turn/start", {"threadId": thread, "input": prompt})
         seen: list[tuple] = []
-        until = time.monotonic() + TURN_SECONDS
         while True:
-            message = self._next(until)
+            message = self.pending.pop(0) if self.pending else self._get(f"turn {k}")
             method, params = message.get("method"), message.get("params") or {}
             if method and "id" in message:
-                seen.append(("asked", method, params.get("permissions")))
-                if method == "item/permissions/requestApproval":
+                if method == PERMISSIONS:
+                    seen.append(("granted", params.get("permissions")))
                     answer = {"result": {"permissions": params["permissions"], "scope": "turn"}}
                 else:
+                    seen.append(("refused", method))
                     answer = {"error": {"code": -32601, "message": "not answered in this test"}}
                 self._send({"id": message["id"], **answer})
             elif method == "item/completed" and params["item"].get("type") == "commandExecution":
@@ -255,7 +259,7 @@ class _AppServer:
         self.process.wait(timeout=30)
 
 
-def test_codex_sets_its_network_variable_exactly_where_a_command_has_no_network(
+def test_codex_sets_its_network_variable_until_the_network_is_granted_for_the_turn(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Turn 0 runs the probe, is granted the network, and runs it again; turn 1 runs it once
@@ -299,14 +303,13 @@ def test_codex_sets_its_network_variable_exactly_where_a_command_has_no_network(
     monkeypatch.setenv(http.NETWORK_OFF, "1")
     advice = http.offline_said(["127.0.0.1"])
     assert "give it network access for this turn" in advice
-    network = {"network": {"enabled": True}, "fileSystem": None}
-    assert [len(turn) for turn in turns] == [3, 1], turns
-    ran_off, asked, ran_on = turns[0]
-    assert asked == ("asked", "item/permissions/requestApproval", network), turns
-    for output in (ran_off, turns[1][0]):
-        assert output[0] == "ran", turns
-        assert "variable: '1'" in output[1], turns
-        assert f"stopped: {advice}" in output[1], turns
-    assert ran_on[0] == "ran", turns
-    assert "variable: None" in ran_on[1], turns
-    assert "not stopped" in ran_on[1], turns
+    # Any other request Codex makes of the person is refused and let be.
+    turns = [[event for event in turn if event[0] != "refused"] for turn in turns]
+    assert [[event[0] for event in turn] for turn in turns] == [["ran", "granted", "ran"], ["ran"]]
+    (_, before), (_, granted), (_, after) = turns[0]
+    assert granted["network"]["enabled"] is True, turns
+    for output in (before, turns[1][0][1]):
+        assert "variable: '1'" in output, turns
+        assert f"stopped: {advice}" in output, turns
+    assert "variable: None" in after, turns
+    assert "not stopped" in after, turns

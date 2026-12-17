@@ -262,17 +262,36 @@ def test_only_the_last_heading_ending_in_references_holds_the_bibliography() -> 
     assert empty_headings("# Introduction\n\nI.\n\n# Key references\n") == []
 
 
-def test_g4_s_data_policy_reads_only_its_own_data_headings() -> None:
+@pytest.mark.parametrize(("title", "code"), [
+    # Code availability statements too, where G4 looks for the package's DOI.
+    ("Code and data availability", True), ("Data and software availability", True),
+    ("Data accessibility", False), ("Data, Materials, and Software Availability", False),
+])  # fmt: skip
+def test_g4_s_data_policy_reads_only_its_own_data_headings(
+    tmp_path: Path, title: str, code: bool
+) -> None:
     """A known gap (DESIGN.md, Known gaps, "The statements every paper makes are found by
     their headings and labels."): a statement under a heading this check reads and
     `data_statement.HEADING` does not is a data statement here, and G4's check of the
-    profile's data policy does not find it, so the policy is not applied to it."""
-    from manuscript_guard.gates.data_statement import statement_text
+    profile's data policy does not find it, so the policy is not applied to it. The
+    package's DOI is looked for under it only where `data_statement.CODE_HEADING` reads it
+    as a Code availability statement."""
+    from manuscript_guard.gates.data_statement import (
+        CODE_HEADING,
+        check_package_doi,
+        statement_text,
+    )
 
+    held = "The data are held by the agency, deposited as 10.5281/zenodo.1234567.\n"
     text = WHOLE.replace("# Data availability\n\nThe data are held by the agency.\n",
-                         "# Data accessibility\n\nThe data are held by the agency.\n")
+                         f"# {title}\n\n{held}")
+    assert text != WHOLE
     assert missing(stated(text), FIVE) == []
     assert statement_text(text) is None
+    assert statement_text(text, CODE_HEADING) == (f"\n\n{held}\n" if code else None)
+    project = _project(tmp_path, text, paper={"package": {"doi": "10.5281/zenodo.1234567"}})
+    said = [f.code for f in check_package_doi(project, submission=True).findings]
+    assert said == ([] if code else ["package-doi-not-named"])
 
 
 def test_a_label_over_a_placeholder_is_said_by_g4_s_other_checks_too(tmp_path: Path) -> None:

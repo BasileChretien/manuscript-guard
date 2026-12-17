@@ -764,6 +764,8 @@ def test_a_code_availability_statement_that_names_the_deposit_passes(project: Pa
     ("XII. Availability of code", True), ("A. Software availability", True),
     # "I" is a Roman numeral before a title, as it is before a Data availability statement's.
     ("I Software availability", True),
+    # A title G4's data checks do not read is a Code availability statement's, numbered or not.
+    ("Code and data availability", True), ("IV. Code and data availability", True),
     # A number in small letters is none, as G4's reading of the declarations takes none, and
     # a capital letter without its stop is a word.
     ("iv. Code availability", False), ("a. Code availability", False),

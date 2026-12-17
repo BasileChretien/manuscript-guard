@@ -15999,9 +15999,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - The Acknowledgements count as a funding statement, as G4 reads the declarations, whatever
     they say. Accepted.
   - The Data availability headings this check reads are wider than G4's own data checks'
-    (`data_statement.HEADING`): a statement under "Data accessibility" or "Code and data
-    availability" is a data statement here, while the profile's data policy is not applied
-    to it and no package DOI is looked for in it.
+    (`data_statement.HEADING`): a statement under "Code and data availability", "Data and
+    software availability", "Data accessibility" or "Data, Materials, and Software
+    Availability" is a data statement here, while the profile's data policy is not applied
+    to it. The package's DOI is looked for under the first two, which G4 reads as Code
+    availability statements too (`data_statement.CODE_HEADING`), and not under the other
+    two.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
   - A Data availability heading's number is set aside, for this check and for G4's own data
     checks alike, and so is a Code availability heading's, where G4 looks for the package's

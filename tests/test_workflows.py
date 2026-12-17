@@ -249,10 +249,11 @@ ZIZMOR_INPUTS = {"version", "online-audits", "advanced-security"}
 
 
 def _clauses(condition: object) -> frozenset[str]:
-    """The clauses of a condition `a || b`, in either order, inside `${{ }}` or not. Spaces
-    and line breaks at a clause's ends are dropped, and a run of them within it reads as one
-    space. Nothing else is changed, so `a!=b` is another clause than `a != b`. Anything else,
-    `&&` or brackets among them, comes out as other clauses, and so as another condition."""
+    """The clauses of a condition `a || b`, as a set: in either order, a clause written twice
+    counting once, inside `${{ }}` or not. Whitespace (spaces, tabs, line breaks) at a
+    clause's ends is dropped, and a run of it within a clause reads as one space. Nothing else
+    is changed, so `a!=b` is another clause than `a != b`. Anything else, `&&` or brackets
+    among them, comes out as other clauses, and so as another condition."""
     text = str(condition).strip()
     if text.startswith("${{") and text.endswith("}}"):
         text = text[3:-2]
@@ -349,8 +350,17 @@ def test_a_zizmor_job_run_otherwise_is_found(where: str, key: str, value: object
         f"{READY} || {OTHER_EVENT}",
         f"{OTHER_EVENT}\n  ||  {READY}\n",
         f"${{{{ {OTHER_EVENT} || {READY} }}}}\n",
+        f"{OTHER_EVENT.replace(' ', chr(9), 1)} || {READY}",
+        f"{OTHER_EVENT} || {READY} || {OTHER_EVENT}",
     ],
-    ids=["inside ${{ }}", "the clauses swapped", "other spacing", "inside ${{ }}, as a block"],
+    ids=[
+        "inside ${{ }}",
+        "the clauses swapped",
+        "other spacing",
+        "inside ${{ }}, as a block",
+        "a tab for a space",
+        "a clause written twice",
+    ],
 )
 def test_the_zizmor_job_s_condition_written_otherwise_is_read_as_the_same(condition: str) -> None:
     job = _workflow(CI)["jobs"]["zizmor"]

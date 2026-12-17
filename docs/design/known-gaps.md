@@ -8722,11 +8722,6 @@ Open, recorded as each change landed:
   are lower-cased as pandoc does, `ß` kept apart from `ss`; a backslash before a letter or
   a digit, `1.2\pm0.3`, `data\2021\05`, `12\²`, reads the same inside a mark; and an
   ordered list's own numbers take none, where marked they made the list a paragraph.
-- **The annotated copy prints a manuscript file's own front matter.** The annotated build
-  re-reads each source whole, where the build strips its YAML block, so whatever pandoc
-  prints from that block prints in the annotated copy and not in the manuscript, its
-  numbers listed as "in the front matter".
-  Pinned by `tests/test_annotate.py::test_the_annotated_copy_prints_the_manuscript_file_s_own_front_matter`.
 - **An interval is only checked in prose when it was emitted as one.** `em.interval()`
   publishes the estimate and both bounds together, verifies that the bounds bracket the
   estimate, and records which end each bound is — which is what lets G2 refuse

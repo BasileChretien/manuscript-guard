@@ -14871,9 +14871,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A list of abbreviations whose first entry stands on its label's line, "**Abbreviations:**
     FDA: Food and Drug Administration", or whose entries run on with commas, "Abbreviations:
     FDA, Food and Drug Administration; WHO, ...", is no glossary of entries to G14, on the
-    title page or elsewhere: that entry, or every one, defines nothing. The title page reads
-    it as the rest of the paper does. Pinned by
+    title page or elsewhere: that first entry defines nothing, and the comma pairs define as
+    a note's do, each where its words spell its short form, but are no glossary's entries,
+    so a line of them is a use as any line is (Basile, 2026-12-16, "Label or run"). The title
+    page reads it as the rest of the paper does. Pinned by
     `tests/test_language.py::test_a_list_on_the_title_page_is_read_as_with_no_title_page`.
+  - A note's comma pairs, "HCQ, hydroxychloroquine", define only after an "Abbreviations:" label or
+    in a run of two or more that a semicolon or a stop divides (Basile, 2026-12-16, "Label or
+    run"): a lone pair with no label, "We began. ICU, intensive care unit. Then ...", defines
+    nothing, and a single capital, "P, pia mater", is no short form and ends a run, so a run
+    of one pair on each side of it defines neither. A pair whose long form holds a comma, a
+    bracket or a stop that ends no sentence, "FDA, U.S. Food and Drug Administration", is
+    none, nor is one a comma rather than a semicolon divides from the next. A pair whose long
+    form runs past its line's end, as a PDF's note may wrap "ICU, intensive care" over "unit;",
+    defines nothing, though the run is read on past it (Basile, 2026-12-17, "Defines
+    nothing"). Pinned by
+    `tests/test_language.py::test_a_comma_pair_that_is_no_note_s_defines_nothing`,
+    `tests/test_language.py::test_comma_pairs_are_read_where_they_stand_in_a_run` and
+    `tests/test_language.py::test_a_comma_pair_whose_long_form_runs_past_its_line_defines_nothing`.
   - The other languages are read by a few words each: an abstract's name in French,
     Spanish, Portuguese, German and Italian; a salutation in French, Spanish and German; a
     label in French, Spanish, German and Italian; an institution's word in those four; and a

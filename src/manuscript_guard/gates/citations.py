@@ -38,6 +38,7 @@ from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
 from manuscript_guard.gates.identifier_keys import (
     entries_finding,
+    isbn_finding,
     key_finding,
     looked_up,
     unwritten_finding,
@@ -161,6 +162,7 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 + ("" if added else ", and run `manuscript-guard values`"),
             )
         )
+    weighed: set[str] = set()
     for use in uses:
         if added and use.citekey == software.KEY:
             continue
@@ -169,6 +171,10 @@ def check_citations(project: Project, literature: Literature) -> Report:
         if (wrong := key_finding(use, known)) is not None:
             report = report.with_findings(wrong)
             continue
+        # A book's entry written from one catalogue's word, said where it is first cited.
+        if use.citekey not in weighed and (said := isbn_finding(project, use)) is not None:
+            report = report.with_findings(said)
+        weighed.add(use.citekey)
         if looked_up(use.citekey) is not None and use.citekey not in known:
             if (wrong := unwritten_finding(project, use, known)) is not None:
                 report = report.with_findings(wrong)

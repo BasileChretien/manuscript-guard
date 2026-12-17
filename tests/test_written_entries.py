@@ -322,16 +322,16 @@ def test_sync_bib_with_identifier_keys_alone_asks_zotero_nothing(paper: Path,
 
 def test_sync_bib_asks_zotero_for_a_key_lookup_writes_no_entry_for(paper: Path,
                                                                      monkeypatch) -> None:
-    """Round 1 of #1115: an arXiv identifier, an ISBN or a malformed DOI as the key is not
-    one `lookup` writes an entry for, so `sync-bib` asks Zotero for it as for any key, and
-    keeps no entry of the author's under it beside Zotero's."""
+    """Round 1 of #1115: a malformed identifier as the key is not one `lookup` writes an
+    entry for, so `sync-bib` asks Zotero for it as for any key, and keeps no entry of the
+    author's under it beside Zotero's."""
     main = paper / "manuscript" / "main.md"
     text = main.read_text(encoding="utf-8").replace(
-        "@fictionalHepaticCohort2021", "@arxiv:2101.00001").replace(
+        "@fictionalHepaticCohort2021", "@arxiv:17060.3762").replace(
         "@fictionalClassSignal2019", "@doi:10.1038")
     main.write_text(text, encoding="utf-8")
     bib = paper / "literature" / "references.bib"
-    bib.write_text("@article{arxiv:2101.00001,\n  title = {Mine},\n}\n", encoding="utf-8")
+    bib.write_text("@article{arxiv:17060.3762,\n  title = {Mine},\n}\n", encoding="utf-8")
     asked: list[list[str]] = []
 
     def export(keys):
@@ -342,8 +342,8 @@ def test_sync_bib_asks_zotero_for_a_key_lookup_writes_no_entry_for(paper: Path,
     monkeypatch.setattr("manuscript_guard.gates.citations.lookup",
                         lambda keys: __import__("manuscript_guard.zotero").zotero.Lookup())
     sync_bib(_project(paper))
-    assert asked == [["arxiv:2101.00001", "doi:10.1038"]]
-    assert _bib(paper).count("@article{arxiv:2101.00001,") == 1
+    assert asked == [["arxiv:17060.3762", "doi:10.1038"]]
+    assert _bib(paper).count("@article{arxiv:17060.3762,") == 1
     assert "Mine" not in _bib(paper)
 
 

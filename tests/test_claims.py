@@ -144,6 +144,91 @@ def test_a_sentence_ends_at_a_stop_and_a_space_before_a_capital_or_a_block() -> 
     assert [sentence.line for sentence in sentences(text)] == [1, 1, 3, 4, 5]
 
 
+#: A line opening on what opens a block elsewhere, a quotation's ">", a heading's "#", a list's
+#: marker or a table's "|", where pandoc reads it as the text of the paragraph, the item or the
+#: quotation above it (`blank_before_blockquote`, `blank_before_header`, and no list or table
+#: interrupts a paragraph): one sentence each, as pandoc 3.9 prints it.
+GOES_ON = {
+    "a quotation's mark": "The effect held at p\n> 0.05 in the cohort.",
+    "a heading's hashes": "Cases rose by\n# 3 in the cohort.",
+    "hashes with no space": "Cases were listed as\n#3 in the cohort.",
+    "a bullet": "Cases fell by\n- 3 in the cohort.",
+    "a star": "Cases fell by\n* 3 in the cohort.",
+    "a plus": "Cases rose by\n+ 3 in the cohort.",
+    "a number and a stop": "Patients were enrolled in\n2019. by three sites.",
+    "a number and a bracket": "Arm\n1) and arm 2 were compared.",
+    "a pipe": "Values of\n|d| above 0.5 were rare.",
+    "a pipe table's rows": "Rates were\n| a | b |\n|---|---|\n| 1 | 2 | in the cohort.",
+    "a quotation's mark indented": "The effect held at p\n   > 0.05 in the cohort.",
+    "a quotation's mark indented as code": "The effect held at p\n    > 0.05 in the cohort.",
+    "two of them": "The effect held at p\n> 0.05 and p\n> 0.01 in the cohort.",
+    "a quotation's second line": "> The effect held at\n> 0.05 in the cohort.",
+    "a quotation's lazy line": "> The effect held at\n- 3 in the cohort.",
+    "a nested quotation's second line": "> > The effect held at\n> > 0.05 in the cohort.",
+    "a nested quotation's line one mark short": "> > The effect held at\n> 0.05 in the cohort.",
+    "a list item's line": "- The effect held at\n> 0.05 in the cohort.",
+    "a numbered item's line": "1. the effect held at\n   > 0.05 in the cohort.",
+    "a line under a list's item, in a quotation": "> - The effect held at\n> # 3 in the cohort.",
+}
+#: Where the same marks open a block as pandoc reads it, and so a sentence.
+OPENS = {
+    "a quotation under a heading": ("# Head\n> Quoted there.", ["# Head", "> Quoted there."]),
+    "a heading under a heading": ("# Head\n# Two here", ["# Head", "# Two here"]),
+    "a list under a heading": ("# Head\n- one item", ["# Head", "- one item"]),
+    "a list's next item": ("- One item\n- two item", ["- One item", "- two item"]),
+    "a nested item": ("- One item\n  - two item", ["- One item", "- two item"]),
+    "another kind of list": ("1. one item\n- two item", ["1. one item", "- two item"]),
+    "a table's rows": ("| one | two |\n|---|---|\n| three | four |",
+                       ["| one | two |", "| three | four |"]),
+    "a line block's lines": ("| One line\n| two line", ["| One line", "| two line"]),
+    "a quotation's paragraphs": ("> One para\n>\n> two para", ["> One para", "> two para"]),
+    "a list in a quotation": ("> - One item\n> - two item", ["> - One item", "> - two item"]),
+    "a heading in a quotation": ("> # Head\n> - one item", ["> # Head", "> - one item"]),
+    "a quotation under a setext heading": ("Head\n====\n> Quoted there.",
+                                           ["Head ====", "> Quoted there."]),
+    "a quotation under a table": ("| a | b |\n|---|---|\n| 1 | 2 |\n> Quoted there.",
+                                  ["| a | b |", "| 1 | 2 |", "> Quoted there."]),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("name", sorted(GOES_ON))
+def test_a_line_opening_on_a_block_s_mark_goes_on_the_sentence_above_it(name: str) -> None:
+    """Pandoc lets no quotation, heading, list or table interrupt a paragraph, so a hard wrap's
+    "> 0.05" or "2019." goes on its sentence; cut there, the audit quoted "> 0.05 in the cohort
+    of [2]." as the sentence citing [2] (round 2 of #1114)."""
+    text = GOES_ON[name]
+    assert [sentence.key for sentence in sentences(text)] == [" ".join(text.split())]
+    assert sentences(text)[0].line == 1
+
+
+@pytest.mark.parametrize("name", sorted(OPENS))
+def test_a_line_opening_on_a_block_s_mark_where_a_block_opens_opens_a_sentence(
+    name: str,
+) -> None:
+    text, keys = OPENS[name]
+    assert [sentence.key for sentence in sentences(text)] == keys
+
+
+def test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_mark() -> None:
+    """Pandoc's rules are Markdown's: a PDF's text, or a LaTeX file as written, is cut at
+    each line opening on a block's mark, as `keys` cuts every text (round 1 of #1134)."""
+    from manuscript_guard.claims import block_cuts, readable
+
+    text = "The effect held at\n> 0.05 in the cohort.\nWe excluded:\n1. renal failure\n"
+    assert [one.key for one in sentences(text, markdown=False)] == [
+        "The effect held at", "> 0.05 in the cohort.", "We excluded:", "1. renal failure"]
+    assert [one.key for one in sentences(text)] == [
+        "The effect held at > 0.05 in the cohort.", "We excluded: 1. renal failure"]
+    assert block_cuts(text, readable(text), markdown=False) == {19, 54}
+
+
+def test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence() -> None:
+    """The cut only takes cuts away: a block that opens on no mark, a paragraph straight
+    under a heading, opens no sentence (Known gaps)."""
+    assert [one.key for one in sentences("# Results\nThe rate may rise.\n")] == [
+        "# Results The rate may rise."]
+
+
 def test_a_value_of_the_front_matter_is_its_own_sentence() -> None:
     text = "---\ntitle: X may cause Y\nabstract: Use did not differ\n---\n\nBody.\n"
     found = sentences(text)

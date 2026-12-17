@@ -22,9 +22,8 @@ GATE = "G7"
 
 #: The prefixes of an identifier key, matched in any case, `DOI:` as `doi:`.
 KINDS = ("doi", "pmid", "arxiv", "isbn")
-#: The kinds `lookup` asks the registries for, and writes an entry of: an arXiv identifier
-#: and an ISBN are asked for in a later version (the design's second pull request).
-LOOKED_UP = ("doi", "pmid")
+#: The kinds `lookup` asks the registries for, and writes an entry of: every kind.
+LOOKED_UP = KINDS
 _PREFIXED = re.compile(rf"(?i)({'|'.join(KINDS)}):(.*)", re.DOTALL)
 #: What may follow a plain DOI key with no space and is the rest of its DOI, not the
 #: sentence's: a round bracket, or a semicolon followed by more of it, as in a SICI DOI's
@@ -70,7 +69,7 @@ def malformed(key: IdentifierKey) -> str | None:
 
 def looked_up(citekey: str) -> IdentifierKey | None:
     """The identifier of a key `lookup` asks the registries for and writes an entry of: a
-    well-formed DOI or PMID key. None for any other key."""
+    well-formed identifier key. None for any other key."""
     key = identifier_key(citekey)
     if key is None or key.kind not in LOOKED_UP or malformed(key) is not None:
         return None
@@ -79,8 +78,18 @@ def looked_up(citekey: str) -> IdentifierKey | None:
 
 def normal(key: IdentifierKey) -> str:
     """A well-formed identifier as it is looked up and compared, as the duplicates gate
-    compares one: a DOI in lower case, a PMID without the zeros before it."""
-    return key.identifier.lower() if key.kind == "doi" else str(int(key.identifier))
+    compares one: a DOI in lower case, a PMID without the zeros before it, an ISBN as the
+    thirteen digits of its ISBN-13. An arXiv identifier is as typed: its well-formed shape has
+    one spelling, the version included where it names one."""
+    if key.kind == "doi":
+        return key.identifier.lower()
+    if key.kind == "pmid":
+        return str(int(key.identifier))
+    if key.kind == "isbn":
+        from manuscript_guard.gates.duplicates import isbn_13
+
+        return isbn_13(key.identifier)
+    return key.identifier
 
 
 def cut_short(citekey: str, glued: str) -> str | None:
@@ -140,7 +149,7 @@ _NAMES = {"doi": "DOI", "pmid": "PMID", "arxiv": "arXiv identifier", "isbn": "IS
 
 
 def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding | None:
-    """What G7 says of a citation of a DOI or PMID key that has no entry, in place of
+    """What G7 says of a citation of an identifier key that has no entry, in place of
     `citation-unresolved`: never looked up, or looked up and no entry can be written from
     what the registries said (`literature/written`). None for any other citation, and for a
     key whose entry the records write and the block does not yet hold, which
@@ -175,9 +184,32 @@ def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding
                    message=f"{shown} is cited by its {name}, and no entry can be written for "
                    f"it: {entry.why}",
                    path=use.path, line=use.line,
-                   hint="`manuscript-guard lookup` asks again for an answer that did not come"
-                   if entry.again else "cite the work under a key of references.bib, with "
-                   "its entry from Zotero or written by hand")  # fmt: skip
+                   hint="run `manuscript-guard lookup`, which asks again" if entry.again
+                   else "cite the work under a key of references.bib, with its entry from "
+                   "Zotero or written by hand")  # fmt: skip
+
+
+def isbn_finding(project, use) -> Finding | None:
+    """`isbn-unconfirmed`: an ISBN key whose entry `lookup` wrote from one catalogue's word,
+    where only Open Library or only Citoid has the ISBN, or the two give titles that disagree.
+    Neither catalogue is an authority. None for any other citation."""
+    from manuscript_guard.literature import written
+
+    key = looked_up(use.citekey)
+    if key is None or key.kind != "isbn" or use.citekey not in written.written_keys(project):
+        return None
+    record = written.record_of(project, use.citekey)
+    why = written.unconfirmed(record["sources"]) if record is not None else None
+    if why is None:
+        return None
+    return Finding(gate=GATE, code="isbn-unconfirmed",
+                   message=f"{cited_as(use.citekey, use.raw)} is cited by its ISBN, and its "
+                   f"entry rests on one catalogue's word: {why}",
+                   path=use.path, line=use.line,
+                   hint="hold the entry against the book's title page. Where it is another "
+                   "book, or another edition, correct the ISBN; where the catalogue is wrong, "
+                   "write the entry by hand under the same key, outside the two lines that "
+                   "hold the written entries")  # fmt: skip
 
 
 def entries_finding(project, cited: Iterable[str]) -> Finding | None:
@@ -218,5 +250,5 @@ def _by_key(block: str) -> dict[str, str]:
     return {key: block[start:end] for _kind, key, start, _body, end in entry_spans(block)}
 
 __all__ = ["KINDS", "LOOKED_UP", "IdentifierKey", "cut_short", "entries_finding",
-           "identifier_key", "key_finding", "looked_up", "malformed", "normal",
+           "identifier_key", "isbn_finding", "key_finding", "looked_up", "malformed", "normal",
            "unwritten_finding"]

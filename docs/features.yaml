@@ -889,7 +889,7 @@ features:
       missing.
     status: works
     commands: [lsp]
-    tests: [tests/test_lsp.py, tests/test_lsp_reading.py,
+    tests: [tests/test_lsp.py, tests/test_lsp_reading.py, tests/test_lsp_spare.py,
       tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage,
       tests/test_vscode_extension.py]
     docs: docs/editor.md

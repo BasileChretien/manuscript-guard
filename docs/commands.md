@@ -75,7 +75,7 @@ as the analysis does.
 | `import` | bring a co-author's Word edits back into the manuscript source, and file each of their Word comments as a finding to answer |
 | `respond` | open a revision round, or write the point-by-point response |
 | `approve` | record an author's approval of the manuscript as it stands, which `submit` holds to the manuscript sent; the author's own act |
-| `sign` | record a named person's sign-off of a finding only they may close, a G15 warning for the statistician `authors.yaml` names, the journal's rules no gate checks for the corresponding author, a model provider the manuscript may be sent to for the data custodian; that person's own act |
+| `sign` | record a named person's sign-off of a finding only they may close, a G15 warning for the statistician `authors.yaml` names, the journal's rules no gate checks for the corresponding author, a model provider the manuscript may be sent to for the data custodian, and for any author that a work cited by its identifier is the one its written entry names (`G7/identifier/<key>`); that person's own act |
 
 ## Build, Release & Communicate
 

@@ -294,6 +294,14 @@ def _latest(decisions: list[Decision], now: dict[str, str]) -> dict[tuple[str, s
     return latest
 
 
+def counting_of(decisions: list[Decision], now: dict[str, str]) -> tuple[Decision, ...]:
+    """Each person's decision that counts on each item `now` gives the digest of, as `status`
+    counts it: their latest about the item as it is now (`_latest`)."""
+    latest = _latest(decisions, now)
+    return tuple(decision for (_person, identifier), decision in sorted(latest.items())
+                 if identifier in now and decision.digest == now[identifier])  # fmt: skip
+
+
 def status(project_root: Path, items: Items) -> Standing:
     """Who has answered what, where two people disagree, and what nobody has answered.
 

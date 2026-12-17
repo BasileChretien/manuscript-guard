@@ -656,8 +656,8 @@ features:
       - tests/test_pandoc_agreement.py::test_the_toolkit_reads_the_citations_pandoc_reads
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
     limits: >-
-      A written entry is not yet confirmed by a person at submission, and the build does not
-      yet read the written entries through citeproc whenever an identifier key is cited.
+      The build does not yet read the written entries through citeproc whenever an identifier
+      key is cited.
 
   - id: identifier-entries
     stage: cite
@@ -687,8 +687,34 @@ features:
       - tests/test_properties.py::test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
     limits: >-
-      A written entry is not yet confirmed by a person at submission, and the build does not
-      yet read the written entries through citeproc whenever an identifier key is cited.
+      The build does not yet read the written entries through citeproc whenever an identifier
+      key is cited.
+
+  - id: identifier-confirmed
+    stage: cite
+    title: A written entry confirmed
+    says: >-
+      Asks, before submission, that a person confirm each work whose entry `lookup` wrote is
+      the one cited: a passage of it found in its stored source, a co-author's "ok" on its
+      reference item as it stands, or any author's sign-off of its title, first author and
+      year; and names that work at every check until one does.
+    status: works
+    commands: [sign, checker, passages]
+    gates: [G7]
+    skills: [literature-verify, co-author-checking]
+    tests:
+      - tests/test_corruption.py::test_an_identifier_key_no_person_confirmed_fails_at_submission
+      - tests/test_corruption.py::test_any_author_s_sign_off_confirms_an_identifier_key_until_its_work_changes
+      - tests/test_corruption.py::test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing
+      - tests/test_corruption.py::test_a_co_author_s_ok_on_the_reference_item_as_it_stands_confirms_the_key
+      - tests/test_corruption.py::test_a_co_author_s_ok_counts_no_longer_once_the_written_entry_changes
+      - tests/test_corruption.py::test_a_passage_found_in_the_stored_source_confirms_an_identifier_key
+      - tests/test_corruption.py::test_a_passage_whose_copy_is_kept_out_of_git_confirms_an_identifier_key
+      - tests/test_properties.py::test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      A co-author's answer counts on the item as the checker shows it, so it counts no longer
+      once a copy of the work is stored after it.
 
   - id: sources-gathered
     stage: cite

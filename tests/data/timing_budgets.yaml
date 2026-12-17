@@ -15,6 +15,12 @@
 # runners were up to about four times faster.
 
 reads:
+  - where: tests/lsp_client.py::Client
+    kind: timestamp
+    why: >-
+      The test client's deadline for the server's answer, a limit on waiting that fails the
+      test with what the server showed. Times nothing.
+
   - where: tests/test_audit.py::test_a_long_run_of_spaces_does_not_stall_the_heading_check
     kind: budget
     budget: 0.5

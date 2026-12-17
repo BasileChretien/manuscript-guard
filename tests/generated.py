@@ -4054,11 +4054,13 @@ def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
     over_lines = paragraph(over_it.split())
     assert len(opened_lines) == len(over_lines)
     row = draw(st.integers(0, len(headed_rows) - 1))
-    title = [{**line, "gap": AROUND + (row + 1) * (size * 1.22 + TABLE_ROW)}
-             for line in heading(titled)]  # fmt: skip
+    # A heading of no section's name the reading knows: a paragraph of its own.
+    blocks.append(("paragraph", titled))
+    title = {"words": (titled,), "justified": False, "raised": (),
+             "gap": AROUND + (row + 1) * (size * 1.22 + TABLE_ROW)}
     under_lines = paragraph(under_it.split())
     under_lines[0] = {**under_lines[0], "gap": TABLE_ROW}
-    sixth = ([], [*opened_lines, *headed], [*over_lines, *title, *under_lines])
+    sixth = ([], [*opened_lines, *headed], [*over_lines, title, *under_lines])
     head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
     return {"pages": [(across, left, right), ([], second, beside, foot), ([], third, fourth),
                       fifth, sixth], "head": head, "blocks": blocks}

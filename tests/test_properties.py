@@ -5921,7 +5921,7 @@ def _a_table_goes_on_as_another(patch: pytest.MonkeyPatch) -> None:
 def _a_table_without_a_legend_is_the_text_s(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_grids", lambda blocks, height, width: [])
+    patch.setattr(pdf_layout, "_grids", lambda blocks, height, width, apart=None: [])
 
 
 def _a_row_of_one_cell_ends_a_grid(patch: pytest.MonkeyPatch) -> None:

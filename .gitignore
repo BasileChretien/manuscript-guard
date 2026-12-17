@@ -29,8 +29,11 @@ example/build/
 *.docx
 # Documents Word itself saved, which the tests read as Word writes them.
 !tests/data/word/*.docx
+# The showcase's invented paper, the files its audit reports were made from (docs/showcase.md).
+!docs/showcase/paper/*.docx
 *.pdf
 !profiles/**/*.pdf
+!docs/showcase/paper/*.pdf
 
 # Official guideline documents, downloaded for transcription. Not committed: each carries
 # its own licence, and several are CC BY-NC-SA, which cannot be redistributed from an MIT

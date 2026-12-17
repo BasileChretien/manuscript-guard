@@ -9,7 +9,9 @@
     python web/build.py --wheel <the wheel> --host <folder> --out check   # a journal's own
 
 The landing page (web/landing/) is static: its HTML, its style, and each picture it names as
-img/<path>, copied from docs/img/<path>, so that the drawings have one home.
+img/<path>, copied from docs/img/<path>, so that the drawings have one home. Each translation
+(`TRANSLATIONS`) is web/landing/<code>/index.html, served at <code>/, and names the same style,
+pictures and media one folder up.
 
 With `--host`, the audit page alone is built in `--out`, for a publisher or a society to
 serve on its own site (docs/hosting-the-audit-page.md): its journals' profiles, which the
@@ -63,6 +65,10 @@ POPPLER_LICENCES = {"LICENSE": "poppler-GPL-2.0.txt",
                     "THIRD-PARTY-NOTICES.md": "poppler-third-party-notices.txt"}
 LANDING = WEB / "landing"
 LANDING_PAGE = ("index.html", "style.css")
+#: The landing page's translations, each a folder of web/landing with its index.html, by the
+#: code of its language as the folder and the address name it. The English page is the one
+#: to follow; tests/test_landing.py holds each to its markup, its numbers and its commands.
+TRANSLATIONS = ("ja", "zh")
 #: The folder of the site the audit page is built in.
 AUDIT = "audit"
 IMAGES = WEB.parent / "docs" / "img"
@@ -71,9 +77,12 @@ IMAGES = WEB.parent / "docs" / "img"
 SITE = "https://basilechretien.github.io/manuscript-guard/"
 #: The landing page's own files, the video and its parts, which it names as media/<name>.
 MEDIA = LANDING / "media"
-OWN = re.compile(r'(?:src|poster)="media/([^"\s]+)"')
-#: A picture the landing page names: img/<its path under docs/img>.
-PICTURE = re.compile(rf'(?:src|srcset|href|poster|content)="(?:{re.escape(SITE)})?img/([^"\s]+)"')
+OWN = re.compile(r'(?:src|poster)="(?:\.\./)?media/([^"\s]+)"')
+#: A picture the landing page names: img/<its path under docs/img>, or ../img/ from a
+#: translation's folder.
+PICTURE = re.compile(
+    rf'(?:src|srcset|href|poster|content)="(?:{re.escape(SITE)}|\.\./)?img/([^"\s]+)"'
+)
 
 
 def sha256(data: bytes) -> str:
@@ -122,10 +131,20 @@ def pictures(page: str) -> list[str]:
     return sorted(set(PICTURE.findall(page)))
 
 
+def landing_pages() -> list[str]:
+    """The landing page's pages as served: index.html, then each translation's."""
+    return ["index.html", *(f"{code}/index.html" for code in TRANSLATIONS)]
+
+
 def landing(out: Path) -> list[str]:
-    """Put the landing page in `out`, with each picture it names and each file of its own
-    (media/); return the pictures. Every file is found before anything is copied."""
-    text = (LANDING / "index.html").read_text(encoding="utf-8")
+    """Put the landing page and its translations in `out`, with each picture they name and
+    each file of their own (media/); return the pictures. Every file is found before
+    anything is copied."""
+    pages = landing_pages()
+    for page in pages:
+        if not (LANDING / page).is_file():
+            raise SystemExit(f"web/landing/{page} is missing; nothing was built")
+    text = "\n".join((LANDING / page).read_text(encoding="utf-8") for page in pages)
     shown, own = pictures(text), sorted(set(OWN.findall(text)))
     found = ((IMAGES, shown, "img", "docs/img"), (MEDIA, own, "media", "web/landing/media"))
     for folder, names, where, home in found:
@@ -137,6 +156,9 @@ def landing(out: Path) -> list[str]:
     out.mkdir(parents=True, exist_ok=True)
     for name in LANDING_PAGE:
         shutil.copyfile(LANDING / name, out / name)
+    for page in pages[1:]:
+        (out / page).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(LANDING / page, out / page)
     for folder, names, where, _ in found:
         for name in names:
             (out / where / name).parent.mkdir(parents=True, exist_ok=True)

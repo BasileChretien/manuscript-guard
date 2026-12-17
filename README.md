@@ -25,6 +25,7 @@ them.
 **[Check a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/)** ·
 **[Start a paper](docs/getting-started.md)** ·
 **[See it catch a mistake](https://github.com/BasileChretien/manuscript-guard#see-it-catch-a-mistake)** ·
+**[An invented paper, audited](docs/showcase.md)** ·
 **[For supervisors and groups](docs/teams.md)**
 
 ## See it catch a mistake
@@ -552,7 +553,7 @@ everywhere.
 | [One number, followed through the code](docs/one-number.md) | one value of the example from the analysis to the document: who handles it at each step, and the test that fails if the step is broken |
 | [Features](docs/features.md) | everything it is meant to do, on one picture of a paper's stages, each feature with what does it and the tests that prove it |
 | [What is checked](docs/gates.md) | each gate and what it holds, and what `check` says when it ends |
-| [Findings in the editor](docs/editor.md) | `lsp`, the language server: `check`'s findings underlined in the editor, after each save and as you type |
+| [Findings in the editor](docs/editor.md) | `lsp`, the language server, and the VS Code and Positron extension: `check`'s findings underlined in the editor, after each save and as you type |
 | [Commands](docs/commands.md) | every command, in the groups of `manuscript-guard --help`, with what it does |
 | [Agent tools](docs/agent-tools.md) | Claude Code, Codex and the others: installing, updating, what each enforces |
 | [A review panel read by several models](docs/review-panel.md) | internal review by people, an agent, or models from several providers |
@@ -621,7 +622,9 @@ false alarm or a miss, reported with the smallest text that shows it. The
 report for you to read and post. A profile of a journal you submit to
 ([journal profiles](docs/journal-profiles.md)) and a recipe for a reporting checklist that
 is missing are contributions too.
-[Testers wanted](docs/testers.md) asks for one audit of your own paper.
+[Testers wanted](docs/testers.md) asks for one audit of your own paper; it is also in
+[Japanese](docs/testers.ja.md) and [Chinese](docs/testers.zh.md), as is the
+[landing page](https://basilechretien.github.io/manuscript-guard/).
 [CONTRIBUTING.md](CONTRIBUTING.md) says how, and [supporting the project](docs/funding.md)
 lists the ways to help, with and without money.
 

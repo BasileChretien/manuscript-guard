@@ -18,6 +18,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     from manuscript_guard import doctor
     from manuscript_guard.doctor import install as installing
     from manuscript_guard.doctor import say, versions
+    from manuscript_guard.doctor.conda import conda_forge_latest
+    from manuscript_guard.doctor.planning import conda_forge_helps
     from manuscript_guard.doctor.probe import _r
 
     if args.install and args.json:
@@ -28,7 +30,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     project = doctor.read_project(args.path)
     seen = doctor.in_project(doctor.look(machine), project)
     latest = versions.check(machine, seen, renv=project.renv)
-    planned = doctor.plan(seen, project, machine.system, machine.which, latest)
+    # conda-forge is asked whether it has manuscript-guard only where its package would bring
+    # what is missing: before it has, pixi's line would fail (Basile, 2026-12-17).
+    forge = conda_forge_helps(seen, project) and conda_forge_latest(machine) is not None
+    planned = doctor.plan(seen, project, machine.system, machine.which, latest, conda_forge=forge)
     from manuscript_guard.doctor.daily import notice
 
     daily = notice()

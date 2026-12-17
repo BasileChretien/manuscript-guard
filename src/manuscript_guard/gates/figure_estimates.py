@@ -28,9 +28,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import Token, lex
 
 GATE = "G3"
@@ -106,7 +105,7 @@ class Estimate:
 
 @lru_cache(maxsize=1)
 def rules() -> dict[str, tuple[Estimating, ...]]:
-    document = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA)
     return {
         language: tuple(
             Estimating(

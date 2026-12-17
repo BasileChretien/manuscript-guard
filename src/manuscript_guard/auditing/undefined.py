@@ -38,10 +38,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.findings import INFO, Finding, posix_path
 from manuscript_guard.keys import NONE, Keyed
+from manuscript_guard.shipped import shipped_yaml
 
 #: The code of G14's warning for one short form used and not defined.
 CODE = "abbreviation-undefined"
@@ -159,7 +158,7 @@ def gathered(
 @lru_cache(maxsize=1)
 def _list() -> tuple[frozenset[str], tuple[str, ...]]:
     """The forms on the list, and the names of its sources."""
-    read = yaml.safe_load(LIST.read_text(encoding="utf-8"))
+    read = shipped_yaml(LIST)
     names = tuple(str(source["name"]) for source in read.get("sources", {}).values())
     return frozenset(str(form) for form in read.get("exempt", {})), names
 

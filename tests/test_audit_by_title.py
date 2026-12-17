@@ -2026,6 +2026,95 @@ def test_an_article_found_by_its_title_is_looked_up_by_its_doi(tmp_path: Path, r
             "title): see below") in out  # fmt: skip
 
 
+@pytest.mark.parametrize("codex", [False, True])
+def test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up(
+    tmp_path: Path, capsys, monkeypatch, codex: bool
+) -> None:
+    """Codex's agent ran `audit --lookup` with the network off, read "did not answer" once
+    for each registry and each reference, and took it for the registries' answer
+    (2026-12-16). The audit now stops asking at once, takes nothing as looked up, and says
+    why and what to do, in the report, its draft, its JSON and on stderr. Known gaps, "A
+    lookup takes a start that reaches no registry for a computer with no network"."""
+    if codex:
+        monkeypatch.setenv(http.NETWORK_OFF, "1")
+    else:
+        monkeypatch.delenv(http.NETWORK_OFF, raising=False)
+    sent: list[str] = []
+
+    def offline(request, timeout):
+        host = request.base.split("/")[2]
+        sent.append(host)
+        raise http.NotReached(f"no connection to {host}", host)
+
+    monkeypatch.setattr(http, "default_transport", offline)
+    monkeypatch.setattr(lookup, "Pacer", lambda: _PACER(sleep=lambda seconds: None))
+    draft = tmp_path / "draft.md"
+    assert main(["audit", str(_paper(tmp_path)), "--lookup", "--details", "--report-draft",
+                 str(draft)]) == 0  # fmt: skip
+    said = capsys.readouterr()
+    assert said.err.count("--lookup looked nothing up: no connection to") == 1, said.err
+    assert len(sent) == (1 if codex else 3), sent
+    advice = ("give it network access for this turn" if codex
+              else "This computer reached none of them")  # fmt: skip
+    assert advice in said.err
+    assert "did not answer" not in said.out
+    assert "The registries: nothing was looked up: no connection to api.crossref.org" in said.out
+    section = _section(said.out)
+    assert "Nothing was looked up: no registry could be reached" in section
+    assert "an article: not looked up by its title, no registry having been reached" in section
+    assert "--lookup asks Crossref" not in section
+    assert "none looked up in the registries, none of which could be reached" in said.out
+    text = draft.read_text(encoding="utf-8")
+    assert "The registries: nothing was looked up: no connection to api.crossref.org" in text
+    assert "(`--lookup`)" not in text
+    sent.clear()
+    assert main(["audit", str(_paper(tmp_path)), "--lookup", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)["findings"]
+    assert [f["code"] for f in found if "nothing was looked up" in f["message"]] == ["not-audited"]
+    assert not any(f["code"] in ("lookup-unanswered", "looked-up") for f in found)
+
+
+@pytest.mark.parametrize("codex", [False, True])
+def test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached(
+    tmp_path: Path, registries, capsys, monkeypatch, codex: bool
+) -> None:
+    """Round 1 of #1110: an audit that reached no registry took nothing as looked up, the
+    answers `--lookup-cache` held among them, and entry 8's retraction was lost. What the
+    cache holds stays; what it does not is asked of nobody once no registry is reached, and
+    said once. Known gaps, "A lookup takes a start that reaches no registry for a computer with
+    no network": a request not sent "did not answer (not asked, ...)"."""
+    kept = tmp_path / "kept"
+    registries.retracted = ("10.5555/fictional.1",)
+    assert main(["audit", str(_paper(tmp_path)), "--lookup", "--lookup-cache", str(kept)]) == 0
+    capsys.readouterr()
+    if codex:
+        monkeypatch.setenv(http.NETWORK_OFF, "1")
+    else:
+        monkeypatch.delenv(http.NETWORK_OFF, raising=False)
+    sent: list[str] = []
+
+    def offline(request, timeout):
+        host = request.base.split("/")[2]
+        sent.append(host)
+        raise http.NotReached(f"no connection to {host}", host)
+
+    monkeypatch.setattr(http, "default_transport", offline)
+    more = (SEVEN.replace("[2-8]", "[2-9]")
+            + "9. Doe J. Another cohort. BMJ. 2020;1:1-9. doi:10.5555/fictional.2\n")  # fmt: skip
+    assert main(["audit", str(_paper(tmp_path, more)), "--lookup", "--details", "--lookup-cache",
+                 str(kept)]) == 0  # fmt: skip
+    said = capsys.readouterr()
+    section = _section(said.out)
+    assert "entry 8 is retracted" in section
+    assert f"found by its title: DOI {ROSS}" in section
+    assert "entry 9: crossref did not answer (no connection to api.crossref.org)" in section
+    assert f"entry 9: doi_org did not answer ({http.NOT_ASKED})" in section
+    assert "nothing was looked up" not in said.out
+    assert len(sent) == (1 if codex else 3), sent
+    assert said.err.count("--lookup read only what the lookup cache held") == 1, said.err
+    assert "The registries: only what the lookup cache held was read" in said.out
+
+
 def test_the_json_findings_name_the_entries_to_check(tmp_path: Path, registries, capsys) -> None:
     assert main(["audit", str(_paper(tmp_path)), "--lookup", "--json"]) == 0
     said = json.loads(capsys.readouterr().out)["findings"]

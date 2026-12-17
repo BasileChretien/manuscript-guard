@@ -112,6 +112,59 @@ def test_any_other_line_is_none(line: str) -> None:
     assert heading_title(line) is None
 
 
+# ---------------------------------------------------------------------------- reading order
+
+#: A two-column page's text in each order. Its layout order is poppler's (pdf-med-3 of the
+#: real-paper corpus): the right column's "References" before the rest of the left column, so
+#: that the list opens on a sentence, and a table's cells on lines of their own, so that it
+#: gives more lines. Its drawing order is the PDF's, as Xpdf's and poppler's `-raw` give it.
+_ENTRIES = ["1. Smith A. A paper. J Things. 2019;12:345-56.",
+            "2. Jones B. Another paper. J Things. 2020;13:1-9.",
+            "3. Brown C. A third paper. J Things. 2021;14:10-9."]
+_ORDERS = {
+    "layout": ["Methods", "We read 412 records [1].", "Results",
+               "Of 412 patients, 77 had the event [2].", "Table 1. Baseline", "Age", "54",
+               "Discussion", "References", "Exposure was linked to the event [3].",
+               "It was so in each centre.", *_ENTRIES],
+    "drawing": ["Methods", "We read 412 records [1].", "Results",
+                "Of 412 patients, 77 had the event [2].", "Table 1. Baseline", "Age 54",
+                "Discussion", "Exposure was linked to the event [3].",
+                "It was so in each centre.", "References", *_ENTRIES],
+}
+
+
+@pytest.mark.parametrize(("family", "kept", "told"), [
+    ("poppler", "drawing order", True), ("Xpdf", "layout order", False),
+    ("", "layout order", False),
+])
+def test_under_poppler_the_drawing_order_is_kept_and_a_numbered_list_told_apart(
+        tmp_path: Path, monkeypatch, family: str, kept: str, told: bool) -> None:
+    """Poppler's layout order sets a column's lines in its own reading order, a numbered list's
+    entries after a sentence of the column before, and its drawing order reads a page as Xpdf's
+    does, the order every run of the real-paper corpus was measured in (Basile, 2026-12-16:
+    lists told apart on 200 papers of the reading measure, 119 kept as before, 179 in the
+    drawing order, 178 by Xpdf). So under poppler the drawing order is kept though the layout
+    order gives more lines, and the list is told apart; under Xpdf, or a program that says
+    neither, the reading with more lines still is."""
+    from manuscript_guard.audit import pdf_spans
+    from manuscript_guard.auditing.references import census_of_printed
+
+    # A case's folder may be the last one's, removed and made again, and its PDF the same
+    # bytes: a reading of its own, not the last case's kept.
+    monkeypatch.setattr(reading, "_READ", {})
+    monkeypatch.setattr(reading, "can_read", lambda: True)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
+    monkeypatch.setattr(pdf_program, "identify", lambda program, run=None: (family, "24.04.0"))
+    monkeypatch.setattr(reading, "_pdftotext", lambda path, extra: (
+        "\n".join(_ORDERS["drawing" if "-raw" in extra else "layout"]) + "\n", ""))
+    path = tmp_path / "paper.pdf"
+    path.write_bytes(b"%PDF-1.4\n% read by the stand-in\n")
+    read = reading.read_pdf(path)
+    assert read.reader.endswith(kept), read.reader
+    census = census_of_printed(path, read.text, pdf_spans(read), read.text, [], lambda: None)
+    assert (census.untold == "") is told, census.untold
+
+
 # ---------------------------------------------------------------------------- audit
 
 
@@ -1310,6 +1363,56 @@ def test_a_doi_cut_at_a_lines_end_is_not_sent(tmp_path: Path, registries,  # noq
     assert not found(report, "doi-unregistered")
     assert [(f["message"], f["page"]) for f in found(report, "identifier-not-sent")] == [
         ("10.1056/nejmoa20: not looked up: it may continue on the next line", 1)]
+
+
+#: A made-up reference list's entries, each a PDF's line, their authors' initials "AB" and
+#: "CD".
+LIST_ENTRIES = [f"{n}. {name} AB, Lee CD. Falls in older patients, part {n}. J Things. "
+                f"20{10 + n};{n}:{n}1-{n}9." for n, name in enumerate(
+                    ("Smith", "Jones", "Brown", "Klein", "Moreau", "Rossi", "Tanaka", "Novak",
+                     "Silva", "Haddad", "Okafor", "Larsen"), 1)]  # fmt: skip
+
+
+@needs_pdftotext
+@pytest.mark.parametrize("name", ["References", "REFERENCES", "Bibliography", "Literature cited"])
+def test_a_pdf_s_list_under_a_title_that_goes_on_is_read_as_its_list(
+    tmp_path: Path, capsys, name: str
+) -> None:
+    """A paper reviewed on 2026-12-16: its supplement's list stood under "References for the
+    supplementary tables", repeated at the next page's top, and was read as its text, the
+    authors' initials asked as short forms and no list found. The title is the list's
+    heading, and its repeat is text of the list (`auditing.pdf._list_named`)."""
+    title = f"{name} for the supplementary tables"
+    title = title.upper() if name.isupper() else title
+    lines = ["Supplementary material", "Supplementary Table S1. The studies read",
+             "Smith 2011 cohort 412", "Jones 2012 case-control 388", title, *LIST_ENTRIES[:9]]
+    paper = write(tmp_path / "paper.pdf", [*lines, title, *LIST_ENTRIES[9:]],
+                  per_column=len(lines))  # fmt: skip
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f["message"] for f in found(report, "not-audited")]
+    assert any("page 1, line 5 to page 2, line 4, read as the reference list" in one
+               for one in said), said  # fmt: skip
+    assert report["counts"]["reference_entries"] == len(LIST_ENTRIES)
+    assert not found(report, "abbreviation-undefined")
+
+
+@needs_pdftotext
+@pytest.mark.parametrize("label", ["", "0 "])
+def test_a_pdf_s_list_ends_before_the_figure_s_page_after_it(tmp_path: Path, capsys,
+                                                             label: str) -> None:  # fmt: skip
+    """A paper reviewed on 2026-12-16: its list ran from its heading on to the end of the next
+    figure's page, the figure's words and legend never audited. The list ends with its last
+    entry, before the figure's words, and before its legend where `pdftotext` reads a label
+    level with the legend's first line in front of it, which ended no list
+    (`audit._end_at_a_page_with_no_entry`)."""
+    lines = ["Falls in older patients", "Introduction", "Falls harm older people [1-6].",
+             "Results", "Of 412 patients, 77 fell [1].", "References", *LIST_ENTRIES[:6]]
+    figure = ["Cases by month", "Controls by month",
+              f"{label}Figure 1. Scores by month among the 412 patients, 2019."]
+    paper = write(tmp_path / "paper.pdf", [*lines, *figure], per_column=len(lines))
+    _code, report, _err = audited(capsys, str(paper))
+    said = [f["message"] for f in found(report, "not-audited") if "reference list" in f["message"]]
+    assert said == ["paper.pdf: page 1, lines 6-12, read as the reference list"], said
 
 
 # --------------------------------------- a run-in "Abstract:", and a study's own heading

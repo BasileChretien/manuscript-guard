@@ -9624,7 +9624,11 @@ _BESIDE, _UNCITED = 4, 5
 #: quotes a finding's quote, under its item; at the margin; deeper in a list; after a tab;
 #: nested in another quotation; and over two lines, each with its own ">".
 REPORT_QUOTED = ("under an item", "at the margin", "deeper in a list", "after a tab", "nested",
-                 "over two lines")  # fmt: skip
+                 "over two lines", "under a heading", "past a line without its mark")  # fmt: skip
+#: How a line of a reviewer's own that opens on ">" goes on with the paragraph above it, as
+#: pandoc reads it: a hard wrap's "> 0.05", or a quotation typed with no blank line above.
+REPORT_RUN_ON = ("a hard wrap", "two hard wraps", "indented", "under a lead-in",
+                 "under a list item's line", "under an item at the margin")  # fmt: skip
 
 
 def _report_quoted(sentence: str, how: str) -> str:
@@ -9636,7 +9640,26 @@ def _report_quoted(sentence: str, how: str) -> str:
         "after a tab": lambda: f"\t> {sentence}",
         "nested": lambda: f"> > {sentence}",
         "over two lines": lambda: "> " + sentence.replace(" the drug", "\n> the drug", 1),
+        "under a heading": lambda: f"### Quoted\n> {sentence}",
+        "past a line without its mark": lambda: "> " + sentence.replace(
+            " the drug", "\nthe drug", 1).replace(" rate ", " rate\n> ", 1),
     }[how]()
+
+
+def _report_run_on(at: int, how: str) -> str:
+    """A paragraph of a report's own whose line opening on ">" cites work 4 in "wrapped
+    cohort `at`", written as `how`."""
+    said = f"wrapped cohort {at}"
+    return {
+        "a hard wrap": f"The rate held at p\n> 0.05 in {said} [{_BESIDE}].",
+        "two hard wraps": f"The rate held at p\n> 0.05 and p\n> 0.01 in {said} [{_BESIDE}].",
+        "indented": f"The rate held at p\n\t> 0.05 in {said} [{_BESIDE}].",
+        "under a lead-in": f"The authors write:\n> In {said}, rates rose [{_BESIDE}].",
+        "under a list item's line": f"1. The panel found that\n   > in {said}, rates rose "
+                                    f"[{_BESIDE}].",
+        "under an item at the margin": f"- The panel found that\n> in {said}, rates rose "
+                                       f"[{_BESIDE}].",
+    }[how]  # fmt: skip
 
 
 def _report_written(sentence: str, marker: str, how: str) -> str:
@@ -9672,7 +9695,9 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
     sentence's opening words is wrong in every example. A claim cites its own entry alone,
     beside another or in a range, its own paragraph or after a sentence of its paragraph. One
     claim drawn is also quoted, in each way of `REPORT_QUOTED`, as the paper's sentence a
-    finding quotes: an entry belongs to the claim alone, never to a quotation of it."""
+    finding quotes: an entry belongs to the claim alone, never to a quotation of it. And a
+    paragraph of the report's own in each way of `REPORT_RUN_ON`, a line of it opening on ">"
+    under one of its lines, cites work 4 there: it is the report's, as pandoc reads it."""
 
     def words() -> str:
         said = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=3, max_size=8)))
@@ -9699,6 +9724,7 @@ def report_passage_files(draw: st.DrawFn) -> tuple[dict[str, Any], list[tuple[in
                  "cites": _UNCITED if how == "entry not cited" else n},
                 (n, how),
             ))  # fmt: skip
+    pieces += [_report_run_on(at, how) for at, how in enumerate(REPORT_RUN_ON, 1)]
     pieces = draw(st.permutations(pieces))
     body = "".join(f"{' '.join(words() for _ in range(draw(st.integers(1, 3))))}\n\n{piece}\n\n"
                    for piece in pieces)  # fmt: skip
@@ -16749,6 +16775,108 @@ def _abstract_share(draw: st.DrawFn, kind: str) -> tuple[str, str, str, list[str
 def _test_printed(kind: str, df: int, statistic: Decimal, sign: str, p: str) -> str:
     written = {"t": f"t({df})", "F": f"F(2, {df})", "chi2": f"chi2({df % 9 + 1})"}[kind]
     return f"{written} = {statistic}, P {sign} {p}"
+
+
+#: Where a number the Abstract gives is found (`auditing.abstract.AbstractRead.found_at`,
+#: Basile, 2026-12-16): each kind the sections it is planted in, in reading order, the
+#: Results, a subsection of them, a table under them, the Discussion, the supplement and the
+#: Introduction; "rounded" where it stands there only as a rounding, "twice" where it stands
+#: twice on one line, and "range" where the Abstract gives it as a range whose two ends stand
+#: on two lines. Each number is said found at the first line it stands on where the paper
+#: reports, under the heading over that line, and with how many more lines hold it: the
+#: Discussion's never, a rounding's line not where it is found as printed, a line twice
+#: once. A number of the Abstract's Background found in the Introduction alone is found there.
+FOUND_PLACES = {
+    "once": ("results",),
+    "on several lines": ("results", "subsection", "supplement"),
+    "twice on a line": ("results twice",),
+    "also in the Discussion": ("results", "discussion"),
+    "only as a rounding": ("results rounded",),
+    "as printed and as a rounding": ("results rounded", "subsection"),
+    "in a subsection": ("subsection",),
+    "in a table": ("table",),
+    "in the supplement": ("supplement",),
+    "a range on two lines": ("results range", "subsection range"),
+    "the Background's, in the Introduction": ("introduction",),
+}
+#: The titles of the sections `FOUND_PLACES` plants in, a subsection's drawn.
+FOUND_SUBSECTIONS = ("Secondary outcomes", "Adverse events", "Sensitivity analyses")
+
+
+@st.composite
+def found_places_papers(draw: st.DrawFn) -> tuple[str, str, list[tuple[int, str, str]]]:
+    """A Markdown paper and its supplement, the Abstract giving a number of every kind of
+    `FOUND_PLACES` on a line of its own, in an order drawn, the Background's last; and what
+    the audit says of each: its Abstract's line, its code, "abstract-found" or
+    "abstract-rounded", and where it says the number is found, " at line 12 (Results) and 2
+    more". Each kind's numbers are apart from every other's and from their roundings: a
+    block of 300 apart, two places, the second from 1 to 4, so that the first rounds it."""
+    kinds = [kind for kind in draw(st.permutations(list(FOUND_PLACES)))
+             if not kind.startswith("the Background")] + ["the Background's, in the Introduction"]
+    subsection = draw(st.sampled_from(FOUND_SUBSECTIONS))
+    planted: dict[str, list[tuple[str, str]]] = {
+        "introduction": [], "results": [], "table": [], "subsection": [], "discussion": [],
+        "supplement": []}  # fmt: skip
+    abstract = []
+    for at, kind in enumerate(kinds):
+        whole = 3000 + 300 * at + draw(st.integers(0, 99))
+        printed = f"{whole}.{draw(st.integers(1, 8))}"
+        number = f"{printed}{draw(st.integers(1, 4))}"
+        typed = (f"{whole}-{whole + 20}" if kind.startswith("a range") else
+                 printed if "rounding" in kind else str(whole))
+        label = "Background: " if kind.startswith("the Background") else ""
+        abstract.append((kind, f"{label}In one group it was {typed}."))
+        for place in FOUND_PLACES[kind]:
+            section, *how = place.split()
+            value = (number if how == ["rounded"] else str(whole + 20) if place ==
+                     "subsection range" else printed if "rounding" in kind else str(whole))
+            text = (f"| All | {value} |" if section == "table" else
+                    f"It was {value} of {value} in all." if how == ["twice"] else
+                    f"In one group it was {value}.")
+            planted[section].append((kind, text))
+    lines: list[str] = []
+    at_line: dict[str, list[tuple[str, int, str]]] = {kind: [] for kind in kinds}
+    first: dict[str, int] = {}
+
+    def put(section: str, title: str, table: bool = False) -> None:
+        for kind, text in planted[section]:
+            lines.append(text)
+            at_line[kind].append((section, len(lines), title))
+            if not table:
+                lines.append("")
+
+    lines += ["# Abstract", ""]
+    for kind, text in abstract:
+        lines += [text, ""]
+        first[kind] = len(lines) - 1
+    lines += ["# Introduction", ""]
+    put("introduction", "Introduction")
+    lines += ["Falls harm older people.", "", "# Methods", "", "We read the records.", "",
+              "# Results", ""]
+    put("results", "Results")
+    lines += ["| Group | Value |", "|---|---|"]
+    put("table", "Results", table=True)
+    lines += ["", f"## {subsection}", ""]
+    put("subsection", subsection)
+    lines += ["# Discussion", "", "Falls are common.", ""]
+    put("discussion", "Discussion")
+    supplement = ["# Supplementary results", ""]
+    for kind, text in planted["supplement"]:
+        supplement += [text, ""]
+        at_line[kind].append(("supplement", len(supplement) - 1, "Supplementary results"))
+    found = []
+    for kind in kinds:
+        where = [one for one in at_line[kind] if one[0] not in ("discussion", "introduction")]
+        if kind.startswith("the Background"):
+            where = at_line[kind]
+        if kind == "as printed and as a rounding":
+            where = [one for one in where if one[0] != "results"]
+        section, line, title = where[0]
+        place = f"supplement.md:{line}" if section == "supplement" else f"line {line}"
+        more = f" and {len(where) - 1} more" if len(where) > 1 else ""
+        code = "abstract-rounded" if kind == "only as a rounding" else "abstract-found"
+        found.append((first[kind], code, f" at {place} ({title}){more}"))
+    return "\n".join(lines) + "\n", "\n".join(supplement) + "\n", found
 
 
 @st.composite
@@ -24243,6 +24371,91 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
     return text, keys, cut
 
 
+#: The words of a registry's title, by kind (`registry_titles`): a name, which a title in
+#: sentence case gives a capital past its first word; an acronym and a word in mixed case,
+#: which pandoc keeps as they are; a word in small letters; a small word a title in Title
+#: Case leaves small; a compound; the markup Crossref writes, `{n}` a name and `{w}` a word;
+#: and the characters LaTeX reads as commands, every one in every title.
+REGISTRY_NAMES = ("Paris", "Kingdom", "Escherichia", "Guillain", "Parkinson's", "Japan")
+REGISTRY_ACRONYMS = ("DNA", "COVID-19", "HIV", "mRNA", "eGFR", "SARS-CoV-2")
+REGISTRY_WORDS = ("injury", "reported", "cohort", "outcomes", "registry", "liver", "risk")
+REGISTRY_SMALL = ("of", "in", "and", "with", "for")
+REGISTRY_COMPOUNDS = ("long-term", "dose\u2013response", "five-year")
+REGISTRY_MARKUP = ("<i>{n} {w}</i>", "H<sub>2</sub>O", "<sup>18</sup>F-{w}", "<b>{w}</b>")
+#: The names a piece of markup brings, which a written title in sentence case locks.
+REGISTRY_MARKUP_NAMES = {"<i>{n} {w}</i>": ("{n}",), "H<sub>2</sub>O": ("H", "O"),
+                         "<sup>18</sup>F-{w}": ("F",), "<b>{w}</b>": ()}  # fmt: skip
+#: A tilde stands before a word or a number, never between two letters, which G7 reads as one
+#: word once written (Known gaps, "A tilde between two letters or a backslash").
+REGISTRY_SPECIALS = "&amp; 5% a_b {x} ~z ~5 #1 $2 x^2"
+
+
+@st.composite
+def registry_titles(draw: st.DrawFn) -> tuple[str, str, list[str]]:
+    """A title in sentence case and the same in Title Case, as a registry gives them, each
+    with a word of every kind (`REGISTRY_*`) in an order drawn and a subtitle after a colon;
+    and the names past the sentence-case title's first word and its colon's, which a written
+    entry locks. Every kind in every example, so that a rule broken for one fails under any
+    seed."""
+    name, inner = draw(st.sampled_from(REGISTRY_NAMES)), draw(st.sampled_from(REGISTRY_NAMES))
+    word = draw(st.sampled_from(REGISTRY_WORDS))
+    shape = draw(st.sampled_from(REGISTRY_MARKUP))
+    parts = [name, draw(st.sampled_from(REGISTRY_ACRONYMS)), word,
+             draw(st.sampled_from(REGISTRY_SMALL)), draw(st.sampled_from(REGISTRY_COMPOUNDS)),
+             shape.format(n=inner, w=word), REGISTRY_SPECIALS,
+             draw(st.sampled_from(REGISTRY_WORDS))]  # fmt: skip
+    tail = draw(st.permutations([draw(st.sampled_from(REGISTRY_WORDS)), "Japan"]))
+    sentence = f"Study of {' '.join(draw(st.permutations(parts)))}: {' '.join(tail)}"
+    names = [name, *(piece.format(n=inner) for piece in REGISTRY_MARKUP_NAMES[shape])]
+    names += ["Japan"] if tail[1] == "Japan" else []
+    return sentence, _title_cased(sentence), names
+
+
+def _title_cased(title: str) -> str:
+    """A title in Title Case: each word in small letters but the small ones given a capital,
+    the markup's tags and the entities left as they are."""
+
+    def capital(found: re.Match) -> str:
+        word = found.group()
+        return word if word in REGISTRY_SMALL or not word.islower() else word.capitalize()
+
+    return "".join(piece if piece[:1] in "<&" else
+                   re.sub(r"[^\W\d_]+(?:'[^\W\d_]+)*", capital, piece)
+                   for piece in re.split(r"(<[^>]+>|&\w+;)", title))  # fmt: skip
+
+
+#: The text of a `references.bib` around the written entries (`bib_with_entries`): entries
+#: of Zotero's and of the author's under an identifier key, a comment, and the ends a file
+#: may have: none, a newline, two, a space before one, a blank line before it all.
+#: Each piece ends its line, since an entry is read only where its `@` starts one (Known
+#: gaps, "An entry of a .bib file is read only where its @ starts a line").
+BIB_OUTSIDES = (
+    "@article{smith2020,\n  title = {A},\n}\n",
+    "\n@book{doe2019, title = {B}}\n",
+    "@comment{jabref-meta: databaseType:biblatex;}\n\n",
+    "@article{doi:10.1038/nature12373,\n  title = {Mine},\n}  \n",
+    "@misc{pmid:15317031, title = {Also mine}}\n\n\n",
+    "@article{arxiv:2101.00001, title = {Zotero's}}\n",
+)
+
+
+@st.composite
+def bib_with_entries(draw: st.DrawFn) -> tuple[str, str, str]:
+    """A `references.bib`'s text with no written entries, every piece of `BIB_OUTSIDES` in it
+    in an order drawn, its end as the last piece leaves it or with no newline; and two sets of
+    written entries for its block, each of one to three entries under identifier keys."""
+    outside = "".join(draw(st.permutations(BIB_OUTSIDES)))
+    outside = outside.rstrip("\n") if draw(st.booleans()) else outside
+
+    def entries() -> str:
+        keys = draw(st.lists(st.sampled_from(("doi:10.1/a", "doi:10.5555/b.1", "pmid:123",
+                                              "pmid:31000001")),
+                             min_size=1, max_size=3, unique=True))  # fmt: skip
+        return "\n".join(f"@article{{{key},\n  title = {{{key[-1]}}},\n}}\n" for key in keys)
+
+    return outside, entries(), entries()
+
+
 #: Whole blocks for the reading of citations (`INPUTS`): identifier keys plain, braced and
 #: cut short, in groups and narrative.
 IDENTIFIER_KEY_BLOCKS = (
@@ -26885,6 +27098,188 @@ def pdf_keywords_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[int
     for kind in draw(st.permutations(list(PDF_KEYWORDS_KINDS))):
         paragraphs, headings = _keywords_drawn(draw, kind)
         out.append(([text for _how, text in paragraphs], headings))
+    return out
+
+
+#: A reference list under a PDF's line that opens on the list's name and goes on, as a paper
+#: reviewed on 2026-12-16 set its supplement's list under "References for the supplementary
+#: tables", repeated at the next page's top (`auditing.pdf._list_named`): each kind the
+#: lines after a paper's Results, each a heading `True` or not; `{title}` the line as drawn,
+#: `{entry}` an entry. Going on after the name, the line is the list's heading, and a repeat
+#: of it is text; under a line that names the list alone, with a stop or a colon at its end,
+#: which leads into what follows, with no entry after it, in small letters, or as a sentence
+#: too long for a title, it is text.
+PDF_LIST_TITLES = {
+    "going on after the name": (("{title}", True), ("{entry}", False), ("{entry}", False)),
+    "repeated": (("{title}", True), ("{entry}", False), ("{entry}", False), ("{title}", False),
+                 ("{entry}", False)),
+    "with a colon at its end": (("{title}:", False), ("{entry}", False), ("{entry}", False)),
+    "under the name alone": (("{name}", True), ("{entry}", False), ("{title}", False),
+                             ("{entry}", False)),
+    "with a stop at its end": (("{title}.", False), ("{entry}", False), ("{entry}", False)),
+    "with no entry after it": (("{title}", False), ("It was so for {w}.", False),
+                               ("{entry}", False)),
+    "in small letters": (("{small}", False), ("{entry}", False), ("{entry}", False)),
+    "a sentence": (("{name} to these {w} were read in nine of the reports", False),
+                   ("{entry}", False), ("{entry}", False)),
+    "with its first entry run in": (("{name} 1. {author} AB, Lee CD", False),
+                                    ("{entry}", False), ("{entry}", False)),
+}  # fmt: skip
+#: A reference list's names a PDF's heading holds, and the words a title goes on with.
+PDF_LIST_NAMES = ("References", "REFERENCES", "Bibliography", "Literature cited", "Works cited")
+PDF_LIST_AFTER = ("for the supplementary tables", "cited in the supplement", "(continued)",
+                  "for Appendix B", "of the online material")  # fmt: skip
+#: Entries in the styles whose single line has an entry's shape (`audit.looks_like_reference`).
+PDF_LIST_ENTRIES = ("{n}. {author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
+                    "{author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
+                    "{author}, A. B., & Lee, C. D. (2019). Falls in {w}. J Things, 12, 345-356.")
+
+
+@st.composite
+def pdf_list_title_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[int, str]]]]:
+    """A PDF's lines for every kind of `PDF_LIST_TITLES`, in an order drawn, each after a
+    paper's Introduction, Methods and Results, with a reference list's name, the words its
+    title goes on with and an entry's style drawn; and its headings, `(line, title)`."""
+    out = []
+    for kind in draw(st.permutations(list(PDF_LIST_TITLES))):
+        name = draw(st.sampled_from(PDF_LIST_NAMES))
+        title = f"{name} {draw(st.sampled_from(PDF_LIST_AFTER))}"
+        if name.isupper():
+            title = title.upper()
+        style = draw(st.sampled_from(PDF_LIST_ENTRIES))
+        lines = ["Falls in older patients", "Introduction", "Falls harm older people.",
+                 "Methods", "We read the records.", "Results", "Of 412 patients, 77 fell."]
+        headings = [(2, "Introduction"), (4, "Methods"), (6, "Results")]
+        entries = 0
+        for text, heading in PDF_LIST_TITLES[kind]:
+            words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
+            if text == "{entry}":
+                entries += 1
+                author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
+                text = style.format(n=entries, author=author, w=words)
+            author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
+            lines.append(text.format(title=title, name=name, small=title.lower(), w=words,
+                                     author=author))
+            if heading:
+                headings.append((len(lines), name))
+        out.append((lines, headings))
+    return out
+
+
+#: A PDF's reference list and the pages after it, for where the list ends
+#: (`audit._end_at_a_page_with_no_entry`): each kind the pages from the list's heading's on,
+#: each page the kinds of its lines, `END` where the list ends, if before the paper's end. A
+#: list ends before the first page after its last entry's: a figure's page, its words over
+#: its legend or with none, or a page of words. A figure set amid the list, between two pages
+#: of entries, stays in it; so does an entry in a style no shape reads whole, by its authors,
+#: their initials after a space or after a comma, set close or apart, "Menzel, D.W., Case,
+#: J., 1977." (pdf-multi-C3 of the real-paper corpus, whose list's last two pages were read
+#: as its text); and so does one whose first person's given name is in full, "Bursztyn,
+#: Leonardo, Aakaash Rao," (pdf-med-A1, the same); and so does one numbered with no stop,
+#: "198 Cohen YC, Zada M," (pmc-PMC11497354 of the reading measure); and so does one
+#: numbered in parentheses, "(12) Smith, J. A.;", as ACS numbers them, on a page where no
+#: line opens on its authors, or one whose initials are set close after the surname, "Smith
+#: J.A., Lee K.B. (2019)", on a page after one whose entry has a single initial (round 1 of
+#: #1138: each list was cut short).
+PDF_LIST_ENDS = {
+    "a figure's page after it": (("entry", "entry", "entry"),
+                                 ("END", "label", "label", "number", "legend")),
+    "a figure's page with no legend after it": (("entry", "entry"),
+                                                ("END", "label", "number", "label")),
+    "pages of entries, then a figure's": (("entry", "entry"), ("entry", "entry"),
+                                          ("END", "label", "number", "legend")),
+    "a figure amid the list": (("entry", "entry"), ("label", "number", "label"),
+                               ("entry", "entry")),
+    "entries to the end": (("entry", "entry"), ("entry",)),
+    "a page of words after it": (("entry", "entry"), ("END", "words", "words")),
+    "entries read by their authors": (("authors", "authors"), ("authors",),
+                                      ("END", "label", "number", "legend")),
+    "entries read by their authors' initials after a comma": (
+        ("initials", "initials"), ("initials",), ("END", "label", "number", "legend")),
+    "entries read by a given name in full": (
+        ("named", "named"), ("named",), ("END", "label", "number", "legend")),
+    "entries numbered with no stop": (
+        ("bare", "bare"), ("bare",), ("END", "label", "number", "legend")),
+    "entries numbered in parentheses": (
+        ("acs", "wrapped"), ("acs", "acs"), ("END", "label", "number", "legend")),
+    "entries whose initials are set close after the surname": (
+        ("single", "close"), ("close", "close"), ("END", "label", "number", "legend")),
+    "entries an organisation wrote": (("web", "web"), ("web",),
+                                      ("END", "label", "number", "legend")),
+}  # fmt: skip
+#: Each kind of line of `PDF_LIST_ENDS`: `{n}` the entry's number, `{author}` a surname,
+#: `{w}` words. "authors" an entry in a style no shape reads whole, "Smith AB, Lee CD (2019)
+#: Falls. J Things 12:345-56"; "initials" the first line of one whose initials follow a comma,
+#: `{i}`, as Elsevier sets it, "Menzel, D.W., Case, J., 1977. Concept and design: controlled";
+#: "named" the first line of one whose first person's given name is in full, `{g}` the rest
+#: of its authors, "Bursztyn, Leonardo, Aakaash Rao, and David Moreau."; "bare" the first line
+#: of one numbered with no stop, its authors alone on it; "acs" the first line of one
+#: numbered in parentheses, `{p}`, "(3)" or "3)", and "wrapped" the line a wrapped one goes
+#: on to, which opens on authors; "single" one whose first person has a single initial and
+#: "close" one whose initials, `{c}`, are set close after the surname; "web" one an
+#: organisation wrote, unnumbered, which only its shape as a whole reads
+#: (`audit.looks_like_reference`).
+PDF_LIST_LINES = {
+    "web": "{W} Health Agency. Falls in {w}. Geneva: FHA; 2019. Available from: "
+           "https://www.example.org/falls",
+    "entry": "{n}. {author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
+    "authors": "{author} AB, Lee CD (2019) Falls in {w}. J Things 12:345-56",
+    "initials": "{author}, {i}, Lee, C., 2019. Falls in {w} among the older",
+    "named": "{author}, {g}",
+    "bare": "{n} {author} YC, Zada M, Wang S-Y, Bornstein C, David E, Moshe",
+    "acs": "{p} {author}, {i}; Zhang, Y. Falls in {w}. J. Am.",
+    "wrapped": "Lee, K. B.; Wang, X. Chem. Soc. 2019, 141, 345-356.",
+    "single": "{author} B., Lee K.B. (2019) Falls in {w}. J Things 12:345-56",
+    "close": "{author} {c}, Lee K.B. (2019) Falls in {w}. J Things 12:345-56",
+    "label": "{W} by month",
+    "number": "{n}0",
+    "legend": "Figure 1. Falls by month among the 412 patients, 2019.",
+    "words": "We thank the {w} for their help with the {w}.",
+}
+
+
+#: The initials of `PDF_LIST_LINES`' "initials" and "acs", after the surname's comma.
+PDF_LIST_INITIALS = ("D.W.", "W.", "D.-W.", "A.B.C.", "A. B.")
+#: The initials of `PDF_LIST_LINES`' "close", each with its stop, set close after the
+#: surname.
+PDF_LIST_CLOSE = ("J.A.", "J.-A.", "A.B.C.", "K.B.")
+#: How `PDF_LIST_LINES`' "acs" numbers its entry, in parentheses or before one.
+PDF_LIST_PARENTHESES = ("({})", "{})")
+#: What follows the surname's comma in `PDF_LIST_LINES`' "named": a given name in full, with
+#: its initials or without, then the other authors or the title.
+PDF_LIST_NAMED = ("Leonardo, Aakaash Rao, and David Moreau.", "Neil. Falls in the cases.",
+                  "Robert M., and Lars Okafor.", "Carl-Erik, Bengt Lee, and Jan Moreau.",
+                  "Jackson G. Falls in the controls.", "Dhaval, et al. Falls in the cases.")
+
+
+@st.composite
+def pdf_list_end_papers(draw: st.DrawFn) -> list[tuple[list[tuple[int, str]], int, int]]:
+    """A PDF's lines, each `(page, text)`, for every kind of `PDF_LIST_ENDS`, in an order
+    drawn: a paper's Introduction and Results on its first page, then its reference list
+    under its heading and the pages after it; with the list's heading's line and where the
+    list ends, 0-based lines `[start, end)`."""
+    out = []
+    for kind in draw(st.permutations(list(PDF_LIST_ENDS))):
+        lines = [(1, "Falls in older patients"), (1, "Introduction"),
+                 (1, "Falls harm older people."), (1, "Results"),
+                 (1, "Of 412 patients, 77 fell."), (1, "References")]
+        start, end, number = len(lines) - 1, None, 0
+        for page, kinds in enumerate(PDF_LIST_ENDS[kind], 1):
+            for one in kinds:
+                if one == "END":
+                    end = len(lines)
+                    continue
+                number += 1
+                words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1,
+                                               max_size=3)))  # fmt: skip
+                author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
+                lines.append((page, PDF_LIST_LINES[one].format(
+                    n=number, author=author, w=words, i=draw(st.sampled_from(PDF_LIST_INITIALS)),
+                    g=draw(st.sampled_from(PDF_LIST_NAMED)),
+                    c=draw(st.sampled_from(PDF_LIST_CLOSE)),
+                    p=draw(st.sampled_from(PDF_LIST_PARENTHESES)).format(number),
+                    W=draw(st.sampled_from(("Cases", "Falls", "Controls"))))))
+        out.append((lines, start, len(lines) if end is None else end))
     return out
 
 
@@ -29603,6 +29998,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         pdf_heading_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         placed_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         pdf_keywords_papers().flatmap(
+            lambda drawn: st.sampled_from([lines for lines, _headings in drawn])),
+        pdf_list_title_papers().flatmap(
             lambda drawn: st.sampled_from([lines for lines, _headings in drawn]))),
     "word abstract": st.one_of(
         st.one_of(word_abstract_papers(), keywords_papers()).flatmap(
@@ -30080,6 +30477,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "tex outside maths": lines(),
     "title": lines(),
     "title held": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
+    "written titles": st.one_of(
+        registry_titles().flatmap(lambda drawn: st.sampled_from(drawn[:2])), lines()),
     "title alike": st.fixed_dictionaries({"cited": lines(), "registered": lines()}),
     "search words": lines(),
     "authors cited": lines(),

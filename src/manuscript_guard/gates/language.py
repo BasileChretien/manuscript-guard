@@ -56,8 +56,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import yaml
-
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.dictionary import load_dictionary
 from manuscript_guard.contracts.project import PAPER_FILE, Project
@@ -81,6 +79,7 @@ from manuscript_guard.keys import NONE, Keyed
 from manuscript_guard.keys import placed as placed_in
 from manuscript_guard.paths import SHIPPED_RECIPES
 from manuscript_guard.policy import DRAFTING
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import span_markup, strip_attributes
 from manuscript_guard.text.blocks import Heading, find_headings
 from manuscript_guard.text.inline import (
@@ -536,14 +535,14 @@ class _Scope:
 def _shipped() -> tuple[frozenset[str], frozenset[str]]:
     """What needs no definition anywhere: the shipped list and the names of the reporting
     guidelines the toolkit knows; and the names G2 already reads as names, in lower case."""
-    listed = yaml.safe_load((DATA / "abbreviations.yaml").read_text(encoding="utf-8"))
+    listed = shipped_yaml(DATA / "abbreviations.yaml")
     known = {str(entry) for entry in listed.get("known", ())}
     if SHIPPED_RECIPES.exists():
         for recipe in SHIPPED_RECIPES.glob("*.recipe.yaml"):
             name = recipe.name[: -len(".recipe.yaml")]
             # `TRIPOD-development` is a recipe; the guideline a manuscript names is TRIPOD.
             known.update((name, name.split("-")[0]))
-    terms = yaml.safe_load((DATA / "terms.yaml").read_text(encoding="utf-8"))
+    terms = shipped_yaml(DATA / "terms.yaml")
     return frozenset(known), frozenset(str(term).lower() for term in terms.get("terms", ()))
 
 
@@ -573,7 +572,7 @@ def _listed(value: object) -> set[str]:
 def _statistical() -> frozenset[str]:
     """The statistical abbreviations a style manual lets stand undefined
     (`data/statistical_abbreviations.yaml`)."""
-    listed = yaml.safe_load((DATA / "statistical_abbreviations.yaml").read_text(encoding="utf-8"))
+    listed = shipped_yaml(DATA / "statistical_abbreviations.yaml")
     return frozenset(str(entry) for entry in listed.get("exempt", ()))
 
 

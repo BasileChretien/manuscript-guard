@@ -17,11 +17,12 @@ from urllib.parse import unquote_plus, urlsplit
 
 import pytest
 
-#: Run `manuscript-guard <args>` with every connection refused and recorded, then print, on
-#: the last line, what was tried, the address of each request `urllib` was asked to send,
-#: and which modules of `manuscript_guard.panel` were loaded.
+#: Run `manuscript-guard <args>` with every connection refused and recorded, each request
+#: `urllib` sends answered "404 Not Found" once refused, then print, on the last line, what
+#: was tried, the address of each request `urllib` was asked to send, and which modules of
+#: `manuscript_guard.panel` were loaded.
 GUARD = r"""
-import json, socket, sys, urllib.request
+import io, json, socket, sys, urllib.error, urllib.request
 
 tried = []
 urls = []
@@ -38,8 +39,14 @@ socket.socket.connect_ex = refuse
 opened = urllib.request.OpenerDirector.open
 
 def recorded(self, address, *args, **kwargs):
-    urls.append(address if isinstance(address, str) else address.full_url)
-    return opened(self, address, *args, **kwargs)
+    url = address if isinstance(address, str) else address.full_url
+    urls.append(url)
+    try:
+        return opened(self, address, *args, **kwargs)
+    except OSError:
+        # Refused, and answered as not found: a run that reached nothing at all stops as
+        # offline (`lookup.http.watched`), and this one is to ask all it would.
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b"")) from None
 
 urllib.request.OpenerDirector.open = recorded
 

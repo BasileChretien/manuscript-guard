@@ -40,6 +40,7 @@ from manuscript_guard.digests import source_digest_matches
 from manuscript_guard.emit import FEASIBILITY, FROZEN_PLAN, QUALITY, counts_only
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.methods import analysis_digests
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.attributes import heading_identifier
 from manuscript_guard.text.blocks import list_items
 from manuscript_guard.text.inline import code_spans
@@ -89,9 +90,7 @@ OTHER = "other"
 def _table() -> dict:
     """`data/study_types.yaml`, read once in a process: it was read again at each call, two
     to a `check` from `required_for` alone. Its readers only read it."""
-    import yaml
-
-    return yaml.safe_load(DESIGNS.read_text(encoding="utf-8"))
+    return shipped_yaml(DESIGNS)
 
 
 def study_types() -> dict:

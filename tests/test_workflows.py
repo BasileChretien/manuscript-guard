@@ -248,18 +248,32 @@ NOT_A_DRAFT = "github.event_name != 'pull_request' || github.event.pull_request.
 ZIZMOR_INPUTS = {"version", "online-audits", "advanced-security"}
 
 
+def _clauses(condition: object) -> frozenset[str]:
+    """The clauses of a condition `a || b`, in either order, inside `${{ }}` or not, and
+    however it is spaced or broken over lines. Anything else, `&&` or brackets among them,
+    comes out as other clauses, and so as another condition."""
+    text = str(condition).strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        text = text[3:-2]
+    return frozenset(" ".join(clause.split()) for clause in text.split("||"))
+
+
 def _runs_zizmor_as_decided(job: dict) -> None:
     """CI's `zizmor` job runs on every pull request that is not a draft, at a version named
     rather than the newest, with its online audits off, so that neither a release's new audit
     nor an advisory published later fails a pull request that changed nothing here. Its
-    findings are printed and fail the job; uploading them would need `security-events:
-    write`."""
-    assert job.get("if") == NOT_A_DRAFT, "the job runs on drafts, or on nothing"
+    findings are printed and fail the job: neither the job nor its step may go on after a
+    failure, and the step has no condition of its own. Uploading them would need
+    `security-events: write`."""
+    assert _clauses(job.get("if")) == _clauses(NOT_A_DRAFT), "the job runs on drafts, or on nothing"
     (step,) = [
         step
         for step in job["steps"]
         if step.get("uses", "").startswith("zizmorcore/zizmor-action@")
     ]
+    for part in (job, step):
+        assert part.get("continue-on-error", False) is False, "a finding fails nothing"
+    assert "if" not in step, "zizmor is not run on every pull request the job runs on"
     given = step.get("with", {})
     assert set(given) == ZIZMOR_INPUTS, sorted(set(given) ^ ZIZMOR_INPUTS)
     assert re.fullmatch(r"\d+\.\d+\.\d+", str(given["version"])), "no version named"
@@ -271,19 +285,30 @@ def test_ci_runs_zizmor_at_a_version_named_offline_and_prints_its_findings() -> 
     _runs_zizmor_as_decided(_workflow(CI)["jobs"]["zizmor"])
 
 
+#: The two clauses of NOT_A_DRAFT.
+OTHER_EVENT = "github.event_name != 'pull_request'"
+READY = "github.event.pull_request.draft == false"
+
+
 @pytest.mark.parametrize(
-    ("key", "value"),
+    ("where", "key", "value"),
     [
-        ("version", "latest"),
-        ("version", None),
-        ("online-audits", True),
-        ("online-audits", None),
-        ("advanced-security", True),
-        ("advanced-security", None),
-        ("min-severity", "high"),
-        ("inputs", ".github/workflows"),
-        ("if", None),
-        ("if", "always()"),
+        ("with", "version", "latest"),
+        ("with", "version", None),
+        ("with", "online-audits", True),
+        ("with", "online-audits", None),
+        ("with", "advanced-security", True),
+        ("with", "advanced-security", None),
+        ("with", "min-severity", "high"),
+        ("with", "inputs", ".github/workflows"),
+        ("job", "if", None),
+        ("job", "if", "always()"),
+        ("job", "if", f"{OTHER_EVENT} && {READY}"),
+        ("job", "if", f"{OTHER_EVENT} || {READY} || always()"),
+        ("job", "continue-on-error", True),
+        ("step", "continue-on-error", True),
+        ("step", "if", "false"),
+        ("step", "if", "github.event_name == 'push'"),
     ],
     ids=[
         "the newest version",
@@ -296,15 +321,37 @@ def test_ci_runs_zizmor_at_a_version_named_offline_and_prints_its_findings() -> 
         "action.yml unread",
         "run on drafts",
         "run on drafts too",
+        "run on no pull request",
+        "run on drafts, a clause added",
+        "the job's failure ignored",
+        "the step's failure ignored",
+        "the step never run",
+        "the step run on main only",
     ],
 )
-def test_a_zizmor_job_run_otherwise_is_found(key: str, value: object) -> None:
+def test_a_zizmor_job_run_otherwise_is_found(where: str, key: str, value: object) -> None:
     job = _workflow(CI)["jobs"]["zizmor"]
     (step,) = [step for step in job["steps"] if "zizmor-action" in step.get("uses", "")]
-    where = job if key == "if" else step["with"]
+    given = {"job": job, "step": step, "with": step["with"]}[where]
     if value is None:
-        del where[key]
+        del given[key]
     else:
-        where[key] = value
+        given[key] = value
     with pytest.raises(AssertionError):
         _runs_zizmor_as_decided(job)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        f"${{{{ {OTHER_EVENT} || {READY} }}}}",
+        f"{READY} || {OTHER_EVENT}",
+        f"{OTHER_EVENT}\n  ||  {READY}\n",
+        f"${{{{ {OTHER_EVENT} || {READY} }}}}\n",
+    ],
+    ids=["inside ${{ }}", "the clauses swapped", "other spacing", "inside ${{ }}, as a block"],
+)
+def test_the_zizmor_job_s_condition_written_otherwise_is_read_as_the_same(condition: str) -> None:
+    job = _workflow(CI)["jobs"]["zizmor"]
+    job["if"] = condition
+    _runs_zizmor_as_decided(job)

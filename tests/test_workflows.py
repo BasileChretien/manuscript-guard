@@ -250,8 +250,9 @@ ZIZMOR_INPUTS = {"version", "online-audits", "advanced-security"}
 
 def _clauses(condition: object) -> frozenset[str]:
     """The clauses of a condition `a || b`, as a set: in either order, a clause written twice
-    counting once, inside `${{ }}` or not. Whitespace (spaces, tabs, line breaks) at a
-    clause's ends is dropped, and a run of it within a clause reads as one space. Nothing else
+    counting once, inside `${{ }}` or not. Whitespace, which is any character `str.split()`
+    splits on (spaces, tabs and line breaks, but also a no-break space, for instance), is
+    dropped at a clause's ends, and a run of it within a clause reads as one space. Nothing else
     is changed, so `a!=b` is another clause than `a != b`. Anything else, `&&` or brackets
     among them, comes out as other clauses, and so as another condition."""
     text = str(condition).strip()

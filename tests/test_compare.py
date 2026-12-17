@@ -17,7 +17,12 @@ import pytest
 from manuscript_guard.cli import main
 from manuscript_guard.comparing import NOTICE, differences, letters
 from manuscript_guard.comparing.report import NEW_IN_V2, STOOD_IN_V1, compare, render
-from manuscript_guard.comparing.versions import Unreadable, markdown_version, read_version
+from manuscript_guard.comparing.versions import (
+    Unreadable,
+    Version,
+    markdown_version,
+    read_version,
+)
 
 NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 #: What a number of the Abstract not found says of it: where it was looked for.
@@ -240,6 +245,38 @@ We added "Odds ratios were computed by logistic regression" as asked.
 
 We call it "a strong finding" and "this sentence is in no version at all".
 """
+
+
+#: A list under the line that leads to it, with no blank line between, as a PDF's text has it.
+LISTED = "Patients were excluded if they had:\n1. renal failure\n2. {} failure\n"
+
+
+def _listed(kind: str, organ: str = "hepatic") -> Version:
+    return Version(Path(f"v.{kind.lower()}"), kind, LISTED.format(organ), (), (), ())
+
+
+def test_a_pdf_version_s_line_opening_on_a_list_s_marker_opens_a_sentence() -> None:
+    """Pandoc's rules are Markdown's: in Markdown no list interrupts a paragraph, and a PDF's
+    lines, with no blank line between its blocks, are no Markdown (round 1 of #1134)."""
+    keys = {kind: [sentence.key for sentence in differences._Read(_listed(kind)).sentences]
+            for kind in ("PDF", "Markdown")}  # fmt: skip
+    assert keys == {
+        "PDF": ["Patients were excluded if they had:", "1. renal failure", "2. hepatic failure"],
+        "Markdown": ["Patients were excluded if they had: 1. renal failure 2. hepatic failure"],
+    }
+
+
+def test_a_claim_moved_in_a_pdf_version_s_list_item_is_placed_on_the_item() -> None:
+    """Round 2 of #1134: compare's Claims section cuts a PDF version's lines as `_Read` does."""
+    was, now = (Version(Path("v.pdf"), "PDF", "Patients were excluded if they had:\n1. renal "
+                        f"failure\n2. hepatic failure that {said} harm\n", (), (), ())
+                for said in ("may cause", "causes"))  # fmt: skip
+    assert [item.line for item in differences.claim_moves(was, now)] == [3]
+
+
+def test_a_pdf_version_s_list_item_is_its_sentence_where_a_letter_quotes_it() -> None:
+    assert letters.now_reads("2. hepatic failure", _listed("PDF"), _listed("PDF", "liver")) == (
+        "changed", "2. liver failure")
 
 
 def test_each_quotation_of_the_letter_is_held_to_both_versions() -> None:

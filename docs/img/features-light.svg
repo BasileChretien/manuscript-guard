@@ -158,7 +158,7 @@
   <text x="338" y="567" font-size="12" fill="#1f2328">A work cited by its identifier</text>
   <rect x="314" y="578" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
   <circle cx="326" cy="588.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 326 584.0 A 4.5 4.5 0 0 0 326 593.0 Z" fill="#9a6700"/>
-  <text x="338" y="593" font-size="12" fill="#1f2328">Entries from a DOI or PMID</text>
+  <text x="338" y="593" font-size="12" fill="#1f2328">Entries from an identifier</text>
   <rect x="314" y="604" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="326" cy="614.5" r="4.5" fill="#1a7f37"/>
   <text x="338" y="619" font-size="12" fill="#1f2328">Every cited work gathered</text>

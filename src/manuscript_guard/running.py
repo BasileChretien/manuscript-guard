@@ -30,6 +30,7 @@ from manuscript_guard.contracts import (
 from manuscript_guard.digests import digests_once, keep_digests
 from manuscript_guard.findings import Report, merge_all
 from manuscript_guard.policy import SUBMISSION, apply_stage, resolve_stage
+from manuscript_guard.text.once import texts_once
 from manuscript_guard.text.reader import LATEX, manuscript_files, manuscript_format
 
 if TYPE_CHECKING:
@@ -251,7 +252,7 @@ def gate_run(
 
     from manuscript_guard.text_cache import texts_kept
 
-    with digests_once(), contextlib.ExitStack() as kept:
+    with digests_once(), texts_once(), contextlib.ExitStack() as kept:
         project, contract_report = load_project(start)
         namespace, results, literature, load_report = load_namespace(project)
 

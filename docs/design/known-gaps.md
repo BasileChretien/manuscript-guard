@@ -94,9 +94,6 @@ a fix".
     read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
     to the References. Pinned by
     `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
-  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
-    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
-    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.
@@ -3560,18 +3557,42 @@ Open, recorded as each change landed:
   deposited after the lookup is not in the record until `lookup` asks again (`lookup-stale`
   after `lookup.max_age_days`). A new version that keeps the work's DOI, as a preprint
   server's do, is no notice and is not said. Accepted.
-- **A DOI only doi.org or DataCite knows gets no written entry.** A work cited by its DOI
-  as the key, `@doi:...`, has its entry written from Crossref's answer. A DOI that another
-  agency registered (JaLC, mEDRA, KISTI) is known to doi.org only, which gives nothing to
-  write from; DataCite's record keeps a title, a type and a year, not the creators, until the
-  second lookup pull request keeps them. Either is `identifier-key-unwritten`, whose hint is to
+- **A DOI only doi.org knows gets no written entry.** A work cited by its DOI as the key,
+  `@doi:...`, has its entry written from Crossref's answer, or DataCite's where only DataCite
+  knows it. A DOI that another agency registered (JaLC, mEDRA, KISTI) is known to doi.org
+  only, which gives nothing to write from, and is `identifier-key-unwritten`, whose hint is to
   cite the work under a key of `references.bib`.
   Pinned by `tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why`.
 - **A written entry holds what the record keeps, and no more.** The record keeps no issue
-  number, no publisher and no preprint server's name, so a written article has no issue, a
-  book no publisher, and a preprint, written `@online`, no server. A PMID's entry takes its
+  number, no publisher and no preprint server's name from Crossref, so a written article has
+  no issue, a book Crossref registered no publisher, and a preprint Crossref registered,
+  written `@online`, no server. A PMID's entry takes its
   pages from PubMed's `pages` and not from its `elocation`, which is most often the DOI again:
   an article numbered rather than paginated has no pages. Accepted.
+- **A book cited by its ISBN is the catalogues' word for one edition.** An ISBN names one
+  edition in one format. Open Library and Wikimedia's Citoid are both asked, and the entry is
+  written from Open Library's record, with the edition and the place Citoid gives where their
+  titles agree. Two catalogues that agree on a title do not show that the edition cited is the
+  one read, and neither is an authority: Citoid listed the authors of *Introduction to
+  Algorithms* as its editors. Where one alone has the ISBN, or their titles disagree, the entry
+  is written all the same and `isbn-unconfirmed` says so from internal review (Basile,
+  2026-12-16); the author holds it against the title page. Accepted.
+- **An arXiv preprint DataCite does not know yet is written from arXiv's answer.** An arXiv
+  identifier is asked of DataCite under the DOI arXiv registers for it, and of arXiv's API only
+  where DataCite does not know it. arXiv's answer gives no version count and no date per
+  version, so an entry written from it is dated by the version arXiv answered for, and names no
+  published version unless arXiv's `arxiv:doi` gives one; it stays so until `lookup --again`,
+  which `lookup-stale` asks for once the record is older than `lookup.max_age_days`. A version
+  above the last DataCite knows writes no entry, and each `lookup` asks again until DataCite
+  knows it. A withdrawal, which arXiv states in a comment, is not read. arXiv answered HTTP 429 to a request four seconds after another on 2026-12-16, although
+  `lookup` waits three seconds between two: the key is then unwritten until the next `lookup`.
+  Pinned by `tests/test_corruption.py::test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why`,
+  `tests/test_corruption.py::test_an_arxiv_key_of_a_version_datacite_does_not_know_is_asked_again`
+  and `tests/test_lookup_catalogues.py::test_arxiv_is_asked_once_every_three_seconds`.
+- **A record looked up before DataCite's creators were kept is asked again.** A DOI key whose
+  record is of the third version and that only DataCite knows writes no entry, and the next
+  `lookup` asks again for every record of that version, so a project's first `lookup` after
+  the upgrade asks the registries again for every cited work. Accepted.
 - **A written title in Title Case prints its names in small letters under a style in
   sentence case.** Which words of a title deposited in Title Case are names cannot be told, so
   it is written unlocked, and pandoc lowers them with the rest of the title (Basile,
@@ -13436,6 +13457,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     other line breaks, a column of line numbers kept or dropped), so a place, a heading found
     or a number split can differ between machines; the report names the build that read it.
     Accepted.
+  - Under poppler the drawing order is kept where it holds 95% or more of the layout order's
+    words, each counted where it holds a letter (`auditing.pdf.DRAWN_WORDS`): one that runs a
+    few of its words together is kept as it is, and those words are not read as such. The
+    words are counted, not matched, so a drawing order that leaves out a few lines the layout
+    order reads, for instance, is kept while the count holds. Below the bound the layout order
+    is kept though the line numbers the PDF prints in its margin are read in the drawing order
+    alone, and its places then carry no number the PDF prints.
+    Pinned by `tests/test_audit_pdf.py::test_under_poppler_a_drawing_order_that_runs_words_together_gives_way_to_the_layout_order`
+    and `tests/test_properties.py::test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages`.
   - Two `pdftotext`s may read one PDF (`pdf_program`). Its lines are read by the first on
     `PATH` that reads a one-page PDF made for the test, else by the one
     `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it
@@ -13535,6 +13565,40 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_pdf.py::test_a_table_s_column_headed_result_is_no_heading`,
     `tests/test_audit_pdf.py::test_a_numbered_result_beside_a_column_headed_result_is_placed`,
     `tests/test_audit_pdf.py::test_a_column_headed_result_in_the_discussion_opens_no_results`.
+  - Where no line names the reference list alone, the first line that opens on the list's
+    name and goes on, "References for the supplementary tables", is its heading, where the
+    line after it opens an entry; repeated at the next page's top, it is text of the list (a
+    paper reviewed on 2026-12-16).
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_under_a_title_that_goes_on_is_read_as_its_list`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it`.
+    - Such a title is read only with eight words at most, a capital first, a word after the
+      name and no stop, colon, semicolon or comma at its end: a longer one, one in small
+      letters, one that leads on with a colon, and a name with the first entry run in after
+      it, "References 1. Smith A", are text, and the list under them is read as the paper's
+      text, as before. Accepted.
+    - Beside a line that names a list alone, such a title is text: a supplement's list under
+      one, after a main text's list under "References", is read as more of the first list,
+      as before. Accepted.
+  - A PDF's reference list ends at the first line of the first page after the last one on
+    which a line of it opens an entry, on an entry's number and a capital, "12.", "[12]",
+    "(12)" as ACS numbers its entries, or "12)", on an author list ("Smith AB," "Smith J.A.,"
+    "Smith, A. B.", "Menzel, D.W.," as pdf-multi-C3 of the real-paper corpus sets its
+    entries, or a given name in full, "Groves, Robert M., and", as pdf-med-A1 does), after
+    an entry's number printed bare, "198 Cohen YC,", or not, or with an entry's shape: a
+    figure's page after the list is the paper's, its legend too where `pdftotext` reads a
+    label in front of the legend's first line (a paper reviewed on 2026-12-16). A figure set
+    amid the list, between pages of entries, stays in it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_ends_before_the_figure_s_page_after_it`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s`.
+    - What follows the last entry on its own page is still the list's, up to a caption or
+      the next heading; and the end of the last entry, where it runs on to the next page's
+      top with no entry after it there, is read as the paper's text. Accepted.
+    - A page after the list that holds a line of an author list's shape or one that opens on
+      a number in parentheses and a capital, a table's row "Group A, B and C" or a line
+      "Overall, A.B. was", "However, Smith and Lee" or "(1) The first aim" among them, keeps
+      the list running over it, as before; a page of entries
+      none of which opens in one of those ways, a corporate author's with no year on its
+      first two lines, ends it. Accepted.
   - A reference list whose entries are not told apart is counted by its identifiers, and its
     citations are held to nothing; one numbered entry that holds two DOIs (an article and its
     data, say) makes the whole list so. A wrapped line inside an entry that starts with the
@@ -14187,8 +14251,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
     14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
-    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
-    poppler read, and how often that changes the findings is not measured. Each report names
+    (`auditing.pdf`) unless it holds fewer than 95% of the layout order's words
+    (`DRAWN_WORDS`), so the two builds' drawing orders are mostly what the page and a computer
+    with poppler read; a PDF near the bound may fall on one side of it under poppler 26.11 and
+    on the other under a computer's poppler, each then keeping another order. How often either
+    changes the findings is not measured. Each report names
     the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text
@@ -15709,11 +15776,41 @@ What papers converted from Word showed (see "What papers converted from Word sho
     in its name, keeps what follows the space. Accepted.
 - **A re-wrap that begins a line with what opens a block cuts the sentence there.** The
   splitter frozen for keys (`keys._BLOCK`, as decided on 2026-11-19) takes a line that
-  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` does. So
+  begins with `#`, `>`, `|`, `- `, `12. ` or `3) ` for a new block, as `claims` did until
+  round 2 of #1114 (it now cuts there only where pandoc opens a block, below). So
   "significant (P > 0.05) in men." wrapped before `> 0.05)`, or a sentence wrapped before
   `2012. `, is two sentences, and every key placed in it moves; a re-wrap at any other space
   moves none. Pinned by
   `tests/test_finding_keys.py::test_a_rewrap_that_begins_a_line_with_a_block_sign_cuts_its_sentence`.
+- **A sentence is cut at a line opening on a block's mark only where the walk sees a block
+  open.** `claims` cuts at a line opening on a quotation's `>`, a heading's `#`, a list's
+  marker, a number and its stop or bracket, or a table's `|`, unless the walk of
+  `text/blocks.py` reads the line as going on the paragraph, the list item or the quotation's
+  paragraph above it, as pandoc does (`blank_before_blockquote`, `blank_before_header`; round
+  2 of #1114): "p" over "> 0.05" is one sentence. Every reader of `claims.sentence_pieces`
+  cuts so in Markdown: G8, `reworded`, the software the Methods name, the interval words, the
+  places of quotes, `communicate`, `compare`, and the audit's cited sentences and causal words.
+  The rule only takes cuts away, so a block that opens on no mark, a paragraph straight under a
+  heading, goes on the sentence above it as before. Pinned by
+  `tests/test_claims.py::test_a_line_under_a_heading_with_no_mark_goes_on_its_heading_s_sentence`.
+  - Pandoc's rules are Markdown's. A PDF's lines, read by the audit and by `compare`, and a
+    LaTeX file as written, read by the audit and for the places of quotes, are cut at every line
+    opening on a mark, as before round 2 of #1114 (round 1 of #1134): a PDF's text has no blank
+    line between its blocks, and read as Markdown, a list's items went on the line leading to
+    them. So a PDF's paragraph or a LaTeX paragraph wrapped before "> 0.05" is two sentences.
+    Pinned by
+    `tests/test_audit_claims.py::test_a_pdf_s_line_opening_on_a_list_s_marker_opens_a_sentence`,
+    `tests/test_audit_claims.py::test_a_latex_file_s_line_opening_on_a_list_s_marker_opens_a_sentence`
+    and `tests/test_claims.py::test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_mark`.
+  - A line of a footnote, a line of a quotation that opens in a list item, which the walk reads
+    as the item's lazy lines without looking into the quotation, and a line of a paragraph under
+    a heading, a table or a line block in a list item, which the walk reads as one block to the
+    item's next blank line, opens a sentence where it opens on a mark, though pandoc reads it as
+    the text above it. Pinned by
+    `tests/test_pandoc_agreement.py::test_a_marked_line_the_walk_does_not_read_into_is_still_cut`.
+  - A quotation is read as a document of its own to 32 quotations deep, and deeper each of
+    its lines opening on `>` opens a sentence; a grid table's cell written over two lines is
+    cut at each line opening on `|`. Accepted.
 - **What says a citation is not a Zotero field reads the source and the document.** A live
   build counts the citations in its source (each group in brackets, and each narrative
   citation outside one, leaving out comments, listings and inline code) and warns where the

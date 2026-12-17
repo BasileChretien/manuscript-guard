@@ -208,6 +208,34 @@ def crossref(author: dict) -> Name:
     return Name(family=given) if given else Name()
 
 
+def datacite(creator: dict) -> Name:
+    """One of DataCite's `creators`: `familyName` and `givenName`, or `name` alone, "Family,
+    Given" for a person and the whole name for an organisation (`nameType`)."""
+    family, given, whole = (
+        " ".join(creator[k].split()) if isinstance(creator.get(k), str) else ""
+        for k in ("familyName", "givenName", "name")
+    )
+    if creator.get("nameType") == "Organizational" or (whole and _is_group(whole)):
+        return Name(group=whole or " ".join(p for p in (given, family) if p))
+    if family:
+        return Name(family=family, given=given)
+    if "," in whole:
+        family, _, given = whole.partition(",")
+        return Name(family=family.strip(), given=given.strip())
+    return displayed(whole) if whole else Name()
+
+
+def citoid(pair: list) -> Name:
+    """One of Citoid's `author` or `editor` entries: a pair of the given and family names,
+    with the given one empty for an organisation."""
+    if not isinstance(pair, list) or len(pair) != 2:
+        return Name()
+    given, family = (" ".join(p.split()) if isinstance(p, str) else "" for p in pair)
+    if not given and _is_group(family):
+        return Name(group=family)
+    return Name(family=family, given=given) if family else Name()
+
+
 def recorded(entries: list[dict]) -> tuple[Name, ...]:
     """A lookup record's `authors`, read back."""
     return tuple(
@@ -217,5 +245,5 @@ def recorded(entries: list[dict]) -> tuple[Name, ...]:
     )
 
 
-__all__ = ["GROUP_WORDS", "INITIALS", "Authors", "Name", "cited", "crossref", "displayed", "pubmed",
-           "recorded"]  # fmt: skip
+__all__ = ["GROUP_WORDS", "INITIALS", "Authors", "Name", "cited", "citoid", "crossref", "datacite",
+           "displayed", "pubmed", "recorded"]  # fmt: skip

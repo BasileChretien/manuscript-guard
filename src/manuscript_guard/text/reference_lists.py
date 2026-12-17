@@ -18,6 +18,7 @@ from bisect import bisect_right
 
 from manuscript_guard.text.attributes import strip_attributes, without_spans
 from manuscript_guard.text.blocks import find_headings, heading_shaped, scannable
+from manuscript_guard.text.once import read_once
 from manuscript_guard.text.section_names import REFERENCE_WORDS_ELSEWHERE, STATEMENT_NAMES
 
 # A line that is nothing but a bibliography heading, perhaps numbered, perhaps in bold. From
@@ -213,6 +214,7 @@ def unmarked_reference_lists(text: str) -> list[tuple[int, int]]:
     return _lists(text, marked=False)
 
 
+@read_once
 def reference_lists(text: str) -> list[tuple[int, int]]:
     """Where a Markdown file's reference lists run, as offsets `[start, end)`, in order: under
     a line that is no heading (`unmarked_reference_lists`), and under a heading that is one

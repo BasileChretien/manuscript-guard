@@ -60,7 +60,7 @@ def _all(skill: str | None, argv: tuple[str, ...] | None, *keys: str, who: str =
 #: The codes no command answers and whose finding's hint says what to do, which `next` then
 #: gives with the action.
 HINT_IS_THE_STEP = frozenset({"reference-uncited", "bib-entries-uncited", "r-emitter-older",
-                              "r-package-older"})  # fmt: skip
+                              "r-package-older", "isbn-unconfirmed"})  # fmt: skip
 
 _VERIFY = ("verify",)
 _BIND = ("bind",)
@@ -189,10 +189,13 @@ ROUTES: dict[str, Route] = {
     **_all("literature-verify", None, "effect-claim-weak-source"),
     **_all("literature-verify", ("lookup",), "reference-", "lookup-", "doi-unregistered",
            "pmid-", "preprint-", "pages-placeholder", "identifier-malformed"),
-    # A DOI or PMID key with no entry, and the entries `lookup` writes: it looks the key up,
+    # An identifier key with no entry, and the entries `lookup` writes: it looks the key up,
     # or asks again for an answer that did not come, and writes the entries again.
     **_all("literature-verify", ("lookup",), "identifier-key-not-looked-up",
            "identifier-key-unwritten", "identifier-entries-stale"),
+    # A book's entry from one catalogue's word is held against the book itself: its hint is
+    # the step (`HINT_IS_THE_STEP`).
+    **_all("literature-verify", None, "isbn-unconfirmed"),
     # None is answered by asking the registries. An entry no key points to may be a work the
     # text cites in words, which `sync-bib` would drop, so no command is offered and its hint
     # is the step (`HINT_IS_THE_STEP`), for one entry or in one note for a file's; the other

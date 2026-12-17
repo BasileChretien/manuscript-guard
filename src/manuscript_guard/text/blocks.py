@@ -28,6 +28,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, replace
+from functools import lru_cache
 
 from manuscript_guard.text.attributes import strip_attributes, without_spans
 from manuscript_guard.text.fences import fenced_spans
@@ -38,9 +39,11 @@ from manuscript_guard.text.masking import (
     html_comments,
     metadata_blocks,
 )
+from manuscript_guard.text.once import read_once
 from manuscript_guard.text.placeholders import PLACEHOLDER
 
 
+@read_once
 def _scanned(text: str, *, metadata: bool = True) -> tuple[str, list[tuple[int, int]]]:
     """`scannable(text)`, and where its comments were in `text`."""
     # Front matter too, now that setext headings are recognised: its closing `---` sits
@@ -68,6 +71,7 @@ def _scanned(text: str, *, metadata: bool = True) -> tuple[str, list[tuple[int, 
     return blank(text, spans), comments
 
 
+@read_once
 def scannable(text: str, *, metadata: bool = True) -> str:
     """`text` with code fences and HTML comments blanked, offsets preserved, and, unless
     `metadata` is false, the YAML blocks of the body.
@@ -433,7 +437,9 @@ _PARAGRAPH, _QUOTE_LINES, _ITEM = "paragraph", "quote", "item"
 class _Walk:
     """One pass over a document, remembering what the line above left open."""
 
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, *, quoted: bool = False) -> None:
+        #: Whether `text` is the lines of a quotation, which has no title block.
+        self.quoted = quoted
         self.lines = _lines(text)
         self.fences = _fences(text, self.lines)
         self.found: list[Heading] = []
@@ -473,9 +479,18 @@ class _Walk:
         self._closers: dict[str, list[int]] = {}
         #: The last line holding a LaTeX block that ends on a bare command. See `_bare_tex`.
         self._bare_tex_line = -2
+        #: The lines read as going on the text of the paragraph or the list item above them,
+        #: which open no block. See `lines_going_on`.
+        self.goes_on: set[int] = set()
+        #: Each block quote's first and last line, its lazy lines among them.
+        self.quotes: list[list[int]] = []
+        #: Whether the open list item's block is no paragraph: a quotation, whose lines the
+        #: walk reads as the item's lazy lines without looking into it, a heading, a table or
+        #: a line block. See `_no_paragraph`.
+        self._item_unread = False
 
     def run(self) -> _Walk:
-        index = self._title_block()
+        index = 0 if self.quoted else self._title_block()
         while index < len(self.lines):
             index = self._step(index)
         return self
@@ -498,7 +513,10 @@ class _Walk:
     def _step(self, index: int) -> int:
         fence = self.fences.get(index)
         if fence is not None:
-            return self._fence(*fence)
+            after = self._fence(*fence)
+            if self.open == _QUOTE_LINES:
+                self.quotes[-1][1] = after - 1
+            return after
         line = self.lines[index]
         if (
             self.open is None
@@ -544,6 +562,7 @@ class _Walk:
         self.inline = False
         if self.open is not None and self._continues(index):
             if self.open == _QUOTE_LINES:
+                self.quotes[-1][1] = index
                 return index + 1
             self.inline = True
             if self.open == _ITEM:
@@ -560,11 +579,45 @@ class _Walk:
                     if _indent(shown) < (self.list_indent or 0):
                         self.open = _PARAGRAPH
                         self.items_off = True
-                else:
-                    self._item(index)
+                elif self._item(index):
+                    self._item_unread = self._no_paragraph(index)
+                elif not self._item_unread:
+                    self.goes_on.add(index)
+            else:
+                self.goes_on.add(index)
             return self._paragraph_line(index)
         self.open = None
-        return self._block(index)
+        after = self._block(index)
+        if self.open == _ITEM:
+            self._item_unread = self._no_paragraph(index)
+        return after
+
+    def _no_paragraph(self, index: int) -> bool:
+        """Whether the block a line opens in a list item is no paragraph, by its text after a
+        list's marker if it has one: a quotation's `>`, a heading's hashes or a title over an
+        underline, a line block's or a grid table's first line, or a pipe table's header over
+        its rule. The walk reads such a block's lines as the item's lazy lines, and pandoc
+        opens a block at a line under it that opens on a mark: read as going on, a table's
+        rows in an item were one sentence (round 1 of #1134)."""
+        shown = self.lines[index].shown
+        found = self._marker(index)
+        if found is not None:
+            base, item = found
+            shown = (shown.expandtabs(4)[base:] if base else shown)[item.end() :]
+        text = shown.lstrip(" \t")
+        below = self.lines[index + 1] if index + 1 < len(self.lines) else None
+        # The underline is indented to the item's text, as written and as shown.
+        underlined = below is not None and all(
+            _UNDERLINE.match(line.lstrip(" \t")) for line in (below.shown, below.raw))
+        return bool(
+            text.startswith(">")
+            or _atx(text) is not None
+            or _LINE_BLOCK.match(text)
+            or _GRID_TOP.match(text)
+            or underlined
+            or (below is not None and "|" in text and "|" in below.shown
+                and _TABLE_RULE.match(below.shown))
+        )
 
     def _rule(self, index: int) -> bool:
         """A thematic break as written: `* * * <!-- c -->` is not one, though with the comment
@@ -853,6 +906,7 @@ class _Walk:
             return self._paragraph_line(index)
         if _QUOTE.match(shown):
             self.open = _QUOTE_LINES
+            self.quotes.append([index, index])
             return index + 1
         if _FOOTNOTE.match(shown):
             return self._footnote(index)
@@ -940,6 +994,56 @@ class Blocks:
     nesting: tuple[tuple[int, int], ...] = ()
 
 
+#: How deep in quotations a line is read as pandoc reads it. Deeper, a quotation's lines are
+#: read as opening blocks, and a sentence is cut at each one opening on `>`, as it was before
+#: the quotation was read.
+_DEEPEST_QUOTE = 32
+#: A quotation's mark, and the one space after it that is no part of the quoted text.
+_QUOTE_MARK = re.compile(r"[ ]{0,3}>[ ]?")
+
+
+@lru_cache(maxsize=8)
+def lines_going_on(text: str) -> frozenset[int]:
+    """Where each line of `text` starts that pandoc reads as going on the text above it, of
+    a paragraph, a list item or a quotation's paragraph, and so opens no block.
+
+    Pandoc lets no quotation, heading, list or table interrupt a paragraph
+    (`blank_before_blockquote`, `blank_before_header`), so "p" over "> 0.05", or "enrolled
+    in" over "2019. by", is one paragraph. A quotation's lines, their `>` taken off, are read
+    as a document of their own, to `_DEEPEST_QUOTE` quotations deep: "> one" over "> two" is
+    one paragraph, "> one" over ">" and "> two" two. A line the walk does not look into is
+    not among them: one in a footnote, a fence, a table or raw HTML, and a line of a quotation
+    that opens in a list item, which it reads as the item's lazy lines. `claims` cuts a
+    sentence at a line opening on a block's mark unless it is one of these."""
+    starts, offset = [], 0
+    for line in text.split("\n"):
+        starts.append(offset)
+        offset += len(line) + 1
+    return frozenset(starts[number] for number in _going_on(text, 0))
+
+
+def _going_on(text: str, depth: int) -> set[int]:
+    """The numbers of `lines_going_on`'s lines, read `depth` quotations deep."""
+    walk = _Walk(text, quoted=depth > 0).run()
+    found = set(walk.goes_on)
+    if depth >= _DEEPEST_QUOTE:
+        return found
+    for first, last in walk.quotes:
+        if last > first:
+            inner = "\n".join(_unquoted(walk.lines[number].raw)
+                              for number in range(first, last + 1))  # fmt: skip
+            found.update(first + number for number in _going_on(inner, depth + 1))
+    return found
+
+
+def _unquoted(line: str) -> str:
+    """A line of a quotation as the quotation reads it: its `>` and the space after it taken
+    off, a tab after it counted to the next stop; a lazy line, without one, as it is."""
+    found = _QUOTE_MARK.match(line.expandtabs(4)) if _QUOTE_MARK.match(line) else None
+    return line.expandtabs(4)[found.end() :] if found else line
+
+
+@read_once
 def read_blocks(text: str) -> Blocks:
     walk = _Walk(text).run()
     return Blocks(tuple(walk.found), tuple(walk.items), tuple(walk.nesting))
@@ -997,6 +1101,7 @@ class Unprinted(str):
     __slots__ = ()
 
 
+@read_once
 def section_breaks(text: str) -> list[Heading]:
     """Every heading pandoc prints, and every line shaped like one that it prints as text.
 

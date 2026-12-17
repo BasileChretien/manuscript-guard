@@ -3,6 +3,13 @@
 What [Known gaps](known-gaps.md) held and holds no more, and why each mattered. An
 open gap is not written here: it goes in that page, above its "Closed since" line.
 
+- **A citing sentence of a reviewer's report was read from a line opening on `>` (2026-12-17).**
+  Under "`review --report-check` holds a reviewer's report to the works it cites, within
+  limits": a sentence of the report's own hard-wrapped so that a line opened on `>` was read
+  from that line on, as the audit cut a paper's sentences at every such line. The audit cuts
+  there now only where pandoc opens a block (round 2 of #1114), so the citing sentence is the
+  paragraph's whole, told on its first line, and the note that the line is read as the
+  report's names each such line the sentence stands on.
 - **The LaTeX output of a Markdown manuscript held no link to the code, and a manuscript
   written in LaTeX got no page (2026-12-16).** Under "Links to the code are written in the
   documents of a Markdown manuscript": `build --latex` and `submit --latex` wrote the Word

@@ -46,10 +46,18 @@ a fix".
     `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
   - The skeleton is drafted from one round, and an earlier round's findings are not in it.
     Accepted.
-  - A line that opens on `>`, after any spaces, is a quotation of the paper and is not read
-    (round 1 of #1114). A quotation's line that goes on without its own `>`, or one after a
+  - A line that opens on `>`, after any spaces, where a block opens is a quotation of the
+    paper and is not read (round 1 of #1114), and one under a line of a paragraph is the
+    paragraph's (round 2). A quotation's line that goes on without its own `>`, or one after a
     list's marker on the same line (`- > ...`), is read as the report's, and its numbers in
     brackets are held to the References. Accepted.
+  - A line that opens on `>` under an HTML comment, a table, a fenced div or a line block is
+    read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
+    to the References. Pinned by
+    `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
+  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
+    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
+    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.
@@ -11814,6 +11822,47 @@ Open, recorded as each change landed:
   which asks the person's yes. Pinned by
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
 
+- **A lookup takes a start that reaches no registry for a computer with no network.** Where
+  no host has yet been reached and three requests or more, to two hosts or more, have reached
+  none, or from the first such request under Codex with the network off
+  (`CODEX_SANDBOX_NETWORK_DISABLED=1`), nothing more is sent. `lookup` stops and says so once; `audit --lookup` keeps what
+  `--lookup-cache` holds and says each request it did not send was not asked (#1110,
+  2026-12-16). Pinned by
+  `tests/test_lookup.py::test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two`,
+  `tests/test_lookup.py::test_lookup_with_no_network_stops_says_why_once_and_writes_nothing`
+  and
+  `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`.
+  - A host that takes the connection and does not answer in time is counted as not reached,
+    like one that could not be connected to, so it counts toward the stop, and the stop's
+    message says there was no connection to it (round 1 of the review of #1110, round 1 of
+    #1129). Pinned by
+    `tests/test_lookup.py::test_a_host_that_takes_the_connection_and_never_answers_counts_as_unreached`.
+  - Outside Codex's variable, requests to one host alone never stop a run, however many reach
+    it not: that host is taken for a registry that is down, as before #1110 (rounds 1 and 2 of
+    #1129). Pinned by
+    `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
+  - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
+    advice to give Codex network access for the turn, and leaves the rest of an audit
+    unasked. What the variable means is taken from Codex's program, where it was found; it was
+    never seen set in a session. Were Codex to leave it set in a turn given the network, a
+    first registry that is down or slow would do the same, with that advice (round 1 of the
+    review of #1110). Pinned by
+    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`
+    and
+    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`.
+  - A network that lets some registries through and not others is taken for one that lets
+    none through once the start has reached none: a registry asked after that is not asked,
+    though it would have answered. A firewall that blocks Crossref, OpenAlex and DataCite and
+    lets PubMed through, for instance, would do it (round 2 of the review of #1110). Pinned by
+    `tests/test_lookup.py::test_once_the_start_reached_no_host_a_host_that_would_answer_is_not_asked`.
+  - A request not sent is said in the words of one that went unanswered: "did not answer (not
+    asked, no registry having been reached)", in the audit's References and in the `--cited`
+    table's abstract cell, beside a report line that counts the work as not asked of Europe
+    PMC (round 4 of the review of #1110). Pinned by
+    `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`
+    and
+    `tests/test_audit_claims.py::test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up`.
+
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
 - **A reference list is known by its title in eight languages.** English, and Spanish,
@@ -13471,6 +13520,40 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `tests/test_audit_pdf.py::test_a_table_s_column_headed_result_is_no_heading`,
     `tests/test_audit_pdf.py::test_a_numbered_result_beside_a_column_headed_result_is_placed`,
     `tests/test_audit_pdf.py::test_a_column_headed_result_in_the_discussion_opens_no_results`.
+  - Where no line names the reference list alone, the first line that opens on the list's
+    name and goes on, "References for the supplementary tables", is its heading, where the
+    line after it opens an entry; repeated at the next page's top, it is text of the list (a
+    paper reviewed on 2026-12-16).
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_under_a_title_that_goes_on_is_read_as_its_list`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it`.
+    - Such a title is read only with eight words at most, a capital first, a word after the
+      name and no stop, colon, semicolon or comma at its end: a longer one, one in small
+      letters, one that leads on with a colon, and a name with the first entry run in after
+      it, "References 1. Smith A", are text, and the list under them is read as the paper's
+      text, as before. Accepted.
+    - Beside a line that names a list alone, such a title is text: a supplement's list under
+      one, after a main text's list under "References", is read as more of the first list,
+      as before. Accepted.
+  - A PDF's reference list ends at the first line of the first page after the last one on
+    which a line of it opens an entry, on an entry's number and a capital, "12.", "[12]",
+    "(12)" as ACS numbers its entries, or "12)", on an author list ("Smith AB," "Smith J.A.,"
+    "Smith, A. B.", "Menzel, D.W.," as pdf-multi-C3 of the real-paper corpus sets its
+    entries, or a given name in full, "Groves, Robert M., and", as pdf-med-A1 does), after
+    an entry's number printed bare, "198 Cohen YC,", or not, or with an entry's shape: a
+    figure's page after the list is the paper's, its legend too where `pdftotext` reads a
+    label in front of the legend's first line (a paper reviewed on 2026-12-16). A figure set
+    amid the list, between pages of entries, stays in it.
+    Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_ends_before_the_figure_s_page_after_it`
+    and `tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s`.
+    - What follows the last entry on its own page is still the list's, up to a caption or
+      the next heading; and the end of the last entry, where it runs on to the next page's
+      top with no entry after it there, is read as the paper's text. Accepted.
+    - A page after the list that holds a line of an author list's shape or one that opens on
+      a number in parentheses and a capital, a table's row "Group A, B and C" or a line
+      "Overall, A.B. was", "However, Smith and Lee" or "(1) The first aim" among them, keeps
+      the list running over it, as before; a page of entries
+      none of which opens in one of those ways, a corporate author's with no year on its
+      first two lines, ends it. Accepted.
   - A reference list whose entries are not told apart is counted by its identifiers, and its
     citations are held to nothing; one numbered entry that holds two DOIs (an article and its
     data, say) makes the whole list so. A wrapped line inside an entry that starts with the

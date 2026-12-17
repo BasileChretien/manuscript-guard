@@ -479,7 +479,10 @@ quotes the paper, so keep it as you keep the paper.
 
 `--report-check FILE.md` reads the report as the audit reads a Markdown paper, its quotations
 of the paper aside: a line that opens on `>`, as the skeleton quotes a finding's quote, holds
-the paper's words, and a number in brackets in it is the paper's citation. Each other number in
+the paper's words, and a number in brackets in it is the paper's citation. A quotation needs a
+blank line above it, as pandoc reads one: a line that opens on `>` straight under a line of the
+report's own, a hard wrap's "> 0.05" or a quotation typed under its lead-in, goes on with that
+paragraph, and the check reads it as the report's and says so. Each other number in
 brackets is held to the numbered References under their heading; with `--lookup` each cited
 work is asked about as `audit --lookup` asks, and Europe PMC for its abstract. Each sentence that
 cites a work needs the passage of the work it rests on, in the report's passages file (its name

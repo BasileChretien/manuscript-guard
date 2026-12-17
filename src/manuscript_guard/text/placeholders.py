@@ -17,6 +17,7 @@ from bisect import bisect_right
 from dataclasses import dataclass
 
 from manuscript_guard.text.masking import blank_comments
+from manuscript_guard.text.once import read_once
 
 VALUE_NAMESPACES = ("results", "lit")
 #: What prints a statement the build writes from the project's records: a value to what binds and
@@ -96,6 +97,7 @@ class Placeholder:
         return self.namespace in REF_NAMESPACES
 
 
+@read_once
 def _without_comments(text: str) -> str:
     """The same text with HTML comments blanked, offsets and line breaks intact.
 
@@ -118,6 +120,7 @@ def _without_comments(text: str) -> str:
     return blank_comments(text)
 
 
+@read_once
 def parse(text: str) -> tuple[list[Placeholder], list[tuple[str, int, int]]]:
     """Return well-formed placeholders and the malformed ones, with positions.
 

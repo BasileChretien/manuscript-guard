@@ -1,0 +1,258 @@
+# The editor shows `check`'s findings, on save and as the author types
+
+An author who writes in VS Code or Positron without an agent sees what `check` found only
+when they run it in a terminal and read its list. `manuscript-guard lsp` is a language server
+that shows the same findings in the editor: underlined where they are, and listed in the
+Problems panel. A small VS Code extension starts it, and Positron runs that extension as it
+is. Other editors with a language client (Neovim, Helix, Zed) start the server themselves.
+The model is Vale's language server, vale-ls (MIT), and the server is written with pygls
+(Apache-2.0). Basile made the eight choices below on 2026-12-16, each the one recommended to
+him.
+
+**The command.** `manuscript-guard lsp` speaks the Language Server Protocol over its standard
+input and output. It accepts `--stdio`, which vscode-languageclient adds, and has no other
+transport. pygls is in a new optional extra, `[editor]`, and the runtime dependencies stay
+PyYAML and jsonschema. The command imports pygls inside its function, and
+`tests/test_lazy_imports.py` adds pygls and lsprotocol to `NOT_AT_START`. Where pygls is
+missing, the command exits 2 and says which command installs it for the way this copy was
+installed: with `uv tool`, `uv pip`, pipx or pip, as an editable install, or run from a source
+tree. `doctor` already works that out (`versions.own()`).
+The command is in the Checking & Audit group. Like any other command, it starts the daily
+update (`doctor.daily`). After an update, each check run uses the new version, since each run is
+a new process. The server itself, and with it the reading while typing, keeps the version it
+started with until the editor starts it again, as an open agent session does.
+
+**Two readings.** The server reads at two moments (Basile, 2026-12-16).
+
+The whole `check` runs when the server first sees a document of a project, and after each save
+of a file in that project. It also runs when a watched file changes on disk: `paper.yaml`, or a
+file in the results folder that `paths:` names. An analysis run in a terminal writes its results
+without a save in the editor, and `manuscript-guard set` writes `paper.yaml` the same way. When
+`paper.yaml` changes and parses, the server sets the watch again from its `paths:`; otherwise the
+watch stays as it was. The run is
+`<python> -m manuscript_guard check --json <root>`, a child process with the project's root as
+its folder, where `<python>` is the server's own interpreter (Basile, 2026-12-16). It reads the
+JSON the GitHub Action's report reads (`ci_report`). A gate that crashes or runs long cannot
+take the server down, and the server keeps answering while the author types.
+
+The child process also keeps the editor's results from going stale. A server that ran the
+gates in its own process for hours would keep some answers from its first run: Zotero's
+library and whether Zotero answered (`zotero.client`, cached per process) and which pdftotext
+it chose (`pdf_program`). The cost is the imports on each run. For #1104, on 2026-12-16, on a
+loaded machine, they took about 3 s of CPU, out of about 20 s for a whole `check` of the
+example. That was a measurement, five rounds alternating with the old code. A check run this
+way takes kept digests and kept PDF text, as `check` does (`cached=True`). A save that changed
+only the manuscript therefore reads no large input and no stored PDF again. The run also writes
+`last-check.json`, which the hooks read, as `check` does.
+
+A project has one run at a time. A save during a run queues one more, and several saves queue
+one, so nothing is killed (Basile, 2026-12-16). A run that has not finished after ten minutes
+is stopped and the author is told, since no program the tool starts may run without a limit.
+The editor shows each run as LSP work-done progress. It ends with what `check` prints last:
+how many findings fail and how many warn, at which stage.
+
+As the author types, in Markdown, the server reads the unsaved text of that one file. It starts
+300 ms after the last change, which is vale-ls's default, and publishes nothing for a version
+of the document already replaced (vale-ls's `schedule_lint`, read on 2026-12-16). The reading is
+G2's pass over one file. The after-edit hook's reading is not used, because the two disagree:
+the hook classifies each number by itself (`Classifier.classify`), while G2 classifies it under
+the headings above it (`classify_under`). G2 takes `p < 0.05` under Methods as the threshold
+the author chose, and the same characters in Results as a finding. The hook's reading would
+show a mark that the next save then takes away.
+
+The server PR splits G2's pass over one file out of `check_numbers`, so that it takes the text
+and the path it is given. `check` calls it on each file as now, and the server calls it on the
+unsaved text. The pass also adds to what `check_numbers` gathers across files:
+- the keys each file binds (`referenced`), which `_prose_as_value` and `_coverage` read;
+- each binding with its sentence (`sentenced`), which `quoted_whole`, `labelled` and
+  `data_dates` read;
+- the counts in `totals`, which give the counts `check` reports and decide `manuscript-empty`,
+  and which make `project-exemption` together with `by_project`.
+
+The split returns these to `check_numbers` with the file's findings. The split must change
+nothing `check` reports, which the `check` reading of `tests/test_differential.py` and the
+corruption harness hold. The server loads the namespace and the reference list this pass reads
+when it starts, when a check run ends, and when a watched file changes (`paper.yaml` or a
+results file).
+
+The reading's findings go through the stage policy as `check`'s do (`policy.apply_stage`), at
+the stage `check` resolves from `paper.yaml`. Without it, a number typed in a project at
+`design` or `analysis` would be an Error while typing and Information after the save, since
+`unclassified-number` binds from `drafting`. The server reads the stage at the same moments as
+the namespace. Because `paper.yaml` is watched, a stage written with `manuscript-guard set
+stage` counts at once, before the check run it starts has ended.
+
+While `paper.yaml` does not read, or names a stage the tool does not know, the reading while
+typing stops for that project, as if `checkWhileTyping` were off, and the check run says what is
+wrong.
+
+A setting, `checkWhileTyping`, on by default, turns this reading off. A LaTeX file is read on
+save only.
+
+**Where a finding is shown.** Each finding of `check --json` becomes one diagnostic:
+
+- Its severity: a failure is an Error, a warning a Warning, and a note Information. A question
+  to the author (`"question": true`) is Information, and its message starts "Question:".
+- `source` is `manuscript-guard` and `code` is the finding's code. The message is the finding's
+  message, then its hint on a line of its own, as the CI annotation puts it. `data` holds the
+  finding's key, for a later quick fix.
+- `--json` counts lines and columns from 1, and a column in characters. LSP counts from 0, and a
+  column in UTF-16 units unless the client offers UTF-32 (position encodings, LSP 3.17). VS Code
+  offers only UTF-16. The server converts each column using the text of its line, so a character
+  outside the Basic Multilingual Plane counts as two units. `check` reads a file as plain UTF-8
+  (`read_text`), so a byte-order mark at its start is the first character of its first line,
+  while VS Code leaves it out of the document. On the first line of such a file, the server
+  therefore takes one off the column of each finding from `check --json`, and never goes below
+  the first character. The reading while typing reads the editor's text, which has no mark, so
+  its columns stay as they are.
+- A finding has no end column. The underline runs from its column to the end of the word
+  there: it stops at white space, and a trailing comma, semicolon, colon, full stop or closing
+  bracket is left out. Some findings have no column: the underline then covers the line's
+  text. A finding with no line goes on the first line of its file. A finding with no path, or
+  whose path is a folder, goes on the first line of `paper.yaml`, with the folder named at the
+  start of the message (`journal-profile-missing` has no path, for instance). A relative path is
+  read from the project's root.
+- Every file a finding names gets its diagnostics, whether it is open or not, so the Problems
+  panel lists the whole check. A file that had diagnostics after the last run and has none now
+  gets an empty list.
+- VS Code shows a diagnostic's message as plain text, so a sentence a finding quotes cannot
+  become a link. `Finding` withholds a key or a token as soon as it is made.
+
+An open document may have been edited since it was saved. Its diagnostics are then the check's
+for that file, without the findings G2's pass over one file makes (matched by gate and code
+together, since another gate may use the same code), together with that pass's findings on the
+unsaved text. The check's findings are moved by the lines added or removed above
+them since the save. A finding on a line that was edited stays on that line until the next save.
+With the reading while typing off, the check's findings for the file all stand, moved the same
+way. Once the document is saved and that save's run has ended, the check's findings alone stand.
+
+**A run that does not end in a report.** `check` may exit 2, or print something that is not
+its JSON, for example when `paper.yaml` does not parse. The diagnostics then stay as the last
+run left them. The editor shows one message, the first line `check` wrote to standard error, and
+the server's log (VS Code's Output panel) holds the rest.
+
+**Projects.** A file belongs to the project of the nearest `paper.yaml` above it, which
+`contracts.find_root` finds, as the hooks do. A workspace may hold several projects, and each
+has its own runs. The repository's own `example/` is one of them. A file in no project gets
+nothing, and the server's log says so once for each folder.
+
+**The extension.** It lives in this repository, in `editors/vscode/` (Basile, 2026-12-16). It is
+written in TypeScript with vscode-languageclient (MIT), starts the server, and does nothing the
+server can do. It looks for the program in this order (Basile, 2026-12-16):
+
+1. The `manuscriptGuard.command` setting. Its scope is `machine`, so a cloned repository's
+   `.vscode/settings.json` cannot point it at another program.
+2. The Python environment chosen in the Python extension, or in Positron, run as `python -m
+   manuscript_guard lsp`, if manuscript-guard is installed there. Neither the Python extension
+   nor Positron is required.
+3. `manuscript-guard` on `PATH`.
+
+Some things stop the server from starting: no copy of manuscript-guard is found, the copy lacks
+the `[editor]` extra, or it is too old to have `lsp`. A notification then names what is missing
+and offers an Install button. The click runs an install command in a terminal the author can
+see, and restarts the server once that command succeeds. Nothing is installed without the click
+(Basile, 2026-12-16). Where a copy is found, the command is the one `lsp` printed for the way
+that copy was installed. Where none is found, the extension uses the first of these that exists:
+
+- `<python> -m pip install "manuscript-guard[editor]"` in the environment of step 2;
+- `uv tool install "manuscript-guard[editor]"`, where uv is on `PATH`;
+- the same pip command with the `python` on `PATH`.
+
+The extension declares that it does not run in an untrusted workspace
+(`capabilities.untrustedWorkspaces.supported: false`), or in a virtual one. The check runs git
+and other programs in the project's folder, and a repository's git configuration can name a
+program for git to run. It starts when the workspace holds a `paper.yaml`, or when a Markdown or
+LaTeX file opens. Its settings are `manuscriptGuard.command`, `manuscriptGuard.checkWhileTyping`
+and the language client's `manuscriptGuard.trace.server`. It adds two commands: "Check now",
+which runs the check of the project of the file in front, and "Restart server". Positron
+installs VS Code extensions from Open VSX, and takes the same `.vsix`.
+
+The extension has a version of its own, raised when it changes, as the R package's is (#807;
+Basile, 2026-12-16). Its version is the toolkit release in which `editors/vscode` last changed.
+A pull request that changes the extension records it as changed and waiting. The coordinator's
+version pull request already runs `python tools/r_version.py raise`, and that command gives the
+extension its number too, so the release steps stay the same. A test holds the extension to the
+version released or the change recorded, as `tests/test_r_package.py` holds the R package.
+
+**Tests of the server.** The tests start `python -m manuscript_guard lsp` as a process. They
+speak to it over its standard input and output through a small client written in the tests
+(Content-Length frames), so they check what an editor receives. pygls joins the `dev` extra. On
+a copy of the example:
+
+- Opening `main.md` gives no Error, since the example passes `check` at its stage.
+- Each fault below gives its diagnostic once saved. The corruption harness seeds the first three:
+  - a binding replaced with its value (G2, at that line and column), in the main text and in a
+    supplementary file;
+  - a results file edited by hand (G1, on that file, with no save in the editor: the watched
+    folder starts the run);
+  - a hand-written table row (`hand-authored-table`);
+  - a `target_journal` with no profile (`journal-profile-missing`, on the first line of
+    `paper.yaml`).
+- A number typed into an open document gives its diagnostic before any save. With
+  `checkWhileTyping` off, it gives none until the save. A reading for a replaced version is not
+  published.
+- For each manuscript file of the example, in the main text and in the supplement, the reading of
+  its saved text gives the findings that `check --json` gives for that file from G2's pass, with
+  the same codes, severities, lines, columns and messages. The test first asserts that no such
+  file starts with a byte-order mark, since `check` reads a mark as a character of the first line
+  (see the limits below).
+- A save during a run queues exactly one more run and stops none.
+- A character outside the Basic Multilingual Plane before a number moves its column by two
+  UTF-16 units. A file saved with a byte-order mark has the diagnostics of its first line at
+  the columns the editor shows, and a finding at the mark itself lands on the first character.
+- Without pygls, `lsp` exits 2 and names the install command. `cli` imports neither pygls nor
+  lsprotocol at start.
+- `tests/test_policy.py` holds the reading while typing to the stage. At `analysis`, a number
+  typed unbound is Information; at `drafting`, it is an Error.
+
+The command gets its rows in `docs/commands.md`, `docs/features.yaml` (redrawn with `python
+tools/feature_map.py`), `tests/test_cli.py` and `tests/test_docs.py`. In
+`tests/test_reads_nothing.py` it gets two rows:
+- a `COMMANDS` row saying that `lsp` reads the editor's messages and that a file in no project
+  gets nothing, which the log says. The row has no `exits`, since that test would run the
+  command, and a server waits on its input;
+- a `LATEX` row saying it `reads` a LaTeX manuscript, on save.
+
+**Tests of the extension.** One CI job runs `npm ci`, compiles the TypeScript and packages the
+`.vsix`, and no editor is downloaded (Basile, 2026-12-16). A Python test reads
+`editors/vscode/package.json`. It checks that `manuscriptGuard.command` has machine scope, that
+untrusted and virtual workspaces are not supported, that the licence is MIT, and that the
+version is the one recorded. The guarantees are the server's, and the server's tests hold them.
+
+**Documentation.** `docs/editor.md` explains the server for any editor (VS Code, Positron,
+Neovim, Helix, Zed): how to install it with its extra, what it shows and when, its settings and
+its limits. The README and the `lsp` row of `docs/commands.md` link to it.
+`editors/vscode/README.md` is the page the VS Code Marketplace and Open VSX show. It is short:
+install, settings, and a link to `docs/editor.md` (Basile, 2026-12-16).
+
+**Publishing is Basile's.** The repository writes nothing to the VS Code Marketplace or to Open
+VSX, and CI holds no token for either. The extension pull request asks him for the publisher
+name that `package.json` needs. It also drafts the steps for him to take from his own accounts:
+a publisher on the Marketplace and `vsce publish`, a namespace on Open VSX and `ovsx publish`.
+A workflow that publishes a release could come later, with his tokens as secrets, if he asks.
+
+**Limits, for Known gaps with the code.**
+
+- A finding has no end column, so the underline covers the word at its column and not all the
+  finding is about.
+- A LaTeX file is read on save only.
+- While the author types, only G2's pass over the file runs. Other findings for that file move by
+  lines and wait for the save.
+- The pass while typing reads the namespace loaded when the last check ended, or when a watched
+  file last changed.
+- On the first line of a file saved with a byte-order mark, `check` reads the mark as a
+  character, in front of a `---` or a `#` for instance. Its reading of that line may therefore
+  differ from the reading while typing, which never sees the mark.
+- An input changed outside the editor and outside the watched folders is read at the next run.
+- After the daily update, the reading while typing keeps the old version until the editor starts
+  the server again, while each check run uses the new one.
+- There is no quick fix and no hover.
+
+**Not in this design.** A hover that shows a binding's value and the script that made it, from
+the records the A2 page reads. Quick fixes. Clients packaged for other editors.
+
+**The order of the work.** This page comes first. Then the server: the command, the split of
+G2's pass, the tests and the rows, and `docs/editor.md`. Then the extension: `editors/vscode/`,
+its CI job, its manifest test, its README, its version, and the publishing steps for Basile.
+Workstream C2 (profiling `check`) may also change what `check` runs. Whichever of the two pull
+requests opens second merges `main` first.

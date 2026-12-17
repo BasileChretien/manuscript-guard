@@ -41,6 +41,11 @@ _KEPT_LINK = re.compile(r"(?i)^(?:https?:|mailto:|#)")
 #: An address with a scheme, or one from the root of a drive or a file system.
 _NOT_A_FILE = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]*:|/|\\)")
 _STYLE_TIER = {style: tier for tier, (style, _colour, _meaning) in TIERS.items()}
+#: Why an item is not marked where the view put its mark: a span of the text, however written,
+#: carries the mark's name too, and the view takes neither (`_named_twice`).
+NAMED_TWICE = "another span of the text carries the name of its mark"
+#: Why an item is not marked where the page's HTML lost its mark.
+NOT_SHOWN = "the view did not find where it stands"
 #: Where each kind of node holds its attributes in its content.
 _ATTRIBUTED = {"Header": 1, "Div": 0, "Span": 0, "Code": 0, "CodeBlock": 0, "Table": 0,
                "Figure": 0}
@@ -118,15 +123,18 @@ def render(project, items=()) -> Paper:
         style, said = _style(project)
         cleaner = _Cleaner(project, namespace, {m.anchor: m for m in marks if not m.unmarked},
                            said, {place.anchor: place.items for place in asked.places})
-        parts = [_document(project, ordered, supplementary, exe, style, cleaner)
+        trees = [(supplementary, _tree(project, ordered, supplementary, exe, style, said))
                  for supplementary in (False, True)
                  if (ordered := _ordered(project, marked, supplementary))]  # fmt: skip
+        cleaner.twice = _named_twice([tree for _supplementary, tree in trees])
+        parts = [_written(project, tree, supplementary, exe, cleaner)
+                 for supplementary, tree in trees]  # fmt: skip
     except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
         raise ReadingError(str(exc)) from exc
     shown = [(anchor, items) for anchor, items in cleaner.asked.items() if anchor in cleaner.seen]
-    lost = [(one, "the view did not find where it stands")
-            for _anchor, items in cleaner.asked.items() for one in items
-            if not any(one in kept for _a, kept in shown)]  # fmt: skip
+    lost = [(one, NAMED_TWICE if anchor in cleaner.twice else NOT_SHOWN)
+            for anchor, items in cleaner.asked.items() if anchor not in cleaner.seen
+            for one in items if not any(one in kept for _a, kept in shown)]  # fmt: skip
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
                  tuple(cleaner.figures), tuple(dict.fromkeys(said)), tuple(shown),
                  tuple(dict.fromkeys([*asked.unplaced, *lost])))  # fmt: skip
@@ -184,13 +192,14 @@ def _built_in(project) -> tuple[bool, Path | None]:
     except (RoundTripError, ValueError):
         # ValueError: a part of the document that is not UTF-8 (round 3 of #1157).
         return False, None
-    if cited == OFFLINE_CITATIONS:
-        return True, None
-    if not named:
-        return False, None
-    found = Path(named)
-    found = found if found.is_absolute() else project.root / found
-    return (True, found) if found.is_file() else (False, None)
+    if named:
+        # The record first: a copy that does not say how its citations were made says
+        # "offline" all the same (round 1 of #1162).
+        found = Path(named)
+        found = found if found.is_absolute() else project.root / found
+        if found.is_file():
+            return True, found
+    return (True, None) if cited == OFFLINE_CITATIONS and not named else (False, None)
 
 
 def _ordered(project, marked, supplementary: bool) -> list:
@@ -206,19 +215,46 @@ def _ordered(project, marked, supplementary: bool) -> list:
         raise
 
 
-def _document(project, ordered, supplementary: bool, exe: str, style: Path | None,
-              cleaner: _Cleaner) -> str:  # fmt: skip
-    """One document, read by pandoc with citeproc, cleaned, and written as HTML."""
+def _tree(project, ordered, supplementary: bool, exe: str, style: Path | None,
+          said: list[str]) -> dict:  # fmt: skip
+    """One document as pandoc reads it with citeproc."""
     from manuscript_guard.build.document import _front_matter, document_nocite, document_text
 
     nocite = document_nocite(ordered)
     body = document_text(ordered)
     text = _front_matter(project, supplementary=supplementary, nocite=nocite) + body
-    tree = _pandoc(exe, project, _reading(project, body, nocite, style), text, cleaner.said)
+    return json.loads(_pandoc(exe, project, _reading(project, body, nocite, style), text, said))
+
+
+def _written(project, tree: dict, supplementary: bool, exe: str, cleaner: _Cleaner) -> str:
+    """One document cleaned, and written as HTML."""
     written = _pandoc(exe, project, ["-f", "json", "-t", "html5", "--wrap=none",
                                      f"--id-prefix={PREFIXES[supplementary]}"],
-                      json.dumps(cleaner.document(json.loads(tree))), cleaner.said)  # fmt: skip
+                      json.dumps(cleaner.document(tree)), cleaner.said)  # fmt: skip
     return f'<article class="mg-doc">{written}</article>'
+
+
+def _named_twice(trees: list[dict]) -> set[str]:
+    """The names more than one passage span carries, in the documents and their titles alike:
+    pandoc reads an attribute's character references and the title's Markdown, so a name the
+    view gave may come back from a span an author wrote, however it was written (round 1 of
+    #1162). Such a name is no mark of the view's."""
+    from manuscript_guard.checking.placing import SAID
+
+    seen: dict[str, int] = {}
+    work: list = list(trees)
+    while work:
+        node = work.pop()
+        if isinstance(node, list):
+            work.extend(node)
+        elif isinstance(node, dict):
+            if node.get("t") == "Span" and isinstance(node.get("c"), list) and node["c"]:
+                (_id, classes, pairs), *_rest = node["c"]
+                anchor = dict(pairs).get("data-said") if SAID in classes else None
+                if anchor:
+                    seen[anchor] = seen.get(anchor, 0) + 1
+            work.extend(node.values())
+    return {anchor for anchor, count in seen.items() if count > 1}
 
 
 def _reading(project, body: str, nocite, style: Path | None) -> list[str]:
@@ -284,6 +320,7 @@ class _Cleaner:
         self.said = said
         self.asked = asked or {}
         self.seen: set[str] = set()
+        self.twice: set[str] = set()
         self.placed: set[str] = set()
         self.figures: list[Figure] = []
         self.files: dict[Path, Figure] = {}
@@ -343,7 +380,8 @@ class _Cleaner:
 
         (_id, classes, pairs), inlines = content
         anchor = dict(pairs).get("data-said")
-        if SAID not in classes or anchor not in self.asked or anchor in self.seen:
+        if (SAID not in classes or anchor not in self.asked or anchor in self.seen
+                or anchor in self.twice):  # fmt: skip
             return None
         self.seen.add(anchor)
         return {"t": "Span", "c": [["", [SAID], [["data-said", anchor]]], self._inner(inlines)]}

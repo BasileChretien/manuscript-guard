@@ -596,10 +596,18 @@ a fix".
     `build/`, prints its citations in that style, and the page in the Word copy's. Accepted.
 - **On a checker page's paper, a question is marked at its sentence only where the mark leaves
   pandoc's reading as it was.** A mark is a span around the passage, and where emphasis, a link
-  or a footnote runs from the sentence into the next, the span would cut it: that paragraph's
-  marks are left out, and each question none of whose sentences is marked is listed after the
-  paper with the reason, and is answered in the second view. Accepted.
-  Pinned by `tests/test_reading_view.py::test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked`.
+  or a footnote runs from the sentence into the next, or the sentence is cut inside inline code,
+  the span would cut it: that paragraph's marks are left out, and each question none of whose
+  sentences is marked is listed after the paper with the reason, and is answered in the second
+  view. Accepted.
+  Pinned by `tests/test_reading_view.py::test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked`
+  and `tests/test_reading_view.py::test_a_mark_cut_inside_code_leaves_the_other_paragraphs_marked`.
+  - Where nothing in what pandoc reads otherwise names a mark, all of that file's marks are left
+    out, each of its questions listed with that reason. Pinned by
+    `tests/test_reading_view.py::test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so`.
+  - Where pandoc does not read the file within the view's time, none of its passages is marked,
+    and each question says so. Pinned by
+    `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

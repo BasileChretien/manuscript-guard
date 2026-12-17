@@ -20,6 +20,7 @@ import heapq
 import itertools
 import json
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,6 +31,9 @@ _PREFIX = "mgsaid"
 #: Why an item is not marked in the paper.
 NOT_FOUND = "its sentence is not where the item says, in the manuscript as it stands"
 READ_OTHERWISE = "pandoc would read its paragraph otherwise with the mark"
+UNTRACED = ("pandoc would read its file otherwise with the marks, and the view could not tell "
+            "which mark changed it")  # fmt: skip
+UNREAD = "pandoc did not read its file, or not in time"
 #: How many times a file's marks are put to pandoc before all of them are left out.
 _ATTEMPTS = 2
 
@@ -82,31 +86,49 @@ def placing(project, items, namespace, pandoc: str) -> Placing:
             key = (str(sentence.get("text")), sentence.get("line"))
             names = [str(sentence[name]) for name in ("file", "section") if sentence.get(name)]
             spans = next((found[(name, *key)] for name in names if (name, *key) in found), [])
+            if item.get("group") == "literature":
+                # Its own binding's sentences, where another's read alike (round 1 of #1162).
+                spans = [one for one in spans if _holds(one[3], identifier)] or spans
             nth = used.get(key, 0)
             used[key] = nth + 1
             if nth < len(spans):
-                asked.setdefault(spans[nth], [])
-                if identifier not in asked[spans[nth]]:
-                    asked[spans[nth]].append(identifier)
+                span = spans[nth][:3]
+                asked.setdefault(span, [])
+                if identifier not in asked[span]:
+                    asked[span].append(identifier)
         if item.get("sentences") and not any(identifier in ids for ids in asked.values()):
             whys[identifier] = NOT_FOUND
     places = _nested(asked, texts, _prefix(texts.values()))
     kept: list[Place] = []
+    why: dict[str, str] = {}
     for path in dict.fromkeys(place.path for place in places):
-        kept += _checked(texts[path], [place for place in places if place.path == path], pandoc)
+        held, said = _checked(texts[path], [one for one in places if one.path == path], pandoc)
+        kept += held
+        why |= said
     marked = {identifier for place in kept for identifier in place.items}
     for place in places:
         for identifier in place.items:
             if identifier not in marked:
-                whys.setdefault(identifier, READ_OTHERWISE)
+                whys.setdefault(identifier, why.get(place.anchor, READ_OTHERWISE))
     order = [str(item.get("id")) for item in items]
     unplaced = tuple((one, whys[one]) for one in order if one in whys and one not in marked)
     return Placing(tuple(kept), unplaced)
 
 
+def _holds(sentence: str | None, identifier: str) -> bool:
+    """Whether `sentence`, as written, holds the binding of the literature item `identifier`:
+    the item's words show a binding by its last name only (`produce._without_bindings`), and
+    its identifier is the producer's own digest of the whole one."""
+    from manuscript_guard.checking.produce import BINDING, _identifier
+
+    return any(found.group("ns") == "lit" and _identifier("lit", found.group("key")) == identifier
+               for found in BINDING.finditer(sentence or ""))  # fmt: skip
+
+
 def _sentences_index(texts: dict[Path, str], folder: Path) -> dict[tuple, list]:
     """Each sentence as `produce` records it: under the file's path from the manuscript folder
-    and under its name, at its paragraph's line, in its words with each binding by its name."""
+    and under its name, at its paragraph's line, in its words with each binding by its name;
+    with where it stands, and as it is written."""
     from manuscript_guard.checking.produce import _without_bindings
     from manuscript_guard.text.masking import blank_comments
 
@@ -115,7 +137,7 @@ def _sentences_index(texts: dict[Path, str], folder: Path) -> dict[tuple, list]:
         for line, sentence, start, end in sentences(blank_comments(text)):
             for name in _names(path, folder):
                 found.setdefault((name, _without_bindings(sentence), line), []).append(
-                    (path, start, end))
+                    (path, start, end, sentence))
     return found
 
 
@@ -168,7 +190,7 @@ def _methods_index(project, texts: dict[Path, str], folder: Path, namespace) -> 
             continue
         for name in _names(path, folder):
             found.setdefault((name, bound(one.text, shown)[0], one.line), []).append(
-                (path, *span))
+                (path, *span, None))
     return found
 
 
@@ -198,8 +220,10 @@ def _names(path: Path, folder: Path) -> tuple[str, ...]:
 
 
 def _prefix(texts) -> str:
-    """The start of every anchor: `mgsaid`, lengthened until no file holds it, so that no span an
-    author wrote, however it is written, is taken for a passage the view marked."""
+    """The start of every anchor: `mgsaid`, lengthened until no file holds it, so that a span
+    an author wrote as the view writes one does not carry the name of a passage the view marked.
+    One that comes to carry it all the same, written otherwise or outside the files, makes that
+    name ambiguous, and the view marks neither (`reading._named_twice`)."""
     prefix = _PREFIX
     while any(prefix in text for text in texts):
         prefix += "x"
@@ -236,18 +260,17 @@ def _nested(asked: dict[tuple[Path, int, int], list[str]], texts: dict[Path, str
     return places
 
 
-def _checked(text: str, places: list[Place], pandoc: str) -> list[Place]:
-    """The places of one file whose marks leave pandoc's reading of it as it was: the marks in a
-    block that reads otherwise are taken out, and once more; then, if it still does, all."""
-    from manuscript_guard.annotate import _blocks
-
-    plain = _blocks(text, pandoc)
+def _checked(text: str, places: list[Place], pandoc: str) -> tuple[list[Place], dict[str, str]]:
+    """The places of one file whose marks leave pandoc's reading of it as it was, and why each
+    other is left out: the marks in a block that reads otherwise are taken out, and once more;
+    then, if it still does, or nothing in what changed names a mark, all of them."""
+    plain = _read(text, pandoc)
     if plain is None:
-        return []  # pandoc cannot read the file; the build says so
+        return [], dict.fromkeys((place.anchor for place in places), UNREAD)
     expected = [_key(block) for block in plain]
-    kept = list(places)
+    kept, why = list(places), {}
     for _attempt in range(_ATTEMPTS):
-        read = _blocks(marked(text, kept), pandoc)
+        read = _read(marked(text, kept), pandoc)
         if read is None:
             break
         keys = [_key(block) for block in read]
@@ -255,14 +278,31 @@ def _checked(text: str, places: list[Place], pandoc: str) -> list[Place]:
         changed = [read[index] for tag, low, high, _a, _b in matcher.get_opcodes()
                    if tag != "equal" for index in range(low, high)]  # fmt: skip
         if not changed:
-            return kept
+            return kept, why
+        # An anchor is found however pandoc holds it: as an attribute, or as letters of a code
+        # span or a string, where it is escaped (round 1 of #1162).
         read_as = [json.dumps(block) for block in changed]
         blamed = {place.anchor for place in kept
-                  if any(f'"{place.anchor}"' in one for one in read_as)}  # fmt: skip
+                  if any(re.search(re.escape(place.anchor) + r"(?!\d)", one) for one in read_as)}
         if not blamed:
             break
+        why |= dict.fromkeys(blamed, READ_OTHERWISE)
         kept = [place for place in kept if place.anchor not in blamed]
-    return []
+    return [], why | dict.fromkeys((place.anchor for place in kept), UNTRACED)
+
+
+def _read(markdown: str, pandoc: str) -> list | None:
+    """Pandoc's blocks of `markdown`, read as `annotate` reads them, in the time the view gives
+    pandoc (round 1 of #1162); None where it fails or does not finish."""
+    from manuscript_guard.checking.reading import PANDOC_SECONDS
+
+    try:
+        finished = subprocess.run([pandoc, "-f", "markdown", "-t", "json"],
+                                  input=markdown.encode("utf-8"), capture_output=True,
+                                  timeout=PANDOC_SECONDS, check=False)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return json.loads(finished.stdout)["blocks"] if finished.returncode == 0 else None
 
 
 def marked(text: str, places: list[Place]) -> str:

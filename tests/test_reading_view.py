@@ -152,6 +152,8 @@ def test_the_view_marks_each_number_as_the_annotated_copy_does(project: Path) ->
     paper = render(loaded, items_of(project))
     assert paper.asked, "the sentences the items ask about are marked too"
     assert paper.marks == tuple(marks)
+    # and shown: each mark the annotated copy puts in the text is in the page (round 1 of #1162)
+    assert paper.placed == {mark.anchor for mark in marks if not mark.unmarked}
 
 
 @needs_pandoc
@@ -248,6 +250,40 @@ def test_an_authors_mark_of_a_passage_takes_no_item(project: Path) -> None:
     for item in cohort:
         assert any(one.startswith("In a national cohort") for one in found[item["id"]])
     assert not any("First one" in one for ones in found.values() for one in ones)
+
+
+@needs_pandoc
+def test_a_span_named_as_a_passage_however_written_marks_neither(project: Path) -> None:
+    """Pandoc decodes a character reference in an attribute, and reads the title apart from the
+    files: a span that comes to carry a passage's anchor either way makes that anchor ambiguous,
+    and neither span is the view's. The passage's items are listed with why (round 1 of
+    #1162)."""
+    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.checking.placing import placing
+    from manuscript_guard.checking.reading import NAMED_TWICE
+    from manuscript_guard.contracts import load_namespace
+
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("# Abstract\n", '# Abstract\n\nFirst [one]{.mg-said data-said='
+                                 '"mg&#115;aid1"}.\n', 1), encoding="utf-8")  # fmt: skip
+    settings = project / "paper.yaml"
+    forged = 'title: "A [two]{.mg-said data-said=\\"mgsaid2\\"} '
+    settings.write_text(re.sub(r'(?m)^title: "', forged, settings.read_text(encoding="utf-8"),
+                               count=1), encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    items = items_of(project)
+    first, second = placing(loaded, items, load_namespace(loaded)[0], pandoc()).places[:2]
+    assert (first.anchor, second.anchor) == ("mgsaid1", "mgsaid2")
+    paper = render(loaded, items)
+    assert 'data-said="mgsaid1"' not in paper.html and 'data-said="mgsaid2"' not in paper.html
+    assert {"mgsaid1", "mgsaid2"}.isdisjoint(anchor for anchor, _ids in paper.asked)
+    for identifier in {*first.items, *second.items}:
+        if not any(identifier in ids for _anchor, ids in paper.asked):
+            assert (identifier, NAMED_TWICE) in paper.unplaced
+    # each kept as the author's plain span: the paper's in the Abstract, the title's at the
+    # head of the supplement, which prints paper.yaml's title
+    assert "First <span>one</span>" in paper.html and "for: A <span>two</span>" in paper.html
 
 
 def test_the_page_fills_a_figure_only_from_its_own_data_and_opens_links_apart() -> None:
@@ -357,6 +393,35 @@ def test_a_copy_whose_properties_are_not_utf8_leaves_the_style_to_the_journal(
     assert _built_in(load_project(project)[0]) == (False, None)
 
 
+@needs_pandoc
+def test_a_copy_whose_record_names_a_style_prints_in_it_whatever_its_property(
+    project: Path,
+) -> None:
+    """The style a copy's record names comes first: a copy that does not say how its
+    citations were made, as one built before that property does not, still prints in it (round
+    1 of #1162)."""
+    import zipfile
+
+    from manuscript_guard.checking.reading import _built_in
+    from manuscript_guard.roundtrip import CITED_PROPERTY
+
+    style = project / "numbered.csl"
+    style.write_text(NUMBERED, encoding="utf-8")
+    assert cli.main(["build", str(project), "--offline", "--csl", str(style)]) == 0
+    document = project / "build" / "manuscript.docx"
+    with zipfile.ZipFile(document) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    custom = parts["docProps/custom.xml"].decode("utf-8")
+    parts["docProps/custom.xml"] = re.sub(
+        rf'<property [^>]*name="{CITED_PROPERTY}".*?</property>', "", custom,
+        flags=re.DOTALL).encode("utf-8")  # fmt: skip
+    assert CITED_PROPERTY not in parts["docProps/custom.xml"].decode("utf-8")
+    with zipfile.ZipFile(document, "w") as archive:
+        for name, data in parts.items():
+            archive.writestr(name, data)
+    assert _built_in(load_project(project)[0]) == (True, style.resolve())
+
+
 # ------------------------------------------------------------ the items at their sentences
 
 
@@ -386,17 +451,34 @@ def test_each_item_stands_at_its_own_sentence_and_opens_from_it(project: Path) -
 @needs_pandoc
 def test_two_sentences_alike_but_for_their_value_each_hold_their_own_item(project: Path) -> None:
     """A passage is an item's own sentence, found by the item's words with each binding by its
-    name, never one that only reads like it."""
+    name, never one that only reads like it: also where two bindings end in the same name, which
+    the item's words show alike (round 1 of #1162)."""
+    ledger = project / "literature" / "ledger.yaml"
+    ledger.write_text(ledger.read_text(encoding="utf-8") + """
+  - key: signal.reported_incidence
+    value: 2.6
+    display: "2.6"
+    citekey: fictionalClassSignal2019
+    depth: abstract-only
+    source_file: sources/fictionalClassSignal2019.txt
+    locator: "Abstract, Results"
+    quote: "A signal was detected for the class as a whole (ROR 2.6, 95% CI 2.1-3.2)."
+    verified_on: 2026-08-03
+""", encoding="utf-8")
     written(project, "The rate was {{lit.background.reported_incidence}}. The rate was "
-            "{{lit.background.class_ror}}.")  # fmt: skip
+            "{{lit.background.class_ror}}.\n\nThe rate was {{lit.background.reported_incidence}}."
+            " The rate was {{lit.signal.reported_incidence}}.")  # fmt: skip
     items = items_of(project)
     found = passages(render(load_project(project)[0], items).payload({}))
-    incidence = item_with(items, "The rate was [reported_incidence].", "literature")
-    ror = item_with(items, "The rate was [class_ror].", "literature")
-    assert "The rate was 14." in found[incidence["id"]]
-    assert "The rate was 2.6." in found[ror["id"]]
-    assert "The rate was 2.6." not in found[incidence["id"]]
-    assert "The rate was 14." not in found[ror["id"]]
+    incidence = item_with(items, "The rate was [class_ror].", "literature")
+    (background,) = [item for item in items
+                     if item["title"].endswith("lit.background.reported_incidence")]  # fmt: skip
+    (signal,) = [item for item in items if item["title"].endswith("lit.signal.reported_incidence")]
+    assert "The rate was 2.6." in found[incidence["id"]]
+    assert "The rate was 14." not in found[incidence["id"]]
+    assert found[background["id"]].count("The rate was 14.") == 2
+    assert "The rate was 2.6." not in found[background["id"]]
+    assert found[signal["id"]] == ["The rate was 2.6."]
 
 
 @needs_pandoc
@@ -411,6 +493,54 @@ def test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked(project:
     assert all(claim["id"] not in ids for _anchor, ids in paper.asked)
     assert "<em>The rate rose" in paper.html  # read as the build reads it
     assert len(paper.asked) >= 13 and len(paper.unplaced) == 1
+
+
+@needs_pandoc
+def test_a_mark_cut_inside_code_leaves_the_other_paragraphs_marked(project: Path) -> None:
+    """A sentence cut inside inline code puts its mark's attributes in the code, where pandoc
+    reads them as the code's letters: that passage is still the one found and left out, and the
+    file's other passages stay marked (round 1 of #1162)."""
+    before = render(load_project(project)[0], items_of(project))
+    written(project, "We used {{lit.background.class_ror}} in `df. Then` as written.")
+    items = items_of(project)
+    paper = render(load_project(project)[0], items)
+    ror = item_with(items, "We used [class_ror] in `df.", "literature")
+    assert paper.unplaced == ()  # its other sentences are marked
+    assert len(paper.asked) == len(before.asked)
+    assert not any("We used" in one for one in passages(paper.payload({}))[ror["id"]])
+
+
+def test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so(monkeypatch) -> None:
+    """Where pandoc reads a file otherwise with its marks and no mark can be found in what
+    changed, all of the file's marks are left out, each with that reason, not the reason of a
+    mark that was found."""
+    from manuscript_guard.checking import placing as placed
+
+    reads = iter([[{"t": "Para", "c": [{"t": "Str", "c": "A"}]}],
+                  [{"t": "Para", "c": [{"t": "Str", "c": "B"}]}]])  # fmt: skip
+    monkeypatch.setattr(placed, "_read", lambda text, pandoc: next(reads))
+    place = placed.Place("mgsaid1", Path("x.md"), 0, 2, ("a",))
+    assert placed._checked("A.", [place], "pandoc") == ([], {"mgsaid1": placed.UNTRACED})
+
+
+def test_a_pandoc_that_hangs_marks_nothing_and_stops(monkeypatch) -> None:
+    """Each pandoc run of the placing has the limit the view's others have (round 1 of
+    #1162): one that does not finish in time leaves the file unmarked, and says so."""
+    import subprocess
+
+    from manuscript_guard.checking import placing as placed
+    from manuscript_guard.checking.reading import PANDOC_SECONDS
+
+    limits = []
+
+    def hung(arguments, **options):
+        limits.append(options.get("timeout"))
+        raise subprocess.TimeoutExpired(arguments, options.get("timeout") or 0)
+
+    monkeypatch.setattr(subprocess, "run", hung)
+    place = placed.Place("mgsaid1", Path("x.md"), 0, 2, ("a",))
+    assert placed._checked("A.", [place], "pandoc") == ([], {"mgsaid1": placed.UNREAD})
+    assert limits == [PANDOC_SECONDS]
 
 
 @needs_pandoc

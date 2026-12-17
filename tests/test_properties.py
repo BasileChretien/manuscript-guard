@@ -21265,8 +21265,9 @@ def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
     braced or written plain and cut short at a bracket, a locator glued to it or not, and
     `lookup` asks nothing for it; a DOI key holding only what pandoc reads is neither refused
     nor passed over, and one cut short with a locator, a quotation mark or the next key of its
-    group glued to it is said cut, as before, its hint naming the DOI in braces and nothing
-    glued to it (rounds 1 and 2 of #1156)."""
+    group glued to it, or a period or a bracket inside the quotation mark, is said cut, as
+    before, its hint naming the DOI in braces and nothing glued to it (rounds 1 to 3 of
+    #1156)."""
     text, unreadable, readable, cut = drawn
     refused, said = [], []
     for use in citations_module.find_citations(text, MAIN):
@@ -21302,6 +21303,17 @@ def _a_comma_glued_to_a_cut_key_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(identifier_keys_module, "cut_doi", lambda whole: whole)
 
 
+def _the_stops_inside_a_quotation_are_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    cut, balanced = identifier_keys_module.cut_short, identifier_keys_module._balanced
+
+    def cut_short(citekey: str, glued: str) -> str | None:
+        if cut(citekey, glued) is None:
+            return None
+        return identifier_keys_module.cut_doi(balanced(citekey + glued))
+
+    patch.setattr(identifier_keys_module, "cut_short", cut_short)
+
+
 def _the_next_key_of_a_group_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(identifier_keys_module, "cut_doi",
                   lambda whole: re.split(r'[,"]', whole, maxsplit=1)[0])  # fmt: skip
@@ -21312,7 +21324,7 @@ def _the_cut_hint_names_what_is_glued(patch: pytest.MonkeyPatch) -> None:
 
     def key_finding(use, known):
         found = judged(use, known)
-        whole = identifier_keys_module.cut_short(use.citekey, use.glued)
+        whole = identifier_keys_module._balanced(use.citekey + use.glued)
         if found is None or found.code != "identifier-key-cut":
             return found
         return dataclasses.replace(found, hint=f"cite it in braces, @{{{whole}}}, which pandoc "
@@ -40650,6 +40662,10 @@ BROKEN = {
     ),
     "the next key of a group is the DOI's": (
         _the_next_key_of_a_group_is_the_doi_s,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "the stops inside a quotation are the DOI's": (
+        _the_stops_inside_a_quotation_are_the_doi_s,
         test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
     ),
     "the cut hint names what is glued": (

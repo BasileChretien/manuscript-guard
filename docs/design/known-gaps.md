@@ -3541,6 +3541,14 @@ Open, recorded as each change landed:
     writes readable by pandoc, and G7 tells a LaTeX paper that no entry is written under the
     key rather than that its build would fail.
     Pinned by `tests/test_corruption.py::test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_read`.
+- **natbib loaded after babel's French stops at an identifier key.** babel's French makes
+  `:` an active character, and a LaTeX paper that loads natbib after it stops at the first
+  key holding one, every identifier key among them ("Missing \endcsname inserted", measured
+  under MiKTeX with the LaTeX of 2026-11-01, 2026-12-17). natbib loaded before babel, babel's
+  `shorthands=off`, plain `\cite` and biblatex each compile such a key. G7 does not read the
+  order a paper loads its packages in, so it says nothing, and the build stops at the
+  citation's line. A Markdown paper built with `--latex` is given English and is not
+  concerned. Accepted.
 - **A written entry holds what the record keeps, and no more.** The record keeps no issue
   number, no publisher and no preprint server's name from Crossref, so a written article has
   no issue, a book Crossref registered no publisher, and a preprint Crossref registered,

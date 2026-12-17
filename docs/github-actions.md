@@ -100,7 +100,7 @@ its inputs are:
 | `requirements` | | a pip requirements file the analysis needs for `verify` |
 | `python-version` | `3.12` | the Python manuscript-guard runs on |
 | `pandoc-version` | the one manuscript-guard's own tests run with | the pandoc check and build run with |
-| `tex-packages` | | more apt packages for a LaTeX manuscript, such as a journal's class |
+| `tex-packages` | | more apt packages for a LaTeX manuscript, such as a journal's class, `texlive-bibtex-extra biber` for biblatex, or `texlive-lang-french` for babel's French |
 | `artifact-name` | `manuscript-guard` | the name of the run's artefact |
 | `retention-days` | `30` | how long GitHub keeps it |
 

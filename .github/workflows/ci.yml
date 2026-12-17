@@ -147,7 +147,14 @@ jobs:
       MANUSCRIPT_GUARD_REQUIRE_LATEX: "TeX Live 2023"
       TEX_PACKAGES: >-
         latexmk texlive-latex-base texlive-latex-recommended texlive-fonts-recommended
-        cm-super-minimal texlive-luatex poppler-utils
+        cm-super-minimal texlive-luatex poppler-utils texlive-lang-french
+        texlive-bibtex-extra biber
+      # Those of TEX_PACKAGES the GitHub Action does not install, which only this job's tests
+      # need: tests/test_latex_identifier_keys.py compiles a work cited by its identifier under
+      # BibTeX and biber, in English and in babel's French (A1). An author whose paper loads
+      # biblatex or babel's French names them in the action's `tex-packages` (Basile,
+      # 2026-12-17). tests/test_github_action.py reads this list; nothing else does.
+      TEX_FOR_TESTS_ONLY: texlive-lang-french texlive-bibtex-extra biber
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -227,7 +234,7 @@ jobs:
       - run: pdflatex --version && latexmk -v
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
-      - run: pytest -q -rs tests/test_latex_build.py tests/test_latex_values.py tests/test_latex_agreement.py tests/test_latex_submit.py tests/test_latex_from_markdown.py
+      - run: pytest -q -rs tests/test_latex_build.py tests/test_latex_values.py tests/test_latex_agreement.py tests/test_latex_submit.py tests/test_latex_from_markdown.py tests/test_latex_identifier_keys.py
 
   test:
     # The gates must hold on the platforms other scientists actually use, and only Windows

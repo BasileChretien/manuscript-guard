@@ -249,9 +249,10 @@ ZIZMOR_INPUTS = {"version", "online-audits", "advanced-security"}
 
 
 def _clauses(condition: object) -> frozenset[str]:
-    """The clauses of a condition `a || b`, in either order, inside `${{ }}` or not, and
-    however it is spaced or broken over lines. Anything else, `&&` or brackets among them,
-    comes out as other clauses, and so as another condition."""
+    """The clauses of a condition `a || b`, in either order, inside `${{ }}` or not. Spaces
+    and line breaks at a clause's ends are dropped, and a run of them within it reads as one
+    space. Nothing else is changed, so `a!=b` is another clause than `a != b`. Anything else,
+    `&&` or brackets among them, comes out as other clauses, and so as another condition."""
     text = str(condition).strip()
     if text.startswith("${{") and text.endswith("}}"):
         text = text[3:-2]

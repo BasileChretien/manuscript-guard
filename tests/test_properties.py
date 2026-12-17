@@ -21811,19 +21811,23 @@ from manuscript_guard.text.latex.structure import read_tree as _read_tree  # noq
 
 @holds(50, biber_preambles())
 def test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said(
-    drawn: tuple[list[tuple[str, bool]], str, list[str]],
+    drawn: tuple[list[tuple[str, dict[str, str], bool]], str, list[str]],
 ) -> None:
     """A LaTeX file loading biblatex is read with biber unless its last `backend=` outside a
     comment, in braces or not, and after those a `\\PassOptionsToPackage` outside a comment
     gives it ahead, is one of BibTeX's (round 1 of #1159), a pass after the package being
-    ignored (round 2); there each identifier key holding
+    ignored (round 2), and a pass in a file the preamble inputs or a package of the author's
+    it loads counting where that command stands (round 3); there each identifier key holding
     a character biber cannot read in a key is said, in the order it is cited, and no other
     key."""
     kinds, body, unreadable = drawn
-    for preamble, biber in kinds:
+    for preamble, others, biber in kinds:
         text = ("\\documentclass{article}\n" + preamble +
                 "\\begin{document}\n" + body + "\n\\end{document}\n")
-        sources = _read_tree({"main.tex": text}, "main.tex").sources
+        files = {"main.tex": text, **{path: held for path, held in others.items()
+                                      if path.endswith(".tex")}}  # fmt: skip
+        packages = {path: held for path, held in others.items() if path.endswith(".sty")}
+        sources = _read_tree(files, "main.tex", packages=packages).sources
         read = identifier_keys_module.biber_document(sources)
         assert read == biber, (preamble, read)
         source = sources[0]
@@ -21892,6 +21896,28 @@ def _a_pass_after_the_package_is_read(patch: pytest.MonkeyPatch) -> None:
                   if "biblatex" in (name.strip() for name in found.group(2).split(","))]
         return any(keys.biber_backend(",".join([*passed, options])) for source in sources
                    for kind, options in source.reading.declared if kind == "biblatex")
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _a_pass_in_another_file_is_read_in_the_reader_s_order(patch: pytest.MonkeyPatch) -> None:
+    keys = identifier_keys_module
+
+    def biber_document(sources) -> bool:
+        """Round 2's rule: the files in the order the reader lists them."""
+        passed: list[str] = []
+        for source in sources:
+            text = keys._COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+            passes = [(found.start(), found.group(1)) for found in keys._PASSED.finditer(text)
+                      if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+            loaded = [at for at, name in source.reading.packages if name == "biblatex"]
+            options = [said for kind, said in source.reading.declared if kind == "biblatex"]
+            for at, said in zip(loaded, options, strict=True):
+                ahead = [*passed, *(given for where, given in passes if where < at)]
+                if keys.biber_backend(",".join([*ahead, said])):
+                    return True
+            passed += [given for _where, given in passes]
+        return False
 
     patch.setattr(identifier_keys_module, "biber_document", biber_document)
 
@@ -41891,6 +41917,10 @@ BROKEN = {
     ),
     "a pass after the package is read": (
         _a_pass_after_the_package_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a pass in another file is read in the reader's order": (
+        _a_pass_in_another_file_is_read_in_the_reader_s_order,
         test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
     ),
     "angle brackets are read in a key": (

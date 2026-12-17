@@ -24566,6 +24566,33 @@ def test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_p
     assert sorted(Path(f.path).name for f in found) == ["extra.tex", "main.tex"], found
 
 
+def test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands(
+    project: Path,
+) -> None:
+    """The reader lists a file, then the packages of the author's it loads, then the files it
+    inputs, which is not the order TeX reads them in. A `\\PassOptionsToPackage` of BibTeX's
+    in a file the preamble inputs, or in the author's package, ahead of `\\usepackage{biblatex}`
+    was taken for one after it, and G7 held a paper BibTeX compiles to biber's keys (round 3
+    of #1159). One after the package is still ignored, as LaTeX ignores it."""
+    folder = project / "manuscript"
+    passed = "\\PassOptionsToPackage{backend=bibtex}{biblatex}\n"
+    for package, files, said in (
+        ("\\input{preamble}\n\\usepackage{biblatex}", {"preamble.tex": passed}, 0),
+        ("\\usepackage{mine}\n\\usepackage{biblatex}", {"mine.sty": passed}, 0),
+        ("\\input{setup/first}\n\\usepackage{biblatex}",
+         {"setup/first.tex": "\\input{setup/second}\n", "setup/second.tex": passed}, 0),
+        ("\\usepackage{biblatex}\n\\input{preamble}", {"preamble.tex": passed}, 1),
+        ("\\usepackage{biblatex}\n\\usepackage{mine}", {"mine.sty": passed}, 1),
+    ):
+        for name, text in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text, encoding="utf-8")
+        _latex_citing(project, package, _CUT_LANCET)
+        assert len(_biber_said(project)) == said, package
+        for name in files:
+            (folder / name).unlink()
+
+
 def test_a_supplement_compiled_with_biber_is_its_own_under_a_manuscript_folder_renamed(
     project: Path,
 ) -> None:

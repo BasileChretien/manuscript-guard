@@ -25182,13 +25182,18 @@ BIBLATEX_OPTIONS = ("style=numeric", "sorting=nyt", "maxnames=3", "citestyle=aut
 
 
 @st.composite
-def biber_preambles(draw: st.DrawFn) -> tuple[list[tuple[str, bool]], str, list[str]]:
+def biber_preambles(
+    draw: st.DrawFn,
+) -> tuple[list[tuple[str, dict[str, str], bool]], str, list[str]]:
     """The preambles of documents loading biblatex, one of each kind in a drawn order: no
     `backend=`, one backend, two of different engines (the last is read), a commented-out
     backend of the other engine after the one read, one backend in braces, a backend passed
     ahead with `\\PassOptionsToPackage` and the package's own after it or none, and a
     commented-out pass of BibTeX's (round 1 of #1159), and a pass of BibTeX's after the
-    package, which LaTeX ignores (round 2); each with whether biber reads its `.bib`. Then the
+    package, which LaTeX ignores (round 2); and a pass of BibTeX's in a file the preamble
+    inputs, the file's name drawn, before the package or after it, and in a package of the
+    author's it loads before the package (round 3); each with the other files of the document,
+    by path, `.tex` and `.sty`, and whether biber reads its `.bib`. Then the
     citations they share, a DOI key holding each character of `BIBER_UNREADABLE_IN_KEYS` and
     each of `BIBER_READS_IN_KEYS`, in drawn commands, some two to a command; and the keys
     biber cannot read, in the order they are cited."""
@@ -25211,21 +25216,37 @@ def biber_preambles(draw: st.DrawFn) -> tuple[list[tuple[str, bool]], str, list[
         packages = draw(st.sampled_from(("biblatex", "biblatex,csquotes", "csquotes, biblatex")))
         return f"\\PassOptionsToPackage{{backend={backend}}}{{{packages}}}\n"
 
+    def inputs() -> tuple[str, str]:
+        """A file the preamble inputs, as `\\input` names it and by its path."""
+        name = draw(st.sampled_from(("preamble", "setup", "front/preamble")))
+        return draw(st.sampled_from(("\\input{{{n}}}\n", "\\input{{{n}.tex}}\n"))).format(
+            n=name), f"{name}.tex"
+
+    def other(pass_: str) -> str:
+        """What a file of the author's holds: the pass, a package before it or none."""
+        return draw(st.sampled_from(("", "\\usepackage{csquotes}\n"))) + pass_
+
     first, second, commented = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
     braced, ahead, own = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
     after = draw(st.booleans())
+    (put, path), (put_after, path_after) = inputs(), inputs()
+    style = draw(st.sampled_from(("mine", "localsetup")))
     kinds = [
-        (loaded(among()), True),
-        (loaded(among(engine(first))), first),
-        (loaded(among(engine(not second), engine(second))), second),
+        (loaded(among()), {}, True),
+        (loaded(among(engine(first))), {}, first),
+        (loaded(among(engine(not second), engine(second))), {}, second),
         (loaded(among(engine(commented)) + sep() + draw(st.sampled_from(("%", "% ")))
-                + f"backend={engine(not commented)}\n"), commented),
+                + f"backend={engine(not commented)}\n"), {}, commented),
         (loaded(among(draw(st.sampled_from(("{{{}}}", "{{ {} }}"))).format(engine(braced)))),
-         braced),
-        (passed(engine(ahead)) + loaded(among(*([engine(after)] if own else []))),
+         {}, braced),
+        (passed(engine(ahead)) + loaded(among(*([engine(after)] if own else []))), {},
          after if own else ahead),
-        (draw(st.sampled_from(("%", "% "))) + passed(engine(False)) + loaded(among()), True),
-        (loaded(among()) + passed(engine(False)), True),
+        (draw(st.sampled_from(("%", "% "))) + passed(engine(False)) + loaded(among()), {}, True),
+        (loaded(among()) + passed(engine(False)), {}, True),
+        (put + loaded(among()), {path: other(passed(engine(False)))}, False),
+        (loaded(among()) + put_after, {path_after: other(passed(engine(False)))}, True),
+        (f"\\usepackage{{{style}}}\n" + loaded(among()),
+         {f"{style}.sty": other(passed(engine(False)))}, False),
     ]
     keys, unreadable = [], []
     for each in BIBER_UNREADABLE_IN_KEYS + BIBER_READS_IN_KEYS:
@@ -31385,8 +31406,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "build identifier keys": build_cited().map(
         lambda drawn: {name: {"text": text, "nocite": list(nocite)}
                        for name, (text, nocite) in drawn[0].items()}),
-    "biber keys": biber_preambles().map(lambda drawn: {"preambles": [p for p, _ in drawn[0]],
-                                                        "body": drawn[1]}),
+    "biber keys": biber_preambles().map(lambda drawn: {
+        "preambles": [[p, files] for p, files, _ in drawn[0]], "body": drawn[1]}),
     "unreadable identifier keys": unreadable_cited().map(lambda drawn: {"text": drawn[0]}),
     "remit figures": remits().flatmap(st.sampled_from),
     "trace places": trace_places(),

@@ -10,6 +10,7 @@ short where pandoc ends a plain key, `[@doi:10.1016/S0140-6736(20)30183-5]` read
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -249,25 +250,48 @@ def biber_reads(project) -> frozenset[bool]:
 
 
 def biber_document(sources) -> bool:
-    """Whether one document's files, `sources` in the order the build reads them, load
-    biblatex with biber: with the options each `\\PassOptionsToPackage{...}{biblatex}` outside a
-    comment gives it ahead of where it is loaded, in an earlier file or earlier in its own,
-    then its own (`biber_backend`); LaTeX ignores a pass after the package is loaded (round 2
-    of #1159). The options a class file gives biblatex are not read (Known gaps)."""
+    """Whether one document's files, `sources` as the LaTeX reader gives them, load biblatex
+    with biber: with the options each `\\PassOptionsToPackage{...}{biblatex}` outside a
+    comment gives it ahead of where it is loaded, then its own (`biber_backend`); LaTeX ignores
+    a pass after the package is loaded (round 2 of #1159). The files are read in the order TeX
+    reads them, from the entry file on: a file it inputs, or a package of the author's it
+    loads, where the command stands, since the reader lists a file's packages and its inputs
+    after the file itself (round 3); then any file the entry does not reach, in the reader's
+    order. The options a class file gives biblatex are not read (Known gaps)."""
+    by_path = {source.path: source for source in sources}
+    entry = next((source for source in sources if not source.loose), None)
+    folder = posixpath.dirname(entry.path) if entry is not None else ""
     passed: list[str] = []
-    for source in sources:
+    done: set[str] = set()
+
+    def walk(source) -> bool:
+        done.add(source.path)
         # A comment blanked to its length, so that where a pass stands is where it was written.
         text = _COMMENT.sub(lambda found: " " * len(found.group()), source.text)
-        passes = [(found.start(), found.group(1)) for found in _PASSED.finditer(text)
-                  if "biblatex" in (name.strip() for name in found.group(2).split(","))]
-        loaded = [at for at, name in source.reading.packages if name == "biblatex"]
-        options = [said for kind, said in source.reading.declared if kind == "biblatex"]
-        for at, said in zip(loaded, options, strict=True):
-            ahead = [*passed, *(given for where, given in passes if where < at)]
-            if biber_backend(",".join([*ahead, said])):
-                return True
-        passed += [given for _where, given in passes]
-    return False
+        events = sorted(
+            [(found.start(), "pass", found.group(1)) for found in _PASSED.finditer(text)
+             if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+            + [(at, "load", name) for at, name in source.reading.packages]
+            + [(at, "input", path) for at, path in source.targets],
+            key=lambda event: event[0],
+        )
+        # Each load of biblatex with the options the reader declared for it, in order; a
+        # placed part declares none (round 3).
+        options = iter([said for kind, said in source.reading.declared if kind == "biblatex"])
+        for _at, kind, named in events:
+            if kind == "pass":
+                passed.append(named)
+            elif kind == "load" and named == "biblatex":
+                if biber_backend(",".join([*passed, next(options, "")])):
+                    return True
+            else:
+                path = posixpath.join(folder, f"{named}.sty") if kind == "load" else named
+                if path in by_path and path not in done and walk(by_path[path]):
+                    return True
+        return False
+
+    return any(walk(source) for source in [*([entry] if entry else []), *sources]
+               if source.path not in done)
 
 
 def biber_backend(options: str) -> bool:

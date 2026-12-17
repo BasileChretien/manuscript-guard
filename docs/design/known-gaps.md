@@ -3671,12 +3671,13 @@ Open, recorded as each change landed:
     hold, where braces would do. Accepted.
 - **biber's keys are held where a document's own files load biblatex with biber.** G7 refuses
   an identifier key holding `(`, `)`, `'` or `=` (`identifier-key-latex`) in a document whose
-  files load biblatex with no `backend=` or with biber's, the options a
-  `\PassOptionsToPackage{...}{biblatex}` outside a comment gives it ahead of where it is
-  loaded read ahead of the package's own, and a backend in braces read without them; the main text and a supplement
-  compiled apart each by its own files, and a supplement with no `supplementary/main.tex` as
-  the main text (round 1 of #1159).
-  Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble`.
+  files load biblatex with no `backend=` or with biber's. A backend in braces is read without
+  them. A `\PassOptionsToPackage{...}{biblatex}` outside a comment gives its options where TeX
+  reads it before the package is loaded: earlier in the same file, in a file input before
+  that point, or in a package of the author's loaded before it (rounds 2 and 3 of #1159). The
+  main text and a supplement compiled apart are each judged by their own files, and a
+  supplement with no `supplementary/main.tex` as the main text (round 1 of #1159).
+  Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble` and `tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands`.
   - A class file, or a package installed outside the manuscript folder, that loads biblatex
     or gives it its backend is not read: a paper whose class loads it with biber is not held
     to biber's keys, and its LaTeX build cites nothing under such a key. A package of the

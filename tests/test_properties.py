@@ -2425,7 +2425,9 @@ def test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_
     them, "X = long form" and "X: long form" with the long form the words after the sign
     whole, short forms a slash joins, "known as X" and its kin, and a heading. And a note's
     comma pairs, "HCQ, hydroxychloroquine", after an "Abbreviations:" label or in a run of two with
-    none, and never a lone pair in a sentence (Basile, 2026-12-16, "Label or run")."""
+    none, and never a lone pair in a sentence (Basile, 2026-12-16, "Label or run"), nor one whose
+    long form runs past its line's end, though the run is read on past it (Basile, 2026-12-17,
+    "Defines nothing")."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     defined = {at: short for at, short, _long in read.definitions}
@@ -4301,12 +4303,16 @@ def _a_comma_pair_s_long_form_runs_into_a_list_item(patch: pytest.MonkeyPatch) -
     patch.setattr(language_gate, "_COMMA_PAIR", re.compile(pattern.replace(block, "")))
 
 
-def _a_comma_pair_s_long_form_ends_at_its_line(patch: pytest.MonkeyPatch) -> None:
+def _a_wrapped_comma_pair_ends_its_run(patch: pytest.MonkeyPatch) -> None:
     pattern = language_gate._COMMA_PAIR.pattern
     wrapped = r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))"
     assert wrapped in pattern, pattern
     patch.setattr(language_gate, "_COMMA_PAIR",
                   re.compile(pattern.replace(wrapped, r"(?:(?!)")))  # fmt: skip
+
+
+def _a_wrapped_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_COMMA_PAIR_WRAPS", re.compile("(?!)"))
 
 
 def _a_sign_after_a_short_form_defines_nothing(patch: pytest.MonkeyPatch) -> None:
@@ -41327,8 +41333,12 @@ BROKEN = {
         _a_comma_pair_s_long_form_runs_into_a_list_item,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
-    "a comma pair's long form ends at its line": (
-        _a_comma_pair_s_long_form_ends_at_its_line,
+    "a wrapped comma pair ends its run": (
+        _a_wrapped_comma_pair_ends_its_run,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair defines": (
+        _a_wrapped_comma_pair_defines,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
     "an equals sign or a colon after a short form defines nothing": (

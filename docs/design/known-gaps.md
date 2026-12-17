@@ -14685,9 +14685,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     nothing, and a single capital, "P, pia mater", is no short form and ends a run, so a run
     of one pair on each side of it defines neither. A pair whose long form holds a comma, a
     bracket or a stop that ends no sentence, "FDA, U.S. Food and Drug Administration", is
-    none, nor is one a comma rather than a semicolon divides from the next. Pinned by
-    `tests/test_language.py::test_a_comma_pair_that_is_no_note_s_defines_nothing` and
-    `tests/test_language.py::test_comma_pairs_are_read_where_they_stand_in_a_run`.
+    none, nor is one a comma rather than a semicolon divides from the next. A pair whose long
+    form runs past its line's end, as a PDF's note may wrap "ICU, intensive care" over "unit;",
+    defines nothing, though the run is read on past it (Basile, 2026-12-17, "Defines
+    nothing"). Pinned by
+    `tests/test_language.py::test_a_comma_pair_that_is_no_note_s_defines_nothing`,
+    `tests/test_language.py::test_comma_pairs_are_read_where_they_stand_in_a_run` and
+    `tests/test_language.py::test_a_comma_pair_whose_long_form_runs_past_its_line_defines_nothing`.
   - The other languages are read by a few words each: an abstract's name in French,
     Spanish, Portuguese, German and Italian; a salutation in French, Spanish and German; a
     label in French, Spanish, German and Italian; an institution's word in those four; and a

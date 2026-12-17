@@ -53114,7 +53114,7 @@ def test_a_pdf_table_note_of_comma_pairs_defines_its_short_forms(tmp_path: Path)
 
     lines = ["Abstract", "We pooled 12 studies of three outcomes.", "Methods",
              "We read the records of the KRBV.", "Results", "Counts are numbers of studies.",
-             "HCQ, hydroxychloroquine. ICU, intensive care unit. BMI, body mass", "index.",
+             "HCQ, hydroxychloroquine. ICU, intensive care unit.", "BMI, body mass index.",
              "Discussion", "The HCQ, ICU and BMI results agree."]  # fmt: skip
     paper = tmp_path / "paper.pdf"
     paper.write_bytes(typeset(lines, columns=1))
@@ -53122,6 +53122,30 @@ def test_a_pdf_table_note_of_comma_pairs_defines_its_short_forms(tmp_path: Path)
                      if finding.code == "abbreviation-undefined")  # fmt: skip
     assert "KRBV" in asked, asked
     assert not {"HCQ", "ICU", "BMI"} & set(re.findall(r"\b[A-Z]{2,}\b", asked)), asked
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_note_s_pair_takes_no_words_of_the_next_line(tmp_path: Path) -> None:
+    """A note's last pair with no divider, "ICU, intensive care unit", took the next line's
+    words, so G14 said ICU was defined again as "intensive care unit Data are shown" (round 1
+    of #1118). A long form that runs past its line's end defines nothing (Basile, 2026-12-17,
+    "Defines nothing"), and nothing is said of ICU."""
+    import sys
+
+    from manuscript_guard.auditing.gates import run_gates
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "We pooled 12 studies of three outcomes.", "Methods",
+             "We read the records of the KRBV.", "Results",
+             "The intensive care unit (ICU) was full.",
+             "Abbreviations: CI, confidence interval; ICU, intensive care unit",
+             "Data are shown.", "Discussion", "The ICU results agree."]  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    said = [finding.message for finding in run_gates(paper).language if "ICU" in finding.message]
+    assert said == [], said
 
 
 def test_an_entry_whose_last_author_s_initial_is_p_is_looked_up_by_its_title_not_its_journal(

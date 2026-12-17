@@ -440,9 +440,11 @@ unit.", define each short form whose long form the words after its comma are, re
 after a sign (`_spelt_after`), one word as in a bracket after its short form (decision D8).
 A pair defines after an "Abbreviations:" label, in bold or not, and in a run of two or more
 with none, each opening its line or following a semicolon, a stop or a colon, and each ended by
-a semicolon, a stop or its paragraph's end; a long form may run on into the next line of its
-paragraph, which a PDF's note does, since the divider ends it, but not into a line that opens
-a new block. A lone pair in a sentence, "In ICU, treatment was long", is none. Such pairs are a
+a semicolon, a stop or its paragraph's end. A pair whose long form runs past its line's end, as
+a PDF's note may wrap one, defines nothing, as a long form after a sign that runs on does, since
+the words after the break may be the next sentence's, "ICU, intensive care unit" over "Data are
+shown." (Basile, 2026-12-17, "Defines nothing"); the run is read on past it, but not into a line
+that opens a new block. A lone pair in a sentence, "In ICU, treatment was long", is none. Such pairs are a
 note's, as "ICC: intraclass correlation" is: they may give the text's meaning again, and the
 paragraph they are in is its table's note (`gates.displays`). In the real-paper corpus a
 labelled list of forty pairs was behind most of pdf-pharm-C1's 67 forms asked about as never

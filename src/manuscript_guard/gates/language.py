@@ -284,14 +284,20 @@ _PAIRED = re.compile(
 )
 #: A comma pair, "HCQ, hydroxychloroquine", as a note's list of abbreviations gives it: a short
 #: form, a comma and its long form, ended by a semicolon or a stop or by its paragraph's end. The
-#: long form may run on into the next line of its paragraph, since the divider ends it, but not
-#: into a line that opens a new block (`_NEW_BLOCK`); it holds no comma, sign, bracket or cell's bar
-#: (Basile, 2026-12-16, "Label or run"; `_comma_pairs`).
+#: long form is matched on into the next line of its paragraph, but not into a line that opens a
+#: new block (`_NEW_BLOCK`), so that the run is read on past it; such a pair defines nothing
+#: (`_COMMA_PAIR_WRAPS`). It holds no comma, sign, bracket or cell's bar (Basile, 2026-12-16,
+#: "Label or run"; `_comma_pairs`).
 _COMMA_PAIR = re.compile(
     rf"(?P<short>{_PARTS}),[ \t\N{{NO-BREAK SPACE}}]+(?P<long>[^;,.=:|()\[\]\r\n\x00]+"
     r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))(?![ \t>]*(?:[-*+][ \t]|\d{1,9}[.)][ \t]|\\item(?![A-Za-z])"
     r"|\||#))[^;,.=:|()\[\]\r\n\x00]+)*)(?P<end>[;.](?=\s|\Z)|(?=[ \t]*(?:\r?\n[ \t]*\r?\n|\Z)))"
 )
+#: A line break in a comma pair's long form: the pair defines nothing, as a long form after a
+#: sign that runs on defines nothing (`_RUNS_ON`), since the words after the break may be the
+#: next sentence's, "ICU, intensive care unit" over "Data are shown." (round 1 of #1118; Basile,
+#: 2026-12-17, "Defines nothing").
+_COMMA_PAIR_WRAPS = re.compile(r"\n")
 #: The label a note's list opens with, "Abbreviations:", in bold or not, and what may stand
 #: between it and its first pair.
 _PAIRS_LABEL = re.compile(
@@ -2218,7 +2224,9 @@ def _comma_pairs(prose: str) -> list[tuple[int, str, str]]:
     short form's shape (`_may_be_defined`). The long form is matched as one after a sign is
     (`_spelt_after`), and may be one word as in a bracket after its short form, "HCQ,
     hydroxychloroquine" (decision D8). A lone pair in a sentence, "In ICU, treatment ...", is none,
-    and nor is a pair whose words do not spell its short form."""
+    and nor is a pair whose words do not spell its short form. A pair whose long form runs past
+    its line's end, as a PDF's note may wrap one, defines nothing, but the run is read on past it
+    (`_COMMA_PAIR_WRAPS`; Basile, 2026-12-17, "Defines nothing")."""
     found: list[tuple[int, str, str]] = []
     labels = {label.end() for label in _PAIRS_LABEL.finditer(prose)}
     read: set[int] = set()
@@ -2236,6 +2244,8 @@ def _comma_pairs(prose: str) -> list[tuple[int, str, str]]:
         if len(run) < (1 if start in labels else _FEWEST_IN_A_RUN):
             continue
         for pair in run:
+            if _COMMA_PAIR_WRAPS.search(pair.group("long")):
+                continue
             short = pair.group("short")
             long = _spelt_after(short, pair.group("long").split(), one_word=True)
             if long is not None:

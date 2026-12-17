@@ -4432,12 +4432,12 @@ def test_an_item_opens_as_pandoc_s_fancy_lists_open_one(
 #: A table's note that defines its short forms by comma pairs (Basile, 2026-12-16, "Label or
 #: run"): the AMA's, after a label, a semicolon dividing them; and with no label, a stop or
 #: a semicolon dividing them, after a sentence or opening the paragraph, a long form of one
-#: word and one that runs on into the next line.
+#: word, and pairs on two lines of a paragraph.
 COMMA_NOTES = [
     "Abbreviations: HCQ, hydroxychloroquine; ICU, intensive care unit; BMI, body mass index.",
     "**Abbreviations:** HCQ, hydroxychloroquine; ICU, intensive care unit; BMI, body mass index.",
-    "Counts are numbers of studies. HCQ, hydroxychloroquine. ICU, intensive care unit. BMI,\n"
-    "body mass index.",
+    "Counts are numbers of studies. HCQ, hydroxychloroquine.\nICU, intensive care unit. BMI,"
+    " body mass index.",
     "HCQ, hydroxychloroquine; ICU, intensive care unit; BMI, body mass index",
 ]
 
@@ -4464,6 +4464,7 @@ def test_a_table_s_note_of_comma_pairs_defines_its_short_forms(project: Path, no
     ("Abbreviations: FDA, U.S. Food and Drug Administration.\n\nThe FDA paid.", {"FDA"}),
     ("Abbreviations: ICU, intensive care unit, BMI, body mass index.\n\nThe ICU and BMI agreed.",
      {"ICU", "BMI"}),
+    ("Abbreviations: HR, hazard ratio (adjusted).\n\nThe HR rose.", {"HR"}),
 ])  # fmt: skip
 def test_a_comma_pair_that_is_no_note_s_defines_nothing(
     project: Path, text: str, forms: set[str]
@@ -4478,14 +4479,34 @@ def test_a_comma_pair_that_is_no_note_s_defines_nothing(
 
 def test_comma_pairs_are_read_where_they_stand_in_a_run() -> None:
     """Each pair of a run is read where its short form stands, its long form the words after
-    the comma; a single capital, "P, pia mater", is no short form and ends the run, and a pair
-    whose long form would run into a list item is none. A run of one pair on each side of a
-    single capital defines neither."""
+    the comma; a single capital, "P, pia mater", is no short form and ends the run, a pair whose
+    long form would run into a list item is none, and one whose long form runs past its line's
+    end defines nothing. A run of one pair on each side of a single capital defines neither."""
     from manuscript_guard.gates.language import _comma_pairs
 
     assert _comma_pairs("QLR, quiet lake ratio; P, pia mater; WMR, wide marsh ratio.") == []
 
     text = ("fAstro, fibrous astrocyte; P, pia mater; SVZ, subventricular zone; VZ, ventricular\n"
             "zone.\n\nAbbreviations: CI, confidence\n- interval of the mean")  # fmt: skip
-    assert _comma_pairs(text) == [(text.index("SVZ"), "SVZ", "subventricular zone"),
-                                  (text.index("VZ, v"), "VZ", "ventricular zone")]  # fmt: skip
+    assert _comma_pairs(text) == [(text.index("SVZ"), "SVZ", "subventricular zone")]
+
+
+def test_a_comma_pair_whose_long_form_runs_past_its_line_defines_nothing(project: Path) -> None:
+    """A pair with no divider at its line's end took the next line's words into its long form,
+    "ICU, intensive care unit" over "Data are shown.", so G14 said ICU was defined again as
+    "intensive care unit Data are shown" and never used (round 1 of #1118). A long form that
+    runs past its line's end defines nothing, as after a sign, and the run is read on past it:
+    OR, after a wrapped pair in a run with no label, defines (Basile, 2026-12-17, "Defines
+    nothing")."""
+    from manuscript_guard.gates.language import _comma_pairs
+
+    text = ("# Results\n\nThe intensive care unit (ICU) was full.\n\n"
+            "Abbreviations: CI, confidence interval; ICU, intensive care unit\nData are shown.\n")
+    report = written(project, text)
+    assert [f for f in report.findings if "ICU" in f.message] == [], found(report)
+
+    run = "HCQ, hydroxychloroquine. ICU, intensive care\nunit; OR, odds ratio."
+    assert _comma_pairs(run) == [(0, "HCQ", "hydroxychloroquine"),
+                                 (run.index("OR"), "OR", "odds ratio")]  # fmt: skip
+    wrapped = "ICU, intensive care\nunit; OR, odds ratio."
+    assert _comma_pairs(wrapped) == [(wrapped.index("OR"), "OR", "odds ratio")]

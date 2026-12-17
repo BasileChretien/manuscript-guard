@@ -88,6 +88,9 @@ def test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarat
     "The grant numbers are to be added.",
     "The committee's reference is to be confirmed.",
     "Placeholder for the funders.",
+    # Each "is pending" is weighed, and a subject of two names is one (round 2 of #1120).
+    "AB's patent application is pending, and the disclosures of CD are pending.",
+    "Funding information for CD and EF is pending.",
 ])  # fmt: skip
 def test_a_sentence_saying_its_statement_is_still_to_come_is_noted(said: str) -> None:
     text = f"# Funding\n\nThe Kite Trust paid for the work. {said}\n"
@@ -101,6 +104,10 @@ def test_a_sentence_saying_its_statement_is_still_to_come_is_noted(said: str) ->
     "AB is an inventor on a patent application that is pending.",
     "CD has a grant application that is currently pending with the agency.",
     "The second grant remains pending.",
+    # The statement's own matter elsewhere in the sentence (round 2 of #1120).
+    "AB has received funding from Pfizer and is an inventor on a patent application that is "
+    "pending.",
+    "As listed in the ICMJE disclosure form, CD has a grant application that is pending.",
 ])  # fmt: skip
 def test_a_disclosure_that_names_something_pending_is_no_placeholder(said: str) -> None:
     assert _noted(f"# Competing interests\n\n{said}\n") == []
@@ -120,6 +127,10 @@ def test_a_statement_that_says_only_that_it_is_to_come_is_noted_once() -> None:
     "We will make the tables openly available in the OSF.",
     "The tables are to be deposited upon acceptance.",
     "The code is released on publication of the paper.",
+    # Made available or shared, put off to acceptance or publication (round 2 of #1120).
+    "The data will be made available on acceptance.",
+    "Data will be made available in a public repository upon publication.",
+    "The data will be shared upon acceptance.",
 ])  # fmt: skip
 def test_a_data_statement_promising_a_deposit_and_naming_nothing_is_noted(said: str) -> None:
     assert _noted(f"# Data availability\n\n{said}\n") == [(PROMISED, 3)]
@@ -134,16 +145,33 @@ def test_a_data_statement_promising_a_deposit_and_naming_nothing_is_noted(said: 
     "Data on acceptance rates came from the journals.",
     "Deidentified data will be available after publication to investigators whose proposal is "
     "approved.",
+    # Acceptance and publication as a noun's (round 2 of #1120).
+    "Data on publication counts are publicly available from PubMed.",
+    "Data on acceptance rates were released by the journals.",
 ])  # fmt: skip
 def test_a_data_statement_with_an_identifier_or_on_request_is_not_noted(said: str) -> None:
     assert _noted(f"# Data availability\n\n{said}\n") == []
 
 
 def test_a_promise_to_share_is_not_read_as_a_deposit() -> None:
-    """Known gaps: "shared" is no deposit verb (Basile, 2026-12-16), put off to acceptance or
-    not (round 1 of #1120)."""
+    """Known gaps: "shared" is no deposit verb (Basile, 2026-12-16), unless the sharing is put
+    off to acceptance or publication (round 2 of #1120)."""
     assert _noted("# Data availability\n\nThe code will be shared on GitHub.\n") == []
-    assert _noted("# Data availability\n\nThe data will be shared upon acceptance.\n") == []
+
+
+def test_a_deposit_put_off_to_publication_is_read_as_a_promise_in_any_tense() -> None:
+    """Known gaps: the tense of a sentence that puts data off to publication is not read
+    (round 2 of #1120)."""
+    text = "# Data availability\n\nThe logs were deposited upon publication of the protocol.\n"
+    assert _noted(text) == [(PROMISED, 3)]
+
+
+def test_a_pending_subject_after_a_preposition_is_read_whole() -> None:
+    """Known gaps: the subject of "is pending" runs back to the last mark or verb, so
+    "funding" before "for a grant application" is in it (round 2 of #1120)."""
+    text = ("# Competing interests\n\nCD holds funding from the Kite Trust for a grant "
+            "application that is pending.\n")
+    assert _noted(text) == [(PLACEHOLDER, 3)]
 
 
 def test_a_promise_of_a_deposit_in_another_statement_is_not_noted() -> None:
@@ -173,6 +201,15 @@ def test_two_statements_of_a_kind_under_other_names_are_not_printed_twice(text: 
     twice (round 1 of #1120). A copy has its statement's name too (Basile, 2026-12-17, "Same
     name too")."""
     assert _noted(text) == []
+
+
+@pytest.mark.parametrize("text", [
+    "Funding: None.\n\n# 6. Funding\n\nNone.\n",
+    "Funding: None.\n\n1 Funding: None.\n",
+])  # fmt: skip
+def test_a_numbered_heading_or_label_names_its_statement_without_its_number(text: str) -> None:
+    """Round 2 of #1120: "6. Funding" and "Funding" are one name."""
+    assert _noted(text) == [(TWICE, 3)]
 
 
 def test_a_label_inside_a_heading_of_its_kind_is_read_once() -> None:

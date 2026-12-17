@@ -4253,8 +4253,8 @@ def test_a_pdf_s_statements_that_say_nothing_still_to_come_or_twice_are_not_note
     reads as one kind, was one statement printed twice; a patent application that "is
     pending" was a placeholder; and "Data on publication counts" promised a deposit. None is
     noted: a copy has its statement's name too, a pending thing is a placeholder only where
-    the statement is made of it, and acceptance or publication promises a deposit only with
-    a verb of depositing (Basile, 2026-12-17)."""
+    the statement is made of it (Basile, 2026-12-17), and "on publication counts" puts no
+    deposit off (round 2 of #1120)."""
     import json
     import sys
 
@@ -4275,6 +4275,31 @@ def test_a_pdf_s_statements_that_say_nothing_still_to_come_or_twice_are_not_note
     said = json.loads(capsys.readouterr().out)
     noted = [item["code"] for item in said["findings"] if item["section"] == "Statements (G4)"]
     assert noted == [], noted
+
+
+def test_a_deposit_put_off_and_a_numbered_copy_are_noted_and_a_pending_application_is_not(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 2 of #1120: data "made available on acceptance" promised nothing once a deposit
+    verb was asked for; "Data on acceptance rates were released" still promised one; a patent
+    application pending was a placeholder where "funding" stood elsewhere in its sentence; and
+    "# 6. Funding" was another name than "Funding", so a copy under it was not said."""
+    import json
+
+    from manuscript_guard.cli import main
+
+    paper = tmp_path / "paper.md"
+    paper.write_text(
+        "# Results\n\nOf 412 records, 77 had the outcome.\n\nFunding: None.\n\n"
+        "# Competing interests\n\nAB has received funding from the Kite Trust and is an "
+        "inventor on a patent application that is pending.\n\n# Data availability\n\n"
+        "Data on acceptance rates were released by the journals. The data will be made "
+        "available on acceptance.\n\n# 6. Funding\n\nNone.\n", encoding="utf-8")
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    noted = sorted(item["code"] for item in said["findings"]
+                   if item["section"] == "Statements (G4)")  # fmt: skip
+    assert noted == ["data-deposit-promised", "statement-printed-twice"], noted
 
 
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")

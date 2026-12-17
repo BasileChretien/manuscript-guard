@@ -36850,11 +36850,12 @@ def test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_tw
 ) -> None:
     """Whatever their names, their order and the forms of their copies, the audit notes a
     statement that says it is still to come, a data statement that promises a deposit and
-    names nothing to find it by, and each statement printed again in its name and words; and
-    nothing of a patent pending, a patent or grant application pending, a funder's promise,
-    data on request or on publication, a deposit named, a copy in other words, statements of
-    one kind under other names, or a run-in name outside a Declarations section
-    (`auditing.statements`; Basile, 2026-12-16 and 2026-12-17)."""
+    names nothing to find it by, and each statement printed again in its name and words, a
+    heading's number aside; and nothing of a patent pending, a patent or grant application
+    pending, a funder's promise, data on request or on publication or acceptance, a deposit
+    named, a copy in other words, statements of one kind under other names, or a run-in name
+    outside a Declarations section (`auditing.statements`; Basile, 2026-12-16 and
+    2026-12-17; round 2 of #1120)."""
     noisy, owed, quiet = drawn
     assert _statement_notes(noisy) == owed, noisy
     assert _statement_notes(quiet) == [], quiet
@@ -36875,7 +36876,38 @@ def _anything_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
 
 
 def _publication_alone_promises_a_deposit(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(audit_statements, "_DEPOSITED", re.compile(""))
+    patch.setattr(audit_statements, "_PUT_OFF", re.compile(
+        r"\b(?:(?:up)?on|after)\s+(?:the\s+)?(?:acceptance|publication)\b", re.IGNORECASE))
+
+
+def _a_deposit_put_off_needs_a_verb_of_depositing(patch: pytest.MonkeyPatch) -> None:
+    deposited = re.compile(f"{audit_statements._DEPOSIT}|{audit_statements._PUBLIC}",
+                           re.IGNORECASE)
+    patch.setattr(audit_statements, "_promises", lambda sentence: (
+        audit_statements._PROMISE.search(sentence) is not None
+        or (audit_statements._PUT_OFF.search(sentence) is not None
+            and deposited.search(sentence) is not None)))
+
+
+def _the_whole_sentence_is_the_subject_of_pending(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_subject", lambda before: before)
+
+
+def _only_the_first_pending_is_weighed(patch: pytest.MonkeyPatch) -> None:
+    def still_to_come(sentence: str) -> bool:
+        if re.search(audit_statements._TO_COME, sentence, re.IGNORECASE):
+            return True
+        pending = re.search(audit_statements._PENDING_VERB, sentence, re.IGNORECASE)
+        return pending is not None and audit_statements._OWN_MATTER.search(
+            audit_statements._subject(sentence[: pending.start()])) is not None
+
+    patch.setattr(audit_statements, "_still_to_come", still_to_come)
+
+
+def _a_heading_s_number_names_a_statement(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_copy_of", lambda statement: (
+        statement.kind, audit_statements._words(statement.name),
+        audit_statements._words(statement.text)))
 
 
 def _a_copy_is_one_whatever_its_name(patch: pytest.MonkeyPatch) -> None:
@@ -36934,6 +36966,22 @@ BROKEN = {
     ),
     "publication alone promises a deposit": (
         _publication_alone_promises_a_deposit,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a deposit put off needs a verb of depositing": (
+        _a_deposit_put_off_needs_a_verb_of_depositing,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "the whole sentence is the subject of pending": (
+        _the_whole_sentence_is_the_subject_of_pending,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "only the first pending is weighed": (
+        _only_the_first_pending_is_weighed,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a heading's number names a statement": (
+        _a_heading_s_number_names_a_statement,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
     ),
     "a copy is one whatever its name": (

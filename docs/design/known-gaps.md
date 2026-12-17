@@ -32,18 +32,24 @@ a fix".
     `tests/test_audit_statements.py::test_two_statements_of_a_kind_in_other_words_are_not_printed_twice`
     and
     `tests/test_audit_statements.py::test_two_statements_of_a_kind_under_other_names_are_not_printed_twice`.
-  - A sentence says part of its statement is still to come with "is pending" only where it
-    names what the statement is made of before it, its disclosures, details, information,
-    contributions, funding, a number, an identifier, a DOI, an accession or a link (Basile,
-    2026-12-17, "Statement's own matter"): "the forms of two co-authors are pending" is not
-    said. Pinned by
-    `tests/test_audit_statements.py::test_a_disclosure_that_names_something_pending_is_no_placeholder`.
+  - A sentence says part of its statement is still to come with "is pending" only where the
+    subject of "is pending" names what the statement is made of, its disclosures, details,
+    information, contributions, funding, a number, an identifier, a DOI, an accession or a
+    link (Basile, 2026-12-17, "Statement's own matter"): "the forms of two co-authors are
+    pending" is not said. The subject is what follows the last mark or verb before "is
+    pending" (round 2 of #1120), so in "funding from the Kite Trust for a grant application
+    that is pending" it holds "funding", and the sentence is said. Pinned by
+    `tests/test_audit_statements.py::test_a_disclosure_that_names_something_pending_is_no_placeholder`
+    and `tests/test_audit_statements.py::test_a_pending_subject_after_a_preposition_is_read_whole`.
   - A deposit is promised by a deposit verb in the future tense, a deposit made publicly
-    available, or one put off to acceptance or publication with a verb of depositing. Data
-    offered on request promise none, and "the code will be shared on GitHub" is not read as a
-    promise, put off to acceptance or not. Pinned by
-    `tests/test_audit_statements.py::test_a_data_statement_with_an_identifier_or_on_request_is_not_noted`
-    and `tests/test_audit_statements.py::test_a_promise_to_share_is_not_read_as_a_deposit`.
+    available, or data put off to acceptance or publication, in any tense: "were deposited
+    upon publication of the protocol" is read as a promise too. Data offered on request, or
+    to those whose proposal is approved, promise none, and "the code will be shared on
+    GitHub" is not read as a promise unless it is put off to acceptance or publication
+    (round 2 of #1120). Pinned by
+    `tests/test_audit_statements.py::test_a_data_statement_with_an_identifier_or_on_request_is_not_noted`,
+    `tests/test_audit_statements.py::test_a_promise_to_share_is_not_read_as_a_deposit` and
+    `tests/test_audit_statements.py::test_a_deposit_put_off_to_publication_is_read_as_a_promise_in_any_tense`.
   - A sentence of a Declarations section of three words or fewer that names no statement of
     a standard kind and says nothing, "Animal welfare.", "Consent for publication." or "Nil.",
     ends the statement before it: a statement whose answer is "Nil." holds nothing and is not

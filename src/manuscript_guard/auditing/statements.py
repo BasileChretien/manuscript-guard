@@ -55,13 +55,21 @@ _TO_COME = (r"\bto be (?:added|confirmed|checked|completed|written|filled in|dec
             r"|determined|provided|supplied)\b|\bplaceholder\b")
 #: Either: a sentence with one is no statement's name (`_named`).
 _PENDING = re.compile(f"{_PENDING_VERB}|{_TO_COME}", re.IGNORECASE)
-#: What a statement is made of, which a sentence names before "is pending" where the statement
-#: is still to come, "Disclosures from the other authors are pending." (Basile, 2026-12-17,
+#: What a statement is made of, which the subject of "is pending" names where the statement is
+#: still to come, "Disclosures from the other authors are pending." (Basile, 2026-12-17,
 #: "Statement's own matter"); a patent application or a grant application that is pending is
 #: a disclosure (round 1 of #1120).
 _OWN_MATTER = re.compile(
     r"\b(?:disclosures?|declarations?|details?|information|statements?|texts?|contributions?"
     r"|funding|funders?|numbers?|identifiers?|DOIs?|accessions?|links?)\b",
+    re.IGNORECASE,
+)
+#: Where the subject of "is pending" starts: after a mark, or after the verb before it, as in
+#: "AB has received funding and is an inventor on a patent application that is pending"
+#: (round 2 of #1120).
+_SUBJECT_STARTS = re.compile(
+    r"[,;:()]|\b(?:is|are|was|were|has|have|had|holds?|held|receive[sd]?|declare[sd]?"
+    r"|reports?|reported|lists?|listed)\b",
     re.IGNORECASE,
 )
 #: A verb of depositing, in any tense.
@@ -76,18 +84,17 @@ _PROMISE = re.compile(
     rf"|\bwill(?:\s+(?:also|soon|then|later))?\s+(?:be\s+made|make)\b[^.;]{{0,80}}?{_PUBLIC}",
     re.IGNORECASE,
 )
-#: A deposit put off to the paper's acceptance or publication, which promises one only with a
-#: verb of depositing or the data made public in the sentence: "Data on publication counts
-#: were obtained" and "data will be available after publication to investigators whose
-#: proposal is approved" promise none (round 1 of #1120).
+#: A deposit put off to the paper's acceptance or publication, "will be made available on
+#: acceptance". Acceptance or publication followed by a word of its own noun, "Data on
+#: publication counts", "on acceptance rates", puts nothing off (rounds 1 and 2 of #1120).
 _PUT_OFF = re.compile(
-    r"\b(?:up)?on\s+(?:the\s+)?(?:acceptance|publication)\b"
-    r"|\bafter\s+(?:the\s+)?(?:acceptance|publication)\b",
+    r"\b(?:(?:up)?on|after)\s+(?:the\s+)?(?:acceptance|publication)\b"
+    r"(?!\s+(?!(?:of|by|in|and|or|to|for|at|with|from|through|via|on|as)\b)[^\W\d_])",
     re.IGNORECASE,
 )
-_DEPOSITED = re.compile(f"{_DEPOSIT}|{_PUBLIC}", re.IGNORECASE)
-#: A sentence that offers the data to whoever asks, which promises no deposit.
-_ON_REQUEST = re.compile(r"\brequest", re.IGNORECASE)
+#: A sentence that offers the data to whoever asks, or to those whose proposal is approved,
+#: which promises no deposit.
+_ON_REQUEST = re.compile(r"\brequest|\bpropos(?:al|als|ed)\b", re.IGNORECASE)
 #: Words a statement's name holds none of: a sentence with one says something.
 _SAYS = re.compile(
     r"\b(?:is|are|was|were|be|been|has|have|had|will|would|shall|should|may|can|did|does"
@@ -255,26 +262,35 @@ def _words(text: str) -> str:
 
 
 def _copy_of(statement: Statement) -> tuple[str, str, str]:
-    """What two copies of one statement share: its kind, its name and its words, each as
-    `_words` reads them (Basile, 2026-12-17, "Same name too")."""
-    return statement.kind, _words(statement.name), _words(statement.text)
+    """What two copies of one statement share: its kind, its name without a heading's number,
+    "6. Funding" (round 2 of #1120), and its words, each as `_words` reads them (Basile,
+    2026-12-17, "Same name too")."""
+    from manuscript_guard.gates.disclosures import _NUMBER
+
+    return statement.kind, _words(_NUMBER.sub("", statement.name)), _words(statement.text)
 
 
 def _still_to_come(sentence: str) -> bool:
     """Whether a sentence of a statement says part of it is still to come: "to be added",
-    "placeholder", or something it names of what the statement is made of said to be pending
-    (`_OWN_MATTER`)."""
+    "placeholder", or something of what the statement is made of (`_OWN_MATTER`) as the
+    subject of a "pending", any of them."""
     if re.search(_TO_COME, sentence, re.IGNORECASE):
         return True
-    pending = re.search(_PENDING_VERB, sentence, re.IGNORECASE)
-    return pending is not None and _OWN_MATTER.search(sentence[: pending.start()]) is not None
+    return any(_OWN_MATTER.search(_subject(sentence[: pending.start()])) is not None
+               for pending in re.finditer(_PENDING_VERB, sentence, re.IGNORECASE))
+
+
+def _subject(before: str) -> str:
+    """The subject of a verb `before` ends at: what follows the last mark or verb in it
+    (`_SUBJECT_STARTS`)."""
+    starts = [found.end() for found in _SUBJECT_STARTS.finditer(before)]
+    return before[starts[-1]:] if starts else before
 
 
 def _promises(sentence: str) -> bool:
     """Whether a sentence promises a deposit: a verb of depositing in the future tense, the data
-    to be made public, or a deposit put off to acceptance or publication."""
-    return _PROMISE.search(sentence) is not None or (
-        _PUT_OFF.search(sentence) is not None and _DEPOSITED.search(sentence) is not None)
+    to be made public, or data put off to acceptance or publication."""
+    return _PROMISE.search(sentence) is not None or _PUT_OFF.search(sentence) is not None
 
 
 def _finding(code: str, message: str, hint: str, kind: str, path: Path | None,

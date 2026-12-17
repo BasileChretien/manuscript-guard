@@ -14100,6 +14100,9 @@ PENDING_SENTENCES = (
     "The details of the second site remain pending.", "The names of the funders are to be added.",
     "The reference of the committee is to be confirmed.", "Placeholder for the second funder.",
 )  # fmt: skip
+#: A sentence whose second "is pending" says its statement is still to come, the first saying
+#: nothing of it (round 2 of #1120): in every noisy competing interests statement.
+SECOND_PENDING = " AB's patent application is pending, and the disclosures of CD are pending."
 #: A Data availability statement that promises a deposit and names nothing to find it by
 #: (`data-deposit-promised`).
 PROMISED_DEPOSITS = (
@@ -14108,6 +14111,13 @@ PROMISED_DEPOSITS = (
     "The scripts will be made publicly available on GitHub.",
     "We will make the counts openly available in the OSF.",
     "The tables are to be deposited upon acceptance.",
+)  # fmt: skip
+#: Data put off to acceptance or publication with no verb of depositing, a promise all the same
+#: (round 2 of #1120): one in a data statement of its own in every noisy paper.
+PUT_OFF_PROMISES = (
+    "The counts will be made available on acceptance.",
+    "The data will be shared upon acceptance.",
+    "Data will be made available in a public repository upon publication.",
 )  # fmt: skip
 #: The same promise that names the deposit, and data offered on request, none of them noted.
 NAMED_DEPOSITS = (
@@ -14118,18 +14128,23 @@ NAMED_DEPOSITS = (
 ON_REQUEST = (
     "The data will be made available on reasonable request to the authors.",
     "The scripts will be released to researchers who request them from the first author.",
+    "The logs will be available after publication to investigators whose proposal is approved.",
 )  # fmt: skip
 #: A name of no standard kind, which ends the statement before it in a Declarations section.
 OTHER_NAMES = ("Animal welfare", "Consent for publication", "Code availability")
 #: What a data statement says after its promise or its offer, none of it a name: a sentence
-#: of five words, one in the past and one of initials; and data on publication, which
-#: promises no deposit (round 1 of #1120).
+#: of five words, one in the past and one of initials; and data on publication or acceptance,
+#: which promise no deposit (rounds 1 and 2 of #1120).
 SAID_AFTER_DATA = (" The logs list each flight. Logs checked twice. AB and CD. Data on publication"
-                   " counts came from Scopus.")
+                   " counts came from Scopus. Data on acceptance rates were released by the"
+                   " journals. Data on publication counts are publicly available from PubMed.")
 #: Things a competing interests statement discloses as pending, which say nothing of the
-#: statement's own text (round 1 of #1120).
+#: statement's own text, the statement's matter named elsewhere in the sentence (rounds 1 and
+#: 2 of #1120).
 PENDING_FACTS = (" AB is an inventor on a patent application that is pending. A grant"
-                 " application of CD is currently pending.")
+                 " application of CD is currently pending. EF has received funding from the"
+                 " Kite Trust and is an inventor on a patent application that is pending. As"
+                 " listed in the disclosure form, GH has a grant application that is pending.")
 #: Statements G4 reads as one kind under other names, each pair in the same words, which are
 #: two statements and not one printed twice (Basile, 2026-12-17, "Same name too").
 OTHER_NAMES_ALIKE = ("# Acknowledgements\n\nNot applicable.\n\n# Grant support\n\nNot "
@@ -14149,16 +14164,20 @@ def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
       deposit with no identifier, ended by a name of no kind and holding sentences that are no
       name: one of five words, one in the past and one of initials;
     - three statements printed again in their words as other cases and marks type them, one
-      under a heading, one after a label in emphasis and one after a plain label, and one of
-      another kind printed again in other words;
+      under a numbered heading, one after a label in emphasis and one after a plain label, and
+      one of another kind printed again in other words;
+    - a competing interests statement whose second "is pending" is a placeholder
+      (`SECOND_PENDING`), and a data statement of its own that puts data off to acceptance or
+      publication with no verb of depositing (`PUT_OFF_PROMISES`);
     - outside any Declarations section, sentences that are only names before a placeholder and
       a promise, which open nothing;
     - in the quiet paper, a disclosure of a patent pending, a funder's promise to publish, data
       offered on request, a promised deposit that names its DOI or accession, and every copy in
       other words;
-    - in both, data on publication, a patent application and a grant application pending
-      (`PENDING_FACTS`), and statements of one kind under other names in the same words
-      (`OTHER_NAMES_ALIKE`), none of them noted."""
+    - in both, data on publication or acceptance, patent and grant applications pending in
+      sentences that name the statement's matter elsewhere (`PENDING_FACTS`), and statements
+      of one kind under other names in the same words (`OTHER_NAMES_ALIKE`), none of them
+      noted."""
     kinds = draw(st.permutations(list(NOTED_BODIES)))
     titles = {kind: draw(st.sampled_from(DECLARED_TITLES[kind])) for kind in kinds}
     bodies = {kind: draw(st.sampled_from(NOTED_BODIES[kind])) for kind in kinds}
@@ -14168,15 +14187,17 @@ def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
     other_name = draw(st.sampled_from(OTHER_NAMES))
     said = {kind: first[kind] + (f" {draw(st.sampled_from(PENDING_SENTENCES))}"
                                  if kind == pending else "") for kind in kinds}  # fmt: skip
-    said["interests"] += PENDING_FACTS
+    said["interests"] += PENDING_FACTS + SECOND_PENDING
     copied = ["data", *draw(st.permutations([kind for kind in kinds if kind != "data"]))[:3]]
     forms = draw(st.permutations(["heading", "label", "plain label"]))
     # Three of the four ways, so that two at least change the copy's letters or marks.
     changed = draw(st.permutations(COPIED))[:3]
+    # A copy's heading is numbered, which names no other statement (round 2 of #1120).
+    number = draw(st.sampled_from(("6.", "2.1", "3")))
 
     def copy(kind: str, form: str, text: str) -> str:
         title = titles[kind]
-        return {"heading": f"# {title}\n\n{text}\n",
+        return {"heading": f"# {number} {title}\n\n{text}\n",
                 "label": f"# Further statements\n\n**{title}:** {text}\n",
                 "plain label": f"# Other statements\n\n{title}: {text}\n"}[form]
 
@@ -14195,7 +14216,9 @@ def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
              for kind, form, change in zip(copied[:3], forms, changed, strict=True)]
     other = copied[3]
     noisy.append(copy(other, "heading", f"{bodies[other]} It was read again in 2024."))
+    noisy.append(f"# Data sharing\n\n{draw(st.sampled_from(PUT_OFF_PROMISES))}\n")
     owed = [("statement-placeholder", pending), ("data-deposit-promised", "data"),
+            ("statement-placeholder", "interests"), ("data-deposit-promised", "data"),
             *(("statement-printed-twice", kind) for kind in copied[:3])]
     quiet_said = {**bodies, "data": draw(st.sampled_from(ON_REQUEST)) + SAID_AFTER_DATA,
                   "funding": NOTED_BODIES["funding"][0],

@@ -1243,6 +1243,19 @@ def _data_statement_found() -> Reading:
     return read
 
 
+@reading("code statement found")
+def _code_statement_found() -> Reading:
+    from manuscript_guard.gates.data_statement import CODE_HEADING, statement_text
+
+    def read(text: str) -> str | None:
+        """The text G4 reads as a main text's Code availability statement, where it looks for
+        the package's DOI besides the data statement, or None where it finds none
+        (`data_statement.CODE_HEADING`)."""
+        return statement_text(text, CODE_HEADING)
+
+    return read
+
+
 @reading("deposit named")
 def _deposit_named() -> Reading:
     from manuscript_guard.gates import data_statement
@@ -2993,6 +3006,14 @@ def _pdf_sidebars() -> Reading:
                 "found": sorted(found.code for found in [*run.writing, *run.language])}
 
     return read
+
+
+@reading("pdf tables")
+def _pdf_tables() -> Reading:
+    """`pdf paragraphs` of a paper that sets every kind of table the audit reads as one
+    display (`generated.pdf_tables`): under a legend and with none, across a page and in a
+    column, going on onto the next page; each cell set as a block of its own."""
+    return _pdf_paragraphs()
 
 
 @reading("word paragraphs")

@@ -4561,6 +4561,55 @@ def test_a_pdf_s_legend_restating_the_text_says_nothing_and_another_meaning_is_a
     assert _rebuilt_said(run, "QS") == [("abbreviation-redefined", True)], run.language
 
 
+def _cells(*rows: tuple[str, ...], at: tuple[float, ...] = (0.0, 90.0)) -> list[dict]:
+    """A table's rows, each cell a block of its own set small (`proof_pdf.Set.at`)."""
+    return [{"words": row, "size": 7.5, "at": at[: len(row)], "gap": 3.0} for row in rows]
+
+
+#: Lines of words that say nothing, each spread over the column as a paragraph's line is:
+#: the text's measure, against which a table's cell is narrow.
+_SPREAD = [{"words": _set_words("and the records of each site were kept and the cohort was"),
+            "justified": True}] * 3
+
+
+def test_a_long_form_a_pdf_s_table_s_cells_run_into_defines_nothing(tmp_path: Path) -> None:
+    """The tables fix (pdf-multi-C4, pdf-pubh-C2): a table's cells read as one paragraph
+    ran a long form from one cell into the next, "trial stage" then "(TS)", and G14 warned
+    of the text's form defined again, in a table. Each cell is a paragraph of its own now,
+    and says nothing; a cell that gives the form another meaning of its own is still
+    asked about."""
+    left = [*_set_lines("Methods"), *_SPREAD, *_set_lines("read. The total score (TS) was read."),
+            {"words": _set_words("Table 1. Counts of the records by each site and score."),
+             "size": 7.5},
+            *_cells(("Site", "Score"), ("trial stage", "(TS)"), ("North", "12"), ("South", "14"))]
+    right = [*_set_lines("Results"), *_SPREAD, *_set_lines("read. The TS rose.")]
+    run = _rebuilt_run(tmp_path, [([], left, right)])
+    assert _rebuilt_said(run, "TS") == [], run.language
+    left[-3] = {**left[-3], "words": ("trial stage (TS)", "12")}
+    (tmp_path / "again").mkdir()
+    run = _rebuilt_run(tmp_path / "again", [([], left, right)])
+    assert _rebuilt_said(run, "TS") == [("abbreviation-redefined", True)], run.language
+
+
+def test_a_pdf_s_table_with_no_legend_is_one_display_across_its_pages(tmp_path: Path) -> None:
+    """The tables fix (pdf-med-C1): a protocol's trial registration data, a table with no
+    legend set from a column's end onto the next page, was read as the text, and its
+    definition, "National Fictional Agency (NFA)", made the text's own definition of the
+    form a second; read as the text on its first page and a table of its own on the next,
+    its use there was said used before the text's definition. Its grid of cells is one
+    display now, across both pages, whose definition covers its own uses."""
+    right = [*_SPREAD, *_set_lines("read."),
+             *_cells(("Category", "Detail"), ("Funder", "National Fictional Agency (NFA)"),
+                     ("Status", "Recruiting"))]
+    top = [*_cells(("Sponsor", "NFA"), ("Phase", "Two"), ("Sites", "Four")),
+           *_set_lines("Results"), *_SPREAD,
+           *_set_lines("read. The National Fictional Agency (NFA) paid.", "The NFA held.")]
+    pages = [([], [*_set_lines("Methods"), *_SPREAD, *_set_lines("read.")], right),
+             ([], top, [*_SPREAD, *_set_lines("read.")])]
+    run = _rebuilt_run(tmp_path, pages)
+    assert _rebuilt_said(run, "NFA") == [], run.language
+
+
 def test_a_short_form_in_a_pdf_s_running_head_is_owed_no_definition(tmp_path: Path) -> None:
     """S2 of the design: a running head holding a short form, "JFSR Reports 2026", stood
     among each page's lines and was asked defined. Rebuilt, what the pages repeat at their
@@ -12296,21 +12345,40 @@ def test_a_statement_plain_text_cannot_show_is_not_printed_in_the_medrxiv_sheet(
     assert not any(word in said for word in ("Counts below", "Code availability", "held listing"))
 
 
-def test_a_statement_that_loses_the_deposits_doi_fails_at_submission(project: Path) -> None:
-    from manuscript_guard.gates.data_statement import check_package_doi
+@pytest.mark.parametrize("heading", [
+    None,  # the Data availability statement itself
+    "Code availability", "6. Code availability",
+    # A number in letters, as IEEE's template numbers a section and letters a subsection: the
+    # Code availability statement was not read under it (`data_statement.NUMBERED`).
+    "IV. Code availability", "IV Code availability", "A. Software availability",
+    "VII. CODE AVAILABILITY",
+])  # fmt: skip
+def test_a_statement_that_loses_the_deposits_doi_fails_at_submission(
+    project: Path, heading: str | None
+) -> None:
+    """The deposit's DOI named in the Data availability statement, or in a Code availability
+    statement of its own under a heading numbered or not, as `check` reads it."""
+    from manuscript_guard.running import run_all
 
     _packable(project, doi="10.5281/zenodo.7654321")
     path = main_md(project)
     text = path.read_text(encoding="utf-8")
-    named = text.replace("are all in\nthis repository.",
-                         "are all in this repository, deposited as 10.5281/zenodo.7654321.")
+    deposited = "deposited as 10.5281/zenodo.7654321."
+    if heading is None:
+        named = text.replace("are all in\nthis repository.",
+                             f"are all in this repository, {deposited}")
+    else:
+        named = text.replace("# Funding",
+                             f"# {heading}\n\nThe code is {deposited}\n\n# Funding")
     assert named != text
+
+    def found() -> set[str]:
+        return codes(run_all(project, stage="submission")[0])
+
     path.write_text(named, encoding="utf-8")
-    loaded, _ = load_project(project)
-    assert check_package_doi(loaded, submission=True).ok
+    assert "package-doi-not-named" not in found()
     path.write_text(named.replace("7654321", "7654320"), encoding="utf-8")
-    report = check_package_doi(load_project(project)[0], submission=True)
-    assert [f.code for f in report.failures] == ["package-doi-not-named"]
+    assert "package-doi-not-named" in found()
 
 
 def test_a_sandbox_doi_given_as_the_packages_fails_at_every_stage(project: Path) -> None:

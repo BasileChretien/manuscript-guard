@@ -255,7 +255,7 @@ def annotate_assembled(project, assembled, namespace, results, pandoc: str):
     """Every file of an assembly annotated, anchors numbered across them, as the annotated
     copy and a co-author's reading view both take it: the files with their marks, and the
     marks in document order."""
-    from manuscript_guard.build.assemble import Assembled
+    from manuscript_guard.build.assemble import Assembled, strip_front_matter
     from manuscript_guard.contracts import read_text
     from manuscript_guard.gates.pointers import display_numbers
 
@@ -268,7 +268,10 @@ def annotate_assembled(project, assembled, namespace, results, pandoc: str):
         source = read_text(item.path) if item.path.exists() else item.text
         text, found = annotate(source, namespace, classifier, counter=counter, results=results,
                                project=project, pandoc=pandoc, numbers=numbers)  # fmt: skip
-        marked.append(Assembled(path=item.path, text=text, nocite=item.nocite))
+        # Without the file's own header, as `assemble` gives a file: the title printed is
+        # paper.yaml's, here as in the Word copy, and a stale one in main.md is printed nowhere.
+        marked.append(Assembled(path=item.path, text=strip_front_matter(text)[0],
+                                nocite=item.nocite))  # fmt: skip
         marks.extend(found)
     return marked, marks
 

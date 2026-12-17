@@ -356,7 +356,7 @@ pytestmark = pytest.mark.usefixtures("stopped_if_stuck")
 #: about a hundred papers, one list of each kind, so that fifteen pairs read some 4,500. A
 #: report of "report passages" is written and audited for each input.
 PAIRS = dict.fromkeys(READINGS, 75) | {"check": 6, "import": 1, "finding keys": 6,
-                                      "pdf paragraphs": 6, "pdf sidebars": 6,
+                                      "pdf paragraphs": 6, "pdf sidebars": 6, "pdf tables": 6,
                                       "abstracts read apart": 15, "report passages": 20}
 
 #: The quotation marks the LaTeX reader writes for ``` `` ``` and `''`.
@@ -5358,34 +5358,42 @@ from proof_pdf import knows_word_places  # noqa: E402
 def _blocks_staged(text: str, displays: tuple[tuple[int, int], ...]) -> list[tuple]:
     """The staged Markdown of a PDF as blocks, `("heading", title)`, `("paragraph", its
     lines as one)` and `("display", its lines, ...)`, as `pdf_layouts` gives what is to be
-    read; a display's kind is not in the text, and is left out."""
-    shown = {at for first, last in displays for at in range(first, last + 1)}
+    read: a display's lines are those from its first to its last, the blank lines between
+    its paragraphs left out; its kind is not in the text, and is left out."""
+    ends = dict(displays)
+    lines = text.split("\n")
     out: list[tuple] = []
     current: list[str] = []
-    kind = ""
 
     def done() -> None:
         if current:
-            out.append(("display", tuple(current)) if kind == "display"
-                       else ("paragraph", " ".join(current)))  # fmt: skip
+            out.append(("paragraph", " ".join(current)))
         current.clear()
 
-    for at, line in enumerate(text.split("\n"), 1):
+    at = 1
+    while at <= len(lines):
+        line = lines[at - 1]
+        if at in ends:
+            done()
+            out.append(("display", tuple(one for one in lines[at - 1 : ends[at]] if one)))
+            at = ends[at] + 1
+            continue
         if not line:
             done()
         elif line.startswith("#"):
             done()
             out.append(("heading", line.lstrip("# ")))
         else:
-            kind = "display" if at in shown else "paragraph"
             current.append(line)
+        at += 1
     done()
     return out
 
 
 def _as_markdown(blocks: list[tuple]) -> tuple[str, tuple[tuple[int, int], ...]]:
-    """What `pdf_layouts` says is to be read, as Markdown, each display one block of its
-    lines, and where each display runs, `(first, last)` lines from 1."""
+    """What `pdf_layouts` says is to be read, as Markdown, each display its paragraphs, a
+    blank line between two, and where each display runs, `(first, last)` lines from 1. A
+    display that gives no paragraphs (`pdf_sidebars`) is one paragraph of its lines."""
     lines: list[str] = []
     spans = []
     for block in blocks:
@@ -5396,8 +5404,12 @@ def _as_markdown(blocks: list[tuple]) -> tuple[str, tuple[tuple[int, int], ...]]
         elif block[0] == "paragraph":
             lines.append(block[1])
         else:
-            spans.append((len(lines) + 1, len(lines) + len(block[1])))
-            lines += list(block[1])
+            first, said = len(lines) + 1, list(block[1])
+            for count in block[3] if len(block) > 3 else (len(said),):
+                lines += [*said[:count], ""]
+                said = said[count:]
+            lines.pop()
+            spans.append((first, len(lines)))
     return "\n".join(lines) + "\n", tuple(spans)
 
 
@@ -5662,7 +5674,7 @@ def _a_version_s_amendments_reach_down_their_column(patch: pytest.MonkeyPatch) -
 def _a_display_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
-    patch.setattr(pdf_layout, "_displays", lambda blocks, height, texts: set())
+    patch.setattr(pdf_layout, "_displays", lambda blocks, height, width, texts: set())
 
 
 def _a_figure_s_words_on_a_pdf_s_first_page_may_be_its_sidebar(patch: pytest.MonkeyPatch) -> None:
@@ -5745,6 +5757,82 @@ def _a_pdf_s_statement_under_a_plain_label_is_not_quiet(patch: pytest.MonkeyPatc
     patch.setattr(language, "_plain_statements", lambda hidden, headings: [])
 
 
+from generated import pdf_tables  # noqa: E402
+
+
+@holds(20, pdf_tables())
+def test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph(
+    drawn: dict[str, Any],
+) -> None:
+    """The design of 2026-12-15 (#1091's sequel, "tables"): each table a PDF sets, with a
+    legend or with none, is one display read where the text it stands in ends, its legend
+    and every cell, each cell a paragraph of its own, so that no short form's long form and
+    no sign runs across two cells: a table across a page's top whose cells the text stands
+    under, one whose cell a note's mark sets taller than its row, and one past whose
+    legend's right edge a cell stands; one with no legend, going on onto the next page; and
+    one across a page's foot read after the next column's text. G14 finds on them what it
+    finds on the same paragraphs written as Markdown with the tables as displays."""
+    from proof_pdf import laid_out
+
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing import pdf as pdf_module
+
+    if not knows_word_places():
+        # In the body, so that the broken rules' cases skip with it (`BROKEN`).
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    data, _places = laid_out(drawn["pages"], head=drawn["head"], line_numbers=True)
+    pdf_module._REBUILT.clear()
+    with tempfile.TemporaryDirectory(prefix="mg-tables-") as folder:
+        paper = Path(folder) / "paper.pdf"
+        paper.write_bytes(data)
+        staged = gates._staged_pdf(paper, True)
+        assert staged.placer is not None, staged.read
+    text, displays = staged.files["main.md"], staged.displays.get("main.md") or ()
+    assert _cells_staged(text, displays) == _cells_wanted(drawn["blocks"]), text
+    expected, spans = _as_markdown(drawn["blocks"])
+    assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
+
+
+def _cells_staged(text: str, displays: tuple[tuple[int, int], ...]) -> list[tuple]:
+    """`_blocks_staged`, each display its paragraphs, in the order of their words: a table's
+    cells are read row by row, or a half of the page at a time, as its blocks stand."""
+    ends = dict(displays)
+    lines = text.split("\n")
+    staged = _blocks_staged(text, displays)
+    starts = iter(sorted(ends))
+    out = []
+    for block in staged:
+        if block[0] != "display":
+            out.append(block)
+            continue
+        start = next(starts)
+        groups, current = [], []
+        for line in lines[start - 1 : ends[start]]:
+            if line:
+                current.append(line)
+            elif current:
+                groups.append(tuple(current))
+                current = []
+        groups.append(tuple(current))
+        out.append(("display", tuple(sorted(groups))))
+    return out
+
+
+def _cells_wanted(blocks: list[tuple]) -> list[tuple]:
+    """What `pdf_tables` says is to be read, as `_cells_staged` gives what is read."""
+    out = []
+    for block in blocks:
+        if block[0] != "display":
+            out.append(block)
+            continue
+        said, groups = list(block[1]), []
+        for count in block[3]:
+            groups.append(tuple(said[:count]))
+            said = said[count:]
+        out.append(("display", tuple(sorted(groups))))
+    return out
+
+
 def _a_legend_without(patch: pytest.MonkeyPatch, old: str, new: str) -> None:
     from manuscript_guard.auditing import displays
 
@@ -5823,6 +5911,271 @@ def _a_display_is_its_legend_alone(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout
 
     patch.setattr(pdf_layout._Flow, "of_display", lambda self, kind, block, page=0: False)
+
+
+def _a_table_s_cells_are_one_paragraph(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._Flow.cell
+
+    def cell(self, page: int, block) -> None:
+        self.paragraph -= 1
+        real(self, page, block)
+
+    patch.setattr(pdf_layout._Flow, "cell", cell)
+
+
+def _a_cell_beside_its_row_is_not_the_table_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "in_a_row", lambda self, page, block: False)
+
+
+def _a_cell_taller_by_its_mark_is_not_the_table_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def of_display(self, kind: str, block, page: int = 0) -> bool:
+        if self.display is None or not (self.under_display(page, block)
+                                        or self.in_a_row(page, block)):  # fmt: skip
+            return False
+        sized = (abs(block.height - self.display_height) < pdf_layout.LEGEND_SIZE
+                 and self.display_height < self.height - pdf_layout.SMALLER)  # fmt: skip
+        return kind in ("fragment", "small") or sized
+
+    patch.setattr(pdf_layout._Flow, "of_display", of_display)
+
+
+def _a_legend_is_read_apart_from_its_cells(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "beside_display", lambda self, page, block: False)
+
+
+def _a_table_across_is_read_a_half_at_a_time(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_gathered", lambda read, grids: read)
+
+
+def _a_table_goes_on_as_another(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "goes_on", lambda self, page: False)
+
+
+def _a_table_without_a_legend_is_the_text_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_grids", lambda blocks, height, width, apart=None: [])
+
+
+def _a_row_of_one_cell_ends_a_grid(patch: pytest.MonkeyPatch) -> None:
+    """A row of one cell no row of its grid, and between two rows it parts them, as a
+    legend does."""
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._runs
+
+    def runs(rows, height, legends):
+        ones = [row[0] for row in rows if len(row) == 1]
+        return real([row for row in rows if len(row) > 1], height, [*legends, *ones])
+
+    patch.setattr(pdf_layout, "_runs", runs)
+
+
+def _a_raised_mark_parts_a_row(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_one_row",
+                  lambda one, other: abs(one.y0 - other.y0) <= pdf_layout.BASELINE)
+
+
+def _a_grid_takes_a_block_of_the_other_column_level_with_a_row(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """As the tables fix had it before its round 1: a block in one row with a grid's cells
+    was its cell, in whichever column of the page it stood."""
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_in_its_columns", lambda run, middle: run)
+
+
+def _a_block_a_grid_left_out_is_the_table_s_by_its_row(patch: pytest.MonkeyPatch) -> None:
+    """A block a grid's row left out as the other column's (`_Flow.apart`) is taken back
+    into the table by its row."""
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._Flow.in_a_row
+
+    def in_a_row(self, page, block):
+        kept, self.apart = self.apart, set()
+        try:
+            return real(self, page, block)
+        finally:
+            self.apart = kept
+
+    patch.setattr(pdf_layout._Flow, "in_a_row", in_a_row)
+
+
+def _a_block_of_the_other_column_is_in_a_table_s_rows(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before its round 1: a block in one row with a display's
+    cells was the display's, whichever column it stood in."""
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "in_the_other_column", lambda self, block: False)
+
+
+def _the_other_column_s_side(patch: pytest.MonkeyPatch, rule) -> None:
+    """`_Flow.in_the_other_column` as `rule(flow, block, side)` has it, where `block` stands
+    wholly in one column of a page set in two and the display being read in the other."""
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def in_the_other_column(self, block):
+        if self.middle is None or self.display_head is None:
+            return False
+        side = layout._column_side(self.display_left, self.display_right, self.middle)
+        if side == 0 or layout._column_side(block.x0, block.x1, self.middle) != -side:
+            return False
+        return rule(self, block, side)
+
+    patch.setattr(layout._Flow, "in_the_other_column", in_the_other_column)
+
+
+def _under_the_text_beside(flow, block) -> bool:
+    return any(left < block.x1 and block.x0 < right for left, right in flow.display_text)
+
+
+def _a_block_of_the_other_column_under_no_text_beside_a_table_is_in_its_rows(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """As the tables fix had it after its round 1: a block of the other column was the
+    table's by its row unless the text read beside the table stood over it."""
+    _the_other_column_s_side(patch, lambda flow, block, side: _under_the_text_beside(flow, block))
+
+
+def _a_table_under_a_legend_in_one_column_takes_none_of_the_other(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """A table whose legend and cells read so far stand in one column takes no block of the
+    other, though its head row stands in both."""
+    _the_other_column_s_side(patch, lambda flow, block, side: True)
+
+
+def _a_note_under_the_text_beside_a_table_across_its_head_band_is_in_its_rows(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Only the head row tells a table in one column: a note under the text read beside the
+    table is its by its row, where a block of that text stands level with the head row."""
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def alone(flow, block, side):
+        top, foot = flow.display_top - layout.BASELINE, flow.display_head.y1 + layout.BASELINE
+        return all(layout._column_side(one.x0, one.x1, flow.middle) == side
+                   for one in flow.blocks if top <= one.y0 <= foot)  # fmt: skip
+
+    _the_other_column_s_side(patch, alone)
+
+
+def _a_table_s_cells_no_legend_reaches_may_be_a_sidebar(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout as layout
+
+    def displays(blocks, height, width, texts):
+        # Before the tables fix: a display's blocks are its legend's and those under it.
+        legends = [one for one in blocks if layout._labelled(one, height)]
+        shown = {id(one) for one in legends}
+        for legend in legends:
+            shown |= layout._under(legend, blocks, height, texts)
+            if layout._figure_legend(legend, height):
+                shown |= layout._drawn(legend, blocks, height, texts)
+        return shown
+
+    patch.setattr(layout, "_displays", displays)
+
+
+def _a_legend_under_a_table_opens_a_display(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "under_its_table", lambda self, page, block: False)
+
+
+def _a_legend_between_two_tables_goes_with_the_one_above(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_table_below", lambda after, grids, page, met: None)
+
+
+def _a_grid_runs_through_a_legend(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_legend_between", lambda run, row, legends: False)
+
+
+def _a_grid_is_read_down_the_whole_page(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2: one run of rows down the page, which a
+    row that does not go on with it ends, so that a table in the other column, its rows at
+    the same heights, cut the first."""
+    from manuscript_guard.auditing import pdf_layout
+
+    def runs(rows, height, legends):
+        found, run = [], []
+        for row in sorted(rows, key=lambda one: one[0].y0):
+            if run and pdf_layout._grid_row(run, row, height) and not (
+                    pdf_layout._legend_between(run, row, legends)):  # fmt: skip
+                run.append(row)
+                continue
+            found.append(run)
+            run = [row] if len(row) > 1 else []
+        return [*found, run]
+
+    patch.setattr(pdf_layout, "_runs", runs)
+
+
+def _without_headings(patch: pytest.MonkeyPatch, owner: object, name: str) -> None:
+    """`owner.name` run as though no block held a section's name alone."""
+    from manuscript_guard.auditing import pdf_layout
+
+    kept, named = getattr(owner, name), pdf_layout._names_a_section
+
+    def run(*given, **options):
+        pdf_layout._names_a_section = lambda block: False
+        try:
+            return kept(*given, **options)
+        finally:
+            pdf_layout._names_a_section = named
+
+    patch.setattr(owner, name, run)
+
+
+def _a_grid_takes_a_heading_for_a_row(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2, whose reference list's heading, set at the
+    left edge of a table of datasets over it, was a row of the table."""
+    from manuscript_guard.auditing import pdf_layout
+
+    _without_headings(patch, pdf_layout, "_grids")
+
+
+def _a_heading_under_a_table_is_its_cell(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    _without_headings(patch, pdf_layout._Flow, "read")
+
+
+def _a_table_with_no_legend_takes_what_stands_under_it(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before pdf-biol-C2, whose reference entries, set small under
+    a table of datasets with no legend, were read in it."""
+    from manuscript_guard.auditing import pdf_layout
+
+    def of_display(self, kind, block, page=0):
+        if self.display is None or not (self.under_display(page, block)
+                                        or self.in_a_row(page, block)):  # fmt: skip
+            return False
+        apart = min(abs(block.height - self.display_height),
+                    abs(pdf_layout._size(block) - self.display_height))  # fmt: skip
+        sized = (apart < pdf_layout.LEGEND_SIZE
+                 and self.display_height < self.height - pdf_layout.SMALLER)  # fmt: skip
+        return kind in ("fragment", "small") or sized
+
+    patch.setattr(pdf_layout._Flow, "of_display", of_display)
 
 
 def _nothing_a_page_repeats_is_taken_out(patch: pytest.MonkeyPatch) -> None:
@@ -7646,12 +7999,13 @@ def _the_other_authors_say_none_for_all(patch: pytest.MonkeyPatch) -> None:
 
 # ------------------------------------------------- the statements every paper makes
 
-from generated import DECLARED_BODIES, DECLARED_PLANTED, statement_papers  # noqa: E402
+from generated import CODE_BODY, DECLARED_BODIES, DECLARED_PLANTED, statement_papers  # noqa: E402
 
 
 @holds(100, statement_papers())
 def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said(
-    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]],
+    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str],
+                 list[tuple[str | None, str]]],
 ) -> None:
     """G4 finds each statement every paper makes under a heading, numbered or not, after a
     label of any of four shapes, as a sentence of a Declarations section, and an ethics
@@ -7666,19 +8020,29 @@ def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_s
     availability heading numbered in letters, "IV. Data availability", "IV Data availability"
     or "A. Data availability", is the statement for G4's data checks too, and a subsection
     whose title opens with a word of one letter, "A data sharing agreement", is none for
-    either (`data_statement.NUMBERED`)."""
+    either (`data_statement.NUMBERED`). So is a Code availability heading, where G4 looks for
+    the package's DOI besides the data statement: "IV. Code availability", "IV Code
+    availability" or "A. Code availability" is the statement, and "A software availability
+    survey" none (`data_statement.CODE_HEADING`)."""
+    from manuscript_guard.gates import data_statement
     from manuscript_guard.gates.data_statement import statement_text
     from manuscript_guard.gates.statements import empty_headings, missing, stated
 
     planted = list(DECLARED_PLANTED)
-    paper, removed, emptied, restated, numbered = drawn
-    for text in (paper, *restated, *numbered):
+    paper, removed, emptied, restated, numbered, code_titled = drawn
+    for text in (paper, *restated, *numbered, *(text for _title, text in code_titled)):
         shown = sorted(heading.title for heading in empty_headings(text))
         assert shown == sorted(planted), (shown, text)
         assert missing(stated(text)) == [], (stated(text), text)
     for text in numbered:
         found = statement_text(text)
         assert found is not None and DECLARED_BODIES["data"] in found, (found, text)
+    for title, text in code_titled:
+        found = statement_text(text, data_statement.CODE_HEADING)
+        if title is None:
+            assert found is None, (found, text)
+        else:
+            assert found is not None and CODE_BODY in found, (title, found, text)
     for kind, changed in removed:
         assert missing(stated(changed)) == [kind], (kind, stated(changed), changed)
         if kind == "data":
@@ -7857,6 +8221,32 @@ def _a_roman_numeral_without_its_stop_is_no_number(patch: pytest.MonkeyPatch) ->
 
 def _a_word_of_one_letter_is_a_heading_s_number(patch: pytest.MonkeyPatch) -> None:
     _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.?)\s+)?")
+
+
+def _code_numbered(patch: pytest.MonkeyPatch, number: str) -> None:
+    """A Code availability heading with `number` before its title, in place of
+    `data_statement.NUMBERED`."""
+    from manuscript_guard.gates import data_statement
+
+    patch.setattr(data_statement, "CODE_HEADING",
+                  data_statement.CODE_HEADING.replace(data_statement.NUMBERED, number, 1))
+
+
+def _a_code_heading_s_number_in_letters_is_part_of_its_title(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Marks and digits alone before the title, as the heading was written before."""
+    _code_numbered(patch, r"^[\W\d]*")
+
+
+def _a_roman_numeral_without_its_stop_is_no_code_heading_s_number(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    _code_numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.|[A-Z]\.)\s+)?")
+
+
+def _a_word_of_one_letter_is_a_code_heading_s_number(patch: pytest.MonkeyPatch) -> None:
+    _code_numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.?)\s+)?")
 
 
 def _a_label_opens_no_statement(patch: pytest.MonkeyPatch) -> None:
@@ -38960,6 +39350,98 @@ BROKEN = {
         _a_display_is_its_legend_alone,
         test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset,
     ),
+    "a PDF's table's cells are one paragraph": (
+        _a_table_s_cells_are_one_paragraph,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's cell in a table's row past its legend is the text's": (
+        _a_cell_beside_its_row_is_not_the_table_s,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's cell set taller by a note's mark is the text's": (
+        _a_cell_taller_by_its_mark_is_not_the_table_s,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's legend read before the next column's text is apart from its cells": (
+        _a_legend_is_read_apart_from_its_cells,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table across both columns is read a column at a time": (
+        _a_table_across_is_read_a_half_at_a_time,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table going on onto the next page is another there": (
+        _a_table_goes_on_as_another,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table with no legend is the text's": (
+        _a_table_without_a_legend_is_the_text_s,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table's row of one cell ends its grid": (
+        _a_row_of_one_cell_ends_a_grid,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table's cells no legend reaches may be the first page's sidebar": (
+        _a_table_s_cells_no_legend_reaches_may_be_a_sidebar,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's legend set under its table's cells opens a display of its own": (
+        _a_legend_under_a_table_opens_a_display,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's legend between two tables goes with the table above it": (
+        _a_legend_between_two_tables_goes_with_the_one_above,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid runs on through a legend between two tables": (
+        _a_grid_runs_through_a_legend,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grids are one run of rows down the whole page": (
+        _a_grid_is_read_down_the_whole_page,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid takes a heading set under its rows for a row": (
+        _a_grid_takes_a_heading_for_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's heading under a table is a cell of it": (
+        _a_heading_under_a_table_is_its_cell,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table with no legend takes what stands under it": (
+        _a_table_with_no_legend_takes_what_stands_under_it,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's cell whose note's mark is raised stands in no row": (
+        _a_raised_mark_parts_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid takes a block of the other column level with a row": (
+        _a_grid_takes_a_block_of_the_other_column_level_with_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a block a PDF's grid left out is the table's by its row": (
+        _a_block_a_grid_left_out_is_the_table_s_by_its_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's block of the other column is in a table's rows": (
+        _a_block_of_the_other_column_is_in_a_table_s_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's block of the other column under no text beside a table is in its rows": (
+        _a_block_of_the_other_column_under_no_text_beside_a_table_is_in_its_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's table under a legend in one column takes none of the other": (
+        _a_table_under_a_legend_in_one_column_takes_none_of_the_other,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's note under the text beside a table across its head band is in its rows": (
+        _a_note_under_the_text_beside_a_table_across_its_head_band_is_in_its_rows,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
     "nothing a PDF's pages repeat is taken out": (
         _nothing_a_page_repeats_is_taken_out,
         test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset,
@@ -49986,6 +50468,18 @@ BROKEN = {
     ),
     "a word of one letter is a heading's number": (
         _a_word_of_one_letter_is_a_heading_s_number,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a code heading's number in letters is part of its title": (
+        _a_code_heading_s_number_in_letters_is_part_of_its_title,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a Roman numeral without its stop is no code heading's number": (
+        _a_roman_numeral_without_its_stop_is_no_code_heading_s_number,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a word of one letter is a code heading's number": (
+        _a_word_of_one_letter_is_a_code_heading_s_number,
         test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
     ),
     "a tag in a saved page is a space": (

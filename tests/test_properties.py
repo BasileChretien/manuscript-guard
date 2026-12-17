@@ -5945,6 +5945,41 @@ def _a_raised_mark_parts_a_row(patch: pytest.MonkeyPatch) -> None:
                   lambda one, other: abs(one.y0 - other.y0) <= pdf_layout.BASELINE)
 
 
+def _a_grid_takes_a_block_of_the_other_column_level_with_a_row(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """As the tables fix had it before its round 1: a block in one row with a grid's cells
+    was its cell, in whichever column of the page it stood."""
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout, "_in_its_columns", lambda run, middle: run)
+
+
+def _a_block_a_grid_left_out_is_the_table_s_by_its_row(patch: pytest.MonkeyPatch) -> None:
+    """A block a grid's row left out as the other column's (`_Flow.apart`) is taken back
+    into the table by its row."""
+    from manuscript_guard.auditing import pdf_layout
+
+    real = pdf_layout._Flow.in_a_row
+
+    def in_a_row(self, page, block):
+        kept, self.apart = self.apart, set()
+        try:
+            return real(self, page, block)
+        finally:
+            self.apart = kept
+
+    patch.setattr(pdf_layout._Flow, "in_a_row", in_a_row)
+
+
+def _a_block_under_the_text_beside_a_table_is_in_its_rows(patch: pytest.MonkeyPatch) -> None:
+    """As the tables fix had it before its round 1: a block in one row with a display's
+    cells was the display's, under the other column's text read beside it or not."""
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout._Flow, "in_the_text_beside", lambda self, block: False)
+
+
 def _a_table_s_cells_no_legend_reaches_may_be_a_sidebar(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import pdf_layout as layout
 
@@ -37752,6 +37787,18 @@ BROKEN = {
     ),
     "a PDF's cell whose note's mark is raised stands in no row": (
         _a_raised_mark_parts_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's grid takes a block of the other column level with a row": (
+        _a_grid_takes_a_block_of_the_other_column_level_with_a_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a block a PDF's grid left out is the table's by its row": (
+        _a_block_a_grid_left_out_is_the_table_s_by_its_row,
+        test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
+    ),
+    "a PDF's block under the text beside a table is in its rows": (
+        _a_block_under_the_text_beside_a_table_is_in_its_rows,
         test_a_pdf_s_tables_are_read_each_whole_and_each_cell_a_paragraph,
     ),
     "nothing a PDF's pages repeat is taken out": (

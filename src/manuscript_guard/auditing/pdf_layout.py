@@ -984,7 +984,8 @@ def goes_on(block: Block) -> bool:
     return heading_title(block.lines[0].text) is None
 
 
-def _grids(blocks: list[Block], height: float, width: float) -> list[list[Block]]:
+def _grids(blocks: list[Block], height: float, width: float,
+           apart: set[int] | None = None) -> list[list[Block]]:  # fmt: skip
     """The tables a page sets as a grid of cells, each its blocks: its rows (`GRID_ROWS`),
     and the blocks set small or narrow and short that stand inside the rows' bounds, a
     label that spans a row ("Body mass index") or two cells pdftotext reads as one line; each
@@ -994,7 +995,10 @@ def _grids(blocks: list[Block], height: float, width: float) -> list[list[Block]
     legend set between two rows ends the grid, as the next table's legend stands between two
     tables stacked; and so does a line that holds a section's name alone
     (`_names_a_section`), which is no cell, as a reference list's heading set under a table
-    of datasets at its first column's left edge (pdf-biol-C2 of the real-paper corpus)."""
+    of datasets at its first column's left edge (pdf-biol-C2 of the real-paper corpus). On a
+    page set in two columns, a block of a row on a side of the page's middle on which no
+    block of the other rows stands is no cell of it (`_in_its_columns`): the `id` of each
+    is added to `apart`."""
     legends = [block for block in blocks
                if _labelled(block, height) or _names_a_section(block)]  # fmt: skip
     cells = [block for block in blocks
@@ -1010,8 +1014,15 @@ def _grids(blocks: list[Block], height: float, width: float) -> list[list[Block]
             rows.append([block])
         else:
             row.append(block)
-    found = [run for run in _runs(rows, height, legends)
-             if sum(len(one) > 1 for one in run) >= GRID_ROWS]  # fmt: skip
+    middle = _columns_middle(blocks)
+    found = []
+    for run in _runs(rows, height, legends):
+        kept = _in_its_columns(run, middle)
+        if sum(len(one) > 1 for one in kept) >= GRID_ROWS:
+            found.append(kept)
+            if apart is not None:
+                apart.update(id(one) for row in run for one in row
+                             if all(one is not cell for cells in kept for cell in cells))
     small = [block for block in blocks if _kind(block, height, width) in ("fragment", "small")
              and not _names_a_section(block)]  # fmt: skip
     grids = []
@@ -1023,6 +1034,38 @@ def _grids(blocks: list[Block], height: float, width: float) -> list[list[Block]
                   and top <= one.y0 and one.y1 <= foot]  # fmt: skip
         grids.append(list({id(one): one for one in [*taken, *inside]}.values()))
     return grids
+
+
+def _column_side(left: float, right: float, middle: float) -> int:
+    """Which side of a two-column page's `middle` what runs from `left` to `right` stands
+    wholly on, -1 the left and 1 the right, or 0 where it stands across it."""
+    return -1 if right <= middle else 1 if left >= middle else 0
+
+
+def _in_its_columns(run: list[list[Block]], middle: float | None) -> list[list[Block]]:
+    """A grid's rows `run`, on a page set in two columns parted at `middle`, each without the
+    blocks of words (`_worded`) that stand wholly on a side of it on which no block of the
+    other rows stands: the other column's, as a note set small at that column's foot,
+    level with a row of a table in this one (round 1 of #1122), or a heading level with a
+    row of a table in the other column (pmc-PMC11332986 of the reading measure, whose
+    table was cut in two at it). A number or a figure's tick stays. On a page of one
+    column, `run` as it is."""
+    if middle is None:
+        return run
+    kept = []
+    for at, row in enumerate(run):
+        sides = {_column_side(one.x0, one.x1, middle) for below, other in enumerate(run)
+                 if below != at for one in other} | {0}  # fmt: skip
+        kept.append([one for one in row
+                     if _column_side(one.x0, one.x1, middle) in sides or not _worded(one)])
+    return [row for row in kept if row]
+
+
+def _worded(block: Block) -> bool:
+    """Whether `block` holds two words or more with a letter in each, as a line of the text
+    does, and a number or a figure's tick, "-0.5" or "Re", does not."""
+    return sum(any(letter.isalpha() for letter in word)
+               for line in block.lines for word in line.text.split()) >= 2  # fmt: skip
 
 
 def _runs(rows: list[list[Block]], height: float,
@@ -1140,11 +1183,12 @@ class _Flow:
     open_height: float = 0.0
     #: The size the open paragraph's block is set at (`_size`).
     open_size: float = 0.0
-    #: The display being read, its legend's height, and the page, the foot of its lowest
-    #: block so far and the left and right of its blocks.
+    #: The display being read, its legend's height, and the page, the top of its first
+    #: block, the foot of its lowest block so far and the left and right of its blocks.
     display: int | None = None
     display_height: float = 0.0
     display_page: int = 0
+    display_top: float = 0.0
     display_foot: float = 0.0
     display_left: float = 0.0
     display_right: float = 0.0
@@ -1153,6 +1197,15 @@ class _Flow:
     #: Whether a block of the text beside the display was read after its rows
     #: (`beside_display`): a block of the display read after it takes them with it.
     display_apart: bool = False
+    #: The left and right of each block of the text read beside the display
+    #: (`beside_display`), on its page, that reaches below the display's top: not the text
+    #: over a table set across the page, read before the cells of its other half.
+    display_text: list[tuple[float, float]] = field(default_factory=list)
+    #: The middle of the page being read where it is set in two columns, else None
+    #: (`_columns_middle`), and the `id` of each block of it a grid's row left out as the
+    #: other column's (`_in_its_columns`).
+    middle: float | None = None
+    apart: set[int] = field(default_factory=set)
     #: The tables' grids (`_grids`) met so far, `(page, its index)`.
     grids: set[tuple[int, int]] = field(default_factory=set)
     #: Whether the display being read has a legend: a table found by its grid has none
@@ -1194,7 +1247,7 @@ class _Flow:
             self.display_shut = False
             self.display = len(self.displays)
             self.displays.append(kind)
-            self.display_page, self.display_foot = page, block.y1
+            self.display_page, self.display_top, self.display_foot = page, block.y0, block.y1
             self.display_left, self.display_right = block.x0, block.x1
         self.display_legend = True
         self.display_height = block.height
@@ -1202,6 +1255,7 @@ class _Flow:
         self.display_left = min(self.display_left, block.x0)
         self.display_right = max(self.display_right, block.x1)
         self.display_cells = []
+        self.display_text = []
         self.display_apart = False
         sink = self.sink()
         sink += [(line, page, self.paragraph, self.display) for line in block.lines]
@@ -1257,9 +1311,26 @@ class _Flow:
         """Whether `block` stands in a row of the display being read: on its page, in one row
         with one of the display's blocks after its legend (`_one_row`), as a table's cell
         stands beside the cells of its row, past the legend's right edge where the table is
-        set wider than its legend."""
+        set wider than its legend; and not the other column's, a grid's row having left it
+        out (`apart`), or standing under the text read beside the display
+        (`in_the_text_beside`)."""
         return (self.display is not None and page == self.display_page
+                and id(block) not in self.apart and not self.in_the_text_beside(block)
                 and any(_one_row(block, cell) for cell in self.display_cells))  # fmt: skip
+
+    def in_the_text_beside(self, block: Block) -> bool:
+        """Whether `block` stands in the other column from the display being read, on a page
+        set in two columns (`middle`), over some of the width of a block of the text read
+        beside the display (`display_text`): a note set small at that column's foot, level
+        with a row of a table in this one, is the text's (round 1 of #1122: it was read in
+        the table, and the short forms it defined with it)."""
+        if self.middle is None:
+            return False
+        side = _column_side(block.x0, block.x1, self.middle)
+        return (side != 0
+                and _column_side(self.display_left, self.display_right, self.middle) == -side
+                and any(left < block.x1 and block.x0 < right
+                        for left, right in self.display_text))  # fmt: skip
 
     def beside_display(self, page: int, block: Block) -> bool:
         """Whether `block` stands beside the display being read, on its page and over none
@@ -1294,6 +1365,8 @@ class _Flow:
         self.flush_held()
         if self.beside_display(page, block):
             self.display_apart = True
+            if block.y1 > self.display_top:
+                self.display_text.append((block.x0, block.x1))
         else:
             self.display = None
         joined = (self.open is not None and kind == "body" and goes_on(block)
@@ -1373,8 +1446,9 @@ class _Flow:
                 self.unlabelled(page, block)
             elif page != self.display_page:
                 # Gone on onto this page: what stands under it here is under it.
-                self.display_page, self.display_foot = page, block.y1
+                self.display_page, self.display_top, self.display_foot = page, block.y0, block.y1
                 self.display_left, self.display_right = block.x0, block.x1
+                self.display_text = []
         self.cell(page, block)
 
     def goes_on(self, page: int) -> bool:
@@ -1391,9 +1465,10 @@ class _Flow:
         self.display = len(self.displays)
         self.displays.append("table")
         self.display_height = _size(block)
-        self.display_page, self.display_foot = page, block.y1
+        self.display_page, self.display_top, self.display_foot = page, block.y0, block.y1
         self.display_left, self.display_right = block.x0, block.x1
         self.display_cells = []
+        self.display_text = []
         self.display_apart = False
         self.display_legend = False
         self.display_shut = False
@@ -1500,7 +1575,8 @@ def rebuilt(text: str) -> Layout:
                   for block in [*side, *marked]]  # fmt: skip
         counted = 0
         read = ordered(_one_baseline(blocks))
-        found = _grids(read, flow.height, flow.width)
+        flow.middle, flow.apart = _columns_middle(read), set()
+        found = _grids(read, flow.height, flow.width, flow.apart)
         read = _gathered(read, found)
         kinds = [_kind(block, flow.height, flow.width) for block in read]
         grids = {id(block): (at, grid) for at, grid in enumerate(found) for block in grid}

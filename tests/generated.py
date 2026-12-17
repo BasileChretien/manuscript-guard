@@ -3802,6 +3802,30 @@ TABLE_THIRD = (
     "These counts held whichever site was left out, and whichever week was read first.",
     "The weekly notes of two sites were kept apart from the records of the whole cohort.",
 )
+#: The paragraphs of `pdf_tables`'s fourth page, the left column's and the right's, two
+#: lines longer so that it runs on beside the table, and the note set small in the right
+#: column, level with a row of the left column's table: wider than a grid's cell may be
+#: (`GRID_WIDE` of the text's width), so that only its row could take it into the table.
+TABLE_LEVEL = (
+    "Each week the nurses of every site wrote down who had fallen, where it happened and "
+    "what the person was doing at the time, and the forms were sent on to the study team.",
+    "At the end of the study the forms of all the sites were read by two of the team, "
+    "each without the other, and the two lists of those who had fallen were compared. "
+    "Where the two lists differed, the forms were read a third time, and the fall was "
+    "counted as that reading said.",
+    "Falls were counted once a person, in whichever ward they were.",
+)
+#: The paragraphs of `pdf_tables`'s fifth page: the left column's over its table, the
+#: right's beside it, of as many lines, then the heading set level with a row of the table
+#: and the paragraph under that heading.
+TABLE_HEADED = (
+    "The nurses of each ward wrote the date of every fall in a book kept at the desk, and "
+    "the books were collected by the study team at the end of every month of the study.",
+    "A fall was any event in which a person came to rest on the floor without meaning to, "
+    "whether or not the person was hurt, and whether or not anyone saw it happen at all.",
+    "Data analysis",
+    "The falls of each ward were counted by month and compared between the two towns.",
+)
 #: A head row's cell set wide under a legend, a note's mark raised after it, so that its
 #: block is taller than its row's; and one across the page's middle, from the second of
 #: `TABLE_ACROSS`.
@@ -3836,13 +3860,21 @@ def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
     right under its rows across the column, which is the text's; and one under a legend, a
     heading set right under its rows, which is the text's (pdf-biol-C2 of the real-paper
     corpus, whose reference list's heading and entries were read in a table of datasets
-    over them). Which row of the first table sets the short form, how many rows each table
-    has, its words and its size are drawn.
+    over them). And on a fourth page, a table under a legend in the left column, and in the
+    right a paragraph that runs on beside it and a note set small level with one of its
+    rows, which is the text's (round 1 of #1122: it was read in the table); and on a fifth,
+    the same with,
+    in the right column, a heading level with one of the table's rows under a paragraph that
+    ends over the table, then its paragraph, which are the text's (round 1 of #1122:
+    pmc-PMC11332986 of the reading measure, among others, read such a heading in the table,
+    and cut its table in two at it). Which row of the first table sets the short form, how
+    many rows each table has, which rows the note and the heading are level with, its words
+    and its size are drawn.
 
     Gives what `pdf_layouts` gives: the pages, the head, and `blocks`, each table a
     `("display", lines, "table", paragraphs)` of its legend's lines, one paragraph, and its
     cells, each a paragraph of one line, row by row."""
-    from proof_pdf import COLUMN, LEFT, RIGHT, width
+    from proof_pdf import AROUND, BODY_LEADING, COLUMN, LEFT, RIGHT, width
 
     from manuscript_guard.auditing.pdf_layout import CROSSING, GAP
 
@@ -3992,9 +4024,44 @@ def pdf_tables(draw: st.DrawFn) -> dict[str, Any]:
                      TABLE_COLUMN),
               *close("Conclusions"), *small(concluded, TABLE_ROW),
               *paragraph(list(TABLE_PLENTY) * 12)]
+    # A fourth page: a table in the left column, and in the right, under a paragraph two
+    # lines longer than the left column's over it, a note set small level with one of its
+    # rows.
+    told, beside_told, counted = TABLE_LEVEL
+    told_lines = paragraph(told.split())
+    level_rows = rows_of(draw(st.integers(2, 3)))
+    level = table(["Table", "7.", f"{draw(capital)}."], level_rows, TABLE_COLUMN)
+    beside_lines = paragraph(beside_told.split())
+    assert len(beside_lines) == len(told_lines) + 2
+    # The rows stand one under the other by their size and the space between them
+    # (`laid_out`), the first that space under the legend; the note as far under the
+    # paragraph as the row it is level with under the legend, less the paragraph's two
+    # more lines: a row under the first.
+    row = draw(st.integers(1, len(level_rows) - 1))
+    blocks.append(("paragraph", counted))
+    note = {"words": tuple(counted.split()), "size": size,
+            "gap": (row + 1) * (size * 1.22 + TABLE_ROW) - 2 * BODY_LEADING}
+    fifth = ([], [*told_lines, *level], [*beside_lines, note])
+    # A fifth page: the same, with a heading of the text's size in the right column, level
+    # with one of the table's rows, then its paragraph. No space is set between the text
+    # and the heading as between the text and a display (`AROUND`): the heading's own is
+    # that much more than the note's. The paragraph under it stands a little apart, so
+    # that the heading is a block of its own.
+    opened, over_it, titled, under_it = TABLE_HEADED
+    opened_lines = paragraph(opened.split())
+    headed_rows = rows_of(draw(st.integers(2, 3)))
+    headed = table(["Table", "8.", f"{draw(capital)}."], headed_rows, TABLE_COLUMN)
+    over_lines = paragraph(over_it.split())
+    assert len(opened_lines) == len(over_lines)
+    row = draw(st.integers(0, len(headed_rows) - 1))
+    title = [{**line, "gap": AROUND + (row + 1) * (size * 1.22 + TABLE_ROW)}
+             for line in heading(titled)]  # fmt: skip
+    under_lines = paragraph(under_it.split())
+    under_lines[0] = {**under_lines[0], "gap": TABLE_ROW}
+    sixth = ([], [*opened_lines, *headed], [*over_lines, *title, *under_lines])
     head = f"Journal of Fictional Studies {draw(st.integers(2001, 2030))}"
-    return {"pages": [(across, left, right), ([], second, beside, foot), ([], third, fourth)],
-            "head": head, "blocks": blocks}
+    return {"pages": [(across, left, right), ([], second, beside, foot), ([], third, fourth),
+                      fifth, sixth], "head": head, "blocks": blocks}
 
 
 def _display(draw: st.DrawFn, words: st.SearchStrategy[str], number: int, figure: bool,

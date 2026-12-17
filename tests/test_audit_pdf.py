@@ -2511,6 +2511,62 @@ def test_a_pdf_table_s_note_defines_the_short_form_its_cells_use(
     assert not said, said
 
 
+def test_a_note_of_the_other_column_level_with_a_pdf_table_s_row_is_the_text_s(
+    tmp_path: Path, capsys
+) -> None:
+    """Round 1 of #1122: a note set small at the foot of the right column, level with the
+    last row of a table at the left column's foot, is the text's, as it is set lower:
+    the table's HR is used before the note defines it. Read as a cell of the table, by
+    its grid or by its row, the note was the table's, and the finding was lost."""
+    from proof_pdf import knows_word_places, laid_out
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+
+    def row(cells: list[str], gap: float = 2.0) -> dict:
+        return {**_row(cells, gap), "at": (0.0, 90.0, 160.0)}
+
+    said, short = [], "We read the records of the cohort again."
+    for gap in (0.0, 2.16, 9.16):
+        left = [*(_said(short) for _ in range(6)), _said("Table 2. Falls by group.", 7.0, 12.0),
+                row(["Group", "Cases", "HR"], 4.0), row(["Control", "12", "1.00"]),
+                row(["Treated", "7", "0.58"]), row(["Mixed", "9", "0.75"])]
+        right = [_said("The BMI of each patient was read."), *(_said(short) for _ in range(9)),
+                 _said("BMI = body mass index; HR = hazard ratio.", 7.0, gap)]
+        data, _places = laid_out([([_said("Falls in two towns", 14.0)], left, right)])
+        paper = tmp_path / f"paper-{gap:g}.pdf"
+        paper.write_bytes(data)
+        shown = _displays_of(paper)
+        assert shown["BMI = body mass index; HR = hazard ratio."] is None, (gap, shown)
+        reading._REBUILT.clear()
+        _code, report, _err = audited(capsys, str(paper))
+        said.append(sorted(f["message"] for f in report["findings"]
+                           if f["message"].startswith("HR ")))  # fmt: skip
+    assert said == [["HR is used here, and defined later at page 1, line 31"]] * 3, said
+
+
+def test_a_pdf_grid_leaves_out_words_of_the_other_column_and_keeps_a_number() -> None:
+    """Round 1 of #1122: on a page set in two columns, a grid's row leaves out a block of
+    words that stands on a side of the page's middle on which no block of its other rows
+    stands, a heading of the other column level with a row, and keeps a number or a
+    figure's tick there (pmc-PMC13226656 of the reading measure, whose ticks were read as
+    its text without that), and on a page of one column, everything."""
+    from manuscript_guard.auditing.pdf_layout import Block, Line, Word, _in_its_columns
+
+    def block(x0: float, y0: float, text: str) -> Block:
+        x1 = x0 + 5.0 * len(text)
+        line = Line(x0, y0, x1, y0 + 7.0, [Word(x0, y0, x1, y0 + 7.0, text)])
+        return Block(x0, y0, x1, y0 + 7.0, [line])
+
+    rows = [[block(56.0, y, "Group"), block(146.0, y, "1.00")] for y in (100.0, 110.0, 120.0)]
+    for one, stays in ((block(310.0, 110.0, "Data analysis"), False),
+                       (block(310.0, 110.0, "-0.5"), True)):  # fmt: skip
+        run = [rows[0], [*rows[1], one], rows[2]]
+        kept = _in_its_columns(run, 263.0)
+        assert any(other is one for row in kept for other in row) is stays, (one, kept)
+        assert _in_its_columns(run, None) == run
+
+
 def _displays_of(paper: Path) -> dict[str, int | None]:
     """The display each line of `paper` is read in, by its words."""
     from manuscript_guard.auditing import pdf_layout

@@ -406,18 +406,23 @@ def cited_by_identifier(assembled) -> tuple[str, ...]:
     build reads its text (`outside_code`). Any one has no Zotero item, so a live build of
     either document is one citeproc formats, and both are, as `--offline` builds them: then
     neither has two reference lists, and their numbers run as an offline build's do. A key
-    pandoc cannot read in references.bib is one too (`identified`), which G7 refuses."""
+    pandoc cannot read in references.bib is one too (`identified`), which G7 refuses; and so
+    is one a file's `nocite` names (`nocite_asks`), which only citeproc prints (round 1 of
+    #1159)."""
     from manuscript_guard.gates.identifier_keys import identified
     from manuscript_guard.zotero import find_citations
 
     keys = {use.citekey for item in assembled
             for use in find_citations(outside_code(item.text), item.path)}  # fmt: skip
+    for item in assembled:
+        keys |= nocite_asks(document_nocite([item]), item.path)[1]
     return tuple(sorted(key for key in keys if identified(key) is not None))
 
 
-def citeproc_note(keys: tuple[str, ...]) -> Finding:
+def citeproc_note(keys: tuple[str, ...], *, supplement: bool = True) -> Finding:
     """The note that a build asked live is one citeproc formats, for the identifier keys
-    `cited_by_identifier` found."""
+    `cited_by_identifier` found; naming the supplement only where the project has one
+    (`supplement`, round 1 of #1159)."""
     from manuscript_guard.zotero.citations import cited_as
 
     # Each named as it is cited: in braces where pandoc reads it in braces alone.
@@ -427,8 +432,10 @@ def citeproc_note(keys: tuple[str, ...]) -> Finding:
     which = "its identifier" if len(keys) == 1 else "their identifiers"
     return Finding(
         gate=GATE, code=BY_CITEPROC, severity=INFO,
-        message=f"the manuscript cites {shown} by {which}, so the paper and its supplement "
-        "are built as `build --offline` builds them: citeproc formats every citation from "
+        message=f"the manuscript cites {shown} by {which}, so "
+        + ("the paper and its supplement are built as `build --offline` builds them"
+           if supplement else "the paper is built as `build --offline` builds it")
+        + ": citeproc formats every citation from "
         "literature/references.bib, and Zotero is not asked. Word's Zotero fields need every "
         "key to be Zotero's",
         hint="for Zotero fields, add each of these works to Zotero and cite it under its "

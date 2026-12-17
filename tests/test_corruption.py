@@ -24234,6 +24234,43 @@ def test_an_identifier_key_biber_cannot_read_is_refused_where_biber_reads_the_bi
         assert _biber_said(project) == [], package
 
 
+def test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble(
+    project: Path,
+) -> None:
+    """biblatex takes the options a `\\PassOptionsToPackage` gives it ahead, and a backend in
+    braces: BibTeX then reads references.bib, and G7 said biber could not (round 1 of #1159).
+    A pass in a comment gives nothing. And a supplement compiled apart with biber holds its
+    own keys, not the main text's, which BibTeX reads."""
+    for package, said in (
+        ("\\PassOptionsToPackage{backend=bibtex}{biblatex}\n\\usepackage{biblatex}", 0),
+        ("\\PassOptionsToPackage{style=numeric, backend=bibtex8}{csquotes,biblatex}\n"
+         "\\usepackage[sorting=nyt]{biblatex}", 0),
+        ("\\usepackage[backend={bibtex}]{biblatex}", 0),
+        ("% \\PassOptionsToPackage{backend=bibtex}{biblatex}\n\\usepackage{biblatex}", 1),
+        ("\\PassOptionsToPackage{backend=bibtex}{biblatex}\n"
+         "\\usepackage[backend=biber]{biblatex}", 1),
+    ):
+        _latex_citing(project, package, _CUT_LANCET)
+        assert len(_biber_said(project)) == said, package
+    _latex_citing(project, "\\usepackage[numbers]{natbib}", _CUT_LANCET)
+    supplement = project / "manuscript" / "supplementary"
+    supplement.mkdir(exist_ok=True)
+    (supplement / "main.tex").write_text(
+        "\\documentclass{article}\n\\usepackage{biblatex}\n\\begin{document}\n"
+        f"\\section{{Supplementary methods}}\nA claim \\cite{{{_CUT_LANCET}}}.\n"
+        "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    found = [f for f in _g7(project).failures if f.code == "identifier-key-latex"]
+    assert [Path(f.path).parts[-2:] for f in found] == [("supplementary", "main.tex")], found
+    # A supplement with no entry of its own is compiled only where the main text inputs it.
+    (supplement / "main.tex").unlink()
+    (supplement / "extra.tex").write_text(f"A claim \\cite{{{_CUT_LANCET}}}.\n",
+                                          encoding="utf-8")  # fmt: skip
+    assert _biber_said(project) == []
+    _latex_citing(project, "\\usepackage{biblatex}", _CUT_LANCET)
+    found = [f for f in _g7(project).failures if f.code == "identifier-key-latex"]
+    assert sorted(Path(f.path).name for f in found) == ["extra.tex", "main.tex"], found
+
+
 def test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys(
     project: Path,
 ) -> None:
@@ -24457,7 +24494,9 @@ def test_an_identifier_key_s_record_edited_after_lookup_writes_no_entry(project:
 
 def test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is(project: Path) -> None:
     """The record checks run on a written entry: a retraction fails it from drafting, and
-    its title, year and authors agree with the record they were written from."""
+    its title, year and authors agree with the record they were written from. The block is
+    written with these two keys alone, so the example's own is taken out first."""
+    cited_from_zotero_alone(project)
     _cite_by_identifier(project, _DOI_KEY, _PMID_KEY)
     retracted = {**_KEYED_WORK, "updated_by": [{"type": "retraction", "doi": "10.5555/n.1",
                                                 "date": "2023-02-06", "source": "publisher"}]}
@@ -24788,6 +24827,32 @@ def test_a_work_cited_by_its_doi_in_the_supplement_alone_is_built_by_citeproc_in
     assert "(offline)" in said, said
     for document in (project / "build").glob("*.docx"):
         assert _zotero_fields(document) == 0, document
+
+
+def test_a_work_a_nocite_names_by_its_doi_is_printed_and_a_paper_alone_names_no_supplement(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A `nocite` naming a work by its identifier asks for a work Zotero has no item for, and
+    only citeproc prints a `nocite`: the build is citeproc's, and the work is printed (round 1
+    of #1159). With no supplement, the note names the paper alone."""
+    import shutil
+
+    from manuscript_guard.cli import main
+
+    paper = main_md(project)
+    text = paper.read_text(encoding="utf-8").replace(_EXAMPLE_DOI_CITED, "")
+    paper.write_text(text.replace("---\n", f'---\nnocite: "@{_EXAMPLE_DOI_KEY}"\n', 1),
+                     encoding="utf-8")  # fmt: skip
+    shutil.rmtree(project / "manuscript" / "supplementary")
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    assert f"cites @{_EXAMPLE_DOI_KEY} by its identifier, so the paper is built as `build " \
+        "--offline` builds it" in said, said
+    built = project / "build" / "manuscript.UNCHECKED.docx"
+    assert _zotero_fields(built) == 0
+    with zipfile.ZipFile(built) as archive:
+        assert "Fusaroli" in archive.read("word/document.xml").decode("utf-8")
 
 
 def test_a_build_given_offline_says_no_word_of_citeproc_and_a_zotero_paper_is_built_live(

@@ -645,6 +645,7 @@ features:
       - tests/test_properties.py::test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up
       - tests/test_corruption.py::test_an_identifier_key_biber_cannot_read_is_refused_where_biber_reads_the_bib
       - tests/test_corruption.py::test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys
+      - tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble
       - tests/test_properties.py::test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said
       - tests/test_latex_identifier_keys.py
       - tests/test_properties.py::test_an_identifier_key_is_read_as_pandoc_reads_it
@@ -655,7 +656,7 @@ features:
     limits: >-
       A written entry is not yet confirmed by a person at submission. A work whose DOI pandoc
       cannot read in a key, or biber where it reads the bibliography, is cited under a key of
-      the author's own.
+      the author's own. A class file that loads biblatex is not read.
 
   - id: identifier-entries
     stage: cite
@@ -687,6 +688,8 @@ features:
       - tests/test_properties.py::test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it
       - tests/test_corruption.py::test_a_paper_citing_a_work_by_its_doi_is_built_by_citeproc_and_asks_zotero_nothing
       - tests/test_corruption.py::test_a_work_cited_by_its_doi_in_the_supplement_alone_is_built_by_citeproc_in_both
+      - tests/test_corruption.py::test_a_key_pandoc_cannot_read_is_no_zotero_key_and_its_paper_is_built_by_citeproc
+      - tests/test_corruption.py::test_a_work_a_nocite_names_by_its_doi_is_printed_and_a_paper_alone_names_no_supplement
       - tests/test_corruption.py::test_a_build_given_offline_says_no_word_of_citeproc_and_a_zotero_paper_is_built_live
       - tests/test_properties.py::test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md

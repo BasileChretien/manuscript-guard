@@ -237,8 +237,8 @@ it or to `co-author-checking`.
 
 ## The build
 
-A Markdown manuscript whose main text or supplement cites any identifier key is built by
-citeproc, against `references.bib` and the journal's CSL style, whatever mode was asked
+A Markdown manuscript whose main text or supplement cites any identifier key, or names one in
+a front matter's `nocite`, is built by citeproc, against `references.bib` and the journal's CSL style, whatever mode was asked
 (answer 3). A plain `build` then builds as `build --offline` does, fetches no `zotero.lua`
 and asks Zotero nothing, and says so in a note: `citations-by-citeproc`, "Word's Zotero
 fields need every key to be Zotero's". So an author with no Zotero runs `build` and gets a
@@ -252,9 +252,9 @@ MiKTeX (LaTeX of 2026-11-01, biber 2.24, the biblatex of 2026-11-29), with and w
 hyperref: BibTeX through natbib reads a key holding `:`, `/`, `(` and `)`, and any other
 character a DOI was tried with but `,`; biber refuses a key holding `(`, `)`, `'`, `"`, `=` or
 `,`. A key pandoc cannot read is refused for every paper (`identifier-key-unreadable`), which
-takes in `%`, `#`, `~`, `\`, `{`, `}`, `,` and `"`. Where biber reads references.bib, a LaTeX
-manuscript that loads biblatex with biber, its default backend, or a Markdown one whose
-journal asks for biblatex, a key holding `(`, `)`, `'` or `=` is refused as well
+takes in `%`, `#`, `~`, `\`, `{`, `}`, `,` and `"`. Where biber reads references.bib, in a
+document of a LaTeX manuscript whose own files load biblatex with biber, its default backend,
+or in a Markdown one whose journal asks for biblatex, a key holding `(`, `)`, `'` or `=` is refused as well
 (`identifier-key-latex`), with a hint to cite that work under a key of the author's own; so
 are most Lancet DOIs (Basile, 2026-12-17: by engine). babel's French makes `:` an active
 character, and natbib loaded after it stops at the first key holding one (Known gaps).

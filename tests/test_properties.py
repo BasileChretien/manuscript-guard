@@ -21309,13 +21309,15 @@ _BUILD_FILES = {"main": Path("manuscript/main.md"),
 
 @holds(50, build_cited())
 def test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints(
-    drawn: tuple[dict[str, str], list[str]],
+    drawn: tuple[dict[str, tuple[str, tuple[str, ...]]], list[str]],
 ) -> None:
     """A Markdown build is citeproc's where the main text or the supplement cites a work by its
-    identifier (the design's answer 3): it finds each identifier key either file's prose cites,
-    and none that a comment or code holds, where pandoc prints no citation, nor a Zotero key."""
+    identifier (the design's answer 3): it finds each identifier key either file's prose cites
+    or its `nocite` names (round 1 of #1159), and none that a comment or code holds, where
+    pandoc prints no citation, nor a Zotero key."""
     texts, keys = drawn
-    assembled = [Assembled(_BUILD_FILES[name], text) for name, text in texts.items()]
+    assembled = [Assembled(_BUILD_FILES[name], text, nocite)
+                 for name, (text, nocite) in texts.items()]  # fmt: skip
     assert list(document_module.cited_by_identifier(assembled)) == sorted(set(keys)), texts
 
 
@@ -21327,6 +21329,12 @@ def _a_build_reads_only_the_main_text(patch: pytest.MonkeyPatch) -> None:
 
 def _a_build_reads_comments_and_code(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(document_module, "outside_code", lambda text: text)
+
+
+def _a_build_reads_no_nocite(patch: pytest.MonkeyPatch) -> None:
+    read = document_module.cited_by_identifier
+    patch.setattr(document_module, "cited_by_identifier",
+                  lambda assembled: read([dataclasses.replace(a, nocite=()) for a in assembled]))
 
 
 def _a_build_takes_any_key_for_an_identifier(patch: pytest.MonkeyPatch) -> None:
@@ -21372,16 +21380,18 @@ def test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said(
     drawn: tuple[list[tuple[str, bool]], str, list[str]],
 ) -> None:
     """A LaTeX file loading biblatex is read with biber unless its last `backend=` outside a
-    comment is one of BibTeX's; there each identifier key holding a character biber cannot
-    read in a key is said, in the order it is cited, and no other key."""
+    comment, in braces or not, and after those a `\\PassOptionsToPackage` outside a comment
+    gives it ahead, is one of BibTeX's (round 1 of #1159); there each identifier key holding
+    a character biber cannot read in a key is said, in the order it is cited, and no other
+    key."""
     kinds, body, unreadable = drawn
-    for options, biber in kinds:
-        text = ("\\documentclass{article}\n\\usepackage[" + options + "]{biblatex}\n"
+    for preamble, biber in kinds:
+        text = ("\\documentclass{article}\n" + preamble +
                 "\\begin{document}\n" + body + "\n\\end{document}\n")
-        source = _read_tree({"main.tex": text}, "main.tex").sources[0]
-        read = [identifier_keys_module.biber_backend(o)
-                for kind, o in source.reading.declared if kind == "biblatex"]  # fmt: skip
-        assert read == [biber], (options, read)
+        sources = _read_tree({"main.tex": text}, "main.tex").sources
+        read = identifier_keys_module.biber_document(sources)
+        assert read == biber, (preamble, read)
+        source = sources[0]
         said = [use.citekey for use in latex_cite_module.citations(source, MAIN)
                 if identifier_keys_module.latex_finding(use) is not None]  # fmt: skip
         assert said == unreadable, (body, said)
@@ -21405,6 +21415,37 @@ def _the_first_backend_is_read(patch: pytest.MonkeyPatch) -> None:
         return not found or found[0].strip().lower() not in {"bibtex", "bibtex8", "bibtexu"}
 
     patch.setattr(identifier_keys_module, "biber_backend", biber_backend)
+
+
+def _a_braced_backend_keeps_its_braces(patch: pytest.MonkeyPatch) -> None:
+    named = identifier_keys_module._BACKEND
+
+    def biber_backend(options: str) -> bool:
+        found = named.findall(re.sub(r"%[^\n]*", "", options))
+        return not found or found[-1].strip().lower() not in {"bibtex", "bibtex8", "bibtexu"}
+
+    patch.setattr(identifier_keys_module, "biber_backend", biber_backend)
+
+
+def _options_passed_ahead_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    def biber_document(sources) -> bool:
+        return any(identifier_keys_module.biber_backend(options) for source in sources
+                   for kind, options in source.reading.declared if kind == "biblatex")
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _a_commented_pass_is_read(patch: pytest.MonkeyPatch) -> None:
+    keys = identifier_keys_module
+
+    def biber_document(sources) -> bool:
+        passed = [found.group(1) for source in sources
+                  for found in keys._PASSED.finditer(source.text)
+                  if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+        return any(keys.biber_backend(",".join([*passed, options])) for source in sources
+                   for kind, options in source.reading.declared if kind == "biblatex")
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
 
 
 def _biber_reads_an_equals_sign(patch: pytest.MonkeyPatch) -> None:
@@ -40784,6 +40825,10 @@ BROKEN = {
         _a_build_takes_any_key_for_an_identifier,
         test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
     ),
+    "a build reads no nocite": (
+        _a_build_reads_no_nocite,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
     "a commented backend is read": (
         _a_commented_backend_is_read,
         test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
@@ -40794,6 +40839,18 @@ BROKEN = {
     ),
     "biber reads an equals sign": (
         _biber_reads_an_equals_sign,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a braced backend keeps its braces": (
+        _a_braced_backend_keeps_its_braces,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "options passed ahead are not read": (
+        _options_passed_ahead_are_not_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a commented pass is read": (
+        _a_commented_pass_is_read,
         test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
     ),
     "angle brackets are read in a key": (

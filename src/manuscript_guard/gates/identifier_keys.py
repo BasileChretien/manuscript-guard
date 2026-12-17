@@ -215,15 +215,24 @@ def _unreadable_finding(use, whole: str | None) -> Finding | None:
 BIBER_UNREADABLE = frozenset("()'=")
 #: biblatex's backends that are BibTeX: any other, biber the default among them, is biber.
 _BIBTEX_BACKENDS = frozenset({"bibtex", "bibtex8", "bibtexu"})
-#: biblatex's `backend=` option, after a comma, a line break or the bracket.
-_BACKEND = re.compile(r"(?:^|[,\s])\s*backend\s*=\s*([^,\s%\]]+)")
+#: biblatex's `backend=` option, after a comma, a line break or the bracket; its value bare or
+#: in braces, `backend={bibtex}`.
+_BACKEND = re.compile(r"(?:^|[,\s])\s*backend\s*=\s*(\{[^{}]*\}|[^,\s%\]]+)")
+#: Options given to a package ahead of it, `\PassOptionsToPackage{options}{packages}`, which
+#: its own `\usepackage[options]` follow: the last `backend=` read is then the latter's.
+_PASSED = re.compile(r"\\PassOptionsToPackage\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{([^{}]*)\}")
+#: A comment of LaTeX's, to the end of its line, where the `%` is not `\%`.
+_COMMENT = re.compile(r"(?<!\\)%[^\n]*")
 
 
-def biber_reads(project) -> bool:
-    """Whether biber reads references.bib in the paper's LaTeX build: a LaTeX manuscript whose
-    main text or supplement loads biblatex with biber, its default backend, or a Markdown one
-    whose journal asks for biblatex (`latex: {bibliography: {kind: biblatex}}`), with which
-    `submit --latex` builds it."""
+def biber_reads(project) -> frozenset[bool]:
+    """The documents whose LaTeX build reads references.bib with biber, the main text (False)
+    and the supplement (True): in a LaTeX manuscript, each whose own files load biblatex with
+    biber (`biber_document`), so the main text is not held to the keys of a supplement
+    compiled apart (round 1 of #1159), and a supplement with no entry file of its own, which
+    is compiled only where the main text inputs it, as the main text is; in a Markdown one,
+    both where its journal asks for biblatex (`latex: {bibliography: {kind: biblatex}}`),
+    with which `submit --latex` builds them."""
     from manuscript_guard.gates.journal import _profile
     from manuscript_guard.text.latex.structure import read_document
     from manuscript_guard.text.reader import LATEX, manuscript_format
@@ -231,20 +240,33 @@ def biber_reads(project) -> bool:
     folder = project.path("manuscript")
     if manuscript_format(folder) != LATEX:
         stated = ((_profile(project) or {}).get("latex") or {}).get("bibliography") or {}
-        return stated.get("kind") == "biblatex"
-    for supplementary in (False, True):
-        for source in read_document(folder, supplementary=supplementary).sources:
-            for kind, options in source.reading.declared:
-                if kind == "biblatex" and biber_backend(options):
-                    return True
-    return False
+        return frozenset({False, True}) if stated.get("kind") == "biblatex" else frozenset()
+    main = biber_document(read_document(folder).sources)
+    supplement = read_document(folder, supplementary=True).sources
+    apart = any(not source.loose for source in supplement)
+    held = {False: main, True: biber_document(supplement) if apart else main}
+    return frozenset(document for document, biber in held.items() if biber)
+
+
+def biber_document(sources) -> bool:
+    """Whether one document's files, `sources` in the order the build reads them, load
+    biblatex with biber: with the options a `\\PassOptionsToPackage{...}{biblatex}` outside a
+    comment gives it ahead, then its own (`biber_backend`). The options a class file gives
+    biblatex are not read (Known gaps)."""
+    passed = [found.group(1) for source in sources
+              for found in _PASSED.finditer(_COMMENT.sub("", source.text))
+              if "biblatex" in (name.strip() for name in found.group(2).split(","))]  # fmt: skip
+    return any(biber_backend(",".join([*passed, options]))
+               for source in sources for kind, options in source.reading.declared
+               if kind == "biblatex")  # fmt: skip
 
 
 def biber_backend(options: str) -> bool:
     """Whether biblatex loaded with these options reads the `.bib` with biber: its `backend=`
-    outside a comment, the last where several are given, is not one of BibTeX's."""
-    named = _BACKEND.findall(re.sub(r"%[^\n]*", "", options))
-    return not named or named[-1].strip().lower() not in _BIBTEX_BACKENDS
+    outside a comment, the last where several are given, its braces taken off, is not one of
+    BibTeX's."""
+    named = _BACKEND.findall(_COMMENT.sub("", options))
+    return not named or named[-1].strip("{} \t\n").lower() not in _BIBTEX_BACKENDS
 
 
 def latex_finding(use) -> Finding | None:

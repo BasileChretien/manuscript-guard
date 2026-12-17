@@ -50,6 +50,7 @@ from manuscript_guard.gates.identifier_keys import (
 from manuscript_guard.gates.identifiers import check_identifiers
 from manuscript_guard.gates.lookups import check_lookups
 from manuscript_guard.gates.printed_entries import prints_every_entry
+from manuscript_guard.keys import in_supplement
 from manuscript_guard.literature.written import written_keys
 from manuscript_guard.zotero import Lookup, ZoteroUnavailable, available, lookup
 from manuscript_guard.zotero.citations import cited_as
@@ -168,13 +169,16 @@ def check_citations(project: Project, literature: Literature) -> Report:
         )
     weighed: set[str] = set()
     # Where biber reads references.bib, a key it cannot read is said (A1, by engine).
-    biber = any(identifier_key(use.citekey) for use in uses) and biber_reads(project)
+    # Each document by its own preamble: the main text's or the supplement's (round 1 of #1159).
+    biber = (biber_reads(project) if any(identifier_key(use.citekey) for use in uses)
+             else frozenset())  # fmt: skip
     for use in uses:
         if added and use.citekey == software.KEY:
             continue
         # A DOI, PMID, arXiv identifier or ISBN cited as the key: what is wrong with it is
         # said in place of a key that resolves to nothing (`gates/identifier_keys.py`).
-        wrong = key_finding(use, known) or (latex_finding(use) if biber else None)
+        wrong = key_finding(use, known) or (latex_finding(use) if in_supplement(use.path) in biber
+                                            else None)  # fmt: skip
         if wrong is not None:
             report = report.with_findings(wrong)
             continue

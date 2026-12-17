@@ -24379,15 +24379,20 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
 #: The places of a paper where a build finds no citation (`document.cited_by_identifier`), as
 #: pandoc prints none there: a comment, inline code and a code block, `{c}` the citation.
 UNPRINTED_PLACES = ("<!-- {c} -->", "`{c}`", "\n\n```\n{c}\n```\n\n")
+#: A front matter's `nocite` string naming the identifier key `{k}`, which citeproc prints
+#: (round 1 of #1159); `{o}`, another in a code span, which it does not.
+NOCITE_SHAPES = ("@{k}", "@{{{k}}}", "@smith2020, @{k}", "@{k}; @smith2020", "@*, @{k}",
+                 "`@{o}` @{k}")  # fmt: skip
 
 
 @st.composite
-def build_cited(draw: st.DrawFn) -> tuple[dict[str, str], list[str]]:
+def build_cited(draw: st.DrawFn) -> tuple[dict[str, tuple[str, tuple[str, ...]]], list[str]]:
     """A paper's main text and its supplement, each citing a work by its identifier in its prose,
     beside a Zotero key, and holding another in every place of `UNPRINTED_PLACES`, in an order
-    drawn; and the identifier keys their prose cites, for which a build is citeproc's. Both
-    files and every place in every example, so that a rule broken for one fails under any
-    seed."""
+    drawn, with a front matter whose `nocite` names a third (`NOCITE_SHAPES`); and the
+    identifier keys their prose or their `nocite` names, for which a build is citeproc's. Both
+    files, every place and a `nocite` in every example, so that a rule broken for one fails
+    under any seed."""
 
     def citation() -> tuple[str, str]:
         kind = draw(st.sampled_from(sorted(IDENTIFIER_KEYS)))
@@ -24398,14 +24403,15 @@ def build_cited(draw: st.DrawFn) -> tuple[dict[str, str], list[str]]:
     texts, keys = {}, []
     for name in ("main", "supplement"):
         key, cited = citation()
-        keys.append(key)
+        named, hidden = citation()[0], citation()[0]
+        keys += [key, named]
         pieces = [cited, "[@smith2020]",
                   *(place.format(c=citation()[1]) for place in UNPRINTED_PLACES)]
-        texts[name] = "".join(
+        texts[name] = ("".join(
             f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
             f"{piece}\n"
             for piece in draw(st.permutations(pieces))
-        )
+        ), (draw(st.sampled_from(NOCITE_SHAPES)).format(k=named, o=hidden),))
     return texts, keys
 #: The characters biber cannot read in a key that BibTeX and pandoc can, and some biber reads,
 #: each in a DOI key a LaTeX file cites (2026-12-17).
@@ -24420,9 +24426,12 @@ BIBLATEX_OPTIONS = ("style=numeric", "sorting=nyt", "maxnames=3", "citestyle=aut
 
 @st.composite
 def biber_preambles(draw: st.DrawFn) -> tuple[list[tuple[str, bool]], str, list[str]]:
-    """Documents loading biblatex, one of each kind in a drawn order: no `backend=`, one
-    backend, two of different engines (the last is read), and a commented-out backend of the
-    other engine after the one read; each with whether biber reads its `.bib`. Then the
+    """The preambles of documents loading biblatex, one of each kind in a drawn order: no
+    `backend=`, one backend, two of different engines (the last is read), a commented-out
+    backend of the other engine after the one read, one backend in braces, a backend passed
+    ahead with `\\PassOptionsToPackage` and the package's own after it or none, and a
+    commented-out pass of BibTeX's (round 1 of #1159); each with whether biber reads its
+    `.bib`. Then the
     citations they share, a DOI key holding each character of `BIBER_UNREADABLE_IN_KEYS` and
     each of `BIBER_READS_IN_KEYS`, in drawn commands, some two to a command; and the keys
     biber cannot read, in the order they are cited."""
@@ -24438,13 +24447,27 @@ def biber_preambles(draw: st.DrawFn) -> tuple[list[tuple[str, bool]], str, list[
                                   for each in backends), *others[1:]]  # fmt: skip
         return "".join(each + sep() for each in written[:-1]) + (written[-1] if written else "")
 
+    def loaded(options: str) -> str:
+        return "\\usepackage[" + options + "]{biblatex}\n"
+
+    def passed(backend: str) -> str:
+        packages = draw(st.sampled_from(("biblatex", "biblatex,csquotes", "csquotes, biblatex")))
+        return f"\\PassOptionsToPackage{{backend={backend}}}{{{packages}}}\n"
+
     first, second, commented = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
+    braced, ahead, own = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
+    after = draw(st.booleans())
     kinds = [
-        (among(), True),
-        (among(engine(first)), first),
-        (among(engine(not second), engine(second)), second),
-        (among(engine(commented)) + sep() + draw(st.sampled_from(("%", "% ")))
-         + f"backend={engine(not commented)}\n", commented),
+        (loaded(among()), True),
+        (loaded(among(engine(first))), first),
+        (loaded(among(engine(not second), engine(second))), second),
+        (loaded(among(engine(commented)) + sep() + draw(st.sampled_from(("%", "% ")))
+                + f"backend={engine(not commented)}\n"), commented),
+        (loaded(among(draw(st.sampled_from(("{{{}}}", "{{ {} }}"))).format(engine(braced)))),
+         braced),
+        (passed(engine(ahead)) + loaded(among(*([engine(after)] if own else []))),
+         after if own else ahead),
+        (draw(st.sampled_from(("%", "% "))) + passed(engine(False)) + loaded(among()), True),
     ]
     keys, unreadable = [], []
     for each in BIBER_UNREADABLE_IN_KEYS + BIBER_READS_IN_KEYS:
@@ -30558,8 +30581,10 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
-    "build identifier keys": build_cited().map(lambda drawn: drawn[0]),
-    "biber keys": biber_preambles().map(lambda drawn: {"options": [o for o, _ in drawn[0]],
+    "build identifier keys": build_cited().map(
+        lambda drawn: {name: {"text": text, "nocite": list(nocite)}
+                       for name, (text, nocite) in drawn[0].items()}),
+    "biber keys": biber_preambles().map(lambda drawn: {"preambles": [p for p, _ in drawn[0]],
                                                         "body": drawn[1]}),
     "unreadable identifier keys": unreadable_cited().map(lambda drawn: {"text": drawn[0]}),
     "remit figures": remits().flatmap(st.sampled_from),

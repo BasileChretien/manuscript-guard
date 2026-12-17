@@ -832,13 +832,16 @@ def _by_citeproc(project, assembled, args: argparse.Namespace
     identifier, with the note that says so, printed here; as they are, and None, otherwise.
     Taken before the style is: an offline build formats in the journal's (`_journal_style`)."""
     from manuscript_guard.build.document import cited_by_identifier, citeproc_note
+    from manuscript_guard.gates.numbers import is_supplementary
 
     if getattr(args, "offline", False):
         return args, None
     keys = cited_by_identifier(assembled)
     if not keys:
         return args, None
-    note = citeproc_note(keys)
+    folder = project.path("manuscript")
+    note = citeproc_note(keys, supplement=any(is_supplementary(folder, path)
+                                              for path in _cli().source_files(folder)))
     print(Report().with_findings(note).render(project.root))
     return argparse.Namespace(**{**vars(args), "offline": True}), note
 

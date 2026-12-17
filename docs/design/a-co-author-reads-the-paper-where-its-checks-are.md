@@ -1,0 +1,107 @@
+# A co-author reads the paper where its checks are
+
+A co-author was sent up to three files: the paper in Word (`build/manuscript.docx`), their
+checker page (`checks/check-<name>.html`) and, where the author built one, the annotated copy
+(`build/manuscript.annotated.docx`), whose numbers are coloured by what backs them. The checker
+page showed each sentence it asked about on its own, with its section and its line, and the
+co-author went back to Word to read the paragraph around it. Feedback Basile received on
+2026-12-17 asked for the two in one file, and for a way to see what checks each part of the
+text. A co-author reads a paper from the top; the questions belong where they read.
+
+**Chosen: the paper inside the checker page** (Basile, 2026-12-17, the first of three
+options). The page gains a view of the whole paper, which it opens on; the items one at a
+time stay as the second view. Word stays where a co-author edits. `import` is what refuses a
+hand-typed number or citation coming back, and a page that let a co-author rewrite the text
+would be a way round it.
+
+**Rejected: the checks in the Word document**, each item a comment on its sentence. A comment
+holds no picture of a cited work's page with the passage outlined, nor a step of the code. An
+answer would come back as a reply in free text, for a person to read and file, where the page
+records one of the group's answers under the digest of what the co-author saw. And Word's
+comments are already where a co-author's own remarks come from (`review/comments/`).
+
+**Rejected: two files, linked.** The page could link each sentence to an HTML copy of the
+paper beside it. That is cheaper, and it keeps the going back and forth the feedback was about.
+
+## What the view shows
+
+The paper as the build makes it: the Markdown pandoc is handed, every binding put in, the
+tables and figures placed, the supplement after it under its own title. It is rendered once a
+build, and every co-author's page carries the same rendering. Citations are printed as an
+offline build prints them: by citeproc, from `literature/references.bib`, in the journal's
+style where `manuscript-guard style` keeps it and in pandoc's own otherwise. That holds also
+where the Word copy was built live, with Zotero's fields. The figures are carried in the file,
+as the page's other pictures are, so that it still opens offline with nothing beside it.
+
+**Each number is marked by what backs it**, in the four tiers of the annotated copy: traced to
+a result or a stored source, resting on a person's signed word, exempt by a rule (nobody
+checked it), and bound to nothing. The marks are the annotated copy's own (`annotate.py`), made
+during the same substitution, so the page and the annotated copy cannot classify a number
+differently. Selecting one shows its binding or the rule that classed it, what backs it and,
+where it is exempt, that no one checked it. A number the annotated copy cannot mark in the text, in code or an equation, is
+listed after the paper with the reason, as its appendix lists it.
+
+**Each item stands at its sentence.** A sentence the page asks about is marked where it is in
+the paragraph; selecting it opens the item, with the same evidence and the same answers, beside
+the text. Where the item stands is how to find it, not what it asks: it is left out of the
+item's digest, as its line is ("The check a gate cannot make, and who can make it"), so an
+answer keeps its meaning when the text above it moves. An item whose sentence cannot be marked,
+because pandoc would read its paragraph differently with the mark, is listed with the reason,
+and is still in the second view.
+
+**Then what the rest rests on**: a sentence citing a work, with or without the passage the
+project recorded as supporting it; a Methods paragraph, with the steps of the code it points at
+and, where `code_links` is on, the script at its commit; a quotation, held to its stored source;
+a figure, with its review record; and a sentence of the Results or Discussion that rests on
+neither a result nor a citation, as `explain` lists them. That last mark says what nothing
+checks, as the exempt tier does for a number.
+
+**What it does not show.** Not the gates: the AI-writing lint and the spelling check read every
+sentence, and "read by G6 and G14" beside each line would tell a reader nothing. What a
+co-author needs is what a part of the text rests on and whether someone has confirmed it. Nor
+the open findings of `check` (Basile, 2026-12-17): they are the author's to fix, and a
+co-author reading a draft would be reading the author's to-do list. A number bound to nothing is
+still marked, as the annotated copy marks it.
+
+## The page follows the paper
+
+Until now a page was written again only where what it asks, or shows beside its items, had
+changed. With the paper in it, a page whose items are the same and whose paper is not is
+written again too (Basile, 2026-12-17): the page and the Word copy a co-author holds then show
+the same text. `build` says of such a page that only the paper changed and nothing new is
+asked. The answers given are kept, since the browser keeps them under the items' digests and
+the person, and the answers file is matched to items, not to the page's text.
+
+## A note on any paragraph
+
+A co-author may attach a note to any paragraph of the view, not only to an item (Basile,
+2026-12-17). The note goes back in the answers file with the paragraph's words and their
+digest; `checker import` files it under `review/comments/` as a comment left in Word is filed,
+and G11 holds it until the author answers it ("A co-author's comment is filed, and answered").
+A co-author who only reads and remarks then needs nothing but the page.
+
+## What the file carries, and what it lets through
+
+**The whole unpublished paper**, beside the cited works' pages it already carried. The page's
+notice says both, and the page stays out of git as before. `build` writes no page in CI or for
+a LaTeX manuscript, as now, and a page `checker build` writes for a LaTeX manuscript carries
+no view of the paper, which annotating a LaTeX source does not yet make.
+
+**Size.** The paper's text and figures are counted first, and the cited works' pages get what
+remains under the 24 MB a page may come to: they are drawn smaller, or left out and named, as
+they are now. A figure over the 4 MB one picture may be, or in a form a browser does not show
+without help (PDF, EPS, TIFF), is named with where to see it rather than carried.
+
+**Nothing in the text runs.** The view is pandoc's HTML of a document tree the toolkit cleans
+first. Raw HTML and TeX are left out; a link is kept only to `https:`, `http:` or `mailto:`, or
+to a place in the page; and of an element's attributes only those the view uses are kept. A
+`<script>` written into a Markdown file, or an `onclick` in a span's attributes, then does
+nothing in a co-author's browser. Every identifier pandoc writes is prefixed, so a heading such
+as "Notes" cannot take the identifier of one of the page's own controls.
+
+## In what order
+
+Four pull requests, each usable alone: the paper in the page with its numbers marked; the items
+at their sentences; the other marks; the notes on any paragraph. The first three change what a
+co-author sees and nothing they send back. The fourth adds to the answers file, and `checker
+import` reads it.

@@ -67,13 +67,13 @@ through whichever is first on the PATH:
 - **poppler 26.09.0,** the one Linux, macOS and conda install.
 
 In both runs `MANUSCRIPT_GUARD_POPPLER` named poppler's, which rebuilds the lines into
-paragraphs for the checks of the writing (G6, G14). The two programs gave the same findings.
-Their reports differ only in the program they name, and in where they place and quote the
-findings in the tables, whose cells poppler reads one to a line. Poppler's drawing order
-runs this PDF's words together ("in94of 663(12.4%)exemplamine"), so `audit` read it in
-poppler's layout order, as it has done for such a PDF since commit `f75d3e6`; before that it
-kept the drawing order, and 65 numbers were in no output. The six reports are as `audit`
-printed them:
+paragraphs for the checks of the writing (G6, G14). The two programs gave the same findings;
+poppler reads each cell of a table on a line of its own, so the reports place and quote the
+tables' findings differently. Poppler's drawing order runs this PDF's words together
+("in94of 663(12.4%)exemplamine"), so `audit` read it in poppler's layout order, as it has
+done for such a PDF since commit `f75d3e6`; before that it kept the drawing order, and
+listed 65 numbers of the first PDF as in no output. The six reports are as `audit` printed
+them:
 
 | | Word | PDF, Xpdf | PDF, poppler |
 |:--|:--|:--|:--|

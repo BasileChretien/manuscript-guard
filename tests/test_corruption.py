@@ -24185,6 +24185,74 @@ def test_an_identifier_key_pandoc_cannot_read_in_a_bib_is_refused_and_nothing_wr
             "references.bib; cite it under a key of your own") in printed, printed
 
 
+#: DOIs holding a character biber cannot read in a key, and one holding none; and what G7
+#: says of the first three where biber reads references.bib (2026-12-17).
+_BIBER_DOIS = {
+    _CUT_LANCET: '"(" and ")"', "doi:10.5555/a=b": '"="', "doi:10.5555/it's": "\"'\"",
+}
+_BIBER_READS = "doi:10.1038/nature12373"
+_BIBER_SAID = (
+    "is cited by its DOI, which holds {held}: biber cannot read a key holding {them} in "
+    "references.bib, so the LaTeX build cites nothing under it"
+)
+
+
+def _latex_citing(root: Path, package: str, *keys: str) -> None:
+    """The project's manuscript as one LaTeX file loading `package` and citing `keys`."""
+    folder = root / "manuscript"
+    for path in folder.rglob("*.md"):
+        path.unlink()
+    cited = "".join(f"A claim \\cite{{{key}}}.\n\n" for key in keys)
+    (folder / "main.tex").write_text(
+        "\\documentclass{article}\n" + package + "\n\\begin{document}\n"
+        "\\section{Introduction}\n" + cited + "\\end{document}\n", encoding="utf-8")
+
+
+def _biber_said(root: Path) -> list[str]:
+    return [f.message for f in _g7(root).failures if f.code == "identifier-key-latex"]
+
+
+def test_an_identifier_key_biber_cannot_read_is_refused_where_biber_reads_the_bib(
+    project: Path,
+) -> None:
+    """biber refuses a key holding "(", ")", "'" or "=", which BibTeX takes, and a Lancet DOI
+    holds two: so a LaTeX paper whose biblatex reads references.bib with biber, its default
+    backend, is told to cite such a work under a key of its own, and one built by BibTeX is
+    told nothing (A1, keys by engine)."""
+    keys = (*_BIBER_DOIS, _BIBER_READS)
+    _latex_citing(project, "\\usepackage[style=numeric]{biblatex}\n\\addbibresource{x.bib}",
+                  *keys)  # fmt: skip
+    assert _biber_said(project) == [
+        f"\\cite{{{key}}} " + _BIBER_SAID.format(held=held,
+                                                 them="them" if " and " in held else "it")
+        for key, held in _BIBER_DOIS.items()
+    ]
+    for package in ("\\usepackage[backend=bibtex,\n  style=numeric]{biblatex}",
+                    "\\usepackage[numbers]{natbib}", ""):
+        _latex_citing(project, package, *keys)
+        assert _biber_said(project) == [], package
+
+
+def test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys(
+    project: Path,
+) -> None:
+    """`submit --latex` builds a Markdown paper with biblatex where its journal's profile asks
+    for it, and biber then reads references.bib: the keys it cannot read are said, and under
+    BibTeX they are not."""
+    import yaml
+
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nA claim [@{{{_CUT_LANCET}}}].\n", encoding="utf-8")  # fmt: skip
+    assert _biber_said(project) == []
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(profile.read_text(encoding="utf-8"))
+    for kind, said in (("biblatex", 1), ("bibtex", 0)):
+        document["latex"] = {"bibliography": {"kind": kind}}
+        profile.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        assert len(_biber_said(project)) == said, kind
+
+
 def test_an_entry_written_by_hand_under_a_key_pandoc_cannot_read_is_refused_and_kept(
     project: Path,
 ) -> None:

@@ -187,6 +187,69 @@ def _unreadable_finding(use, whole: str | None) -> Finding | None:
     )
 
 
+#: What biber cannot read in a key, beside what pandoc cannot (`UNREADABLE`, which holds its
+#: `"` and `,`): measured with biber 2.24 and the biblatex of 2026-11-29 under MiKTeX, with and
+#: without hyperref (2026-12-17). BibTeX through natbib reads each of them.
+BIBER_UNREADABLE = frozenset("()'=")
+#: biblatex's backends that are BibTeX: any other, biber the default among them, is biber.
+_BIBTEX_BACKENDS = frozenset({"bibtex", "bibtex8", "bibtexu"})
+#: biblatex's `backend=` option, after a comma, a line break or the bracket.
+_BACKEND = re.compile(r"(?:^|[,\s])\s*backend\s*=\s*([^,\s%\]]+)")
+
+
+def biber_reads(project) -> bool:
+    """Whether biber reads references.bib in the paper's LaTeX build: a LaTeX manuscript whose
+    main text or supplement loads biblatex with biber, its default backend, or a Markdown one
+    whose journal asks for biblatex (`latex: {bibliography: {kind: biblatex}}`), with which
+    `submit --latex` builds it."""
+    from manuscript_guard.gates.journal import _profile
+    from manuscript_guard.text.latex.structure import read_document
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    folder = project.path("manuscript")
+    if manuscript_format(folder) != LATEX:
+        stated = ((_profile(project) or {}).get("latex") or {}).get("bibliography") or {}
+        return stated.get("kind") == "biblatex"
+    for supplementary in (False, True):
+        for source in read_document(folder, supplementary=supplementary).sources:
+            for kind, options in source.reading.declared:
+                if kind == "biblatex" and biber_backend(options):
+                    return True
+    return False
+
+
+def biber_backend(options: str) -> bool:
+    """Whether biblatex loaded with these options reads the `.bib` with biber: its `backend=`
+    outside a comment, the last where several are given, is not one of BibTeX's."""
+    named = _BACKEND.findall(re.sub(r"%[^\n]*", "", options))
+    return not named or named[-1].strip().lower() not in _BIBTEX_BACKENDS
+
+
+def latex_finding(use) -> Finding | None:
+    """`identifier-key-latex`: a well-formed identifier key that holds a character biber
+    cannot read in a key (`BIBER_UNREADABLE`), where biber reads references.bib
+    (`biber_reads`), whether or not references.bib holds an entry under it."""
+    key = identifier_key(use.citekey)
+    if key is None or malformed(key) is not None:
+        return None
+    held = "".join(dict.fromkeys(each for each in key.identifier if each in BIBER_UNREADABLE))
+    if not held:
+        return None
+    named = " and ".join(f'"{each}"' for each in held)
+    return Finding(
+        gate=GATE,
+        code="identifier-key-latex",
+        message=f"{cited_as(use.citekey, use.raw)} is cited by its {_NAMES[key.kind]}, which "
+        f"holds {named}: biber cannot read a key holding "
+        + ("it" if len(held) == 1 else "them") + " in references.bib, so the LaTeX build "
+        "cites nothing under it",
+        path=use.path,
+        line=use.line,
+        hint="cite the work under a key of your own: its key in Zotero, or an entry you write "
+        "in references.bib under another key",
+    )
+
+
 def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding | None:
     """What G7 says of a citation of an identifier key that has no entry, in place of
     `citation-unresolved`: never looked up, or looked up and no entry can be written from

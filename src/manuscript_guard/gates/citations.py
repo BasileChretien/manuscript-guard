@@ -37,9 +37,12 @@ from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
 from manuscript_guard.gates.identifier_keys import (
+    biber_reads,
     entries_finding,
+    identifier_key,
     isbn_finding,
     key_finding,
+    latex_finding,
     looked_up,
     unwritten_finding,
 )
@@ -163,12 +166,15 @@ def check_citations(project: Project, literature: Literature) -> Report:
             )
         )
     weighed: set[str] = set()
+    # Where biber reads references.bib, a key it cannot read is said (A1, by engine).
+    biber = any(identifier_key(use.citekey) for use in uses) and biber_reads(project)
     for use in uses:
         if added and use.citekey == software.KEY:
             continue
         # A DOI, PMID, arXiv identifier or ISBN cited as the key: what is wrong with it is
         # said in place of a key that resolves to nothing (`gates/identifier_keys.py`).
-        if (wrong := key_finding(use, known)) is not None:
+        wrong = key_finding(use, known) or (latex_finding(use) if biber else None)
+        if wrong is not None:
             report = report.with_findings(wrong)
             continue
         # A book's entry written from one catalogue's word, said where it is first cited.

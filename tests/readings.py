@@ -5513,6 +5513,30 @@ def _build_identifier_keys() -> Reading:
     def read(given: dict[str, str]) -> list[str]:
         return list(cited_by_identifier(
             [Assembled(Path(places[name]), text) for name, text in given.items()]))
+@reading("biber keys")
+def _biber_keys() -> Reading:
+    """Whether biber reads the `.bib` of a LaTeX file loading biblatex with each set of
+    options (`identifier_keys.biber_backend`, over what the LaTeX reader declares), and the
+    identifier keys its citations name that biber cannot read (`latex_finding`)."""
+    from manuscript_guard.gates.identifier_keys import biber_backend, latex_finding
+    from manuscript_guard.text.latex.cite import citations
+    from manuscript_guard.text.latex.structure import read_tree
+
+    def read(given: dict[str, Any]) -> list[Any]:
+        read_as = []
+        for options in given["options"]:
+            text = ("\\documentclass{article}\n\\usepackage[" + options + "]{biblatex}\n"
+                    "\\begin{document}\n" + given["body"] + "\n\\end{document}\n")
+            source = read_tree({"main.tex": text}, "main.tex").sources[0]
+            read_as.append([[biber_backend(o) for kind, o in source.reading.declared
+                             if kind == "biblatex"],
+                            [use.citekey for use in citations(source, Path("main.tex"))
+                             if latex_finding(use) is not None]])  # fmt: skip
+        return read_as
+
+    return read
+
+
 @reading("unreadable identifier keys")
 def _unreadable_identifier_keys() -> Reading:
     """What G7 says of each identifier key a text cites (`identifier_keys.key_finding`), with

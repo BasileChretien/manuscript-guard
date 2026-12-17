@@ -21311,6 +21311,57 @@ def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
     assert all(identifier_keys_module.looked_up(key) for key in readable), text
 
 
+from generated import biber_preambles  # noqa: E402
+
+from manuscript_guard.text.latex import cite as latex_cite_module  # noqa: E402
+from manuscript_guard.text.latex.structure import read_tree as _read_tree  # noqa: E402
+
+
+@holds(50, biber_preambles())
+def test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said(
+    drawn: tuple[list[tuple[str, bool]], str, list[str]],
+) -> None:
+    """A LaTeX file loading biblatex is read with biber unless its last `backend=` outside a
+    comment is one of BibTeX's; there each identifier key holding a character biber cannot
+    read in a key is said, in the order it is cited, and no other key."""
+    kinds, body, unreadable = drawn
+    for options, biber in kinds:
+        text = ("\\documentclass{article}\n\\usepackage[" + options + "]{biblatex}\n"
+                "\\begin{document}\n" + body + "\n\\end{document}\n")
+        source = _read_tree({"main.tex": text}, "main.tex").sources[0]
+        read = [identifier_keys_module.biber_backend(o)
+                for kind, o in source.reading.declared if kind == "biblatex"]  # fmt: skip
+        assert read == [biber], (options, read)
+        said = [use.citekey for use in latex_cite_module.citations(source, MAIN)
+                if identifier_keys_module.latex_finding(use) is not None]  # fmt: skip
+        assert said == unreadable, (body, said)
+
+
+def _a_commented_backend_is_read(patch: pytest.MonkeyPatch) -> None:
+    named = identifier_keys_module._BACKEND
+
+    def biber_backend(options: str) -> bool:
+        found = named.findall(options)
+        return not found or found[-1].strip().lower() not in {"bibtex", "bibtex8", "bibtexu"}
+
+    patch.setattr(identifier_keys_module, "biber_backend", biber_backend)
+
+
+def _the_first_backend_is_read(patch: pytest.MonkeyPatch) -> None:
+    named = identifier_keys_module._BACKEND
+
+    def biber_backend(options: str) -> bool:
+        found = named.findall(re.sub(r"%[^\n]*", "", options))
+        return not found or found[0].strip().lower() not in {"bibtex", "bibtex8", "bibtexu"}
+
+    patch.setattr(identifier_keys_module, "biber_backend", biber_backend)
+
+
+def _biber_reads_an_equals_sign(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "BIBER_UNREADABLE",
+                  identifier_keys_module.BIBER_UNREADABLE - {"="})  # fmt: skip
+
+
 def _angle_brackets_are_read_in_a_key(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(identifier_keys_module, "UNREADABLE",
                   identifier_keys_module.UNREADABLE - {"<", ">"})  # fmt: skip
@@ -40470,6 +40521,18 @@ BROKEN = {
     "a build takes any key for an identifier": (
         _a_build_takes_any_key_for_an_identifier,
         test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "a commented backend is read": (
+        _a_commented_backend_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "the first backend is read": (
+        _the_first_backend_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "biber reads an equals sign": (
+        _biber_reads_an_equals_sign,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
     ),
     "angle brackets are read in a key": (
         _angle_brackets_are_read_in_a_key,

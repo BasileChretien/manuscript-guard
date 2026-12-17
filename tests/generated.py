@@ -29606,7 +29606,9 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
     letter, and a line may hold a number among them, never first. In the drawing order a
     pair of words a line runs together, so many that it holds just under 95% of the layout
     order's words; exactly 95% where it is at the bound, its words a multiple of twenty;
-    and on the pages after the first alone where it is later. Where the margin numbers too
+    and on the pages after the first alone where it is later, two pairs on a line where
+    those pages have fewer lines than pairs to run together (review of #1131: one a line
+    fell short on 32 lines and then 20 of eight words). Where the margin numbers too
     few of its lines to be read as line numbers, those numbers would lift it over the bound
     were they words."""
     made = []
@@ -29633,7 +29635,9 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
         where = [(page, line) for page in range(pages) for line in range(len(laid[page]))
                  if glue != "later" or page > 0]  # fmt: skip
         drawn = [[list(words) for words in lines] for lines in laid]
-        for page, line in draw(st.permutations(where))[:glued]:
+        chosen = (draw(st.permutations(where)) * 2)[:glued]
+        assert len(chosen) == glued, "too few lines to run that many words together"
+        for page, line in chosen:
             words = drawn[page][line]
             pairs = [at for at in range(len(words) - 1)
                      if not any(char.isdigit() for char in words[at] + words[at + 1])]

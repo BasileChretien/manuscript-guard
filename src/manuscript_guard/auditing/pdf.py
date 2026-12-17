@@ -18,10 +18,10 @@ papers of the reading measure, the lists whose entries were told apart were 179 
 drawing order, 178 by Xpdf, and 119 in the order poppler's reading kept before, the layout
 order on 102 papers). Where a PDF sets its words apart by where it draws them rather than by a
 space, poppler's drawing order runs them together, and holds fewer words than the layout
-order, which is then kept, though the margin's numbers are read in the drawing order alone; a
-word is counted where it holds a letter, so that numbers left in a reading count for nothing
-(review of #1131). Without `pdftotext` a PDF is not read: pypdf is no dependency of the tool,
-and a PDF read some other way would not be read as described here.
+order, which is then kept, even where the margin's numbers are read in the drawing order
+alone; a word is counted where it holds a letter, so that numbers left in a reading count for
+nothing (review of #1131). Without `pdftotext` a PDF is not read: pypdf is no dependency of
+the tool, and a PDF read some other way would not be read as described here.
 
 What is kept is the text, a line of the PDF to a line, and where each line stands: its page,
 its line counted down that page's text as read (the running head and the page's number left

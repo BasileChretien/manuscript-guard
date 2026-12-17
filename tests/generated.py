@@ -20212,6 +20212,8 @@ _SIMPLE = (
 #: a quotation, a row, and a line that holds only a comment, which is blanked and so a
 #: blank line. "2)" is the ordered item no stop also cuts: "1." is one.
 _BLOCK_OPENERS = ("- ", "* ", "+ ", "1. ", "2) ", "# ", "> ", "| ", "<!-- a note -->\n")
+#: The marks of `_BLOCK_OPENERS` pandoc reads into a list item's paragraph above them (#1134).
+_ITEM_GOES_ON = ("# ", "> ", "| ")
 _PLAIN = tuple(word for word in FILLER if word != "the")
 
 
@@ -20338,6 +20340,8 @@ def claim_edits(draw: st.DrawFn) -> tuple[str, str, list[tuple[str, int]]]:
             # Lines that open blocks, with no stop at their ends: only the lines cut them.
             # One paragraph for each way a line opens one, the edited line opened so, since
             # a rule broken for one of them is seen only there. The lines around it stand.
+            # A heading's, a quotation's or a table's mark goes on with the item above it,
+            # as pandoc reads it, so the sentence the edit changed opens on that item.
             for opener in draw(st.permutations(_BLOCK_OPENERS)):
                 was, now, told = pair(draw(st.sampled_from(_SIMPLE)))
                 mark = next(marks)
@@ -20346,7 +20350,8 @@ def claim_edits(draw: st.DrawFn) -> tuple[str, str, list[tuple[str, int]]]:
                 item_was = opener + written(was, mark, stop=False)
                 item_now = opener + written(now, mark, stop=False)
                 before.append(f"{top}\n{item_was}\n{low}")
-                after.append((f"{top}\n{item_now}\n{low}", told, f"{top}\n{opener}"))
+                ahead = "" if opener in _ITEM_GOES_ON else f"{top}\n{opener}"
+                after.append((f"{top}\n{item_now}\n{low}", told, ahead))
         else:
             was, now, told = pair(did)
             mark = next(marks)

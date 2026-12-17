@@ -22161,7 +22161,8 @@ def test_a_reference_looked_up_and_found_as_cited_passes(project: Path) -> None:
     _looked_up(project)
     found = _g7_codes(project)
     assert not {c for c, s in found.items() if s != "info"}, found
-    assert _g7(project).counts["references_looked_up"] == 1
+    # This one, and the work the example cites by its DOI, whose record is committed (A1).
+    assert _g7(project).counts["references_looked_up"] == 2
 
 
 @pytest.mark.parametrize(

@@ -47,6 +47,7 @@ from pathlib import Path
 from manuscript_guard.contracts.project import AUTHORS_FILE, Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.shipped import shipped_yaml
+from manuscript_guard.text.once import read_once
 
 GATE = "G4"
 DATA = Path(__file__).parent.parent / "data" / "disclosures.yaml"
@@ -91,6 +92,7 @@ _ALONE_WORDS = 6
 # ----------------------------------------------------------------------------- folding
 
 
+@read_once
 def fold(text: str) -> str:
     """Text as the phrases of `data/disclosures.yaml` read it: accents taken off, case one,
     dashes and quotation marks straight, white space one space."""

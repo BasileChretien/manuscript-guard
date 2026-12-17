@@ -61,6 +61,7 @@ from manuscript_guard.text.comments import unclear_comment_lines
 from manuscript_guard.text.docx import NotADocx, is_docx, read_docx_text, typed_heading_levels
 from manuscript_guard.text.fences import unclear_fence_lines
 from manuscript_guard.text.masking import NUL, front_matter_end, kept_breaks, mask
+from manuscript_guard.text.once import texts_once
 from manuscript_guard.text.reference_lists import (
     Listed,
     ends_a_list_alone,
@@ -1790,6 +1791,7 @@ def is_lock_file(path: Path) -> bool:
     return path.name.startswith("~$")
 
 
+@texts_once()
 def audit(
     papers: list[Path],
     backing: list[Path] | None,

@@ -116,13 +116,13 @@ def test_an_editor_is_shown_the_check_on_save_and_g2_s_reading_as_the_author_typ
         client.changed_on_disk(results)
         client.changed_on_disk(paper)
 
-        def found(path: Path, code: str) -> list[dict]:
+        def shown_for(path: Path, code: str) -> list[dict]:
             return [d for d in client.of(path) if d["code"] == code]
 
-        client.until(lambda: found(results, "results-edited") and found(
+        client.until(lambda: shown_for(results, "results-edited") and shown_for(
             paper, "journal-profile-missing"), 1200, "the run the watched files started")
         # A finding of no file is placed on the first line of paper.yaml.
-        assert found(paper, "journal-profile-missing")[0]["range"]["start"]["line"] == 0
+        assert shown_for(paper, "journal-profile-missing")[0]["range"]["start"]["line"] == 0
 
         # The command checks the project of the document it is given, one not seen before
         # among them (round 1 of #1132).

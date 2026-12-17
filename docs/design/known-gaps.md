@@ -3541,6 +3541,11 @@ Open, recorded as each change landed:
     writes readable by pandoc, and G7 tells a LaTeX paper that no entry is written under the
     key rather than that its build would fail.
     Pinned by `tests/test_corruption.py::test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_read`.
+  - A DOI key written plain and cut short at a bracket is read on up to what ends a key: a
+    space, a square bracket, a comma, a quotation mark or the next key of its group (rounds 1
+    and 2 of #1156). Markup glued to it, as in `@doi:10.1016/S0140-6736(20)30183-5<sup>1</sup>`,
+    is read as the DOI's, since a SICI DOI holds `<` and `>`, and G7 then refuses the key for
+    a character the DOI does not hold, where braces would do. Accepted.
 - **natbib loaded after babel's French stops at an identifier key.** babel's French makes
   `:` an active character, and a LaTeX paper that loads natbib after it stops at the first
   key holding one, every identifier key among them ("Missing \endcsname inserted", measured
@@ -13516,6 +13521,34 @@ What papers converted from Word showed (see "What papers converted from Word sho
     list carried onto a second line is read there as the main text's. Accepted. Pinned by
     `tests/test_audit_pdf.py::test_no_other_keywords_line_ends_a_pdf_s_abstract` and
     `tests/test_audit_pdf.py::test_a_pdf_s_keywords_are_a_paragraph_under_their_heading_and_the_body_the_main_text`.
+  - A PDF's Abstract ends at a line under it that holds a summary of the paper's name alone,
+    "Highlights", "AUTHOR SUMMARY", "Significance:" (`text.section_names.PAPER_SUMMARIES`),
+    as a Word paper's Abstract ends at a heading named so (Basile, 2026-12-16, after a paper
+    reviewed that day whose Abstract ran on through its box of highlights, a number of which
+    was matched in the Results with an unrelated one): the line is a heading at the
+    Abstract's level, a structured abstract's parts end at it, and what stands under it is
+    the summary's, not the Abstract's. Only the first such line under the Abstract's last
+    heading is read, its own or its last part's: a second box after it is the first's, and one
+    before the Abstract or in the main text is text; so is a name in small letters, or one that
+    opens a sentence; and so is one among a structured abstract's parts or between its heading
+    and its first part, as before (round 1 of #1126: as a heading it cut the parts there, and
+    the parts after it, at the main text's level, left the paper's names unplaced).
+    Pinned by `tests/test_properties.py::test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper`,
+    `tests/test_audit_pdf.py::test_a_line_that_names_a_summary_of_the_paper_ends_a_pdf_s_abstract`,
+    `tests/test_audit_pdf.py::test_a_pdf_s_summary_among_a_structured_abstract_s_parts_is_its_text`,
+    `tests/test_audit_pdf.py::test_a_summary_s_name_in_a_sentence_or_in_small_letters_ends_no_pdf_s_abstract`
+    and `tests/test_audit_pdf.py::test_a_pdf_s_box_of_highlights_is_not_compared_as_the_abstract_s`.
+  - A structured abstract's last part named as a summary of the paper is, "Significance" or
+    "Key findings", ends the Abstract there, and its words are the summary's, its numbers no
+    Abstract's; one named so among the parts is the text of the part before it. A box named
+    otherwise, "Research highlights" or "Key results", ends nothing, and its numbers are the
+    Abstract's. Accepted.
+  - What stands under a summary's line, down to the next heading, is the summary's. A main
+    text that opens with no heading, under a box of key points, is then the box's: a short
+    form used there before the Methods define it is reported nowhere (round 1 of #1126). Main
+    read that text as the Abstract's, and reported the short form as used and never defined
+    in the Abstract, which it was not; both report it as used before its definition where an
+    "Introduction" heads the text. Accepted.
   - In a two-column PDF read in drawing order, a run-in "Keywords:" drawn between two halves
     of the Abstract ends it there: the Abstract's later lines are the Keywords section's,
     and are never compared with the Results, where before the rule they were the Abstract's.

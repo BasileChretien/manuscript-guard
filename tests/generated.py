@@ -24449,17 +24449,21 @@ READABLE_IN_KEYS = ("(", ")", ";", "'", "=", "&", "_", "+")
 SICI_KEY = "doi:10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
 #: DOIs with a bracket and nothing pandoc cannot read, which a plain key is cut short in.
 CUT_READABLE = ("doi:10.1016/S0140-6736(20)30183-5", "doi:10.1002/sim.(1998)17")
+#: Keys of the author's own, braced, the next key of a group a cut DOI key opens: its braces
+#: are no part of the DOI (round 2 of #1156).
+GROUP_KEYS = ("smith2020", "fictionalClassSignal2019", "Lee_2021a")
 
 
 @st.composite
-def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str], int]:
+def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
     """Text citing a braced DOI key that holds each character of `UNREADABLE_IN_KEYS` and each
     of `READABLE_IN_KEYS`, in a group, with a locator or narrative, the SICI DOI written
     plain, and with a comma and a locator glued to it; and a DOI of `CUT_READABLE` written
-    plain with a comma and a locator glued to it, and in quotation marks (round 1 of #1156),
-    in an order drawn among drawn words. Then the whole keys pandoc cannot read, those it can,
-    and how many citations are cut short of a DOI it can read. Every kind in every example, so
-    that a rule broken for one fails under any seed."""
+    plain with a comma and a locator glued to it, in quotation marks (round 1 of #1156), and
+    with the next key of its group glued to it, braced (round 2), in an order drawn among drawn
+    words. Then the whole keys pandoc cannot read, those it can, and the DOI of each citation
+    cut short of one it can read. Every kind in every example, so that a rule broken for one
+    fails under any seed."""
     pieces, unreadable, readable = [], [], []
     for each in UNREADABLE_IN_KEYS + READABLE_IN_KEYS:
         key = (f"doi:{draw(st.sampled_from(('10.5555/', '10.1002/x.', '10.1000/1')))}"
@@ -24471,13 +24475,14 @@ def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str], int]:
     pieces += [f"[@{SICI_KEY}]", f"[@{SICI_KEY},p. {draw(st.integers(1, 99))}]"]
     unreadable += [SICI_KEY, SICI_KEY]
     cut = draw(st.sampled_from(CUT_READABLE))
-    pieces += [f"[@{cut},p. {draw(st.integers(1, 99))}]", f'"as @{cut}"']
+    group = f"{draw(st.sampled_from(('', '-')))}@{{{draw(st.sampled_from(GROUP_KEYS))}}}"
+    pieces += [f"[@{cut},p. {draw(st.integers(1, 99))}]", f'"as @{cut}"', f"[@{cut};{group}]"]
     text = "".join(
         f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
         f"{piece}{draw(st.sampled_from((' ', '. ', chr(10))))}"
         for piece in draw(st.permutations(pieces))
     )
-    return text, unreadable, readable, 2
+    return text, unreadable, readable, [cut] * 3
 
 
 #: The words of a registry's title, by kind (`registry_titles`): a name, which a title in
@@ -27266,6 +27271,122 @@ def pdf_keywords_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[int
     for kind in draw(st.permutations(list(PDF_KEYWORDS_KINDS))):
         paragraphs, headings = _keywords_drawn(draw, kind)
         out.append(([text for _how, text in paragraphs], headings))
+    return out
+
+
+#: Where a PDF's line that holds a summary of the paper's name alone stands
+#: (`auditing.pdf.headings_of`; Basile, 2026-12-16, after a paper reviewed that day whose
+#: Abstract ran on through its box of highlights): each kind a paper's lines, each with its
+#: level where it is a heading, else None; `{summary}` the name as drawn, `{other}` another,
+#: `{capital}` and `{small}` the name in a sentence and in small letters, `{w}` words. Under
+#: the Abstract's words, under its run-in label, after a structured Abstract's parts, after
+#: its run-in "Keywords:" with words after it, and before one, the line is a heading that ends
+#: the Abstract; a second one after it, one before the Abstract, one in the Results, one in a
+#: paper with no Abstract, one in a sentence and one in small letters are none, and so are one
+#: between a structured Abstract's heading and its first part and one between two of its parts,
+#: whose main text names its parts again (round 1 of #1126: as headings, they cut the parts
+#: there and left the paper unplaced).
+PDF_SUMMARY_PAPERS = {
+    "under the Abstract's words": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "under its run-in label": (
+        ("Abstract: Of 412 {w}, 77 fell.", 1), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "after a structured Abstract's parts": (
+        ("Abstract", 1), ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2),
+        ("We read {w}.", None), ("Results", 2), ("Of 412 {w}, 77 fell.", None),
+        ("Conclusions", 2), ("They matter.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "between a structured Abstract's heading and its parts": (
+        ("Abstract", 1), ("{summary}", None), ("Up to 93% {w} recovered.", None),
+        ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2), ("We read {w}.", None),
+        ("Results", 2), ("Of 412 {w}, 77 fell.", None), ("Conclusions", 2),
+        ("They matter.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "among a structured Abstract's parts": (
+        ("Abstract", 1), ("Background", 2), ("Falls harm {w}.", None), ("Methods", 2),
+        ("We read {w}.", None), ("{summary}", None), ("Up to 93% {w} recovered.", None),
+        ("Results", 2), ("Of 412 {w}, 77 fell.", None), ("Conclusions", 2),
+        ("They matter.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Methods", 1), ("We read {w}.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "after its keywords": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("Keywords: falls; records", 1),
+        ("In {w} records.", None), ("{summary}", 1), ("Up to 93% {w} recovered.", None),
+        ("Introduction", 1), ("In 2019, {w} were 15.", None), ("Results", 1),
+        ("Of 412 {w}, 77 fell.", None)),
+    "before its keywords": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("Keywords: falls; records", None),
+        ("Introduction", 1), ("In 2019, {w} were 15.", None), ("Results", 1),
+        ("Of 412 {w}, 77 fell.", None)),
+    "after another": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{summary}", 1),
+        ("Up to 93% {w} recovered.", None), ("{other}", None), ("Of 77 {w}, 12 fell.", None),
+        ("Introduction", 1), ("In 2019, {w} were 15.", None), ("Results", 1),
+        ("Of 412 {w}, 77 fell.", None)),
+    "before the Abstract": (
+        ("{summary}", None), ("Up to 93% {w} recovered.", None), ("Abstract", 1),
+        ("Of 412 {w}, 77 fell.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "in the Results": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("Introduction", 1),
+        ("In 2019, {w} were 15.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None),
+        ("{summary}", None), ("Up to 93% {w} recovered.", None), ("Discussion", 1),
+        ("It was so for {w}.", None)),
+    "with no Abstract": (
+        ("{summary}", None), ("Up to 93% {w} recovered.", None), ("Introduction", 1),
+        ("In 2019, {w} were 15.", None), ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "in a sentence": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{capital} of the {w} follow.", None),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+    "in small letters": (
+        ("Abstract", 1), ("Of 412 {w}, 77 fell.", None), ("{small}", None),
+        ("Up to 93% {w} recovered.", None), ("Introduction", 1), ("In 2019, {w} were 15.", None),
+        ("Results", 1), ("Of 412 {w}, 77 fell.", None)),
+}  # fmt: skip
+#: How a summary's name is set on its line, and the title read of it: as it stands, its first
+#: letter a capital; in capitals; with a colon after it.
+PDF_SUMMARY_FORMS = {"as it stands": ("{}", "{}"), "in capitals": ("{upper}", "{upper}"),
+                     "with a colon": ("{}:", "{}")}  # fmt: skip
+
+
+@st.composite
+def pdf_summary_papers(
+    draw: st.DrawFn,
+) -> list[tuple[list[str], list[tuple[int, str]], set[int], tuple[int, ...]]]:
+    """A PDF's lines for every kind of `PDF_SUMMARY_PAPERS`, in an order drawn, under a title,
+    each with a name of `text.section_names.PAPER_SUMMARIES` drawn, set in a form of
+    `PDF_SUMMARY_FORMS` drawn, and another name; with its headings `(line, title)`, the lines
+    of its run-in labels, and the levels `PdfText.placed` gives them."""
+    from manuscript_guard.text.section_names import PAPER_SUMMARIES
+
+    names = sorted(PAPER_SUMMARIES)
+    out = []
+    for kind in draw(st.permutations(list(PDF_SUMMARY_PAPERS))):
+        name, other = draw(st.permutations(names))[:2]
+        capital = name[:1].upper() + name[1:]
+        shape, read = PDF_SUMMARY_FORMS[draw(st.sampled_from(sorted(PDF_SUMMARY_FORMS)))]
+        summary = shape.format(capital, upper=name.upper())
+        title = read.format(capital, upper=name.upper())
+        lines, headings, run_in, levels = ["Falls in older patients"], [], set(), []
+        for text, level in PDF_SUMMARY_PAPERS[kind]:
+            words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
+            line = text.format(summary=summary, other=other[:1].upper() + other[1:],
+                               capital=capital, small=name, w=words)
+            lines.append(line)
+            if level is None:
+                continue
+            label = line.split(":")[0] if text.startswith(("Abstract:", "Keywords:")) else None
+            if label is not None:
+                run_in.add(len(lines))
+            headings.append((len(lines), label or (title if text == "{summary}" else line)))
+            levels.append(level)
+        out.append((lines, headings, run_in, tuple(levels)))
     return out
 
 
@@ -30430,6 +30551,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         placed_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         pdf_keywords_papers().flatmap(
             lambda drawn: st.sampled_from([lines for lines, _headings in drawn])),
+        pdf_summary_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         pdf_list_title_papers().flatmap(
             lambda drawn: st.sampled_from([lines for lines, _headings in drawn]))),
     "word abstract": st.one_of(

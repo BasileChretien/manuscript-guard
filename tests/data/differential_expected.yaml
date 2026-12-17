@@ -33,14 +33,12 @@ expected:
       Basile, 2026-12-17). The other DOI keys are read as before
   - reading: pdf headings
     why: >-
-      where no line of a PDF names its reference list alone, the first line that opens on the
-      list's name and goes on, "References for the supplementary tables", eight words at most
-      with no stop, colon, semicolon or comma at its end, a word after the name and an entry
-      on the line after it, is the list's heading under that name (a paper reviewed on
-      2026-12-16, whose supplement's list was read as its text). The inputs now hold such
-      lines, repeated, beside a name alone, and as text in each way the rule refuses; the
-      entry it replaces, for a run-in "Keywords:" (window C of the real-paper corpus, row 8),
-      is spent
+      a PDF's line under the Abstract's last heading that holds a summary of the paper's name
+      alone, "Highlights", "Author summary", "Significance", ends the Abstract and is a
+      heading at its level (Basile, 2026-12-16, after a paper reviewed that day whose Abstract
+      ran on through its box of highlights); the generated inputs hold such papers, and the
+      base reads the line as the Abstract's text. Every other heading is the same; the entry
+      it replaces, #1138's for a reference list's title that goes on, is spent
   - reading: report passages
     why: >-
       a line of a reviewer's report that opens on ">" under a line of the report's own goes on

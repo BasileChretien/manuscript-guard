@@ -419,12 +419,24 @@ def section_name_alone(text: str) -> str | None:
     """The section's name `text` holds alone, its number taken off, or None: the whole text,
     less a number in front and a colon or a stop after, is one of `SECTION_NAMES`, and its
     first letter is a capital."""
+    return _name_alone(text, SECTION_NAMES)
+
+
+def summary_name_alone(text: str) -> str | None:
+    """The name of a summary of the paper `text` holds alone, as `section_name_alone` reads a
+    section's: the whole text, less a number in front and a colon or a stop after, is one of
+    `PAPER_SUMMARIES`, and its first letter is a capital: "Highlights", "AUTHOR SUMMARY",
+    "Significance:"; not "Highlights of the trial", nor "highlights"."""
+    return _name_alone(text, PAPER_SUMMARIES)
+
+
+def _name_alone(text: str, names: frozenset[str]) -> str | None:
     text = " ".join(text.split())
     found = _ALONE_NUMBER.match(text)
     if found is not None:
         text = text[found.end() :]
     text = text.rstrip(":.").strip()
-    if not text[:1].isupper() or _key(text) not in SECTION_NAMES:
+    if not text[:1].isupper() or _key(text) not in names:
         return None
     return text
 
@@ -554,14 +566,15 @@ def abstract_alone(text: str) -> bool:
 
 
 def _parts_end(keys: list[str], first: int) -> int | None:
-    """Where the parts of the abstract titled at `first` end: at an Introduction, or at the
-    first title whose place in the order of parts is not after the one before it; None where
-    a title no abstract holds comes first, or neither comes (round 1 of #598: ended at the
-    first name again, the main text's "Background" and "Methods" before a second "Results"
-    were the Abstract's)."""
+    """Where the parts of the abstract titled at `first` end: at an Introduction or a summary
+    of the paper (`PAPER_SUMMARIES`), which a PDF's line names under the Abstract
+    (`auditing.pdf.headings_of`), or at the first title whose place in the order of parts is
+    not after the one before it; None where a title no abstract holds comes first, or neither
+    comes (round 1 of #598: ended at the first name again, the main text's "Background" and
+    "Methods" before a second "Results" were the Abstract's)."""
     before = 0
     for at in range(first + 1, len(keys)):
-        if keys[at] == "introduction":
+        if keys[at] == "introduction" or keys[at] in PAPER_SUMMARIES:
             return at
         if keys[at] in _ANYWHERE_IN_AN_ABSTRACT:
             continue
@@ -601,4 +614,5 @@ __all__ = [
     "run_in_keywords",
     "section_levels",
     "section_name_alone",
+    "summary_name_alone",
 ]

@@ -24302,16 +24302,20 @@ def test_a_locator_or_a_quotation_mark_glued_to_a_cut_doi_key_is_no_part_of_it(
     """Round 1 of #1156: a comma glued to a DOI key cut short opens its locator, and a
     quotation mark closes a quotation, so neither is read as a character of the DOI pandoc
     cannot read: the Lancet DOI is said cut short, as before, and a SICI DOI is refused under
-    its own whole key."""
+    its own whole key. Round 2: nor is the next key of a group, braced, and the hint names the
+    DOI in braces with nothing glued to it."""
     main_text = main_md(project)
     main_text.write_text(main_text.read_text(encoding="utf-8")
-                         + f"\nA claim [@{_CUT_LANCET},p. 4], \"as @{_CUT_LANCET}\" and "
+                         + f"\nA claim [@{_CUT_LANCET},p. 4], \"as @{_CUT_LANCET}\", "
+                         f"[@{_CUT_LANCET};@{{fictionalClassSignal2019}}] and "
                          f"[@{_CUT_SICI},p. 4].\n", encoding="utf-8")  # fmt: skip
-    found = sorted((f.code, f.message.split(" ", 1)[0]) for f in _g7(project).failures
+    found = sorted((f.code, f.message.split(" ", 1)[0], f.hint) for f in _g7(project).failures
                    if f.code.startswith("identifier-key-"))  # fmt: skip
-    cut = "@" + _CUT_LANCET.split("(", 1)[0]
-    assert found == [("identifier-key-cut", cut), ("identifier-key-cut", cut),
-                     ("identifier-key-unreadable", f"@{{{_CUT_SICI}}}")], found
+    cut = ("identifier-key-cut", "@" + _CUT_LANCET.split("(", 1)[0],
+           f"cite it in braces, @{{{_CUT_LANCET}}}, which pandoc reads to the closing brace")
+    assert [each[:2] for each in found] == [cut[:2]] * 3 + [
+        ("identifier-key-unreadable", f"@{{{_CUT_SICI}}}")], found
+    assert found[:3] == [cut] * 3, found
 
 
 def test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_read(

@@ -142,6 +142,9 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
     the key. A key with an entry of the author's is that entry's, and is checked as any
     other is. None for any other citation."""
     whole = cut_short(use.citekey, use.glued)
+    if whole is not None:
+        # Its hint names the DOI without what is glued to it (round 2 of #1156).
+        whole = cut_doi(whole)
     if (said := _unreadable_finding(use, whole)) is not None:
         return said
     if whole is not None:
@@ -173,20 +176,19 @@ _NAMES = {"doi": "DOI", "pmid": "PMID", "arxiv": "arXiv identifier", "isbn": "IS
 
 
 def cut_doi(whole: str) -> str:
-    """A DOI key cut short, as `cut_short` gives it whole, to the comma or the quotation mark
-    glued to it, which ends the key rather than holding a character of the DOI."""
-    return re.split(r'[,"]', whole, maxsplit=1)[0]
+    """A DOI key cut short, as `cut_short` gives it whole, to the comma, the quotation mark or
+    the next key of its group (`;@`, `;-@`) glued to it, which ends the key rather than holding
+    a character of the DOI (rounds 1 and 2 of #1156)."""
+    return re.split(r'[,"]|;-?@', whole, maxsplit=1)[0]
 
 
 def _unreadable_finding(use, whole: str | None) -> Finding | None:
     """A well-formed identifier key, or the whole of a DOI key cut short, that holds a
     character pandoc cannot read in a `.bib` key: said whether or not references.bib holds an
     entry under it, since pandoc reads none of the file. In braces cannot help, so it is said
-    in place of the key cut short. A cut key is read up to a comma or a quotation mark glued
-    to it, which ends a citation's key and opens its locator, or closes a quotation (round 1
-    of #1156: `[@doi:10.1016/S0140-6736(20)30183-5,p. 4]` was said to hold ",")."""
-    if whole is not None:
-        whole = cut_doi(whole)
+    in place of the key cut short. `whole` is a cut key as `cut_doi` reads it, up to what ends
+    the key: `[@doi:10.1016/S0140-6736(20)30183-5,p. 4]` was said to hold "," (round 1 of
+    #1156)."""
     key = identifier_key(whole or use.citekey)
     if key is None or malformed(key) is not None or not (held := unreadable(key)):
         return None

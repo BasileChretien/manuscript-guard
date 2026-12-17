@@ -261,6 +261,13 @@ hand: run it after adding an entry, closing one or changing a title.
 - A work's kind is PubMed's word, where PubMed has the work.
 - The PMID PubMed gives a DOI is refused where the answer is not one.
 - A later version or a correction is as current as the record.
+- A DOI only doi.org or DataCite knows gets no written entry.
+- A written entry holds what the record keeps, and no more.
+- A written title in Title Case prints its names in small letters under a style in sentence case.
+- A written title's first word, and the word after its colon, print with a capital.
+- A tilde between two letters or a backslash in a registry's title is read otherwise by G7.
+- An entry of a .bib file is read only where its @ starts a line.
+- `sync-bib` keeps an entry under a DOI or PMID key whether or not it is cited.
 - A registration is held to the record as it stood the day it was asked.
 - A quote proves its words are the registry's, and no more.
 - The EU PAS register is read from its pages.
@@ -710,6 +717,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The daily update runs only when a manuscript-guard command does.
 - The daily update knows a CI runner by its variables.
 - The daily update leaves what needs an administrator's rights.
+- A lookup takes a start that reaches no registry for a computer with no network.
 
 ## What papers converted from Word showed (see "What papers converted from Word showed")
 

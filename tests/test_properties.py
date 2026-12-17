@@ -21254,6 +21254,51 @@ def test_a_latex_citation_reads_an_identifier_key_whole(drawn: tuple[str, list[s
             if identifier_keys_module.cut_short(use.citekey, use.glued)] == [], text  # fmt: skip
 
 
+from generated import unreadable_cited  # noqa: E402
+
+
+@holds(50, unreadable_cited())
+def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """G7 refuses each DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key,
+    braced or written plain and cut short at a bracket, and `lookup` asks nothing for it; a DOI
+    key holding only what pandoc reads is neither refused nor passed over."""
+    text, unreadable, readable = drawn
+    refused, said = [], []
+    for use in citations_module.find_citations(text, MAIN):
+        found = identifier_keys_module.key_finding(use, frozenset())
+        whole = identifier_keys_module.cut_short(use.citekey, use.glued) or use.citekey
+        if found is not None and found.code == "identifier-key-unreadable":
+            refused.append(whole)
+        elif found is not None:
+            said.append((whole, found.code))
+    assert sorted(refused) == sorted(unreadable) and said == [], (text, said)
+    assert [key for key in unreadable if identifier_keys_module.looked_up(key)] == [], text
+    assert all(identifier_keys_module.looked_up(key) for key in readable), text
+
+
+def _angle_brackets_are_read_in_a_key(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "UNREADABLE",
+                  identifier_keys_module.UNREADABLE - {"<", ">"})  # fmt: skip
+
+
+def _a_key_pandoc_cannot_read_is_looked_up(patch: pytest.MonkeyPatch) -> None:
+    shaped = identifier_keys_module.malformed
+
+    def looked_up(citekey: str):
+        key = identifier_keys_module.identifier_key(citekey)
+        return key if key is not None and shaped(key) is None else None
+
+    patch.setattr(identifier_keys_module, "looked_up", looked_up)
+
+
+def _a_key_cut_short_is_judged_as_read(patch: pytest.MonkeyPatch) -> None:
+    said = identifier_keys_module._unreadable_finding
+    patch.setattr(identifier_keys_module, "_unreadable_finding",
+                  lambda use, _whole: said(use, None))  # fmt: skip
+
+
 def _a_braced_key_is_not_read(patch: pytest.MonkeyPatch) -> None:
     plain, glued = citekeys_module.PLAIN, citations_module._NOT_GLUED
     patch.setattr(citations_module, "KEY_IN_BODY",
@@ -40380,6 +40425,18 @@ BROKEN = {
     ),
     "a braced key is not read": (
         _a_braced_key_is_not_read, test_an_identifier_key_is_read_as_pandoc_reads_it,
+    ),
+    "angle brackets are read in a key": (
+        _angle_brackets_are_read_in_a_key,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key pandoc cannot read is looked up": (
+        _a_key_pandoc_cannot_read_is_looked_up,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key cut short is judged as read": (
+        _a_key_cut_short_is_judged_as_read,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
     ),
     "a braced key keeps its braces": (
         _a_braced_key_keeps_its_braces, test_an_identifier_key_is_read_as_pandoc_reads_it,

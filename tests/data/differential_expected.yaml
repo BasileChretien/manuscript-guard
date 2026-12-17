@@ -24,6 +24,13 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: unreadable identifier keys
+    why: >-
+      a DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key, `%`, `#`, `~`,
+      a backslash, a comma, `"`, `<` or `>`, is refused, `identifier-key-unreadable`, in place
+      of its being cut short or looked up, and `lookup` no longer asks for it: a SICI DOI's
+      written entry left pandoc reading none of references.bib, and every build failed (A1,
+      Basile, 2026-12-17). The other DOI keys are read as before
   - reading: pdf headings
     why: >-
       where no line of a PDF names its reference list alone, the first line that opens on the

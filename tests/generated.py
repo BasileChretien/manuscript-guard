@@ -24350,6 +24350,39 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
     return text, keys, cut
 
 
+#: The characters a DOI can hold that pandoc 3.9.0.2 cannot read in a `.bib` key, and some it
+#: can, each in a braced DOI key (2026-12-17). A brace ends a braced key, so none is drawn.
+UNREADABLE_IN_KEYS = ("%", "#", "~", "\\", ",", '"', "<", ">")
+READABLE_IN_KEYS = ("(", ")", ";", "'", "=", "&", "_", "+")
+#: A SICI DOI, which pandoc cuts at its bracket where it is written plain.
+SICI_KEY = "doi:10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
+
+
+@st.composite
+def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+    """Text citing a braced DOI key that holds each character of `UNREADABLE_IN_KEYS` and each
+    of `READABLE_IN_KEYS`, in a group, with a locator or narrative, and the SICI DOI written
+    plain, in an order drawn among drawn words; the whole keys pandoc cannot read, and those it
+    can. Every character in every example, so that a rule broken for one fails under any
+    seed."""
+    pieces, unreadable, readable = [], [], []
+    for each in UNREADABLE_IN_KEYS + READABLE_IN_KEYS:
+        key = (f"doi:{draw(st.sampled_from(('10.5555/', '10.1002/x.', '10.1000/1')))}"
+               f"{draw(st.sampled_from(('a', '7')))}{each}"
+               f"{draw(st.sampled_from(('ab', '12', 'x-1')))}")  # fmt: skip
+        shape = draw(st.sampled_from(("[@{{{k}}}]", "[see @{{{k}}}, p. 4]", "@{{{k}}}{m}")))
+        pieces.append(shape.format(k=key, m=draw(st.sampled_from(KEY_MARKS))))
+        (unreadable if each in UNREADABLE_IN_KEYS else readable).append(key)
+    pieces.append(f"[@{SICI_KEY}]")
+    unreadable.append(SICI_KEY)
+    text = "".join(
+        f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
+        f"{piece}{draw(st.sampled_from((' ', '. ', chr(10))))}"
+        for piece in draw(st.permutations(pieces))
+    )
+    return text, unreadable, readable
+
+
 #: The words of a registry's title, by kind (`registry_titles`): a name, which a title in
 #: sentence case gives a capital past its first word; an acronym and a word in mixed case,
 #: which pandoc keeps as they are; a word in small letters; a small word a title in Title
@@ -30279,6 +30312,7 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "unreadable identifier keys": unreadable_cited().map(lambda drawn: {"text": drawn[0]}),
     "remit figures": remits().flatmap(st.sampled_from),
     "trace places": trace_places(),
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),

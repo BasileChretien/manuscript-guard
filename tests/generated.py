@@ -26963,7 +26963,11 @@ def pdf_list_title_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[i
 #: J., 1977." (pdf-multi-C3 of the real-paper corpus, whose list's last two pages were read
 #: as its text); and so does one whose first person's given name is in full, "Bursztyn,
 #: Leonardo, Aakaash Rao," (pdf-med-A1, the same); and so does one numbered with no stop,
-#: "198 Cohen YC, Zada M," (pmc-PMC11497354 of the reading measure).
+#: "198 Cohen YC, Zada M," (pmc-PMC11497354 of the reading measure); and so does one
+#: numbered in parentheses, "(12) Smith, J. A.;", as ACS numbers them, on a page where no
+#: line opens on its authors, or one whose initials are set close after the surname, "Smith
+#: J.A., Lee K.B. (2019)", on a page after one whose entry has a single initial (round 1 of
+#: #1138: each list was cut short).
 PDF_LIST_ENDS = {
     "a figure's page after it": (("entry", "entry", "entry"),
                                  ("END", "label", "label", "number", "legend")),
@@ -26983,6 +26987,10 @@ PDF_LIST_ENDS = {
         ("named", "named"), ("named",), ("END", "label", "number", "legend")),
     "entries numbered with no stop": (
         ("bare", "bare"), ("bare",), ("END", "label", "number", "legend")),
+    "entries numbered in parentheses": (
+        ("acs", "wrapped"), ("acs", "acs"), ("END", "label", "number", "legend")),
+    "entries whose initials are set close after the surname": (
+        ("single", "close"), ("close", "close"), ("END", "label", "number", "legend")),
     "entries an organisation wrote": (("web", "web"), ("web",),
                                       ("END", "label", "number", "legend")),
 }  # fmt: skip
@@ -26992,7 +27000,10 @@ PDF_LIST_ENDS = {
 #: `{i}`, as Elsevier sets it, "Menzel, D.W., Case, J., 1977. Concept and design: controlled";
 #: "named" the first line of one whose first person's given name is in full, `{g}` the rest
 #: of its authors, "Bursztyn, Leonardo, Aakaash Rao, and David Moreau."; "bare" the first line
-#: of one numbered with no stop, its authors alone on it; "web" one an
+#: of one numbered with no stop, its authors alone on it; "acs" the first line of one
+#: numbered in parentheses, `{p}`, "(3)" or "3)", and "wrapped" the line a wrapped one goes
+#: on to, which opens on authors; "single" one whose first person has a single initial and
+#: "close" one whose initials, `{c}`, are set close after the surname; "web" one an
 #: organisation wrote, unnumbered, which only its shape as a whole reads
 #: (`audit.looks_like_reference`).
 PDF_LIST_LINES = {
@@ -27003,6 +27014,10 @@ PDF_LIST_LINES = {
     "initials": "{author}, {i}, Lee, C., 2019. Falls in {w} among the older",
     "named": "{author}, {g}",
     "bare": "{n} {author} YC, Zada M, Wang S-Y, Bornstein C, David E, Moshe",
+    "acs": "{p} {author}, {i}; Zhang, Y. Falls in {w}. J. Am.",
+    "wrapped": "Lee, K. B.; Wang, X. Chem. Soc. 2019, 141, 345-356.",
+    "single": "{author} B., Lee K.B. (2019) Falls in {w}. J Things 12:345-56",
+    "close": "{author} {c}, Lee K.B. (2019) Falls in {w}. J Things 12:345-56",
     "label": "{W} by month",
     "number": "{n}0",
     "legend": "Figure 1. Falls by month among the 412 patients, 2019.",
@@ -27010,8 +27025,13 @@ PDF_LIST_LINES = {
 }
 
 
-#: The initials of `PDF_LIST_LINES`' "initials", after the surname's comma.
+#: The initials of `PDF_LIST_LINES`' "initials" and "acs", after the surname's comma.
 PDF_LIST_INITIALS = ("D.W.", "W.", "D.-W.", "A.B.C.", "A. B.")
+#: The initials of `PDF_LIST_LINES`' "close", each with its stop, set close after the
+#: surname.
+PDF_LIST_CLOSE = ("J.A.", "J.-A.", "A.B.C.", "K.B.")
+#: How `PDF_LIST_LINES`' "acs" numbers its entry, in parentheses or before one.
+PDF_LIST_PARENTHESES = ("({})", "{})")
 #: What follows the surname's comma in `PDF_LIST_LINES`' "named": a given name in full, with
 #: its initials or without, then the other authors or the title.
 PDF_LIST_NAMED = ("Leonardo, Aakaash Rao, and David Moreau.", "Neil. Falls in the cases.",
@@ -27043,6 +27063,8 @@ def pdf_list_end_papers(draw: st.DrawFn) -> list[tuple[list[tuple[int, str]], in
                 lines.append((page, PDF_LIST_LINES[one].format(
                     n=number, author=author, w=words, i=draw(st.sampled_from(PDF_LIST_INITIALS)),
                     g=draw(st.sampled_from(PDF_LIST_NAMED)),
+                    c=draw(st.sampled_from(PDF_LIST_CLOSE)),
+                    p=draw(st.sampled_from(PDF_LIST_PARENTHESES)).format(number),
                     W=draw(st.sampled_from(("Cases", "Falls", "Controls"))))))
         out.append((lines, start, len(lines) if end is None else end))
     return out

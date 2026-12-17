@@ -1294,12 +1294,14 @@ def _end_at_a_page_with_no_entry(pdf, lines: list[str], start: int, end: int) ->
 
 
 #: A line that opens on an author list as a reference list's entry does: a surname, then
-#: initials and a comma or a stop, "Smith AB,", or a comma and initials, each with its stop,
-#: set close or apart, "Smith, A. B.", "Menzel, D.W.,", "Graham, W.,", in whichever style
-#: the rest is set, "Smith AB, Lee CD (2019) Falls. J Things 12:345-56" among them, which no
-#: shape `looks_like_reference` knows reads whole (pdf-multi-C3 of the real-paper corpus).
+#: initials and a comma or a stop, "Smith AB,", or initials each with its stop set close,
+#: "Smith J.A.," (round 1 of #1138), or a comma and initials, each with its stop, set close
+#: or apart, "Smith, A. B.", "Menzel, D.W.,", "Graham, W.,", in whichever style the rest
+#: is set, "Smith AB, Lee CD (2019) Falls. J Things 12:345-56" among them, which no shape
+#: `looks_like_reference` knows reads whole (pdf-multi-C3 of the real-paper corpus).
 _AUTHOR_OPENING = re.compile(
     rf"\s*[{_CAPITAL}][\w'’-]+(?:\s+[{_CAPITAL}]{{1,4}}[,.]"
+    rf"|\s+[{_CAPITAL}]\.(?:-?[{_CAPITAL}]\.){{1,3}},?"
     rf"|,\s+[{_CAPITAL}]\.(?:[\s-]?[{_CAPITAL}]\.){{0,3}})(?:[\s,;]|$)"
 )
 
@@ -1324,17 +1326,25 @@ _NAMES_OPENING = re.compile(
 _BARE_NUMBER = re.compile(rf"\s*\d{{1,4}}\s+(?=[{_CAPITAL}])")
 
 
+#: An entry's number in parentheses, or before one, and a capital, "(12) Smith, J. A.;" as
+#: ACS numbers its entries, "12) Smith J": an entry, as one numbered "12." or "[12]" is
+#: (`auditing.pdf._NUMBERED_ENTRY`), whatever style follows (round 1 of #1138: a list so
+#: numbered ended at the last page where a line its entries wrapped to opened on authors).
+_PARENTHESISED_ENTRY = re.compile(rf"\s*\(?\d{{1,4}}\)\s+[{_CAPITAL}]")
+
+
 def _opens_an_entry(lines: list[str], at: int) -> bool:
     """Whether line `at` of a PDF's text opens a reference list's entry: on an entry's number
-    and a capital, on an author list (`_AUTHOR_OPENING`, `_NAMES_OPENING`), after a bare
-    number (`_BARE_NUMBER`) or not, or with an entry's shape (`looks_like_reference`), alone
-    or with the line after it."""
+    and a capital, the number in parentheses or not (`_PARENTHESISED_ENTRY`), on an author
+    list (`_AUTHOR_OPENING`, `_NAMES_OPENING`), after a bare number (`_BARE_NUMBER`) or not,
+    or with an entry's shape (`looks_like_reference`), alone or with the line after it."""
     from manuscript_guard.auditing.pdf import _NUMBERED_ENTRY
 
     line = lines[at]
     bare = _BARE_NUMBER.match(line)
     authors = line[bare.end():] if bare else line
-    return bool(_NUMBERED_ENTRY.match(line) or _AUTHOR_OPENING.match(authors)
+    return bool(_NUMBERED_ENTRY.match(line) or _PARENTHESISED_ENTRY.match(line)
+                or _AUTHOR_OPENING.match(authors)
                 or _NAMES_OPENING.match(authors) or looks_like_reference(line)
                 or looks_like_reference(" ".join(lines[at : at + 2])))  # fmt: skip
 

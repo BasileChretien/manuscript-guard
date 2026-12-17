@@ -33299,6 +33299,31 @@ def _a_pdf_s_entry_numbered_with_no_stop_is_not_read_by_its_authors(
     patch.setattr(audit, "_BARE_NUMBER", re.compile(r"(?!)"))
 
 
+def _a_pdf_s_entry_numbered_in_parentheses_is_not_read_by_its_number(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    patch.setattr(audit, "_PARENTHESISED_ENTRY", re.compile(r"(?!)"))
+
+
+def _a_pdf_s_entry_is_not_read_by_initials_set_close_after_its_surname(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    import re
+
+    from manuscript_guard import audit
+
+    # The author list as round 1 of #1138 found it: initials each with its stop, set close
+    # after the surname with no comma, "Smith J.A.,", opened no entry.
+    capital = audit._CAPITAL
+    patch.setattr(audit, "_AUTHOR_OPENING", re.compile(
+        rf"\s*[{capital}][\w'’-]+(?:\s+[{capital}]{{1,4}}[,.]"
+        rf"|,\s+[{capital}]\.(?:[\s-]?[{capital}]\.){{0,3}})(?:[\s,;]|$)"))
+
+
 def _a_pdf_s_entry_is_not_read_by_its_shape(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard import audit
 
@@ -37739,6 +37764,14 @@ BROKEN = {
     ),
     "a PDF's entry numbered with no stop is not read by its authors": (
         _a_pdf_s_entry_numbered_with_no_stop_is_not_read_by_its_authors,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry numbered in parentheses is not read by its number": (
+        _a_pdf_s_entry_numbered_in_parentheses_is_not_read_by_its_number,
+        test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
+    ),
+    "a PDF's entry is not read by initials set close after its surname": (
+        _a_pdf_s_entry_is_not_read_by_initials_set_close_after_its_surname,
         test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s,
     ),
     "a PDF's entry is not read by its shape": (

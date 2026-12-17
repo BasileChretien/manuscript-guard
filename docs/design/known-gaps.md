@@ -13424,21 +13424,22 @@ What papers converted from Word showed (see "What papers converted from Word sho
       one, after a main text's list under "References", is read as more of the first list,
       as before. Accepted.
   - A PDF's reference list ends at the first line of the first page after the last one on
-    which a line of it opens an entry, on an entry's number and a capital, on an author list
-    ("Smith AB," "Smith, A. B.", "Menzel, D.W.," as pdf-multi-C3 of the real-paper corpus
-    sets its entries, or a given name in full, "Groves, Robert M., and", as pdf-med-A1 does),
-    after an entry's number printed bare, "198 Cohen YC,", or not, or with an entry's shape:
-    a figure's page after the list is
-    the paper's, its legend too where `pdftotext` reads a label in front of the legend's first
-    line (a paper reviewed on 2026-12-16). A figure set amid the list, between pages of
-    entries, stays in it.
+    which a line of it opens an entry, on an entry's number and a capital, "12.", "[12]",
+    "(12)" as ACS numbers its entries, or "12)", on an author list ("Smith AB," "Smith J.A.,"
+    "Smith, A. B.", "Menzel, D.W.," as pdf-multi-C3 of the real-paper corpus sets its
+    entries, or a given name in full, "Groves, Robert M., and", as pdf-med-A1 does), after
+    an entry's number printed bare, "198 Cohen YC,", or not, or with an entry's shape: a
+    figure's page after the list is the paper's, its legend too where `pdftotext` reads a
+    label in front of the legend's first line (a paper reviewed on 2026-12-16). A figure set
+    amid the list, between pages of entries, stays in it.
     Pinned by `tests/test_audit_pdf.py::test_a_pdf_s_list_ends_before_the_figure_s_page_after_it`
     and `tests/test_properties.py::test_a_pdf_s_reference_list_ends_before_the_first_page_after_its_last_entry_s`.
     - What follows the last entry on its own page is still the list's, up to a caption or
       the next heading; and the end of the last entry, where it runs on to the next page's
       top with no entry after it there, is read as the paper's text. Accepted.
-    - A page after the list that holds a line of an author list's shape, a table's row "Group
-      A, B and C" or a line "Overall, A.B. was" or "However, Smith and Lee" among them, keeps
+    - A page after the list that holds a line of an author list's shape or one that opens on
+      a number in parentheses and a capital, a table's row "Group A, B and C" or a line
+      "Overall, A.B. was", "However, Smith and Lee" or "(1) The first aim" among them, keeps
       the list running over it, as before; a page of entries
       none of which opens in one of those ways, a corporate author's with no year on its
       first two lines, ends it. Accepted.

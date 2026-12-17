@@ -98,6 +98,11 @@ class Services:
     citoid: str = "https://en.wikipedia.org/api/rest_v1/data/citation/mediawiki/"
 
 
+#: The services only a key `@arxiv:` or `@isbn:` asks. An audit plans a reference by its DOI or
+#: PMID (`auditing/references`) and asks none of them, so the audit page's policy names none.
+KEYS_ONLY = frozenset({"arxiv", "open_library", "citoid"})
+
+
 @dataclass(frozen=True)
 class Credentials:
     """What travels with a request and is never kept: the contact address and the keys."""

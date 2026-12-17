@@ -43,11 +43,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.findings import WARN, Finding
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import NUL, front_matter_end, mask
+from manuscript_guard.text.once import read_once
 
 GATE = "REWORDED"
 DATA = Path(__file__).parent / "data" / "claim_strength.yaml"
@@ -126,7 +126,7 @@ def lists() -> Lists:
 
 def read_lists(edges: tuple[str, str] = EDGES) -> Lists:
     """The words of the data file, each read between `edges`."""
-    data = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    data = shipped_yaml(DATA)
     kinds: dict[str, str | int] = {}
     for rung, step in enumerate(data["ladder"]):
         kinds.update(dict.fromkeys(step["words"], rung))
@@ -160,6 +160,7 @@ class Sentence:
     words: tuple[Word, ...]
 
 
+@read_once
 def _readable(text: str) -> str:
     """`text` with what prints no prose of the author's blanked: `mask` blanks comments,
     listings, the keys of the front matter, bindings, citations and addresses, and inline

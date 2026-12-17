@@ -20,6 +20,7 @@ from functools import lru_cache
 from manuscript_guard.text.citekeys import KEY
 from manuscript_guard.text.comments import comment_spans
 from manuscript_guard.text.fences import Fence, fenced_spans
+from manuscript_guard.text.once import read_once
 
 NUL = "\x00"
 
@@ -427,6 +428,7 @@ def without_front_matter(text: str) -> str:
     return text[front_matter_end(text) :]
 
 
+@read_once
 def fenced_blocks(text: str) -> list[Fence]:
     """The fenced blocks of the front matter and of the body, none opening in one and
     closing in the other. A code block in an abstract is still code: looked for in the body
@@ -597,6 +599,7 @@ _CLOSER = re.compile(r"(?:---|\.\.\.)[ \t]*\r?")
 _BLANK = re.compile(r"[ \t]*\r?")
 
 
+@read_once
 def metadata_blocks(text: str) -> list[tuple[int, int]]:
     """The YAML metadata blocks in the body, which pandoc reads as it reads the front matter,
     as (start, end) from the opening `---` to past the closing line. Their lines are no
@@ -713,6 +716,7 @@ def _filled(text: str, spans: list[tuple[int, int]], fill: str) -> str:
     return "".join(chars)
 
 
+@read_once
 def html_comments(text: str, fences: list[Fence] | None = None) -> list[tuple[int, int]]:
     """The HTML comments pandoc drops from a manuscript source. See text/comments.py.
 
@@ -783,6 +787,7 @@ def blank(text: str, spans: list[tuple[int, int]]) -> str:
     return _filled(text, spans, " ")
 
 
+@read_once
 def blank_comments(text: str) -> str:
     """`text` with the comments `mask` drops replaced by spaces, offsets and newlines kept."""
     return blank(text, html_comments(text))
@@ -845,6 +850,7 @@ def _blank(chars: list[str], start: int, end: int, *, breaks: bool = True) -> No
             chars[index] = NUL
 
 
+@read_once
 def kept_breaks(text: str, masked: str) -> str:
     """`masked`, a mask of `text`, with every line break of `text` where `text` has it: for a
     reader of lines, which cuts both into lines and reads them side by side."""
@@ -852,6 +858,7 @@ def kept_breaks(text: str, masked: str) -> str:
                    for index, char in enumerate(masked))  # fmt: skip
 
 
+@read_once
 def mask(text: str) -> str:
     """Return `text` with non-claim regions replaced by NUL, preserving length, and the line
     breaks of the front matter, of a listing and of what the patterns match: a reader that

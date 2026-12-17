@@ -44,10 +44,10 @@ from dataclasses import dataclass
 from functools import cache, lru_cache
 from pathlib import Path
 
-import yaml
-
 from manuscript_guard.contracts.project import AUTHORS_FILE, Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.shipped import shipped_yaml
+from manuscript_guard.text.once import read_once
 
 GATE = "G4"
 DATA = Path(__file__).parent.parent / "data" / "disclosures.yaml"
@@ -92,6 +92,7 @@ _ALONE_WORDS = 6
 # ----------------------------------------------------------------------------- folding
 
 
+@read_once
 def fold(text: str) -> str:
     """Text as the phrases of `data/disclosures.yaml` read it: accents taken off, case one,
     dashes and quotation marks straight, white space one space."""
@@ -172,7 +173,7 @@ _FRAGMENT = re.compile(r"\$\{(\w+)\}")
 @lru_cache(maxsize=1)
 def _data() -> dict:
     """`data/disclosures.yaml`, each `${name}` in its patterns the fragment of that name."""
-    document = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA)
     fragments = {name: str(text).strip() for name, text in
                  (document.pop("fragments", None) or {}).items()}  # fmt: skip
 

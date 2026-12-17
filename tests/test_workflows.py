@@ -2,7 +2,8 @@
 (.github/actions): every action pinned to a commit with its release beside it, no checkout
 keeping the token, each job given only the permissions it needs, and the page deployed only
 after a release of this repository. zizmor (https://docs.zizmor.sh) reports the same things;
-these tests hold them without it and without a network.
+these tests hold them without it and without a network. CI's `zizmor` job runs it for the
+rest of what it reads, and the last tests here hold how that job runs it.
 
 The action a paper's workflow runs (action.yml) has rules of its own, held in
 tests/test_github_action.py."""
@@ -19,6 +20,7 @@ REPO = Path(__file__).resolve().parents[1]
 WORKFLOWS = sorted((REPO / ".github" / "workflows").glob("*.yml"))
 ACTIONS = sorted((REPO / ".github" / "actions").glob("*/action.yml"))
 PAGES = REPO / ".github" / "workflows" / "pages.yml"
+CI = REPO / ".github" / "workflows" / "ci.yml"
 
 #: `owner/repo[/path]@<commit> # v1.2.3`: the commit, which its owner cannot move, and the
 #: release it was read from, which Dependabot moves with it (.github/dependabot.yml).
@@ -114,7 +116,7 @@ def test_each_workflow_names_its_permissions_and_three_jobs_alone_write() -> Non
         "publish.yml publish": {"id-token": "write"},
         "pages.yml deploy": {"pages": "write", "id-token": "write"},
     }
-    ci = _workflow(REPO / ".github" / "workflows" / "ci.yml")
+    ci = _workflow(CI)
     assert ci["permissions"] == {"contents": "read"}
 
 
@@ -234,3 +236,75 @@ def test_a_pages_job_that_does_not_wait_for_the_first_is_found() -> None:
     del workflow["jobs"]["build"]["needs"]
     with pytest.raises(AssertionError, match="build"):
         _deploys_only_after_a_release_here(workflow)
+
+
+# ------------------------------------------------------------------------ zizmor in CI
+
+#: The condition on every job of ci.yml that waits for no other: no run on a draft.
+NOT_A_DRAFT = "github.event_name != 'pull_request' || github.event.pull_request.draft == false"
+#: What CI's `zizmor` job gives the action, and nothing else: an input that narrows what is
+#: read (`inputs`, `collect`) or what is reported (`persona`, `min-severity`,
+#: `min-confidence`) would let a finding through unseen.
+ZIZMOR_INPUTS = {"version", "online-audits", "advanced-security"}
+
+
+def _runs_zizmor_as_decided(job: dict) -> None:
+    """CI's `zizmor` job runs on every pull request that is not a draft, at a version named
+    rather than the newest, with its online audits off, so that neither a release's new audit
+    nor an advisory published later fails a pull request that changed nothing here. Its
+    findings are printed and fail the job; uploading them would need `security-events:
+    write`."""
+    assert job.get("if") == NOT_A_DRAFT, "the job runs on drafts, or on nothing"
+    (step,) = [
+        step
+        for step in job["steps"]
+        if step.get("uses", "").startswith("zizmorcore/zizmor-action@")
+    ]
+    given = step.get("with", {})
+    assert set(given) == ZIZMOR_INPUTS, sorted(set(given) ^ ZIZMOR_INPUTS)
+    assert re.fullmatch(r"\d+\.\d+\.\d+", str(given["version"])), "no version named"
+    assert str(given["online-audits"]).lower() == "false", "online audits on"
+    assert str(given["advanced-security"]).lower() == "false", "findings uploaded"
+
+
+def test_ci_runs_zizmor_at_a_version_named_offline_and_prints_its_findings() -> None:
+    _runs_zizmor_as_decided(_workflow(CI)["jobs"]["zizmor"])
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("version", "latest"),
+        ("version", None),
+        ("online-audits", True),
+        ("online-audits", None),
+        ("advanced-security", True),
+        ("advanced-security", None),
+        ("min-severity", "high"),
+        ("inputs", ".github/workflows"),
+        ("if", None),
+        ("if", "always()"),
+    ],
+    ids=[
+        "the newest version",
+        "no version",
+        "online audits",
+        "online audits by default",
+        "findings uploaded",
+        "findings uploaded by default",
+        "findings below high unreported",
+        "action.yml unread",
+        "run on drafts",
+        "run on drafts too",
+    ],
+)
+def test_a_zizmor_job_run_otherwise_is_found(key: str, value: object) -> None:
+    job = _workflow(CI)["jobs"]["zizmor"]
+    (step,) = [step for step in job["steps"] if "zizmor-action" in step.get("uses", "")]
+    where = job if key == "if" else step["with"]
+    if value is None:
+        del where[key]
+    else:
+        where[key] = value
+    with pytest.raises(AssertionError):
+        _runs_zizmor_as_decided(job)

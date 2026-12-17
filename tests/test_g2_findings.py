@@ -30,11 +30,11 @@ from manuscript_guard.digests import write_digest
 from manuscript_guard.findings import INFO, WARN
 from manuscript_guard.gates import check_numbers
 from manuscript_guard.gates.numbers import (
-    PER_FILE_CAP,
     is_supplementary,
     printed_order,
     source_files,
 )
+from manuscript_guard.gates.numbers_file import PER_FILE_CAP
 from manuscript_guard.keys import MAIN, NONE, digest, placed
 from manuscript_guard.text.masking import front_matter_abstract, front_matter_problem
 

@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from dataclasses import field as _field
 from pathlib import Path
 
-from manuscript_guard import statement
 from manuscript_guard.classify import (
     UNCLASSIFIED,
     Classifier,
@@ -29,35 +28,16 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import INFO, WARN, Finding, Report
-from manuscript_guard.gates import numbers_intervals, numbers_typed
+from manuscript_guard.gates import numbers_intervals
 from manuscript_guard.gates.data_dates import data_dates, dates_in_english
 from manuscript_guard.gates.labels import labelled
-from manuscript_guard.gates.numbers_intervals import (
-    _STOPS,
-    _declared_intervals,
-    _interval_order,
-    in_sentences,
-)
+from manuscript_guard.gates.numbers_file import pass_over, reading_for
+from manuscript_guard.gates.numbers_intervals import _STOPS, _declared_intervals
 from manuscript_guard.gates.numbers_replies import _replies
-from manuscript_guard.gates.numbers_said import (
-    GATE,
-    _hint_for,
-    _how_to_declare,
-    _keyed,
-    _statement_hint,
-    unresolved,
-)
+from manuscript_guard.gates.numbers_said import GATE, _how_to_declare
 from manuscript_guard.gates.numbers_settings import setting_bindings
-from manuscript_guard.gates.numbers_typed import (
-    _typed_finding,
-    _undeclared_threshold,
-    _unread_parameters,
-    _within,
-    typed_choice,
-)
-from manuscript_guard.gates.typed_citations import works_by
-from manuscript_guard.keys import MAIN, NONE, digest, in_supplement, placed, statistic
-from manuscript_guard.roundtrip import splits_a_paragraph
+from manuscript_guard.gates.numbers_typed import _unread_parameters
+from manuscript_guard.keys import MAIN, NONE, digest, statistic
 from manuscript_guard.text.latex import views as latex_views
 from manuscript_guard.text.masking import (
     NUL,
@@ -74,16 +54,6 @@ from manuscript_guard.text.tokens import find_atoms
 from manuscript_guard.titles import BOUND_SETTINGS
 
 SOURCE_GLOB = "*.md"
-
-# Unbound numbers reported per file before the rest are counted rather than listed.
-#
-# Nobody reads twenty thousand findings, and building them was quadratic — each one copied
-# the whole findings tuple, so a file of 20,000 loose numbers took 72 seconds inside a
-# command that is supposed to be safe to run on a manuscript someone sent you. Capping is
-# also the honest shape: the count is still exact and the overflow says so, which is the
-# same rule the AI-writing lint follows for a repeated phrase.
-PER_FILE_CAP = 50
-
 
 #: Everything under here is supplementary material: checked like the rest of the manuscript,
 #: built as its own document, and not counted against the main text's limits. A directory
@@ -180,7 +150,8 @@ def check_numbers(
     results: Results,
     literature: Literature,
 ) -> Report:
-    classifier = Classifier.load(project.extra_conventions, project.extra_terms)
+    reading = reading_for(project, namespace, literature)
+    classifier = reading.classifier
     report = Report()
     referenced: set[str] = set()
     totals = dict.fromkeys(
@@ -193,158 +164,20 @@ def check_numbers(
     # every run: `conventions:` and `terms:` are self-service on purpose, but a project that
     # exempts half its numbers should not read exactly like one that exempts none.
     by_project: dict[str, int] = {}
-    choices = [value for value in namespace.values() if value.role]
-    dictionaries = [value for value in choices if value.role == "dictionary"]
-    chosen = numbers_typed.chosen_rules(classifier)
-    declares = any(value.role == "parameter" for value in choices)
-    works = works_by(project.path("literature") / "references.bib")
 
+    # Each file is read by G2's pass over one file (`numbers_file`), which the language
+    # server also runs on the text the author is typing; what is said across files is
+    # gathered here.
     for read in _files_read(project):
+        one = pass_over(reading, read)
         totals["files"] += 1
-        path, text, spell = read.path, read.text, read.spell
-        loose = 0
-        report = report.merge(read.notes)
-        placeholders, malformed = read.placeholders, read.malformed
-        totals["placeholders"] += len(placeholders)
-
-        for raw, offset, line in malformed:
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="malformed-placeholder",
-                    message=f"{raw} is not a valid binding and will be printed literally",
-                    path=path,
-                    line=line,
-                    hint=spell("the form is {{results.key}}, {{lit.key}}, {{table.key}}, "
-                               "{{figure.key}}, {{ref.table.key}}, {{num.table.key}}, "
-                               "{{method.step}} or {{statement.ai_use}}"),
-                    subject=raw, at=offset,
-                    sentence=placed(text, offset, in_supplement(path)),
-                )
-            )
-
-        for placeholder in placeholders:
-            referenced.add(placeholder.ref)
-            if placeholder.is_value and placeholder.ref not in namespace:
-                said, hint = unresolved(placeholder.raw, placeholder.ref, namespace,
-                                        literature.refused)  # fmt: skip
-                report = report.with_findings(
-                    Finding(
-                        gate=GATE,
-                        code="unresolved-binding",
-                        message=said,
-                        path=path,
-                        line=placeholder.line,
-                        col=placeholder.col,
-                        hint=_statement_hint(project, placeholder.key)
-                        if placeholder.namespace == statement.NAMESPACE
-                        else hint,
-                        subject=placeholder.ref, at=placeholder.start,
-                        sentence=placed(text, placeholder.start, in_supplement(path)),
-                    )
-                )
-            elif placeholder.is_value and (what := _splits(namespace[placeholder.ref])):
-                report = report.with_findings(
-                    Finding(
-                        gate=GATE,
-                        code="value-splits-paragraph",
-                        message=f"{placeholder.raw} prints {what} into its paragraph, where "
-                        f"it can break the paragraph in parts in Word",
-                        path=path,
-                        line=placeholder.line,
-                        col=placeholder.col,
-                        hint="a value is printed inside a sentence; write what it holds in the "
-                        f"{path.suffix}, as a block of its own, and bind only the numbers in it",
-                        subject=placeholder.ref, at=placeholder.start,
-                        sentence=placed(text, placeholder.start, in_supplement(path)),
-                    )
-                )
-
-        # The sentences, the labels and the rules are read in the file as Markdown writes
-        # it: a LaTeX file's Markdown view (`text/latex/views.py`), a Markdown file itself.
-        view = read.view
-        report = report.merge(_interval_order(placeholders, namespace, path, view))
-        sentenced.append((path, view, in_sentences(placeholders, view)))
-
-        # One scan of this file per rule, reused by every atom in it. Matching each rule
-        # against a window around each atom re-read the same characters once per number.
-        scan = read.scan(classifier)
-        releases = numbers_typed.typed_releases(view, dictionaries)
-        said: set[int] = set()
-        for atom in find_atoms(text, read.masked):
-            totals["atoms"] += 1
-            release = _within(releases, atom)
-            if release is not None:
-                start, value = release
-                if start not in said:
-                    said.add(start)
-                    report = report.with_findings(
-                        _typed_finding(value, atom, path, text))
-                continue
-            # Where the number sits decides what some rules mean. `p < 0.05` under Methods
-            # is the threshold the author chose in advance; the same characters in Results
-            # are a finding, and were passing as a convention.
-            # A footnote's text is judged where it stands and at every reference to it in
-            # the same file, where pandoc prints it.
-            verdict = classifier.classify_under(atom, read.chains(atom.start), scan)
-            if verdict.kind != UNCLASSIFIED:
-                totals[verdict.kind] += 1
-                if classifier.is_project_exemption(verdict):
-                    totals["project"] += 1
-                    label = verdict.rule if verdict.rule != "terms" else f"terms: {verdict.detail}"
-                    by_project[label] = by_project.get(label, 0) + 1
-                typed = typed_choice(atom.text, verdict, choices, chosen)
-                if typed is not None:
-                    report = report.with_findings(
-                        _typed_finding(typed, atom, path, text))
-                elif declares and numbers_typed.typed_threshold(atom.text, verdict, chosen):
-                    report = report.with_findings(
-                        _undeclared_threshold(atom, path, text))
-                continue
-            loose += 1
-            if loose > PER_FILE_CAP:
-                continue
-            in_table = read.in_table(atom)
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="hand-authored-table" if in_table else "unclassified-number",
-                    message=(
-                        f"{atom.text!r} in a hand-written table row"
-                        if in_table
-                        else f"{atom.text!r} is not bound to any source"
-                    ),
-                    path=path,
-                    line=atom.line,
-                    col=atom.col,
-                    context=atom.line_text.strip()[:160],
-                    hint=spell(
-                        "tables are generated from results; replace the table with "
-                        "{{table.<key>}} and emit it from the analysis"
-                        if in_table
-                        else _hint_for(atom, works, latex=path.suffix == ".tex")
-                    ),
-                    **_keyed(atom, text, path),
-                )
-            )
-
-        if loose > PER_FILE_CAP:
-            report = report.with_findings(
-                Finding(
-                    gate=GATE,
-                    code="unclassified-number",
-                    message=f"{loose - PER_FILE_CAP} further unbound number(s) in "
-                    f"{path.name}, not listed individually",
-                    path=path,
-                    hint="the first "
-                    f"{PER_FILE_CAP} are above; a file in this state usually needs its "
-                    "numbers bound in bulk rather than one finding at a time",
-                    # One for the file, past the cap (`keys`).
-                    subject=f"further numbers in {path.name}", sentence="-",
-                )
-            )
-
-        report = report.merge(read.code(classifier))
+        for kind, count in one.counts.items():
+            totals[kind] += count
+        for label, count in one.by_project.items():
+            by_project[label] = by_project.get(label, 0) + count
+        referenced |= one.referenced
+        sentenced.append(one.sentenced)
+        report = report.merge(one.report)
 
     report = report.merge(numbers_intervals.quoted_whole(sentenced, namespace))
     report = report.merge(labelled(sentenced, namespace))
@@ -724,21 +557,6 @@ def abstract_in_header(path: Path, line: int, words: str, gate: str) -> Finding:
         hint="move it out of the front matter and under a `# Abstract` heading, where "
         "the build prints it and the journal's abstract limit counts it",
     )
-
-
-def _splits(value: Value) -> str | None:
-    """What in a value's display would break the paragraph that prints it; None if nothing.
-
-    Identifiers are given to the source before bindings are substituted, and a paragraph whose
-    source holds display maths gets none (`roundtrip.splits_a_paragraph`). A value printing
-    `$$y = 2.1 x$$` put it into a paragraph that had one: pandoc gave the equation a Word
-    paragraph of its own, only the part before it carried the identifier, and a co-author's
-    swap of that part moved the whole sentence in the .md. A line break is refused too: what
-    can start on the next line - a blank line, a fence, a `<div>` - ends the paragraph there.
-    """
-    if "\n" in value.display or "\r" in value.display:
-        return "a line break"
-    return splits_a_paragraph(value.display)
 
 
 def _prose_as_value(namespace: dict[str, Value], referenced: set[str]) -> Report:

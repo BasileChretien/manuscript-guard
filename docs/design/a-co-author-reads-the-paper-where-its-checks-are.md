@@ -28,9 +28,11 @@ paper beside it. That is cheaper, and it keeps the going back and forth the feed
 The paper as the build makes it: the Markdown pandoc is handed, every binding put in, the
 tables and figures placed, the supplement after it under its own title. It is rendered once a
 build, and every co-author's page carries the same rendering. Citations are printed as an
-offline build prints them: by citeproc, from `literature/references.bib`, in the style the
-build was given with `--csl`, else in the journal's where `manuscript-guard style` keeps it,
-else in pandoc's own. That holds also where the Word copy was built live, with Zotero's
+offline build prints them: by citeproc, from `literature/references.bib`, in the style
+`build/manuscript.docx` was built in where it was built offline, as the record that build
+writes for `import` says, so that `build`, `set stage` and `checker build` draw the pages
+alike; else in the journal's where `manuscript-guard style` keeps it, else in pandoc's own.
+That holds also where the Word copy was built live, with Zotero's
 fields; a work `references.bib` does not hold is printed as pandoc prints a key it cannot
 find, and `build` says so. The figures are carried in the file,
 as the page's other pictures are, so that it still opens offline with nothing beside it.

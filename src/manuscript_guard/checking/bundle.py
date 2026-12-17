@@ -1,7 +1,8 @@
 """Writing the one file a co-author is sent.
 
 Everything is inside it: the items, the sentences, and the evidence, the images and the pages of
-cited works (`pages.py`) included, as data URIs. That is not elegance, it is the requirement — a
+cited works (`pages.py`) included, as data URIs, and the paper with its figures
+(`reading.py`). That is not elegance, it is the requirement — a
 co-author who receives a folder opens the page from inside the zip viewer, the images do not
 load, and they conclude the thing is broken. One file has nothing to go wrong.
 
@@ -33,12 +34,17 @@ from manuscript_guard.checking.register import state_of
 
 if TYPE_CHECKING:
     from manuscript_guard.checking.pages import Carried, SourcePages
+    from manuscript_guard.checking.reading import Paper
 
 TEMPLATE = Path(__file__).with_name("checker.html")
 #: Big enough for a page image of a scanned table, small enough that nobody's mail server
 #: refuses it. A project that needs more should render its pages smaller, not raise this.
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_BUNDLE_BYTES = 24 * 1024 * 1024
+#: What the paper's figures may come to together in a page, written as its data holds them: the
+#: rest is the items' and the cited works' (DESIGN.md, "A co-author reads the paper where its
+#: checks are").
+MAX_FIGURES_BYTES = 8 * 1024 * 1024
 #: What a browser will show from a data URI without a plugin.
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml"}
@@ -95,6 +101,7 @@ class Built:
     state: str
     items: int
     built_on: str
+    told: tuple[str, ...] = ()
 
 
 def build_bundle(
@@ -123,6 +130,7 @@ def build_page(
     chosen: tuple[str, ...] = (),
     sources: SourcePages | None = None,
     drawn: bool = True,
+    paper: Paper | None = None,
 ) -> Built:
     """Write the page for one person, carrying their name, their ORCID iD where they have one
     and a random token of its own (`register.new_token`, unless one is given).
@@ -132,7 +140,9 @@ def build_page(
     same. `chosen` names what of `title` and `to` the author gave for this page: a page written
     again with the paper keeps those, and follows the project for the other. `sources` draws
     what the items show of the works they quote; with `drawn` false the page only names it, to
-    be compared with another page and not sent."""
+    be compared with another page and not sent. `paper` is the paper the page shows, with every
+    number marked (`reading.render`), where there is one; the page leaves out what of it does
+    not fit, and `told` says what."""
     person = person.strip()
     if not person:
         raise BundleError("say who the file is for: a decision is recorded under their name")
@@ -162,6 +172,7 @@ def build_page(
         if evidence:
             item["evidence"] = evidence
     carried = len(images)
+    told = _with_paper(payload, paper, images)
     held = _with_sources(payload, sources, images, drawn=drawn)
 
     built_on = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -213,11 +224,44 @@ def build_page(
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(data)
     return Built(path=out, size=size, person=person, orcid=orcid, bundle=identity, token=token,
-                 state=state, items=len(digests), built_on=built_on)  # fmt: skip
+                 state=state, items=len(digests), built_on=built_on, told=told)  # fmt: skip
 
 
 #: What the blocks showing a work's page may come to in the page's data, for each one named.
 _BLOCK = 2048
+
+
+def _with_paper(payload: dict, paper: Paper | None, images: dict[str, str]) -> tuple[str, ...]:
+    """Put the paper in the page's data, after the items and their evidence, which the page
+    cannot do without, and before the cited works' pages, which are drawn in what is left.
+    Its figures go in the order they come while they fit; the paper goes without its view where
+    its text does not, and the page is written all the same. Returns what to say of it."""
+    if paper is None:
+        return ()
+    taken = (len(_encoded(payload).encode("utf-8")) + sum(len(one) for one in images.values())
+             + TEMPLATE.stat().st_size + _BLOCK * 32)  # fmt: skip
+    taken += len(_encoded(paper.payload({})).encode("utf-8"))
+    if taken > MAX_BUNDLE_BYTES:
+        why = (f"with the paper the page would come to more than "
+               f"{MAX_BUNDLE_BYTES // 1024 // 1024} MB")  # fmt: skip
+        payload["paper"] = {"why": why}
+        return (f"A page carries no view of the paper: {why}",)
+    figures: dict[str, dict] = {}
+    told, used = [], 0
+    for figure in paper.figures:
+        why, address = figure.why, figure.address
+        if not why and (used + len(address) > MAX_FIGURES_BYTES
+                        or taken + used + len(address) > MAX_BUNDLE_BYTES):  # fmt: skip
+            why = (f"the figures before it take the "
+                   f"{MAX_FIGURES_BYTES // 1024 // 1024} MB a page has for them")  # fmt: skip
+            told.append(f"{figure.named} is not shown in the paper in the pages: {why}")
+        if why:
+            figures[figure.key] = {"name": figure.named, "why": why}
+        else:
+            figures[figure.key] = {"name": figure.named, "src": address}
+            used += len(address)
+    payload["paper"] = paper.payload(figures)
+    return tuple(told)
 
 
 def _with_sources(payload: dict, sources: SourcePages | None, images: dict[str, str], *,
@@ -383,10 +427,17 @@ def why_replaced(standing: Path, new: Path) -> list[str]:
     said = [f"{count} item{'' if count == 1 else 's'} {what}" for count, what in (
         (added, "new"), (gone, "no longer asked"),
         (changed, "asked of other words or evidence")) if count]  # fmt: skip
-    beside = [{name: value for name, value in data.items() if name not in _OF_THE_ITEMS}
+    beside = [{name: value for name, value in data.items()
+               if name not in _OF_THE_ITEMS and name != "paper"}
               for data in (before, after)]  # fmt: skip
     if beside[0] != beside[1]:
         said.append("what it shows beside its items changed")
+    shown = [(data.get("paper") or {}).get("html") for data in (before, after)]
+    if before.get("paper") != after.get("paper"):
+        paper = ("it now shows the paper" if not shown[0] else
+                 "it no longer shows the paper" if not shown[1] else
+                 "the paper it shows changed")  # fmt: skip
+        said.append(paper if said or around else f"{paper}, and nothing new is asked")
     if around:
         said.append("the page around its items is not the one this release of "
                     "manuscript-guard makes")  # fmt: skip

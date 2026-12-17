@@ -222,21 +222,24 @@ NUMBERED = """<?xml version="1.0" encoding="utf-8"?>
 
 
 @needs_pandoc
-def test_every_path_draws_the_paper_in_the_style_the_last_build_was_given(
-    project: Path, capsys
-) -> None:
-    """`set stage` and `checker build` are given no style: they draw the paper in the one the
-    last build kept, and write no page again for it (round 1 of #1157)."""
+def test_every_path_draws_the_paper_in_the_style_of_the_word_copy(project: Path, capsys) -> None:
+    """`build`, `set stage` and `checker build` take the style from the record of the Word copy
+    in build/, also where it was built before the round began, and none writes the pages again
+    for a style alone (rounds 1 and 2 of #1157)."""
     style = project / "numbered.csl"
     style.write_text(NUMBERED, encoding="utf-8")
-    cli._round_pages(load_project(project)[0], style, built=True)
-    assert re.search(r"\[\d\]", payload(pages(project)[0])["paper"]["html"])
+    assert not (project / "checks").exists()
+    assert cli.main(["build", str(project), "--offline", "--csl", str(style)]) == 0
+    assert not pages(project)  # the round has not begun
+    assert cli.main(["set", "stage", "internal-review", "--path", str(project)]) == 0
+    assert pages(project)
+    assert all(re.search(r"\[\d\]", payload(page)["paper"]["html"]) for page in pages(project))
     capsys.readouterr()
-    write_pages(project)  # as `set stage` writes them
+    assert cli.main(["build", str(project), "--offline", "--csl", str(style)]) == 0
     assert "checker pages are as they were" in capsys.readouterr().out
     assert cli.main(["checker", "build", str(project), "--all"]) == 0
     assert all(re.search(r"\[\d\]", payload(page)["paper"]["html"]) for page in pages(project))
-    cli._round_pages(load_project(project)[0], None, built=True)  # a build given no style
+    assert cli.main(["build", str(project), "--offline"]) == 0  # given no style
     assert all("(Fictional and Fictional 2019)" in payload(page)["paper"]["html"]
                for page in pages(project))  # fmt: skip
 

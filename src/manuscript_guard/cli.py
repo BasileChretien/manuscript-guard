@@ -746,13 +746,11 @@ def _round_begun(project, stage: str) -> bool:
             or (project.root / "checks").is_dir())  # fmt: skip
 
 
-def _round_pages(project, csl: Path | None = None, *, built: bool = False) -> None:
+def _round_pages(project) -> None:
     """Write each author's checker page where the one there is not the one this manuscript
     would make, as `checker build --all` writes them, and say so: from `build` and from
     `set stage`, so that a draft does not go round the co-authors without its pages, or with
-    pages older than it is (#804). The paper they show prints its citations in `csl`, the style
-    a build (`built`) formatted with where it was given one, which is kept for the next path
-    given none (`reading.style_for_pages`).
+    pages older than it is (#804).
 
     Never the reason a build or a `set` fails: what keeps a page from being written is said,
     whatever it is, the document or the setting being done (an error the tool did not expect
@@ -769,8 +767,7 @@ def _round_pages(project, csl: Path | None = None, *, built: bool = False) -> No
     in_ci = os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no", "off")
     if in_ci or manuscript_format(project.path("manuscript")) == LATEX:
         return
-    asked = argparse.Namespace(name="", every=True, leave_out=[], to="", title=None, output=None,
-                               csl=csl, built=built)  # fmt: skip
+    asked = argparse.Namespace(name="", every=True, leave_out=[], to="", title=None, output=None)
     try:
         items = _checking_items(project, None, build=True)
         _checker_build(project, items, asked, changed_only=True)
@@ -900,8 +897,7 @@ def _checker_build(project, items, args, *, changed_only: bool = False) -> int:
     answered = sum(1 for item in asked if standing.answered.get(str(item["id"])))
     as_it_was = unwritten = replaced = 0
     sources = SourcePages(project, say=print)
-    paper, told = _paper_for_pages(project, getattr(args, "csl", None),
-                                   built=getattr(args, "built", False))  # fmt: skip
+    paper, told = _paper_for_pages(project)
     for key, name, orcid, out in targets:
         kept = _page_kept(project, out, key) if changed_only else None
         given = {name: value for name, value in (("title", args.title), ("to", args.to)) if value}
@@ -1036,16 +1032,14 @@ class _Written(NamedTuple):
     told: tuple[str, ...] = ()
 
 
-def _paper_for_pages(project, csl: Path | None, *, built: bool = False):
+def _paper_for_pages(project):
     """The paper the pages show, made once for all of them, and what to say of it; no paper
-    where it cannot be made, and the pages are written without it (`reading.render`). Its
-    citations are in `csl` where a build (`built`) was given it, and otherwise in the style the
-    last build was given, where it was given one."""
-    from manuscript_guard.checking.reading import ReadingError, render, style_for_pages
+    where it cannot be made, and the pages are written without it (`reading.render`)."""
+    from manuscript_guard.checking.reading import ReadingError, render
     from manuscript_guard.diagnostics import crashes
 
     try:
-        paper = render(project, style_for_pages(project, csl, built=built))
+        paper = render(project)
     except ReadingError as exc:
         return None, [f"The pages carry no view of the paper: {exc}"]
     except Exception as exc:  # noqa: BLE001 - the pages are written without it

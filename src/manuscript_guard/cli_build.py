@@ -601,7 +601,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         _no_page_where_blind(project)
         done = _cli()._build_markdown_latex(project, report, args)
         if done == 0 and report.ok and _cli()._round_begun(project, stage):
-            _cli()._round_pages(project, _formatted_in(args), built=True)
+            _cli()._round_pages(project)
         return done
     # A stale .docx is this build's to clear: counted, it refused the build that would
     # rewrite it, and `--skip-checks` wrote an UNCHECKED copy beside it, a second finding.
@@ -752,14 +752,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     # the next check fails on.
     sendable = not (named or hidden or broken)
     if report.ok and sendable and _cli()._round_begun(project, stage):
-        _cli()._round_pages(project, _formatted_in(args), built=True)
+        _cli()._round_pages(project)
     return 0 if sendable else 1
-
-
-def _formatted_in(args) -> Path | None:
-    """The style a build was given to format its citations in: `--csl`, on an offline build.
-    A live build's are formatted in Zotero, and the pages print them in the journal's style."""
-    return getattr(args, "csl", None) if getattr(args, "offline", False) else None
 
 
 def _no_page_where_blind(project) -> None:

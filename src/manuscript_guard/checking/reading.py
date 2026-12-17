@@ -41,11 +41,6 @@ _KEPT_LINK = re.compile(r"(?i)^(?:https?:|mailto:|#)")
 #: An address with a scheme, or one from the root of a drive or a file system.
 _NOT_A_FILE = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]*:|/|\\)")
 _STYLE_TIER = {style: tier for tier, (style, _colour, _meaning) in TIERS.items()}
-#: The style the last build formatted its citations in, where it was given one with `--csl`,
-#: under the build's cache: `set stage` and `checker build` draw the paper in it too, so that
-#: every path draws the pages alike and none writes them again for a style alone (round 1 of
-#: #1157).
-STYLE_KEPT = "pages-style.txt"
 #: Where each kind of node holds its attributes in its content.
 _ATTRIBUTED = {"Header": 1, "Div": 0, "Span": 0, "Code": 0, "CodeBlock": 0, "Table": 0,
                "Figure": 0}
@@ -93,10 +88,10 @@ class Paper:
         }
 
 
-def render(project, csl: Path | None = None) -> Paper:
-    """The paper and its supplement as a co-author's page shows them, citations in `csl` where
-    the build was given one. `ReadingError` where they cannot be made: no pandoc, a manuscript
-    that does not assemble, pandoc failing."""
+def render(project) -> Paper:
+    """The paper and its supplement as a co-author's page shows them, citations in the style of
+    the Word copy the build made (`_style`). `ReadingError` where they cannot be made: no
+    pandoc, a manuscript that does not assemble, pandoc failing."""
     from manuscript_guard.annotate import annotate_assembled
     from manuscript_guard.build.assemble import assemble
     from manuscript_guard.build.document import BuildError, pandoc
@@ -110,7 +105,7 @@ def render(project, csl: Path | None = None) -> Paper:
             raise ReadingError("the manuscript does not assemble; `manuscript-guard check` "
                                "says why")  # fmt: skip
         marked, marks = annotate_assembled(project, assembled, namespace, results, exe)
-        style, said = (csl, []) if csl is not None else _style(project)
+        style, said = _style(project)
         cleaner = _Cleaner(project, namespace, {m.anchor: m for m in marks if not m.unmarked},
                            said)  # fmt: skip
         parts = [_document(project, ordered, supplementary, exe, style, cleaner)
@@ -122,36 +117,20 @@ def render(project, csl: Path | None = None) -> Paper:
                  tuple(cleaner.figures), tuple(dict.fromkeys(said)))  # fmt: skip
 
 
-def style_for_pages(project, given: Path | None, *, built: bool) -> Path | None:
-    """The style the pages print citations in where the build gave one: `given`, which a
-    build (`built`) keeps for the paths that are given none, or the one the last build kept.
-    None where the last build was given none, and the journal's style or pandoc's is used."""
-    kept = project.path("build") / ".cache" / STYLE_KEPT
-    if built:
-        try:
-            if given is None:
-                kept.unlink(missing_ok=True)
-            else:
-                kept.parent.mkdir(parents=True, exist_ok=True)
-                kept.write_text(str(given.resolve()), encoding="utf-8")
-        except OSError:
-            # Not kept: these pages are drawn in `given` all the same, and a page `set stage`
-            # writes next is drawn in the journal's style, and says so as it is written again.
-            pass
-        return given
-    try:
-        named = Path(kept.read_text(encoding="utf-8").strip())
-    except (OSError, ValueError):
-        return None
-    return named if named.is_file() else None
-
-
 def _style(project) -> tuple[Path | None, list[str]]:
-    """The style an offline build formats with when given no `--csl`, and what to say where the
-    journal names one the project does not keep (`cli._journal_style`, which prints it)."""
+    """The style the paper's citations are printed in, and what to say of it. The one
+    `build/manuscript.docx` was built in, offline, as the record it names says (`_built_in`):
+    the copy a co-author holds, and the same on every path that writes the pages, `build`,
+    `set stage` or `checker build`, so that none writes them again for a style alone (round 2
+    of #1157). Otherwise the one an offline build given no `--csl` formats in, the journal's
+    where it is kept, else pandoc's own, saying so where the journal names one the project
+    does not keep (`cli._journal_style`, which prints it)."""
     from manuscript_guard.gates.journal import _profile
     from manuscript_guard.journal_style import profile_style, stored
 
+    built = _built_in(project)
+    if built is not None:
+        return built, []
     document = _profile(project)
     named = profile_style(document) if document is not None else ""
     found = stored(project, named) if named else None
@@ -159,6 +138,29 @@ def _style(project) -> tuple[Path | None, list[str]]:
         return None, [f"The journal's citation style {named} is not kept, so the paper in the "
                       "pages prints citations in pandoc's own; `manuscript-guard check` says why"]
     return (None if found is None else found.path), []
+
+
+def _built_in(project) -> Path | None:
+    """The style `build/manuscript.docx` was formatted in, where it was built offline in one
+    and the record it names says so (`roundtrip.read_citations`, which trusts a record only
+    where its bytes are the ones the document names): from the project's root, as the record
+    keeps a style inside the project. None for a copy built live, or with no record, or whose
+    style is no longer there."""
+    from manuscript_guard.roundtrip import RoundTripError, read_citations
+
+    build = project.path("build")
+    document = build / "manuscript.docx"
+    if not document.is_file():
+        return None
+    try:
+        named = read_citations(build, document).get("style")
+    except RoundTripError:
+        return None
+    if not named:
+        return None
+    found = Path(named)
+    found = found if found.is_absolute() else project.root / found
+    return found if found.is_file() else None
 
 
 def _ordered(project, marked, supplementary: bool) -> list:

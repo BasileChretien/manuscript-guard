@@ -9,8 +9,9 @@ open gap is not written here: it goes in that page, above its "Closed since" lin
   Pandoc kept the block's title over the one the build writes from `paper.yaml`, so a stale
   title left in `main.md`, which `check` only warns of, was the paper's title in the annotated
   copy and in a co-author's reading view (#1157). `annotate_assembled` now takes each file's
-  block out once the file is annotated, as `assemble` does; a number in the block is still
-  listed as in the front matter.
+  block out once the file is annotated, found in the file as written as `assemble` finds it,
+  and a number in the block is listed, in the copy's appendix and the view, as in the file's
+  own header, which the paper does not print.
 - **A citing sentence of a reviewer's report was read from a line opening on `>` (2026-12-17).**
   Under "`review --report-check` holds a reviewer's report to the works it cites, within
   limits": a sentence of the report's own hard-wrapped so that a line opened on `>` was read

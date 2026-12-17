@@ -8695,8 +8695,10 @@ Open, recorded as each change landed:
   sheet, so a raster sibling is preferred where one exists and the vector is skipped when it
   is not. Accepted.
 - **Some numbers are listed in the annotated copy's appendix and not marked in its text.**
-  A number in code, an equation, a link's text or the front matter takes no mark, and nor
-  does one inside markup the annotator cannot mark around. Where pandoc reads a paragraph
+  A number in code, an equation or a link's text takes no mark, and nor does one inside
+  markup the annotator cannot mark around. A number in a file's own header takes none
+  either, and is printed in no copy, since each takes the header out: the appendix lists it
+  as in that header, which the paper does not print. Where pandoc reads a paragraph
   differently with its marks in, every mark in that paragraph comes out, not only the one
   that did it: a number in an HTML tag's attribute unmarks its whole paragraph, and a
   hand-written grid or simple table, or a block with attributes, loses every mark in it.

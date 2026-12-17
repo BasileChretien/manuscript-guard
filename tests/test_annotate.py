@@ -225,8 +225,8 @@ def test_the_annotated_copy_prints_no_manuscript_file_s_own_front_matter(
 ) -> None:
     """A subtitle in main.md's YAML block prints neither in the manuscript, whose build strips
     the block, nor in the annotated copy, which strips it too since it was found to print the
-    block's title over paper.yaml's (Known gaps, closed); its number is still listed as in the
-    front matter."""
+    block's title over paper.yaml's (Known gaps, closed). Its number is still listed, by the
+    copy's appendix and the view, as in the file's own header."""
     import json
     import re
 
@@ -255,6 +255,18 @@ def test_the_annotated_copy_prints_no_manuscript_file_s_own_front_matter(
     assert "A look at 412 reports" not in printed("manuscript.annotated.docx")
     _text, marks = marked(project)
     assert [mark.unmarked for mark in marks if mark.shown == "412"] == [IN_FRONT_MATTER]
+    # Listed all the same by the copy and the view, from the files as they assemble, and in
+    # the copy's appendix with why (round 1 of #1165).
+    from manuscript_guard.annotate import annotate_assembled
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import pandoc
+
+    loaded = load_project(project)[0]
+    namespace, results, _lit, _r = load_namespace(loaded)
+    assembled, _ = assemble(loaded, namespace, results)
+    _texts, marks = annotate_assembled(loaded, assembled, namespace, results, pandoc())
+    assert [mark.unmarked for mark in marks if mark.shown == "412"] == [IN_FRONT_MATTER]
+    assert IN_FRONT_MATTER in printed("manuscript.annotated.docx").replace("\u2019", "'")
 
 
 def test_the_figure_sheet_lists_the_exemptions_the_figure_declares(project: Path) -> None:

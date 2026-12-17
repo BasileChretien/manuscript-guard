@@ -182,6 +182,27 @@ def test_the_title_printed_is_paper_yaml_s_and_not_a_file_header_s(project: Path
 
 
 @needs_pandoc
+def test_a_header_a_value_makes_unreadable_is_taken_out_all_the_same(project: Path) -> None:
+    """A file's header is found as written, as `assemble` finds it, and cut from the annotated
+    text at the line that closes it: a value put in it that YAML cannot read leaves no header
+    for pandoc to refuse (round 1 of #1165)."""
+    from manuscript_guard.emit import Emitter
+
+    script = project / "analysis" / "02_model.py"
+    script.write_text("# names the model\n", encoding="utf-8")
+    emitter = Emitter(script, root=project)
+    emitter.value("model.name", "Cox: proportional hazards", label=True)
+    emitter.write()
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("\n---\n", "\nsubtitle: Fit by {{results.model.name}}\n---\n",
+                                 1), encoding="utf-8")  # fmt: skip
+    html = render(load_project(project)[0]).html
+    assert "Fit by" not in html and "proportional hazards" not in html
+    assert '<h1 class="mg-title">Reporting of hepatic injury' in html
+
+
+@needs_pandoc
 def test_a_figure_is_carried_in_the_page(project: Path) -> None:
     write_pages(project)
     shown = payload(pages(project)[0])["paper"]

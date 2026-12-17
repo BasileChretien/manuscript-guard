@@ -24577,13 +24577,18 @@ def test_a_sign_off_of_an_identifier_key_by_someone_no_author_counts_for_nothing
     _written_doi_key(project)
     assert main(["sign", "--as", "Nobody Here", "--finding", _CONFIRMING, str(project)]) == 2
     assert "is not an author in authors.yaml" in capsys.readouterr().err
-    assert main(["sign", "--as", "Sample", "--finding", _CONFIRMING, str(project)]) == 0
+    # Blaise Sample has no ORCID iD, so the sign-off names him by name alone; then he is
+    # taken off the list, and no author has that name (round 3 of 2c).
     authors = project / "authors.yaml"
+    authors.write_text(authors.read_text(encoding="utf-8").replace(
+        "    orcid: 0000-0001-5109-3700\n", ""), encoding="utf-8")  # fmt: skip
+    assert main(["sign", "--as", "Sample", "--finding", _CONFIRMING, str(project)]) == 0
     authors.write_text(authors.read_text(encoding="utf-8").replace("Sample", "Other"),
                        encoding="utf-8")  # fmt: skip
     [found] = _unconfirmed(project)
     assert found.severity != INFO
-    assert "authors.yaml lists no one author of that name and ORCID iD" in found.hint
+    assert "was signed by Blaise Sample, and authors.yaml lists no one author of that name;" \
+        in found.hint, found.hint
 
 
 def test_a_sign_off_whose_orcid_authors_yaml_now_gives_another_author_is_said_as_it_is(

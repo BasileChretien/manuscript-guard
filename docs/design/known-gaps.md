@@ -3554,6 +3554,32 @@ Open, recorded as each change landed:
   record is of the third version and that only DataCite knows writes no entry, and the next
   `lookup` asks again for every record of that version, so a project's first `lookup` after
   the upgrade asks the registries again for every cited work. Accepted.
+- **A co-author's "ok" on an identifier key counts no longer once a copy of the work is
+  stored.** The checker's reference item shows what the project holds of the work, its stored
+  copy and whether a value is quoted from it, and an answer counts on the item as it stands,
+  as every item's does. An "ok" given before a copy was stored is one about an earlier version
+  of the item, and the key is `identifier-key-unconfirmed` again until a co-author answers
+  again, a passage is recorded, or an author signs it off. `checker build` makes no page while
+  a cited work has neither a copy nor an exception, so this meets a copy stored after the page
+  was built: the first one, in place of an exception, or another beside it.
+  Pinned by `tests/test_corruption.py::test_a_co_author_s_ok_counts_no_longer_once_a_copy_is_stored`.
+- **The reference item of a key a file name cannot hold shows its stored copy from 2c, and
+  an answer given on it before is asked again.** The co-author check looked for a key's copy
+  under the key as typed, while a copy is filed under the key with each character but letters,
+  digits, `_`, `.` and `-` made `_` (`literature/sources.filed_name`), so the item of
+  `o'brien2020` or of an identifier key said "none in the project". It names the copy now, and
+  an answer given on the item before is one about an earlier version of it, asked once more.
+  So is one on an item that showed a file whose name only begins with the key's: the item
+  names a file of the key's filed name and one suffix, or `.abstract.` and one, so neither
+  `smith2020.notes.md` nor the copy of `<doi>.s001` is shown as a copy of `smith2020` or
+  `<doi>`. Two keys filed under one name, `smith:2020` and `smith_2020`, each name the other's
+  copy, as the folder holds one file for both. Accepted.
+- **A passage confirms an identifier key whoever recorded it.** A passage of a sentence that
+  cites the key, found in the work's stored source, confirms that the work is the one cited
+  whether a person or an agent recorded it, as the design's answer 4 has it: the source holds
+  the words the sentence rests on. Whether the passage supports the sentence is a person's
+  judgement, recorded with it (`support`, `judged_by`), and the key's confirmation does not
+  ask for one. Accepted.
 - **A written title in Title Case prints its names in small letters under a style in
   sentence case.** Which words of a title deposited in Title Case are names cannot be told, so
   it is written unlocked, and pandoc lowers them with the rest of the title (Basile,
@@ -3741,9 +3767,9 @@ Open, recorded as each change landed:
   compares nothing (round 1 of #379); in a list that mixes scripts, the first name in Latin
   letters is read as the first author. A name written "Smith J A", family name first and
   initials spaced with no comma, which Zotero never writes, is read by BibTeX's rule as
-  family name "A". DataCite's creators are not kept, so a dataset's authors are not
-  compared. A record of version 1 has no authors and compares none until `lookup` asks
-  again. Accepted.
+  family name "A". DataCite's creators are kept to write an identifier key's entry, and a
+  dataset's authors are not compared. A record of version 1 has no authors and compares none
+  until `lookup` asks again. Accepted.
 - **No test reads a skill for the user's language or for a reference added to the paper.**
   A skill that tells the agent which language to speak to the user in, or to add a
   reference to the paper itself, is caught by whoever reviews the skill, not by

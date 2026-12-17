@@ -55,8 +55,10 @@ outputs:
 runs:
   using: composite
   steps:
+    # GitHub's own actions by their major tag, as in the workflow `init` writes; any other
+    # by a commit (tests/test_github_action.py).
     - name: Python
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v6 # zizmor: ignore[unpinned-uses]
       with:
         python-version: ${{ inputs.python-version }}
 
@@ -222,7 +224,7 @@ runs:
     # The report and the documents, and nothing else of the project.
     - name: The artefact
       if: always()
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v6 # zizmor: ignore[unpinned-uses]
       with:
         name: ${{ inputs.artifact-name }}
         path: ${{ runner.temp }}/manuscript-guard/

@@ -1,22 +1,27 @@
 """A PDF manuscript read as text, for `audit` and `compare` (DESIGN.md, "A PDF manuscript").
 
-A referee is mostly sent a PDF. Its text is read as `proof` reads a proof
-(`proof.reading`): by `pdftotext`, in UTF-8, with what every page repeats taken out (the
-running head and foot, the page's number, and the line numbers a manuscript prints in its
-margin). `pdftotext` reads a page in two orders, the order of its layout and the order the
-PDF draws its text in (`-raw`), and one is kept: the one in which the line numbers the PDF
-prints in its margin are read; then, where the `pdftotext` is poppler's, the drawing order;
-then the one that gives more lines, then the layout order. Xpdf's layout order gives a
-paragraph a line, and its drawing order a line a line; poppler's layout order sets the
-margin's numbers apart as a column, which is dropped, and its drawing order keeps each in
-front of its line. Poppler's layout order also sets a column's lines in an order of its own,
-on two columns a numbered reference list's first entry after lines of the column before, so
-that the entries are not told apart; its drawing order reads a page as Xpdf's does, the order
-every run of the real-paper corpus was measured in (Basile, 2026-12-16: of the 200 papers of
-the reading measure, the lists whose entries were told apart were 179 in poppler's drawing
-order, 178 by Xpdf, and 119 in the order poppler's reading kept before, the layout order on
-102 papers). Without `pdftotext` a PDF is not read: pypdf is no
-dependency of the tool, and a PDF read some other way would not be read as described here.
+A referee is mostly sent a PDF. Its text is read as `proof` reads a proof (`proof.reading`):
+by `pdftotext`, in UTF-8, with what every page repeats taken out (the running head and foot,
+the page's number, and the line numbers a manuscript prints in its margin). `pdftotext` reads
+a page in two orders, the order of its layout and the order the PDF draws its text in
+(`-raw`), and one is kept. Where the `pdftotext` is poppler's and its drawing order holds
+fewer than 95% of the layout order's words (`DRAWN_WORDS`), it is the layout order; otherwise
+the one in which the line numbers the PDF prints in its margin are read; then, under poppler,
+the drawing order; then the one that gives more lines, then the layout order. Xpdf's layout
+order gives a paragraph a line, and its drawing order a line a line; poppler's layout order
+sets the margin's numbers apart as a column, which is dropped, and its drawing order keeps
+each in front of its line. Poppler's layout order also sets a column's lines in an order of
+its own, on two columns a numbered reference list's first entry after lines of the column
+before, so that the entries are not told apart; its drawing order reads a page as Xpdf's does,
+the order every run of the real-paper corpus was measured in (Basile, 2026-12-16: of the 200
+papers of the reading measure, the lists whose entries were told apart were 179 in poppler's
+drawing order, 178 by Xpdf, and 119 in the order poppler's reading kept before, the layout
+order on 102 papers). Where a PDF sets its words apart by where it draws them rather than by a
+space, poppler's drawing order runs them together, and holds fewer words than the layout
+order, which is then kept, even where the margin's numbers are read in the drawing order
+alone; a word is counted where it holds a letter, so that numbers left in a reading count for
+nothing (review of #1131). Without `pdftotext` a PDF is not read: pypdf is no dependency of
+the tool, and a PDF read some other way would not be read as described here.
 
 What is kept is the text, a line of the PDF to a line, and where each line stands: its page,
 its line counted down that page's text as read (the running head and the page's number left
@@ -40,7 +45,12 @@ paper's (`text.docx_abstract`; Basile, 2026-11-15): the line that opens on the l
 on, "Keywords: falls; older adults", where words stand before it under the Abstract's heading
 and after it before the next (`keywords_line`). The label is a heading of its own, "Keywords",
 and the rest of its line the keywords; with no words after it, it is no heading and ends the
-Abstract all the same (window C of the real-paper corpus, row 8).
+Abstract all the same (window C of the real-paper corpus, row 8). So does a line under the
+Abstract that holds a summary of the paper's name alone, "Highlights", "Author summary",
+"Significance" (`text.section_names.PAPER_SUMMARIES`), as a heading named so ends a Word
+paper's (Basile, 2026-12-16): it is a heading, and what stands under it is the summary's
+(`_summary`). A structured abstract's parts end at it, as at an Introduction; it is read
+only under the last of them, and one among them is the text (round 1 of #1126).
 
 Two lines are headings besides, each only where the names read nothing (Basile, 2026-11-15,
 decisions 22 and 23, after the real-paper corpus; round 1 of #686). Where no line names the
@@ -94,6 +104,7 @@ from manuscript_guard.text.section_names import (
     run_in_keywords,
     section_levels,
     section_name_alone,
+    summary_name_alone,
 )
 
 SUFFIX = ".pdf"
@@ -340,19 +351,25 @@ def headings_of(texts: Sequence[str]) -> tuple[tuple[tuple[int, str], ...], froz
     """The headings of a PDF's lines, each `(line, title)`, lines from 1, and the lines of
     those that are a run-in label: each line that holds a section's name alone
     (`heading_title`); the Abstract's run-in label, where none of them names the Abstract
-    (`_run_in`); the keywords' run-in label that ends the Abstract's words (`_keywords`);
-    the reference list's heading where a line opens on the list's name and goes on, and none
-    names it alone (`_list_named`); and the studies' own headings, where the paper's names
-    cannot be placed without them
-    (`_studies`). Each new shape is read only where the names read nothing, as a Word
-    paper's run-in label is read where no heading names the Abstract (Basile, 2026-11-15,
-    decisions 22 and 23, after the real-paper corpus; round 1 of #686)."""
+    (`_run_in`); the first line under the Abstract's last heading that holds a summary of the
+    paper's name alone (`_summary`); the keywords' run-in label that ends the Abstract's words
+    (`_keywords`); the reference list's heading where a line opens on the list's name and
+    goes on, and none names it alone (`_list_named`); and the studies' own headings, where the
+    paper's names cannot be placed without them (`_studies`). Each new shape is read only
+    where the names read nothing, as a Word paper's run-in label is read where no heading
+    names the Abstract (Basile, 2026-11-15, decisions 22 and 23, after the real-paper corpus;
+    round 1 of #686)."""
     named = [(at, title) for at, text in enumerate(texts, 1)
              if (title := heading_title(text)) is not None]  # fmt: skip
     label = _run_in(texts, named)
     run_in = frozenset({label[0]} if label is not None else ())
     if label is not None:
         named = sorted([*named, label])
+    # The summary first: a box of highlights after the keywords ends the Abstract all the
+    # same, as a heading named so does in a Word paper.
+    summary = _summary(texts, named, run_in)
+    if summary is not None:
+        named = sorted([*named, summary])
     keywords = _keywords(texts, named, run_in)
     if keywords is not None:
         named, run_in = sorted([*named, keywords]), run_in | {keywords[0]}
@@ -402,6 +419,38 @@ def _keywords(texts: Sequence[str], named: list[tuple[int, str]],
         return None
     label = run_in_keywords(texts[found - 1])
     return None if label is None else (found, label.rstrip(" :"))
+
+
+def _summary(texts: Sequence[str], named: list[tuple[int, str]],
+             run_in: frozenset[int]) -> tuple[int, str] | None:  # fmt: skip
+    """The heading that ends the Abstract at a summary of the paper: the first line under the
+    Abstract's last heading, its own or its run-in label where it has no parts, else its
+    last part's, before the heading the Abstract ends at, that holds a summary's name alone
+    (`summary_name_alone`), "Highlights", "Author summary", "Significance", `(line, name)`;
+    as a heading named so ends a Word paper's Abstract (Basile, 2026-12-16, after a paper
+    reviewed that day, whose Abstract ran on through its box of highlights, a number of
+    which was matched in the Results). None where none does, where no heading names the
+    Abstract, or where it ends is not read; a summary before the Abstract, or after it, is
+    no heading, and one after the first is the first's. A run-in "Keywords:" ends the
+    Abstract at the next heading (`_ended`), so a summary after the keywords is one too.
+
+    A summary set among a structured Abstract's parts, or between its heading and its first
+    part, is the text, as before: as a heading it would end the parts there
+    (`text.section_names.abstract_end`), and the parts after it, at the main text's level,
+    would leave the paper's names unplaced (round 1 of #1126)."""
+    first = next((at for at, (_line, title) in enumerate(named) if names_abstract(title)),
+                 None)  # fmt: skip
+    if first is None:
+        return None
+    lines = list(texts)
+    end = abstract_end([title for _line, title in named[first:]],
+                       _worded(lines, named, run_in)[first:],
+                       _ended(lines, named, run_in)[first:])  # fmt: skip
+    if end is None:
+        return None
+    stop = named[first + end][0] if first + end < len(named) else len(lines) + 1
+    return next(((at, title) for at in range(named[first + end - 1][0] + 1, stop)
+                 if (title := summary_name_alone(lines[at - 1])) is not None), None)  # fmt: skip
 
 
 def _ended(lines: list[str], headings: Sequence[tuple[int, str]],
@@ -699,14 +748,59 @@ def _read(path: Path) -> PdfText:
         said = pdf_program.failing(scanned)
         raise UnreadablePdf(f"{path.name} {scanned}" if said == scanned
                             else f"{path.name} could not be read: {said}")  # fmt: skip
-    # The margin's numbers read first; then, where poppler reads, its drawing order, which
-    # reads a page as Xpdf's does (Basile, 2026-12-16); then more lines, then the layout
-    # order: `max` keeps the first of those that tie.
-    drawn = family == "poppler"
-    kept, text = max(found, key=lambda one: (
-        one[0].numbered, drawn and one[0].reader.endswith("drawing order"),
-        len(one[0].lines)))
+    kept, text = _kept(found, family)
     return _text_of(path, kept, text)
+
+
+def _kept(found: list, family: str) -> tuple:
+    """The reading kept of those `found`, each `(paged, text)`: under poppler the layout order
+    where its drawing order runs words together (`_preferred`), though the drawing order reads
+    the margin's numbers, which poppler's layout order sets apart and drops (review of #1131);
+    otherwise the one in which the margin's numbers are read, then the order `_preferred`
+    gives, then the one with more lines, then the layout order, `max` keeping the first of
+    those that tie."""
+    order = _preferred(found, family)
+    if order == "layout order":
+        return next(one for one in found if one[0].reader.endswith(order))
+    return max(found, key=lambda one: (
+        one[0].numbered, bool(order) and one[0].reader.endswith(order), len(one[0].lines)))
+
+
+#: The share of poppler's layout order's words that its drawing order must hold to be kept,
+#: each counted where it holds a letter (`_words`). Where a PDF sets its words apart by where
+#: it draws them rather than by a space, poppler's drawing order runs them together
+#: ("Single-nucleusepigenomicprofiling") and so reads fewer words: 68% to 94% of the layout
+#: order's on the five PDFs measured that do it, of the 200 papers of the reading measure and
+#: the 55 PDFs of the real-paper corpus, and 97.5% or more on the 250 others (Basile,
+#: 2026-12-16; counted where they hold a letter since the review of #1131).
+DRAWN_WORDS = 0.95
+
+
+def _preferred(found: list, family: str) -> str:
+    """The order kept where both read the page: under poppler its drawing order, which reads
+    a page as Xpdf's does (Basile, 2026-12-16), unless it holds fewer than `DRAWN_WORDS` of
+    the layout order's words (`_words`), then the layout order; "" under any other program,
+    whose two readings are told apart by the margin's numbers and their lines alone. A glued
+    reading often has more lines, so the lines cannot decide it."""
+    if family != "poppler":
+        return ""
+    words = {}
+    for paged, _ in found:
+        order = "drawing order" if paged.reader.endswith("drawing order") else "layout order"
+        words[order] = _words(paged)
+    drawn, laid = words.get("drawing order"), words.get("layout order")
+    if drawn is not None and laid is not None and drawn < DRAWN_WORDS * laid:
+        return "layout order"
+    return "drawing order"
+
+
+def _words(paged) -> int:
+    """The words of a reading, on every page, each counted where it holds a letter: a number
+    is no word a reading run together loses, and the margin's numbers, where they are not
+    read as line numbers and stay in the text, would lift a reading run together over
+    `DRAWN_WORDS` (review of #1131)."""
+    return sum(any(char.isalpha() for char in word)
+               for line in paged.lines for word in line.text.split())  # fmt: skip
 
 
 def _text_of(path: Path, kept, raw: str) -> PdfText:

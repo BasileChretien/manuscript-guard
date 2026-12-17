@@ -165,6 +165,75 @@ def test_under_poppler_the_drawing_order_is_kept_and_a_numbered_list_told_apart(
     assert (census.untold == "") is told, census.untold
 
 
+#: What a margin prints in front of a reading's lines: nothing, its line numbers, or numbers
+#: the reading cannot take for line numbers (a first page's from 101), left in its text.
+_MARGINS = {"": None, "numbered": 1, "left": 101}
+
+
+def _run_together(glued: int, margin: str = "", pages: int = 1) -> str:
+    """`pages` pages of 100 words each as a drawing order gives them, in twenty-five lines, so
+    in more lines than `_laid`'s twenty a page, the margin's number in front of each line, with
+    `glued` pairs of the last page's words run together, a word fewer for each."""
+    first = _MARGINS[margin]
+    done = []
+    for page in range(pages):
+        words = " ".join(["Patients were seen each week."] * 20).split()
+        for at in range(glued if page == pages - 1 else 0):
+            words[at] += words.pop(at + 1)
+        lines = [" ".join(words[at * len(words) // 25:(at + 1) * len(words) // 25])
+                 for at in range(25)]
+        if first is not None:
+            lines = [f"{first + at} {line}" for at, line in enumerate(lines)]
+        done.append("\n".join(lines) + "\n")
+    return "\f".join(done)
+
+
+def _laid(margin: str = "", pages: int = 1) -> str:
+    """The same pages' layout order: each page's 100 words five to a line, and the margin's
+    numbers, as poppler's layout order sets them, apart in a column after them."""
+    first = _MARGINS[margin]
+    column = "" if first is None else "".join(f"{first + at}\n" for at in range(25))
+    return "\f".join(["Patients were seen each week.\n" * 20 + column] * pages)
+
+
+def _letter_words(text: str) -> int:
+    return sum(any(ch.isalpha() for ch in word) for word in text.split())
+
+
+@pytest.mark.parametrize(("family", "margin", "pages", "glued", "kept"), [
+    ("poppler", "", 1, 5, "drawing order"), ("poppler", "", 1, 6, "layout order"),
+    ("poppler", "numbered", 1, 5, "drawing order"), ("poppler", "numbered", 1, 6, "layout order"),
+    ("poppler", "left", 1, 5, "drawing order"), ("poppler", "left", 1, 6, "layout order"),
+    ("poppler", "", 2, 10, "drawing order"), ("poppler", "", 2, 11, "layout order"),
+    ("Xpdf", "", 1, 6, "drawing order"), ("Xpdf", "numbered", 1, 6, "drawing order"),
+])
+def test_under_poppler_a_drawing_order_that_runs_words_together_gives_way_to_the_layout_order(
+        tmp_path: Path, monkeypatch, family: str, margin: str, pages: int, glued: int,
+        kept: str) -> None:
+    """Where a PDF sets its words apart by where it draws them rather than by a space, poppler's
+    drawing order runs them together ("Single-nucleusepigenomicprofiling") and reads fewer
+    words. Under poppler, a drawing order with fewer than 95% of the layout order's words gives
+    way to the layout order, though it has more lines (Basile, 2026-12-16), and though it reads
+    the line numbers the PDF prints in its margin, which poppler's layout order sets apart and
+    drops (review of #1131). A word is counted where it holds a letter, so that numbers left in
+    the text, the margin's among them, lift no reading over the bound; and on every page. At
+    95 of 100 words it is kept; at 94 the layout order is kept, with every word it reads. Under
+    Xpdf the reading in which the margin's numbers are read, then the one with more lines, is
+    still kept."""
+    monkeypatch.setattr(reading, "_READ", {})
+    monkeypatch.setattr(reading, "can_read", lambda: True)
+    monkeypatch.setattr(pdf_program, "program", lambda: "pdftotext")
+    monkeypatch.setattr(pdf_program, "identify", lambda program, run=None: (family, "24.04.0"))
+    monkeypatch.setattr(reading, "_pdftotext", lambda path, extra: (
+        _run_together(glued, margin, pages) if "-raw" in extra else _laid(margin, pages), ""))
+    path = tmp_path / "paper.pdf"
+    path.write_bytes(b"%PDF-1.4\n% read by the stand-in\n")
+    read = reading.read_pdf(path)
+    assert read.reader.endswith(kept), read.reader
+    assert _letter_words(read.text) == 100 * pages - (0 if kept == "layout order" else glued)
+    assert read.numbered is (margin == "numbered" and kept == "drawing order")
+
+
 # ---------------------------------------------------------------------------- audit
 
 
@@ -1499,6 +1568,121 @@ def test_a_pdf_s_abstract_under_a_run_in_label_is_compared_with_its_results(
     assert "\n# Abstract\n\nOf 412 patients, 77 (18.7%) had the event" in staged, staged
     abstract = next(one for one in read_version(paper).sections if one.title == "Abstract")
     assert abstract.body.startswith("Of 412 patients, 77 (18.7%)"), abstract.body
+
+
+#: A paper reviewed on 2026-12-16 (made up here: it is unpublished): its Abstract ran on
+#: through its box of highlights, and a number of the box was matched in the Results with an
+#: unrelated one. `{summary}` is the box's name.
+SUMMARY_PAPER = [
+    "A study of falls", "Abstract",
+    "Of 412 patients, 77 (18.7%) fell in the year.",
+    "{summary}",
+    "Most of them, 93%, recovered within weeks.",
+    "Introduction", "Falls harm older people [1].",
+    "Methods", "We read 412 records [2].",
+    "Results", "Of 412 patients, 77 (18.7%) fell in the year.",
+    "The model's agreement was 93.00% across sites.",
+    "Discussion", "It was so.",
+    "References", "1. Smith A. A paper. J Things. 2019;12:345-56.",
+    "2. Jones B. Another. J Things. 2020;13:1-9.",
+]  # fmt: skip
+#: The same paper with a structured Abstract, its box after the Abstract's last part.
+SUMMARY_PAPER_PARTS = [
+    *SUMMARY_PAPER[:2], "Background", "Falls harm older people.", "Results",
+    SUMMARY_PAPER[2], "Conclusions", "Falls are common.", *SUMMARY_PAPER[3:],
+]  # fmt: skip
+
+
+def _summary_named(lines: list[str], name: str) -> list[str]:
+    return [line.replace("{summary}", name) for line in lines]
+
+
+def _summary_titles():
+    from manuscript_guard.text.section_names import PAPER_SUMMARIES
+
+    return sorted(PAPER_SUMMARIES)
+
+
+@pytest.mark.parametrize("name", _summary_titles())
+@pytest.mark.parametrize("structured", [False, True])
+def test_a_line_that_names_a_summary_of_the_paper_ends_a_pdf_s_abstract(
+    name: str, structured: bool
+) -> None:
+    """Basile, 2026-12-16: a PDF's line under the Abstract that holds a summary of the paper's
+    name alone ends the Abstract, as a heading named so ends a Word paper's: it is a heading
+    at the Abstract's level, after a structured Abstract's parts too, and what stands under
+    it is its own, not the Abstract's (`auditing.pdf.headings_of`, `PdfText.placed`)."""
+    from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
+
+    title = name[:1].upper() + name[1:]
+    lines = _summary_named(SUMMARY_PAPER_PARTS if structured else SUMMARY_PAPER, title)
+    headings, _run_in = headings_of(lines)
+    at = lines.index(title) + 1
+    assert (at, title) in headings, headings
+    pdf = PdfText(Path("p.pdf"), "test", 1, "\n".join(lines),
+                  tuple(Place(1, line) for line in range(1, len(lines) + 1)), headings)  # fmt: skip
+    levels = {line: level for line, _title, level in pdf.placed}
+    assert levels[at] == levels[lines.index("Abstract") + 1] == levels[
+        lines.index("Introduction") + 1], pdf.placed
+    if structured:
+        assert levels[lines.index("Conclusions") + 1] > levels[at], pdf.placed
+
+
+#: Round 1 of #1126: a structured Abstract and a main text of the same names, where a box set
+#: among the Abstract's parts made a heading cut the parts there and the paper unplaced.
+SUMMARY_AMONG_PARTS = [
+    "A study of falls", "Abstract", "Background", "Falls harm.", "Methods",
+    "We read 412 records.", "Results", "Of 412 patients, 77 fell.", "Conclusions",
+    "They matter.", "Introduction", "Text.", "Methods", "Text.", "Results",
+    "Of 412 patients, 77 fell.", "Discussion", "Text.",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("before", ["Background", "Results", "Introduction"])
+def test_a_pdf_s_summary_among_a_structured_abstract_s_parts_is_its_text(before: str) -> None:
+    """Round 1 of #1126: "Highlights" set between "Abstract" and its first part, or between
+    two parts, is the text, as before this pull request, and the paper is placed, its parts
+    under the Abstract; set after the last part, it is a heading at the Abstract's level."""
+    from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
+
+    at = SUMMARY_AMONG_PARTS.index(before)
+    lines = [*SUMMARY_AMONG_PARTS[:at], "Highlights", "Up to 93% recovered.",
+             *SUMMARY_AMONG_PARTS[at:]]  # fmt: skip
+    headings, _run_in = headings_of(lines)
+    pdf = PdfText(Path("p.pdf"), "test", 1, "\n".join(lines),
+                  tuple(Place(1, line) for line in range(1, len(lines) + 1)), headings)  # fmt: skip
+    assert pdf.placed is not None, headings
+    levels = {line: level for line, _title, level in pdf.placed}
+    abstract, highlights = lines.index("Abstract") + 1, lines.index("Highlights") + 1
+    assert levels[lines.index("Conclusions") + 1] > levels[abstract], pdf.placed
+    assert levels[lines.index("Introduction") + 1] == levels[abstract], pdf.placed
+    if before == "Introduction":
+        assert levels[highlights] == levels[abstract], pdf.placed
+    else:
+        assert highlights not in levels, pdf.placed
+
+
+def test_a_summary_s_name_in_a_sentence_or_in_small_letters_ends_no_pdf_s_abstract() -> None:
+    from manuscript_guard.auditing.pdf import headings_of
+
+    for name in ("highlights", "Highlights of the cohort follow.", "Highlights and limits"):
+        lines = _summary_named(SUMMARY_PAPER, name)
+        headings, _run_in = headings_of(lines)
+        assert lines.index(name) + 1 not in {line for line, _title in headings}, headings
+
+
+@needs_pdftotext
+@pytest.mark.parametrize("structured", [False, True])
+def test_a_pdf_s_box_of_highlights_is_not_compared_as_the_abstract_s(
+    tmp_path: Path, capsys, structured: bool
+) -> None:
+    """Before, the box's "93%" was the Abstract's, and was matched with the Results' unrelated
+    "93.00%": the Abstract's numbers are its own three, each found in the Results."""
+    lines = _summary_named(SUMMARY_PAPER_PARTS if structured else SUMMARY_PAPER, "Highlights")
+    paper = write(tmp_path / "paper.pdf", lines, per_column=40)
+    _code, report, _err = audited(capsys, str(paper))
+    counts = report["counts"]
+    assert (counts["abstract_numbers"], counts["abstract_matched"]) == (3, 3), counts
 
 
 #: pdf-psych-A2 of the real-paper corpus: four experiments, each with its "Method" and its

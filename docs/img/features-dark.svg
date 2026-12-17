@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1378" width="880" height="1378" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 85 work, 6 work in part and 2 are planned.</title>
+  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 86 work, 6 work in part and 2 are planned.</title>
   <rect width="880" height="1378" fill="#0d1117"/>
   <circle cx="25" cy="22" r="4.5" fill="#3fb950"/>
-  <text x="36" y="26" font-size="12.5" fill="#9198a1">works (85)</text>
+  <text x="36" y="26" font-size="12.5" fill="#9198a1">works (86)</text>
   <circle cx="125" cy="22" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 125 17.5 A 4.5 4.5 0 0 0 125 26.5 Z" fill="#d29922"/>
   <text x="136" y="26" font-size="12.5" fill="#9198a1">works in part (6)</text>
   <circle cx="274" cy="22" r="4.5" fill="#0d1117" stroke="#9198a1" stroke-width="1.5"/>
@@ -158,7 +158,7 @@
   <text x="338" y="567" font-size="12" fill="#f0f6fc">A work cited by its identifier</text>
   <rect x="314" y="578" width="250" height="21" rx="5" fill="#0d1117" stroke="#d29922" stroke-width="1"/>
   <circle cx="326" cy="588.5" r="4.5" fill="#0d1117" stroke="#d29922" stroke-width="1.5"/><path d="M 326 584.0 A 4.5 4.5 0 0 0 326 593.0 Z" fill="#d29922"/>
-  <text x="338" y="593" font-size="12" fill="#f0f6fc">Entries from a DOI or PMID</text>
+  <text x="338" y="593" font-size="12" fill="#f0f6fc">Entries from an identifier</text>
   <rect x="314" y="604" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="326" cy="614.5" r="4.5" fill="#3fb950"/>
   <text x="338" y="619" font-size="12" fill="#f0f6fc">Every cited work gathered</text>
@@ -201,31 +201,34 @@
   <text x="624" y="515" font-size="12" fill="#f0f6fc">Run every check</text>
   <rect x="600" y="526" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="536.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="541" font-size="12" fill="#f0f6fc">The journal&#x27;s rules</text>
+  <text x="624" y="541" font-size="12" fill="#f0f6fc">Findings in the editor</text>
   <rect x="600" y="552" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="562.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="567" font-size="12" fill="#f0f6fc">Declarations</text>
+  <text x="624" y="567" font-size="12" fill="#f0f6fc">The journal&#x27;s rules</text>
   <rect x="600" y="578" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="588.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="593" font-size="12" fill="#f0f6fc">Questions for the authors</text>
+  <text x="624" y="593" font-size="12" fill="#f0f6fc">Declarations</text>
   <rect x="600" y="604" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="614.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="619" font-size="12" fill="#f0f6fc">Reporting checklist</text>
+  <text x="624" y="619" font-size="12" fill="#f0f6fc">Questions for the authors</text>
   <rect x="600" y="630" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="640.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="645" font-size="12" fill="#f0f6fc">Claims kept to the results</text>
+  <text x="624" y="645" font-size="12" fill="#f0f6fc">Reporting checklist</text>
   <rect x="600" y="656" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="666.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="671" font-size="12" fill="#f0f6fc">Understood by every reader</text>
+  <text x="624" y="671" font-size="12" fill="#f0f6fc">Claims kept to the results</text>
   <rect x="600" y="682" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="692.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="697" font-size="12" fill="#f0f6fc">Arithmetic that holds</text>
+  <text x="624" y="697" font-size="12" fill="#f0f6fc">Understood by every reader</text>
   <rect x="600" y="708" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="718.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="723" font-size="12" fill="#f0f6fc">Edits that keep the numbers</text>
+  <text x="624" y="723" font-size="12" fill="#f0f6fc">Arithmetic that holds</text>
   <rect x="600" y="734" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
   <circle cx="612" cy="744.5" r="4.5" fill="#3fb950"/>
-  <text x="624" y="749" font-size="12" fill="#f0f6fc">What a change reaches</text>
+  <text x="624" y="749" font-size="12" fill="#f0f6fc">Edits that keep the numbers</text>
+  <rect x="600" y="760" width="250" height="21" rx="5" fill="#0d1117" stroke="#3d444d" stroke-width="1"/>
+  <circle cx="612" cy="770.5" r="4.5" fill="#3fb950"/>
+  <text x="624" y="775" font-size="12" fill="#f0f6fc">What a change reaches</text>
   <rect x="20" y="916" width="266" height="442" rx="8" fill="#161b22" stroke="#3d444d" stroke-width="1.5"/>
   <text x="32" y="940" font-size="15" font-weight="600" fill="#f0f6fc">7 &#183; Review</text>
   <text x="32" y="958" font-size="11.5" fill="#9198a1">Have the paper read by co-authors, a panel</text>

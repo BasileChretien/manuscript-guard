@@ -622,6 +622,7 @@ features:
       - tests/test_zotero.py::test_lookup_asks_about_the_cited_keys_only
       - tests/test_zotero.py::test_sync_bib_writes_zoteros_export_of_the_cited_keys
       - tests/test_latex_cite.py::test_sync_bib_refuses_a_manuscript_its_reader_refuses
+      - tests/test_sync_bib.py
       - tests/test_sync_sources.py
       - tests/test_fetch_sources.py
 
@@ -643,16 +644,17 @@ features:
       - tests/test_pandoc_agreement.py::test_the_toolkit_reads_the_citations_pandoc_reads
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
     limits: >-
-      The work is not looked up yet, and no entry is written from the answer: until then an
-      identifier key needs an entry in references.bib, as any other key does.
+      A written entry is not yet confirmed by a person at submission, and the build does not
+      yet read the written entries through citeproc whenever an identifier key is cited.
 
   - id: identifier-entries
     stage: cite
-    title: Entries from a DOI or PMID
+    title: Entries from an identifier
     says: >-
-      Looks up a work cited by its DOI or PMID as the key, writes its entry into
-      references.bib from the registry's answer, and says where no entry could be written or
-      the written entries are not what the records write.
+      Looks up a work cited by its DOI, PMID, arXiv identifier or ISBN as the key, writes its
+      entry into references.bib from the answer of the registry or catalogue that holds it,
+      and says where no entry could be written, where a book's entry rests on one catalogue's
+      word, or where the written entries are not what the records write.
     status: partial
     commands: [lookup, sync-bib]
     gates: [G7]
@@ -664,11 +666,17 @@ features:
       - tests/test_corruption.py::test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is
       - tests/test_properties.py::test_g7_reads_a_written_title_as_the_registry_gave_it
       - tests/test_properties.py::test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept
+      - tests/test_lookup_catalogues.py
+      - tests/test_corruption.py::test_an_arxiv_key_is_written_and_said_published_since
+      - tests/test_corruption.py::test_an_arxiv_or_isbn_key_whose_record_writes_no_entry_is_said_why
+      - tests/test_corruption.py::test_an_isbn_on_one_catalogue_s_word_is_unconfirmed_from_internal_review
+      - tests/test_properties.py::test_two_catalogues_agree_on_a_title_whichever_gives_which
+      - tests/test_properties.py::test_an_isbn_key_is_looked_up_as_the_isbn_13_of_its_book
+      - tests/test_properties.py::test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it
     docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
     limits: >-
-      An arXiv identifier or an ISBN is not looked up yet, a written entry is not yet
-      confirmed by a person at submission, and the build does not yet read the written
-      entries through citeproc whenever an identifier key is cited.
+      A written entry is not yet confirmed by a person at submission, and the build does not
+      yet read the written entries through citeproc whenever an identifier key is cited.
 
   - id: sources-gathered
     stage: cite
@@ -828,6 +836,22 @@ features:
     commands: [check]
     tests: [tests/test_assurance.py, tests/test_corruption.py, tests/test_robustness.py]
     docs: docs/gates.md
+
+  - id: editor
+    stage: check
+    title: Findings in the editor
+    says: >-
+      Shows check's findings in the editor, each at its place, after each save and when the
+      results change; and, as the author types in a Markdown file, G2's reading of its
+      numbers before the save, held to the paper's stage as check holds them.
+    status: works
+    commands: [lsp]
+    tests: [tests/test_lsp.py, tests/test_lsp_reading.py,
+      tests/test_policy.py::test_the_reading_while_typing_is_held_to_the_stage]
+    docs: docs/editor.md
+    limits: >-
+      The underline covers the word at a finding's column; a LaTeX file is read on save only,
+      and as the author types only G2's pass over the file runs (Known gaps).
 
   - id: journal-rules
     stage: check
@@ -1189,7 +1213,9 @@ features:
       read by a pdftotext that runs here: one that does not, as under an agent's sandbox, is
       passed over for the next, poppler is found where winget or Homebrew put it when PATH
       lacks it, and where none reads one the refusal says what each did and gives the
-      person the command that installs poppler.
+      person the command that installs poppler. A PDF's Abstract ends at a line under it that
+      holds a summary of the paper's name alone, "Highlights", as a Word paper's ends at a
+      heading named so.
     status: works
     commands: [audit]
     skills: [paper-audit]
@@ -1202,6 +1228,7 @@ features:
       - tests/test_audit_pdf.py
       - tests/test_audit_unnumbered.py
       - tests/test_properties.py::test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order
+      - tests/test_properties.py::test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper
       - tests/test_corruption.py::test_an_entry_with_no_identifier_of_a_list_by_author_is_listed_to_look_up
       - tests/test_audit_journal_stops.py
       - tests/test_properties.py::test_an_article_is_read_whose_journal_has_stops_or_whose_doi_is_typed

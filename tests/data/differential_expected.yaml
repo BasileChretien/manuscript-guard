@@ -24,6 +24,16 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: code statement found
+    why: >-
+      a new reading, the text G4 reads as a main text's Code availability statement
+      (statement_text under data_statement.CODE_HEADING), where check_package_doi looks for
+      the package's DOI besides the data statement: under a heading numbered in letters, a
+      Roman numeral with its stop or without it ("IV. Code availability", "IV Code
+      availability") or a capital letter with its stop ("A. Software availability"), the
+      working tree finds the statement and the base finds none, as CODE_HEADING now opens
+      with data_statement.NUMBERED; every other paper gives the same text, or none, on both
+      sides
   - reading: statements
     why: >-
       a Data availability heading numbered in letters, a Roman numeral with its stop or

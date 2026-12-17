@@ -7999,12 +7999,13 @@ def _the_other_authors_say_none_for_all(patch: pytest.MonkeyPatch) -> None:
 
 # ------------------------------------------------- the statements every paper makes
 
-from generated import DECLARED_BODIES, DECLARED_PLANTED, statement_papers  # noqa: E402
+from generated import CODE_BODY, DECLARED_BODIES, DECLARED_PLANTED, statement_papers  # noqa: E402
 
 
 @holds(100, statement_papers())
 def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said(
-    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]],
+    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str],
+                 list[tuple[str | None, str]]],
 ) -> None:
     """G4 finds each statement every paper makes under a heading, numbered or not, after a
     label of any of four shapes, as a sentence of a Declarations section, and an ethics
@@ -8019,19 +8020,29 @@ def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_s
     availability heading numbered in letters, "IV. Data availability", "IV Data availability"
     or "A. Data availability", is the statement for G4's data checks too, and a subsection
     whose title opens with a word of one letter, "A data sharing agreement", is none for
-    either (`data_statement.NUMBERED`)."""
+    either (`data_statement.NUMBERED`). So is a Code availability heading, where G4 looks for
+    the package's DOI besides the data statement: "IV. Code availability", "IV Code
+    availability" or "A. Code availability" is the statement, and "A software availability
+    survey" none (`data_statement.CODE_HEADING`)."""
+    from manuscript_guard.gates import data_statement
     from manuscript_guard.gates.data_statement import statement_text
     from manuscript_guard.gates.statements import empty_headings, missing, stated
 
     planted = list(DECLARED_PLANTED)
-    paper, removed, emptied, restated, numbered = drawn
-    for text in (paper, *restated, *numbered):
+    paper, removed, emptied, restated, numbered, code_titled = drawn
+    for text in (paper, *restated, *numbered, *(text for _title, text in code_titled)):
         shown = sorted(heading.title for heading in empty_headings(text))
         assert shown == sorted(planted), (shown, text)
         assert missing(stated(text)) == [], (stated(text), text)
     for text in numbered:
         found = statement_text(text)
         assert found is not None and DECLARED_BODIES["data"] in found, (found, text)
+    for title, text in code_titled:
+        found = statement_text(text, data_statement.CODE_HEADING)
+        if title is None:
+            assert found is None, (found, text)
+        else:
+            assert found is not None and CODE_BODY in found, (title, found, text)
     for kind, changed in removed:
         assert missing(stated(changed)) == [kind], (kind, stated(changed), changed)
         if kind == "data":
@@ -8210,6 +8221,32 @@ def _a_roman_numeral_without_its_stop_is_no_number(patch: pytest.MonkeyPatch) ->
 
 def _a_word_of_one_letter_is_a_heading_s_number(patch: pytest.MonkeyPatch) -> None:
     _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.?)\s+)?")
+
+
+def _code_numbered(patch: pytest.MonkeyPatch, number: str) -> None:
+    """A Code availability heading with `number` before its title, in place of
+    `data_statement.NUMBERED`."""
+    from manuscript_guard.gates import data_statement
+
+    patch.setattr(data_statement, "CODE_HEADING",
+                  data_statement.CODE_HEADING.replace(data_statement.NUMBERED, number, 1))
+
+
+def _a_code_heading_s_number_in_letters_is_part_of_its_title(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Marks and digits alone before the title, as the heading was written before."""
+    _code_numbered(patch, r"^[\W\d]*")
+
+
+def _a_roman_numeral_without_its_stop_is_no_code_heading_s_number(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    _code_numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.|[A-Z]\.)\s+)?")
+
+
+def _a_word_of_one_letter_is_a_code_heading_s_number(patch: pytest.MonkeyPatch) -> None:
+    _code_numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.?)\s+)?")
 
 
 def _a_label_opens_no_statement(patch: pytest.MonkeyPatch) -> None:
@@ -50188,6 +50225,18 @@ BROKEN = {
     ),
     "a word of one letter is a heading's number": (
         _a_word_of_one_letter_is_a_heading_s_number,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a code heading's number in letters is part of its title": (
+        _a_code_heading_s_number_in_letters_is_part_of_its_title,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a Roman numeral without its stop is no code heading's number": (
+        _a_roman_numeral_without_its_stop_is_no_code_heading_s_number,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a word of one letter is a code heading's number": (
+        _a_word_of_one_letter_is_a_code_heading_s_number,
         test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
     ),
     "a tag in a saved page is a space": (

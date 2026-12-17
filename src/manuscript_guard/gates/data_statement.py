@@ -216,9 +216,10 @@ _NAMED_DOI = re.compile(
 
 #: Where a deposit of code may be named besides the data availability statement: "Code
 #: availability", "Software availability", "Code and data availability", "Data and software
-#: availability" (round 1 of #388).
+#: availability" (round 1 of #388), numbered as the Data availability statement's heading
+#: is, in digits or in letters ("6.", "IV.", "IV", "A.", `NUMBERED`).
 CODE_HEADING = (
-    r"(?i)^[\W\d]*(?:(?:code|software)(?: and (?:data|materials))? availability"
+    rf"(?i){NUMBERED}(?:(?:code|software)(?: and (?:data|materials))? availability"
     r"|data and software availability|availability of (?:code|software))\b"
 )
 

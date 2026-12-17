@@ -221,7 +221,7 @@ def paper_view_left_out(request: pytest.FixtureRequest):
     from manuscript_guard import cli
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(cli, "_paper_for_pages", lambda project, csl: (None, []))
+        patch.setattr(cli, "_paper_for_pages", lambda project, csl, **_: (None, []))
         yield
 
 

@@ -105,8 +105,9 @@ file.
 
 The page opens on the paper itself, as the build makes it, with its supplement after it under
 its own title: every binding put in, the tables and figures placed, and the citations printed
-by citeproc from `literature/references.bib`, in the style the build was given with `--csl`,
-else in the journal's where `manuscript-guard style` keeps it, else in pandoc's own. Each number
+by citeproc from `literature/references.bib`, in the style the last offline build was given
+with `--csl`, else in the journal's where `manuscript-guard style` keeps it, else in pandoc's
+own. Each number
 is marked in the annotated copy's four colours: traced to a result or a stored source, resting
 on a person's signed word, exempt by a rule (nobody checked it), or a defect. Selecting one
 says what backs it. A number no mark can go around, in code or an equation, is listed after the

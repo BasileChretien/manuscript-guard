@@ -142,8 +142,16 @@ Inside a div.
 
 @needs_pandoc
 def test_nothing_the_text_holds_runs_in_the_page(project: Path) -> None:
+    """The title and the short title too, which pandoc reads as Markdown (round 1 of #1157)."""
     (project / "figures" / "forest.tif").write_bytes(b"II*\x00")
     written(project, HOSTILE)
+    settings = project / "paper.yaml"
+    text = settings.read_text(encoding="utf-8")
+    text = re.sub(r'(?m)^title: "', 'title: "A <img src=x onerror=alert(4)> [study](javascript:x) ',
+                  text, count=1)  # fmt: skip
+    text = re.sub(r'(?m)^short_title: "', 'short_title: "![](https://example.org/t.png) ', text,
+                  count=1)  # fmt: skip
+    settings.write_text(text, encoding="utf-8")
     paper = render(load_project(project)[0])
     html = paper.html
     for hostile in ("<script", "onclick", "onerror", "onmouseover", "javascript:", "file:",
@@ -151,6 +159,7 @@ def test_nothing_the_text_holds_runs_in_the_page(project: Path) -> None:
                     "outside.png", 'class="bar"', 'class="wrap"', 'class="x"', 'id="save"',
                     'id="note"', 'id="items"'):  # fmt: skip
         assert hostile not in html, hostile
+    assert "example.org/t.png" not in html and "study</span>" in html
     assert 'href="https://example.org/a" title="a title"' in html
     assert 'href="mailto:a@example.org"' in html and 'id="mg-paper-save"' in html
     assert "Inside a div." in html and "styled" in html and "a hostile link" in html
@@ -198,6 +207,38 @@ def test_a_change_to_the_paper_alone_writes_every_page_again(project: Path, caps
         now = payload(page)
         assert now["storage"] == was["storage"] and now["items"] == was["items"]
         assert "a frequent reason" in now["paper"]["html"]
+
+
+#: A numbered style, to tell the build's citations from pandoc's own.
+NUMBERED = """<?xml version="1.0" encoding="utf-8"?>
+<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">
+  <info><title>Numbered</title><id>numbered</id><updated>2026-01-01T00:00:00+00:00</updated></info>
+  <citation><layout prefix="[" suffix="]" delimiter=","><text variable="citation-number"/></layout>
+  </citation>
+  <bibliography><layout><text variable="citation-number" suffix=". "/><text variable="title"/>
+  </layout></bibliography>
+</style>
+"""
+
+
+@needs_pandoc
+def test_every_path_draws_the_paper_in_the_style_the_last_build_was_given(
+    project: Path, capsys
+) -> None:
+    """`set stage` and `checker build` are given no style: they draw the paper in the one the
+    last build kept, and write no page again for it (round 1 of #1157)."""
+    style = project / "numbered.csl"
+    style.write_text(NUMBERED, encoding="utf-8")
+    cli._round_pages(load_project(project)[0], style, built=True)
+    assert re.search(r"\[\d\]", payload(pages(project)[0])["paper"]["html"])
+    capsys.readouterr()
+    write_pages(project)  # as `set stage` writes them
+    assert "checker pages are as they were" in capsys.readouterr().out
+    assert cli.main(["checker", "build", str(project), "--all"]) == 0
+    assert all(re.search(r"\[\d\]", payload(page)["paper"]["html"]) for page in pages(project))
+    cli._round_pages(load_project(project)[0], None, built=True)  # a build given no style
+    assert all("(Fictional and Fictional 2019)" in payload(page)["paper"]["html"]
+               for page in pages(project))  # fmt: skip
 
 
 def test_without_pandoc_the_pages_are_written_without_the_paper(

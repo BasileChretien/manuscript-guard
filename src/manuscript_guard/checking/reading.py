@@ -41,6 +41,11 @@ _KEPT_LINK = re.compile(r"(?i)^(?:https?:|mailto:|#)")
 #: An address with a scheme, or one from the root of a drive or a file system.
 _NOT_A_FILE = re.compile(r"(?i)^(?:[a-z][a-z0-9+.-]*:|/|\\)")
 _STYLE_TIER = {style: tier for tier, (style, _colour, _meaning) in TIERS.items()}
+#: The style the last build formatted its citations in, where it was given one with `--csl`,
+#: under the build's cache: `set stage` and `checker build` draw the paper in it too, so that
+#: every path draws the pages alike and none writes them again for a style alone (round 1 of
+#: #1157).
+STYLE_KEPT = "pages-style.txt"
 #: Where each kind of node holds its attributes in its content.
 _ATTRIBUTED = {"Header": 1, "Div": 0, "Span": 0, "Code": 0, "CodeBlock": 0, "Table": 0,
                "Figure": 0}
@@ -115,6 +120,30 @@ def render(project, csl: Path | None = None) -> Paper:
         raise ReadingError(str(exc)) from exc
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
                  tuple(cleaner.figures), tuple(dict.fromkeys(said)))  # fmt: skip
+
+
+def style_for_pages(project, given: Path | None, *, built: bool) -> Path | None:
+    """The style the pages print citations in where the build gave one: `given`, which a
+    build (`built`) keeps for the paths that are given none, or the one the last build kept.
+    None where the last build was given none, and the journal's style or pandoc's is used."""
+    kept = project.path("build") / ".cache" / STYLE_KEPT
+    if built:
+        try:
+            if given is None:
+                kept.unlink(missing_ok=True)
+            else:
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                kept.write_text(str(given.resolve()), encoding="utf-8")
+        except OSError:
+            # Not kept: these pages are drawn in `given` all the same, and a page `set stage`
+            # writes next is drawn in the journal's style, and says so as it is written again.
+            pass
+        return given
+    try:
+        named = Path(kept.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+    return named if named.is_file() else None
 
 
 def _style(project) -> tuple[Path | None, list[str]]:
@@ -225,7 +254,8 @@ class _Cleaner:
         self.files: dict[Path, Figure] = {}
 
     def document(self, tree: dict) -> dict:
-        blocks = [*_title_of(tree.get("meta") or {}), *self._inner(tree.get("blocks") or [])]
+        blocks = [*_title_of(tree.get("meta") or {}, self._inner),
+                  *self._inner(tree.get("blocks") or [])]
         return {**tree, "meta": {}, "blocks": blocks}
 
     def one(self, node):
@@ -334,14 +364,17 @@ def _attributes(attributes: list) -> list:
     return [identifier, kept, []]
 
 
-def _title_of(meta: dict) -> list[dict]:
-    """The title and the short title as the Word copy prints them, at the head of the view."""
+def _title_of(meta: dict, clean) -> list[dict]:
+    """The title and the short title as the Word copy prints them, at the head of the view,
+    their words cleaned by `clean` as the text's are: pandoc reads a title as Markdown, raw
+    HTML and all."""
     blocks = []
     for name in ("title", "subtitle"):
         value = meta.get(name) or {}
         inlines = (value.get("c") if value.get("t") == "MetaInlines"
                    else [{"t": "Str", "c": value["c"]}] if value.get("t") == "MetaString"
                    else None)  # fmt: skip
+        inlines = clean(inlines) if isinstance(inlines, list) else None
         if not inlines:
             continue
         blocks.append({"t": "Header", "c": [1, ["", ["mg-title"], []], inlines]} if name == "title"

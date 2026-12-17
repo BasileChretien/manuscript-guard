@@ -40,6 +40,7 @@ import yaml
 
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.figure_estimates import NOT_GIVEN, Call, calls_in, named
+from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.code import Token, lex
 
 GATE = "G3"
@@ -84,7 +85,7 @@ class Bar:
 @lru_cache(maxsize=1)
 def rules() -> tuple[tuple[str, ...], dict[str, tuple[Drawing, ...]]]:
     """The names of a mean, and the drawings of each language."""
-    document = yaml.safe_load(DATA.read_text(encoding="utf-8"))
+    document = shipped_yaml(DATA)
     drawings = {
         language: tuple(
             Drawing(

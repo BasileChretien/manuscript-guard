@@ -53900,11 +53900,13 @@ def _of(report, code: str) -> list:
 
 
 def test_the_example_s_works_are_each_stored_or_excepted(project: Path) -> None:
+    """Two invented works, one stored and one excepted, and the real work the example cites
+    by its DOI (A1), stored as Europe PMC serves it."""
     report = _gathered(project, "submission")
     assert report.ok and not report.findings, report.render(project)
     assert {name: report.counts[name] for name in ("sources_cited", "sources_stored",
             "sources_excepted", "sources_not_gathered")} == {  # fmt: skip
-        "sources_cited": 2, "sources_stored": 1, "sources_excepted": 1, "sources_not_gathered": 0}
+        "sources_cited": 3, "sources_stored": 2, "sources_excepted": 1, "sources_not_gathered": 0}
 
 
 @pytest.mark.parametrize(("stage", "severity"), [
@@ -54018,7 +54020,8 @@ def test_a_copy_kept_out_of_git_is_gathered(project: Path) -> None:
 
     keep_away(project, f"{_KEY_STORED}.txt", _KEY_STORED)
     report = _gathered(project, "submission")
-    assert report.ok and report.counts["sources_stored"] == 1, report.render(project)
+    # The one kept away, and the work the example cites by its DOI (A1).
+    assert report.ok and report.counts["sources_stored"] == 2, report.render(project)
 
 
 def test_an_exception_for_a_work_stored_in_full_is_a_note(project: Path) -> None:
@@ -54028,7 +54031,7 @@ def test_an_exception_for_a_work_stored_in_full_is_a_note(project: Path) -> None
     report = _gathered(project, "submission")
     (found,) = _of(report, "source-exception-stored")
     assert found.severity == _GATHER_INFO and f"@{_KEY_EXCEPTED}" in found.message
-    assert report.ok and report.counts["sources_stored"] == 2
+    assert report.ok and report.counts["sources_stored"] == 3
 
 
 def test_an_exception_for_a_work_not_cited_is_a_warning(project: Path) -> None:
@@ -54093,7 +54096,7 @@ def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path)
     report = _gathered(project, "submission")
     (found,) = _of(report, "source-not-gathered")
     assert "@fictionalSupplementOnly2018 (nothing stored)" in found.message, found.message
-    assert report.counts["sources_cited"] == 3
+    assert report.counts["sources_cited"] == 4
 
 
 def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
@@ -54108,7 +54111,7 @@ def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
                     encoding="utf-8")  # fmt: skip
     report = _gathered(project, "submission")
     assert report.ok and not report.findings, report.render(project)
-    assert report.counts["sources_cited"] == 2
+    assert report.counts["sources_cited"] == 3  # the example's three: neither is counted
 
 
 def test_an_exception_for_a_cited_program_is_said_to_be_needed_by_none(project: Path) -> None:

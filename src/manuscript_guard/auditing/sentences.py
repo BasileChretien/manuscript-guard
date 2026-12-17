@@ -226,6 +226,9 @@ class View:
     #: Where each heading stands, from its first character to its end: a heading is no
     #: sentence of its part (round 2 of #482).
     headings: tuple[tuple[int, int], ...] = ()
+    #: Whether `text` is Markdown, whose rules say which line opening on a block's mark goes
+    #: on the text above it; a PDF's lines and a LaTeX file are not (`claims.block_cuts`).
+    markdown: bool = True
 
     @cached_property
     def sentences(self) -> list[Sentence]:
@@ -238,7 +241,8 @@ class View:
         pieces: list[tuple[int, int, int]] = []
         for piece in sentence_pieces(self.text, self.read, self.lines,
                                      (*self.cuts, *self._stop_cuts(),
-                                      *(at for span in self.headings for at in span))):  # fmt: skip
+                                      *(at for span in self.headings for at in span)),
+                                     self.markdown):  # fmt: skip
             # A heading is a piece of its own: the line under it is never joined to it, nor
             # does it give the heading a citation it opens with (round 3 of #482).
             if pieces and not _within(heads, pieces[-1][1]) \

@@ -578,6 +578,20 @@ def _summaries() -> Reading:
     return summaries
 
 
+@reading("claims sentences")
+def _claims_sentences() -> Reading:
+    """Each sentence of a Markdown text as `claims` cuts it, by its key: the cut G8,
+    `reworded`, the software named in the Methods, the interval words, the places of quotes,
+    `communicate` and the audit's cited sentences and causal words all read through
+    (`claims.sentence_pieces`)."""
+    from manuscript_guard.claims import sentences
+
+    def cut(text: str) -> list[str]:
+        return [one.key for one in sentences(text)]
+
+    return cut
+
+
 @reading("summary claims")
 def _summary_claims() -> Reading:
     """Each sentence of a file's summaries G8 says claims more than every Results sentence

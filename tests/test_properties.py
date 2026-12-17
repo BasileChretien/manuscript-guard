@@ -24387,6 +24387,63 @@ def test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands(
     assert report.ok
 
 
+from generated import marked_wraps  # noqa: E402
+
+
+@holds(40, marked_wraps())
+def test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Pandoc lets no quotation, heading, list or table interrupt a paragraph, and reads a
+    quotation's lines, their marks taken off, as a document of their own. So a hard wrap that
+    puts a block's mark at a line's start, in a paragraph, a quotation's paragraph or a list
+    item, leaves the line in its sentence, while an item, a heading, a table's row, a line of a
+    line block and a quotation's second paragraph each open one (round 2 of #1114). Every block
+    of `MARKED_BLOCKS` is in each example, and each mark of `BLOCK_MARKS` opens a line in each
+    of its paragraphs."""
+    text, keys = drawn
+    assert READINGS["claims sentences"]()(text) == keys, text
+
+
+#: A line opening on a block's mark, as `claims.block_cuts` finds one: its offset is the one
+#: after the line feed.
+_MARKED_LINE = re.compile(r"\n[ \t]*(?:#|>|[-*+][ \t]|\d+[.)][ \t]|\|)")
+
+
+@holds(40, marked_wraps())
+def test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Pandoc's rules are Markdown's: a PDF's lines, with no blank line between its blocks,
+    open a sentence at every line opening on a block's mark, as `claims` reads them, as the
+    audit's view of a PDF reads them and as `compare` reads a PDF version: no sentence runs
+    over such a line's start (round 1 of #1134). Each example opens lines on every mark of
+    `BLOCK_MARKS`, in paragraphs, quotations and list items."""
+    from manuscript_guard.audit import _Source, _views
+    from manuscript_guard.comparing.differences import _Read, claim_moves
+    from manuscript_guard.comparing.versions import Version
+
+    text, _keys = drawn
+    marked = [found.start() + 1 for found in _MARKED_LINE.finditer(text)]
+    pdf = _Source(Path("paper.pdf"), text, text, text, text, (), True, True, wrapped=True)
+    (view,) = _views(pdf)
+    read = {
+        "claims": [(first, end) for _start, first, end in
+                   claims_module.sentence_spans(text, markdown=False)],
+        "audit": [(sentence.first, sentence.end) for sentence in view.sentences],
+        "compare": [(first, end) for _start, first, end in
+                    _Read(Version(Path("v.pdf"), "PDF", text, (), (), ())).spans],
+    }  # fmt: skip
+    for reader, spans in read.items():
+        over = [(first, end) for first, end in spans if any(first < at < end for at in marked)]
+        assert not over, (reader, [text[first:end] for first, end in over], text)
+    # Compare's Claims section: a claim made stronger in a list's item is placed on the item.
+    was, now = (Version(Path("v.pdf"), "PDF", f"{text}\nWe kept:\n1. data that {said} harm\n",
+                        (), (), ()) for said in ("may cause", "causes"))  # fmt: skip
+    moved = [item.line for item in claim_moves(was, now)]
+    assert moved == [now.text.count("\n")], ("compare claims", moved, text)
+
+
 # ------------------------------------------------- a communication's anchors and its claims
 
 
@@ -29833,6 +29890,96 @@ def _inline_code_is_read_as_prose(patch: pytest.MonkeyPatch) -> None:
 
 def _a_comment_is_read_as_prose(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(claims_module, "mask", lambda text: text)
+
+
+def _read_going_on_afresh(patch: pytest.MonkeyPatch) -> None:
+    """`lines_going_on` without its cache, so that a rule broken under it is read, and the
+    cache keeps no answer of the broken rule's."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", blocks.lines_going_on.__wrapped__)
+
+
+def _every_line_opening_on_a_mark_opens_a_sentence(patch: pytest.MonkeyPatch) -> None:
+    """The cut before round 2 of #1114: "p" over "> 0.05" was two sentences."""
+    from manuscript_guard.text import blocks
+
+    patch.setattr(blocks, "lines_going_on", lambda text: frozenset())
+
+
+def _a_quotation_s_lines_are_not_read_as_a_document(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_DEEPEST_QUOTE", 0)
+
+
+def _every_line_of_a_quotation_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        return real(text, depth) | {number for first, last in walk.quotes
+                                    for number in range(first + 1, last + 1)}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_s_next_item_goes_on(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    real = blocks._going_on
+
+    def going_on(text: str, depth: int) -> set[int]:
+        walk = blocks._Walk(text, quoted=depth > 0).run()
+        items = set(walk.items)
+        return real(text, depth) | {number for number, line in enumerate(walk.lines)
+                                    if line.start in items}  # fmt: skip
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks, "_going_on", going_on)
+
+
+def _a_list_item_s_lines_are_read_as_a_quotation_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import blocks
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks._Walk, "_no_paragraph", lambda self, index: True)
+
+
+def _an_item_s_block_is_a_paragraph_unless_it_is_quoted(patch: pytest.MonkeyPatch) -> None:
+    """The walk as round 2 of #1114 left it: an item's block is read as a paragraph unless it
+    opens on `>`."""
+    from manuscript_guard.text import blocks
+
+    def quoted(self, index: int) -> bool:
+        shown = self.lines[index].shown
+        found = self._marker(index)
+        if found is not None:
+            base, item = found
+            shown = (shown.expandtabs(4)[base:] if base else shown)[item.end() :]
+        return shown.lstrip(" \t").startswith(">")
+
+    _read_going_on_afresh(patch)
+    patch.setattr(blocks._Walk, "_no_paragraph", quoted)
+
+
+def _a_text_that_is_no_markdown_is_read_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    real = claims_module.block_cuts
+    patch.setattr(claims_module, "block_cuts",
+                  lambda text, read, markdown=True: real(text, read))  # fmt: skip
+
+
+def _the_audit_reads_a_pdf_s_lines_as_markdown(patch: pytest.MonkeyPatch) -> None:
+    real = claims_module.sentence_pieces
+
+    def pieces(text, read, lines=False, cuts=(), markdown=True):
+        return real(text, read, lines, cuts)
+
+    patch.setattr(claims_module, "sentence_pieces", pieces)
 
 
 def _a_deleted_stretch_is_left_out(patch: pytest.MonkeyPatch) -> None:
@@ -47201,6 +47348,38 @@ BROKEN = {
     "a comment is read for a claim's words": (
         _a_comment_is_read_as_prose,
         test_a_claim_made_stronger_weaker_or_turned_round_is_told_where_it_stands,
+    ),
+    "a sentence is cut at every line opening on a block's mark": (
+        _every_line_opening_on_a_mark_opens_a_sentence,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a quotation's lines are not read as a document of their own": (
+        _a_quotation_s_lines_are_not_read_as_a_document,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "every line of a quotation goes on its sentence": (
+        _every_line_of_a_quotation_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list's next item goes on the sentence above it": (
+        _a_list_s_next_item_goes_on,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list item's lines are read as a quotation's": (
+        _a_list_item_s_lines_are_read_as_a_quotation_s,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a list item's heading, table or line block is read as a paragraph": (
+        _an_item_s_block_is_a_paragraph_unless_it_is_quoted,
+        test_a_sentence_is_cut_at_a_line_opening_on_a_block_s_mark_only_where_a_block_opens,
+    ),
+    "a text that is no Markdown is read as Markdown": (
+        _a_text_that_is_no_markdown_is_read_as_markdown,
+        test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark,
+    ),
+    "the audit reads a PDF's lines as Markdown": (
+        _the_audit_reads_a_pdf_s_lines_as_markdown,
+        test_a_text_that_is_no_markdown_is_cut_at_every_line_opening_on_a_block_s_mark,
     ),
     **{
         what: (

@@ -450,6 +450,29 @@ def project(built_example: Path, tmp_path: Path) -> Path:
     return root
 
 
+#: The one work the example cites by its identifier, its DOI, with its record, its written
+#: entry and its passage committed (A1). A paper that cites a work by its identifier is built
+#: by citeproc, as `build --offline` builds it, and asks Zotero nothing.
+EXAMPLE_DOI_KEY = "doi:10.3389/fphar.2024.1488725"
+EXAMPLE_DOI_CITED = f" [@{EXAMPLE_DOI_KEY}]"
+
+
+def cited_from_zotero_alone(root: Path) -> Path:
+    """The example at `root` with its citation by DOI taken out, so that every work it cites is
+    Zotero's and a build asked live goes to Zotero: what a test of Zotero's fields needs. The
+    block `lookup` writes in references.bib is emptied, as `lookup` would leave it, since G7
+    fails an entry there that is no longer cited."""
+    from manuscript_guard.literature import written
+
+    main = root / "manuscript" / "main.md"
+    text = main.read_text(encoding="utf-8")
+    assert text.count(EXAMPLE_DOI_CITED) == 1, "the example no longer cites its DOI so"
+    main.write_text(text.replace(EXAMPLE_DOI_CITED, ""), encoding="utf-8")
+    bib = root / "literature" / "references.bib"
+    bib.write_bytes(written.with_block(bib.read_text(encoding="utf-8"), "").encode("utf-8"))
+    return root
+
+
 # ---------------------------------------------------------------------------- linear time
 
 #: A linear scan takes 8 times as long on 8 times the input, and a quadratic one 64 times.

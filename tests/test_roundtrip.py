@@ -14,6 +14,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import pytest
+from conftest import cited_from_zotero_alone
 
 from manuscript_guard.docxtext import Block
 from manuscript_guard.roundtrip import (
@@ -748,10 +749,13 @@ CLASS_FORMATTED = "&quot;formattedCitation&quot;:&quot;[@fictionalClassSignal201
 def _built_live(project: Path, tmp_path: Path, monkeypatch, capsys,
                 name: str = "Fictional and Fictional ") -> Path:  # fmt: skip
     """The example built live, its citations Zotero fields, with no Zotero: the filter
-    above in place of Better BibTeX's, printing `name` before a narrative citation."""
+    above in place of Better BibTeX's, printing `name` before a narrative citation. Its
+    citation by DOI is taken out first, which would have it built by citeproc."""
     from manuscript_guard.build import document
     from manuscript_guard.cli import main
     from manuscript_guard.zotero import READY, Readiness, client
+
+    cited_from_zotero_alone(project)
 
     lua = tmp_path / "zotero.lua"
     lua.write_text(FAKE_ZOTERO_LUA.replace("Fictional and Fictional ", name), encoding="utf-8")

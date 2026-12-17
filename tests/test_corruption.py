@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import EXAMPLE_DOI_CITED, EXAMPLE_DOI_KEY
 from test_audit_claims import registries  # noqa: F401 - loopback registries, for a report
 
 from manuscript_guard.contracts import load_namespace, load_project
@@ -24701,8 +24702,8 @@ def test_an_isbn_key_s_record_of_another_isbn_is_not_its_record(project: Path) -
 
 
 # The work the example cites by its DOI, open access and stored, its record and entry committed.
-_EXAMPLE_DOI_KEY = "doi:10.3389/fphar.2024.1488725"
-_EXAMPLE_DOI_CITED = f" [@{_EXAMPLE_DOI_KEY}]"
+_EXAMPLE_DOI_KEY = EXAMPLE_DOI_KEY
+_EXAMPLE_DOI_CITED = EXAMPLE_DOI_CITED
 
 
 def _no_zotero_asked(monkeypatch: pytest.MonkeyPatch) -> None:

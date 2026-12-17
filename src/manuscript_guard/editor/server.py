@@ -269,6 +269,13 @@ class Editor:
             project.spare = await runs.start_spare(project.root)
         return warm
 
+    async def end_spares(self) -> None:
+        """Every project's spare ended, as the server shuts down."""
+        for project in self.projects.values():
+            waiting, project.spare = project.spare, None
+            if waiting is not None:
+                await runs.end(waiting)
+
     async def ran(self, project: Project, outcome: runs.Outcome) -> None:
         """A run's diagnostics shown; where showing them fails, the log says why, and the run's
         progress still ends, so that the next run starts."""
@@ -476,6 +483,11 @@ def build() -> LanguageServer:
     @server.feature(types.WORKSPACE_DID_CHANGE_CONFIGURATION)
     def configuration(params: types.DidChangeConfigurationParams) -> None:
         editor.configure(params)
+
+    # pygls answers `shutdown` itself, once this has run.
+    @server.feature(types.SHUTDOWN)
+    async def shutdown(*_arguments: object) -> None:
+        await editor.end_spares()
 
     @server.feature(types.TEXT_DOCUMENT_DID_OPEN)
     async def opened(params: types.DidOpenTextDocumentParams) -> None:

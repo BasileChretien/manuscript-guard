@@ -190,6 +190,27 @@ def test_a_spare_s_limit_runs_from_the_word_and_a_spare_past_it_is_ended(
     assert code is not None
 
 
+@pytest.mark.parametrize("mode", ["later", "warm"])
+def test_a_spare_let_go_is_ended_and_its_pipes_read_to_their_end(
+    tmp_path: Path, stood_in: None, mode: str
+) -> None:
+    """Still importing, or waiting for the word, as the server shuts down."""
+    root = tmp_path / mode
+    root.mkdir()
+
+    async def scenario() -> runs.Spare:
+        waiting = await runs.start_spare(root)
+        assert waiting is not None
+        if mode == "warm":
+            await _until(lambda: waiting.warm)
+        await runs.end(waiting)
+        return waiting
+
+    ended = asyncio.run(scenario())
+    assert ended.child.returncode is not None
+    assert ended.child.stdout.at_eof() and ended.child.stderr.at_eof()
+
+
 # ----------------------------------------------------------------- the spare's side
 
 #: `spare.serve` in a process of its own, with `cli.main` stood in for by a run that says what

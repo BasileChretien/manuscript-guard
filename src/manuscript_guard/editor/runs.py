@@ -153,6 +153,17 @@ async def ended(gone: Spare) -> str:
     return f"a spare check process ended before its run (code {gone.child.returncode}): {last}"
 
 
+async def end(spare: Spare) -> None:
+    """A spare let go, as the server shuts down: stopped, and its pipes read to their end, so
+    that asyncio leaves none of them open."""
+    if spare.child.returncode is None:
+        spare.child.kill()
+    spare.ready.cancel()
+    with contextlib.suppress(ValueError, asyncio.CancelledError):
+        await spare.ready
+    await spare.child.communicate()
+
+
 def read_report(printed: bytes) -> dict | None:
     """The report `check --json` printed, or None where what it printed is not one."""
     try:

@@ -11818,6 +11818,41 @@ Open, recorded as each change landed:
   installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
   which asks the person's yes. Pinned by
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
+- **`doctor` gives conda's line where it finds no conda.** A conda environment that mamba or
+  micromamba keeps, with no conda on `PATH` and no `CONDA_EXE`, is given `conda update` all
+  the same, for a terminal that has conda. The daily update cannot start it there and names
+  manuscript-guard left for `doctor --install`, which cannot start it either (2026-12-17).
+  Pinned by
+  `tests/test_doctor_conda.py::test_conda_is_the_one_its_activation_names_else_the_one_on_path`.
+- **A conda or pixi copy is held to conda-forge's record at anaconda.org.** An environment
+  that takes manuscript-guard from a mirror of conda-forge, or from another channel, is told of
+  the version conda-forge has, which its own channel may not have yet; until it does, the daily
+  update runs conda or pixi for nothing and names manuscript-guard left (2026-12-17).
+  Accepted.
+- **pip's copy in a conda environment is named left by each day's update while it is out of
+  date.** The daily update does not run pip there (Basile, 2026-12-17), so each day's notice
+  names it for `doctor --install` until that runs. Pinned by
+  `tests/test_doctor_conda.py::test_the_daily_update_leaves_pip_in_a_conda_environment_for_the_yes`.
+- **A copy uv's pip put in a conda environment is given pip's line.** doctor tells conda's own
+  copy from another by conda's record of the package, and reads any other in a conda
+  environment as pip's, INSTALLER aside: `uv pip install --python` would update it as well,
+  and pip writes `pip` in INSTALLER where uv wrote `uv` (2026-12-17). Accepted.
+- **A pixi workspace's copy is not asked about a newer version.** doctor says that
+  `pixi update manuscript-guard`, run in the workspace, updates it, and asks conda-forge
+  nothing, as it asks CRAN nothing for an renv project (2026-12-17). Pinned by
+  `tests/test_doctor_conda.py::test_a_pixi_workspace_s_copy_is_left_at_its_lock`.
+- **The session-start warning gives a conda or pixi copy pip's line.** Where the plugin is
+  older than the tool, the warning names `pip install manuscript-guard==<number>`, and pipx's
+  line, for the plugin's release, whatever installed the copy: it does not ask, as doctor
+  does, whether conda or pixi did (round 1 of the review of #1145). Pinned by
+  `tests/test_doctor_conda.py::test_the_session_start_hook_names_pip_s_pin_whatever_installed_the_copy`.
+- **doctor asks conda-forge's record once more, with no limit of its own, where pandoc or
+  poppler is missing.** Whether to offer pixi turns on whether conda-forge has
+  manuscript-guard, and that question is asked after the versions are, outside their two
+  minutes, held only by each request's own minute; for a conda or pixi copy it repeats the
+  question the versions asked. On a network that drops what it is sent rather than refusing
+  it, doctor can wait a minute more, and says the same (round 1 of the review of #1145).
+  Accepted.
 
 - **A lookup takes a start that reaches no registry for a computer with no network.** Where
   no host has yet been reached and three requests or more, to two hosts or more, have reached

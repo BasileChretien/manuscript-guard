@@ -4,10 +4,12 @@ them: `check`.
 Each package manager is asked once, for every program it knows: winget (`winget upgrade`),
 Homebrew (`brew outdated --json=v2`), apt (`apt list --upgradable`, from the lists the last
 `apt-get update` fetched), uv (`uv tool list`), pip (`pip index versions`) and R (CRAN's
-version against the one R loads). The manager decides what is out of date. A program it
-has no record of, one installed by hand, is said to have nothing newer from that manager, not
-to be the latest there is. Better BibTeX's latest is its latest release on GitHub. The plugin
-is held to the package, as the session-start hook holds them (`hooks.stale_plugin_notice`).
+version against the one R loads). A copy conda or pixi installed is held to conda-forge's
+record instead, and updated by conda or pixi, never by pip (`conda`). The manager decides what
+is out of date. A program it has no record of, one installed by hand, is said to have nothing
+newer from that manager, not to be the latest there is. Better BibTeX's latest is its latest
+release on GitHub. The plugin is held to the package, as the session-start hook holds them
+(`hooks.stale_plugin_notice`).
 
 Each question has a time limit. One not answered in time, or not at all as offline, is "not
 checked": nothing waits on the network for long, and nothing fails for it. Everything comes
@@ -27,6 +29,17 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from manuscript_guard.doctor.conda import (
+    CONDA,
+    CONDA_FORGE_RECORD,
+    CONDA_PIP,
+    FROM_CONDA_FORGE,
+    PIXI_GLOBAL,
+    PIXI_PROJECT,
+    conda_forge_latest,
+    environment,
+    update_command,
+)
 from manuscript_guard.doctor.pieces import BY_KEY, LINUX, MACOS, PIECES, WINDOWS
 from manuscript_guard.doctor.probe import BETTER_BIBTEX_ID, FOUND, PARTIAL, Machine, Seen
 
@@ -81,17 +94,23 @@ class Version:
     xpi: bool = False
     #: Whether updating it asks for an administrator's rights: sudo, for apt.
     admin: bool = False
+    #: Whether its `commands` run only after the person's yes, never in the daily update: pip,
+    #: where pip put manuscript-guard in a conda environment.
+    attended: bool = False
 
 
 @dataclass(frozen=True)
 class Own:
-    """manuscript-guard as installed: its version, how (`kind`), the Python it runs in, and the
-    checkout an editable install is from."""
+    """manuscript-guard as installed: its version, how (`kind`), the Python it runs in, the
+    checkout an editable install is from, and the environment conda or pixi keeps it in
+    (`prefix`), with a pixi workspace's manifest."""
 
     version: str
     kind: str
     python: str
     checkout: str = ""
+    prefix: str = ""
+    manifest: str = ""
 
 
 def own() -> Own:
@@ -141,7 +160,18 @@ def own() -> Own:
         return Own(version, UV_TOOL, sys.executable)
     if (prefix / "pipx_metadata.json").is_file():
         return Own(version, PIPX, sys.executable)
+    kind, manifest = environment(prefix, installer, os.environ, _home(prefix))
+    if kind:
+        return Own(version, kind, sys.executable, prefix=str(prefix), manifest=manifest)
     return Own(version, UV_PIP if installer == "uv" else PIP, sys.executable)
+
+
+def _home(prefix: Path) -> Path:
+    """The user's home folder; `prefix` where none is known, which holds no pixi."""
+    try:
+        return Path.home()
+    except (RuntimeError, KeyError, OSError):
+        return prefix
 
 
 def _brew_said(name: str, old: dict, installed: str, latest: str) -> str:
@@ -533,33 +563,52 @@ def _release_tag(machine: Machine) -> str | None:
     return str(tag).removeprefix("v") if isinstance(tag, str) else None
 
 
-def _own(mine: Own | None, tools: dict | None, latest: str | None) -> Version | None:
-    """manuscript-guard as installed, against the latest uv or PyPI names (`latest`)."""
+def _own(mine: Own | None, tools: dict | None, latest: str | None,
+         machine: Machine) -> Version | None:
+    """manuscript-guard as installed, against the latest uv, PyPI or, for a copy conda or pixi
+    installed, conda-forge names (`latest`)."""
     if mine is None:
         return None
     if mine.kind in (EDITABLE, SOURCE):
         how = "an editable install from" if mine.kind == EDITABLE else "run from the source tree at"
         return Version(OWN, UNCHECKED, f"{mine.version}, {how} {mine.checkout or 'a checkout'}: "
                        "git updates it, not doctor", mine.version)  # fmt: skip
+    if mine.kind == PIXI_PROJECT:
+        # Left at the workspace's lock, as an renv project's R packages are (Basile,
+        # 2026-12-17): updating it would change pixi.lock, which the author keeps.
+        where = f"the pixi workspace of {mine.manifest}" if mine.manifest else "a pixi workspace"
+        return Version(OWN, UNCHECKED, f"{mine.version}, from {where}: it stays at that "
+                       "workspace's lock, and `pixi update manuscript-guard`, run there, "
+                       "updates it", mine.version)  # fmt: skip
     if mine.kind == UV_TOOL:
         if tools is None or OWN not in tools:
             return Version(OWN, UNCHECKED, f"{mine.version}; uv did not say whether a newer "
                            "version exists", mine.version)  # fmt: skip
         return _uv_version(OWN, OWN, tools, "manuscript-guard")
+    forge = mine.kind in FROM_CONDA_FORGE
+    source = "conda-forge" if forge else "PyPI"
     if latest is None:
-        return Version(OWN, UNCHECKED, f"{mine.version}; PyPI was not reached in "
-                       f"{LATEST_LIMIT} seconds", mine.version)  # fmt: skip
+        said = ("conda-forge's record did not say which is its latest" if forge
+                else f"PyPI was not reached in {LATEST_LIMIT} seconds")  # fmt: skip
+        return Version(OWN, UNCHECKED, f"{mine.version}; {said}", mine.version)
     have, out = numbers(mine.version), numbers(latest)
     if have is None or out is None:
-        return Version(OWN, UNCHECKED, f"{mine.version} installed; PyPI's latest is {latest}, "
-                       "and the two cannot be compared", mine.version, latest)  # fmt: skip
+        return Version(OWN, UNCHECKED, f"{mine.version} installed; {source}'s latest is "
+                       f"{latest}, and the two cannot be compared", mine.version, latest)
     if have >= out:
-        return Version(OWN, CURRENT, f"{mine.version}, the latest on PyPI", mine.version, latest)
-    commands = {PIPX: (("pipx", "upgrade", OWN),),
-                UV_PIP: (("uv", "pip", "install", "--python", mine.python, "--upgrade", OWN),),
-                PIP: ((mine.python, "-m", "pip", "install", "--upgrade", OWN),)}[mine.kind]
-    return Version(OWN, OUTDATED, f"{mine.version} installed; {latest} is on PyPI",
-                   mine.version, latest, commands=commands)  # fmt: skip
+        return Version(OWN, CURRENT, f"{mine.version}, the latest on {source}", mine.version,
+                       latest)  # fmt: skip
+    pip = (mine.python, "-m", "pip", "install", "--upgrade", OWN)
+    commands = ((update_command(machine, mine),) if forge else
+                {PIPX: (("pipx", "upgrade", OWN),),
+                 UV_PIP: (("uv", "pip", "install", "--python", mine.python, "--upgrade", OWN),),
+                 PIP: (pip,), CONDA_PIP: (pip,)}[mine.kind])  # fmt: skip
+    said = f"{mine.version} installed; {latest} is on {source}"
+    if mine.kind == CONDA_PIP:
+        said += (". pip installed it in a conda environment, so the daily update leaves it for "
+                 "`doctor --install`")
+    return Version(OWN, OUTDATED, said, mine.version, latest, commands=commands,
+                   attended=mine.kind == CONDA_PIP)  # fmt: skip
 
 
 def _pypi_latest(machine: Machine, mine: Own) -> str | None:
@@ -648,10 +697,14 @@ def check(machine: Machine, seen: dict[str, Seen], *, renv: bool = False) -> dic
         r = pool.submit(_r_packages, machine, seen, renv)
         bbt = pool.submit(_better_bibtex, machine, seen)
         entry = pool.submit(_plugin_entry, machine)
-        pypi = (pool.submit(_pypi_latest, machine, mine)
-                if mine is not None and mine.kind in (PIP, UV_PIP, PIPX) else None)  # fmt: skip
+        # pip reads PyPI for pip's own copy in a conda environment, and writes nothing there.
+        kind = mine.kind if mine is not None else None
+        newest = (pool.submit(_pypi_latest, machine, mine)
+                  if kind in (PIP, UV_PIP, PIPX, CONDA_PIP) else
+                  pool.submit(conda_forge_latest, machine) if kind in FROM_CONDA_FORGE
+                  else None)  # fmt: skip
         uv = _uv(listed.result(), newer.result())
-        mine_now = _own(mine, uv, pypi.result() if pypi is not None else None)
+        mine_now = _own(mine, uv, newest.result() if newest is not None else None, machine)
         package = mine_now.installed if mine_now is not None else None
         found = [*managed.result(), r.result(), bbt.result(), _mcp(machine, seen, uv),
                  mine_now, _plugin(entry.result(), package)]
@@ -686,5 +739,6 @@ def label(key: str) -> str:
     return {OWN: "manuscript-guard", PLUGIN: "its plugin"}.get(key) or BY_KEY[key].label
 
 
-__all__ = ["CURRENT", "OUTDATED", "OWN", "PLUGIN", "UNCHECKED", "Own", "Version", "check",
-           "label", "own", "update_commands"]
+__all__ = ["CONDA", "CONDA_FORGE_RECORD", "CONDA_PIP", "CURRENT", "OUTDATED", "OWN",
+           "PIXI_GLOBAL", "PIXI_PROJECT", "PLUGIN", "UNCHECKED", "Own", "Version", "check",
+           "environment", "label", "own", "update_commands"]

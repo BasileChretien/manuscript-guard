@@ -87,10 +87,12 @@ features:
       in the background and with no yes, but for what needs an administrator's rights, and
       the next `doctor` or `next` says what it did. `next` names what the project lacks.
       A pdftotext is asked to read a page, so one that is there and does not run is said.
+      A copy conda or pixi installed is held to conda-forge and updated by conda or pixi,
+      never by pip.
     status: works
     commands: [doctor]
     tests: [tests/test_doctor.py, tests/test_doctor_versions.py, tests/test_doctor_daily.py,
-            tests/test_guide.py]
+            tests/test_doctor_conda.py, tests/test_guide.py]
     docs: docs/install.md
 
   - id: what-next

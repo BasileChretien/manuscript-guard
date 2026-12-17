@@ -21330,7 +21330,7 @@ def _a_build_reads_comments_and_code(patch: pytest.MonkeyPatch) -> None:
 
 
 def _a_build_takes_any_key_for_an_identifier(patch: pytest.MonkeyPatch) -> None:
-    patch.setattr(identifier_keys_module, "looked_up", lambda key: key)
+    patch.setattr(identifier_keys_module, "identified", lambda key: key)
 from generated import unreadable_cited  # noqa: E402
 
 

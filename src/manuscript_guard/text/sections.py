@@ -43,6 +43,7 @@ from manuscript_guard.text.blocks import (
 )
 from manuscript_guard.text.fences import blank_fences
 from manuscript_guard.text.masking import NUL, mask, without_front_matter
+from manuscript_guard.text.once import read_once
 from manuscript_guard.text.placeholders import PLACEHOLDER, VALUE_NAMESPACES
 from manuscript_guard.text.reference_lists import unmarked_reference_lists
 from manuscript_guard.text.section_names import (
@@ -437,6 +438,7 @@ def section_chain(text: str, offset: int) -> tuple[str, ...]:
     return chain_at(heading_index(text), offset)
 
 
+@read_once
 def split_sections(text: str) -> list[Section]:
     """Every heading, in document order, each with its own text and everything under it.
 

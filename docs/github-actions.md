@@ -29,6 +29,21 @@ being published; the workflow then names a tag that is not there yet, and fails 
 it is. [The releases](https://github.com/BasileChretien/manuscript-guard/releases) list the
 tags there are.
 
+## Starting a paper from the template
+
+A new paper kept on GitHub can start without `init`. The template repository,
+[manuscript-guard-template](https://github.com/BasileChretien/manuscript-guard-template),
+holds what `manuscript-guard init --github-actions` writes for a new paper, with the
+workflow below and the [pre-commit configuration](#before-each-commit-with-pre-commit), both
+naming the newest release. Its **Use this template** button makes a repository of yours from
+it, private or public, with one commit and none of the template's history. GitHub runs the
+workflow on that commit, and `check` passes there, at the `design` stage. The template's
+README says what to do next: give the paper its title, then run `manuscript-guard next`.
+
+The template is written again at each release, from what `init` writes
+(`tools/template.py`). A paper made from it stays at the release it was made at until you
+move it, as [Upgrading](#upgrading) says: it does not follow the template.
+
 ## The workflow
 
 This is the file, with the version written `X.Y.Z`:

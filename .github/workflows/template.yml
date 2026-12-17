@@ -93,7 +93,8 @@ jobs:
     # One push at a time. On this job and not the workflow, so that only runs that release
     # take a place: GitHub keeps one waiting in a group and a newer one cancels it, and every
     # run of publish.yml starts this workflow, most of them releasing nothing. A push waiting
-    # is then cancelled only by a later release's, which writes the newer tag.
+    # is then cancelled only by a later release's, which writes the newer tag, or by a run
+    # started by hand, which writes the tag it is given, older or not.
     concurrency:
       group: template
       cancel-in-progress: false

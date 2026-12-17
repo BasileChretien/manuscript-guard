@@ -270,8 +270,9 @@ def test_only_a_release_s_push_waits_its_turn() -> None:
     """GitHub keeps one run waiting in a concurrency group, and a newer one cancels it. Every
     run of publish.yml starts this workflow, most releasing nothing, so a group on the whole
     workflow let one of those cancel a release's push that was waiting (round 1 of #1144).
-    On the push job, which only a release reaches, a waiting push is cancelled only by a
-    later release's."""
+    On the push job, which only a release or a run by hand reaches, a waiting push is
+    cancelled only by a later release's, or by a run by hand, which writes the tag it is
+    given (round 2 of #1144)."""
     workflow = _workflow()
     assert "concurrency" not in workflow
     assert "concurrency" not in workflow["jobs"]["which"]
@@ -292,9 +293,13 @@ def test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names() 
     """A limit (Known gaps, "The template repository is written from the newest `v` tag";
     round 1 of #1144): where the release run tagged, the template is written from the newest
     `v` tag, as pages.yml builds its page. A change to how the tag is chosen updates that
-    entry."""
+    entry. The job that holds the key runs that tag's `tools/template.py`, as the entry says
+    (round 2 of #1144)."""
     text = PUSHES.read_text(encoding="utf-8")
     assert "tag=$(git tag --list 'v*' --sort=-v:refname | head -n 1)" in text
+    checkout = _workflow()["jobs"]["push"]["steps"][0]
+    assert checkout["uses"].startswith("actions/checkout@")
+    assert checkout["with"]["ref"] == "${{ needs.which.outputs.tag }}"
     page = (REPO / "docs" / "design" / "known-gaps.md").read_text(encoding="utf-8")
     gaps = page.split("Closed since, and why", 1)[0]
     assert "**The template repository is written from the newest `v` tag**" in gaps

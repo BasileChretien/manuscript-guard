@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- What this page may do, enforced by the browser: show pictures, video and a style from
+     where it is served, and nothing else. It runs no script and sends no form.
+     tests/test_landing.py holds the policy; web/test/browser.mjs loads the page under it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+<title>manuscript-guard：すべての数値を出典までたどれるように</title>
+<meta name="description" content="manuscript-guardは、科学論文の原稿を、それを生み出した解析、引用している出典、執筆時に従った計画と照らし合わせます。照合を行うのはモデルではなくコードです。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="manuscript-guard">
+<meta property="og:description" content="すべての数値を出典までたどれるように。科学論文の原稿を、その解析、出典、計画と照らし合わせる検査です。">
+<meta property="og:url" content="https://basilechretien.github.io/manuscript-guard/ja/">
+<meta property="og:image" content="https://basilechretien.github.io/manuscript-guard/img/brand/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="manuscript-guardのエンブレム。丸い盾の上に兜があり、「Every number traceable to its source.」（すべての数値を出典までたどれるように）という文字が添えられています。">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../img/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="../style.css">
+<link rel="alternate" hreflang="en" href="../">
+<link rel="alternate" hreflang="ja" href="./">
+<link rel="alternate" hreflang="zh-Hans" href="../zh/">
+</head>
+<body>
+<a class="skip" href="#main">本文へ移動</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="../">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../img/brand/emblem-small-dark.svg">
+        <img src="../img/brand/emblem-small-light.svg" width="32" height="32" alt="">
+      </picture>
+      manuscript-guard
+    </a>
+    <nav aria-label="サイト">
+      <a href="../audit/">論文を監査する</a>
+      <a href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/getting-started.md">はじめに</a>
+      <a href="https://github.com/BasileChretien/manuscript-guard">GitHub</a>
+      <span class="langs"><a href="../" hreflang="en" lang="en">English</a> <span lang="ja" aria-current="page">日本語</span> <a href="../zh/" hreflang="zh-Hans" lang="zh-Hans">中文</a></span>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../img/brand/banner-dark.svg">
+        <img class="banner" src="../img/brand/banner-light.svg" width="860" height="240" alt="原稿の前に立つVordが、それぞれの誤りを、その誤りを捕らえるゲートで順に防いでいます。そのあいだ、共著者が原稿を読んでいます。">
+      </picture>
+      <h1>すべての数値を出典までたどれるように。</h1>
+      <p class="translated">このページは、2026年12月16日時点の<a href="../" hreflang="en">英語のページ</a>の翻訳です。両者が異なる場合は、英語のページに従ってください。</p>
+      <p class="lede">manuscript-guardは、科学論文の原稿を、それを生み出した解析、引用している出典、執筆時に従った計画と照らし合わせます。検査を行うのはモデルではなくコードです。検査はオフラインで、手元のコンピューター上でも継続的インテグレーション（CI）上でも動き、毎回同じ答えを返します。</p>
+      <p class="for">論文を書く研究者と、論文を読む共著者、指導教員、編集者、査読者のためのツールです。</p>
+      <ul class="doors">
+        <li><a class="door primary" href="../audit/">
+          <strong>ブラウザで論文を検査する</strong>
+          <span>.docx、Markdown、PDFのファイルを、アップロードせずに手元のコンピューター上で読みます。インストールは不要です。</span></a></li>
+        <li><a class="door" href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/getting-started.md">
+          <strong>論文を始める</strong>
+          <span>必要なもの、ゲート（gate）とエージェントとあなたがそれぞれ行うこと、そして最初の1時間。</span></a></li>
+        <li><a class="door" href="#demo">
+          <strong>誤りを捕らえるところを見る</strong>
+          <span>要旨に打ち込まれた数値1つと、それについて検査が述べること。</span></a></li>
+        <li><a class="door" href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/teams.md">
+          <strong>指導教員とグループの方へ</strong>
+          <span>グループの論文すべてに同じ検査を行い、誰が何を承認したかを記録します。</span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="problem">
+    <div class="wrap">
+      <p class="kicker">問題</p>
+      <h2>打ち込んだ数値は、ずれうる数値です</h2>
+      <p class="text">要旨に報告4,000件と書かれているとします。データをクリーニングして解析をやり直すと、結果は3,986件になります。それでも要旨は4,000件のままです。誰かが手で打ち込んだからです。</p>
+      <p class="text">manuscript-guardのプロジェクトでは、要旨には数値の代わりに<code>{{results.cohort.n_reports}}</code>が書かれ、ビルドの際に解析が書き出した数値が入ります。解析をやり直してビルドし直せば、バインドされた数値はすべて解析に従います。論文中の数値は、次の3つのいずれかに由来します。</p>
+      <ol class="sources">
+        <li><h3>あなたの結果</h3>
+          <p>PythonやRのコードが書き出す結果ファイルへのバインディング。</p></li>
+        <li><h3>文献</h3>
+          <p>台帳へのバインディング。数値は、引用元である保存済みの出典の文と並べて記録されます。</p></li>
+        <li><h3>書き方の慣例</h3>
+          <p>よく使われる慣例は組み込まれています。たとえば95%信頼区間の95です。それ以外の慣例は、<code>paper.yaml</code>で一度だけ根拠を示します。</p></li>
+      </ol>
+      <p class="text">このいずれにも当たらない数値は、検査の指摘になります。査読者が気づくのを待つものではありません。</p>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <p class="kicker">デモ</p>
+      <h2>誤りを捕らえるところを見る</h2>
+      <p class="text">1分足らずの映像です。ツールに付属する作業例で、バインディングの上から数値を打ち込み、<code>check</code>がそれについて述べることを示します。続いて、ゲートが捕らえる誤りのいくつかと、共著者に残されることを示します。映像に音声はありません。言葉は画面上と、映像の下にあります。</p>
+      <figure class="film">
+        <video autoplay muted loop playsinline controls width="1280" height="720"
+               poster="../media/vord-poster.png"
+               aria-label="Vordと、ゲートが捕らえる誤りの映像。58秒、音声なし。言葉は映像の下にあります。">
+          <source src="../media/vord.mp4" type="video/mp4">
+          <track kind="captions" src="../media/vord.ja.vtt" srclang="ja" label="日本語" default>
+          <track kind="captions" src="../media/vord.en.vtt" srclang="en" label="English">
+        </video>
+        <img class="still" src="../media/vord-poster.png" width="1280" height="720"
+             alt="Vordの盾が、はぐれ数値に向けてG2を示しています。はぐれ数値は、本文に打ち込まれ、何にもバインドされていない数値です。キャプションは「A number typed into the text, bound to nothing.」（本文に打ち込まれ、何にもバインドされていない数値）。">
+        <details class="words-of">
+          <summary>映像の言葉</summary>
+          <ol class="words">
+            <li>論文には数値がたくさんあります。</li>
+            <li>どの数値にも、出どころがあるはずです。</li>
+            <li>手で打ち込んだ数値は、解析とずれていきます。</li>
+            <li>manuscript-guardはその数値を見つけ、場所を示します。</li>
+            <li>結果にバインドすれば、数値は解析に従います。</li>
+            <li>本文に打ち込まれ、何にもバインドされていない数値 — G2</li>
+            <li>手で編集された結果ファイル — G1</li>
+            <li>撤回されたのに、まだ引用されている文献 — G7</li>
+            <li>別の文献を指すDOI — G7</li>
+            <li>最初の結果の後で計画が変わり、そのことが記されていない — G12が警告</li>
+            <li>「方法」が読まれた後で、解析が変わった — G9</li>
+            <li>どの検査にも見えない誤りがあります。</li>
+            <li>そうした誤りは共著者が読みます。manuscript-guardは共著者に1人1ページずつ尋ねます。</li>
+            <li>ブラウザで論文を検査するか、新しい論文を始めてください。</li>
+          </ol>
+        </details>
+      </figure>
+    </div>
+  </section>
+
+  <section id="who">
+    <div class="wrap">
+      <p class="kicker">誰が決めるか</p>
+      <h2>ゲートが決め、エージェントが手伝い、人が判断する</h2>
+      <ul class="lanes">
+        <li class="lane gates"><h3>ゲート</h3>
+          <p>ゲートは17あり、どれもプロジェクトの記録から判定を下すコードで、オフラインでもCI上でも動きます。モデルに何かを問うゲートはありません。そのうち2つは記録済みのレビューを読みます。そのレビューは、人が書いたものかもしれず、モデルが書いたものかもしれません。</p></li>
+        <li class="lane agent"><h3>エージェント（使う場合）</h3>
+          <p>Claude Code、Codexなどのエージェントツールが、段階ごとのスキルを使って、計画の草稿を作り、解析を書いて実行し、数値をバインドし、文章の草稿を作り、検査の指摘を直します。エージェントがなくても、すべて動きます。</p></li>
+        <li class="lane person"><h3>人</h3>
+          <p>原稿を承認し、自分が閉じるべき項目を承認し、ある一節がそれに対応する文を支えているかを判断します。原稿がモデルの提供元に送られる前には、あなたに確認が求められます。</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="catches">
+    <div class="wrap">
+      <p class="kicker">何を捕らえるか</p>
+      <h2>Vordと、ゲートが捕らえる誤り</h2>
+      <p class="text">番人のVordは、ゲートを表しています。悪役はそれぞれ、あるゲートが捕らえる誤りで、そのゲートの名前とともに示しています。</p>
+      <ul class="foes">
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/stray-number-dark.svg">
+            <img src="../img/brand/stray-number-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>はぐれ数値</h3>
+          <p>本文に打ち込まれ、何にもバインドされていない数値。</p>
+          <span class="gate">G2</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/forger-dark.svg">
+            <img src="../img/brand/forger-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>偽造者</h3>
+          <p>手で編集された結果ファイル。</p>
+          <span class="gate">G1</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/ghost-citation-dark.svg">
+            <img src="../img/brand/ghost-citation-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>幽霊引用</h3>
+          <p>撤回されたのに、まだ引用されている文献。</p>
+          <span class="gate">G7</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/impostor-doi-dark.svg">
+            <img src="../img/brand/impostor-doi-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>なりすましDOI</h3>
+          <p>引用した文献とは別の文献を指すDOI。</p>
+          <span class="gate">G7</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/plan-rewriter-dark.svg">
+            <img src="../img/brand/plan-rewriter-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>計画の書き換え屋</h3>
+          <p>最初の結果の後で計画が変わったのに、「逸脱」の節には何も書かれていない。</p>
+          <span class="gate">G12</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/stale-methods-dark.svg">
+            <img src="../img/brand/stale-methods-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>古びた方法</h3>
+          <p>「方法」を最後に解析と照らし合わせた後で、解析が変わった。</p>
+          <span class="gate">G9</span></li>
+      </ul>
+      <p class="more"><a href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/gates.md">各ゲートが検査すること</a></p>
+
+      <h3 class="subhead">どのゲートも捕らえないもの</h3>
+      <p class="text">どのゲートにも見えない誤りは、影です。Vordの剣は影をすり抜けてしまうので、Vordは共著者を呼びます。共著者は、どのゲートにも読めないものを読みます。共著者にはそれぞれ、確認する事項を1ページにまとめて渡します。確認するのは、ある文が、その出典の述べていることを述べているかどうかです。</p>
+      <ul class="foes shadows">
+        <li class="foe shadow">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/confirmation-bias-dark.svg">
+            <img src="../img/brand/confirmation-bias-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>確証バイアス</h3>
+          <p>著者が何を見ることにしたか、その選択の中にあります。</p></li>
+        <li class="foe shadow">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/data-leakage-dark.svg">
+            <img src="../img/brand/data-leakage-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>データリーケージ</h3>
+          <p>訓練に使われたテストデータを探して解析コードを読むゲートはありません。</p></li>
+        <li class="foe ally">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/co-author-dark.svg">
+            <img src="../img/brand/co-author-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>共著者</h3>
+          <p>どのゲートにも読めないものを読む人。</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="status">
+    <div class="wrap">
+      <p class="kicker">現状</p>
+      <h2>現時点での裏付け</h2>
+      <p class="text">これはアルファ版です。</p>
+      <ul class="evidence">
+        <li><strong>実際の論文。</strong>ツールキットの作者が書いたナラティブレビューの原稿一本が、<code>check</code>、<code>build</code>、<code>verify</code>を通りました。その過程で解析が再実行され、原稿の1,483個の値がそれぞれ再現されました。</li>
+        <li><strong>測定したセット。</strong>参考文献の検査を、オープンアクセスで出版された薬理学と疫学の論文16本の参考文献740件で測りました。出版されたままの状態で、誤警報は参考文献100件あたり1.49件でした。</li>
+        <li><strong>まだ測っていないこと。</strong>エージェントが研究のどこまでを担えるか、そしてそれで研究がよくなるかどうかです。このツールキットを使って計画から出版まで進んだ研究は、まだありません。</li>
+      </ul>
+      <p class="more"><a href="https://github.com/BasileChretien/manuscript-guard#status">現状の全文</a></p>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <p class="kicker">インストール</p>
+      <h2>2つの入り口</h2>
+      <div class="ways">
+        <div class="way">
+          <h3>原稿が手元にある場合</h3>
+          <p><a href="../audit/">監査ページ</a>を開きます。または、<a href="https://docs.astral.sh/uv/">uv</a>だけがインストールされた端末で、次を実行します。</p>
+          <pre><code>uvx manuscript-guard audit paper.docx</code></pre>
+        </div>
+        <div class="way">
+          <h3>プロジェクトを始める場合</h3>
+          <p>Python 3.10以降で、次を実行します。</p>
+          <pre><code>pip install manuscript-guard
+manuscript-guard init my-paper
+cd my-paper
+manuscript-guard next</code></pre>
+          <p><code>next</code>は、いま何をするかを、実行するコマンドとともに示します。.docxをビルドするにはpandocも必要です。そのほかのことは<a href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/install.md">インストール</a>のページにあります。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>manuscript-guardは、MITライセンスのオープンソースです。Vord、エンブレム、映像はCC BY 4.0で提供しています。</p>
+    <p><a href="https://github.com/BasileChretien/manuscript-guard">GitHub</a>
+      <a href="https://pypi.org/project/manuscript-guard/">PyPI</a>
+      <a href="../audit/">監査ページ</a></p>
+  </div>
+</footer>
+</body>
+</html>

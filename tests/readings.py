@@ -3349,6 +3349,15 @@ def _abbreviations() -> Reading:
     return abbreviations
 
 
+@reading("definitions by shape")
+def _definitions_by_shape() -> Reading:
+    """`abbreviations`, of a text that holds every shape of definition and of none
+    (`generated.bracketed`): apart, since each of its examples holds every shape, a note's
+    comma pairs among them (Basile, 2026-12-16, "Label or run"), which the texts of
+    `abbreviations` draw only now and then."""
+    return _abbreviations()
+
+
 @reading("JATS full texts")
 def _jats_full_texts() -> Reading:
     """What G7 reads of a JATS full text as each server writes one (HTA B4). Absent where the

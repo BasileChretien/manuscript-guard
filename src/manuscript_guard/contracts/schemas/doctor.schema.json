@@ -70,7 +70,9 @@
         "update_lines": {"type": "array", "items": {"type": "string"},
                          "description": "The updates, a line each to paste. On Windows a line that starts with & is for PowerShell; in cmd or Git Bash, leave out that & and the space after it."},
         "updated": {"type": "array", "items": {"type": "string"},
-                    "description": "The keys of what the updates update: a piece's, manuscript-guard, or plugin."}
+                    "description": "The keys of what the updates update: a piece's, manuscript-guard, or plugin."},
+        "conda_forge": {"type": ["string", "null"],
+                        "description": "pixi's command that installs a copy of manuscript-guard of its own from conda-forge, with pandoc and poppler: given where either is needed and missing and conda-forge has the package, else null."}
       }
     },
     "daily_update": {"type": ["string", "null"],

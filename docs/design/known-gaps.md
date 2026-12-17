@@ -11851,6 +11851,41 @@ Open, recorded as each change landed:
   installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
   which asks the person's yes. Pinned by
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
+- **`doctor` gives conda's line where it finds no conda.** A conda environment that mamba or
+  micromamba keeps, with no conda on `PATH` and no `CONDA_EXE`, is given `conda update` all
+  the same, for a terminal that has conda. The daily update cannot start it there and names
+  manuscript-guard left for `doctor --install`, which cannot start it either (2026-12-17).
+  Pinned by
+  `tests/test_doctor_conda.py::test_conda_is_the_one_its_activation_names_else_the_one_on_path`.
+- **A conda or pixi copy is held to conda-forge's record at anaconda.org.** An environment
+  that takes manuscript-guard from a mirror of conda-forge, or from another channel, is told of
+  the version conda-forge has, which its own channel may not have yet; until it does, the daily
+  update runs conda or pixi for nothing and names manuscript-guard left (2026-12-17).
+  Accepted.
+- **pip's copy in a conda environment is named left by each day's update while it is out of
+  date.** The daily update does not run pip there (Basile, 2026-12-17), so each day's notice
+  names it for `doctor --install` until that runs. Pinned by
+  `tests/test_doctor_conda.py::test_the_daily_update_leaves_pip_in_a_conda_environment_for_the_yes`.
+- **A copy uv's pip put in a conda environment is given pip's line.** doctor tells conda's own
+  copy from another by conda's record of the package, and reads any other in a conda
+  environment as pip's, INSTALLER aside: `uv pip install --python` would update it as well,
+  and pip writes `pip` in INSTALLER where uv wrote `uv` (2026-12-17). Accepted.
+- **A pixi workspace's copy is not asked about a newer version.** doctor says that
+  `pixi update manuscript-guard`, run in the workspace, updates it, and asks conda-forge
+  nothing, as it asks CRAN nothing for an renv project (2026-12-17). Pinned by
+  `tests/test_doctor_conda.py::test_a_pixi_workspace_s_copy_is_left_at_its_lock`.
+- **The session-start warning gives a conda or pixi copy pip's line.** Where the plugin is
+  older than the tool, the warning names `pip install manuscript-guard==<number>`, and pipx's
+  line, for the plugin's release, whatever installed the copy: it does not ask, as doctor
+  does, whether conda or pixi did (round 1 of the review of #1145). Pinned by
+  `tests/test_doctor_conda.py::test_the_session_start_hook_names_pip_s_pin_whatever_installed_the_copy`.
+- **doctor asks conda-forge's record once more, with no limit of its own, where pandoc or
+  poppler is missing.** Whether to offer pixi turns on whether conda-forge has
+  manuscript-guard, and that question is asked after the versions are, outside their two
+  minutes, held only by each request's own minute; for a conda or pixi copy it repeats the
+  question the versions asked. On a network that drops what it is sent rather than refusing
+  it, doctor can wait a minute more, and says the same (round 1 of the review of #1145).
+  Accepted.
 
 - **A lookup takes a start that reaches no registry for a computer with no network.** Where
   no host has yet been reached and three requests or more, to two hosts or more, have reached
@@ -11872,14 +11907,18 @@ Open, recorded as each change landed:
     #1129). Pinned by
     `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
   - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
-    advice to give Codex network access for the turn, and leaves the rest of an audit
-    unasked. What the variable means is taken from Codex's program, where it was found; it was
-    never seen set in a session. Were Codex to leave it set in a turn given the network, a
-    first registry that is down or slow would do the same, with that advice (round 1 of the
-    review of #1110). Pinned by
-    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`
+    advice to give Codex network access for the turn, and leaves the rest of an audit unasked.
+    Codex's own agent, in its `workspace-write` sandbox with no network in its settings, sets
+    the variable in a command run before it is granted the network for the turn, leaves it out
+    of one run after the grant, and sets it again in the next turn, the grant having ended
+    with its own: so held for Codex 0.160.0 and the latest on Linux, as CI's codex-plugin job
+    installs them, and seen on 2026-12-17 in the Codex desktop's 0.167 on Windows, whose
+    sandbox needs a setup on the machine that no test makes. Whether such a command then
+    reaches a host is left to Codex's sandbox and not tested. Pinned by
+    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`,
+    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`
     and
-    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`.
+    `tests/test_codex_sandbox.py::test_codex_sets_its_network_variable_until_the_network_is_granted_for_the_turn`.
   - A network that lets some registries through and not others is taken for one that lets
     none through once the start has reached none: a registry asked after that is not asked,
     though it would have answered. A firewall that blocks Crossref, OpenAlex and DataCite and
@@ -14900,9 +14939,24 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A list of abbreviations whose first entry stands on its label's line, "**Abbreviations:**
     FDA: Food and Drug Administration", or whose entries run on with commas, "Abbreviations:
     FDA, Food and Drug Administration; WHO, ...", is no glossary of entries to G14, on the
-    title page or elsewhere: that entry, or every one, defines nothing. The title page reads
-    it as the rest of the paper does. Pinned by
+    title page or elsewhere: that first entry defines nothing, and the comma pairs define as
+    a note's do, each where its words spell its short form, but are no glossary's entries,
+    so a line of them is a use as any line is (Basile, 2026-12-16, "Label or run"). The title
+    page reads it as the rest of the paper does. Pinned by
     `tests/test_language.py::test_a_list_on_the_title_page_is_read_as_with_no_title_page`.
+  - A note's comma pairs, "HCQ, hydroxychloroquine", define only after an "Abbreviations:" label or
+    in a run of two or more that a semicolon or a stop divides (Basile, 2026-12-16, "Label or
+    run"): a lone pair with no label, "We began. ICU, intensive care unit. Then ...", defines
+    nothing, and a single capital, "P, pia mater", is no short form and ends a run, so a run
+    of one pair on each side of it defines neither. A pair whose long form holds a comma, a
+    bracket or a stop that ends no sentence, "FDA, U.S. Food and Drug Administration", is
+    none, nor is one a comma rather than a semicolon divides from the next. A pair whose long
+    form runs past its line's end, as a PDF's note may wrap "ICU, intensive care" over "unit;",
+    defines nothing, though the run is read on past it (Basile, 2026-12-17, "Defines
+    nothing"). Pinned by
+    `tests/test_language.py::test_a_comma_pair_that_is_no_note_s_defines_nothing`,
+    `tests/test_language.py::test_comma_pairs_are_read_where_they_stand_in_a_run` and
+    `tests/test_language.py::test_a_comma_pair_whose_long_form_runs_past_its_line_defines_nothing`.
   - The other languages are read by a few words each: an abstract's name in French,
     Spanish, Portuguese, German and Italian; a salutation in French, Spanish and German; a
     label in French, Spanish, German and Italian; an institution's word in those four; and a

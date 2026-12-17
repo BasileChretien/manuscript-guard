@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- What this page may do, enforced by the browser: show pictures, video and a style from
+     where it is served, and nothing else. It runs no script and sends no form.
+     tests/test_landing.py holds the policy; web/test/browser.mjs loads the page under it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+<title>manuscript-guard：每个数字都可追溯到其来源</title>
+<meta name="description" content="manuscript-guard 将科学稿件与产生它的分析、它所引用的来源以及撰写时所依据的计划相核对，所用的检查是代码，而不是模型。">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="manuscript-guard">
+<meta property="og:description" content="每个数字都可追溯到其来源。这些检查将科学稿件与其分析、来源和计划相核对。">
+<meta property="og:url" content="https://basilechretien.github.io/manuscript-guard/zh/">
+<meta property="og:image" content="https://basilechretien.github.io/manuscript-guard/img/brand/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="manuscript-guard 的徽标：圆盾上的一顶头盔，配有文字“Every number traceable to its source.”（每个数字都可追溯到其来源）。">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../img/brand/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="../img/brand/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="../style.css">
+<link rel="alternate" hreflang="en" href="../">
+<link rel="alternate" hreflang="ja" href="../ja/">
+<link rel="alternate" hreflang="zh-Hans" href="./">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="../">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../img/brand/emblem-small-dark.svg">
+        <img src="../img/brand/emblem-small-light.svg" width="32" height="32" alt="">
+      </picture>
+      manuscript-guard
+    </a>
+    <nav aria-label="网站">
+      <a href="../audit/">审核论文</a>
+      <a href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/getting-started.md">入门</a>
+      <a href="https://github.com/BasileChretien/manuscript-guard">GitHub</a>
+      <span class="langs"><a href="../" hreflang="en" lang="en">English</a> <a href="../ja/" hreflang="ja" lang="ja">日本語</a> <span lang="zh-Hans" aria-current="page">中文</span></span>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="../img/brand/banner-dark.svg">
+        <img class="banner" src="../img/brand/banner-light.svg" width="860" height="240" alt="Vord 站在一份稿件前，用能发现每个错误的关卡依次将其挡下，同时一位合著者在阅读。">
+      </picture>
+      <h1>每个数字都可追溯到其来源。</h1>
+      <p class="translated">本页是<a href="../" hreflang="en">英文页面</a>截至 2026 年 12 月 16 日的译文。两者不一致时，以英文页面为准。</p>
+      <p class="lede">manuscript-guard 将科学稿件与产生它的分析、它所引用的来源以及撰写时所依据的计划相核对。它的检查是代码，而不是模型：检查离线运行，可在您的电脑上或持续集成（CI）中运行，每次都给出相同的答案。</p>
+      <p class="for">面向撰写论文的研究人员，也面向阅读论文的合著者、导师、编辑和审稿人。</p>
+      <ul class="doors">
+        <li><a class="door primary" href="../audit/">
+          <strong>在浏览器中检查论文</strong>
+          <span>.docx、Markdown 或 PDF 文件，在您的电脑上读取，不会上传。无需安装任何软件。</span></a></li>
+        <li><a class="door" href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/getting-started.md">
+          <strong>开始一篇论文</strong>
+          <span>您需要什么，关卡（gate）、智能体和您各自做什么，以及最初的一小时。</span></a></li>
+        <li><a class="door" href="#demo">
+          <strong>看它如何发现错误</strong>
+          <span>在摘要中手动输入的一个数字，以及检查对它给出的说明。</span></a></li>
+        <li><a class="door" href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/teams.md">
+          <strong>面向导师和研究组</strong>
+          <span>在一个研究组的各篇论文上使用相同的检查，并记录谁批准了什么。</span></a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="problem">
+    <div class="wrap">
+      <p class="kicker">问题</p>
+      <h2>手动输入的数字，可能会与分析脱节</h2>
+      <p class="text">假设摘要写着 4,000 份报告。数据经过清理，分析重新运行，现在的结果是 3,986。摘要仍写着 4,000，因为这个数字是有人手动输入的。</p>
+      <p class="text">在 manuscript-guard 项目中，摘要里写的是 <code>{{results.cohort.n_reports}}</code>，构建时会填入分析所写出的数字。重新运行分析并重新构建，每个绑定的数字都会随之更新。论文中的数字来自以下三处之一：</p>
+      <ol class="sources">
+        <li><h3>您的结果</h3>
+          <p>绑定到您的 Python 或 R 代码所写出的结果文件。</p></li>
+        <li><h3>文献</h3>
+          <p>绑定到一份台账，与该数字所引自的已存储来源中的那句话并列。</p></li>
+        <li><h3>写作惯例</h3>
+          <p>常见的惯例已经内置，例如 95% 置信区间中的 95。其他惯例只需在 <code>paper.yaml</code> 中说明一次理由。</p></li>
+      </ol>
+      <p class="text">不属于以上任何一种的数字，会成为检查的一项发现，而不是留给审稿人去注意。</p>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <p class="kicker">演示</p>
+      <h2>看它如何发现错误</h2>
+      <p class="text">不到一分钟：在工具自带的示例中，一个数字被手动输入，覆盖了它的绑定，以及 <code>check</code> 对此给出的说明；然后是关卡能发现的部分错误，以及留给合著者的部分。视频没有声音；其中的文字显示在画面上，也列在视频下方。</p>
+      <figure class="film">
+        <video autoplay muted loop playsinline controls width="1280" height="720"
+               poster="../media/vord-poster.png"
+               aria-label="关于 Vord 和关卡所发现错误的视频，58 秒，无声音。其中的文字列在视频下方。">
+          <source src="../media/vord.mp4" type="video/mp4">
+          <track kind="captions" src="../media/vord.zh.vtt" srclang="zh-Hans" label="中文" default>
+          <track kind="captions" src="../media/vord.en.vtt" srclang="en" label="English">
+        </video>
+        <img class="still" src="../media/vord-poster.png" width="1280" height="720"
+             alt="Vord 的盾牌上显示 G2，对着游离数字，即手动输入正文、未绑定任何内容的数字；字幕为“A number typed into the text, bound to nothing.”（手动输入正文、未绑定任何内容的数字）。">
+        <details class="words-of">
+          <summary>视频中的文字</summary>
+          <ol class="words">
+            <li>论文中满是数字。</li>
+            <li>每个数字都应有其出处。</li>
+            <li>手动输入一个数字，它就会偏离分析。</li>
+            <li>manuscript-guard 会发现它，并指出位置。</li>
+            <li>把它绑定到结果，它就会随分析而变。</li>
+            <li>手动输入正文、未绑定任何内容的数字 — G2</li>
+            <li>被手动编辑的结果文件 — G1</li>
+            <li>已撤稿却仍被引用的文献 — G7</li>
+            <li>指向另一篇文献的 DOI — G7</li>
+            <li>首批结果出来后计划改变了，却未作任何说明 — G12 发出警告</li>
+            <li>“方法”部分被阅读之后，分析发生了变化 — G9</li>
+            <li>有些错误是任何检查都看不到的。</li>
+            <li>这些由合著者来阅读。manuscript-guard 向每位合著者提问，每人一页。</li>
+            <li>在浏览器中检查论文，或开始一篇新论文。</li>
+          </ol>
+        </details>
+      </figure>
+    </div>
+  </section>
+
+  <section id="who">
+    <div class="wrap">
+      <p class="kicker">由谁决定</p>
+      <h2>关卡决定，智能体协助，人来判断</h2>
+      <ul class="lanes">
+        <li class="lane gates"><h3>关卡</h3>
+          <p>共 17 道关卡，每一道都是根据项目记录作出判定的代码，可离线运行，也可在 CI 中运行。没有任何关卡向模型提问；其中两道会读取一份已记录的评审，而这份评审可能由人撰写，也可能由模型撰写。</p></li>
+        <li class="lane agent"><h3>智能体（如果您使用）</h3>
+          <p>Claude Code、Codex 或其他智能体工具，借助每个步骤对应的技能，起草计划，编写并运行分析，绑定数字，起草文稿，并修复检查发现的问题。没有智能体，一切也都能运行。</p></li>
+        <li class="lane person"><h3>人</h3>
+          <p>批准稿件，对应由自己关闭的事项签字确认，并判断一段原文是否支持它所对应的句子。在稿件发送给模型提供方之前，会先征求您的同意。</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="catches">
+    <div class="wrap">
+      <p class="kicker">它能发现什么</p>
+      <h2>Vord 与关卡发现的错误</h2>
+      <p class="text">守卫 Vord 代表各道关卡。每个反派都是某道关卡能发现的一种错误，并标有该关卡的名称。</p>
+      <ul class="foes">
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/stray-number-dark.svg">
+            <img src="../img/brand/stray-number-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>游离数字</h3>
+          <p>手动输入正文、未绑定任何内容的数字。</p>
+          <span class="gate">G2</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/forger-dark.svg">
+            <img src="../img/brand/forger-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>伪造者</h3>
+          <p>被手动编辑的结果文件。</p>
+          <span class="gate">G1</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/ghost-citation-dark.svg">
+            <img src="../img/brand/ghost-citation-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>幽灵引用</h3>
+          <p>已撤稿却仍被引用的文献。</p>
+          <span class="gate">G7</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/impostor-doi-dark.svg">
+            <img src="../img/brand/impostor-doi-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>冒名 DOI</h3>
+          <p>指向的文献并非所引文献的 DOI。</p>
+          <span class="gate">G7</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/plan-rewriter-dark.svg">
+            <img src="../img/brand/plan-rewriter-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>计划改写者</h3>
+          <p>首批结果出来后计划改变了，而“偏离”一节对此未作任何说明。</p>
+          <span class="gate">G12</span></li>
+        <li class="foe">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/stale-methods-dark.svg">
+            <img src="../img/brand/stale-methods-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>过时的方法</h3>
+          <p>自“方法”部分上次与分析核对以来，分析发生了变化。</p>
+          <span class="gate">G9</span></li>
+      </ul>
+      <p class="more"><a href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/gates.md">每道关卡检查什么</a></p>
+
+      <h3 class="subhead">关卡发现不了的错误</h3>
+      <p class="text">关卡看不到的错误是一道影子。Vord 的剑会从它身上穿过，所以 Vord 会请来一位合著者，由合著者阅读关卡无法阅读的内容。每位合著者都会收到一页需要确认的事项：某个句子所说的，是否就是其来源所说的。</p>
+      <ul class="foes shadows">
+        <li class="foe shadow">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/confirmation-bias-dark.svg">
+            <img src="../img/brand/confirmation-bias-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>确认偏误</h3>
+          <p>它藏在作者选择去看的东西里。</p></li>
+        <li class="foe shadow">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/data-leakage-dark.svg">
+            <img src="../img/brand/data-leakage-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>数据泄漏</h3>
+          <p>没有任何关卡会阅读分析代码，查找被用于训练的测试数据。</p></li>
+        <li class="foe ally">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="../img/brand/co-author-dark.svg">
+            <img src="../img/brand/co-author-light.svg" width="96" height="96" alt="">
+          </picture>
+          <h3>合著者</h3>
+          <p>阅读关卡无法阅读之内容的人。</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="status">
+    <div class="wrap">
+      <p class="kicker">现状</p>
+      <h2>目前的依据</h2>
+      <p class="text">它目前是 alpha 版。</p>
+      <ul class="evidence">
+        <li><strong>一篇真实论文。</strong>一份稿件，即该工具包作者撰写的一篇叙述性综述，已经过 <code>check</code>、<code>build</code> 和 <code>verify</code>；在此过程中其分析被重新运行，其 1,483 个值均得到重现。</li>
+        <li><strong>一个已测量的集合。</strong>参考文献检查，在 16 篇已发表的开放获取药理学和流行病学论文的 740 条参考文献上：按发表时的原样，每 100 条参考文献有 1.49 次误报。</li>
+        <li><strong>尚未测量。</strong>智能体能够承担一项研究的多少工作，以及研究是否因此变得更好。目前还没有任何研究借助该工具包从计划一直走到发表。</li>
+      </ul>
+      <p class="more"><a href="https://github.com/BasileChretien/manuscript-guard#status">完整的现状说明</a></p>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <p class="kicker">安装</p>
+      <h2>两种入门方式</h2>
+      <div class="ways">
+        <div class="way">
+          <h3>我有一份稿件</h3>
+          <p>打开<a href="../audit/">审核页面</a>，或者在只安装了 <a href="https://docs.astral.sh/uv/">uv</a> 的终端中运行：</p>
+          <pre><code>uvx manuscript-guard audit paper.docx</code></pre>
+        </div>
+        <div class="way">
+          <h3>我要开始一个项目</h3>
+          <p>需要 Python 3.10 或更高版本：</p>
+          <pre><code>pip install manuscript-guard
+manuscript-guard init my-paper
+cd my-paper
+manuscript-guard next</code></pre>
+          <p><code>next</code> 会告诉您现在该做什么，并给出要运行的命令。要构建 .docx，您还需要 pandoc；其余内容见<a href="https://github.com/BasileChretien/manuscript-guard/blob/main/docs/install.md">安装说明</a>。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>manuscript-guard 是采用 MIT 许可证的开源软件。Vord、徽标和视频采用 CC BY 4.0 许可。</p>
+    <p><a href="https://github.com/BasileChretien/manuscript-guard">GitHub</a>
+      <a href="https://pypi.org/project/manuscript-guard/">PyPI</a>
+      <a href="../audit/">审核页面</a></p>
+  </div>
+</footer>
+</body>
+</html>

@@ -53806,6 +53806,55 @@ def test_a_word_list_zotero_marks_with_a_deeper_section_after_it_hides_none_of_i
     assert not {"NC", "GF", "RH", "PD", "BS", "JJ", "RL"} & set(re.findall(r"[A-Z]{2,}", asked))
 
 
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_table_note_of_comma_pairs_defines_its_short_forms(tmp_path: Path) -> None:
+    """A table's note "HCQ, hydroxychloroquine. ICU, intensive care unit." in a PDF defined
+    nothing, so each form it defines was asked about as never defined (an author's paper,
+    2026-12-16). The note defines them, and only the forms nothing defines are asked about
+    (Basile, 2026-12-16, "Label or run")."""
+    import sys
+
+    from manuscript_guard.auditing.gates import run_gates
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "We pooled 12 studies of three outcomes.", "Methods",
+             "We read the records of the KRBV.", "Results", "Counts are numbers of studies.",
+             "HCQ, hydroxychloroquine. ICU, intensive care unit.", "BMI, body mass index.",
+             "Discussion", "The HCQ, ICU and BMI results agree."]  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    asked = " ".join(finding.message for finding in run_gates(paper).language
+                     if finding.code == "abbreviation-undefined")  # fmt: skip
+    assert "KRBV" in asked, asked
+    assert not {"HCQ", "ICU", "BMI"} & set(re.findall(r"\b[A-Z]{2,}\b", asked)), asked
+
+
+@pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
+def test_a_pdf_note_s_pair_takes_no_words_of_the_next_line(tmp_path: Path) -> None:
+    """A note's last pair with no divider, "ICU, intensive care unit", took the next line's
+    words, so G14 said ICU was defined again as "intensive care unit Data are shown" (round 1
+    of #1118). A long form that runs past its line's end defines nothing (Basile, 2026-12-17,
+    "Defines nothing"), and nothing is said of ICU."""
+    import sys
+
+    from manuscript_guard.auditing.gates import run_gates
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import typeset
+
+    lines = ["Abstract", "We pooled 12 studies of three outcomes.", "Methods",
+             "We read the records of the KRBV.", "Results",
+             "The intensive care unit (ICU) was full.",
+             "Abbreviations: CI, confidence interval; ICU, intensive care unit",
+             "Data are shown.", "Discussion", "The ICU results agree."]  # fmt: skip
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(typeset(lines, columns=1))
+    said = [finding.message for finding in run_gates(paper).language if "ICU" in finding.message]
+    assert said == [], said
+
+
 def test_an_entry_whose_last_author_s_initial_is_p_is_looked_up_by_its_title_not_its_journal(
 ) -> None:
     """A last author's single initial "P." was read as "p." for a page, so the authors ran on
@@ -53931,3 +53980,71 @@ def test_a_report_s_passage_retyped_from_memory_fails_its_check(
     code, out = checked(unlisted, written(unlisted, text, GOOD_PASSAGES), "--lookup",
                         capsys=capsys)  # fmt: skip
     assert code == 1 and "report-citation-no-entry" in out, out
+
+
+# ------------------------------------------------- a conda or pixi copy is never given pip
+
+
+def test_a_copy_conda_or_pixi_installed_is_never_given_pip(tmp_path: Path, monkeypatch) -> None:
+    """Basile's choice of 2026-12-17: never pip inside a conda environment. Each environment
+    is built as conda and pixi leave one, as the conda-forge recipe's trial found them:
+    `conda-meta/` with conda's record of the package, `conda` in INSTALLER, and pixi's own
+    file. doctor's report, its JSON and the daily update's commands name no pip for any of
+    them. The same copy with `conda-meta/` gone, as doctor read every copy before, is given
+    pip's line, and the daily update runs it: the check below catches that."""
+    import subprocess
+    import sys
+    from datetime import date
+    from importlib import metadata
+
+    from test_doctor_conda import RECORD, _env, _forge, _machine
+    from test_doctor_versions import Answers, _Dist, _seen
+
+    from manuscript_guard.doctor import daily, planning, probe, say, versions
+    from manuscript_guard.doctor.planning import Project
+
+    home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", lambda: home)
+    monkeypatch.delenv("PIXI_HOME", raising=False)
+    monkeypatch.setattr(metadata, "distribution", lambda _name: _Dist(
+        "0.2.553", {"INSTALLER": "conda", "direct_url.json": json.dumps(
+            {"url": "file:///build/work", "dir_info": {}})}))
+    pip = Answers({(sys.executable, "-m", "pip", "index"): (
+        0, "manuscript-guard (0.2.560)\n  LATEST:    0.2.560\n")})
+
+    def said_and_run(prefix: Path) -> tuple[str, list[list[str]]]:
+        monkeypatch.setattr(sys, "prefix", str(prefix))
+        mine = versions.own()
+        machine = _machine(tmp_path, programs=("conda", "pixi"), run=pip, own=lambda: mine,
+                           get=_forge())  # fmt: skip
+        found = versions.check(machine, _seen())
+        planned = planning.plan(_seen(), Project(), probe.WINDOWS, machine.which, found)
+        ran: list[list[str]] = []
+
+        def runner(argv, **_kwargs):
+            ran.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+        daily.run(tmp_path, machine=machine, runner=runner, out=lambda _line: None,
+                  today=date(2026, 12, 17), transport=lambda *_: None)  # fmt: skip
+        shown = say.text(_seen(), Project(), planned, found)
+        shown += say.as_json(_seen(), Project(), planned, found)
+        return shown + "\n".join(" ".join(argv) for argv in planned.updates), ran
+
+    def pip_in(text: str, ran: list[list[str]]) -> bool:
+        # pypdf's own line, `pip install pypdf`, is another package's.
+        return bool(re.search(r"\bpip install\b[^\n]*\bmanuscript-guard\b", text)) or any(
+            "pip" in argv for argv in ran)
+
+    environments = {
+        "conda": _env(tmp_path / "envs" / "papers", RECORD),
+        "pixi global": _env(home / ".pixi" / "envs" / "manuscript-guard", RECORD),
+        "pixi workspace": _env(tmp_path / "paper" / ".pixi" / "envs" / "default", RECORD,
+                               pixi={"manifest_path": str(tmp_path / "paper" / "pixi.toml")}),
+    }
+    for name, prefix in environments.items():
+        shown, ran = said_and_run(prefix)
+        assert not pip_in(shown, ran), f"a {name} copy was given pip:\n{shown}\n{ran}"
+    shutil.rmtree(environments["conda"] / "conda-meta")
+    shown, ran = said_and_run(environments["conda"])
+    assert pip_in(shown, ran), "with conda-meta gone, the copy is pip's, as doctor read it"

@@ -1,0 +1,3 @@
+model,risk_ratio,ci_low,ci_high,adjusted_for,e_value,e_value_ci_low
+crude,1.5269,1.1751,1.984,none,2.4238,1.6286
+mantel_haenszel,1.4652,1.1275,1.9042,age group; sex,2.2909,1.5066

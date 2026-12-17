@@ -80,15 +80,27 @@ class Machine:
     #: machine opens no connection unless it hands in its own.
     release: Callable[[str], object] | None = None
     own: Callable[[], object] | None = None
+    #: What a GET of a JSON document answers: conda-forge's record of manuscript-guard at
+    #: anaconda.org (`conda.conda_forge_latest`). None asks nothing, as `release`.
+    get: Callable[[str], object] | None = None
 
 
 def _release(url: str):
     """GitHub's answer for `url`, or None where none comes."""
+    return _answer(url, "application/vnd.github+json")
+
+
+def _get(url: str):
+    """The answer for `url`, asked for JSON, or None where none comes."""
+    return _answer(url, "application/json")
+
+
+def _answer(url: str, accept: str):
     from manuscript_guard.lookup import download
     from manuscript_guard.lookup.http import NoAnswer
 
     try:
-        return download.get(url, download.session(), accept="application/vnd.github+json")
+        return download.get(url, download.session(), accept=accept)
     except NoAnswer:
         return None
 
@@ -98,7 +110,7 @@ def here() -> Machine:
     there, and the probes ask for it so."""
     from manuscript_guard.doctor.versions import own
 
-    return Machine(system(), env=dict(os.environ), release=_release, own=own)
+    return Machine(system(), env=dict(os.environ), release=_release, own=own, get=_get)
 
 
 @dataclass(frozen=True)

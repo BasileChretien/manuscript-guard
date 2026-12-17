@@ -396,6 +396,7 @@ def _title_items(report) -> list[Item]:
     from manuscript_guard.auditing import by_title, unsorted
 
     looked_up = report.lookups is not None
+    unreached = bool(getattr(report, "unreached", ""))
     papers: dict[Path, list[Item]] = {}
     for one in by_title.without_identifier(report):
         entry, where = one.entry, one.entry.path or one.path
@@ -407,7 +408,8 @@ def _title_items(report) -> list[Item]:
                                entry.label))  # fmt: skip
         elif why in by_title.REASONS:
             found.append(about(Item(REFERENCES, "G7", by_title.CODES[why],
-                                    f"{entry.label}: {by_title.said(one, looked_up)}", INFO,
+                                    f"{entry.label}: "
+                                    f"{by_title.said(one, looked_up, unreached=unreached)}", INFO,
                                     False, where, entry.line), entry.label))  # fmt: skip
     placers = report.placers
 
@@ -506,9 +508,19 @@ def _cited_said(read) -> str:
         said += f"; written to {read.written}"
     fetched = read.fetched
     if fetched and not read.dry_run:
+        from manuscript_guard.lookup.http import NOT_ASKED
+
+        # A work not sent, no registry having been reached, is not said as asked (round 3
+        # of #1110).
+        unsent = sum(1 for one in fetched if one.answer.get("why") == NOT_ASKED)
+        asked = len(fetched) - unsent
         found = sum(1 for one in fetched if one.answer.get("abstract"))
-        said += (f"; Europe PMC asked of {len(fetched)} work"
-                 f"{'s' if len(fetched) != 1 else ''}, {found} with an abstract")  # fmt: skip
+        if asked:
+            said += (f"; Europe PMC asked of {asked} work{'s' if asked != 1 else ''}, {found} "
+                     "with an abstract")  # fmt: skip
+        if unsent:
+            said += (f"; {unsent} work{'s' if unsent != 1 else ''} not asked of Europe PMC, "
+                     f"{NOT_ASKED.removeprefix('not asked, ')}")  # fmt: skip
     if read.author_year or read.pandoc:
         said += (f"; not listed: {read.author_year} citation(s) by author and year, "
                  f"{read.pandoc} pandoc citation(s) by key")  # fmt: skip
@@ -616,6 +628,7 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
         ASKED_ONLY_IN,
         REFEREE_BACKGROUND,
         asked_only_in,
+        found_key,
         referee_only_in,
     )
     from manuscript_guard.auditing.measured import measured
@@ -633,6 +646,19 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
                                  NONE, NONE)]  # fmt: skip
     def at(found_in: Path, line: int, path: Path) -> str:
         return show.at(found_in, line) if found_in == path else show.located(found_in, line)
+
+    def found_at(c, lead: str = "") -> str:
+        # Where it was found: the first place in reading order, under the heading over it
+        # where the place does not name it, and how many more (Basile, 2026-12-16).
+        places = getattr(read, "found_at", {}).get(found_key(c), ())
+        if not places:
+            return ""
+        found_in, titles, line = places[0]
+        said = at(found_in, line, c.source)
+        if titles and titles[-1] not in said:
+            said = f"{said} ({titles[-1]})"
+        more = f" and {len(places) - 1} more" if len(places) > 1 else ""
+        return f"{lead} at {said}{more}"
 
     return [
         *answered,
@@ -653,8 +679,12 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
                                   c.source, c.line, c.context), c))
           for c in read.not_found),
         *(of_number(Item(ABSTRACT, "audit", "abstract-rounded", f"{c.text} in the Abstract is "
-                         "found only as a rounding of a number the paper reports", INFO, False,
-                         c.source, c.line, c.context), c) for c in read.rounded),
+                         "found only as a rounding of a number the paper reports"
+                         f"{found_at(c, ',')}", INFO, False, c.source, c.line, c.context), c)
+          for c in read.rounded),
+        *(of_number(Item(ABSTRACT, "audit", "abstract-found", f"{c.text} in the Abstract is "
+                         f"found{found_at(c) or ' where the paper reports'}", INFO, False,
+                         c.source, c.line, c.context), c) for c in getattr(read, "found", [])),
     ]  # fmt: skip
 
 
@@ -1626,8 +1656,12 @@ def _references(report, show) -> list[str]:
         lines += _looked(looked.get(census.path, []), census.path, show)
         if style != UNTOLD:
             titles = getattr(report, "titles", None)
-            lines += _unlooked(census, show, titles if report.lookups is not None else None)
-    if report.lookups is None:
+            lines += _unlooked(census, show, titles if report.lookups is not None else None,
+                               unreached=bool(getattr(report, "unreached", "")))
+    if report.lookups is None and getattr(report, "unreached", ""):
+        lines.append("  Nothing was looked up: no registry could be reached, and \"Not "
+                     "audited\" says what to do")  # fmt: skip
+    elif report.lookups is None:
         lines.append(
             "  Nothing was looked up: --lookup asks Crossref and OpenAlex of each DOI, and "
             "DataCite and doi.org of one Crossref has no record of, and PubMed of each PMID, "
@@ -1762,7 +1796,7 @@ ENTRY_QUOTED = 90
 _LIST_NUMBER = re.compile(r"^\\?[\[(]?\d{1,4}\\?[\].)]\s+")
 
 
-def _unlooked(census, show, titles: list | None = None) -> list[str]:
+def _unlooked(census, show, titles: list | None = None, *, unreached: bool = False) -> list[str]:
     """Each entry of `census`'s list with no DOI and no PMID, at its place, by its number and
     its first words, and under it what it is and what came of it: a web page or a legal text
     no DOI is expected of, an article or a book found by its title, or one to check by hand
@@ -1770,7 +1804,8 @@ def _unlooked(census, show, titles: list | None = None) -> list[str]:
     (the author's audit, 2026-11-11: "we need to check all references, or say which ones
     were not checked and why"; his decision of 2026-11-12 to sort them and look up the
     articles and books by their title). Every one, as the reader asked for each. `titles` is
-    what `--lookup` found (`by_title.look_up_all`); None without it."""
+    what `--lookup` found (`by_title.look_up_all`); None without it, or where it reached no
+    registry (`unreached`)."""
     from manuscript_guard.auditing import by_title
     from manuscript_guard.auditing.references import BY_PLACE
 
@@ -1795,7 +1830,7 @@ def _unlooked(census, show, titles: list | None = None) -> list[str]:
         quoted = typed if len(typed) <= ENTRY_QUOTED else typed[:ENTRY_QUOTED].rstrip() + "…"
         lines.append(f"      {_at(entry.path, entry.line, census.path, show)}{entry.label}"
                      + (f": {quoted}" if quoted else ""))  # fmt: skip
-        lines.append(f"        {by_title.said(one, looked_up)}")
+        lines.append(f"        {by_title.said(one, looked_up, unreached=unreached)}")
     return lines
 
 

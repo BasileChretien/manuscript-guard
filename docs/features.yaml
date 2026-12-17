@@ -458,6 +458,21 @@ features:
       - tests/test_corruption.py::test_a_build_given_an_output_writes_the_supplement_beside_it_and_leaves_build_alone
       - tests/test_cli.py::test_a_latex_build_given_an_output_writes_the_supplement_s_pdf_beside_it
 
+  - id: code-links
+    stage: write
+    title: The code behind each display
+    says: >-
+      With `code_links` on, the document built, submitted or deposited as a preprint from a
+      Markdown manuscript, in Word or in LaTeX, follows each table and figure with a link to
+      the script that made it, at a commit that holds that script as it ran and is on a
+      branch of origin, and a page lists every bound number, table and figure with its
+      script, its commit and its inputs; a manuscript written in LaTeX gets the page alone.
+      Nothing is linked where the journal reviews blind.
+    status: works
+    commands: [build, submit, deposit, set]
+    tests:
+      - tests/test_code_links.py
+
   - id: readable
     stage: write
     title: A manuscript it can read
@@ -628,6 +643,30 @@ features:
       The work is not looked up yet, and no entry is written from the answer: until then an
       identifier key needs an entry in references.bib, as any other key does.
 
+  - id: identifier-entries
+    stage: cite
+    title: Entries from a DOI or PMID
+    says: >-
+      Looks up a work cited by its DOI or PMID as the key, writes its entry into
+      references.bib from the registry's answer, and says where no entry could be written or
+      the written entries are not what the records write.
+    status: partial
+    commands: [lookup, sync-bib]
+    gates: [G7]
+    tests:
+      - tests/test_written_entries.py
+      - tests/test_corruption.py::test_a_doi_or_pmid_key_never_looked_up_fails_from_drafting
+      - tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why
+      - tests/test_corruption.py::test_the_written_entries_not_as_the_records_write_them_are_stale
+      - tests/test_corruption.py::test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is
+      - tests/test_properties.py::test_g7_reads_a_written_title_as_the_registry_gave_it
+      - tests/test_properties.py::test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept
+    docs: docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md
+    limits: >-
+      An arXiv identifier or an ISBN is not looked up yet, a written entry is not yet
+      confirmed by a person at submission, and the build does not yet read the written
+      entries through citeproc whenever an identifier key is cited.
+
   - id: sources-gathered
     stage: cite
     title: Every cited work gathered
@@ -656,7 +695,9 @@ features:
     says: >-
       Looks up each cited DOI and PMID once, searches PubMed, Crossref and OpenAlex by title
       for a reference with neither, and flags a retraction, a later version or authors who
-      do not match.
+      do not match. Where it reaches no registry before any answers, as in Codex with the
+      network off, it sends nothing more, keeps what its cache holds, and says so once, with
+      what to do.
     status: works
     commands: [lookup]
     gates: [G7]
@@ -1126,7 +1167,9 @@ features:
       outputs given, one printed at fewer places than stored said apart as a rounding, one
       stored as a proportion as a percentage and a name with a digit in it as a name, its
       Abstract against its Results, its words and its references, each numbered entry held to
-      the citations of it. With the lookups on, a reference with no DOI is looked up by its
+      the citations of it. Each number of the Abstract found where the paper reports is said
+      found at the first line that holds it, under the heading over that line, and how many
+      more lines hold it. With the lookups on, a reference with no DOI is looked up by its
       title, one that is or may be a conference paper in OpenAlex too where Crossref has none.
       In a Word or Markdown paper, every entry
       is reported where the text cites nothing by number and no author of the list with a
@@ -1165,6 +1208,7 @@ features:
       - tests/test_properties.py::test_a_references_heading_is_made_over_each_marked_list_with_none
       - tests/test_pdf_program.py
       - tests/test_corruption.py::test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit
+      - tests/test_properties.py::test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more
     docs: docs/audit.md
 
   - id: audit-pdf-paragraphs

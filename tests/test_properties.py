@@ -135,6 +135,7 @@ from generated import (
     figures_left_on,
     floored_means,
     flow_lists,
+    found_places_papers,
     generated,
     guideline_spellings,
     harvest_cells,
@@ -11494,6 +11495,121 @@ def _read_by_no_other_reader(text: str, suffix: str, named: tuple[str, ...]) -> 
         assert found[0] and found[0] == found[1], (named, text, found)
 
 
+@holds(20, found_places_papers())
+def test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more(
+    drawn: tuple[str, str, list[tuple[int, str, str]]],
+) -> None:
+    """Basile, 2026-12-16 (item 13 of a paper reviewed then): each number of the Abstract
+    found where the paper reports is said found at the first line that holds it, in the order
+    of the files and their lines, under the heading over that line, with how many more lines
+    hold it, and so is one found only as a rounding. A line is counted once however often it
+    holds the number; a rounding's line is not, where the number is printed elsewhere; the
+    Discussion's line never; and a number of the Abstract's Background found only in the
+    Introduction is found there. A range's two ends are found on the two lines they stand on,
+    and a line of the supplement is named by its file."""
+    import tempfile
+
+    from manuscript_guard.audit import audit
+    from manuscript_guard.auditing.report import ABSTRACT, items
+    from manuscript_guard.classify import Classifier
+
+    paper, supplement, wanted = drawn
+    if not _AUDIT_RULES:
+        _AUDIT_RULES.append(Classifier.load(rendered=True))
+    with tempfile.TemporaryDirectory() as folder:
+        files = [Path(folder) / "paper.md", Path(folder) / "supplement.md"]
+        files[0].write_text(paper, encoding="utf-8")
+        files[1].write_text(supplement, encoding="utf-8")
+        report = audit(files, None, classifier=_AUDIT_RULES[0])
+    said = {(item.line, item.code): item.message for item in items(report)
+            if item.section == ABSTRACT}  # fmt: skip
+    assert len(said) == len(wanted), (said, paper)
+    for line, code, where in wanted:
+        lead = ("found" if code == "abstract-found" else
+                "found only as a rounding of a number the paper reports,")
+        assert said.get((line, code), "").endswith(f" in the Abstract is {lead}{where}"), (
+            line, code, where, said, paper)  # fmt: skip
+
+
+def _a_found_number_is_said_at_its_last_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda *given: real(*given)[::-1])
+
+
+def _a_number_printed_is_said_where_it_is_rounded(patch: pytest.MonkeyPatch) -> None:
+    """A part found as printed said found at its roundings' lines too."""
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, *rest: real(
+        parts, reported, ["rounded" if state == "exact" else state for state in states],
+        *rest) + real(parts, reported, states, *rest))  # fmt: skip
+
+
+def _a_line_is_counted_each_time_it_holds_the_number(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    patch.setattr(abstract, "_once_a_line", lambda places, order: tuple(sorted(
+        places, key=lambda one: (order.get(one[0], 0), one[2]))))  # fmt: skip
+
+
+def _a_found_number_is_said_under_the_outermost_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._Placing.titles
+    patch.setattr(abstract._Placing, "titles", lambda self, line: real(self, line)[:1])
+
+
+def _the_discussion_s_line_counts_where_a_number_is_found(patch: pytest.MonkeyPatch) -> None:
+    """A part found where the paper reports said found where it reports nothing too."""
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, powered, reporting,
+                  aside: real(parts, reported, states, powered, reporting, aside) + tuple(
+                      place for part, there in zip(parts, reported, strict=True) if there
+                      for place in aside._found(part, part in powered)[0]))  # fmt: skip
+
+
+def _a_background_number_is_said_found_where_the_paper_reports(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, powered, reporting,
+                  aside: real(parts, ["exact"] * len(parts), states, powered, reporting,
+                              aside))  # fmt: skip
+
+
+def _a_range_is_said_found_where_its_first_end_is(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._found_at
+    patch.setattr(abstract, "_found_at", lambda parts, reported, states, *rest: real(
+        parts[:1], reported[:1], states[:1], *rest))  # fmt: skip
+
+
+def _a_supplement_s_line_is_said_as_the_paper_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    real = abstract._Reported.__init__
+
+    def init(self, pieces):
+        real(self, pieces)
+        for listed in (*self.exact.values(), *self.rounded.values()):
+            listed[:] = [(pieces[0].path, titles, line) for _path, titles, line in listed]
+
+    patch.setattr(abstract._Reported, "__init__", init)
+
+
+def _a_found_number_is_not_said_where(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import abstract
+
+    patch.setattr(abstract, "_found_at", lambda *given: ())
+
 def _the_answers_are_ignored(patch: pytest.MonkeyPatch) -> None:
     """`--no-abstract` and `--no-results` read and not given to the section."""
     from manuscript_guard.auditing import abstract
@@ -13617,6 +13733,63 @@ def test_a_printed_reference_list_is_told_apart_by_its_numbers_in_each_form(
         assert [entry.number for entry in census.entries] == list(range(1, len(entries) + 1))
 
 
+from generated import identified_entries  # noqa: E402
+
+
+@holds(100, identified_entries())
+def test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given(
+    drawn: tuple[str, list[tuple[str, str | None, str | None, bool]]],
+) -> None:
+    """Each entry of a PDF's list gives its DOI or its PMID whichever way it prints it: a DOI
+    cut at its hyphen is joined with its rest at the next line's start and held back where a
+    word stands there; a PubMed link, NCBI's older one and one cut after its prefix are its
+    PMID, and another site's link is none (an author's paper, 2026-12-15;
+    `references._identifiers_of`)."""
+    from manuscript_guard.auditing.references import NUMBERED, census_of_printed
+
+    text, expected = drawn
+    census = census_of_printed(Path("p.pdf"), text, [(0, text.count("\n"))], "As shown.\n", [])
+    assert census.style == NUMBERED, (text, census.untold)
+    read = [(entry.dois[:1] or (None,))[0] for entry in census.entries]
+    assert read == [doi for _how, doi, _pmid, _held in expected], text
+    read = [(entry.pmids[:1] or (None,))[0] for entry in census.entries]
+    assert read == [pmid for _how, _doi, pmid, _held in expected], text
+    held = {at for at, _said in census.unsent}
+    assert [entry.line + 1 in held for entry in census.entries] == [
+        held for *_said, held in expected], text
+
+
+def _a_pubmed_link_gives_no_pmid(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID", re.compile(r"\bPMID\s*:?\s*(\d{1,9})\b", re.IGNORECASE))
+
+
+def _a_pubmed_link_s_prefix_at_a_line_s_end_reads_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID_AT_END", re.compile(r"\bPMID\s*:?\s*$", re.IGNORECASE))
+
+
+def _a_doi_cut_at_its_hyphen_is_never_joined(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_DOI_REST", re.compile("(?!)"))
+
+
+def _a_doi_s_rest_may_be_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_DOI_REST", re.compile(r"\s*(\S+)"))
+
+
+def _any_link_ending_in_digits_is_a_pmid(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import references
+
+    patch.setattr(references, "_PMID", re.compile(
+        r"(?:\bPMID\s*:?\s*|https?://\S*/)(\d{1,9})\b", re.IGNORECASE))  # fmt: skip
+
+
 @holds(100, lists_by_author())
 def test_a_list_with_no_number_is_told_into_entries_where_it_is_in_order(
     drawn: list[tuple],
@@ -15496,7 +15669,7 @@ def test_a_passage_belongs_to_its_sentence_by_its_words_and_its_work(
             assert stale == ("uncited" if how == "work not cited" else "changed"), (how, stale)
 
 
-from generated import REPORT_FOLDED, report_passage_files  # noqa: E402
+from generated import REPORT_FOLDED, REPORT_RUN_ON, report_passage_files  # noqa: E402
 
 
 @holds(40, report_passage_files())
@@ -15510,12 +15683,19 @@ def test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_i
     and the sentence is said to have no passage (`reviewer_report/passages.py`). A quotation
     of the paper is not the report's sentence, however it is quoted (round 1 of #1114): only
     the claims are held to a passage, each on its own line, and an entry belongs to its claim
-    alone."""
+    alone. A line of the report's own that opens on ">" under one of its paragraph's lines
+    goes on with that paragraph, as pandoc reads it (round 2 of #1114), and its citation is
+    the report's."""
     given, written = drawn
     read = READINGS["report passages"]()(given)
     claims = max(n for n, _how in written)
-    assert all(text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
-    assert len({line for line, _text in read["citing"]}) == claims, read["citing"]
+    claimed = {line for line, text in read["citing"] if text.startswith("Claim ")}
+    run_on = sorted(int(at) for _line, text in read["citing"]
+                    for at in re.findall(r"wrapped cohort (\d+)", text))  # fmt: skip
+    assert len(claimed) == claims, read["citing"]
+    assert run_on == list(range(1, len(REPORT_RUN_ON) + 1)), read["citing"]
+    assert len(read["citing"]) == len(run_on) + sum(
+        text.startswith("Claim ") for _line, text in read["citing"]), read["citing"]
     for belongs, (n, how) in zip(read["belongs"], written, strict=True):
         if how in REPORT_FOLDED:
             assert len(belongs) == 1, (how, belongs, given)
@@ -18370,6 +18550,29 @@ def test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape(
         assert title in said.titles, text
 
 
+def _initials_that_spell_a_short_word_end_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_short_word",
+                  lambda word, after: word.casefold() in by_title_module._SHORT)
+
+
+def _a_given_name_s_initial_ends_the_authors(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_surname_first", lambda names, after: True)
+
+
+def _a_title_is_shown_with_its_cuts_joined(patch: pytest.MonkeyPatch) -> None:
+    def shown(said: Any, kind: str = "article") -> str:
+        joined, cuts = by_title_module._joined_title(said.title)
+        note = (f" ({', '.join(cuts)} cut at a line's end, searched joined and apart)" if cuts
+                else "")  # fmt: skip
+        return f'Crossref for the title "{joined}"{note}, first author {said.family}'
+
+    patch.setattr(by_title_module, "asked_said", shown)
+
+
+def _editors_end_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(by_title_module, "_EDITORS", re.compile("(?!)"))
+
+
 from generated import entries_by_their_end  # noqa: E402
 
 from manuscript_guard.auditing import closing_year as closing_year_module  # noqa: E402
@@ -18486,11 +18689,25 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
     """A word of a title that a hyphen, a space and a small letter part is compared as the one word
     beside the two, each such place on its own, however many a title holds (`by_title.near_exact`);
     a hyphen inside a word, one after a space, a dash, a space alone, and one by a capital or a
-    digit part nothing that is joined, and the year and the first author are compared as before."""
+    digit part nothing that is joined, and the year and the first author are compared as before.
+    A work taken is one kept from Crossref's answer, which it is asked for by the words of both
+    readings, however many words are cut (Basile, 2026-12-15). The report shows the title as
+    printed, a hyphen hung inside a line too, and names a place a line's end may have cut only
+    as one that may be a cut (round 1 of #1107's review)."""
+    from manuscript_guard.lookup import unidentified
+
     for kind, text, work, taken in drawn:
         said = by_title_module.cited(text)
         assert said is not None, text
         assert by_title_module.near_exact(said, work) is taken, (kind, text, work)
+        asked = by_title_module.asked_said(said)
+        assert asked.startswith(f'Crossref for the title "{said.title}"'), (kind, asked)
+        cuttable = re.search(r"(?<=[^\W\d_])[-\u2010\u00ad] (?=[a-z\u00e0-\u00ff])", said.title)
+        assert ("where a line's end may have cut a word" in asked) is bool(cuttable), (kind, asked)
+        if taken and kind != "cut after a stop that ends a part":
+            # Crossref is asked by the first part alone, and a work registered with both is not
+            # kept unless that part is long enough (`searched.alike`): no matter of a cut word.
+            assert unidentified._kept(by_title_module._query(said), work["title"]), (kind, text)
         if kind == "a compound":
             # The same title registered again with the word joined is no second work of it.
             joined = {**work, "doi": "10.5555/joined", "title": work["title"].replace("-", "")}
@@ -18501,6 +18718,20 @@ def test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too(
             first = {**work, "doi": "10.5555/first", "title": said.titles[0]}
             answer = {"candidates": [first, work]}
             assert by_title_module.matches(said, answer) == ("10.5555/first", work["doi"]), text
+
+
+def _crossref_is_asked_by_the_title_as_printed_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import by_title
+
+    patch.setattr(by_title, "_joined_title", lambda title: (title, ()))
+
+
+def _a_work_is_kept_by_the_title_as_printed_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import searched
+    from manuscript_guard.lookup import unidentified
+
+    patch.setattr(unidentified, "_kept", lambda q, *titles: searched.alike(
+        q.title, [t for t in titles if t]) >= searched.KEPT)
 
 
 def _a_word_joined_makes_a_second_work(patch: pytest.MonkeyPatch) -> None:
@@ -21055,6 +21286,135 @@ def _a_square_bracket_after_a_doi_key_is_the_doi_s(patch: pytest.MonkeyPatch) ->
 def _a_doi_key_holding_a_bracket_is_told_cut(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(identifier_keys_module, "cut_short",
                   lambda citekey, _glued: citekey if "(" in citekey else None)  # fmt: skip
+
+
+# --------------------------------------------- an entry `lookup` writes for a DOI key, G7
+
+from generated import bib_with_entries, registry_titles  # noqa: E402
+
+from manuscript_guard.literature import written as written_module  # noqa: E402
+
+
+def _read_title(value: str) -> str:
+    """A written title as G7 reads it: through `references.bib`, its braces taken out."""
+    import tempfile
+
+    from manuscript_guard.literature.bibfile import read_entries
+
+    with tempfile.TemporaryDirectory() as folder:
+        bib = Path(folder) / "references.bib"
+        bib.write_text(f"@article{{k,\n  title = {{{value}}},\n}}\n", encoding="utf-8")
+        return read_entries(bib)["k"]["title"]
+
+
+@holds(100, registry_titles())
+def test_g7_reads_a_written_title_as_the_registry_gave_it(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """Every word of the title `lookup` writes is one of the registry's, as G7 reads both
+    (`gates/lookups.title_held`): its check of the title always agrees with the record the
+    entry was written from, in sentence case and in Title Case alike."""
+    from manuscript_guard.gates.lookups import title_held
+
+    for registered in drawn[:2]:
+        written_title = written_module.title(registered)
+        assert title_held(_read_title(written_title), registered) == 1.0, (registered,
+                                                                            written_title)
+
+
+@holds(100, registry_titles())
+def test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case(
+    drawn: tuple[str, str, list[str]],
+) -> None:
+    """Pandoc lowers the capitals braces leave free in an English title, so a written title
+    in sentence case locks each word with a capital past its first and its colon's, names
+    included (Basile, 2026-12-16); one in Title Case is written as given, which G7's
+    `reference-title-locked` would warn of locked."""
+    from manuscript_guard.literature.title_case import locked_words
+
+    sentence, titled, names = drawn
+    locked = written_module.title(sentence)
+    for name in names:
+        assert "{" + name + "}" in locked, (sentence, locked, name)
+    assert not locked.startswith("{"), locked
+    assert locked_words(locked) == (), locked
+    unlocked = written_module.title(titled)
+    assert locked_words(unlocked) == (), unlocked
+    # A word in braces of its own: a group no command takes and no backslash opens.
+    assert re.search(r"(?<![\w\\])\{[^\W\d_][^{}\s]*\}", unlocked) is None, unlocked
+
+
+@holds(100, bib_with_entries())
+def test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept(
+    drawn: tuple[str, str, str],
+) -> None:
+    """The block is added after the file as it was, byte for byte; read back whole; written
+    again with other entries, the rest of the file unchanged; and what `sync-bib` keeps is the
+    author's entries under DOI or PMID keys and the block, and not one under an arXiv key,
+    which Zotero is asked for (round 1 of #1115)."""
+    outside, first, second = drawn
+    once = written_module.with_block(outside, first)
+    assert once.startswith(outside), (outside, once)
+    assert written_module.parts(once).inside == first
+    twice = written_module.with_block(once, second)
+    assert twice == written_module.with_block(outside, second), (once, twice)
+    assert written_module.parts(twice).before + written_module.parts(twice).after == (
+        written_module.parts(once).before + written_module.parts(once).after)
+    assert written_module.hand_written(twice) == {"smith2020", "doe2019",
+                                                  "doi:10.1038/nature12373", "pmid:15317031",
+                                                  "arxiv:2101.00001"}  # fmt: skip
+    kept = written_module.kept(twice)
+    assert kept.endswith(written_module.END + "\n") and second in kept, kept
+    assert "@article{doi:10.1038/nature12373," in kept and "@misc{pmid:15317031," in kept
+    assert "smith2020" not in kept and "jabref" not in kept and "arxiv" not in kept, kept
+    assert written_module.with_block(twice, "") == written_module.parts(twice).before + (
+        written_module._block("") + written_module.parts(twice).after)
+
+
+def _a_title_case_title_is_locked(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "locked_words", lambda *_args: ())
+
+
+def _a_name_is_left_free(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "title", lambda value: written_module._written(
+        [(re.sub(r"\s+", " ", text), style) for text, style in written_module._segments(value)],
+        locking=False))  # fmt: skip
+
+
+def _a_tilde_is_its_command(patch: pytest.MonkeyPatch) -> None:
+    patch.setitem(written_module._ESCAPES, "~", r"\textasciitilde{}")
+
+
+def _the_block_takes_the_end_of_the_file(patch: pytest.MonkeyPatch) -> None:
+    original = written_module.with_block
+
+    def stripped(text: str, inside: str) -> str:
+        found = written_module.parts(text)
+        if found.inside is None:
+            return original(text.rstrip() + "\n", inside)
+        return original(text, inside)
+
+    patch.setattr(written_module, "with_block", stripped)
+
+
+def _sync_bib_keeps_every_identifier_key(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates.identifier_keys import identifier_key
+    from manuscript_guard.literature.bibfile import entry_spans
+
+    def kept(text: str) -> str:
+        found = written_module.parts(text)
+        outside = found.before + found.after
+        hand = [outside[start:end].rstrip() + "\n" for _kind, key, start, _body, end
+                in entry_spans(outside) if identifier_key(key) is not None]  # fmt: skip
+        block = [written_module._block(found.inside)] if found.inside is not None else []
+        return "\n".join(hand + block)
+
+    patch.setattr(written_module, "kept", kept)
+
+
+def _sync_bib_keeps_only_the_block(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(written_module, "kept", lambda text: written_module._block(
+        written_module.parts(text).inside or ""))  # fmt: skip
 
 
 # ------------------------------------------------------- a citation typed as text, G2
@@ -30678,6 +31038,36 @@ def _report_check_quotes_after_three_spaces_at_most(patch: pytest.MonkeyPatch) -
     patch.setattr(report_check, "_QUOTED", re.compile(r"[ ]{0,3}>"))
 
 
+def _report_check_quotes_every_line_opening_on_a_mark(patch: pytest.MonkeyPatch) -> None:
+    """Round 1 of #1114's rule: a hard wrap's "> 0.05" left out as a quotation."""
+    from manuscript_guard.reviewer_report import check as report_check
+
+    real = report_check._next
+    patch.setattr(report_check, "_next", lambda above, bare, marked: (
+        report_check._QUOTING if marked else real(above, bare, marked)))
+
+
+def _report_check_opens_a_quotation_under_a_blank_line_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    patch.setattr(report_check, "_OPENS_AND_ENDS", re.compile(r"(?!)"))
+
+
+def _report_check_ends_a_quotation_at_a_line_without_its_mark(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.reviewer_report import check as report_check
+
+    real = report_check._next
+
+    def next_line(above: str, bare: str, marked: bool) -> str:
+        if above == report_check._QUOTING and bare.strip() and not marked:
+            return report_check._PARAGRAPH
+        return real(above, bare, marked)
+
+    patch.setattr(report_check, "_next", next_line)
+
+
 def _a_sentence_claiming_less_than_its_passage_warns(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import passages as passages_gate
 
@@ -36614,6 +37004,42 @@ BROKEN = {
         _no_hyphen_is_put_back,
         test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them,
     ),
+    "a found number is said at its last line": (
+        _a_found_number_is_said_at_its_last_line,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a number printed is said where it is rounded": (
+        _a_number_printed_is_said_where_it_is_rounded,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a line is counted each time it holds the number": (
+        _a_line_is_counted_each_time_it_holds_the_number,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a found number is said under the outermost heading": (
+        _a_found_number_is_said_under_the_outermost_heading,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "the Discussion's line counts where a number is found": (
+        _the_discussion_s_line_counts_where_a_number_is_found,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a Background number is said found where the paper reports": (
+        _a_background_number_is_said_found_where_the_paper_reports,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a range is said found where its first end is": (
+        _a_range_is_said_found_where_its_first_end_is,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a supplement's line is said as the paper's": (
+        _a_supplement_s_line_is_said_as_the_paper_s,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
+    "a found number is not said where": (
+        _a_found_number_is_not_said_where,
+        test_a_number_the_abstract_gives_is_said_found_at_its_first_line_and_how_many_more,
+    ),
     "every chart is a figure": (
         _every_chart_is_a_figure,
         test_a_remit_asks_for_the_figures_where_it_names_one_and_not_for_a_patient_s_chart,
@@ -39371,6 +39797,18 @@ BROKEN = {
         _report_check_quotes_after_three_spaces_at_most,
         test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
     ),
+    "a report's line opening on a mark is a quotation under any line": (
+        _report_check_quotes_every_line_opening_on_a_mark,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation opens under a blank line alone, not a heading": (
+        _report_check_opens_a_quotation_under_a_blank_line_alone,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
+    "a report's quotation ends at a line without its mark": (
+        _report_check_ends_a_quotation_at_a_line_without_its_mark,
+        test_a_report_s_passage_belongs_to_its_sentence_by_its_words_and_the_entry_it_cites,
+    ),
     "a binding spaced otherwise is a difference": (
         _a_binding_spaced_otherwise_is_a_difference,
         test_a_passage_belongs_to_its_sentence_by_its_words_and_its_work,
@@ -39523,6 +39961,30 @@ BROKEN = {
     "the mask passes over a braced key": (
         _the_mask_with("citation-bare", r"(?<![\w`])-?@[A-Za-z][\w:.#$%&+?<>~/-]*"),
         test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript,
+    ),
+    "a written title in Title Case is locked": (
+        _a_title_case_title_is_locked,
+        test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case,
+    ),
+    "a name in a written title is left free": (
+        _a_name_is_left_free,
+        test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case,
+    ),
+    "a written tilde is its command": (
+        _a_tilde_is_its_command,
+        test_g7_reads_a_written_title_as_the_registry_gave_it,
+    ),
+    "the written entries take the end of the file": (
+        _the_block_takes_the_end_of_the_file,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "sync-bib keeps every identifier key's entry": (
+        _sync_bib_keeps_every_identifier_key,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
+    ),
+    "sync-bib keeps only the written entries": (
+        _sync_bib_keeps_only_the_block,
+        test_the_written_entries_are_their_own_block_and_the_rest_of_the_file_is_kept,
     ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,
@@ -46821,6 +47283,50 @@ BROKEN = {
     "a tracked change deletes the old words whole": (
         _the_old_words_are_deleted_whole,
         test_a_tracked_copy_makes_each_correction_where_it_stands_and_nothing_else,
+    ),
+    "Crossref is asked by the title as printed alone": (
+        _crossref_is_asked_by_the_title_as_printed_alone,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a work is kept by the title as printed alone": (
+        _a_work_is_kept_by_the_title_as_printed_alone,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "a PubMed link gives no PMID": (
+        _a_pubmed_link_gives_no_pmid,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a PubMed link's prefix at a line's end reads nothing": (
+        _a_pubmed_link_s_prefix_at_a_line_s_end_reads_nothing,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a DOI cut at its hyphen is never joined": (
+        _a_doi_cut_at_its_hyphen_is_never_joined,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a DOI's rest at the next line may be a word": (
+        _a_doi_s_rest_may_be_a_word,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "any link that ends in digits is a PMID": (
+        _any_link_ending_in_digits_is_a_pmid,
+        test_a_printed_entry_s_identifier_is_read_in_each_way_it_is_given,
+    ),
+    "a last author's initials that spell a short word end nothing": (
+        _initials_that_spell_a_short_word_end_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a given name's middle initial ends the authors": (
+        _a_given_name_s_initial_ends_the_authors,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
+    ),
+    "a title is shown with its cuts joined": (
+        _a_title_is_shown_with_its_cuts_joined,
+        test_a_title_s_word_cut_at_a_line_s_end_is_the_word_joined_too,
+    ),
+    "editors named as the authors end at no eds": (
+        _editors_end_nothing,
+        test_an_entry_with_no_identifier_is_sorted_and_read_by_its_shape,
     ),
     "an access date makes no web page": (
         _no_access_date_makes_a_web_page,

@@ -156,6 +156,7 @@ comment or a test, is to the page of that title below.
 - [A work cited by its identifier is looked up, and its entry written from the answer](docs/design/a-work-cited-by-its-identifier-is-looked-up-and-its-entry.md)
 - [Each figure, table and number links to the script that made it, at its commit](docs/design/each-figure-table-and-number-links-to-the-script-that-made.md)
 - [A reviewer's report is drafted from its round, and the works it cites are checked](docs/design/a-reviewer-s-report-is-drafted-from-its-round-and-the-works.md)
+- [The editor shows `check`'s findings, on save and as the author types](docs/design/the-editor-shows-check-s-findings-on-save-and-as-the-author.md)
 - [Known gaps](docs/design/known-gaps.md)
   - [Known gaps, by title](docs/design/known-gaps-index.md)
   - [Known gaps, closed](docs/design/known-gaps-closed.md)

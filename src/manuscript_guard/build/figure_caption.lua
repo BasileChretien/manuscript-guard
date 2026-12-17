@@ -89,16 +89,62 @@ local function is_caption(block)
   return false
 end
 
+-- Where `code_links` is on, a figure's image carries the address of the script that drew it
+-- (`build/code_links.py`). It is taken off the image, which Word has no use for, and placed
+-- after the figure's caption, or directly after the figure where no caption follows, as a
+-- paragraph of its own holding one link, in a style of its own that `import` leaves out.
+local CODE_ATTRIBUTE = 'mg-code'
+local CODE_STYLE = 'Code Link'
+local CODE_WORDS = 'Code'
+
+local function code_address(block)
+  local address = nil
+  block = block:walk({
+    Image = function(image)
+      local found = image.attributes[CODE_ATTRIBUTE]
+      if found then
+        address = found
+        image.attributes[CODE_ATTRIBUTE] = nil
+        return image
+      end
+    end,
+  })
+  return block, address
+end
+
+local function code_paragraph(address)
+  local link = pandoc.Link({ pandoc.Str(CODE_WORDS) }, address)
+  return pandoc.Div({ pandoc.Para({ link }) },
+    pandoc.Attr('', {}, { { 'custom-style', CODE_STYLE } }))
+end
+
 function Blocks(blocks)
   local out = pandoc.List()
   local after_figure = false
+  local pending = nil
   for _, block in ipairs(blocks) do
     if after_figure and is_caption(block) then
       out:insert(pandoc.Div({ block }, pandoc.Attr('', {}, { { 'custom-style', STYLE } })))
+      if pending then
+        out:insert(code_paragraph(pending))
+        pending = nil
+      end
+      after_figure = false
     else
+      if pending then
+        out:insert(code_paragraph(pending))
+        pending = nil
+      end
+      local figure = is_figure(block)
+      if figure then
+        block, pending = code_address(block)
+      end
       out:insert(block)
+      after_figure = figure
     end
-    after_figure = is_figure(block)
+  end
+  if pending then
+    out:insert(code_paragraph(pending))
   end
   return out
 end

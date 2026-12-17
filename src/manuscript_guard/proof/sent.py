@@ -87,6 +87,7 @@ def document_for(project: Project, against: Path | None, supplementary: bool) ->
 
 
 def read_sent(document: Path) -> Sent:
+    from manuscript_guard.build.code_links import made_by_the_build
     from manuscript_guard.docxtext import DocumentUnreadable, blocks
     from manuscript_guard.roundtrip import RoundTripError, stamp_of
     from manuscript_guard.safexml import UnsafeDocument
@@ -115,8 +116,8 @@ def read_sent(document: Path) -> Sent:
             else:
                 skipped.append(f"displayed equation {number}")
             continue
-        if not block.text.strip():
-            continue
+        if not block.text.strip() or made_by_the_build(block):
+            continue  # a display's link to its script is the build's (`build/code_links.py`)
         kind = _kind(block.role, block.style)
         if kind == REFERENCE:
             counts[REFERENCE] += 1

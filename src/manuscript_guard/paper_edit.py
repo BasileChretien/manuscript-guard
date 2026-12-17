@@ -44,11 +44,14 @@ else:
     # validates nothing: jsonschema is imported at its first call (`contracts._schema`).
     _lazy.bind(globals(), {"jsonschema": ("Draft202012Validator",)})
 
-#: The keys `set` writes, and of them the one that holds a list.
-KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type")
+#: The keys `set` writes, of them the one that holds a list, and the one that is a yes or no.
+KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type",
+        "code_links")  # fmt: skip
 LIST_KEYS = frozenset({"reporting_guideline"})
+BOOLEAN_KEYS = frozenset({"code_links"})
 #: The top-level keys `setup` writes as values, each only where it is blank (`setup/apply.py`).
-SETUP_KEYS = (*KEYS, "title")
+SETUP_KEYS = ("stage", "target_journal", "english_variant", "reporting_guideline", "study_type",
+              "title")  # fmt: skip
 
 #: What is written without quotation marks: a name, read back by YAML as the same text.
 _PLAIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]*\Z")
@@ -420,6 +423,10 @@ def value_of(key: str, words: list[str]) -> Any:
         return list(words)
     if len(words) != 1:
         raise Refused(f"`{key}` takes one value, and {len(words)} were given")
+    if key in BOOLEAN_KEYS:
+        if words[0] not in ("true", "false"):
+            raise Refused(f"`{key}` takes true or false, not {words[0]!r}")
+        return words[0] == "true"
     return words[0]
 
 

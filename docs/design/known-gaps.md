@@ -65,10 +65,18 @@ a fix".
     `tests/test_reviewer_report.py::test_a_sentence_that_claims_more_than_its_passage_is_warned`.
   - The skeleton is drafted from one round, and an earlier round's findings are not in it.
     Accepted.
-  - A line that opens on `>`, after any spaces, is a quotation of the paper and is not read
-    (round 1 of #1114). A quotation's line that goes on without its own `>`, or one after a
+  - A line that opens on `>`, after any spaces, where a block opens is a quotation of the
+    paper and is not read (round 1 of #1114), and one under a line of a paragraph is the
+    paragraph's (round 2). A quotation's line that goes on without its own `>`, or one after a
     list's marker on the same line (`- > ...`), is read as the report's, and its numbers in
     brackets are held to the References. Accepted.
+  - A line that opens on `>` under an HTML comment, a table, a fenced div or a line block is
+    read as the report's, where pandoc opens a quotation there: its numbers in brackets are held
+    to the References. Pinned by
+    `tests/test_reviewer_report.py::test_a_line_opening_on_a_mark_under_a_comment_table_div_or_line_block_is_the_report_s`.
+  - A citing sentence that runs onto a line opening on `>` is read from that line on, as the
+    audit reads a paper's, not from the start of the paragraph's sentence. Pinned by
+    `tests/test_reviewer_report.py::test_the_sentence_of_a_line_opening_on_a_mark_starts_at_the_mark`.
   - An entry with neither DOI nor PMID whose title Crossref does not match to one work, a
     book or a guideline among them, fails as not looked up, and `from: record` does not clear
     it: the report gives the work an identifier, or the failure stands. Accepted.
@@ -3532,6 +3540,52 @@ Open, recorded as each change landed:
   deposited after the lookup is not in the record until `lookup` asks again (`lookup-stale`
   after `lookup.max_age_days`). A new version that keeps the work's DOI, as a preprint
   server's do, is no notice and is not said. Accepted.
+- **A DOI only doi.org or DataCite knows gets no written entry.** A work cited by its DOI
+  as the key, `@doi:...`, has its entry written from Crossref's answer. A DOI that another
+  agency registered (JaLC, mEDRA, KISTI) is known to doi.org only, which gives nothing to
+  write from; DataCite's record keeps a title, a type and a year, not the creators, until the
+  second lookup pull request keeps them. Either is `identifier-key-unwritten`, whose hint is to
+  cite the work under a key of `references.bib`.
+  Pinned by `tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why`.
+- **A written entry holds what the record keeps, and no more.** The record keeps no issue
+  number, no publisher and no preprint server's name, so a written article has no issue, a
+  book no publisher, and a preprint, written `@online`, no server. A PMID's entry takes its
+  pages from PubMed's `pages` and not from its `elocation`, which is most often the DOI again:
+  an article numbered rather than paginated has no pages. Accepted.
+- **A written title in Title Case prints its names in small letters under a style in
+  sentence case.** Which words of a title deposited in Title Case are names cannot be told, so
+  it is written unlocked, and pandoc lowers them with the rest of the title (Basile,
+  2026-12-16). A title in sentence case keeps them, locked. The author who wants other
+  capitals writes the entry by hand under the same key, outside the written entries.
+  Pinned by `tests/test_properties.py::test_a_written_title_locks_the_names_of_one_in_sentence_case_and_nothing_in_title_case`.
+- **A written title's first word, and the word after its colon, print with a capital.** A
+  written title locks the words with a capital, as Better BibTeX locks a Zotero title's
+  (Basile, 2026-12-16), and no word in small letters. Pandoc (3.9.0.2) gives the first word
+  of any entry's title a capital, and the word after a colon, where the word is in small
+  letters throughout: "about 5 per: a and b" prints "About 5 per: A and b", and a title the
+  registry starts "α-synuclein" prints "Α-synuclein". A word that mixes cases or holds a
+  digit, `mRNA`, `p53`, prints as written. G7 compares titles with their case folded, so it
+  says nothing of this. Accepted.
+- **A tilde between two letters or a backslash in a registry's title is read otherwise by
+  G7.** A tilde is written `\~{}`, which pandoc prints as the character. G7 reads a written
+  title with its braces gone and takes `\~` for an accent on the letter after it, as in
+  `Espa\~{n}a`, so `y\~{}z` is the one word "yz" where the registry's `y~z` is two. A
+  backslash is written `\textbackslash{}`, which G7 reads as the word "backslash". Either
+  gives the written title a word the registry's lacks, and where the written title has six
+  words or fewer as G7 counts them, that one word puts it below `TITLE_HELD`: G7 says
+  `reference-title-mismatch` of an entry written from the record. A tilde before a word or
+  a number, `~5`, reads as the registry's.
+  Pinned by `tests/test_written_entries.py::test_a_tilde_between_letters_or_a_backslash_is_a_word_the_registry_lacks`.
+- **An entry of a .bib file is read only where its @ starts a line.** An entry written on
+  the line where the one before it closes, `}@article{key,`, is not read as an entry, by G7
+  nor by `lookup` nor by `sync-bib`, which keeps the author's entries under a DOI or PMID key
+  only where they start a line. Reading an `@` anywhere would take one inside a value, an
+  e-mail address in a note, for the start of an entry. Zotero, Better BibTeX and JabRef start
+  every entry on a line of its own. Accepted.
+- **`sync-bib` keeps an entry under a DOI or PMID key whether or not it is cited.** An entry
+  the author wrote by hand under such a key, outside the written entries, is not Zotero's, so
+  `sync-bib` keeps it as it stands; one nothing cites any more is the author's to delete, as
+  `reference-uncited` says. Accepted.
 - **A registration is held to the record as it stood the day it was asked.**
   ClinicalTrials.gov's API serves the record as it is now, not as it was registered: an
   outcome changed in the registry before the paper was written is held as registered. Only
@@ -11066,8 +11120,8 @@ Open, recorded as each change landed:
   with no space is read up to a square bracket, because a locator or a footnote's mark glued
   to a narrative key, `@doi:10.1038/x[p. 4]` or `@doi:10.1038/x[^2]`, is no part of the key
   to pandoc (round 1 of #1108). So `[@doi:10.1234/y[1]2]`, which pandoc reads as
-  `doi:10.1234/y` with the rest as text, matches nothing in the library and G7 does not say
-  it is cut short or give its braced form.
+  `doi:10.1234/y` with the rest as text, is said never looked up, and G7 does not say it is
+  cut short or give its braced form.
   Pinned by `tests/test_corruption.py::test_a_locator_or_a_footnote_glued_to_a_doi_key_is_no_cut`.
 - **A narrative key after an underscore or a backquote is not read.** Pandoc cites `@key` in
   `x_@key` and in `` `x`@key ``; the reader takes the underscore for part of a word and the
@@ -11762,6 +11816,47 @@ Open, recorded as each change landed:
   installed; on Linux it runs nothing that needs `sudo`. Each is named for `doctor --install`,
   which asks the person's yes. Pinned by
   `tests/test_doctor_daily.py::test_unattended_winget_is_held_to_the_user_one_program_at_a_time_and_sudo_is_left`.
+
+- **A lookup takes a start that reaches no registry for a computer with no network.** Where
+  no host has yet been reached and three requests or more, to two hosts or more, have reached
+  none, or from the first such request under Codex with the network off
+  (`CODEX_SANDBOX_NETWORK_DISABLED=1`), nothing more is sent. `lookup` stops and says so once; `audit --lookup` keeps what
+  `--lookup-cache` holds and says each request it did not send was not asked (#1110,
+  2026-12-16). Pinned by
+  `tests/test_lookup.py::test_a_run_that_reaches_no_host_stops_at_its_third_request_to_two`,
+  `tests/test_lookup.py::test_lookup_with_no_network_stops_says_why_once_and_writes_nothing`
+  and
+  `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`.
+  - A host that takes the connection and does not answer in time is counted as not reached,
+    like one that could not be connected to, so it counts toward the stop, and the stop's
+    message says there was no connection to it (round 1 of the review of #1110, round 1 of
+    #1129). Pinned by
+    `tests/test_lookup.py::test_a_host_that_takes_the_connection_and_never_answers_counts_as_unreached`.
+  - Outside Codex's variable, requests to one host alone never stop a run, however many reach
+    it not: that host is taken for a registry that is down, as before #1110 (rounds 1 and 2 of
+    #1129). Pinned by
+    `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
+  - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
+    advice to give Codex network access for the turn, and leaves the rest of an audit
+    unasked. What the variable means is taken from Codex's program, where it was found; it was
+    never seen set in a session. Were Codex to leave it set in a turn given the network, a
+    first registry that is down or slow would do the same, with that advice (round 1 of the
+    review of #1110). Pinned by
+    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`
+    and
+    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`.
+  - A network that lets some registries through and not others is taken for one that lets
+    none through once the start has reached none: a registry asked after that is not asked,
+    though it would have answered. A firewall that blocks Crossref, OpenAlex and DataCite and
+    lets PubMed through, for instance, would do it (round 2 of the review of #1110). Pinned by
+    `tests/test_lookup.py::test_once_the_start_reached_no_host_a_host_that_would_answer_is_not_asked`.
+  - A request not sent is said in the words of one that went unanswered: "did not answer (not
+    asked, no registry having been reached)", in the audit's References and in the `--cited`
+    table's abstract cell, beside a report line that counts the work as not asked of Europe
+    PMC (round 4 of the review of #1110). Pinned by
+    `tests/test_audit_by_title.py::test_what_the_lookup_cache_holds_stays_where_no_registry_is_reached`
+    and
+    `tests/test_audit_claims.py::test_with_no_network_and_no_cache_the_abstracts_are_said_as_not_looked_up`.
 
 What papers converted from Word showed (see "What papers converted from Word showed"):
 
@@ -14071,7 +14166,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     place. The text each reads can differ, and with it the report: on 20 papers of the
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
-    14, the version named aside. Each report names the `pdftotext` that read it. CI's
+    14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
+    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
+    poppler read, and how often that changes the findings is not measured. Each report names
+    the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text
     needs poppler-data's character maps (a CJK font with no map of its own to Unicode) gives
@@ -15072,11 +15170,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     is the family name read, as before. Pinned by
     `tests/test_audit_by_title.py::test_a_name_of_few_capitals_before_dotted_initials_is_a_family_name`.
   - A title's word cut at a line's end, "nephropa- thy", is joined in the comparison with a
-    registry's title and nowhere else. Crossref is asked for the title as printed and its answers
-    are kept by the words they share with it, so a title over a third of whose words are cut finds
-    none, for instance three of six, where two are found; a cut before a capital ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft
-    hyphen inside a line; and a first author's name that is cut is not joined. Pinned by
+    registry's title and in what Crossref is asked, where the words of both readings are sent and
+    its answers kept by those they share with either (Basile, 2026-12-15); a cut before a capital
+    ("NEPHROPA- THY") or by a dash is none, for instance, nor is a soft hyphen inside a line; and a
+    first author's name that is cut is not joined. Pinned by
     `tests/test_audit_by_title.py::test_the_limits_of_a_title_s_word_cut_are_as_design_md_says`.
+  - A report names each place in a title a line's end may have cut, and shows the title as
+    printed: a hyphen hung inside a line, "Short- and long-term", is named too, since nothing in
+    the text tells it from a cut (round 1 of #1107's review). Pinned by
+    `tests/test_audit_by_title.py::test_a_hung_hyphen_is_shown_as_printed_and_named_only_as_a_place_that_may_be_a_cut`.
+  - Initials in capitals that spell a short word, "P.", "ST." or "ED.", end the authors only
+    after a surname written first: after an author whose undotted initials end before a comma,
+    a semicolon or "and", "Smith J, Lee P."; after the name's own comma, "Lee, P."; or where the
+    name opens the entry and the next word opens a title rather than ends a name (round 1 of
+    #1107's review). Elsewhere the stop is read as a short word's, as before, the authors run
+    on and the journal's name is read as the title: dotted initials, "Smith J.K., Lee P.", a
+    surname of two words with no particle, "Smith J, Garcia Lopez P.", and a lone author before
+    a title of one word or one whose capitalised words are joined by "and", "Okafor P. Kites.",
+    "Okafor P. Kites and Winds over Towns.". Pinned by
+    `tests/test_audit_by_title.py::test_the_limits_of_initials_that_spell_a_short_word_are_as_known_gaps_says`.
     - An article by its volume, a comma and its pages is known only where its year stands in brackets
     after its authors, every one read, and both its pages are given. Not read are, for instance, one
     page alone ("Cell 4, 105."), two pages that read as years, 1500 to 2099, which may be an
@@ -16226,6 +16338,29 @@ What papers converted from Word showed (see "What papers converted from Word sho
     that link in the Markdown `init --from` writes, headings too, `# [References](...)`.
     The audit still finds a reference list under a heading so written; the Markdown carries
     the links until they are taken out by hand. Accepted.
+
+- **Links to the code are written in the documents of a Markdown manuscript, for a
+  repository on github.com, gitlab.com or codeberg.org**
+  ([each-figure-table-and-number-links-to-the-script-that-made.md](each-figure-table-and-number-links-to-the-script-that-made.md)).
+  The address is origin's, and a repository anywhere else, or a remote the build cannot
+  read, gets no link; the page says so of each item. Pinned by
+  `tests/test_code_links.py::test_a_remote_the_build_cannot_read_gives_no_repository`.
+  - A manuscript written in LaTeX, whose figures are placed by `\mg{figure.key}`, gets the
+    page but no link in its document. Pinned by
+    `tests/test_code_links.py::test_the_page_of_a_latex_manuscript_lists_what_tex_prints_in_its_order`.
+  - On the page of a manuscript written in LaTeX, a file TeX inputs twice gives each of its
+    bindings one row, where TeX first reads it, and a binding in a command's definition gives
+    one row, however often the command is used: at the definition, or where TeX first loads
+    the author's package that holds it. A package that only another package loads is not
+    read, and gives none. Accepted.
+  - A figure with no record of drawing (`render.record` in Python, `mg_record` in R) gets no
+    link, since nothing says which script drew it. Pinned by
+    `tests/test_code_links.py::test_a_figure_with_no_record_of_drawing_gets_no_link`.
+  - A number bound in the prose is linked on the page only, and a value quoted from the
+    literature (`{{lit.key}}`) is on neither. Accepted.
+  - A link shows the code that made an item, at a commit that holds it as it ran. It does
+    not show that the code is right, nor that the reader can open it: a private
+    repository's links are written all the same (Basile, 2026-12-15). Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

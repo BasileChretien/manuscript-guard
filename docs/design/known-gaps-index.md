@@ -8,6 +8,7 @@ hand: run it after adding an entry, closing one or changing a title.
 ## From the start
 
 - An audit reads what a paper's statements say only as far as Basile chose to
+- A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own hyphens aside
 - `pip install manuscript-guard` takes the newest release, not the named one
 - `review --report-check` holds a reviewer's report to the works it cites, within limits
 - `journal-format-not-in-quote` reads a format's name, not the sentence around it

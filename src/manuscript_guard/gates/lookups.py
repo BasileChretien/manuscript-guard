@@ -36,6 +36,7 @@ from typing import Any
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.gates import identifier_keys
 from manuscript_guard.gates.identifiers import doi_of, pmid_of
 from manuscript_guard.gates.spelling import _variants
 from manuscript_guard.literature import names
@@ -277,6 +278,9 @@ def check_lookups(project: Project, cited: list[str], literature: Any = None) ->
     report, missing, stale, looked = Report(), [], [], 0
     unchecked: list[str] = []
     for citekey in cited:
+        key = identifier_keys.identified(citekey)
+        if key is not None and identifier_keys.unreadable(key):
+            continue  # `identifier-key-unreadable` says so, and `lookup` asks nothing for it
         fields = entries.get(citekey)
         if fields is None:
             continue  # `citation-unresolved` says so

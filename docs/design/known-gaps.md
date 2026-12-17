@@ -3526,12 +3526,21 @@ Open, recorded as each change landed:
   Pinned by `tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why`.
 - **A work whose DOI pandoc cannot read in a key is cited under a key of the author's own.**
   pandoc 3.9.0.2 reads none of a `.bib` file where an entry's key holds `%`, `#`, `~`, `\`,
-  `{`, `}`, `,`, `"`, `<` or `>`, so every build would fail. G7 refuses an identifier key
-  holding one (`identifier-key-unreadable`), `lookup` asks nothing for it, and no entry is
-  written under it. A SICI DOI holds `<` and `>`, so a paper such as Newcombe's of 1998 in
-  Statistics in Medicine is cited by its key in Zotero or under an entry the author writes.
-  pandoc reads such a key in CSL JSON, which was not taken up (Basile, 2026-12-17).
+  `{`, `}`, `,`, `"`, `<` or `>`, so every build would fail. G7 refuses a cited, well-formed
+  identifier key holding one (`identifier-key-unreadable`), `lookup` asks nothing for it, and
+  no entry is written under it. A SICI DOI holds `<` and `>`, so a paper such as Newcombe's of
+  1998 in Statistics in Medicine is cited by its key in Zotero or under an entry the author
+  writes. pandoc reads such a key in CSL JSON, which was not taken up (Basile, 2026-12-17).
   Pinned by `tests/test_corruption.py::test_an_identifier_key_pandoc_cannot_read_in_a_bib_is_refused_and_nothing_written`.
+  - An entry of the author's under such a key is kept by `sync-bib`, and G7 reads only the
+    keys the paper cites: once the work is cited under another key, as the hint says, the
+    entry left behind is only uncited, and the build fails on it; so does an entry under a
+    malformed identifier key holding one (round 1 of #1156). Accepted.
+  - A LaTeX paper is refused such a key too, though its build compiles references.bib with
+    BibTeX or biber and BibTeX reads `<`, `>` and `"`: one rule keeps every entry `lookup`
+    writes readable by pandoc, and G7 tells a LaTeX paper that no entry is written under the
+    key rather than that its build would fail.
+    Pinned by `tests/test_corruption.py::test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_read`.
 - **A written entry holds what the record keeps, and no more.** The record keeps no issue
   number, no publisher and no preprint server's name from Crossref, so a written article has
   no issue, a book Crossref registered no publisher, and a preprint Crossref registered,

@@ -38,6 +38,7 @@ from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
 from manuscript_guard.gates.identifier_keys import (
     entries_finding,
+    identified,
     isbn_finding,
     key_finding,
     looked_up,
@@ -86,7 +87,7 @@ def check_citations(project: Project, literature: Literature) -> Report:
 
     # Zotero is asked only when something is cited, and only about what is cited. A key that
     # is a work's DOI or PMID is no Zotero item's: its entry is written by `lookup`.
-    asked = {key for key in seen if looked_up(key) is None}
+    asked = {key for key in seen if identified(key) is None}
     zotero = Lookup()
     running = bool(asked) and available()
     online = running
@@ -526,7 +527,7 @@ def sync_bib(project: Project) -> tuple[Path, int]:
     path = project.path("literature") / BIB_FILE
     old = path.read_bytes().decode("utf-8", "replace") if path.is_file() else ""
     keep = kept(old)
-    others = [key for key in citekeys if looked_up(key) is None]
+    others = [key for key in citekeys if identified(key) is None]
     if not others:
         return path, 0
 

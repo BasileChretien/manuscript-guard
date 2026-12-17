@@ -24356,15 +24356,19 @@ UNREADABLE_IN_KEYS = ("%", "#", "~", "\\", ",", '"', "<", ">")
 READABLE_IN_KEYS = ("(", ")", ";", "'", "=", "&", "_", "+")
 #: A SICI DOI, which pandoc cuts at its bracket where it is written plain.
 SICI_KEY = "doi:10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
+#: DOIs with a bracket and nothing pandoc cannot read, which a plain key is cut short in.
+CUT_READABLE = ("doi:10.1016/S0140-6736(20)30183-5", "doi:10.1002/sim.(1998)17")
 
 
 @st.composite
-def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
+def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str], int]:
     """Text citing a braced DOI key that holds each character of `UNREADABLE_IN_KEYS` and each
-    of `READABLE_IN_KEYS`, in a group, with a locator or narrative, and the SICI DOI written
-    plain, in an order drawn among drawn words; the whole keys pandoc cannot read, and those it
-    can. Every character in every example, so that a rule broken for one fails under any
-    seed."""
+    of `READABLE_IN_KEYS`, in a group, with a locator or narrative, the SICI DOI written
+    plain, and with a comma and a locator glued to it; and a DOI of `CUT_READABLE` written
+    plain with a comma and a locator glued to it, and in quotation marks (round 1 of #1156),
+    in an order drawn among drawn words. Then the whole keys pandoc cannot read, those it can,
+    and how many citations are cut short of a DOI it can read. Every kind in every example, so
+    that a rule broken for one fails under any seed."""
     pieces, unreadable, readable = [], [], []
     for each in UNREADABLE_IN_KEYS + READABLE_IN_KEYS:
         key = (f"doi:{draw(st.sampled_from(('10.5555/', '10.1002/x.', '10.1000/1')))}"
@@ -24373,14 +24377,16 @@ def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
         shape = draw(st.sampled_from(("[@{{{k}}}]", "[see @{{{k}}}, p. 4]", "@{{{k}}}{m}")))
         pieces.append(shape.format(k=key, m=draw(st.sampled_from(KEY_MARKS))))
         (unreadable if each in UNREADABLE_IN_KEYS else readable).append(key)
-    pieces.append(f"[@{SICI_KEY}]")
-    unreadable.append(SICI_KEY)
+    pieces += [f"[@{SICI_KEY}]", f"[@{SICI_KEY},p. {draw(st.integers(1, 99))}]"]
+    unreadable += [SICI_KEY, SICI_KEY]
+    cut = draw(st.sampled_from(CUT_READABLE))
+    pieces += [f"[@{cut},p. {draw(st.integers(1, 99))}]", f'"as @{cut}"']
     text = "".join(
         f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
         f"{piece}{draw(st.sampled_from((' ', '. ', chr(10))))}"
         for piece in draw(st.permutations(pieces))
     )
-    return text, unreadable, readable
+    return text, unreadable, readable, 2
 
 
 #: The words of a registry's title, by kind (`registry_titles`): a name, which a title in

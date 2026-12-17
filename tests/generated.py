@@ -3227,11 +3227,13 @@ LINE_CUT_FORMS = ("RE-AIM", "GPS-RT", "SARS-CoV")
 LINE_CUT_HYPHENED_REST = ("a re-", "analysis-based count", "a reanalysis-based", "count")
 #: Lines' ends that join with nothing: a web address cut at one of its hyphens, a rest that
 #: opens on a capital and one that opens on a digit; and a suspended hyphen, its rest "and",
-#: "or" or "versus", which ends no word (round 1 of #1123).
+#: "or", "versus" or "vs", or "to" before a hyphened word, which ends no word (rounds 1 and 3
+#: of #1123).
 LINE_CUT_NOTHING = (("see https://example.org/kites-and-", "winds/report for it"),
                     ("an anti-", "Inflammatory arm"), ("the pre-", "2019 cohort"),
                     ("in low-", "and middle-income sites"), ("the short-", "or long-term arm"),
-                    ("the short-", "versus long-term arm"))  # fmt: skip
+                    ("the short-", "versus long-term arm"), ("in low-", "vs. high-income sites"),
+                    ("from low-", "to middle-income towns"))  # fmt: skip
 #: Words cut before a rest that is a word, "do-" then "nor": joined (round 2 of #1123).
 LINE_CUT_BEFORE_A_WORD = (("do", "nor"), ("mi", "nor"), ("pho", "to"))
 #: What follows a cut word's rest on its line: nothing, words, or a mark and words.

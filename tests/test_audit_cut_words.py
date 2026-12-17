@@ -78,6 +78,11 @@ def test_a_short_form_cut_at_its_hyphen_still_keeps_it() -> None:
     ("first-", "and second-order winds"),
     ("the short-", "or long-term arm"),
     ("the short-", "versus long-term arm"),
+    # Before "vs", and before "to" or "nor" with a hyphened word after it (round 3 of #1123).
+    ("in low-", "vs. high-income sites"),
+    ("from low-", "to middle-income towns"),
+    ("Most sites were in low-", "to middle-income countries (LMICs)."),
+    ("neither short-", "nor long-term use"),
 ])
 def test_no_other_line_s_end_is_joined(texts: tuple[str, ...]) -> None:
     assert _join(*texts) == list(texts)
@@ -90,11 +95,10 @@ def test_a_word_cut_before_a_rest_that_is_a_word_is_joined() -> None:
     assert _join("A pho-", "to was taken.")[0] == "A photo"
 
 
-def test_a_word_cut_before_and_or_or_stays_cut_and_a_hyphen_suspended_before_to_is_joined(
-) -> None:
+def test_a_word_cut_before_and_or_or_or_before_to_and_a_hyphened_word_stays_cut() -> None:
     assert _join("at the Rol-", "and Garros final") == ["at the Rol-", "and Garros final"]
     assert _join("on a col-", "or scale") == ["on a col-", "or scale"]
-    assert _join("from low-", "to middle-income towns")[0] == "from lowto"
+    assert _join("A pho-", "to self-portrait hung.") == ["A pho-", "to self-portrait hung."]
 
 
 def test_a_word_is_not_joined_across_two_paragraphs_or_into_a_heading() -> None:

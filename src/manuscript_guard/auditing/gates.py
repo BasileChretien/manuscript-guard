@@ -319,10 +319,15 @@ _CUT_WORD = re.compile(
 _WORD_REST = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*(?=[^\w-]|$)")
 #: Words a line prints joined by hyphens, "well-known".
 _HYPHENED_WORDS = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)+")
-#: The words a suspended hyphen stands before, "low- and middle-income", "short- or long-term":
-#: a line that ends on such a hyphen cuts no word, and is left as printed for G14 to read as it
-#: did (round 1 of #1123). Not "nor" or "to", the rests of "do-nor" and "pho-to" (round 2).
-_SUSPENDED_BEFORE = frozenset({"and", "or", "versus"})
+#: The words a suspended hyphen stands before, "low- and middle-income", "short- or long-term",
+#: "low- vs. high-income": a line that ends on such a hyphen cuts no word, and is left as
+#: printed for G14 to read as it did (round 1 of #1123).
+_SUSPENDED_BEFORE = frozenset({"and", "or", "versus", "vs"})
+#: Words a suspended hyphen stands before only where a hyphened word follows them on the line,
+#: "low- to middle-income", "short- nor long-term": "do-" then "nor was" is "donor" and "pho-"
+#: then "to was" is "photo" (rounds 2 and 3 of #1123).
+_SUSPENDED_BEFORE_HYPHENED = frozenset({"to", "nor"})
+_HYPHENED_NEXT = re.compile(r"\s+[^\W\d_]+-[^\W\d_]")
 
 
 def _joined(texts: list[str], cited: list[str], paragraphs: tuple[int, ...],
@@ -361,8 +366,8 @@ def _word_cut(first: str, second: str, printed: frozenset[str]) -> tuple[str, bo
     joined as Xpdf's pdftotext joins it, the hyphen dropped, unless the paper prints the word
     on each side of it joined by a hyphen inside a line (`printed`, `_printed_pairs`): a
     compound, "well-known", keeps it (Basile, 2026-12-16, "As Xpdf, paper's own"). A rest that
-    is a word a suspended hyphen stands before, "low-" then "and middle-income", is none
-    (`_SUSPENDED_BEFORE`)."""
+    is a word a suspended hyphen stands before, "low-" then "and middle-income" or "to
+    middle-income", is none (`_suspended`)."""
     form, rest = _BROKEN_FORM.search(first), _FORM_REST.match(second)
     if form is not None and rest is not None:
         if sum(char.isupper() for char in form.group(1) + rest.group()) < 2:
@@ -372,10 +377,19 @@ def _word_cut(first: str, second: str, printed: frozenset[str]) -> tuple[str, bo
     if word is None or rest is None:
         return None
     left, right = word.group(1), rest.group()
-    if not _in_lower_case(left, right) or right.casefold() in _SUSPENDED_BEFORE:
+    if not _in_lower_case(left, right) or _suspended(right, second[rest.end():]):
         return None
     pair = f"{left.rsplit('-', 1)[-1]}-{right.split('-', 1)[0]}".casefold()
     return right, pair in printed
+
+
+def _suspended(right: str, after: str) -> bool:
+    """Whether a line's end on a hyphen is a suspended one: its rest `right` is a word of
+    `_SUSPENDED_BEFORE`, or of `_SUSPENDED_BEFORE_HYPHENED` with a hyphened word next
+    (`after`, the line's words after the rest)."""
+    word = right.casefold()
+    return word in _SUSPENDED_BEFORE or (word in _SUSPENDED_BEFORE_HYPHENED
+                                         and _HYPHENED_NEXT.match(after) is not None)
 
 
 def _in_lower_case(left: str, right: str) -> bool:

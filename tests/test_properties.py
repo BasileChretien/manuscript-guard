@@ -37059,9 +37059,9 @@ def test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_p
     hyphen inside a line, in any case, where the hyphen stays (Basile, 2026-12-16, "As Xpdf,
     paper's own"); its rest is taken with the hyphens of its own; a short form keeps its
     hyphen; a rest that is a word, "do-" then "nor", is joined (round 2 of #1123); and a web
-    address, a rest in capitals or digits, a suspended hyphen before "and", "or" or "versus"
-    (round 1 of #1123), a rest in the next paragraph and a rest that is a heading are not
-    joined. G6's copy is joined as the lines are."""
+    address, a rest in capitals or digits, a suspended hyphen before "and", "or", "versus" or
+    "vs", or before "to" and a hyphened word (rounds 1 and 3 of #1123), a rest in the next
+    paragraph and a rest that is a heading are not joined. G6's copy is joined as the lines are."""
     from manuscript_guard.auditing import gates as gates_module
 
     texts, cited = gates_module._joined(list(drawn["texts"]), list(drawn["cited"]),
@@ -37151,6 +37151,12 @@ def _a_rest_that_is_a_word_joins_nothing(patch: pytest.MonkeyPatch) -> None:
                   frozenset({"and", "or", "nor", "to", "versus", "vs"}))
 
 
+def _a_hyphen_suspended_before_to_cuts_a_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import gates as gates_module
+
+    patch.setattr(gates_module, "_SUSPENDED_BEFORE_HYPHENED", frozenset())
+
+
 def _a_word_two_forms_give_takes_a_hyphen(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.auditing import gates as gates_module
 
@@ -37209,6 +37215,10 @@ BROKEN = {
     ),
     "a suspended hyphen cuts a word": (
         _a_suspended_hyphen_cuts_a_word,
+        test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
+    ),
+    "a hyphen suspended before to cuts a word": (
+        _a_hyphen_suspended_before_to_cuts_a_word,
         test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it,
     ),
     "a rest that is a word joins nothing": (

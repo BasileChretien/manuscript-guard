@@ -140,6 +140,20 @@ features:
     tests: [tests/test_plugin.py, tests/test_skillcopy.py]
     docs: docs/agent-tools.md
 
+  - id: skills-edition
+    stage: start
+    title: The skills alone
+    says: >-
+      Writes the skills, without the hooks, to a repository of their own at each release, for
+      Anthropic's plugin directory, which takes a plugin with hooks only from an organization
+      it has verified.
+    status: partial
+    tests: [tests/test_skills_edition.py]
+    docs: CONTRIBUTING.md#the-skills-only-edition
+    limits: >-
+      The edition's repository is empty until the release workflow first pushes to it, once
+      its deploy key is in place, and the directory has it only once the maintainer submits it.
+
   - id: agent-hooks
     stage: start
     title: Hooks that catch slips

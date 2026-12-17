@@ -142,9 +142,9 @@ itself (`manuscript-guard sign --as <them> --finding PACKAGE/custodian/...`). Ne
 sends only when they ask it to, with their token in the environment (docs/deposit.md):
 `--reserve-doi` makes a Zenodo draft with its DOI reserved and, for a release, writes it
 into `paper.yaml` as `package.doi` once they say yes; `--stage` sends the bundle to that
-draft, or as a private OSF project; `--publish` publishes the draft. The hooks put the
-first two to the author, and refuse `--publish` to you: it asks the author to type the DOI
-at a terminal, and a published record cannot be deleted. Never pass `--yes` for them, and
+draft, or as a private OSF project; `--publish` publishes the draft. Where the hooks run,
+they put the first two to the author and refuse `--publish` to you: it asks the author to
+type the DOI at a terminal, and a published record cannot be deleted. Never pass `--yes` for them, and
 never write `package.doi` or a file under `deposit/` yourself: the DOI is the repository's
 answer, recorded in the receipt `deposit` writes. Where they deposit by hand instead, they reserve
 the DOI at their repository, write it as `package.doi`, run `package` again so that the

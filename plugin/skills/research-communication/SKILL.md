@@ -140,8 +140,8 @@ records, and writes nothing; say that absence may be their privacy setting.
 ## 6. What is never yours to do
 
 - Run `communicate publish --post` or `communicate approve`, `publish researchgate --done`
-  or `publish <channel> --abandon`: each is the author's word or the author's post. The hooks
-  refuse the first and put the others to the person.
+  or `publish <channel> --abandon`: each is the author's word or the author's post. Where the
+  hooks run, they refuse the first and put the others to the person.
 - Edit anything under `communication/approvals/` or `communication/published/`.
 - Share, post or send anything. E-mails are drafts only; ResearchGate is added by hand, by
   the author, following `communication/guides/researchgate-steps.md`.

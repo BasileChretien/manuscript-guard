@@ -138,9 +138,9 @@ each method they decide, they record:
 ```
 
 `adapt` says in `why` what is changed. A decision is the person's: G12 refuses a model's
-name in `decided_by` (`similar-decision-not-human`), and the write hook puts to the person
-any edit that records, removes or changes a decision, or changes the method it was of. The
-methods appraised and not decided are counted (`similar-undecided`).
+name in `decided_by` (`similar-decision-not-human`), and where the hooks run the write hook
+puts to the person any edit that records, removes or changes a decision, or changes the
+method it was of. The methods appraised and not decided are counted (`similar-undecided`).
 
 ## 5. Take a method into the plan, with its citations
 

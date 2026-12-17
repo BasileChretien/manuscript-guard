@@ -187,7 +187,8 @@ tells the author whether the claim stands.
 Two things are the author's alone, and you never do them: saying that a sentence the list read
 makes no claim about the literature (`--novelty ... --not-a-claim --why ...`), and filing a
 search they ran by hand in a database the tool cannot reach (`--hand-search c7 FILE`), which
-adds to the record and never stands in for N1 or N2. The hook asks before either.
+adds to the record and never stands in for N1 or N2. Where the hooks run, they ask before
+either.
 
 ## If you are a model doing this
 

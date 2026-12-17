@@ -16,7 +16,7 @@ runs:
     - id: pins
       shell: bash
       run: echo "pandoc=$(python3 -c "import json; print(json.load(open('web/pins.json'))['pandoc']['version'])")" >> "$GITHUB_OUTPUT"
-    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: "3.13"
         cache: pip
@@ -24,7 +24,7 @@ runs:
     - uses: r-lib/actions/setup-pandoc@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
       with:
         pandoc-version: ${{ steps.pins.outputs.pandoc }}
-    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: "22"
         cache: npm

@@ -72,13 +72,15 @@ def swap(root: Path, old: str, new: str) -> None:
 
 
 def test_the_example_passage_is_verified_and_the_others_counted(project: Path) -> None:
+    """Two passages: the invented one, and the one of the work the example cites by its DOI
+    (A1)."""
     found = report(project)
-    assert found.counts["passages_verified"] == 1
-    assert found.counts["cited_statements"] == 3
-    assert found.counts["cited_statements_with_passage"] == 1
+    assert found.counts["passages_verified"] == 2
+    assert found.counts["cited_statements"] == 4
+    assert found.counts["cited_statements_with_passage"] == 2
     [note] = found.findings
     assert (note.code, note.severity) == ("statements-without-passage", INFO)
-    assert note.message.endswith(": 2 of 3")
+    assert note.message.endswith(": 2 of 4")
 
 
 @pytest.mark.parametrize(
@@ -98,7 +100,7 @@ def test_a_project_that_cites_nothing_has_no_note(project: Path) -> None:
     path.write_text(path.read_text(encoding="utf-8").replace("@", ""), encoding="utf-8")
     found = report(project, "submission")
     assert found.counts["cited_statements"] == 0
-    assert [f.code for f in found.findings] == ["passage-stale"]
+    assert [f.code for f in found.findings] == ["passage-stale", "passage-stale"]
 
 
 def test_check_runs_the_gate_at_the_project_stage(project: Path, capsys) -> None:
@@ -106,7 +108,7 @@ def test_check_runs_the_gate_at_the_project_stage(project: Path, capsys) -> None
     printed = json.loads(capsys.readouterr().out)
     [note] = [f for f in printed["findings"] if f["code"] == "statements-without-passage"]
     assert note["severity"] == WARN
-    assert printed["counts"]["cited_statements_with_passage"] == 1
+    assert printed["counts"]["cited_statements_with_passage"] == 2
 
 
 # ------------------------------------------------------- belonging to the sentence
@@ -160,8 +162,8 @@ def test_a_sentence_that_gains_a_methods_anchor_keeps_its_passage(
     the sentence to the next, and the author had to move anchors to keep them."""
     swap(project, old, new)
     found = report(project)
-    assert found.counts["cited_statements"] == 3
-    assert found.counts["cited_statements_with_passage"] == 1
+    assert found.counts["cited_statements"] == 4
+    assert found.counts["cited_statements_with_passage"] == 2
     assert "passage-stale" not in [f.code for f in found.findings]
 
 
@@ -185,11 +187,11 @@ def test_a_sentence_that_moves_keeps_its_passage(project: Path) -> None:
     moved = text[start:end]
     elsewhere = text.replace(moved, "").replace("# Discussion\n", f"# Discussion\n\n{moved}\n\n")
     path.write_text(elsewhere, encoding="utf-8")
-    assert report(project).counts["cited_statements_with_passage"] == 1
+    assert report(project).counts["cited_statements_with_passage"] == 2
     path.write_text(text.replace(moved, ""), encoding="utf-8")
     supplement = project / "manuscript" / "supplementary" / "s9.md"
     supplement.write_text(f"# More\n\n{moved}\n", encoding="utf-8")
-    assert report(project).counts["cited_statements_with_passage"] == 1
+    assert report(project).counts["cited_statements_with_passage"] == 2
 
 
 @pytest.mark.parametrize(
@@ -300,7 +302,7 @@ def test_a_passage_not_in_the_only_stored_abstract_is_unchecked_not_failed(proje
     assert found.counts["passages_unchecked"] == 1
     (sources / f"{CLASS}.abstract.txt").write_text(
         "A signal was detected for the class as a whole.\n", "utf-8")
-    assert report(project).counts["passages_verified"] == 1
+    assert report(project).counts["passages_verified"] == 2
 
 
 def test_a_passage_of_a_work_whose_copy_is_kept_out_of_git_is_noted(project: Path) -> None:
@@ -331,7 +333,7 @@ def test_a_passage_not_in_the_abstract_here_waits_for_the_full_text_kept_away(
     assert ("passage-not-here", INFO) in said(project)
     (sources / f"{CLASS}.abstract.txt").write_text(
         "A signal was detected for the class as a whole.\n", "utf-8")
-    assert report(project).counts["passages_verified"] == 1
+    assert report(project).counts["passages_verified"] == 2
     # A copy git does not ignore is not kept out of git: it is unchecked, as before.
     (sources / f"{CLASS}.abstract.txt").unlink()
     (project / ".gitignore").unlink()
@@ -742,7 +744,7 @@ def test_passages_lists_each_statement_and_writes_nothing(project: Path, capsys)
     printed = capsys.readouterr().out
     assert "@fictionalClassSignal2019: passage 1, Abstract, Results: verified" in printed
     assert "@fictionalHepaticCohort2021: no passage (fictionalHepaticCohort2021.txt)" in printed
-    assert printed.rstrip().endswith("a work they cite: 1 of 3; stale passages: 0")
+    assert printed.rstrip().endswith("a work they cite: 2 of 4; stale passages: 0")
     assert sorted(p.read_bytes() for p in project.rglob("*") if p.is_file()) == before
 
 

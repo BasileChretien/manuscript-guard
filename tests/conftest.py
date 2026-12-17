@@ -473,6 +473,50 @@ def cited_from_zotero_alone(root: Path) -> Path:
     return root
 
 
+#: The paragraph of the example's Discussion that cites a real work by its DOI (A1).
+EXAMPLE_DOI_PARAGRAPH = (
+    "The number of published disproportionality analyses has risen quickly in recent years, and\n"
+    "with it concern about a lack of transparency and about results being\n"
+    f"misread [@{EXAMPLE_DOI_KEY}].\n\n"
+)
+
+
+def before_the_example_cited_a_doi(root: Path) -> Path:
+    """The example at `root` as it stood before it cited a work by its DOI (A1): the paragraph
+    that cites it, the block `lookup` wrote in references.bib, the lookup record, the passage,
+    the stored copy and review round 14, which read the paragraph, all taken out. For a test
+    whose fixture was made from the example before, such as a document saved in Word, or that
+    counts the example's references, lookups, passages or items to check."""
+    import shutil
+
+    from manuscript_guard.literature import written
+
+    main = root / "manuscript" / "main.md"
+    text = main.read_text(encoding="utf-8")
+    assert text.count(EXAMPLE_DOI_PARAGRAPH) == 1, "the example's paragraph citing its DOI moved"
+    main.write_bytes(text.replace(EXAMPLE_DOI_PARAGRAPH, "").encode("utf-8"))
+    literature = root / "literature"
+    bib = literature / "references.bib"
+    found = written.parts(bib.read_text(encoding="utf-8"))
+    bib.write_bytes((found.before.rstrip("\n") + "\n" + found.after).encode("utf-8"))
+    passages = literature / "passages.yaml"
+    text = passages.read_text(encoding="utf-8")
+    start = text.index(f'\n  - sentence: >-\n      {EXAMPLE_DOI_PARAGRAPH.split(" ")[0]} number')
+    end = text.find("\n  - ", start + 1)
+    text = (text[:start] + (text[end:] if end != -1 else "")).replace(
+        "as the ledger says, but for one. The article cited by its DOI is\n# real and open access "
+        "(CC BY 4.0): its text is stored as Europe PMC serves it, and its\n# record and its entry "
+        "are the ones `manuscript-guard lookup` wrote.\n", "as the ledger says.\n")
+    passages.write_bytes(text.encode("utf-8"))
+    (literature / "lookups" / "doi%3a10.3389%2ffphar.2024.1488725.yaml").unlink()
+    if not any((literature / "lookups").iterdir()):
+        (literature / "lookups").rmdir()
+    (literature / "sources" / "doi_10.3389_fphar.2024.1488725.txt").unlink()
+    (root / "review" / "panel-14.yaml").unlink()
+    shutil.rmtree(root / "review" / "round-14")
+    return root
+
+
 # ---------------------------------------------------------------------------- linear time
 
 #: A linear scan takes 8 times as long on 8 times the input, and a quadratic one 64 times.

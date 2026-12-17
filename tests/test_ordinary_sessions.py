@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from conftest import before_the_example_cited_a_doi
 from test_corruption import (
     _WORD_BLOCK,
     _joined_up,
@@ -318,13 +319,17 @@ def _paper(root: Path, name: str) -> None:
 
 @pytest.fixture(scope="module")
 def papers(built_example: Path, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    """Each paper built once, with its record beside it; a session works on a copy."""
+    """Each paper built once, with its record beside it; a session works on a copy. The
+    example is taken as it stood when these sessions were written, before it cited a work
+    by its DOI. That paragraph would sit between two that these sessions take to be
+    neighbours."""
     from manuscript_guard.cli import main
 
     built = {}
     for name in ("example", "lists", "kinds", "callout", "own"):
         root = tmp_path_factory.mktemp(name) / "paper"
         shutil.copytree(built_example, root, ignore=shutil.ignore_patterns("build"))
+        before_the_example_cited_a_doi(root)
         _paper(root, name)
         assert main(["build", str(root), "--offline", "--skip-checks"]) == 0, name
         built[name] = root

@@ -70,12 +70,14 @@ def _cite(project: Path, twin: Path, key: str, preamble: str,
 
 
 def _undefined(project: Path) -> tuple[str, ...]:
-    """The citations the main text's compile left undefined."""
+    """The keys of the citations the main text's compile left undefined. The build lists each
+    as `citation <key>`, beside the references it left undefined."""
     root = load_project(project)[0]
     namespace, results = load_namespace(root)[:2]
     main, *_ = latex_build.build_latex(root, namespace, results)
     assert main.pdf.is_file(), main
-    return main.undefined
+    return tuple(left.removeprefix("citation ") for left in main.undefined
+                 if left.startswith("citation "))  # fmt: skip
 
 
 @needs_bibtex
@@ -122,11 +124,15 @@ def test_biber_cannot_read_a_key_holding_what_g7_says_it_cannot(
     project: Path, twin: Path, held: str,
 ) -> None:
     """Each character of `BIBER_UNREADABLE` in a key leaves its citation undefined under
-    biber, or stops the build: what `identifier-key-latex` says, as this TeX reads it."""
+    biber, or stops the build: what `identifier-key-latex` says, as this TeX reads it. Biber
+    then reads none of the `.bib`, and the example's own citations are undefined with it. The
+    build takes a key in LaTeX's warning to its first quotation mark, so it names no key
+    holding one (Known gaps)."""
     key = f"doi:10.5555/a{held}b"
     _cite(project, twin, key, _BIBLATEX[0], _BIBLATEX[1])
     try:
         undefined = _undefined(project)
     except BuildError:
         return
-    assert key in undefined, undefined
+    assert {"fictionalHepaticCohort2021", "fictionalClassSignal2019"} <= set(undefined)
+    assert (key in undefined) == (held != "'"), undefined

@@ -14,7 +14,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import pytest
-from conftest import cited_from_zotero_alone
+from conftest import before_the_example_cited_a_doi, cited_from_zotero_alone
 
 from manuscript_guard.docxtext import Block
 from manuscript_guard.roundtrip import (
@@ -5568,9 +5568,11 @@ def test_a_word_changed_in_word_keeps_the_bold_and_straight_quotes_beside_it(
     apostrophe came back curly. Only the two words are written now.
     The fixture is the example as it was built that day: a change to the example's
     manuscript, or to what the build prints of it, makes the count of merges fail, and
-    the document is then saved again in Word as above."""
+    the document is then saved again in Word as above. The paragraph that cites a work by
+    its DOI, added since with what it brings (A1), is taken out instead."""
     from manuscript_guard.cli import main
 
+    before_the_example_cited_a_doi(project)
     path = project / "manuscript" / "main.md"
     before = path.read_text(encoding="utf-8")
     assert main(["build", str(project), "--offline"]) == 0
@@ -11693,9 +11695,11 @@ NOTED = (
 
 
 def _built_noted(project: Path) -> Path:
-    """The example built with its last paragraph as `NOTED`."""
+    """The example built with its last paragraph as `NOTED`, as it stood when Word saved the
+    documents read against it: before it cited a work by its DOI."""
     from manuscript_guard.cli import main
 
+    before_the_example_cited_a_doi(project)
     source = project / "manuscript" / "main.md"
     text = source.read_text(encoding="utf-8")
     assert "None declared." in text

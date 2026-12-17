@@ -3565,6 +3565,11 @@ Open, recorded as each change landed:
     drafting on, though a build for Word reads them with citeproc (Basile, keys by engine,
     2026-12-17).
     Pinned by `tests/test_corruption.py::test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys`.
+  - Where such a key is cited all the same, biber reads none of the `.bib`, and every
+    citation of the document is left undefined. The build lists the citations LaTeX left
+    undefined, each key taken to the first quotation mark of LaTeX's warning, so a key
+    holding `'` is not among them.
+    Pinned by `tests/test_latex_identifier_keys.py::test_biber_cannot_read_a_key_holding_what_g7_says_it_cannot`.
 - **natbib loaded after babel's French stops at an identifier key.** babel's French makes
   `:` an active character, and a LaTeX paper that loads natbib after it stops at the first
   key holding one, every identifier key among them ("Missing \endcsname inserted", measured

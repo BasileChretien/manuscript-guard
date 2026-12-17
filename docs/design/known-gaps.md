@@ -16003,6 +16003,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     availability" is a data statement here, while the profile's data policy is not applied
     to it and no package DOI is looked for in it.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
+  - A Data availability heading's number is set aside, for this check and for G4's own data
+    checks alike, in digits ("6.", "6.1") or in letters in capitals: a Roman numeral with its
+    stop or without ("IV.", "IV"), as G4's reading of the declarations takes one off another
+    kind's heading, and a capital letter with its stop ("A."), as IEEE's template letters a
+    subsection (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not,
+    and the heading is then no data statement: G4's reading of the declarations sets none
+    aside either. A capital letter without its stop is a word ("A data sharing agreement").
+    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`.
   - Only the notes that say a statement is not stated give way to this check's finding. A
     label over a placeholder, with a grant on record, is also `funding-grant-missing` beside
     `declaration-missing`; a heading over one, with a model on record, is also

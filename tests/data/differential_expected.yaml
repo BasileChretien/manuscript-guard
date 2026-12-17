@@ -24,6 +24,20 @@
 # Spent entries may stay as a record or go; the list is not read for them.
 
 expected:
+  - reading: statements
+    why: >-
+      a Data availability heading numbered in letters, a Roman numeral with its stop or
+      without it ("IV. Data availability", "IV Data availability") or a capital letter with
+      its stop ("A. Data availability"), is the statement, as one numbered in digits is
+      (data_statement.NUMBERED): the generated papers now hold one under each, and the base
+      says the data statement is missing from them. Every other paper reads the same, the
+      Methods subsection each now holds ("A data sharing agreement between the sites") a
+      statement of no kind on both sides
+  - reading: data statement found
+    why: >-
+      a new reading, G4's data checks' statement_text, over the same papers: under a heading
+      numbered in letters the working tree finds the statement and the base finds none; every
+      other paper gives the same text, or none, on both sides
   - reading: pdf headings
     why: >-
       a PDF's line under the Abstract's last heading that holds a summary of the paper's name

@@ -7602,12 +7602,12 @@ def _the_other_authors_say_none_for_all(patch: pytest.MonkeyPatch) -> None:
 
 # ------------------------------------------------- the statements every paper makes
 
-from generated import DECLARED_PLANTED, statement_papers  # noqa: E402
+from generated import DECLARED_BODIES, DECLARED_PLANTED, statement_papers  # noqa: E402
 
 
 @holds(100, statement_papers())
 def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said(
-    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str]],
+    drawn: tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]],
 ) -> None:
     """G4 finds each statement every paper makes under a heading, numbered or not, after a
     label of any of four shapes, as a sentence of a Declarations section, and an ethics
@@ -7618,17 +7618,27 @@ def test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_s
     empty subsection alone is no gap of its own. Each statement taken out is the one
     missing, its label left over a comment or a placeholder heading nothing, the label after
     it a Data availability or an AI-use one, a CRediT role stating no funding; and each
-    emptied under its heading is said by that heading alone (`gates/statements.py`)."""
+    emptied under its heading is said by that heading alone (`gates/statements.py`). A Data
+    availability heading numbered in letters, "IV. Data availability", "IV Data availability"
+    or "A. Data availability", is the statement for G4's data checks too, and a subsection
+    whose title opens with a word of one letter, "A data sharing agreement", is none for
+    either (`data_statement.NUMBERED`)."""
+    from manuscript_guard.gates.data_statement import statement_text
     from manuscript_guard.gates.statements import empty_headings, missing, stated
 
     planted = list(DECLARED_PLANTED)
-    paper, removed, emptied, restated = drawn
-    for text in (paper, *restated):
+    paper, removed, emptied, restated, numbered = drawn
+    for text in (paper, *restated, *numbered):
         shown = sorted(heading.title for heading in empty_headings(text))
         assert shown == sorted(planted), (shown, text)
         assert missing(stated(text)) == [], (stated(text), text)
+    for text in numbered:
+        found = statement_text(text)
+        assert found is not None and DECLARED_BODIES["data"] in found, (found, text)
     for kind, changed in removed:
         assert missing(stated(changed)) == [kind], (kind, stated(changed), changed)
+        if kind == "data":
+            assert statement_text(changed) is None, changed
     for kind, title, changed in emptied:
         said = stated(changed)
         assert said.get(kind) == "empty" and missing(said) == [], (kind, said, changed)
@@ -7768,7 +7778,41 @@ def _availability_of_code_is_a_data_statement(patch: pytest.MonkeyPatch) -> None
     from manuscript_guard.gates import statements
 
     title = statements._DATA_TITLE + "|availability of (?:the )?code"
-    patch.setattr(statements, "_DATA_HEADING", re.compile(rf"^[\W\d]*(?:{title})\b", re.I))
+    patch.setattr(statements, "_DATA_HEADING",
+                  re.compile(rf"{statements.NUMBERED}(?:{title})\b", re.I))
+
+
+def _numbered(patch: pytest.MonkeyPatch, number: str) -> None:
+    """Both readings of a Data availability heading with `number` before its title, in place
+    of `data_statement.NUMBERED`."""
+    from manuscript_guard.gates import data_statement, statements
+
+    patch.setattr(statements, "_DATA_HEADING",
+                  re.compile(rf"{number}(?:{statements._DATA_TITLE})\b", re.I))
+    patch.setattr(data_statement, "HEADING",
+                  data_statement.HEADING.replace(data_statement.NUMBERED, number, 1))
+
+
+def _a_data_heading_s_number_in_letters_is_part_of_its_title(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    """Marks and digits alone before the title, as both readings were written before."""
+    _numbered(patch, r"^[\W\d]*")
+
+
+def _g4_s_data_checks_read_no_number_in_letters(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import data_statement
+
+    patch.setattr(data_statement, "HEADING", data_statement.HEADING.replace(
+        data_statement.NUMBERED, r"^[\W\d]*", 1))
+
+
+def _a_roman_numeral_without_its_stop_is_no_number(patch: pytest.MonkeyPatch) -> None:
+    _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.|[A-Z]\.)\s+)?")
+
+
+def _a_word_of_one_letter_is_a_heading_s_number(patch: pytest.MonkeyPatch) -> None:
+    _numbered(patch, r"^[\W\d]*(?:(?-i:[IVX]+\.?|[A-Z]\.?)\s+)?")
 
 
 def _a_label_opens_no_statement(patch: pytest.MonkeyPatch) -> None:
@@ -49346,6 +49390,22 @@ BROKEN = {
     ),
     "Availability of code is a data statement": (
         _availability_of_code_is_a_data_statement,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a data heading's number in letters is part of its title": (
+        _a_data_heading_s_number_in_letters_is_part_of_its_title,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "G4's data checks read no number in letters": (
+        _g4_s_data_checks_read_no_number_in_letters,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a Roman numeral without its stop is no heading's number": (
+        _a_roman_numeral_without_its_stop_is_no_number,
+        test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
+    ),
+    "a word of one letter is a heading's number": (
+        _a_word_of_one_letter_is_a_heading_s_number,
         test_each_statement_is_found_however_it_is_written_and_an_empty_heading_is_said,
     ),
     "a tag in a saved page is a space": (

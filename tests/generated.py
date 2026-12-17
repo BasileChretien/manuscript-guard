@@ -13904,6 +13904,18 @@ ETHICS_FORMS = ("numbered heading", "plain alone", "methods", "denial")
 #: The Data availability statement's headings that `data_statement.HEADING` does not read.
 DATA_TITLES_NEW = ("Code and data availability", "Data, Materials, and Software Availability",
                    "Data accessibility", "Data and software availability")  # fmt: skip
+#: The Data availability statement's headings that `data_statement.HEADING` reads too, which a
+#: generated paper numbers in letters.
+DATA_TITLES_READ = ("Data availability", "Data availability statement", "Data sharing",
+                    "Availability of data and materials", "Data and code availability statement")
+#: A heading's number in letters (`data_statement.NUMBERED`): Roman numerals, "I", "V" and "X"
+#: among them, which are words of one letter too, and capital letters.
+DATA_NUMERALS = ("I", "V", "X", "IV", "VII", "XII")
+DATA_LETTERS = ("A", "B", "C", "H")
+#: A Methods subsection that opens with a word of one letter before a Data availability
+#: statement's title: no number without its stop, and no statement.
+ONE_LETTER_TITLES = ("A data sharing agreement between the sites",
+                     "A data availability audit of the registries")  # fmt: skip
 #: What a Declarations section says before its statements, stating none of them.
 DECLARED_OPENING = "The statements below are the authors' own."
 #: The headings every generated paper holds with nothing printed under them.
@@ -13914,7 +13926,7 @@ DECLARED_PLANTED = ("Limitations", "Notes on the data", "Supplementary figures",
 @st.composite
 def statement_papers(
     draw: st.DrawFn,
-) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str]]:
+) -> tuple[str, list[tuple[str, str]], list[tuple[str, str, str]], list[str], list[str]]:
     """A paper that makes every standard statement, each in a form of its own, and the
     papers made from it: for each kind, the paper without its statement, a label of it left
     over a comment or a placeholder in its Declarations section, and again over a comment
@@ -13925,13 +13937,19 @@ def statement_papers(
     written as a sentence of the Declarations section; for each kind under a heading, the
     paper with nothing printed under that heading; and the papers that state the same in
     other forms: the ethics statement in each of its four, and the Data availability
-    statement under each heading G4's own data checks do not read.
+    statement under each heading G4's own data checks do not read. And last, the papers whose
+    Data availability statement is under a heading numbered in letters, under a title G4's
+    data checks read too, in any case: after a Roman numeral with its stop, the same numeral
+    without it ("I", "V" and "X" among those drawn, which are words of one letter too) and a
+    capital letter with its stop, each in every example.
 
     In every example the five kinds other than ethics take, between them, each of five
     forms: a heading, a label that opens its paragraph, a plain label, a label alone in its
     paragraph and a sentence of a Declarations section; ethics is under a numbered heading,
     after a plain label alone, a sentence of the Methods or a denial in the Introduction.
-    Every example also holds a Methods heading whose words are all in its subsection; a
+    Every example also holds a Methods heading whose words are all in its subsections, one of
+    them titled with a word of one letter before a Data availability statement's title ("A
+    data sharing agreement between the sites"), which is no number and no statement; a
     heading over a comment ("Limitations"), one over an empty subsection alone ("Appendix"
     over "Notes on the data", Markdown's comment idiom under it), one over a placeholder G6
     passes ("Supplementary figures") and one over a placeholder G6 fails ("Supplementary
@@ -13976,6 +13994,9 @@ def statement_papers(
     last = f"# {draw(st.sampled_from(DECLARED_LAST_REFERENCES))}\n"
     own_list = f"# {draw(st.sampled_from(DECLARED_REFERENCES))}\n" + draw(
         st.sampled_from(("", "\n::: {#refs}\n:::\n")))
+    one_letter = draw(st.sampled_from(ONE_LETTER_TITLES))
+    numeral, letter = draw(st.sampled_from(DATA_NUMERALS)), draw(st.sampled_from(DATA_LETTERS))
+    read = case[draw(st.sampled_from(sorted(case)))](draw(st.sampled_from(DATA_TITLES_READ)))
 
     def paper(left_out: str | None = None, emptied: str | None = None,
               left_in: str = "declarations", shaped: dict[str, str] | None = None,
@@ -13998,7 +14019,8 @@ def statement_papers(
         if shapes["ethics"] == "methods" and written("ethics"):
             design += " " + ETHICS_IN_METHODS
         blocks = {
-            "methods": f"# Methods\n\n## Design\n\n{design}\n",
+            "methods": f"# Methods\n\n## Design\n\n{design}\n\n## {one_letter}\n\n"
+                       "The sites shared their records weekly.\n",
             "limitations": f"# Limitations\n\n{comment.format(words['limitations'])}\n",
             "appendix": f"# Appendix\n\n## Notes on the data\n\n{DECLARED_IDIOM}\n",
             "figures": f"# Supplementary figures\n\n{placeholder}\n",
@@ -14071,8 +14093,10 @@ def statement_papers(
     restated.append(paper(shaped={"funding": "declarations"}, emphasised=True))
     restated += [paper(shaped={"data": "heading"}, retitled={"data": title})
                  for title in DATA_TITLES_NEW]  # fmt: skip
+    numbered = [paper(shaped={"data": "heading"}, retitled={"data": number + read})
+                for number in (f"{numeral}. ", f"{numeral} ", f"{letter}. ")]  # fmt: skip
     return (paper(), removed, [(kind, shown[kind], paper(emptied=kind)) for kind in headed],
-            restated)
+            restated, numbered)
 
 
 # --------------------------------------------------- the head over a fetched PDF's title
@@ -30712,7 +30736,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "statements": st.one_of(
         statement_papers().flatmap(lambda drawn: st.sampled_from(
             [drawn[0], *(text for _kind, text in drawn[1]),
-             *(text for _kind, _title, text in drawn[2]), *drawn[3]])),
+             *(text for _kind, _title, text in drawn[2]), *drawn[3], *drawn[4]])),
+        texts(),
+    ),  # fmt: skip
+    "data statement found": st.one_of(
+        statement_papers().flatmap(lambda drawn: st.sampled_from(
+            [drawn[0], *(text for _kind, text in drawn[1]), *drawn[3], *drawn[4]])),
         texts(),
     ),  # fmt: skip
     "deposit named": texts(DOI_NAMED + DOI_NOT_NAMED + DOI_IN_A_GAP),

@@ -10,9 +10,6 @@ The audit was run on the Word file and on the PDF Word made of it, then again on
 mistakes were corrected. The page says which mistakes it found, which it missed, and what
 else it said, right or wrong.
 
-> **Not yet read by the toolkit's author.** The verdicts are those of the agent that built
-> the paper. This note goes when he has read them.
-
 ## What it shows, and what it does not
 
 - **It shows what each check does on a whole paper.** It does not say how often the audit

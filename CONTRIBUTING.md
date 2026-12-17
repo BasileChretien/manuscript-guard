@@ -97,6 +97,14 @@ change, and on a change that moves the day and releases nothing. A bump green be
 request that changes the package merged is merged with main first: merged as it was, it turns
 `main` red and is not published, and the next bump raises both.
 
+The VS Code extension, `editors/vscode`, has a number of its own in the same way: the release
+in which it last changed (0.0.0 until its first). A pull request that changes it runs `python
+tools/r_version.py` too, which records the change in
+`src/manuscript_guard/data/vscode_extension.json`, and the bump's `raise` writes the release's
+number in its `package.json` and `package-lock.json`. `tests/test_vscode_extension.py` holds it
+as `tests/test_r_package.py` holds the R package. CI's `vscode-extension` job installs it with
+`npm ci`, compiles it and packages the `.vsix`; publishing it is the maintainer's.
+
 ## Releases on PyPI
 
 Every number on `main` goes to PyPI, with nobody's click. When a push to `main` raises the

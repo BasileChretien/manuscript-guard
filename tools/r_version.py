@@ -19,6 +19,11 @@ Two people run this:
 `tests/test_r_package.py` fails on a package whose code is neither the one recorded as released
 nor the one recorded as waiting, and, where it can see the commit a change is made on, on a
 release that leaves a change waiting or records no day of its own.
+
+The VS Code extension, `editors/vscode`, has a version of its own in the same way (Basile,
+2026-12-16), recorded in `data/vscode_extension.json`: a pull request that changes it runs this
+tool too, and the release's `raise` gives it its number in `package.json` and
+`package-lock.json`. `tests/test_vscode_extension.py` holds it as the R package is held.
 """
 
 from __future__ import annotations
@@ -227,6 +232,106 @@ def raise_version() -> str:
     return f"r/manuscriptguard is now {release}, in DESCRIPTION, emit.R and {RECORD.name}; {day}"
 
 
+# ----------------------------------------------------------------------- the VS Code extension
+
+#: The root package's name and version, as `package.json` has them once and `package-lock.json`
+#: twice: at its top and as the package `""`. No dependency has the extension's name.
+NAMED = re.compile(r'(?m)^( +"name": "manuscript-guard",\n +"version": ")([^"\n]+)(")')
+#: Where the extension's number is written, and how many times in each file.
+EXTENSION_PLACES = {"package.json": 1, "package-lock.json": 2}
+#: What the extension is made of: its files at the top, and its code. Not what npm installs or
+#: the compiler writes.
+EXTENSION_TOP = ("package.json", "package-lock.json", "tsconfig.json", "README.md", "LICENSE",
+                 "icon.png", ".vscodeignore")  # fmt: skip
+EXTENSION_SCHEMA = "manuscript-guard/vscode-extension/1"
+
+
+def extension() -> Path:
+    """The extension's folder, read from REPO when asked, as the tests move REPO."""
+    return REPO / "editors" / "vscode"
+
+
+def extension_record_path() -> Path:
+    return REPO / "src" / "manuscript_guard" / "data" / "vscode_extension.json"
+
+
+def extension_written() -> dict[str, list[str]]:
+    """The versions each place of the extension gives, by file."""
+    found = {}
+    for name, times in EXTENSION_PLACES.items():
+        numbers = [one.group(2) for one in NAMED.finditer(_text(extension() / name))]
+        if len(numbers) != times:
+            raise ValueError(f"{name} gives the extension's version {len(numbers)} times, not "
+                             f"{times}")  # fmt: skip
+        found[name] = numbers
+    return found
+
+
+def _extension_files() -> list[Path]:
+    folder = extension()
+    found = [folder / name for name in EXTENSION_TOP if (folder / name).is_file()]
+    found += [path for path in (folder / "src").rglob("*.ts") if path.is_file()]
+    return sorted(found, key=lambda one: one.relative_to(folder).as_posix())
+
+
+def extension_digest() -> str:
+    """The extension's digest, as the package's: line endings and its own version left out."""
+    whole = hashlib.sha256()
+    for path in _extension_files():
+        name = path.relative_to(extension()).as_posix()
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        if name in EXTENSION_PLACES:
+            data = NAMED.sub(r"\1\3", data.decode("utf-8")).encode("utf-8")
+        whole.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
+    return whole.hexdigest()
+
+
+def extension_record() -> dict:
+    return json.loads(extension_record_path().read_text(encoding="utf-8"))
+
+
+def _write_extension(held: dict) -> None:
+    extension_record_path().write_text(json.dumps(held, indent=2) + "\n", encoding="utf-8",
+                                       newline="\n")  # fmt: skip
+
+
+def note_extension() -> str:
+    """Record the extension as it stands: waiting for a release, where it is not the released."""
+    if not extension_record_path().is_file():
+        return "no VS Code extension here: nothing of it is recorded"
+    held, now = extension_record(), extension_digest()
+    waiting = None if now == held["sha256"] else now
+    if held.get("waiting") == waiting:
+        return f"{extension_record_path().name} is as it should be"
+    held.pop("waiting", None)
+    if waiting is not None:
+        held["waiting"] = waiting
+    _write_extension(held)
+    if waiting:
+        return "editors/vscode is recorded as changed; the next release raises its version"
+    return f"editors/vscode is what {held['version']} was released with"
+
+
+def raise_extension(release: str) -> str:
+    """Give the extension the release's number where it has changed since its own. Run after
+    `raise_version`, which refuses a release that is not one before anything moves."""
+    if not extension_record_path().is_file():
+        return "no VS Code extension here: nothing of it moves"
+    held, now = extension_record(), extension_digest()
+    at = at_base(extension_record_path().relative_to(REPO).as_posix())
+    before = json.loads(at)["version"] if at is not None else held["version"]
+    if now == held["sha256"] and held["version"] in (before, release):
+        note_extension()
+        return f"editors/vscode has not changed since {held['version']}: its version stays"
+    for name in EXTENSION_PLACES:
+        path = extension() / name
+        text = NAMED.sub(lambda found: found.group(1) + release + found.group(3), _text(path))
+        path.write_text(text, encoding="utf-8", newline="\n")
+    _write_extension({"schema": EXTENSION_SCHEMA, "version": release, "sha256": now})
+    return (f"editors/vscode is now {release}, in package.json, package-lock.json and "
+            f"{extension_record_path().name}")  # fmt: skip
+
+
 def main(arguments: list[str]) -> int:
     if arguments not in ([], ["raise"]):
         print(__doc__, file=sys.stderr)
@@ -236,6 +341,7 @@ def main(arguments: list[str]) -> int:
     except NotARelease as exc:
         print(f"nothing is raised: {exc}", file=sys.stderr)
         return 1
+    print(raise_extension(toolkit()) if arguments else note_extension())
     return 0
 
 

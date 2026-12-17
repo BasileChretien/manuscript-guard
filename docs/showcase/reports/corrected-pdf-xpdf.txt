@@ -1,0 +1,186 @@
+Audited 1 file(s) against 95 distinct numbers from 6 output file(s).
+170 numbers read: 21 set aside as conventions and references (years, citation and figure numbers, the 95 of a 95% CI and the like), 56 found in the outputs, 79 found only as a rounding of a number there, 14 not found.
+
+Questions for the author (not counted by --strict):
+  corrected.pdf, page 1, line 18: 7 short forms are used and never defined as G14 reads the paper: 'CI' here, then JL, DB, DG, SJ, PC, JP. Do any of them need defining? Define each your readers may not know, at its first use; pass those they know with `--known A B C`.
+
+Not audited:
+  corrected.pdf: read by pdftotext 4.00 (Xpdf), drawing order, 5 pages; each place is a page and a line counted down that page's text as read, its running head and page number left out
+  corrected.pdf: page 5, lines 4-21, read as the reference list
+  corrected.pdf: its tables are lines of text, not rows of cells, so no table's totals, shares, means or counts held back are checked in it; the numbers in them are read as the text's
+  corrected.pdf: its lists are lines of text, so no flow is read in it
+  corrected.pdf: a line of it is read as a heading only where it holds a section's name and nothing else (Abstract, Methods, Results, Discussion, References and the like), opens on a study's number and a colon ("Experiment 2:", "Study II:"), or, before the first, on a run-in "Abstract:", so a section under any other title is read as the one before it
+  corrected.pdf: G6 and G14 read its lines rebuilt into paragraphs from where each word is set (pdftotext 26.09.0 (poppler)), its tables and legends as displays, as a Word paper's; their findings' places count the lines down each page in reading order, left column first
+
+What was checked:
+  Numbers in the outputs    56 numbers found in the outputs, 79 only as a rounding, 14 not found (counted by --strict)
+  Arithmetic                nothing disagrees with the numbers beside it
+  Abstract against Results  12 numbers: 11 found where the paper reports its results, 0 only as a rounding, 1 not found
+  Small cells               no count held back can be worked out
+  Writing and language      1 finding to look at, in 1 kind (not counted by --strict); 1 question for the author on the short forms never defined (not counted by --strict)
+  Tables and figures        each counted from its legends is cited, and in the order of its number
+  References                6 entries read, 6 with a DOI; 6 works looked up
+
+--strict, for a script, fails on what the audit counts, among it a number in no output, arithmetic that does not hold and a paper that could not be read. What is marked "not counted by --strict" is for a reader to look at.
+
+=== Numbers in the outputs ===
+NOT FOUND IN ANY OUTPUT — check each of these:
+  corrected.pdf
+    page 1, line 15: 2019
+      Database, 2019 to 2023, for 12 months after their first dispensing. The...
+    page 1, line 15: 2023
+      Database, 2019 to 2023, for 12 months after their first dispensing. The outcome...
+    page 1, line 15: 12
+      Database, 2019 to 2023, for 12 months after their first dispensing. The outcome was a fall
+    page 2, line 1: 12
+      We compared the risk of a fall needing hospital care in the 12 months after a first
+    page 2, line 10: 2019
+      comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either
+    page 2, line 10: 31
+      comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either
+    page 2, line 10: 2022
+      comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either
+    page 2, line 11: 12
+      drug in the 12 months before. We excluded people with missing data on...
+    page 2, line 12: 12
+      ...Follow-up started at the first dispensing and lasted 12 months.
+    page 3, line 7: χ²(1
+      the drugs was unlikely to be due to chance (χ²(1) = 10.10, P = 0.001), and the risk did not
+    page 3, line 8: χ²(1
+      differ between women and men (χ²(1) = 2.54, P = 0.11). The E-value was 2.29 for the
+    page 3, line 10: 12
+      group with a fall over the 12 months.
+    page 3, line 24: 28
+      excluded 170 people, and the questionnaire reached only 28.
+    page 4, line 28: 12
+      Table 2. Falls needing hospital care in the 12 months after the first dispensing
+
+FOUND ONLY AS A ROUNDING — the outputs hold it at more places than the paper prints it, which is what printing does (not counted by --strict):
+  corrected.pdf
+    page 1, line 18: 14.2%
+      needing hospital care occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.47, 95% CI
+    page 1, line 18: 9.3%
+      needing hospital care occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.47, 95% CI
+    page 1, line 18: 1.47
+      ...occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.47, 95% CI
+    page 1, line 19: 1.13
+      1.13 to 1.90).
+    page 1, line 19: 1.90
+      1.13 to 1.90).
+    page 2, line 16: 3
+      of medicines dispensed in the previous 3 months.
+    page 2, line 26: 0
+      questionnaire scored adherence from 0 to 10, as a whole number. The analyses were done
+    page 2, line 26: 10
+      questionnaire scored adherence from 0 to 10, as a whole number. The analyses were done
+    page 3, line 1: 78.0
+      ...users were older than comparadol users (mean age 78.0 and 76.9 years) and
+    page 3, line 1: 76.9
+      ...users were older than comparadol users (mean age 78.0 and 76.9 years) and
+    page 3, line 3: 0.1
+      standardized differences below 0.1.
+    page 3, line 4: 14.2%
+      A fall needing hospital care occurred in 94 of 663 (14.2%) exemplamine users and 104 of
+    page 3, line 5: 9.3%
+      1,120 (9.3%) comparadol users (Table 2). The crude risk ratio was...
+    page 3, line 5: 1.53
+      ...comparadol users (Table 2). The crude risk ratio was 1.53 (95% CI 1.18 to
+    page 3, line 5: 1.18
+      ...users (Table 2). The crude risk ratio was 1.53 (95% CI 1.18 to
+    page 3, line 6: 1.98
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90)....
+    page 3, line 6: 1.47
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between
+    page 3, line 6: 1.13
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between
+    page 3, line 6: 1.90
+      1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between
+    page 3, line 7: 10.10
+      the drugs was unlikely to be due to chance (χ²(1) = 10.10, P = 0.001), and the risk did not
+    page 3, line 7: 0.001
+      ...was unlikely to be due to chance (χ²(1) = 10.10, P = 0.001), and the risk did not
+    page 3, line 8: 2.54
+      differ between women and men (χ²(1) = 2.54, P = 0.11). The E-value was 2.29 for the
+    page 3, line 8: 0.11
+      differ between women and men (χ²(1) = 2.54, P = 0.11). The E-value was 2.29 for the
+    page 3, line 8: 2.29
+      ...women and men (χ²(1) = 2.54, P = 0.11). The E-value was 2.29 for the
+    page 3, line 9: 1.51
+      adjusted risk ratio and 1.51 for its lower confidence limit. Figure 1 shows the share...
+    page 3, line 23: 2.29
+      ratio of 2.29 with both the drug and the outcome to explain the result...
+    page 4, line 9: 78.0
+      78.0 (7.1) 76.9 (6.8) 0.17
+    page 4, line 9: 7.1
+      78.0 (7.1) 76.9 (6.8) 0.17
+    page 4, line 9: 76.9
+      78.0 (7.1) 76.9 (6.8) 0.17
+    page 4, line 9: 6.8
+      78.0 (7.1) 76.9 (6.8) 0.17
+    page 4, line 9: 0.17
+      78.0 (7.1) 76.9 (6.8) 0.17
+    page 4, line 11: 34.2
+      65–74 227 (34.2) 445 (39.7) −0.11
+    page 4, line 11: 39.7
+      65–74 227 (34.2) 445 (39.7) −0.11
+    page 4, line 11: −0.11
+      65–74 227 (34.2) 445 (39.7) −0.11
+    page 4, line 12: 46.3
+      75–84 307 (46.3) 520 (46.4) 0.00
+    page 4, line 12: 46.4
+      75–84 307 (46.3) 520 (46.4) 0.00
+    page 4, line 12: 0.00
+      75–84 307 (46.3) 520 (46.4) 0.00
+    page 4, line 13: 19.5
+      85 or over 129 (19.5) 155 (13.8) 0.15
+    page 4, line 13: 13.8
+      85 or over 129 (19.5) 155 (13.8) 0.15
+    page 4, line 13: 0.15
+      85 or over 129 (19.5) 155 (13.8) 0.15
+    (+39 more)
+
+What a match is worth here: the share of all possible values a number would match by chance, being in the outputs
+  integers 1-100       11%
+  integers 1-1000       3%
+  two-decimal           1%
+  Matches carry real information in this project.
+
+What a rounding is worth here: the same share, the roundings counted in
+  integers 1-100       33%
+  integers 1-1000       6%
+  two-decimal           5%
+  Matches on small integers are weak evidence.
+
+=== Arithmetic ===
+Means of whole numbers (--whole-numbers): 0 read in the rows named, 0 not assessable, every mean printed to their places being possible for their n (any n of 10 to the power of the places or more, and a few just under).
+  --whole-numbers 'Adherence score': no mean was read in a row whose label holds it
+
+=== Abstract against Results ===
+12 number(s) in the Abstract, conventions and references set aside, looked for where the paper reports its results (the tables or any part of the paper but the Introduction and its material, the Discussion with its limitations, an interpretation, a conclusion or a closing summary, a summary of the paper, the title page, the back matter and the notes, a file with no Abstract): 11 found, 0 found only as a rounding, 1 not found.
+
+NOT FOUND IN THE TABLES OR ANY PART OF THE PAPER BUT THE INTRODUCTION AND ITS MATERIAL, THE DISCUSSION WITH ITS LIMITATIONS, AN INTERPRETATION, A CONCLUSION OR A CLOSING SUMMARY, A SUMMARY OF THE PAPER, THE TITLE PAGE, THE BACK MATTER AND THE NOTES (not counted by --strict):
+  corrected.pdf
+    page 1, line 15: 2023
+      Database, 2019 to 2023, for 12 months after their first dispensing. The outcome...
+
+What a match is worth here: the share of all possible values a number would match by chance, being among those the paper reports, roundings counted in
+  integers 1-100       37%
+  integers 1-1000       6%
+  two-decimal           3%
+  Matches on small integers are weak evidence.
+
+=== Writing (G6) and Language (G14) (not counted by --strict) ===
+  corrected.pdf: 1 finding in 1 kind
+
+  Abbreviations used before they are defined (G14, 1)
+    page 2, line 7: STROBE is used here, and defined later at page 5, line 12
+    Hint: define an abbreviation where it first appears: the long form, then the short form in brackets
+
+=== References (G7) (not counted by --strict) ===
+  corrected.pdf: 6 entries, 6 with a DOI, 0 with a PMID; numbered, 6 citations read
+    looked up 6 entries, 6 from the records kept
+    no registry said a work was retracted, withdrawn or under concern: 6 asked, 6 known to a registry that answered
+
+Every place of every finding, with its context and what to do: --details (on the web page, the PDF of the report).
+
+This audit asks only whether a number appears somewhere in the outputs. It cannot tell whether it appears in the right place, or whether the sentence around it is true. For a paper still being written, bind the numbers instead: `manuscript-guard init`.

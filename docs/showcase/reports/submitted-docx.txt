@@ -1,0 +1,215 @@
+Audited 1 file(s) against 95 distinct numbers from 6 output file(s).
+170 numbers read: 20 set aside as conventions and references (years, citation and figure numbers, the 95 of a 95% CI and the like), 56 found in the outputs, 72 found only as a rounding of a number there, 22 not found.
+
+Questions for the author (not counted by --strict):
+  submitted.docx, Abstract, paragraph 3: 1 short form is used and never defined as G14 reads the paper: 'CI' here. Do any of them need defining? Define each your readers may not know, at its first use; pass those they know with `--known A B C`.
+
+Not audited:
+  submitted.docx: References, paragraphs 1-5, read as the reference list
+
+What was checked:
+  Numbers in the outputs    56 numbers found in the outputs, 72 only as a rounding, 22 not found (counted by --strict)
+  Arithmetic                6 numbers that may not fit the ones beside it
+  Abstract against Results  12 numbers: 8 found where the paper reports its results, 0 only as a rounding, 4 not found
+  Small cells               no count held back can be worked out
+  Writing and language      1 question for the author on the short forms never defined (not counted by --strict)
+  Tables and figures        each counted from its legends is cited, and in the order of its number
+  References                5 entries read, 5 with a DOI; 5 works looked up
+
+--strict, for a script, fails on what the audit counts, among it a number in no output, arithmetic that does not hold and a paper that could not be read. What is marked "not counted by --strict" is for a reader to look at.
+
+=== Numbers in the outputs ===
+NOT FOUND IN ANY OUTPUT — check each of these:
+  submitted.docx
+    Abstract, paragraph 2: 2019
+      ...65 years or over in the Example Regional Health Database, 2019 to 2023, for 12 months after their first dispensing. The...
+    Abstract, paragraph 2: 2023
+      ...or over in the Example Regional Health Database, 2019 to 2023, for 12 months after their first dispensing. The outcome...
+    Abstract, paragraph 2: 12
+      ...the Example Regional Health Database, 2019 to 2023, for 12 months after their first dispensing. The outcome was a...
+    Abstract, paragraph 3: 1.52
+      ...occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17 to 1.97).
+    Abstract, paragraph 3: 1.17
+      ...14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17 to 1.97).
+    Abstract, paragraph 3: 1.97
+      ...9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17 to 1.97).
+    Introduction, paragraph 3: 12
+      We compared the risk of a fall needing hospital care in the 12 months after a first prescription of exemplamine or of...
+    Participants, paragraph 1: 2019
+      ...dispensing of exemplamine or comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either drug in...
+    Participants, paragraph 1: 31
+      ...of exemplamine or comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either drug in the 12...
+    Participants, paragraph 1: 2022
+      ...or comparadol between 1 January 2019 and 31 December 2022, and no dispensing of either drug in the 12 months...
+    Participants, paragraph 1: 12
+      ...31 December 2022, and no dispensing of either drug in the 12 months before. We excluded people with missing data on...
+    Participants, paragraph 1: 12
+      ...Follow-up started at the first dispensing and lasted 12 months.
+    Results, paragraph 3: 12.4%
+      A fall needing hospital care occurred in 94 of 663 (12.4%) exemplamine users and 104 of 1,120 (9.3%) comparadol...
+    Results, paragraph 3: 1.35
+      ...comparadol users (Table 2). The crude risk ratio was 1.35 (95% CI 1.18 to 1.98), and the adjusted risk ratio 1.47...
+    Results, paragraph 3: χ²(1
+      ...risk between the drugs was unlikely to be due to chance (χ²(1) = 10.10, P = 0.002), and the risk did not differ between...
+    Results, paragraph 3: χ²(1
+      ...and the risk did not differ between women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the...
+    Results, paragraph 3: 0.011
+      ...did not differ between women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the adjusted risk ratio and...
+    Results, paragraph 3: 12
+      ...1 shows the share of each group with a fall over the 12 months.
+    Discussion, paragraph 3: 28
+      ...excluded 170 people, and the questionnaire reached only 28.
+    Tables, paragraph 2 (a table): 338
+      338 (34.2) |
+    Tables, paragraph 3: 12
+      Table 2. Falls needing hospital care in the 12 months after the first dispensing
+    Tables, paragraph 7 (a table): 5.64
+      5.64 (1.56) |
+
+FOUND ONLY AS A ROUNDING — the outputs hold it at more places than the paper prints it, which is what printing does (not counted by --strict):
+  submitted.docx
+    Abstract, paragraph 3: 14.2%
+      ...comparadol. A fall needing hospital care occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17...
+    Abstract, paragraph 3: 9.3%
+      ...A fall needing hospital care occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17 to 1.97).
+    Outcome and covariates, paragraph 1: 3
+      ...and the number of medicines dispensed in the previous 3 months.
+    Statistical analysis, paragraph 2: 0
+      ...users, a telephone questionnaire scored adherence from 0 to 10, as a whole number. The analyses were done in Python.
+    Statistical analysis, paragraph 2: 10
+      ...a telephone questionnaire scored adherence from 0 to 10, as a whole number. The analyses were done in Python.
+    Results, paragraph 2: 78.0
+      ...users were older than comparadol users (mean age 78.0 and 76.9 years) and more often aged 85 or over (Table 1)....
+    Results, paragraph 2: 76.9
+      ...users were older than comparadol users (mean age 78.0 and 76.9 years) and more often aged 85 or over (Table 1). The...
+    Results, paragraph 2: 0.1
+      ...were balanced, with standardized differences below 0.1.
+    Results, paragraph 3: 9.3%
+      ...in 94 of 663 (12.4%) exemplamine users and 104 of 1,120 (9.3%) comparadol users (Table 2). The crude risk ratio was...
+    Results, paragraph 3: 1.18
+      ...users (Table 2). The crude risk ratio was 1.35 (95% CI 1.18 to 1.98), and the adjusted risk ratio 1.47 (95% CI 1.13...
+    Results, paragraph 3: 1.98
+      ...(Table 2). The crude risk ratio was 1.35 (95% CI 1.18 to 1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90)....
+    Results, paragraph 3: 1.47
+      ...1.35 (95% CI 1.18 to 1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between the...
+    Results, paragraph 3: 1.13
+      ...1.18 to 1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between the drugs was...
+    Results, paragraph 3: 1.90
+      ...1.98), and the adjusted risk ratio 1.47 (95% CI 1.13 to 1.90). The difference in risk between the drugs was unlikely...
+    Results, paragraph 3: 10.10
+      ...the drugs was unlikely to be due to chance (χ²(1) = 10.10, P = 0.002), and the risk did not differ between women...
+    Results, paragraph 3: 0.002
+      ...was unlikely to be due to chance (χ²(1) = 10.10, P = 0.002), and the risk did not differ between women and men...
+    Results, paragraph 3: 2.54
+      ...the risk did not differ between women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the adjusted risk...
+    Results, paragraph 3: 2.29
+      ...women and men (χ²(1) = 2.54, P = 0.011). The E-value was 2.29 for the adjusted risk ratio and 1.51 for its lower...
+    Results, paragraph 3: 1.51
+      ...The E-value was 2.29 for the adjusted risk ratio and 1.51 for its lower confidence limit. Figure 1 shows the share...
+    Discussion, paragraph 3: 2.29
+      ...an unmeasured confounder would need a risk ratio of 2.29 with both the drug and the outcome to explain the result...
+    Tables, paragraph 2 (a table): 78.0
+      78.0 (7.1) |
+    Tables, paragraph 2 (a table): 7.1
+      78.0 (7.1) |
+    Tables, paragraph 2 (a table): 76.9
+      76.9 (6.8) |
+    Tables, paragraph 2 (a table): 6.8
+      76.9 (6.8) |
+    Tables, paragraph 2 (a table): 0.17
+      0.17
+    Tables, paragraph 2 (a table): 34.2
+      227 (34.2) |
+    Tables, paragraph 2 (a table): 39.7
+      445 (39.7) |
+    Tables, paragraph 2 (a table): −0.11
+      −0.11
+    Tables, paragraph 2 (a table): 46.3
+      307 (46.3) |
+    Tables, paragraph 2 (a table): 46.4
+      520 (46.4) |
+    Tables, paragraph 2 (a table): 0.00
+      0.00
+    Tables, paragraph 2 (a table): 19.5
+      129 (19.5) |
+    Tables, paragraph 2 (a table): 13.8
+      155 (13.8) |
+    Tables, paragraph 2 (a table): 0.15
+      0.15
+    Tables, paragraph 2 (a table): 59.4
+      394 (59.4) |
+    Tables, paragraph 2 (a table): 62.7
+      702 (62.7) |
+    Tables, paragraph 2 (a table): −0.07
+      −0.07
+    Tables, paragraph 2 (a table): 24.4
+      162 (24.4) |
+    Tables, paragraph 2 (a table): 23.7
+      265 (23.7) |
+    Tables, paragraph 2 (a table): 0.02
+      0.02
+    (+32 more)
+
+What a match is worth here: the share of all possible values a number would match by chance, being in the outputs
+  integers 1-100       11%
+  integers 1-1000       3%
+  two-decimal           1%
+  Matches carry real information in this project.
+
+What a rounding is worth here: the same share, the roundings counted in
+  integers 1-100       33%
+  integers 1-1000       6%
+  two-decimal           5%
+  Matches on small integers are weak evidence.
+
+=== Arithmetic ===
+NUMBERS THAT DO NOT FIT THE ONES BESIDE THEM: a P and its statistic, t and z read as two-sided; a ratio and its interval; an interval and its P; an n (%) and its denominator; a mean of whole numbers and its n; a mean and its SD of a variable that cannot be negative (not counted by --strict):
+  submitted.docx
+    Results, paragraph 3: chi-squared(1) = 10.10 gives a P of 0.0015, and the text says P = 0.002
+      χ²(1) = 10.10, P = 0.002
+    Results, paragraph 3: chi-squared(1) = 2.54 gives a P between 0.1106 and 0.1113, and the text says P = 0.011, on the other side of 0.05
+      χ²(1) = 2.54, P = 0.011
+    Results, paragraph 3: risk ratio 1.35 (95% CI 1.18 to 1.98): on the log scale the interval's two arms differ by at least 89% of its half-width, where a ratio's interval has them equal
+      risk ratio was 1.35 (95% CI 1.18 to 1.98
+    Results, paragraph 3: n (%) 94 of 663 (12.4%): 94 of 663 is 14.18%, not 12.4; 12.4% is 94 of 756 to 761
+      A fall needing hospital care occurred in 94 of 663 (12.4%) exemplamine users and 104 of 1,120 (9.3%) comparadol...
+    Tables, paragraph 2 (a table): n (%) 338 (34.2): 338 of 1120 is 30.18%, not 34.2; 34.2% is 338 of 987 to 989
+      Former | 212 (32.0) | 338 (34.2) | −0.05
+    Tables, paragraph 7 (a table): 5.64 cannot be the mean of 13 whole numbers: the totals either side, 73 and 74 over 13, give 5.62 and 5.69; it can be the mean of 11 or 14 whole numbers
+      Adherence score (0–10), mean (SD) | 5.64 (1.56) | 7.07 (1.16)
+
+Means of whole numbers (--whole-numbers): 2 read in the rows named, 0 not assessable, every mean printed to their places being possible for their n (any n of 10 to the power of the places or more, and a few just under).
+
+SDs of means of whole numbers (GRIMMER): 1 held to their mean and n, 0 of which cannot go with them (not counted by --strict).
+
+=== Abstract against Results ===
+12 number(s) in the Abstract, conventions and references set aside, looked for where the paper reports its results (the tables or any part of the paper but the Introduction and its material, the Discussion with its limitations, an interpretation, a conclusion or a closing summary, a summary of the paper, the title page, the back matter and the notes, a file with no Abstract): 8 found, 0 found only as a rounding, 4 not found.
+
+NOT FOUND IN THE TABLES OR ANY PART OF THE PAPER BUT THE INTRODUCTION AND ITS MATERIAL, THE DISCUSSION WITH ITS LIMITATIONS, AN INTERPRETATION, A CONCLUSION OR A CLOSING SUMMARY, A SUMMARY OF THE PAPER, THE TITLE PAGE, THE BACK MATTER AND THE NOTES (not counted by --strict):
+  submitted.docx
+    Abstract, paragraph 2: 2023
+      ...or over in the Example Regional Health Database, 2019 to 2023, for 12 months after their first dispensing. The outcome...
+    Abstract, paragraph 3: 1.52
+      ...occurred in 14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17 to 1.97).
+    Abstract, paragraph 3: 1.17
+      ...14.2% and 9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17 to 1.97).
+    Abstract, paragraph 3: 1.97
+      ...9.3% of them (adjusted risk ratio 1.52, 95% CI 1.17 to 1.97).
+
+What a match is worth here: the share of all possible values a number would match by chance, being among those the paper reports, roundings counted in
+  integers 1-100       37%
+  integers 1-1000       6%
+  two-decimal           4%
+  Matches on small integers are weak evidence.
+
+=== References (G7) (not counted by --strict) ===
+  submitted.docx: 5 entries, 5 with a DOI, 0 with a PMID; numbered by place, 6 citations read
+    looked up 5 entries, 5 from the records kept
+    References, paragraph 1: entry 1 is retracted, by what Crossref and OpenAlex say (notice doi:10.1056/nejmc2021225, 2020-06-04)
+    References, paragraph 1: entry 1 carries a notice: expression of concern
+    References, paragraph 4: entry 4: its DOI 10.1002/pst.433 is of a work titled "Optimal caliper widths for propensity‐score matching when estimating differences in means and differences in proportions in observational studies", which has 4 of the 9 searched words of the title given, "An introduction to propensity score methods for reducing the effects of confounding in observational studies"
+      On 100 published papers, 1 of the 6 such notes judged was right; most of the others gave the title in translation, which this check cannot tell from another work's.
+
+Every place of every finding, with its context and what to do: --details (on the web page, the PDF of the report).
+
+This audit asks only whether a number appears somewhere in the outputs. It cannot tell whether it appears in the right place, or whether the sentence around it is true. For a paper still being written, bind the numbers instead: `manuscript-guard init`.

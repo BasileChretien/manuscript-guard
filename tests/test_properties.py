@@ -2424,7 +2424,11 @@ def test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_
     And decision 29's shapes, each read through the same letters: a word or a whole number
     after a bracket's short form and nothing else, each short form of a bracket that lists
     them, "X = long form" and "X: long form" with the long form the words after the sign
-    whole, short forms a slash joins, "known as X" and its kin, and a heading."""
+    whole, short forms a slash joins, "known as X" and its kin, and a heading. And a note's
+    comma pairs, "HCQ, hydroxychloroquine", after an "Abbreviations:" label or in a run of two with
+    none, and never a lone pair in a sentence (Basile, 2026-12-16, "Label or run"), nor one whose
+    long form runs past its line's end, though the run is read on past it (Basile, 2026-12-17,
+    "Defines nothing")."""
     text, planted = drawn
     read = _file(0, Path("main.md"), text, [], False)
     defined = {at: short for at, short, _long in read.definitions}
@@ -4270,6 +4274,46 @@ def _a_bracket_s_list_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> N
                 for item in language_gate._LISTED_ITEM.finditer(bracket.group(1))]  # fmt: skip
 
     patch.setattr(language_gate, "_listed_inside", listed)
+
+
+def _a_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_comma_pairs", lambda prose: [])
+
+
+def _a_lone_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_FEWEST_IN_A_RUN", 1)
+
+
+def _a_label_s_lone_comma_pair_defines_nothing(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_PAIRS_LABEL", re.compile("(?!)"))
+
+
+def _a_comma_pair_defines_whatever_its_words(patch: pytest.MonkeyPatch) -> None:
+    real = language_gate._spelt_after
+
+    def spelt(short: str, words: list[str], one_word: bool = False) -> str | None:
+        return " ".join(words) if one_word else real(short, words, one_word)
+
+    patch.setattr(language_gate, "_spelt_after", spelt)
+
+
+def _a_comma_pair_s_long_form_runs_into_a_list_item(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    block = r"(?![ \t>]*(?:[-*+][ \t]|\d{1,9}[.)][ \t]|\\item(?![A-Za-z])|\||#))"
+    assert block in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR", re.compile(pattern.replace(block, "")))
+
+
+def _a_wrapped_comma_pair_ends_its_run(patch: pytest.MonkeyPatch) -> None:
+    pattern = language_gate._COMMA_PAIR.pattern
+    wrapped = r"(?:\r?\n(?![ \t]*(?:\r?\n|\Z))"
+    assert wrapped in pattern, pattern
+    patch.setattr(language_gate, "_COMMA_PAIR",
+                  re.compile(pattern.replace(wrapped, r"(?:(?!)")))  # fmt: skip
+
+
+def _a_wrapped_comma_pair_defines(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(language_gate, "_COMMA_PAIR_WRAPS", re.compile("(?!)"))
 
 
 def _a_sign_after_a_short_form_defines_nothing(patch: pytest.MonkeyPatch) -> None:
@@ -21514,6 +21558,60 @@ def _datacite_is_asked_for_the_version_cited(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(catalogues_module, "without_version", lambda identifier: identifier)
 
 
+# ---------------------------------------------- an identifier key confirmed by a person, G7
+
+from generated import ANSWER_AUTHORS, answer_histories  # noqa: E402
+
+from manuscript_guard.checking import store as checking_store_module  # noqa: E402
+from manuscript_guard.gates import identifier_confirmation as confirmation_module  # noqa: E402
+
+
+@holds(100, answer_histories())
+def test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands(
+    drawn: dict,
+) -> None:
+    """A co-author's answer confirms an identifier key's item where the answer of theirs that
+    counts is "ok" and they are an author: their latest about the item as it stands, which an
+    answer about its earlier version, given later, does not take the place of."""
+    rows, now = drawn["rows"], drawn["now"]
+    decisions = [checking_store_module.Decision(
+        when=f"2026-12-17T09:{n:02d}:00", by=one["by"], id=one["id"], group="reference",
+        title=one["id"], status=one["status"], note="", digest=one["digest"], bundle="b1",
+    ) for n, one in enumerate(rows)]  # fmt: skip
+    standing: dict[tuple[str, str], str] = {}
+    for one in rows:
+        if one["digest"] == now[one["id"]]:
+            standing[(one["by"], one["id"])] = one["status"]
+    wanted = {item for (by, item), status in standing.items()
+              if status == "ok" and by in ANSWER_AUTHORS}  # fmt: skip
+    found = confirmation_module.answered_ok(decisions, now, ANSWER_AUTHORS.__contains__)
+    assert found == wanted, rows
+
+
+def _the_first_answer_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        first: dict = {}
+        for one in decisions:
+            first.setdefault((one.by, one.id), one)
+        return tuple(one for one in first.values() if one.digest == now.get(one.id))
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _an_answer_on_an_earlier_version_counts(patch: pytest.MonkeyPatch) -> None:
+    def counting_of(decisions, now):
+        last = {(one.by, one.id): one for one in decisions}
+        return tuple(one for one in last.values() if one.id in now)
+
+    patch.setattr(checking_store_module, "counting_of", counting_of)
+
+
+def _anyone_s_ok_counts(patch: pytest.MonkeyPatch) -> None:
+    original = confirmation_module.answered_ok
+    patch.setattr(confirmation_module, "answered_ok",
+                  lambda decisions, now, _author: original(decisions, now, lambda _who: True))
+
+
 # ------------------------------------------------------- a citation typed as text, G2
 
 from generated import typed_citations  # noqa: E402
@@ -33600,6 +33698,152 @@ def _a_pdf_s_keywords_end_nothing(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(pdf, "_ended", lambda lines, headings, run_in: [False] * len(headings))
 
 
+from generated import pdf_summary_papers  # noqa: E402
+
+
+@holds(30, pdf_summary_papers())
+def test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper(
+    drawn: list[tuple[list[str], list[tuple[int, str]], set[int], tuple[int, ...]]],
+) -> None:
+    """A PDF's line under the Abstract that holds a summary of the paper's name alone,
+    "Highlights", "AUTHOR SUMMARY", "Significance:", ends the Abstract as a heading named so
+    ends a Word paper's: it is a heading at the Abstract's level, under its words, its run-in
+    label, a structured Abstract's parts and its run-in "Keywords:", and one before the
+    keywords takes them; a second one after it, one before the Abstract, one in the Results,
+    one in a paper with no Abstract, one in a sentence and one in small letters are no
+    heading, nor is one among a structured Abstract's parts or before them (round 1 of
+    #1126) (`auditing.pdf.headings_of`, `PdfText.placed`; Basile, 2026-12-16, after a paper
+    reviewed that day whose Abstract ran on through its box of highlights)."""
+    from manuscript_guard.auditing.pdf import PdfText, Place, headings_of
+
+    for page, headings, run_in, levels in drawn:
+        found, run = headings_of(page)
+        assert list(found) == headings and run == run_in, page
+        pdf = PdfText(Path("p.pdf"), "test", 1, "\n".join(page),
+                      tuple(Place(1, at) for at in range(1, len(page) + 1)), found,
+                      run_in=run)  # fmt: skip
+        placed = pdf.placed
+        assert placed is not None and tuple(one[2] for one in placed) == levels, page
+
+
+def _a_pdf_s_summary_ends_no_abstract(patch: pytest.MonkeyPatch) -> None:
+    """As main had it before 2026-12-16: a summary's name alone under the Abstract is text."""
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_summary", lambda texts, named, run_in: None)
+
+
+def _a_pdf_s_summary_is_a_heading_anywhere(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    def summary(texts, named, run_in):
+        return next(((at, title) for at, text in enumerate(texts, 1)
+                     if (title := pdf.summary_name_alone(text)) is not None), None)  # fmt: skip
+
+    patch.setattr(pdf, "_summary", summary)
+
+
+def _a_pdf_s_summary_among_an_abstract_s_parts_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    """As #1126 had it before its round 1: the summary looked for from the Abstract's heading,
+    so that one among a structured Abstract's parts, or before them, cut the parts there."""
+    from manuscript_guard.auditing import pdf
+
+    def summary(texts, named, run_in):
+        first = next((at for at, (_line, title) in enumerate(named)
+                      if pdf.names_abstract(title)), None)  # fmt: skip
+        if first is None:
+            return None
+        lines = list(texts)
+        end = pdf.abstract_end([title for _line, title in named[first:]],
+                               pdf._worded(lines, named, run_in)[first:],
+                               pdf._ended(lines, named, run_in)[first:])  # fmt: skip
+        if end is None:
+            return None
+        stop = named[first + end][0] if first + end < len(named) else len(lines) + 1
+        return next(((at, title) for at in range(named[first][0] + 1, stop)
+                     if (title := pdf.summary_name_alone(lines[at - 1])) is not None),
+                    None)  # fmt: skip
+
+    patch.setattr(pdf, "_summary", summary)
+
+
+def _a_summary_s_name_in_small_letters_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+    from manuscript_guard.text.section_names import summary_name_alone
+
+    def alone(text):
+        return summary_name_alone(text[:1].upper() + text[1:])
+
+    patch.setattr(pdf, "summary_name_alone", alone)
+
+
+def _a_summary_s_name_opening_a_sentence_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+    from manuscript_guard.text.section_names import PAPER_SUMMARIES, summary_name_alone
+
+    def alone(text):
+        found = summary_name_alone(text)
+        if found is not None:
+            return found
+        return next((text[: len(name)] for name in sorted(PAPER_SUMMARIES, key=len, reverse=True)
+                     if text[: len(name)].casefold() == name and text[:1].isupper()
+                     and text[len(name) : len(name) + 1] == " "), None)  # fmt: skip
+
+    patch.setattr(pdf, "summary_name_alone", alone)
+
+
+def _a_structured_abstract_s_parts_run_on_past_a_summary(patch: pytest.MonkeyPatch) -> None:
+    """As main had it before 2026-12-16: a summary's title is one no abstract's part holds."""
+    from manuscript_guard.text import section_names
+
+    kept = section_names._parts_end
+
+    def parts_end(keys, first):
+        return kept(["" if key in section_names.PAPER_SUMMARIES else key for key in keys],
+                    first)  # fmt: skip
+
+    patch.setattr(section_names, "_parts_end", parts_end)
+
+
+def _a_pdf_s_keywords_are_read_before_its_summary(patch: pytest.MonkeyPatch) -> None:
+    """The summary looked for under the Abstract with its run-in "Keywords:" read first, so
+    that the Abstract ends at the keywords' heading and a box of highlights after them is
+    text."""
+    from manuscript_guard.auditing import pdf
+
+    kept = pdf._summary
+
+    def summary(texts, named, run_in):
+        keywords = pdf._keywords(texts, named, run_in)
+        if keywords is not None:
+            named, run_in = sorted([*named, keywords]), run_in | {keywords[0]}
+        return kept(texts, named, run_in)
+
+    patch.setattr(pdf, "_summary", summary)
+
+
+def _every_summary_under_a_pdf_s_abstract_is_a_heading(patch: pytest.MonkeyPatch) -> None:
+    """Each line that holds a summary's name alone after the first, up to the next heading,
+    a heading too."""
+    from manuscript_guard.auditing import pdf
+
+    kept = pdf.headings_of
+
+    def headings_of(texts):
+        found, run_in = kept(texts)
+        found = list(found)
+        at = next((n for n, (line, _title) in enumerate(found)
+                   if pdf.summary_name_alone(texts[line - 1]) is not None), None)  # fmt: skip
+        if at is None:
+            return tuple(found), run_in
+        stop = found[at + 1][0] if at + 1 < len(found) else len(texts) + 1
+        more = [(line, title) for line in range(found[at][0] + 1, stop)
+                if (title := pdf.summary_name_alone(texts[line - 1])) is not None]  # fmt: skip
+        return tuple(sorted([*found, *more])), run_in
+
+    patch.setattr(pdf, "headings_of", headings_of)
+
+
 from generated import pdf_list_end_papers, pdf_list_title_papers  # noqa: E402
 
 
@@ -38541,6 +38785,38 @@ BROKEN = {
         _a_pdf_s_keywords_end_nothing,
         test_a_run_in_keywords_ends_a_pdf_s_abstract_as_a_word_paper_s,
     ),
+    "a PDF's summary of the paper ends no Abstract": (
+        _a_pdf_s_summary_ends_no_abstract,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary of the paper is a heading anywhere": (
+        _a_pdf_s_summary_is_a_heading_anywhere,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary among a structured Abstract's parts is a heading": (
+        _a_pdf_s_summary_among_an_abstract_s_parts_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary's name in small letters is a heading": (
+        _a_summary_s_name_in_small_letters_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's summary's name opening a sentence is a heading": (
+        _a_summary_s_name_opening_a_sentence_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a structured Abstract's parts run on past a summary of the paper": (
+        _a_structured_abstract_s_parts_run_on_past_a_summary,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "a PDF's keywords are read before its summary of the paper": (
+        _a_pdf_s_keywords_are_read_before_its_summary,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
+    "every summary of the paper under a PDF's Abstract is a heading": (
+        _every_summary_under_a_pdf_s_abstract_is_a_heading,
+        test_a_pdf_s_abstract_ends_at_a_line_that_names_a_summary_of_the_paper,
+    ),
     "a PDF's list title that goes on is no heading": (
         _a_pdf_s_list_title_that_goes_on_is_no_heading,
         test_a_pdf_s_reference_list_is_under_a_line_that_opens_on_its_name_where_none_names_it,
@@ -40690,6 +40966,18 @@ BROKEN = {
         _datacite_is_asked_for_the_version_cited,
         test_an_arxiv_key_asks_datacite_without_its_version_and_arxiv_with_it,
     ),
+    "the first answer of a person on an item counts": (
+        _the_first_answer_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "an answer about an item's earlier version counts": (
+        _an_answer_on_an_earlier_version_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
+    "anyone's ok confirms an identifier key": (
+        _anyone_s_ok_counts,
+        test_an_identifier_key_is_confirmed_by_an_author_s_latest_answer_on_its_item_as_it_stands,
+    ),
     "et al. is a typed citation's name": (
         _et_al_is_a_name,
         test_the_year_of_a_citation_typed_as_text_is_read_with_its_first_author,
@@ -42502,6 +42790,34 @@ BROKEN = {
     ),
     "a bracket's list defines whatever its words": (
         _a_bracket_s_list_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a note's comma pair defines nothing": (
+        _a_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a lone comma pair defines": (
+        _a_lone_comma_pair_defines,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a label's lone comma pair defines nothing": (
+        _a_label_s_lone_comma_pair_defines_nothing,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair defines whatever its words": (
+        _a_comma_pair_defines_whatever_its_words,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a comma pair's long form runs into a list item": (
+        _a_comma_pair_s_long_form_runs_into_a_list_item,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair ends its run": (
+        _a_wrapped_comma_pair_ends_its_run,
+        test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
+    ),
+    "a wrapped comma pair defines": (
+        _a_wrapped_comma_pair_defines,
         test_a_bracket_defines_where_its_long_form_stands_before_it_and_a_statistic_does_not,
     ),
     "an equals sign or a colon after a short form defines nothing": (

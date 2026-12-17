@@ -123,6 +123,9 @@ h3 { font-size: 1.15rem; }
 .top nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: 0.97rem; }
 .top nav a { color: var(--ink); text-decoration: none; }
 .top nav a:hover { color: var(--link); text-decoration: underline; }
+/* The languages of the page: the one shown is plain text, the others links. */
+.langs { display: inline-flex; gap: 0.6rem; color: var(--muted); }
+.langs [aria-current] { color: var(--ink); font-weight: 600; }
 
 /* The first screen */
 .hero {
@@ -139,6 +142,8 @@ h3 { font-size: 1.15rem; }
 }
 .lede { font-size: clamp(1.1rem, 2.1vw, 1.3rem); max-width: 60ch; margin: 1rem 0 0.5rem; }
 .for { color: var(--muted); max-width: 60ch; margin: 0 0 1.75rem; }
+/* A translated page says which English page it follows. */
+.translated { color: var(--muted); font-size: 0.92rem; max-width: 60ch; margin: 0.5rem 0 0; }
 
 .doors {
   list-style: none;

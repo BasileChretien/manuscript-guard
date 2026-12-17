@@ -38,7 +38,11 @@ def read_entries(path: Path, *, braces: bool = False) -> dict[str, dict[str, str
     concatenation, or read a biblatex extended name into its parts. A co-author sees each as the
     file writes it, `M{\\"u}ller` included; DESIGN.md's Known gaps carries that.
     """
-    text = path.read_text(encoding="utf-8", errors="replace")
+    return entries_in(path.read_text(encoding="utf-8", errors="replace"), braces=braces)
+
+
+def entries_in(text: str, *, braces: bool = False) -> dict[str, dict[str, str]]:
+    """Every entry of a `.bib` file's text, as `read_entries` reads the file's."""
     records: dict[str, dict[str, str]] = {}
     for kind, key, _start, body, end in entry_spans(text):
         fields: dict[str, str] = {"type": kind}

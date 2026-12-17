@@ -16678,9 +16678,19 @@ What papers converted from Word showed (see "What papers converted from Word sho
     differ from the pass as the author types, which never sees the mark. The columns of
     that line's findings are moved back by one. Accepted.
   - There is no quick fix and no hover. Accepted.
-  - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
-    first on its module path, so a `.py` file there named like a module the tool imports
-    is imported in its place. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, a check run in a process of its own
+    puts the project's root first on its module path, so a `.py` file there named like a
+    module the tool imports is imported in its place. A run in the project's spare has the
+    folder the package is installed in there instead (`site-packages`, or `src` in an
+    editable install), ahead of the standard library, so a module installed there under the
+    name of one of the standard library's, an old backport for instance, is imported in
+    its place in the spare. Accepted.
+  - The spare process of each open project holds about 90 MB of memory while it waits,
+    for as long as the server runs. Accepted.
+  - A spare tells that the tool was installed again by the package's `__init__.py`, which
+    every installer writes again. A module of an editable install changed by hand after
+    the spare started, with `__init__.py` left as it was, is checked as the spare imported
+    it. Accepted.
 - **The VS Code and Positron extension starts the server, and no test starts an editor**
   ([editor.md](../editor.md)). CI installs the extension from its lockfile, compiles it and
   packages the `.vsix`, and its search for the program runs in Node with `vscode` stood in for.
@@ -16702,6 +16712,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
     workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
     a trusted workspace only. Accepted.
+
+- **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
+  CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
+  template is written from the newest `v` tag, as pages.yml builds its page from it, and the
+  job that holds the deploy key runs that tag's `tools/template.py`. So a tag of that form
+  pushed on any commit by someone who can write to this repository would be taken for the
+  release: its number written into the template, and its script run beside the key, which
+  can write to the template repository and nowhere else. Tying the tag to the run's release
+  would need the commit that run released, and the run's head is not it: a run started by
+  `workflow_run` has main's head as it stood when it started (round 1 of #1144). Pinned by
+  `tests/test_template.py::test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

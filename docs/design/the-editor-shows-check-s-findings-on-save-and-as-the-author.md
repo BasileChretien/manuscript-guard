@@ -45,6 +45,35 @@ way takes kept digests and kept PDF text, as `check` does (`cached=True`). A sav
 only the manuscript therefore reads no large input and no stored PDF again. The run also writes
 `last-check.json`, which the hooks read, as `check` does.
 
+**A warm spare.** C2's profile of `check` (#1137) found about half of each run in starting
+Python and importing the tool. So the server keeps a spare for each open project (Basile,
+2026-12-17): a child, `<python> -m manuscript_guard.editor.spare <root>`. It imports every
+module of the package and every name a module puts off (`_lazy.load_all`), says `ready` on its
+standard error, and waits for one line on its standard input. Told `check`, it enters the
+project's folder and runs `check --json` with the command line `python -m manuscript_guard`
+would give it, and with the null device as its standard input. A spare runs one check, so each
+run is still a process of its own that keeps nothing from the last: only its imports were done
+before it was needed. Nothing a check keeps is read at import. Zotero's library, whether Zotero
+answered and the pdftotext chosen are read at their first use, after the word.
+
+The first run of a project starts its own process, and the project's first spare beside it. A
+run in the spare starts the next spare once it has ended, so that the two do not share the
+processor. A run that finds the spare still importing starts its own process and keeps the spare
+for the next run, so no run waits for a spare's imports. A spare that ended before its run is
+said in the server's log, and replaced; one that ended unseen as it waited, and wrote nothing
+after the word, hands its run to a new process. Every installer writes the package's
+`__init__.py` again, or removes it: where it changed since a spare started, the spare runs
+nothing and the run starts its own process, so the first run after the daily update uses the
+new version. A spare waits in the folder the package is installed in, not the project's, so
+that on Windows the project's folder can be moved while the editor is open. When the editor
+shuts the server down, the server stops its spares and reads their pipes to the end. A server
+that ends otherwise closes their standard input, and a spare ends on that too.
+
+Measured on 2026-12-17 on a copy of the example, in five pairs alternating on a loaded
+machine: a run in a new process took 15.8 s (median) from the ask to its report, and a run
+in a warm spare 6.7 s from the word, with the same findings in each pair. A waiting spare
+held 92 to 94 MB.
+
 A project has one run at a time. A save during a run queues one more, and several saves queue
 one, so nothing is killed (Basile, 2026-12-16). A run that has not finished after ten minutes
 is stopped and the author is told, since no program the tool starts may run without a limit.
@@ -248,6 +277,7 @@ A workflow that publishes a release could come later, with his tokens as secrets
 - After the daily update, the reading while typing keeps the old version until the editor starts
   the server again, while each check run uses the new one.
 - There is no quick fix and no hover.
+- A spare waiting holds about 90 MB of memory for each open project.
 
 **Not in this design.** A hover that shows a binding's value and the script that made it, from
 the records the A2 page reads. Quick fixes. Clients packaged for other editors.

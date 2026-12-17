@@ -2973,6 +2973,14 @@ def _pdf_sidebars() -> Reading:
     return read
 
 
+@reading("pdf tables")
+def _pdf_tables() -> Reading:
+    """`pdf paragraphs` of a paper that sets every kind of table the audit reads as one
+    display (`generated.pdf_tables`): under a legend and with none, across a page and in a
+    column, going on onto the next page; each cell set as a block of its own."""
+    return _pdf_paragraphs()
+
+
 @reading("word paragraphs")
 def _word_paragraphs() -> Reading:
     """Where each line of the Markdown a .docx converts to stands, as the audit names a

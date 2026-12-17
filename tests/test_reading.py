@@ -599,6 +599,64 @@ def test_the_totals_give_what_is_read_as_the_text_and_under_the_abstract():
     assert "| Read apart | Abstract |" in said
 
 
+#: A table of two rows, its cells as the XML tags them.
+TABLE = ('<table-wrap id="t1"><label>Table 1</label><caption><p>Characteristics of the '
+         "cohort</p></caption><table><thead><tr><th>Characteristic</th><th>Women, n = 120</th>"
+         "</tr></thead><tbody><tr><td>Body mass index in kilograms</td><td>27.4 (25.1, 30.2)"
+         "</td></tr><tr><td>Grip strength in newtons</td><td>211 (180, 246)</td></tr></tbody>"
+         "</table></table-wrap>")
+
+
+def tables_scored(prose: list) -> object:
+    key = key_.key_of(article(PROSE_BODY + TABLE, abstract=PROSE_ABSTRACT, meta=PROSE_META))
+    texts = [printed_.text_of("one", ABSTRACT_PAGE + "\f" + TEXT)]
+    return score_.score("paper", key, printed_.printed(key, texts), {**probe(), "prose": prose})
+
+
+def test_the_key_holds_its_tables_cells_apart_and_with_the_text():
+    key = key_.key_of(article(PROSE_BODY + TABLE, abstract=PROSE_ABSTRACT))
+    assert key.cells == ("Characteristic", "Women, n = 120", "Body mass index in kilograms",
+                         "27.4 (25.1, 30.2)", "Grip strength in newtons", "211 (180, 246)")
+    assert key.tables == ("Characteristic Women, n = 120 Body mass index in kilograms 27.4 "
+                          "(25.1, 30.2) Grip strength in newtons 211 (180, 246)")
+    assert key.tables in key.text
+    assert "Grip strength" not in key.untabled
+    assert key.untabled.endswith("Table 1 Characteristics of the cohort")
+
+
+def test_words_of_a_table_read_as_the_text_are_counted():
+    rows = "Body mass index in kilograms 27.4 (25.1, 30.2)\nGrip strength in newtons 211"
+    text = "We followed two thousand adults for ten years in three towns."
+    found = tables_scored([["main", text], ["main", rows]])
+    # The sixteen words of the rows, "27 4 25 1 30 2" among them, only the table holds; the
+    # text's eleven, the text less the table holds.
+    assert found.counts["prose_words"] == 11 + 16
+    assert found.counts["tabled_words"] == 16
+    # The table's legend is the text's; a table read as a display is not counted.
+    legend = tables_scored([["main", "Table 1 Characteristics of the cohort"],
+                            ["display", rows]])  # fmt: skip
+    assert found.counts["prose_apart"] == 0 and legend.counts["tabled_words"] == 0
+
+
+def test_two_cells_read_as_one_paragraph_of_a_display_are_counted():
+    joined = tables_scored([["display", "Characteristic\nBody mass index in kilograms\n"
+                                        "27.4 (25.1, 30.2)"]])  # fmt: skip
+    # Side by side: characteristic-body, body-mass, mass-index, index-in, in-kilograms,
+    # kilograms-27, 27-4, 4-25, 25-1, 1-30, 30-2; two of them run from a cell into the next.
+    assert (joined.counts["cell_pairs"], joined.counts["cells_joined"]) == (11, 2)
+    apart = tables_scored([["display", "Characteristic"], ["display", "Body mass index in "
+                           "kilograms"], ["display", "27.4 (25.1, 30.2)"]])  # fmt: skip
+    assert (apart.counts["cell_pairs"], apart.counts["cells_joined"]) == (9, 0)
+
+
+def test_the_totals_give_the_tables_read_as_the_text_and_their_cells_joined():
+    one = score_.Score("pmc-1", counts=collections.Counter(
+        prose_words=200, tabled_words=30, cell_pairs=40, cells_joined=10))
+    said = report_.render([one], {"sha": "a" * 40}, "r1")
+    assert "| Words read as the text that the XML holds only in a table | 30 / 200 (15%) |" in said
+    assert "| Words of a table read in a display next to another cell's | 10 / 40 (25%) |" in said
+
+
 #: A line of a maths font read wrongly, as pdftotext gives one: "|a><b|" as "jaæÆbj", "(4)"
 #: as "ð4Þ".
 MISREAD = ("where Ua\u00abb ; ja\u00e6\u00c6bj1jb\u00e6\u00c6aj1I \u2013 ja\u00e6\u00c6aj \u2013 "

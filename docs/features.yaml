@@ -1307,11 +1307,12 @@ features:
       - tests/test_corruption.py::test_a_pdf_s_statements_that_say_nothing_still_to_come_or_twice_are_not_noted
       - tests/test_corruption.py::test_a_deposit_put_off_and_a_numbered_copy_are_noted_and_a_pending_application_is_not
       - tests/test_corruption.py::test_a_statement_s_own_word_pending_and_a_future_deposit_put_off_are_read_strictly
+      - tests/test_corruption.py::test_a_placeholder_is_a_whole_sentence_of_its_forms_and_no_clause_of_another
     docs: docs/audit.md
     limits: >-
       A run-in heading is read under a Declarations heading only; a statement is printed twice
-      only under the same name in the same words, a heading's number aside; "is pending" is a
-      placeholder only in a sentence that opens on what the statement is made of; a promise is
+      only under the same name in the same words, a heading's number aside; "is pending" and
+      "to follow" are a placeholder only as a whole sentence of a closed list of forms; a promise is
       a deposit verb in the future tense, or a future deposit, sharing or making available
       with acceptance or publication ending its clause, and an offer on request is none; a
       statement in both the main text and the supplement is printed once in each.

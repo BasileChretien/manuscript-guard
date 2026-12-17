@@ -37337,15 +37337,34 @@ def _a_patent_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
 
 def _anything_pending_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(audit_statements, "_OWN_PENDING",
-                  re.compile(audit_statements._PENDING_VERB, re.IGNORECASE))
+                  re.compile(rf".*{audit_statements._PENDING_VERB}", re.IGNORECASE))
 
 
 def _the_statement_s_word_anywhere_before_pending_is_a_placeholder(
     patch: pytest.MonkeyPatch,
 ) -> None:
     patch.setattr(audit_statements, "_OWN_PENDING", re.compile(
-        rf"\b{audit_statements._OWN_MATTER}\b[^.;]*?{audit_statements._PENDING_VERB}",
+        rf"\W*{audit_statements._OWN_MATTER}\b.*{audit_statements._PENDING_VERB}",
         re.IGNORECASE))
+
+
+def _a_pending_subject_s_names_hold_no_comma(patch: pytest.MonkeyPatch) -> None:
+    name = audit_statements._NAME
+    patch.setattr(audit_statements, "_OWN_PENDING",
+                  audit_statements._own_pending(rf"{name}(?:\s+and\s+{name})?"))
+
+
+def _a_possessive_opens_no_pending_subject(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_OWN_PENDING",
+                  audit_statements._own_pending(audit_statements._NAMES, possessive="(?!)"))
+
+
+def _to_follow_is_no_placeholder(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_TO_FOLLOW", re.compile("(?!)"))
+
+
+def _to_follow_ending_any_sentence_is_a_placeholder(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(audit_statements, "_TO_FOLLOW", re.compile(r".*\bto follow\W*$", re.I))
 
 
 _ANY_PUT_OFF = r"\b(?:(?:up)?on|after)\s+(?:the\s+)?(?:acceptance|publication)\b"
@@ -37510,6 +37529,22 @@ BROKEN = {
     ),
     "a deposit put off needs no end to its clause": (
         _a_deposit_put_off_needs_no_end_to_its_clause,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a pending subject's names hold no comma": (
+        _a_pending_subject_s_names_hold_no_comma,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "a possessive opens no pending subject": (
+        _a_possessive_opens_no_pending_subject,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "to follow is no placeholder": (
+        _to_follow_is_no_placeholder,
+        test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
+    ),
+    "to follow ending any sentence is a placeholder": (
+        _to_follow_ending_any_sentence_is_a_placeholder,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,
     ),
     "a heading's number names a statement": (

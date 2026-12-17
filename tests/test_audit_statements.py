@@ -84,7 +84,6 @@ def test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarat
 @pytest.mark.parametrize("said", [
     "The disclosures of two co-authors are pending.",
     "The approval number is still pending.",
-    "The details of the second grant remain pending.",
     "The grant numbers are to be added.",
     "The committee's reference is to be confirmed.",
     "Placeholder for the funders.",
@@ -93,9 +92,17 @@ def test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarat
     # (round 3 of #1120; Basile, 2026-12-17, "Strict exact forms").
     "The disclosures of AB, CD and EF are still pending.",
     "Funding details (grant numbers) are pending.",
-    "Funding information has been requested and is pending.",
     "The disclosure reports are pending.",
-    "Details of the second grant to follow.",
+    # The whole sentence is one of a closed list of forms, from its first word to its stop
+    # (round 4 of #1120): a possessive, a kind's word, names after "of", "for" or "from".
+    "CD's disclosure is still pending.",
+    "The authors' disclosures are pending.",
+    "The competing interest disclosures of CD are pending.",
+    "Disclosures from the other authors are pending.",
+    "The details of AB and CD remain pending.",
+    "To follow.",
+    "Details to follow.",
+    "Funding details to follow.",
 ])  # fmt: skip
 def test_a_sentence_saying_its_statement_is_still_to_come_is_noted(said: str) -> None:
     text = f"# Funding\n\nThe Kite Trust paid for the work. {said}\n"
@@ -116,9 +123,21 @@ def test_a_sentence_saying_its_statement_is_still_to_come_is_noted(said: str) ->
     # A sentence that does not open on the statement's own word (round 3 of #1120).
     "Our application for funding is pending.",
     "CD holds funding from the Kite Trust for a grant application that is pending.",
+    # The statement's own word, then a clause of something else pending (round 4 of #1120).
+    "Funding for AB's travel was received from Pfizer, and AB holds a patent application "
+    "that is pending.",
+    "AB's patent application is pending.",
+    "The grant application of CD is pending.",
 ])  # fmt: skip
 def test_a_disclosure_that_names_something_pending_is_no_placeholder(said: str) -> None:
     assert _noted(f"# Competing interests\n\n{said}\n") == []
+
+
+def test_a_sentence_that_ends_in_to_follow_is_no_placeholder() -> None:
+    """Round 4 of #1120: "to follow" is a placeholder only as a whole sentence."""
+    text = ("# Ethics\n\nThe study adhered to the Declaration of Helsinki, which all "
+            "investigators agreed to follow.\n")
+    assert _noted(text) == []
 
 
 def test_a_statement_that_says_only_that_it_is_to_come_is_noted_once() -> None:
@@ -183,12 +202,29 @@ def test_a_promise_to_share_is_not_read_as_a_deposit() -> None:
     "# Data availability\n\nWe will make the data available upon publication.\n",
     "# Data availability\n\nData will be made available upon publication in Dryad.\n",
     "# Data availability\n\nUpon publication, the data will be shared.\n",
+    # A pending note inside a longer sentence, or a subject outside the forms (round 4).
+    "# Funding\n\nFunding information has been requested and is pending.\n",
+    "# Funding\n\nThe details of the second grant remain pending.\n",
+    "# Funding\n\nDetails of the second grant to follow.\n",
+    # A clause that goes on after acceptance or publication (round 4 of #1120).
+    "# Data availability\n\nThe data will be made available upon acceptance of the "
+    "manuscript for publication.\n",
+    "# Data availability\n\nThe data will be made available upon publication of the "
+    "results.\n",
 ])  # fmt: skip
 def test_what_the_strict_reading_leaves_unnoted(text: str) -> None:
-    """Known gaps: "is pending" only after the statement's own word opening the sentence, and
-    data put off only by a future verb before acceptance or publication ending its clause
-    (Basile, 2026-12-17, "Strict exact forms", round 3 of #1120)."""
+    """Known gaps: "is pending" and "to follow" only in a sentence that is one of a closed list
+    of forms, and data put off only by a future verb before acceptance or publication ending
+    its clause (Basile, 2026-12-17, "Strict exact forms"; rounds 3 and 4 of #1120)."""
     assert _noted(text) == []
+
+
+def test_a_release_to_researchers_who_send_a_proposal_is_read_as_a_promise() -> None:
+    """Known gaps: an offer is no promise only on request or where a proposal is approved
+    (round 4 of #1120)."""
+    text = ("# Data availability\n\nDe-identified participant data will be released to "
+            "researchers who provide a methodologically sound proposal.\n")
+    assert _noted(text) == [(PROMISED, 3)]
 
 
 def test_a_promise_of_a_deposit_in_another_statement_is_not_noted() -> None:

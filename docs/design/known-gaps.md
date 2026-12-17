@@ -34,22 +34,33 @@ a fix".
     `tests/test_audit_statements.py::test_two_statements_of_a_kind_under_other_names_are_not_printed_twice`.
   - Two sentence readings are strict, after three fix-only rounds of #1120 found new cases
     both ways, as #384 and #801 did (Basile, 2026-12-17, "Strict exact forms"). A sentence
-    says part of its statement is still to come with "is pending" only where it opens on
-    what the statement is made of, after at most a determiner and one word: its disclosures,
-    details, information, contributions, funding, a number, an identifier, a DOI, an
-    accession or a link ("Statement's own matter"). A deposit is promised only by a deposit
-    verb in the future tense, data "will be made publicly available", or data that will be
-    deposited, shared or made available with acceptance or publication ending the clause.
-    Data offered on request, or to those whose proposal is approved, promise none, and "the
-    code will be shared on GitHub" is no promise. So these are not said: "AB's patent
-    application is pending, and the disclosures of CD are pending."; "The code is released
-    on publication of the paper."; "We will make the data available upon publication.";
-    "Data will be made available upon publication in Dryad."; "Upon publication, the data
-    will be shared." Pinned by
+    says part of its statement is still to come only where, from its first word to its stop,
+    it is one of two forms (round 4): "[The|Our] [possessive] [kind] <what the statement is
+    made of> [details|information|number|form|report] [of|for|from <names>] is/are [still]
+    pending." and "[<what it is made of>] [details|information] to follow.". What it is made
+    of is its disclosures, details, information, contributions, funding, a number, an
+    identifier, a DOI, an accession or a link ("Statement's own matter"). A deposit is
+    promised only by a deposit verb in the future tense, data "will be made publicly
+    available", or data that will be deposited, shared or made available with acceptance or
+    publication ending the clause. Data offered on request, or to those whose proposal is
+    approved, promise none, and "the code will be shared on GitHub" is no promise. So these
+    are not said: a pending note inside a longer sentence, "AB's patent application is
+    pending, and the disclosures of CD are pending.", "Funding information has been
+    requested and is pending."; a subject outside the forms, "The details of the second grant
+    remain pending.", "Details of the second grant to follow."; "The code is released on
+    publication of the paper."; "We will make the data available upon publication."; a
+    clause that goes on, "Data will be made available upon publication in Dryad.", "… upon
+    acceptance of the manuscript for publication.", "… upon publication of the results.";
+    and "Upon publication, the data will be shared." Pinned by
     `tests/test_audit_statements.py::test_what_the_strict_reading_leaves_unnoted`,
     `tests/test_audit_statements.py::test_a_disclosure_that_names_something_pending_is_no_placeholder`,
     `tests/test_audit_statements.py::test_a_data_statement_with_an_identifier_or_on_request_is_not_noted`
     and `tests/test_audit_statements.py::test_a_promise_to_share_is_not_read_as_a_deposit`.
+  - A release of data to those who send a proposal, with no word that it is approved, is read
+    as a promise: "De-identified participant data will be released to researchers who provide
+    a methodologically sound proposal." is noted where it names no deposit (round 4 of
+    #1120). Pinned by
+    `tests/test_audit_statements.py::test_a_release_to_researchers_who_send_a_proposal_is_read_as_a_promise`.
   - A sentence of a Declarations section of three words or fewer that names no statement of
     a standard kind and says nothing, "Animal welfare.", "Consent for publication." or "Nil.",
     ends the statement before it: a statement whose answer is "Nil." holds nothing and is not

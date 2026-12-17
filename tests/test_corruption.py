@@ -4328,6 +4328,32 @@ def test_a_statement_s_own_word_pending_and_a_future_deposit_put_off_are_read_st
     assert "Dryad" in promised["message"], promised["message"]
 
 
+def test_a_placeholder_is_a_whole_sentence_of_its_forms_and_no_clause_of_another(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Round 4 of #1120: a pending patent application after a clause on funding was a
+    placeholder, "CD's disclosure is still pending." was none, and "agreed to follow" ending
+    an Ethics sentence was one. A placeholder is now a whole sentence of a closed list of
+    forms (Basile, 2026-12-17, "Strict exact forms")."""
+    import json
+
+    from manuscript_guard.cli import main
+
+    paper = tmp_path / "paper.md"
+    paper.write_text(
+        "# Results\n\nOf 412 records, 77 had the outcome.\n\n# Competing interests\n\n"
+        "Funding for AB's travel was received from Pfizer, and AB holds a patent application "
+        "that is pending.\n\nCD's disclosure is still pending.\n\n# Ethics\n\nThe study "
+        "adhered to the Declaration of Helsinki, which all investigators agreed to follow.\n",
+        encoding="utf-8")
+    main(["audit", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    found = [item for item in said["findings"] if item["section"] == "Statements (G4)"]
+    assert [(item["code"], item["line"]) for item in found] == [
+        ("statement-placeholder", 9)], found
+    assert "CD's disclosure" in found[0]["message"], found[0]["message"]
+
+
 @pytest.mark.skipif(shutil.which("pdftotext") is None, reason="pdftotext is not installed")
 def test_a_pdftotext_first_on_path_that_cannot_read_does_not_stop_a_pdf_s_audit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

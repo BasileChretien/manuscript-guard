@@ -51,22 +51,47 @@ CODES = (PLACEHOLDER, PROMISED, TWICE)
 #: Something said to be pending, "are pending", "is still pending", "remains pending".
 _PENDING_VERB = r"\b(?:is|are|remains?|still)\s+(?:still\s+|currently\s+)?pending\b"
 #: A sentence that says its statement's text is still to come whatever it is about: "to be
-#: added", "placeholder", "Details to follow." (round 3 of #1120).
+#: added", "placeholder".
 _TO_COME = (r"\bto be (?:added|confirmed|checked|completed|written|filled in|decided"
-            r"|determined|provided|supplied)\b|\bplaceholder\b|\bto follow\W*$")
-#: Either: a sentence with one is no statement's name (`_named`).
-_PENDING = re.compile(f"{_PENDING_VERB}|{_TO_COME}", re.IGNORECASE)
+            r"|determined|provided|supplied)\b|\bplaceholder\b")
+#: Either, or "to follow": a sentence with one is no statement's name (`_named`).
+_PENDING = re.compile(f"{_PENDING_VERB}|{_TO_COME}|\\bto follow\\b", re.IGNORECASE)
 #: What a statement is made of (Basile, 2026-12-17, "Statement's own matter").
 _OWN_MATTER = (r"(?:disclosures?|declarations?|details?|information|statements?|texts?"
                r"|contributions?|funding|funders?|numbers?|identifiers?|DOIs?|accessions?|links?)")
-#: A sentence that says its statement is still to come with "is pending": it opens on the
-#: statement's own word, after at most a determiner and one word, "The disclosures of AB, CD
-#: and EF are still pending.", "The grant number is pending." A patent application or a grant
-#: application that is pending is a disclosure (round 1 of #1120). Read strictly after three
-#: fix-only rounds, as #384 and #801 were (Basile, 2026-12-17, "Strict exact forms").
-_OWN_PENDING = re.compile(
-    rf"^\W*(?:(?:the|our|all|any|these|those|its|their)\s+)?(?:[^\W\d_][\w-]*\s+)?"
-    rf"{_OWN_MATTER}\b[^.;]*?{_PENDING_VERB}",
+#: A name in a pending statement's subject: initials or a name in capitals, or the authors.
+_NAME = (r"(?:(?-i:[A-Z]{1,4}|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)|(?:the\s+)?(?:(?:other|remaining"
+         r"|two|three|four|five|both|all)\s+)?(?:co-?)?authors?)")
+#: Names joined by commas and "and", "AB, CD and EF".
+_NAMES = rf"{_NAME}(?:\s*,\s*{_NAME})*(?:\s*,?\s+and\s+{_NAME})?"
+#: Whose the statement's matter is, "CD's", "the authors'".
+_POSSESSIVE = r"(?:(?-i:[A-Z][\w-]*)['\u2019]s|(?:co-?)?authors['\u2019]|(?:co-?)?author['\u2019]s)"
+#: The kind of statement a word of its matter may follow, "the approval number".
+_KIND_WORD = (r"(?:approval|ethics|grant|funding|disclosure|registration|consent"
+              r"|competing\s+interests?|conflicts?\s+of\s+interest)")
+
+
+def _own_pending(names: str, possessive: str = _POSSESSIVE) -> re.Pattern[str]:
+    """A whole sentence, from its first word to its stop, that says its statement is still
+    to come with "is pending": "[The|Our] [possessive] [kind] <own word> [details|
+    information|number|form|report] [(...)] [of|for|from <names>] is/are/remains [still]
+    pending." (round 4 of #1120). A patent application or a grant application that is
+    pending is a disclosure (round 1). Read strictly after three fix-only rounds, as #384 and
+    #801 were (Basile, 2026-12-17, "Strict exact forms")."""
+    return re.compile(
+        rf"^\W*(?:(?:the|our)\s+)?(?:{possessive}\s+)?(?:{_KIND_WORD}\s+)?{_OWN_MATTER}"
+        r"(?:\s+(?:details|information|numbers?|forms?|reports?))?(?:\s*\([^()]*\))?"
+        rf"(?:\s+(?:of|for|from)\s+{names})?\s+(?:is|are|remains?)\s+(?:still\s+|currently\s+)?"
+        r"pending\W*$",
+        re.IGNORECASE,
+    )
+
+
+_OWN_PENDING = _own_pending(_NAMES)
+#: A whole sentence that says its statement is still to come with "to follow": "To follow.",
+#: "Details to follow.", "Funding details to follow." (round 4 of #1120).
+_TO_FOLLOW = re.compile(
+    rf"^\W*(?:{_OWN_MATTER}\s+)?(?:(?:details|information)\s+)?to\s+follow\W*$",
     re.IGNORECASE,
 )
 #: A verb of depositing, in any tense.
@@ -271,11 +296,12 @@ def _copy_of(statement: Statement) -> tuple[str, str, str]:
 
 
 def _still_to_come(sentence: str) -> bool:
-    """Whether a sentence of a statement says part of it is still to come: "to be added",
-    "placeholder", "to follow", or "is pending" after the statement's own word opening the
-    sentence (`_OWN_PENDING`)."""
-    return (re.search(_TO_COME, sentence.strip(), re.IGNORECASE) is not None
-            or _OWN_PENDING.search(sentence.strip()) is not None)
+    """Whether a sentence of a statement says part of it is still to come: "to be added" or
+    "placeholder" in it, or the whole sentence one of the forms of "is pending" or "to
+    follow" (`_OWN_PENDING`, `_TO_FOLLOW`)."""
+    said = sentence.strip()
+    return (re.search(_TO_COME, said, re.IGNORECASE) is not None
+            or _OWN_PENDING.match(said) is not None or _TO_FOLLOW.match(said) is not None)
 
 
 def _promises(sentence: str) -> bool:

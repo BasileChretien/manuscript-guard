@@ -408,13 +408,16 @@ name ("Funding.", "Data availability."), which is how a run-in heading reads onc
 lost its bold. It makes three notes, none counted by `--strict`:
 
 - `statement-placeholder`: a sentence of a statement that says its text is still to come ("to
-  be added", "to be confirmed", "Details to follow."), or one that opens on something the
-  statement is made of, its disclosures, details, funding, grant number or identifier, and
-  says it is pending ("The disclosures of two co-authors are still pending.", "Funding details
-  (grant numbers) are pending."); or a statement that says only that. A "patent pending", or a
-  patent or grant application that is pending, is a disclosure and says no such thing. "TBD",
-  "TODO" and "XXX" are G6's. The sentence is read strictly, by these forms only (Basile,
-  2026-12-17, "Strict exact forms").
+  be added", "to be confirmed", "placeholder"); or a whole sentence, from its first word to
+  its stop, of one of two forms. One is "[The|Our] [possessive] [kind] <what the statement is
+  made of> [details|information|number|form|report] [of|for|from <names>] is/are [still]
+  pending.": "The disclosures of AB, CD and EF are still pending.", "CD's disclosure is still
+  pending.", "The approval number is pending.". The other is "[<what it is made of>]
+  [details|information] to follow.": "To follow.", "Funding details to follow.". Or a
+  statement that says only that it is to come. A "patent pending", or a patent or grant
+  application that is pending, is a disclosure and says no such thing, even after a clause
+  that names the statement's matter. "TBD", "TODO" and "XXX" are G6's. These forms are
+  the only ones read (Basile, 2026-12-17, "Strict exact forms").
 - `data-deposit-promised`: a Data availability statement that promises a deposit and names no
   DOI, accession number, handle or archived link. A promise is a deposit verb in the future
   tense ("will archive", "will be deposited"), data "will be made publicly available", or

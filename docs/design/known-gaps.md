@@ -11819,13 +11819,15 @@ Open, recorded as each change landed:
     `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
   - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
     advice to give Codex network access for the turn, and leaves the rest of an audit
-    unasked. What the variable means is taken from Codex's program, where it was found; it was
-    never seen set in a session. Were Codex to leave it set in a turn given the network, a
-    first registry that is down or slow would do the same, with that advice (round 1 of the
-    review of #1110). Pinned by
-    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`
+    unasked. Codex's own agent sets the variable in a command run with the network off, leaves
+    it out of one run in a turn given the network, and sets it again in the next turn, the
+    grant having ended with its own: so held for Codex 0.160.0 and the latest on Linux, as
+    CI's codex-plugin job installs them, and seen on 2026-12-17 in the Codex desktop's 0.167
+    on Windows, whose sandbox needs a setup on the machine that no test makes. Pinned by
+    `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`,
+    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`
     and
-    `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`.
+    `tests/test_codex_sandbox.py::test_codex_sets_its_network_variable_exactly_where_a_command_has_no_network`.
   - A network that lets some registries through and not others is taken for one that lets
     none through once the start has reached none: a registry asked after that is not asked,
     though it would have answered. A firewall that blocks Crossref, OpenAlex and DataCite and

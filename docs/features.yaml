@@ -704,7 +704,7 @@ features:
     status: works
     commands: [lookup]
     gates: [G7]
-    tests: [tests/test_lookup.py]
+    tests: [tests/test_lookup.py, tests/test_codex_sandbox.py]
 
   - id: quoted-numbers
     stage: cite

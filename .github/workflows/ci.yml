@@ -414,7 +414,9 @@ jobs:
         with:
           pandoc-version: ${{ env.MANUSCRIPT_GUARD_REQUIRE_PANDOC }}
       - run: pip install -e ".[dev]"
-      - run: pytest -q -rs tests/test_plugin.py -k "codex or hooks_file"
+      # tests/test_codex_sandbox.py runs Codex's own agent, with a stand-in for its model on a
+      # loopback port, to see that it sets the variable `lookup` reads for a network that is off.
+      - run: pytest -q -rs tests/test_plugin.py tests/test_codex_sandbox.py -k "codex or hooks_file"
 
   r-interop:
     # The results contract is only a contract if a second language can honour it.

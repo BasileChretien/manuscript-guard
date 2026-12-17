@@ -1,0 +1,312 @@
+"""Codex's own agent, run with a stand-in for its model, tells a command whether it has a network.
+
+`lookup` stops at its first unreached request where `CODEX_SANDBOX_NETWORK_DISABLED=1`
+(`lookup.http.network_off`, #1110), and its message tells the person to give Codex network
+access for the turn. That advice is right only if Codex sets the variable in a command run
+with the network off, and leaves it out of one run in a turn given the network. The tests in
+tests/test_lookup.py set the variable themselves; this one has Codex set it.
+
+`codex app-server` is the program the Codex desktop app talks to. Here the test plays the
+app: it starts a thread, sends two turns, and grants the network for the first of them when
+asked, as a person does. The model is a stand-in on a loopback port that answers with tool
+calls, so no login is needed. Codex's own connections elsewhere (chatgpt.com and github.com,
+as it starts) go to a proxy on a loopback port that refuses them, and the probe asks only a
+loopback port that refuses, so nothing leaves the machine.
+
+Skipped where Codex is not installed; CI's codex-plugin job installs two versions of it and
+runs this file. Skipped on Windows, whose Codex sandbox needs a one-time setup on the machine
+(its own Windows accounts) that an empty CODEX_HOME lacks.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import queue
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+import manuscript_guard
+from manuscript_guard.lookup import http
+
+CODEX = shutil.which("codex")
+pytestmark = [
+    pytest.mark.skipif(CODEX is None, reason="Codex is not installed"),
+    pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="Codex's Windows sandbox needs a one-time setup that an empty CODEX_HOME lacks",
+    ),
+]
+
+#: Marks each turn's prompt, so that the stand-in knows which turn a request belongs to.
+TURN = "PROBE-TURN-"
+#: How long a turn may take. Healthy, each of the three commands takes a few seconds.
+TURN_SECONDS = 120
+
+PROBE = """\
+import os
+import sys
+
+sys.path.insert(0, {src!r})
+from manuscript_guard.lookup import http
+
+print("variable:", repr(os.environ.get(http.NETWORK_OFF)))
+try:
+    http.Watch(http.default_transport)(http.Request({url!r}), 5.0)
+except http.OfflineError as exc:
+    print("stopped:", exc)
+except http.NotReached:
+    print("not stopped")
+"""
+
+GRANT = {"permissions": {"network": {"enabled": True}}, "reason": "to look up the references"}
+
+
+def refusing_port() -> socket.socket:
+    """A loopback port bound and not listening: a connection to it is refused. Held open
+    for the test, so that nothing else takes the port."""
+    held = socket.socket()
+    held.bind(("127.0.0.1", 0))
+    return held
+
+
+def tools_named(tools: list[dict]) -> dict[str, str | None]:
+    """Each tool Codex offers, with the namespace it is declared in: Codex 0.178 puts
+    request_permissions in one named permissions."""
+    named: dict[str, str | None] = {}
+    for tool in tools:
+        if tool.get("type") == "namespace":
+            named.update({inner.get("name"): tool.get("name") for inner in tool.get("tools", [])})
+        elif tool.get("name"):
+            named[tool["name"]] = None
+    return named
+
+
+def shell_call(named: dict[str, str | None], argv: list[str]) -> tuple[str, dict]:
+    """A call of whichever shell tool this Codex offers, to run `argv`."""
+    if "exec_command" in named:
+        return "exec_command", {"cmd": shlex.join(argv), "yield_time_ms": 60000}
+    if "shell_command" in named:
+        return "shell_command", {"command": shlex.join(argv), "timeout_ms": 60000}
+    if "shell" in named:
+        return "shell", {"command": argv, "timeout_ms": 60000}
+    raise AssertionError(f"no shell tool among {sorted(named)}")
+
+
+class _Model(BaseHTTPRequestHandler):
+    """The stand-in for the model, Codex's Responses API on loopback. Turn k's steps are
+    `server.turns[k]`; a request carrying n tool outputs since turn k's prompt gets step n,
+    and one past the last step gets a closing message. A request Codex makes for any other
+    purpose so never moves the script on."""
+
+    def log_message(self, *args) -> None:
+        pass
+
+    def do_GET(self) -> None:  # noqa: N802 - the name http.server looks for
+        self._send("application/json", json.dumps({"models": []}).encode())
+
+    def do_POST(self) -> None:  # noqa: N802 - the name http.server looks for
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+        items = [item for item in body.get("input") or [] if isinstance(item, dict)]
+        turn, start = 0, 0
+        for index, item in enumerate(items):
+            said = json.dumps(item.get("content")) if item.get("role") == "user" else ""
+            if TURN in said:
+                turn, start = int(said[said.index(TURN) + len(TURN)]), index
+        done = sum(1 for item in items[start:] if item.get("type", "").endswith("_output"))
+        steps = self.server.turns[turn]
+        named = tools_named(body.get("tools") or [])
+        if done < len(steps):
+            step = steps[done]
+            if "shell" in step:
+                name, arguments = shell_call(named, step["shell"])
+            else:
+                name, arguments = step["tool"], step["args"]
+            item = {"type": "function_call", "call_id": f"call_{turn}_{done}", "name": name,
+                    "arguments": json.dumps(arguments)}  # fmt: skip
+            if named.get(name):
+                item["namespace"] = named[name]
+        else:
+            item = {"type": "message", "role": "assistant", "id": f"msg_{turn}",
+                    "content": [{"type": "output_text", "text": "done"}]}  # fmt: skip
+        events = [
+            {"type": "response.created", "response": {"id": "resp"}},
+            {"type": "response.output_item.done", "item": item},
+            {"type": "response.completed", "response": {"id": "resp", "usage": {
+                "input_tokens": 0, "input_tokens_details": None, "output_tokens": 0,
+                "output_tokens_details": None, "total_tokens": 0}}},
+        ]  # fmt: skip
+        stream = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
+        self._send("text/event-stream", stream.encode())
+
+    def _send(self, kind: str, payload: bytes) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+class _AppServer:
+    """`codex app-server` over its standard streams, answered as the desktop app answers."""
+
+    def __init__(self, home: Path, model: str, proxy: str) -> None:
+        settings = {
+            "model_provider": '"stand-in"',
+            "model_providers.stand-in.name": '"stand-in"',
+            "model_providers.stand-in.base_url": f'"{model}/v1"',
+            "model_providers.stand-in.wire_api": '"responses"',
+        }
+        argv = [CODEX, "app-server", "--enable", "request_permissions_tool"]
+        for key, value in settings.items():
+            argv += ["-c", f"{key}={value}"]
+        names = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")
+        env = {**os.environ, "CODEX_HOME": str(home)}
+        env.update({n: proxy for n in names} | {n.lower(): proxy for n in names})
+        env.update(NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
+        env.pop(http.NETWORK_OFF, None)
+        self.process = subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", env=env,
+        )  # fmt: skip
+        self.inbox: queue.Queue = queue.Queue()
+        #: What came while `call` waited for its answer, for `turn` to read first.
+        self.pending: list[dict] = []
+        self.errors: list[str] = []
+        threading.Thread(target=self._read, daemon=True).start()
+        errors = threading.Thread(target=self.errors.extend, args=(self.process.stderr,))
+        errors.daemon = True
+        errors.start()
+        self.ids = iter(range(1, 1000))
+
+    def _read(self) -> None:
+        for line in self.process.stdout:
+            with contextlib.suppress(ValueError):
+                self.inbox.put(json.loads(line))
+        self.inbox.put(None)
+
+    def _send(self, message: dict) -> None:
+        self.process.stdin.write(json.dumps(message) + "\n")
+        self.process.stdin.flush()
+
+    def _next(self, until: float) -> dict:
+        if self.pending:
+            return self.pending.pop(0)
+        try:
+            message = self.inbox.get(timeout=max(0.1, until - time.monotonic()))
+        except queue.Empty:
+            message = None
+        assert message is not None, "codex app-server stopped answering:\n" + "".join(
+            self.errors[-40:]
+        )
+        return message
+
+    def call(self, method: str, params: dict) -> dict:
+        key = next(self.ids)
+        self._send({"id": key, "method": method, "params": params})
+        until = time.monotonic() + TURN_SECONDS
+        while True:
+            try:
+                message = self.inbox.get(timeout=max(0.1, until - time.monotonic()))
+            except queue.Empty:
+                message = None
+            assert message is not None, f"{method}: no answer:\n" + "".join(self.errors[-40:])
+            if message.get("id") == key and "method" not in message:
+                assert "error" not in message, f"{method}: {message['error']}"
+                return message["result"]
+            self.pending.append(message)
+
+    def notify(self, method: str) -> None:
+        self._send({"method": method})
+
+    def turn(self, thread: str, k: int) -> list[tuple]:
+        """Run turn k; what Codex asked of the person, and what each command printed."""
+        prompt = [{"type": "text", "text": f"{TURN}{k}"}]
+        self.call("turn/start", {"threadId": thread, "input": prompt})
+        seen: list[tuple] = []
+        until = time.monotonic() + TURN_SECONDS
+        while True:
+            message = self._next(until)
+            method, params = message.get("method"), message.get("params") or {}
+            if method and "id" in message:
+                seen.append(("asked", method, params.get("permissions")))
+                if method == "item/permissions/requestApproval":
+                    answer = {"result": {"permissions": params["permissions"], "scope": "turn"}}
+                else:
+                    answer = {"error": {"code": -32601, "message": "not answered in this test"}}
+                self._send({"id": message["id"], **answer})
+            elif method == "item/completed" and params["item"].get("type") == "commandExecution":
+                seen.append(("ran", params["item"].get("aggregatedOutput") or ""))
+            elif method == "turn/completed":
+                return seen
+
+    def close(self) -> None:
+        self.process.kill()
+        self.process.wait(timeout=30)
+
+
+def test_codex_sets_its_network_variable_exactly_where_a_command_has_no_network(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Turn 0 runs the probe, is granted the network, and runs it again; turn 1 runs it once
+    more, its grant gone with turn 0, as in the run that #1110 answers. The probe sends one
+    request through `lookup.http.Watch`: with the variable it stops there, with the advice
+    to give Codex network access; without it, one unreached request stops nothing."""
+    refused, proxy = refusing_port(), refusing_port()
+    work, home = tmp_path / "w", tmp_path / "h"
+    work.mkdir()
+    home.mkdir()
+    url = f"http://127.0.0.1:{refused.getsockname()[1]}/works"
+    src = str(Path(manuscript_guard.__file__).resolve().parent.parent)
+    probe = work / "probe.py"
+    probe.write_text(PROBE.format(src=src, url=url), encoding="utf-8")
+    run = {"shell": [sys.executable, str(probe)]}
+    model = ThreadingHTTPServer(("127.0.0.1", 0), _Model)
+    model.turns = [[run, {"tool": "request_permissions", "args": GRANT}, run], [run]]
+    threading.Thread(target=model.serve_forever, daemon=True).start()
+    codex = _AppServer(home, f"http://127.0.0.1:{model.server_address[1]}",
+                       f"http://127.0.0.1:{proxy.getsockname()[1]}")  # fmt: skip
+    try:
+        codex.call("initialize", {"clientInfo": {"name": "manuscript-guard-tests",
+                                                 "version": "0"},
+                                  "capabilities": {"experimentalApi": True}})  # fmt: skip
+        codex.notify("initialized")
+        thread = codex.call("thread/start", {
+            "cwd": str(work), "ephemeral": True, "sandbox": "workspace-write",
+            "model": "stand-in", "modelProvider": "stand-in",
+            "approvalPolicy": {"granular": {"sandbox_approval": False, "rules": False,
+                                            "skill_approval": False, "request_permissions": True,
+                                            "mcp_elicitations": False}},
+        })["thread"]["id"]  # fmt: skip
+        turns = [codex.turn(thread, 0), codex.turn(thread, 1)]
+    finally:
+        codex.close()
+        model.shutdown()
+        model.server_close()
+        refused.close()
+        proxy.close()
+
+    monkeypatch.setenv(http.NETWORK_OFF, "1")
+    advice = http.offline_said(["127.0.0.1"])
+    assert "give it network access for this turn" in advice
+    network = {"network": {"enabled": True}, "fileSystem": None}
+    assert [len(turn) for turn in turns] == [3, 1], turns
+    ran_off, asked, ran_on = turns[0]
+    assert asked == ("asked", "item/permissions/requestApproval", network), turns
+    for output in (ran_off, turns[1][0]):
+        assert output[0] == "ran", turns
+        assert "variable: '1'" in output[1], turns
+        assert f"stopped: {advice}" in output[1], turns
+    assert ran_on[0] == "ran", turns
+    assert "variable: None" in ran_on[1], turns
+    assert "not stopped" in ran_on[1], turns

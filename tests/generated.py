@@ -27080,6 +27080,188 @@ def pdf_keywords_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[int
     return out
 
 
+#: A reference list under a PDF's line that opens on the list's name and goes on, as a paper
+#: reviewed on 2026-12-16 set its supplement's list under "References for the supplementary
+#: tables", repeated at the next page's top (`auditing.pdf._list_named`): each kind the
+#: lines after a paper's Results, each a heading `True` or not; `{title}` the line as drawn,
+#: `{entry}` an entry. Going on after the name, the line is the list's heading, and a repeat
+#: of it is text; under a line that names the list alone, with a stop or a colon at its end,
+#: which leads into what follows, with no entry after it, in small letters, or as a sentence
+#: too long for a title, it is text.
+PDF_LIST_TITLES = {
+    "going on after the name": (("{title}", True), ("{entry}", False), ("{entry}", False)),
+    "repeated": (("{title}", True), ("{entry}", False), ("{entry}", False), ("{title}", False),
+                 ("{entry}", False)),
+    "with a colon at its end": (("{title}:", False), ("{entry}", False), ("{entry}", False)),
+    "under the name alone": (("{name}", True), ("{entry}", False), ("{title}", False),
+                             ("{entry}", False)),
+    "with a stop at its end": (("{title}.", False), ("{entry}", False), ("{entry}", False)),
+    "with no entry after it": (("{title}", False), ("It was so for {w}.", False),
+                               ("{entry}", False)),
+    "in small letters": (("{small}", False), ("{entry}", False), ("{entry}", False)),
+    "a sentence": (("{name} to these {w} were read in nine of the reports", False),
+                   ("{entry}", False), ("{entry}", False)),
+    "with its first entry run in": (("{name} 1. {author} AB, Lee CD", False),
+                                    ("{entry}", False), ("{entry}", False)),
+}  # fmt: skip
+#: A reference list's names a PDF's heading holds, and the words a title goes on with.
+PDF_LIST_NAMES = ("References", "REFERENCES", "Bibliography", "Literature cited", "Works cited")
+PDF_LIST_AFTER = ("for the supplementary tables", "cited in the supplement", "(continued)",
+                  "for Appendix B", "of the online material")  # fmt: skip
+#: Entries in the styles whose single line has an entry's shape (`audit.looks_like_reference`).
+PDF_LIST_ENTRIES = ("{n}. {author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
+                    "{author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
+                    "{author}, A. B., & Lee, C. D. (2019). Falls in {w}. J Things, 12, 345-356.")
+
+
+@st.composite
+def pdf_list_title_papers(draw: st.DrawFn) -> list[tuple[list[str], list[tuple[int, str]]]]:
+    """A PDF's lines for every kind of `PDF_LIST_TITLES`, in an order drawn, each after a
+    paper's Introduction, Methods and Results, with a reference list's name, the words its
+    title goes on with and an entry's style drawn; and its headings, `(line, title)`."""
+    out = []
+    for kind in draw(st.permutations(list(PDF_LIST_TITLES))):
+        name = draw(st.sampled_from(PDF_LIST_NAMES))
+        title = f"{name} {draw(st.sampled_from(PDF_LIST_AFTER))}"
+        if name.isupper():
+            title = title.upper()
+        style = draw(st.sampled_from(PDF_LIST_ENTRIES))
+        lines = ["Falls in older patients", "Introduction", "Falls harm older people.",
+                 "Methods", "We read the records.", "Results", "Of 412 patients, 77 fell."]
+        headings = [(2, "Introduction"), (4, "Methods"), (6, "Results")]
+        entries = 0
+        for text, heading in PDF_LIST_TITLES[kind]:
+            words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))
+            if text == "{entry}":
+                entries += 1
+                author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
+                text = style.format(n=entries, author=author, w=words)
+            author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
+            lines.append(text.format(title=title, name=name, small=title.lower(), w=words,
+                                     author=author))
+            if heading:
+                headings.append((len(lines), name))
+        out.append((lines, headings))
+    return out
+
+
+#: A PDF's reference list and the pages after it, for where the list ends
+#: (`audit._end_at_a_page_with_no_entry`): each kind the pages from the list's heading's on,
+#: each page the kinds of its lines, `END` where the list ends, if before the paper's end. A
+#: list ends before the first page after its last entry's: a figure's page, its words over
+#: its legend or with none, or a page of words. A figure set amid the list, between two pages
+#: of entries, stays in it; so does an entry in a style no shape reads whole, by its authors,
+#: their initials after a space or after a comma, set close or apart, "Menzel, D.W., Case,
+#: J., 1977." (pdf-multi-C3 of the real-paper corpus, whose list's last two pages were read
+#: as its text); and so does one whose first person's given name is in full, "Bursztyn,
+#: Leonardo, Aakaash Rao," (pdf-med-A1, the same); and so does one numbered with no stop,
+#: "198 Cohen YC, Zada M," (pmc-PMC11497354 of the reading measure); and so does one
+#: numbered in parentheses, "(12) Smith, J. A.;", as ACS numbers them, on a page where no
+#: line opens on its authors, or one whose initials are set close after the surname, "Smith
+#: J.A., Lee K.B. (2019)", on a page after one whose entry has a single initial (round 1 of
+#: #1138: each list was cut short).
+PDF_LIST_ENDS = {
+    "a figure's page after it": (("entry", "entry", "entry"),
+                                 ("END", "label", "label", "number", "legend")),
+    "a figure's page with no legend after it": (("entry", "entry"),
+                                                ("END", "label", "number", "label")),
+    "pages of entries, then a figure's": (("entry", "entry"), ("entry", "entry"),
+                                          ("END", "label", "number", "legend")),
+    "a figure amid the list": (("entry", "entry"), ("label", "number", "label"),
+                               ("entry", "entry")),
+    "entries to the end": (("entry", "entry"), ("entry",)),
+    "a page of words after it": (("entry", "entry"), ("END", "words", "words")),
+    "entries read by their authors": (("authors", "authors"), ("authors",),
+                                      ("END", "label", "number", "legend")),
+    "entries read by their authors' initials after a comma": (
+        ("initials", "initials"), ("initials",), ("END", "label", "number", "legend")),
+    "entries read by a given name in full": (
+        ("named", "named"), ("named",), ("END", "label", "number", "legend")),
+    "entries numbered with no stop": (
+        ("bare", "bare"), ("bare",), ("END", "label", "number", "legend")),
+    "entries numbered in parentheses": (
+        ("acs", "wrapped"), ("acs", "acs"), ("END", "label", "number", "legend")),
+    "entries whose initials are set close after the surname": (
+        ("single", "close"), ("close", "close"), ("END", "label", "number", "legend")),
+    "entries an organisation wrote": (("web", "web"), ("web",),
+                                      ("END", "label", "number", "legend")),
+}  # fmt: skip
+#: Each kind of line of `PDF_LIST_ENDS`: `{n}` the entry's number, `{author}` a surname,
+#: `{w}` words. "authors" an entry in a style no shape reads whole, "Smith AB, Lee CD (2019)
+#: Falls. J Things 12:345-56"; "initials" the first line of one whose initials follow a comma,
+#: `{i}`, as Elsevier sets it, "Menzel, D.W., Case, J., 1977. Concept and design: controlled";
+#: "named" the first line of one whose first person's given name is in full, `{g}` the rest
+#: of its authors, "Bursztyn, Leonardo, Aakaash Rao, and David Moreau."; "bare" the first line
+#: of one numbered with no stop, its authors alone on it; "acs" the first line of one
+#: numbered in parentheses, `{p}`, "(3)" or "3)", and "wrapped" the line a wrapped one goes
+#: on to, which opens on authors; "single" one whose first person has a single initial and
+#: "close" one whose initials, `{c}`, are set close after the surname; "web" one an
+#: organisation wrote, unnumbered, which only its shape as a whole reads
+#: (`audit.looks_like_reference`).
+PDF_LIST_LINES = {
+    "web": "{W} Health Agency. Falls in {w}. Geneva: FHA; 2019. Available from: "
+           "https://www.example.org/falls",
+    "entry": "{n}. {author} AB, Lee CD. Falls in {w}. J Things. 2019;12:345-56.",
+    "authors": "{author} AB, Lee CD (2019) Falls in {w}. J Things 12:345-56",
+    "initials": "{author}, {i}, Lee, C., 2019. Falls in {w} among the older",
+    "named": "{author}, {g}",
+    "bare": "{n} {author} YC, Zada M, Wang S-Y, Bornstein C, David E, Moshe",
+    "acs": "{p} {author}, {i}; Zhang, Y. Falls in {w}. J. Am.",
+    "wrapped": "Lee, K. B.; Wang, X. Chem. Soc. 2019, 141, 345-356.",
+    "single": "{author} B., Lee K.B. (2019) Falls in {w}. J Things 12:345-56",
+    "close": "{author} {c}, Lee K.B. (2019) Falls in {w}. J Things 12:345-56",
+    "label": "{W} by month",
+    "number": "{n}0",
+    "legend": "Figure 1. Falls by month among the 412 patients, 2019.",
+    "words": "We thank the {w} for their help with the {w}.",
+}
+
+
+#: The initials of `PDF_LIST_LINES`' "initials" and "acs", after the surname's comma.
+PDF_LIST_INITIALS = ("D.W.", "W.", "D.-W.", "A.B.C.", "A. B.")
+#: The initials of `PDF_LIST_LINES`' "close", each with its stop, set close after the
+#: surname.
+PDF_LIST_CLOSE = ("J.A.", "J.-A.", "A.B.C.", "K.B.")
+#: How `PDF_LIST_LINES`' "acs" numbers its entry, in parentheses or before one.
+PDF_LIST_PARENTHESES = ("({})", "{})")
+#: What follows the surname's comma in `PDF_LIST_LINES`' "named": a given name in full, with
+#: its initials or without, then the other authors or the title.
+PDF_LIST_NAMED = ("Leonardo, Aakaash Rao, and David Moreau.", "Neil. Falls in the cases.",
+                  "Robert M., and Lars Okafor.", "Carl-Erik, Bengt Lee, and Jan Moreau.",
+                  "Jackson G. Falls in the controls.", "Dhaval, et al. Falls in the cases.")
+
+
+@st.composite
+def pdf_list_end_papers(draw: st.DrawFn) -> list[tuple[list[tuple[int, str]], int, int]]:
+    """A PDF's lines, each `(page, text)`, for every kind of `PDF_LIST_ENDS`, in an order
+    drawn: a paper's Introduction and Results on its first page, then its reference list
+    under its heading and the pages after it; with the list's heading's line and where the
+    list ends, 0-based lines `[start, end)`."""
+    out = []
+    for kind in draw(st.permutations(list(PDF_LIST_ENDS))):
+        lines = [(1, "Falls in older patients"), (1, "Introduction"),
+                 (1, "Falls harm older people."), (1, "Results"),
+                 (1, "Of 412 patients, 77 fell."), (1, "References")]
+        start, end, number = len(lines) - 1, None, 0
+        for page, kinds in enumerate(PDF_LIST_ENDS[kind], 1):
+            for one in kinds:
+                if one == "END":
+                    end = len(lines)
+                    continue
+                number += 1
+                words = " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1,
+                                               max_size=3)))  # fmt: skip
+                author = draw(st.sampled_from(("Smith", "Jones", "Moreau", "Tanaka", "Okafor")))
+                lines.append((page, PDF_LIST_LINES[one].format(
+                    n=number, author=author, w=words, i=draw(st.sampled_from(PDF_LIST_INITIALS)),
+                    g=draw(st.sampled_from(PDF_LIST_NAMED)),
+                    c=draw(st.sampled_from(PDF_LIST_CLOSE)),
+                    p=draw(st.sampled_from(PDF_LIST_PARENTHESES)).format(number),
+                    W=draw(st.sampled_from(("Cases", "Falls", "Controls"))))))
+        out.append((lines, start, len(lines) if end is None else end))
+    return out
+
+
 def _keywords_inlines(text: str) -> list[dict]:
     """`text` as pandoc's inlines, a word to each piece and a gap between."""
     out: list[dict] = []
@@ -29952,6 +30134,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         pdf_heading_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         placed_papers().flatmap(lambda drawn: st.sampled_from([one[0] for one in drawn])),
         pdf_keywords_papers().flatmap(
+            lambda drawn: st.sampled_from([lines for lines, _headings in drawn])),
+        pdf_list_title_papers().flatmap(
             lambda drawn: st.sampled_from([lines for lines, _headings in drawn]))),
     "word abstract": st.one_of(
         st.one_of(word_abstract_papers(), keywords_papers()).flatmap(

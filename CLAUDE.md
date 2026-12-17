@@ -74,7 +74,8 @@ request leaves the version line in each of the four files exactly as `main` has 
 rest of each file it changes like any other. The coordinating session raises the number on
 `main` after merges that change `src/` or `plugin/`, in a pull request of those four lines and
 what `python tools/r_version.py raise` writes. Do not ask it for a number or pick one. A pull
-request that changes `r/manuscriptguard` runs `python tools/r_version.py` (CONTRIBUTING.md).
+request that changes `r/manuscriptguard` or `editors/vscode` runs `python tools/r_version.py`
+(CONTRIBUTING.md).
 A branch that carries a bump puts `main`'s four lines back, and on a conflict takes `main`'s
 side. `tests/test_version.py` holds the four equal and `tests/test_plugin.py` the two
 manifests. The session-start hook's warning that the tool and the plugin differ blocks nothing.

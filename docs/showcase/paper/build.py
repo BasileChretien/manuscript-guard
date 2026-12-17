@@ -61,7 +61,7 @@ CORRECTIONS: tuple[tuple[str, str, str], ...] = (
     ("10. the same, in Table 2's note",
      "stratified by age group, sex, diabetes and a fall in the previous year.",
      "stratified by age group and sex."),
-    ("11. a figure whose legend names the two groups the wrong way round",
+    ("11. a figure whose key names the two groups the wrong way round",
      "../figures/figure1-draft.png", "../figures/figure1.png"),
     ("not put in on purpose: a P value rounded twice, 0.00148 to 0.0015 to 0.002",
      "(χ²(1) = 10.10, P = 0.002)", "(χ²(1) = 10.10, P = 0.001)"),

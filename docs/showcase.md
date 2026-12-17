@@ -78,20 +78,25 @@ them:
 
 | # | The mistake | Word | PDF, Xpdf | PDF, poppler |
 |:--|:--|:--|:--|:--|
-| 1 | The Abstract kept an earlier run's adjusted risk ratio, 1.52 (95% CI 1.17 to 1.97), where the Results give 1.47 (1.13 to 1.90) | Found: in no output, and not where the paper reports its results | Found, the same | Found, the same, read as "ratio1.52" |
-| 2 | The crude risk ratio typed as 1.35, for 1.53 | Found: in no output, and its interval lopsided around it | Found, the same | Found, the same |
-| 3 | "94 of 663 (12.4%)", where 94 of 663 is 14.2% | Found: in no output, and not the share of its count | Found, the same | In part: in no output, read as "663(12.4%)exemplamine"; the share is not checked |
+| 1 | The Abstract kept an earlier run's adjusted risk ratio, 1.52 (95% CI 1.17 to 1.97), where the Results give 1.47 (1.13 to 1.90) | Found: in no output, and not where the paper reports its results | Found, the same | Flagged, read as "ratio1.52", but so is the corrected 1.47 |
+| 2 | The crude risk ratio typed as 1.35, for 1.53 | Found: in no output, and its interval lopsided around it | Found, the same | Found by its lopsided interval |
+| 3 | "94 of 663 (12.4%)", where 94 of 663 is 14.2% | Found: in no output, and not the share of its count | Found, the same | Flagged in no output only, read as "663(12.4%)exemplamine", but so is the corrected 14.2% |
 | 4 | Table 1: 338 former smokers taking comparadol, for 383 | Found: in no output, and 338 of 1,120 is not 34.2% | In part: in no output only, since a PDF's tables are read as lines of text | In part: in no output only, and past the 40 numbers the report prints |
-| 5 | P = 0.011 beside χ²(1) = 2.54, for 0.11 | Found: in no output, and not the P the statistic gives | Found, the same | Found, the same |
-| 6 | Table 3: a mean score of 5.64 for 13 people, for 5.46 | Found: in no output, and no 13 whole numbers have that mean | In part: in no output only | In part: in no output only, read as "5.64(1.56", past the 40 printed |
-| 7 | Reference 4's DOI is another paper's, by the same author | Found, with `--lookup` | Found, the same | Found, the same |
+| 5 | P = 0.011 beside χ²(1) = 2.54, for 0.11 | Found: in no output, and not the P the statistic gives | Found, the same | Found by the arithmetic |
+| 6 | Table 3: a mean score of 5.64 for 13 people, for 5.46 | Found: in no output, and no 13 whole numbers have that mean | In part: in no output only | Flagged in no output only, read as "5.64(1.56", past the 40 printed, but so is the corrected 5.46 |
+| 7 | Reference 4's DOI is another paper's, by the same author | Found, with `--lookup` | Found, the same | Flagged, but so is the corrected DOI, its title read without spaces |
 | 8 | Reference 1 was retracted in 2020 | Found, with `--lookup` | Found, the same | Found, the same |
 | 9 | The E-value cited to Greenland and Robins, a paper on another method | Missed | Missed | Missed |
 | 10 | The Methods and Table 2's note say the estimate was adjusted for diabetes and an earlier fall; the analysis adjusted for age group and sex only | Missed | Missed | Missed |
-| 11 | Figure 1's legend gives the two groups' names the wrong way round | Missed | Missed | Missed |
+| 11 | The key inside Figure 1 gives the two groups' names the wrong way round | Missed | Missed | Missed |
 
 On 7, the report itself says how far to trust such a note: on 100 published papers, 1 of
 the 6 judged was right, since most gave a title in translation.
+
+In the poppler column, "flagged, but so is the corrected" means the audit of the corrected
+file listed the right value the same way, so the finding did not tell the mistake from its
+correction. Read by poppler, only the arithmetic (2, 5), the retraction lookup (8) and the
+list of numbers in no output for 4 did.
 
 The last three are out of the audit's reach. It does not read the works a paper cites, so it
 cannot tell that a source is the wrong one; `--cited FILE` lists each citation beside its
@@ -117,6 +122,9 @@ Of the Word file as first sent:
   moves on.
 - **"χ²(1" twice among the numbers in no output.** These are the tests' degrees of freedom,
   read as values. A false alarm, written as `chi-square(1)` or `χ2(1)` as well.
+- **2023, in the Abstract, not where the paper reports its results.** True as read: the
+  Methods give first dispensings up to 31 December 2022 and 12 months of follow-up, which
+  end in 2023, but never write 2023. A reader checks it and moves on.
 - **"CI" never defined.** True: the paper uses it without spelling it out. A fair question,
   which `--known CI` answers for readers who know it.
 
@@ -130,16 +138,22 @@ Both readings of the PDF said the same, and added:
 
 The reading by poppler also said 65 numbers were in no output, not 22. In many of its lines the
 spaces between words are lost ("in94of 663(12.4%)exemplamine", "1,783new"), so numbers come
-out joined to words and match nothing, and the share in mistake 3 is never read as one. This
+out joined to words and match nothing, and the share in mistake 3 is never read as one. Its
+check of the Abstract against the Results lost "for12months" and "in14.2%" the same way. This
 is a defect in how `audit` reads a PDF Word makes, not a mistake in the paper; poppler's own
 default reading keeps the spaces.
 
 ## After the corrections
 
 - **Word:** nothing in the arithmetic, nothing in the references, 14 numbers in no output
-  (the dates, the months, the 28, the two "χ²(1"), and the question on "CI".
-- **PDF, Xpdf:** the same, with the authors' initials and STROBE.
-- **PDF, poppler:** the same findings, with 63 numbers in no output, for the reason above.
+  (the dates, the months, the 28, the two "χ²(1"), 2023 in the Abstract, and the question on
+  "CI".
+- **PDF, Xpdf:** the same, with STROBE, and the initials of the authors of references 2 and 3
+  (JL, DB, DG, SJ, PC, JP) asked about as short forms.
+- **PDF, poppler:** what Xpdf said, and what the lost spaces gave: 63 numbers in no output,
+  the corrected values of mistakes 1, 2, 3, 5 and 6 among them; 5 numbers of the Abstract not
+  where the paper reports its results, the corrected estimate among them; and entry 4 again
+  said to have another work's DOI.
 
 ## Making it again
 
@@ -149,5 +163,5 @@ python analysis.py           # needs numpy and matplotlib
 python paper/build.py        # needs pandoc, and Word on Windows with pywin32
 ```
 
-`analysis.py` writes the same files, byte for byte, on every run. `build.py` writes new Word
-files and PDFs each time.
+With the same versions of numpy and matplotlib, `analysis.py` writes the same files on every
+run. `build.py` writes new Word files and PDFs each time.

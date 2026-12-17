@@ -1221,6 +1221,19 @@ def _data_statement_found() -> Reading:
     return read
 
 
+@reading("code statement found")
+def _code_statement_found() -> Reading:
+    from manuscript_guard.gates.data_statement import CODE_HEADING, statement_text
+
+    def read(text: str) -> str | None:
+        """The text G4 reads as a main text's Code availability statement, where it looks for
+        the package's DOI besides the data statement, or None where it finds none
+        (`data_statement.CODE_HEADING`)."""
+        return statement_text(text, CODE_HEADING)
+
+    return read
+
+
 @reading("deposit named")
 def _deposit_named() -> Reading:
     from manuscript_guard.gates import data_statement

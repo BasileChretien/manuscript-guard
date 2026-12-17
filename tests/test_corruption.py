@@ -12080,21 +12080,40 @@ def test_a_statement_plain_text_cannot_show_is_not_printed_in_the_medrxiv_sheet(
     assert not any(word in said for word in ("Counts below", "Code availability", "held listing"))
 
 
-def test_a_statement_that_loses_the_deposits_doi_fails_at_submission(project: Path) -> None:
-    from manuscript_guard.gates.data_statement import check_package_doi
+@pytest.mark.parametrize("heading", [
+    None,  # the Data availability statement itself
+    "Code availability", "6. Code availability",
+    # A number in letters, as IEEE's template numbers a section and letters a subsection: the
+    # Code availability statement was not read under it (`data_statement.NUMBERED`).
+    "IV. Code availability", "IV Code availability", "A. Software availability",
+    "VII. CODE AVAILABILITY",
+])  # fmt: skip
+def test_a_statement_that_loses_the_deposits_doi_fails_at_submission(
+    project: Path, heading: str | None
+) -> None:
+    """The deposit's DOI named in the Data availability statement, or in a Code availability
+    statement of its own under a heading numbered or not, as `check` reads it."""
+    from manuscript_guard.running import run_all
 
     _packable(project, doi="10.5281/zenodo.7654321")
     path = main_md(project)
     text = path.read_text(encoding="utf-8")
-    named = text.replace("are all in\nthis repository.",
-                         "are all in this repository, deposited as 10.5281/zenodo.7654321.")
+    deposited = "deposited as 10.5281/zenodo.7654321."
+    if heading is None:
+        named = text.replace("are all in\nthis repository.",
+                             f"are all in this repository, {deposited}")
+    else:
+        named = text.replace("# Funding",
+                             f"# {heading}\n\nThe code is {deposited}\n\n# Funding")
     assert named != text
+
+    def found() -> set[str]:
+        return codes(run_all(project, stage="submission")[0])
+
     path.write_text(named, encoding="utf-8")
-    loaded, _ = load_project(project)
-    assert check_package_doi(loaded, submission=True).ok
+    assert "package-doi-not-named" not in found()
     path.write_text(named.replace("7654321", "7654320"), encoding="utf-8")
-    report = check_package_doi(load_project(project)[0], submission=True)
-    assert [f.code for f in report.failures] == ["package-doi-not-named"]
+    assert "package-doi-not-named" in found()
 
 
 def test_a_sandbox_doi_given_as_the_packages_fails_at_every_stage(project: Path) -> None:

@@ -759,6 +759,29 @@ def test_a_code_availability_statement_that_names_the_deposit_passes(project: Pa
     assert _doi_codes(project, submission=True) == {}
 
 
+@pytest.mark.parametrize(("title", "read"), [
+    ("IV. Code availability", True), ("IV Code availability", True),
+    ("XII. Availability of code", True), ("A. Software availability", True),
+    # "I" is a Roman numeral before a title, as it is before a Data availability statement's.
+    ("I Software availability", True),
+    # A number in small letters is none, as G4's reading of the declarations takes none, and
+    # a capital letter without its stop is a word.
+    ("iv. Code availability", False), ("a. Code availability", False),
+    ("A software availability survey of the sites", False),
+])  # fmt: skip
+def test_a_code_statement_under_a_heading_numbered_in_letters_names_the_deposit(
+    project: Path, title: str, read: bool
+) -> None:
+    """A Code availability heading's number is set aside as the Data availability
+    statement's is (`data_statement.NUMBERED`): "IV. Code availability" was not read, and a
+    DOI named under it was not found."""
+    with_package(project, doi="10.5281/zenodo.1234567")
+    _statement(project, f"The data are held by the custodian.\n\n# {title}\n\n"
+               "The code is deposited as 10.5281/zenodo.1234567.")  # fmt: skip
+    expected = {} if read else {"package-doi-not-named": "fail"}
+    assert _doi_codes(project, submission=True) == expected
+
+
 def test_another_doi_that_begins_with_the_deposits_is_not_it(project: Path) -> None:
     with_package(project, doi="10.5281/zenodo.1234567")
     _statement(project, "The code is at https://doi.org/10.5281/zenodo.12345678.")

@@ -319,10 +319,10 @@ _CUT_WORD = re.compile(
 _WORD_REST = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*(?=[^\w-]|$)")
 #: Words a line prints joined by hyphens, "well-known".
 _HYPHENED_WORDS = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)+")
-#: The words a suspended hyphen stands before, "low- and middle-income", "short- or long-term",
-#: "low- to middle-income": a line that ends on such a hyphen cuts no word, and is left as
-#: printed for G14 to read as it did (round 1 of #1123).
-_SUSPENDED_BEFORE = frozenset({"and", "or", "nor", "to", "versus", "vs"})
+#: The words a suspended hyphen stands before, "low- and middle-income", "short- or long-term":
+#: a line that ends on such a hyphen cuts no word, and is left as printed for G14 to read as it
+#: did (round 1 of #1123). Not "nor" or "to", the rests of "do-nor" and "pho-to" (round 2).
+_SUSPENDED_BEFORE = frozenset({"and", "or", "versus"})
 
 
 def _joined(texts: list[str], cited: list[str], paragraphs: tuple[int, ...],

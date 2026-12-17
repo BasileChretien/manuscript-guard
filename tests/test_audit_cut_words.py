@@ -73,15 +73,28 @@ def test_a_short_form_cut_at_its_hyphen_still_keeps_it() -> None:
     # A hyphen proper and a soft hyphen: only a hyphen-minus cuts a word.
     ("The sample com\u2010", "prises forty kites."),
     ("The sample com\u00ad", "prises forty kites."),
-    # A suspended hyphen, before "and", "or" or "to": Xpdf joins it, "firstand" (round 1 of
-    # #1123).
+    # A suspended hyphen, before "and", "or" or "versus": Xpdf joins it, "firstand" (round 1
+    # of #1123).
     ("first-", "and second-order winds"),
     ("the short-", "or long-term arm"),
-    ("from low-", "to middle-income towns"),
-    ("in low-", "And middle-income sites"),
+    ("the short-", "versus long-term arm"),
 ])
 def test_no_other_line_s_end_is_joined(texts: tuple[str, ...]) -> None:
     assert _join(*texts) == list(texts)
+
+
+def test_a_word_cut_before_a_rest_that_is_a_word_is_joined() -> None:
+    """Round 2 of #1123: "do-" then "nor" is "donor", as Xpdf gives it."""
+    assert _join("Each kidney do-", "nor was matched.")[0] == "Each kidney donor"
+    assert _join("The mi-", "nor allele was rare.")[0] == "The minor"
+    assert _join("A pho-", "to was taken.")[0] == "A photo"
+
+
+def test_a_word_cut_before_and_or_or_stays_cut_and_a_hyphen_suspended_before_to_is_joined(
+) -> None:
+    assert _join("at the Rol-", "and Garros final") == ["at the Rol-", "and Garros final"]
+    assert _join("on a col-", "or scale") == ["on a col-", "or scale"]
+    assert _join("from low-", "to middle-income towns")[0] == "from lowto"
 
 
 def test_a_word_is_not_joined_across_two_paragraphs_or_into_a_heading() -> None:

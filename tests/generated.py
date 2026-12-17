@@ -3227,11 +3227,13 @@ LINE_CUT_FORMS = ("RE-AIM", "GPS-RT", "SARS-CoV")
 LINE_CUT_HYPHENED_REST = ("a re-", "analysis-based count", "a reanalysis-based", "count")
 #: Lines' ends that join with nothing: a web address cut at one of its hyphens, a rest that
 #: opens on a capital and one that opens on a digit; and a suspended hyphen, its rest "and",
-#: "or" or "to", which ends no word (round 1 of #1123).
+#: "or" or "versus", which ends no word (round 1 of #1123).
 LINE_CUT_NOTHING = (("see https://example.org/kites-and-", "winds/report for it"),
                     ("an anti-", "Inflammatory arm"), ("the pre-", "2019 cohort"),
                     ("in low-", "and middle-income sites"), ("the short-", "or long-term arm"),
-                    ("from low-", "to middle-income towns"))  # fmt: skip
+                    ("the short-", "versus long-term arm"))  # fmt: skip
+#: Words cut before a rest that is a word, "do-" then "nor": joined (round 2 of #1123).
+LINE_CUT_BEFORE_A_WORD = (("do", "nor"), ("mi", "nor"), ("pho", "to"))
 #: What follows a cut word's rest on its line: nothing, words, or a mark and words.
 LINE_CUT_TAILS = ("", " forty kites were flown.", ", read twice.")
 LINE_CUT_FILLER = ("and the records were kept.", "and the cohort was read.")
@@ -3243,7 +3245,8 @@ def line_cuts(draw: st.DrawFn) -> dict[str, Any]:
     drawn, with one cut of each kind at a line's end: a word in lower case the paper never
     prints with a hyphen (`LINE_CUT_WORDS`), a compound it prints whole in another line
     (`LINE_CUT_COMPOUNDS`), a short form (`LINE_CUT_FORMS`), a word whose rest holds a
-    hyphen (`LINE_CUT_HYPHENED_REST`), each of `LINE_CUT_NOTHING`, and a word of
+    hyphen (`LINE_CUT_HYPHENED_REST`), each of `LINE_CUT_NOTHING`, a word whose rest is a
+    word (`LINE_CUT_BEFORE_A_WORD`), and a word of
     `LINE_CUT_WORDS` whose rest opens the next paragraph and one whose rest is a heading; and
     the lines and G6's copy of them as they are joined. G6's copy holds a citation after the
     first word's rest. Each item is `texts`, `cited`, `paragraphs`, `headings` (the line from
@@ -3251,7 +3254,8 @@ def line_cuts(draw: st.DrawFn) -> dict[str, Any]:
     copy as joined."""
     words = draw(st.permutations(LINE_CUT_WORDS))[:3]
     cuts = [draw(st.integers(2, len(word) - 2)) for word in words]
-    tails = [draw(st.sampled_from(LINE_CUT_TAILS)) for _ in range(4)]
+    tails = [draw(st.sampled_from(LINE_CUT_TAILS)) for _ in range(5)]
+    head_word, rest_word = draw(st.sampled_from(LINE_CUT_BEFORE_A_WORD))
     compound = draw(st.sampled_from(LINE_CUT_COMPOUNDS))
     form = draw(st.sampled_from(LINE_CUT_FORMS))
     head, rest = compound.split("-", 1)
@@ -3269,6 +3273,8 @@ def line_cuts(draw: st.DrawFn) -> dict[str, Any]:
         (LINE_CUT_HYPHENED_REST[0], LINE_CUT_HYPHENED_REST[1], *LINE_CUT_HYPHENED_REST[2:],
          None, "in"),
         *((first, second, first, second, None, "in") for first, second in LINE_CUT_NOTHING),
+        ("A " + head_word + "-", rest_word + tails[4], "A " + head_word + rest_word,
+         tails[4].lstrip(), None, "in"),
         ("The " + words[1][:cuts[1]] + "-", words[1][cuts[1]:] + tails[3],
          "The " + words[1][:cuts[1]] + "-", words[1][cuts[1]:] + tails[3], None, "next"),
         ("The " + words[2][:cuts[2]] + "-", words[2][cuts[2]:],

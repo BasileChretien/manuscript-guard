@@ -29,9 +29,14 @@ a fix".
   - Only a hyphen-minus at a line's end cuts a word: after a hyphen proper (U+2010) or a soft
     hyphen the word stays in two parts. A rest that opens on a capital, "anti-" then
     "Inflammatory", is not joined either, though Xpdf joins it, and nor is a hyphen a line ends
-    on before "and", "or" or "to", "low-" then "and middle-income", which is a suspended one
+    on before "and", "or" or "versus", "low-" then "and middle-income", which is a suspended one
     (round 1 of #1123). Pinned by
     `tests/test_audit_cut_words.py::test_no_other_line_s_end_is_joined`.
+  - So a word cut before a rest that is "and" or "or", "Rol-" then "and Garros" or "col-" then
+    "or scale", stays in two parts. A suspended hyphen before "to" or "nor", "low-" then "to
+    middle-income", is joined as a cut word is, "lowto", as Xpdf joins it, so that "do-" then
+    "nor" gives "donor" (round 2 of #1123). Pinned by
+    `tests/test_audit_cut_words.py::test_a_word_cut_before_and_or_or_stays_cut_and_a_hyphen_suspended_before_to_is_joined`.
   - Where the lines are not rebuilt, a short form the paper itself types without the hyphen
     it prints elsewhere, "GPSRT" beside "GPS-RT", is read with the hyphen too, so its two
     spellings are not told apart. Pinned by

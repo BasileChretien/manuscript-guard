@@ -1,0 +1,8 @@
+# Runs `manuscript-guard check` before each commit, once `pre-commit install` has been run
+# in this repository (https://pre-commit.com). The rev is a release of manuscript-guard, as
+# in the workflow; `pre-commit autoupdate` moves it to the latest.
+repos:
+  - repo: https://github.com/BasileChretien/manuscript-guard
+    rev: vX.Y.Z
+    hooks:
+      - id: manuscript-guard-check

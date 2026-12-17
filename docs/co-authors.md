@@ -101,6 +101,35 @@ network,
 and nothing sent anywhere by the page. The person presses a button and sends back the answers
 file.
 
+### The paper in the page
+
+The page opens on the paper itself, as the build makes it, with its supplement after it under
+its own title: every binding put in, the tables and figures placed, and the citations printed
+by citeproc from `literature/references.bib`, in the style `build/manuscript.docx` was built
+in where it was built offline, else in the journal's where `manuscript-guard style` keeps it,
+else in pandoc's own. Each number is marked in the annotated copy's four colours: traced to a result or a stored source, resting
+on a person's signed word, exempt by a rule (nobody checked it), or a defect. Selecting one
+says what backs it. A number no mark can go around, in code or an equation, is listed after the
+paper with the reason. "Check item by item" shows the questions one at a time, as before; no
+key records an answer while the paper is read. `check`'s findings are not shown: they are the
+author's to fix.
+
+The paper is made once a build, for every page, and follows the text: a page whose questions
+are the same and whose paper is not is written again, and `build` says that nothing new is
+asked. The answers already given are kept, in the browser and in the record, since both are
+kept under the items, not the text. Making it takes pandoc; without pandoc, or where the
+manuscript does not assemble, the pages are written without it, and `build` says why.
+
+Nothing in the paper runs in the page. It is pandoc's HTML of a document tree the toolkit
+cleans first: raw HTML and TeX are left out, a link is kept only to `https:`, `http:` or
+`mailto:`, or to a place in the page, and no attribute the author wrote is kept. A figure is
+carried in the file where it is a picture a browser shows (PNG, JPEG, GIF, WebP or SVG) under
+4 MB, while the figures together come to no more than 8 MB; any other is named in its place,
+and `build` says why. The paper is counted after the items and their evidence, and before the
+cited works' pages, which are drawn in what is left; where the page could not hold it, the page
+is written without it. So the file holds the whole unpublished paper: the page says so, and
+asks that it be neither posted nor forwarded.
+
 What is asked is found from the project's own files: the values quoted from the literature with
 the passage each came from, the sentences that cite something, with the passage of the cited
 work recorded as supporting each where there is one, each Methods text beside the code of the

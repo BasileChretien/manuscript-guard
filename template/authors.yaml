@@ -1,0 +1,31 @@
+schema: manuscript-guard/authors/1
+
+affiliations:
+  - id: a1
+    text: "Department, Institution, City, Country"
+
+authors:
+  - given: ""
+    family: ""
+    affiliations: [a1]
+    corresponding: true
+    equal_contribution: false
+    # Optional, and omitted until you have them. Many journals now require both.
+    # degrees: [MD, PhD]
+    # orcid: 0000-0000-0000-0000
+    # email: you@institution.example
+    # credit: [Conceptualization, Formal analysis, Writing – original draft]
+    # competing_interests: "None declared."
+    # funding: ["Grant or funder, with its number"]      # or ["None"], where there was none
+
+# The AI use no record shows, in your words, for the AI-use statement: help with drafting or
+# editing, analysis code, translation. A model's readings the records show already. Leave it
+# out until you declare it; `uses: []` with your name and the date says there was none.
+# ai_use:
+#   declared_by: ""
+#   declared_on: 2026-01-31
+#   uses:
+#     - tool: ""                  # with its version, as the statement names it
+#       purpose: drafting         # drafting, editing, translation, analysis-code,
+#                                 # literature, figures or other
+#       what: ""

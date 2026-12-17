@@ -11,6 +11,6 @@
   },
   "devDependencies": {
     "esbuild": "0.28.1",
-    "puppeteer-core": "24.43.1"
+    "puppeteer-core": "26.2.0"
   }
 }

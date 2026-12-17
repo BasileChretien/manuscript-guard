@@ -1,0 +1,5 @@
+schema: manuscript-guard/ledger/1
+
+# Numbers taken from published work, each bound to a source stored under sources/.
+# Values you verified in a source that could not be stored belong in attested.yaml.
+entries: []

@@ -155,7 +155,9 @@ local function waiting(blocks)
 end
 
 local function Pandoc(doc)
-  if FORMAT ~= 'docx' or title == nil then return nil end
+  -- JSON is what a co-author's page reads the document as, to print it as the Word copy is
+  -- printed (checking/reading.py).
+  if (FORMAT ~= 'docx' and FORMAT ~= 'json') or title == nil then return nil end
   local blocks = doc.blocks
   local at = nil
   for index, block in ipairs(blocks) do

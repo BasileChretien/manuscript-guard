@@ -9,13 +9,14 @@ the grant: set in a command run before Codex is granted the network for the turn
 run after, set again in the next turn. Whether the command then reaches a host is the
 sandbox's business, and not looked at here.
 
-`codex app-server` is the program the Codex desktop app talks to. Here the test plays the
-app: it starts a thread, sends two turns, and grants the network for the first of them when
-asked, as a person does. The model is a stand-in on a loopback port that answers with tool
-calls, so no login is needed. The probe asks only a loopback port that refuses. Codex's own
-connections elsewhere (chatgpt.com and github.com, as it starts) are sent by the proxy
-variables to another loopback port that refuses them: Codex 0.160.0 and 0.178.0 were seen to
-send them there, though nothing here holds a later Codex to it.
+`codex app-server` is the program the Codex desktop app talks to. Here the test plays the app:
+it starts a thread in the `workspace-write` sandbox, whose network is off until granted, sends
+two turns, and grants the network for the first of them when asked, as a person does. The model
+is a stand-in on a loopback port that answers with tool calls, so no login is needed. The probe
+asks only a loopback port that refuses. Codex's own connections elsewhere (chatgpt.com and
+github.com, as it starts) are sent by the proxy variables to another loopback port that refuses
+them: Codex 0.160.0 and 0.178.0 were seen to send them there, though nothing here holds a later
+Codex to it.
 
 Skipped where Codex is not installed; CI's codex-plugin job installs two versions of it and
 runs this file. Skipped on Windows, whose Codex sandbox needs a one-time setup on the machine
@@ -307,7 +308,8 @@ def test_codex_sets_its_network_variable_until_the_network_is_granted_for_the_tu
     turns = [[event for event in turn if event[0] != "refused"] for turn in turns]
     assert [[event[0] for event in turn] for turn in turns] == [["ran", "granted", "ran"], ["ran"]]
     (_, before), (_, granted), (_, after) = turns[0]
-    assert granted["network"]["enabled"] is True, turns
+    network = granted.get("network") if isinstance(granted, dict) else None
+    assert isinstance(network, dict) and network.get("enabled") is True, turns
     for output in (before, turns[1][0][1]):
         assert "variable: '1'" in output, turns
         assert f"stopped: {advice}" in output, turns

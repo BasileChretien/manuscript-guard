@@ -11818,14 +11818,14 @@ Open, recorded as each change landed:
     #1129). Pinned by
     `tests/test_lookup.py::test_a_registry_down_or_a_run_once_answered_is_never_stopped`.
   - Under Codex's variable, the first request that reaches no host stops `lookup`, with the
-    advice to give Codex network access for the turn, and leaves the rest of an audit
-    unasked. Codex's own agent sets the variable in a command run before it is granted the
-    network for the turn, leaves it out of one run after the grant, and sets it again in the
-    next turn, the grant having ended with its own: so held for Codex 0.160.0 and the latest on
-    Linux, as CI's codex-plugin job installs them, and seen on 2026-12-17 in the Codex
-    desktop's 0.167 on Windows, whose sandbox needs a setup on the machine that no test makes.
-    Whether such a command then reaches a host is left to Codex's sandbox and not tested.
-    Pinned by
+    advice to give Codex network access for the turn, and leaves the rest of an audit unasked.
+    Codex's own agent, in its `workspace-write` sandbox with no network in its settings, sets
+    the variable in a command run before it is granted the network for the turn, leaves it out
+    of one run after the grant, and sets it again in the next turn, the grant having ended
+    with its own: so held for Codex 0.160.0 and the latest on Linux, as CI's codex-plugin job
+    installs them, and seen on 2026-12-17 in the Codex desktop's 0.167 on Windows, whose
+    sandbox needs a setup on the machine that no test makes. Whether such a command then
+    reaches a host is left to Codex's sandbox and not tested. Pinned by
     `tests/test_lookup.py::test_under_codex_with_the_network_off_the_first_host_unreached_says_to_ask`,
     `tests/test_audit_by_title.py::test_lookups_that_reach_no_registry_are_said_once_and_nothing_as_looked_up`
     and

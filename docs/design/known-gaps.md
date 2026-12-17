@@ -672,6 +672,15 @@ a fix".
   be only its abstract, on each item citing the work and in `checker build`'s list, until the
   entry's depth is changed. Accepted.
   Pinned by `tests/test_checking.py::test_the_depth_is_the_ledgers_and_not_the_files`.
+- **The paper on a checker page prints its citations as an offline build does.** Citeproc reads
+  them from `literature/references.bib`, in the style `build/manuscript.docx` was built in where
+  it was built offline, and otherwise in the journal's style. Where that Word copy was built
+  live and formatted in Zotero, the two cite the same works and may print them differently
+  where Zotero's fields and the `.bib` differ, until `sync-bib` writes the `.bib` again; a PDF
+  that `build --latex --csl` makes in another style prints them in that style, and the page in
+  the Word copy's. Accepted.
+  Pinned by `tests/test_reading_view.py::test_the_page_shows_the_paper_and_its_supplement_each_number_marked`
+  and `tests/test_reading_view.py::test_every_path_draws_the_paper_in_the_style_of_the_word_copy`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records
@@ -16172,6 +16181,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     availability" is a data statement here, while the profile's data policy is not applied
     to it and no package DOI is looked for in it.
     Pinned by `tests/test_statements.py::test_g4_s_data_policy_reads_only_its_own_data_headings`.
+  - A Data availability heading's number is set aside, for this check and for G4's own data
+    checks alike, in digits ("6.", "6.1") or in letters in capitals: a Roman numeral with its
+    stop or without ("IV.", "IV"), as G4's reading of the declarations takes one off another
+    kind's heading, and a capital letter with its stop ("A."), as IEEE's template letters a
+    subsection (`data_statement.NUMBERED`). A number in small letters ("iv.", "a.") is not,
+    and the heading is then no data statement: G4's reading of the declarations sets none
+    aside either. A capital letter without its stop is a word ("A data sharing agreement").
+    Pinned by `tests/test_statements.py::test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading`.
   - Only the notes that say a statement is not stated give way to this check's finding. A
     label over a placeholder, with a grant on record, is also `funding-grant-missing` beside
     `declaration-missing`; a heading over one, with a model on record, is also

@@ -1230,6 +1230,19 @@ def _statement_notes() -> Reading:
     return read
 
 
+@reading("data statement found")
+def _data_statement_found() -> Reading:
+    from manuscript_guard.gates.data_statement import statement_text
+
+    def read(text: str) -> str | None:
+        """The text G4's data checks read as a main text's Data availability statement, where
+        the journal's profile names no heading of its own, or None where it finds none
+        (`data_statement.statement_text`)."""
+        return statement_text(text)
+
+    return read
+
+
 @reading("deposit named")
 def _deposit_named() -> Reading:
     from manuscript_guard.gates import data_statement

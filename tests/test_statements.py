@@ -16,6 +16,7 @@ from manuscript_guard.gates.statements import (
     MISSING,
     check_statements,
     empty_headings,
+    kinds_of,
     missing,
     severity_at,
     stated,
@@ -389,6 +390,45 @@ def test_a_data_statement_is_known_by_each_heading_journals_ask_for(title: str) 
         text = WHOLE.replace("# Data availability\n\nThe data are held by the agency.\n",
                              written)
         assert missing(stated(text), FIVE) == [], written
+
+
+@pytest.mark.parametrize("number", ["IV. ", "IV ", "I ", "XII. ", "A. ", "H. "])
+def test_a_data_heading_numbered_in_letters_is_the_statement_for_each_of_g4_s_readings(
+    number: str,
+) -> None:
+    """A heading's number in letters is set aside as one in digits is: a Roman numeral with
+    its stop or without, as G4's reading of the declarations takes one off "IV. Funding", and
+    a capital letter with its stop, as IEEE's template letters a subsection. Before, "IV. Data
+    availability" was no data statement, though "6. Data availability" was, and G4's own data
+    checks did not find it either (`data_statement.statement_text`)."""
+    from manuscript_guard.gates.data_statement import statement_text
+
+    for title in ("Data availability", "DATA AVAILABILITY", "Availability of data and materials",
+                  "Data sharing"):
+        assert kinds_of(f"{number}{title}") == ["data"], title
+        text = WHOLE.replace("# Data availability", f"# {number}{title}")
+        assert missing(stated(text), FIVE) == [], text
+        assert statement_text(text) == "\n\nThe data are held by the agency.\n\n", text
+    # A title only this check reads is read after the number too.
+    assert kinds_of(f"{number}Data accessibility") == ["data"]
+
+
+@pytest.mark.parametrize("title", [
+    # A one-letter word is no number without its stop.
+    "A data sharing agreement between the sites", "A data availability audit",
+    # Nor is a numeral in small letters, as G4's reading of the declarations takes none
+    # ("iv. Funding").
+    "iv. Data availability", "a. Data availability",
+    # "I", "V" or "X" before a word that names no statement reads nothing.
+    "I Introduction", "V Results", "X Data analysis", "I. Datasets",
+])  # fmt: skip
+def test_a_word_of_one_letter_before_a_title_is_no_number_of_a_data_heading(title: str) -> None:
+    from manuscript_guard.gates.data_statement import statement_text
+
+    assert kinds_of(title) == []
+    text = WHOLE.replace("# Data availability", f"# {title}")
+    assert missing(stated(text), FIVE) == ["data"], text
+    assert statement_text(text) is None
 
 
 def test_a_label_over_a_comment_states_nothing_in_a_declarations_section() -> None:

@@ -46,9 +46,10 @@ _STYLE_TIER = {style: tier for tier, (style, _colour, _meaning) in TIERS.items()
 NAMED_TWICE = "another span of the text carries the name of its mark"
 #: Why an item is not marked where the page's HTML lost its mark.
 NOT_SHOWN = "the view did not find where it stands"
-#: Where a kind of node holds again words the page shows elsewhere: a picture's alternative
-#: text, which is its figure's caption too, and a citation's list, whose prefix and suffix
-#: citeproc writes in the citation's words.
+#: Where a kind of node holds words the page does not show as its own: a picture's alternative
+#: text, which is no words on the page (a figure's caption is shown, and pandoc keeps it again
+#: as its picture's), and a citation's list, whose prefix and suffix citeproc writes in the
+#: citation's words.
 _SHOWN_ONCE = {"Image": 1, "Cite": 0}
 #: Where each kind of node holds its attributes in its content.
 _ATTRIBUTED = {"Header": 1, "Div": 0, "Span": 0, "Code": 0, "CodeBlock": 0, "Table": 0,
@@ -136,12 +137,22 @@ def render(project, items=()) -> Paper:
     except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
         raise ReadingError(str(exc)) from exc
     shown = [(anchor, items) for anchor, items in cleaner.asked.items() if anchor in cleaner.seen]
-    lost = [(one, NAMED_TWICE if anchor in cleaner.twice else NOT_SHOWN)
-            for anchor, items in cleaner.asked.items() if anchor not in cleaner.seen
-            for one in items if not any(one in kept for _a, kept in shown)]  # fmt: skip
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
                  tuple(cleaner.figures), tuple(dict.fromkeys(said)), tuple(shown),
-                 tuple(dict.fromkeys([*asked.unplaced, *lost])))  # fmt: skip
+                 _unplaced(asked.unplaced, cleaner.asked, cleaner.seen, cleaner.twice))  # fmt: skip
+
+
+def _unplaced(before, asked: dict, seen, twice) -> tuple[tuple[str, str], ...]:
+    """The items none of whose passages the page marks, each once with the first reason found:
+    the placing's, or why the page lost a passage it placed (round 2 of #1162)."""
+    shown = {one for anchor, items in asked.items() if anchor in seen for one in items}
+    lost = [(one, NAMED_TWICE if anchor in twice else NOT_SHOWN)
+            for anchor, items in asked.items() if anchor not in seen
+            for one in items if one not in shown]  # fmt: skip
+    out: dict[str, str] = {}
+    for identifier, why in [*before, *lost]:
+        out.setdefault(identifier, why)
+    return tuple(out.items())
 
 
 def _style(project) -> tuple[Path | None, list[str]]:
@@ -238,6 +249,22 @@ def _written(project, tree: dict, supplementary: bool, exe: str, cleaner: _Clean
     return f'<article class="mg-doc">{written}</article>'
 
 
+def _unasked(node):
+    """`node` with each passage span of the view's made a plain span."""
+    from manuscript_guard.checking.placing import SAID
+
+    if isinstance(node, list):
+        return [_unasked(one) for one in node]
+    if not isinstance(node, dict):
+        return node
+    content = node.get("c")
+    if node.get("t") == "Span" and isinstance(content, list) and len(content) == 2:
+        (identifier, classes, pairs), inlines = content
+        return {"t": "Span", "c": [[identifier, [one for one in classes if one != SAID], pairs],
+                                   _unasked(inlines)]}  # fmt: skip
+    return {key: _unasked(value) for key, value in node.items()}
+
+
 def _named_twice(trees: list[dict]) -> set[str]:
     """The names more than one passage span carries, in the documents and their titles alike:
     pandoc reads an attribute's character references and the title's Markdown, so a name the
@@ -262,7 +289,8 @@ def _named_twice(trees: list[dict]) -> set[str]:
                 anchor = dict(pairs).get("data-said") if SAID in classes else None
                 if anchor:
                     seen[anchor] = seen.get(anchor, 0) + 1
-            if kind in _SHOWN_ONCE and isinstance(content, list):
+            # A YAML key named `t` holds a value, not a node's kind (round 3 of #1162).
+            if isinstance(kind, str) and kind in _SHOWN_ONCE and isinstance(content, list):
                 work.extend(one for at, one in enumerate(content) if at != _SHOWN_ONCE[kind])
             else:
                 work.extend(node.values())
@@ -411,7 +439,9 @@ class _Cleaner:
         root = self.project.root.resolve()
         path = None if _NOT_A_FILE.match(target) else (root / target).resolve()
         figure = self._figure(target, path)
-        alt = self._inner(alt) or _alt_of(self.project, self.namespace, path)
+        # No passage is taken in it, as none is counted there (`_named_twice`): the page shows
+        # it as no words, so a span in it is no mark a co-author sees (round 3 of #1162).
+        alt = self._inner(_unasked(alt)) or _alt_of(self.project, self.namespace, path)
         attributes = ["", ["mg-figure"], [["data-figure", figure.key]]]
         return {"t": "Image", "c": [attributes, alt, ["", ""]]}
 

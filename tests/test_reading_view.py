@@ -567,6 +567,59 @@ def test_a_citation_s_words_kept_twice_by_pandoc_name_a_mark_once() -> None:
     assert _named_twice([{"blocks": [{"t": "Para", "c": [said, said]}]}]) == {"mgsaid1"}
 
 
+def test_metadata_with_a_key_named_t_is_counted_and_not_taken_for_a_node() -> None:
+    """A YAML key `t`, in a header or a mapping, holds no node's kind: the count goes on past it
+    (round 3 of #1162)."""
+    from manuscript_guard.checking.reading import _named_twice
+
+    meta = {"t": {"t": "MetaInlines", "c": []},
+            "opts": {"t": "MetaMap", "c": {"t": {"t": "MetaString", "c": "x"}}}}  # fmt: skip
+    assert _named_twice([{"meta": meta, "blocks": []}]) == set()
+
+
+def test_the_files_the_placing_reads_are_the_files_the_view_prints(project: Path) -> None:
+    """What `placing._prefix` rests on: a passage the placing marks stands in a file the view
+    prints, the paper's or the supplement's, so the view's own span is in it (round 2 of
+    #1162)."""
+    from manuscript_guard.build.assemble import assemble
+    from manuscript_guard.build.document import document_files
+    from manuscript_guard.contracts import load_namespace
+    from manuscript_guard.gates.numbers import source_files
+
+    loaded = load_project(project)[0]
+    namespace, results, _literature, _report = load_namespace(loaded)
+    assembled, _ = assemble(loaded, namespace, results)
+    printed = [one.path.resolve() for supplementary in (False, True)
+               for one in document_files(loaded, assembled, supplementary=supplementary)]
+    read = [path.resolve() for path in source_files(loaded.path("manuscript"))]
+    assert any("supplementary" in path.parts for path in read)
+    assert sorted(printed) == sorted(read)
+
+
+@needs_pandoc
+def test_a_span_in_a_picture_s_alternative_text_takes_no_passage(project: Path) -> None:
+    """A picture's alternative text shows on the page as no words: a span there carrying a
+    passage's anchor, however written, is not taken for the passage, which is marked where it
+    stands (round 3 of #1162)."""
+    from manuscript_guard.build.document import pandoc
+    from manuscript_guard.checking.placing import placing
+    from manuscript_guard.contracts import load_namespace
+
+    path = project / "manuscript" / "main.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("# Abstract\n", '# Abstract\n\nSee ![[one]{.mg-said data-said='
+                                 '"mg&#115;aid1"}](figures/forest.png) here.\n', 1),
+                    encoding="utf-8")  # fmt: skip
+    loaded = load_project(project)[0]
+    items = items_of(project)
+    first = placing(loaded, items, load_namespace(loaded)[0], pandoc()).places[0]
+    assert (first.anchor, first.path.name) == ("mgsaid1", "main.md")
+    paper = render(loaded, items)
+    assert 'data-said="mgsaid1"' in paper.html
+    shown = passages(paper.payload({}))
+    assert all(any(shown.get(identifier) or ()) for identifier in first.items)
+
+
 def test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so(monkeypatch) -> None:
     """Where pandoc reads a file otherwise with its marks and no mark can be found in what
     changed, all of the file's marks are left out, each with that reason, not the reason of a
@@ -578,6 +631,53 @@ def test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so(monkeypa
     monkeypatch.setattr(placed, "_read", lambda text, pandoc: next(reads))
     place = placed.Place("mgsaid1", Path("x.md"), 0, 2, ("a",))
     assert placed._checked("A.", [place], "pandoc") == ([], {"mgsaid1": placed.UNTRACED})
+
+
+def test_an_item_lost_at_two_passages_for_two_reasons_is_listed_once() -> None:
+    """An item none of whose passages the page marks is listed once, with the first reason
+    found, as the placing lists it (round 2 of #1162)."""
+    from manuscript_guard.checking.reading import NAMED_TWICE, NOT_SHOWN, _unplaced
+
+    asked = {"mgsaid1": ("a",), "mgsaid2": ("a", "b"), "mgsaid3": ("c",)}
+    assert _unplaced((("d", "why"),), asked, {"mgsaid3"}, {"mgsaid1"}) == (
+        ("d", "why"), ("a", NAMED_TWICE), ("b", NOT_SHOWN))
+
+
+def test_a_marked_reading_pandoc_fails_leaves_its_marks_unread(monkeypatch) -> None:
+    """Where pandoc reads the file but not with its marks, or not in time, the marks not already
+    left out for their own paragraph are said to be unread, not untraced (round 2 of #1162)."""
+    from manuscript_guard.checking import placing as placed
+
+    plain = [{"t": "Para", "c": [{"t": "Str", "c": "A"}]}]
+    blamed = [{"t": "Para", "c": [{"t": "Str", "c": "mgsaid1"}]}]
+    places = [placed.Place(f"mgsaid{n}", Path("x.md"), 0, 2, ("a",)) for n in (1, 2)]
+    reads = iter([plain, None])
+    monkeypatch.setattr(placed, "_read", lambda text, pandoc: next(reads))
+    assert placed._checked("A.", places, "pandoc") == (
+        [], {"mgsaid1": placed.UNREAD, "mgsaid2": placed.UNREAD})
+    reads = iter([plain, blamed, None])
+    assert placed._checked("A.", places, "pandoc") == (
+        [], {"mgsaid1": placed.READ_OTHERWISE, "mgsaid2": placed.UNREAD})
+
+
+def test_the_marks_left_once_the_named_are_out_are_read_again(monkeypatch) -> None:
+    """Where both attempts find a mark to take out, the file is read once more with the rest:
+    they are kept where it reads as it was, and otherwise each is told by what that reading
+    names (round 2 of #1162)."""
+    from manuscript_guard.checking import placing as placed
+
+    def para(word: str) -> list:
+        return [{"t": "Para", "c": [{"t": "Str", "c": word}]}]
+
+    places = [placed.Place(f"mgsaid{n}", Path("x.md"), 0, 2, ("a",)) for n in (1, 2, 3, 4)]
+    reads = iter([para("A"), para("mgsaid1"), para("mgsaid2"), para("A")])
+    monkeypatch.setattr(placed, "_read", lambda text, pandoc: next(reads))
+    assert placed._checked("A.", places, "pandoc") == (
+        places[2:], {"mgsaid1": placed.READ_OTHERWISE, "mgsaid2": placed.READ_OTHERWISE})
+    reads = iter([para("A"), para("mgsaid1"), para("mgsaid2"), para("mgsaid3")])
+    assert placed._checked("A.", places, "pandoc") == ([], {
+        "mgsaid1": placed.READ_OTHERWISE, "mgsaid2": placed.READ_OTHERWISE,
+        "mgsaid3": placed.READ_OTHERWISE, "mgsaid4": placed.UNTRACED})
 
 
 def test_a_pandoc_that_hangs_marks_nothing_and_stops(monkeypatch) -> None:

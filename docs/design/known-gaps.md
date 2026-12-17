@@ -634,12 +634,16 @@ a fix".
   view. Accepted.
   Pinned by `tests/test_reading_view.py::test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked`
   and `tests/test_reading_view.py::test_a_mark_cut_inside_code_leaves_the_other_paragraphs_marked`.
-  - Where nothing in what pandoc reads otherwise names a mark, all of that file's marks are left
-    out, each of its questions listed with that reason. Pinned by
-    `tests/test_reading_view.py::test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so`.
-  - Where pandoc does not read the file within the view's time, none of its passages is marked,
-    and each question says so. Pinned by
-    `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops`.
+  - Where nothing in what pandoc reads otherwise names a mark, or the file still reads otherwise
+    once the marks named in it have been taken out twice, the file's other marks are left out
+    too, each of its questions listed with that reason. Pinned by
+    `tests/test_reading_view.py::test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so`
+    and `tests/test_reading_view.py::test_the_marks_left_once_the_named_are_out_are_read_again`.
+  - Where pandoc does not read the file within the view's time, with its marks or without,
+    none of its passages is marked, and each question not already left out for its own
+    paragraph says so. Pinned by
+    `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops` and
+    `tests/test_reading_view.py::test_a_marked_reading_pandoc_fails_leaves_its_marks_unread`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

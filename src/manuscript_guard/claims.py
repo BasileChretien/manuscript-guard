@@ -49,6 +49,7 @@ from manuscript_guard.findings import WARN, Finding
 from manuscript_guard.text import blocks
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import NUL, front_matter_end, mask
+from manuscript_guard.text.once import read_once
 
 GATE = "REWORDED"
 DATA = Path(__file__).parent / "data" / "claim_strength.yaml"
@@ -162,6 +163,7 @@ class Sentence:
     words: tuple[Word, ...]
 
 
+@read_once
 def _readable(text: str) -> str:
     """`text` with what prints no prose of the author's blanked: `mask` blanks comments,
     listings, the keys of the front matter, bindings, citations and addresses, and inline

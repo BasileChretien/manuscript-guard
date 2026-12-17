@@ -628,6 +628,7 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
         ASKED_ONLY_IN,
         REFEREE_BACKGROUND,
         asked_only_in,
+        found_key,
         referee_only_in,
     )
     from manuscript_guard.auditing.measured import measured
@@ -645,6 +646,19 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
                                  NONE, NONE)]  # fmt: skip
     def at(found_in: Path, line: int, path: Path) -> str:
         return show.at(found_in, line) if found_in == path else show.located(found_in, line)
+
+    def found_at(c, lead: str = "") -> str:
+        # Where it was found: the first place in reading order, under the heading over it
+        # where the place does not name it, and how many more (Basile, 2026-12-16).
+        places = getattr(read, "found_at", {}).get(found_key(c), ())
+        if not places:
+            return ""
+        found_in, titles, line = places[0]
+        said = at(found_in, line, c.source)
+        if titles and titles[-1] not in said:
+            said = f"{said} ({titles[-1]})"
+        more = f" and {len(places) - 1} more" if len(places) > 1 else ""
+        return f"{lead} at {said}{more}"
 
     return [
         *answered,
@@ -665,8 +679,12 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
                                   c.source, c.line, c.context), c))
           for c in read.not_found),
         *(of_number(Item(ABSTRACT, "audit", "abstract-rounded", f"{c.text} in the Abstract is "
-                         "found only as a rounding of a number the paper reports", INFO, False,
-                         c.source, c.line, c.context), c) for c in read.rounded),
+                         "found only as a rounding of a number the paper reports"
+                         f"{found_at(c, ',')}", INFO, False, c.source, c.line, c.context), c)
+          for c in read.rounded),
+        *(of_number(Item(ABSTRACT, "audit", "abstract-found", f"{c.text} in the Abstract is "
+                         f"found{found_at(c) or ' where the paper reports'}", INFO, False,
+                         c.source, c.line, c.context), c) for c in getattr(read, "found", [])),
     ]  # fmt: skip
 
 

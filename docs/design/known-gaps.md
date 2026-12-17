@@ -16496,9 +16496,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
     differ from the pass as the author types, which never sees the mark. The columns of
     that line's findings are moved back by one. Accepted.
   - There is no quick fix and no hover. Accepted.
-  - Under Python 3.10, which has no `PYTHONSAFEPATH`, the check run puts the project's root
-    first on its module path, so a `.py` file there named like a module the tool imports
-    is imported in its place. Accepted.
+  - Under Python 3.10, which has no `PYTHONSAFEPATH`, a check run in a process of its own
+    puts the project's root first on its module path, so a `.py` file there named like a
+    module the tool imports is imported in its place. A run in the project's spare has the
+    package's own folder there instead. Accepted.
+  - The spare process of each open project holds about 90 MB of memory while it waits,
+    for as long as the server runs. Accepted.
+  - A spare tells that the tool was installed again by the package's `__init__.py`, which
+    every installer writes again. A module of an editable install changed by hand after
+    the spare started, with `__init__.py` left as it was, is checked as the spare imported
+    it. Accepted.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

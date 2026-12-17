@@ -49,6 +49,8 @@ class Project:
     shown: dict[str, tuple[Path, str]] = field(default_factory=dict)
     #: The work-done progress of the run under way, ended once its diagnostics are out.
     token: str | None = None
+    #: The next run's process, started early (runs.Spare).
+    spare: runs.Spare | None = None
 
 
 @dataclass
@@ -247,11 +249,25 @@ class Editor:
                    if opened.root == project.root}  # fmt: skip
         project.token = await self.progress_begin(project)
         try:
-            outcome = await runs.run_check(project.root)
+            warm = await self.spare_for(project)
+            outcome = await runs.run_check(project.root, warm=warm)
         except BaseException:
             self.progress_end(project, "the check was stopped")
             raise
+        if project.spare is None:  # used up: the next one starts once this run has ended
+            project.spare = await runs.start_spare(project.root)
         return runs.Outcome(outcome.report, outcome.said, outcome.log, read=reading)
+
+    async def spare_for(self, project: Project) -> runs.Spare | None:
+        """The spare this run goes in, if one is warm. A run that starts its own process
+        starts the next run's spare beside it, where none is waiting."""
+        waiting = project.spare
+        warm, project.spare = runs.take(waiting)
+        if waiting is not None and waiting is not warm and waiting is not project.spare:
+            self.log(f"{project.root}: {await runs.ended(waiting)}")
+        if warm is None and project.spare is None:
+            project.spare = await runs.start_spare(project.root)
+        return warm
 
     async def ran(self, project: Project, outcome: runs.Outcome) -> None:
         """A run's diagnostics shown; where showing them fails, the log says why, and the run's

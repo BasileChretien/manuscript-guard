@@ -21287,6 +21287,49 @@ def _a_build_reads_comments_and_code(patch: pytest.MonkeyPatch) -> None:
 
 def _a_build_takes_any_key_for_an_identifier(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(identifier_keys_module, "looked_up", lambda key: key)
+from generated import unreadable_cited  # noqa: E402
+
+
+@holds(50, unreadable_cited())
+def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
+    drawn: tuple[str, list[str], list[str]],
+) -> None:
+    """G7 refuses each DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key,
+    braced or written plain and cut short at a bracket, and `lookup` asks nothing for it; a DOI
+    key holding only what pandoc reads is neither refused nor passed over."""
+    text, unreadable, readable = drawn
+    refused, said = [], []
+    for use in citations_module.find_citations(text, MAIN):
+        found = identifier_keys_module.key_finding(use, frozenset())
+        whole = identifier_keys_module.cut_short(use.citekey, use.glued) or use.citekey
+        if found is not None and found.code == "identifier-key-unreadable":
+            refused.append(whole)
+        elif found is not None:
+            said.append((whole, found.code))
+    assert sorted(refused) == sorted(unreadable) and said == [], (text, said)
+    assert [key for key in unreadable if identifier_keys_module.looked_up(key)] == [], text
+    assert all(identifier_keys_module.looked_up(key) for key in readable), text
+
+
+def _angle_brackets_are_read_in_a_key(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "UNREADABLE",
+                  identifier_keys_module.UNREADABLE - {"<", ">"})  # fmt: skip
+
+
+def _a_key_pandoc_cannot_read_is_looked_up(patch: pytest.MonkeyPatch) -> None:
+    shaped = identifier_keys_module.malformed
+
+    def looked_up(citekey: str):
+        key = identifier_keys_module.identifier_key(citekey)
+        return key if key is not None and shaped(key) is None else None
+
+    patch.setattr(identifier_keys_module, "looked_up", looked_up)
+
+
+def _a_key_cut_short_is_judged_as_read(patch: pytest.MonkeyPatch) -> None:
+    said = identifier_keys_module._unreadable_finding
+    patch.setattr(identifier_keys_module, "_unreadable_finding",
+                  lambda use, _whole: said(use, None))  # fmt: skip
 
 
 def _a_braced_key_is_not_read(patch: pytest.MonkeyPatch) -> None:
@@ -37324,6 +37367,73 @@ def _a_patient_s_chart_hides_the_figures_beside_it(patch: pytest.MonkeyPatch) ->
         sub=lambda _by, text: "" if real.search(text) else text))  # fmt: skip
 
 
+from generated import pdf_two_readings  # noqa: E402
+
+
+@holds(30, pdf_two_readings())
+def test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages(
+    drawn: list[tuple[str, str, str, str, bool]],
+) -> None:
+    """Under poppler a drawing order that holds fewer than 95% of the layout order's words, a
+    word counted on every page where it holds a letter, gives way to the layout order:
+    though the line numbers the PDF prints in its margin are read in it, which poppler's
+    layout order sets apart and drops; though numbers left in its text would lift it over
+    the bound were they words; and where its words run together on the pages after the
+    first alone. At 95% exactly it is kept, with the margin's numbers. Under Xpdf the words
+    decide nothing, and the reading with more lines is kept (`auditing.pdf._kept`,
+    `DRAWN_WORDS`; Basile, 2026-12-16; review of #1131)."""
+    from manuscript_guard.auditing.pdf import _kept
+    from manuscript_guard.proof.reading import _paged
+
+    for family, layout, drawing, kept, numbered in drawn:
+        found = [(_paged(f"pdftotext, {order}", text.split("\f")), text)
+                 for order, text in (("layout order", layout), ("drawing order", drawing))]
+        paged, _text = _kept(found, family)
+        assert (paged.reader.split(", ")[-1], paged.numbered) == (kept, numbered), (
+            family, drawing)
+
+
+def _a_numbered_reading_run_together_is_kept(patch: pytest.MonkeyPatch) -> None:
+    """As at 8f42fdc0a: the reading in which the margin's numbers are read came first."""
+    from manuscript_guard.auditing import pdf
+
+    def kept(found, family):
+        order = pdf._preferred(found, family)
+        return max(found, key=lambda one: (
+            one[0].numbered, bool(order) and one[0].reader.endswith(order), len(one[0].lines)))
+
+    patch.setattr(pdf, "_kept", kept)
+
+
+def _a_number_is_a_pdf_reading_s_word(patch: pytest.MonkeyPatch) -> None:
+    """As at 8f42fdc0a: every word was counted, a number among them."""
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "_words", lambda paged: sum(len(line.text.split())
+                                                   for line in paged.lines))
+
+
+def _the_first_page_s_words_alone_are_counted(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._words
+    patch.setattr(pdf, "_words", lambda paged: real(SimpleNamespace(
+        lines=[line for line in paged.lines if line.page == 1])))
+
+
+def _a_reading_at_the_bound_gives_way(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    patch.setattr(pdf, "DRAWN_WORDS", pdf.DRAWN_WORDS + 1e-9)
+
+
+def _the_bound_holds_under_xpdf(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf
+
+    real = pdf._preferred
+    patch.setattr(pdf, "_preferred", lambda found, family: real(found, "poppler"))
+
+
 BROKEN = {
     "a found number is said at its last line": (
         _a_found_number_is_said_at_its_last_line,
@@ -38625,6 +38735,26 @@ BROKEN = {
     "the notes pandoc writes are under the last heading": (
         _the_notes_are_not_read,
         test_a_place_in_a_word_document_is_its_heading_and_its_paragraph_under_it,
+    ),
+    "a numbered PDF reading run together is kept": (
+        _a_numbered_reading_run_together_is_kept,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a number in a PDF reading is a word": (
+        _a_number_is_a_pdf_reading_s_word,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a PDF reading's first page's words alone are counted": (
+        _the_first_page_s_words_alone_are_counted,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "a PDF reading at the bound gives way": (
+        _a_reading_at_the_bound_gives_way,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
+    ),
+    "the PDF reading's bound holds under Xpdf": (
+        _the_bound_holds_under_xpdf,
+        test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages,
     ),
     "a PDF's run-in Abstract label is read after its first heading": (
         _a_pdf_s_run_in_label_titles_an_abstract_anywhere,
@@ -40340,6 +40470,18 @@ BROKEN = {
     "a build takes any key for an identifier": (
         _a_build_takes_any_key_for_an_identifier,
         test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "angle brackets are read in a key": (
+        _angle_brackets_are_read_in_a_key,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key pandoc cannot read is looked up": (
+        _a_key_pandoc_cannot_read_is_looked_up,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key cut short is judged as read": (
+        _a_key_cut_short_is_judged_as_read,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
     ),
     "a braced key keeps its braces": (
         _a_braced_key_keeps_its_braces, test_an_identifier_key_is_read_as_pandoc_reads_it,

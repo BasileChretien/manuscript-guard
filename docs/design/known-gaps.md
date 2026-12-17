@@ -3524,6 +3524,14 @@ Open, recorded as each change landed:
   only, which gives nothing to write from, and is `identifier-key-unwritten`, whose hint is to
   cite the work under a key of `references.bib`.
   Pinned by `tests/test_corruption.py::test_a_doi_key_whose_record_writes_no_entry_is_said_why`.
+- **A work whose DOI pandoc cannot read in a key is cited under a key of the author's own.**
+  pandoc 3.9.0.2 reads none of a `.bib` file where an entry's key holds `%`, `#`, `~`, `\`,
+  `{`, `}`, `,`, `"`, `<` or `>`, so every build would fail. G7 refuses an identifier key
+  holding one (`identifier-key-unreadable`), `lookup` asks nothing for it, and no entry is
+  written under it. A SICI DOI holds `<` and `>`, so a paper such as Newcombe's of 1998 in
+  Statistics in Medicine is cited by its key in Zotero or under an entry the author writes.
+  pandoc reads such a key in CSL JSON, which was not taken up (Basile, 2026-12-17).
+  Pinned by `tests/test_corruption.py::test_an_identifier_key_pandoc_cannot_read_in_a_bib_is_refused_and_nothing_written`.
 - **A written entry holds what the record keeps, and no more.** The record keeps no issue
   number, no publisher and no preprint server's name from Crossref, so a written article has
   no issue, a book Crossref registered no publisher, and a preprint Crossref registered,
@@ -13418,6 +13426,15 @@ What papers converted from Word showed (see "What papers converted from Word sho
     other line breaks, a column of line numbers kept or dropped), so a place, a heading found
     or a number split can differ between machines; the report names the build that read it.
     Accepted.
+  - Under poppler the drawing order is kept where it holds 95% or more of the layout order's
+    words, each counted where it holds a letter (`auditing.pdf.DRAWN_WORDS`): one that runs a
+    few of its words together is kept as it is, and those words are not read as such. The
+    words are counted, not matched, so a drawing order that leaves out a few lines the layout
+    order reads, for instance, is kept while the count holds. Below the bound the layout order
+    is kept though the line numbers the PDF prints in its margin are read in the drawing order
+    alone, and its places then carry no number the PDF prints.
+    Pinned by `tests/test_audit_pdf.py::test_under_poppler_a_drawing_order_that_runs_words_together_gives_way_to_the_layout_order`
+    and `tests/test_properties.py::test_under_poppler_a_reading_run_together_gives_way_whatever_its_margin_and_its_pages`.
   - Two `pdftotext`s may read one PDF (`pdf_program`). Its lines are read by the first on
     `PATH` that reads a one-page PDF made for the test, else by the one
     `MANUSCRIPT_GUARD_POPPLER` names; each word's place is asked of the variable's where it
@@ -14203,8 +14220,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     robustness sweep (2026-11-26) the layout order was poppler 24.04's on 17, the drawing
     order (`-raw`) differed by poppler 26.11's own changes, and the findings were the same on
     14, the version named aside. Since 2026-12-16 poppler's drawing order is the one kept
-    (`auditing.pdf`), so the two builds' drawing orders are what the page and a computer with
-    poppler read, and how often that changes the findings is not measured. Each report names
+    (`auditing.pdf`) unless it holds fewer than 95% of the layout order's words
+    (`DRAWN_WORDS`), so the two builds' drawing orders are mostly what the page and a computer
+    with poppler read; a PDF near the bound may fall on one side of it under poppler 26.11 and
+    on the other under a computer's poppler, each then keeping another order. How often either
+    changes the findings is not measured. Each report names
     the `pdftotext` that read it. CI's
     word-for-word check gives the command line the page's own build, run in Node, so it holds
     the page to the command line's code, not to a reader's `pdftotext`. A PDF whose text

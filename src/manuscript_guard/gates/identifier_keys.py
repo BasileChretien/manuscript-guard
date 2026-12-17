@@ -32,6 +32,12 @@ _PREFIXED = re.compile(rf"(?i)({'|'.join(KINDS)}):(.*)", re.DOTALL)
 _RUNS_ON = re.compile(r"\(|;[A-Za-z0-9]")
 #: The marks after a key that are the sentence's.
 _STOPS = ".,;:"
+#: The characters pandoc 3.9.0.2 cannot read in the key of a `.bib` entry (2026-12-17): it takes
+#: `%` for a comment and stops at the rest, and leaves the whole file unread, so the build fails
+#: whatever else it cites. Citeproc reads `references.bib` in every Word build, so an
+#: identifier key holding one is refused, and `lookup` writes no entry under it. A SICI DOI
+#: holds `<` and `>`.
+UNREADABLE = frozenset('%#~\\{},"<>')
 _WHAT_IS_WRONG = {
     "doi": 'has not the shape of a DOI, "10.", a registrant\'s number, "/" and a suffix',
     "pmid": "is not a number",
@@ -67,11 +73,19 @@ def malformed(key: IdentifierKey) -> str | None:
     return None if shaped(key.identifier) else _WHAT_IS_WRONG[key.kind]
 
 
+def unreadable(key: IdentifierKey) -> str:
+    """The characters of the key's identifier pandoc cannot read in a `.bib` key, each once,
+    in the order they first come; "" where it holds none."""
+    return "".join(dict.fromkeys(each for each in key.identifier if each in UNREADABLE))
+
+
 def looked_up(citekey: str) -> IdentifierKey | None:
     """The identifier of a key `lookup` asks the registries for and writes an entry of: a
-    well-formed identifier key. None for any other key."""
+    well-formed identifier key that pandoc can read in a `.bib` entry. None for any other
+    key."""
     key = identifier_key(citekey)
-    if key is None or key.kind not in LOOKED_UP or malformed(key) is not None:
+    if (key is None or key.kind not in LOOKED_UP or malformed(key) is not None
+            or unreadable(key)):  # fmt: skip
         return None
     return key
 
@@ -120,6 +134,8 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
     the key. A key with an entry of the author's is that entry's, and is checked as any
     other is. None for any other citation."""
     whole = cut_short(use.citekey, use.glued)
+    if (said := _unreadable_finding(use, whole)) is not None:
+        return said
     if whole is not None:
         return Finding(
             gate=GATE,
@@ -146,6 +162,29 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
 
 
 _NAMES = {"doi": "DOI", "pmid": "PMID", "arxiv": "arXiv identifier", "isbn": "ISBN"}
+
+
+def _unreadable_finding(use, whole: str | None) -> Finding | None:
+    """A well-formed identifier key, or the whole of a DOI key cut short, that holds a
+    character pandoc cannot read in a `.bib` key: said whether or not references.bib holds an
+    entry under it, since pandoc reads none of the file. In braces cannot help, so it is said
+    in place of the key cut short."""
+    key = identifier_key(whole or use.citekey)
+    if key is None or malformed(key) is not None or not (held := unreadable(key)):
+        return None
+    named = " and ".join(f'"{each}"' for each in held)
+    cited = cited_as(whole) if whole is not None else cited_as(use.citekey, use.raw)
+    return Finding(
+        gate=GATE,
+        code="identifier-key-unreadable",
+        message=f"{cited} is cited by its {_NAMES[key.kind]}, which holds {named}: pandoc "
+        "cannot read a key holding " + ("it" if len(held) == 1 else "them") + " in "
+        "references.bib, and the build would read none of the file",
+        path=use.path,
+        line=use.line,
+        hint="cite the work under a key of your own: its key in Zotero, or an entry you write "
+        "in references.bib under another key",
+    )
 
 
 def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding | None:

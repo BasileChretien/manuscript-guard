@@ -2826,6 +2826,23 @@ def _word_lists_marked_converted() -> Reading:
     return read
 
 
+@reading("pdf order kept")
+def _pdf_order_kept() -> Reading:
+    """Which of a PDF's two readings the audit keeps, and whether the margin's numbers are
+    read in it (`auditing.pdf._kept`): its layout order and its drawing order as `pdftotext`
+    would give them, under the program named."""
+    from manuscript_guard.auditing.pdf import _kept
+    from manuscript_guard.proof.reading import _paged
+
+    def read(given: dict[str, str]) -> dict[str, Any]:
+        found = [(_paged(f"pdftotext, {order}", given[order].split("\f")), given[order])
+                 for order in ("layout order", "drawing order")]  # fmt: skip
+        paged, _text = _kept([one for one in found if one[0].lines], given["family"])
+        return {"kept": paged.reader.split(", ")[-1], "numbered": paged.numbered}
+
+    return read
+
+
 @reading("pdf headings")
 def _pdf_headings() -> Reading:
     """The headings a PDF's lines are read as, each `(line, title)`, those that are the
@@ -5496,6 +5513,21 @@ def _build_identifier_keys() -> Reading:
     def read(given: dict[str, str]) -> list[str]:
         return list(cited_by_identifier(
             [Assembled(Path(places[name]), text) for name, text in given.items()]))
+@reading("unreadable identifier keys")
+def _unreadable_identifier_keys() -> Reading:
+    """What G7 says of each identifier key a text cites (`identifier_keys.key_finding`), with
+    no entry under it, and whether `lookup` asks the registries for it (`looked_up`): a key
+    pandoc cannot read in a `.bib` key is refused, and never looked up."""
+    from manuscript_guard.gates.identifier_keys import key_finding, looked_up
+    from manuscript_guard.zotero import find_citations
+
+    def read(given: dict[str, str]) -> list[list[Any]]:
+        read_as = []
+        for use in find_citations(given["text"], Path("manuscript/main.md")):
+            said = key_finding(use, frozenset())
+            read_as.append([use.citekey, said.code if said else None,
+                            looked_up(use.citekey) is not None])  # fmt: skip
+        return read_as
 
     return read
 

@@ -243,6 +243,11 @@ def plan(project: Project, *, again: bool = False, whole: bool = False) -> list[
     files: dict[str, str] = {}
     for citekey in cited_keys(project, whole=whole):
         fields = entries.get(citekey)
+        if held := _unreadable(citekey):
+            # No entry can be written under it, and pandoc reads none of the author's.
+            planned.append(Planned(citekey, skipped=f"pandoc cannot read a key holding "
+                                   f"{held} in references.bib; cite it under a key of your own"))
+            continue
         if fields is None and looked_up(citekey) is None:
             planned.append(Planned(citekey, skipped="not in references.bib"))
             continue
@@ -532,6 +537,17 @@ def summary(record: dict[str, Any]) -> str:
         parts.append(f"{names[name]} {said}")
     searched = "searched by its title: " if not record["identifiers"] else ""
     return searched + "; ".join(parts)
+
+
+def _unreadable(citekey: str) -> str:
+    """The characters of a well-formed identifier key pandoc cannot read in a `.bib` key, each
+    in quotation marks; "" for any other key (`identifier_keys.unreadable`)."""
+    from manuscript_guard.gates.identifier_keys import identifier_key, malformed, unreadable
+
+    key = identifier_key(citekey)
+    if key is None or malformed(key) is not None:
+        return ""
+    return " and ".join(f'"{each}"' for each in unreadable(key))
 
 
 __all__ = [

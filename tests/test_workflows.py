@@ -121,7 +121,8 @@ def test_each_workflow_names_its_permissions_and_three_jobs_alone_write() -> Non
 # ------------------------------------------------------------------------ the page's start
 
 #: The first job's condition, whole: by hand, or after a run of publish.yml of this repository
-#: that passed. Compared as written, so that no clause can be dropped or grouped otherwise.
+#: that passed. Compared word for word, whitespace aside, so that no clause can be dropped or
+#: grouped otherwise.
 STARTS = (
     "github.repository == 'BasileChretien/manuscript-guard'"
     " && (github.event_name == 'workflow_dispatch'"
@@ -151,7 +152,7 @@ def _deploys_only_after_a_release_here(workflow: dict) -> None:
     (tag,) = [step for step in jobs["which"]["steps"] if step.get("id") == "tag"]
     assert RELEASED in tag["run"], "the job that tags is not asked after"
     assert TAKEN.search(tag["run"]), "the newest tag is taken whatever the run did"
-    assert tag["run"].count("git tag --list") == 1, "the newest tag is taken elsewhere too"
+    assert tag["run"].count("git tag --list") == 1, "`git tag --list` is run outside that if too"
     waits = {"which"}
     for name, job in jobs.items():
         if name != "which":

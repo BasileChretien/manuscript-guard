@@ -33,7 +33,8 @@ TEMPLATE = REPO / "template"
 #: The version as the committed copy writes it, where a release writes its own.
 PLACEHOLDER = "X.Y.Z"
 #: A version a release may be given: a tag's number, and nothing a shell or YAML would read.
-VERSION = re.compile(r"\d+\.\d+\.\d+")
+#: ASCII digits, as the workflow's check of the tag has them: `\d` takes any script's.
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 #: This repository, as the README and the pre-commit configuration name it.
 HOME = "https://github.com/BasileChretien/manuscript-guard"
 #: The files the template has that `init` does not write.

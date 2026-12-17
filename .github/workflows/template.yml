@@ -34,12 +34,6 @@ on:
 
 permissions: {}
 
-# One push at a time, and none cancelled: a later release's template replaces an earlier
-# one's when it gets there.
-concurrency:
-  group: template
-  cancel-in-progress: false
-
 jobs:
   which:
     name: Which release?
@@ -96,6 +90,13 @@ jobs:
     if: needs.which.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # One push at a time. On this job and not the workflow, so that only runs that release
+    # take a place: GitHub keeps one waiting in a group and a newer one cancels it, and every
+    # run of publish.yml starts this workflow, most of them releasing nothing. A push waiting
+    # is then cancelled only by a later release's, which writes the newer tag.
+    concurrency:
+      group: template
+      cancel-in-progress: false
     environment:
       name: template
       url: https://github.com/BasileChretien/manuscript-guard-template
@@ -126,10 +127,14 @@ jobs:
           # the push never trusts a key learned over the network.
           known="$RUNNER_TEMP/known_hosts"
           echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$known"
-          # The key is held by an agent, in memory, and never written to a file.
+          # The key is held by an agent, in memory, and never written to a file. Its line ends
+          # are made LF, which ssh-add needs, whatever the machine that stored it wrote.
           eval "$(ssh-agent -s)" > /dev/null
           trap 'ssh-agent -k > /dev/null' EXIT
-          printf '%s\n' "$DEPLOY_KEY" | ssh-add - 2> /dev/null
+          if ! printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' | ssh-add - > /dev/null; then
+            echo "::error::TEMPLATE_DEPLOY_KEY is not a key ssh-add can read, without a passphrase"
+            exit 1
+          fi
           export GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known -o GlobalKnownHostsFile=/dev/null"
           git init --quiet "$RUNNER_TEMP/target"
           cd "$RUNNER_TEMP/target"

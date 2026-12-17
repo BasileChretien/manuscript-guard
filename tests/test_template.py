@@ -129,7 +129,8 @@ def test_a_release_puts_its_version_where_the_placeholder_is(tool, generated, tm
 
 
 @pytest.mark.parametrize("version", ["", "1.0", "v0.2.1", "0.2.1 ", "0.2.1\n", "0.2.1;rm -rf",
-                                     "0.2.1-rc1", "X.Y.Z", "../0.2.1"])  # fmt: skip
+                                     "0.2.1-rc1", "X.Y.Z", "../0.2.1",
+                                     "\u0661.\u0662.\u0663"])  # fmt: skip
 def test_a_release_refuses_what_is_not_a_version(version: str, tmp_path: Path) -> None:
     out = tmp_path / "out"
     ran = _release("--release", version, str(out))
@@ -263,6 +264,40 @@ def test_the_push_trusts_github_s_host_key_alone_and_goes_to_the_template() -> N
     assert "StrictHostKeyChecking=yes" in script and "GlobalKnownHostsFile=/dev/null" in script
     assert push["steps"][-1]["env"]["TARGET"] == TARGET
     assert push["environment"]["url"] == f"https://github.com/{TARGET}"
+
+
+def test_only_a_release_s_push_waits_its_turn() -> None:
+    """GitHub keeps one run waiting in a concurrency group, and a newer one cancels it. Every
+    run of publish.yml starts this workflow, most releasing nothing, so a group on the whole
+    workflow let one of those cancel a release's push that was waiting (round 1 of #1144).
+    On the push job, which only a release reaches, a waiting push is cancelled only by a
+    later release's."""
+    workflow = _workflow()
+    assert "concurrency" not in workflow
+    assert "concurrency" not in workflow["jobs"]["which"]
+    assert workflow["jobs"]["push"]["concurrency"] == {"group": "template",
+                                                       "cancel-in-progress": False}
+
+
+def test_a_key_ssh_add_cannot_read_is_said_to_be_so() -> None:
+    """ssh-add's own message is the only word on a key stored wrong; the step keeps it, and
+    names the secret (round 1 of #1144)."""
+    script = _workflow()["jobs"]["push"]["steps"][-1]["run"]
+    (line,) = [line for line in script.splitlines() if "ssh-add -" in line]
+    assert "2>" not in line and line.strip().startswith("if !"), line
+    assert "::error::TEMPLATE_DEPLOY_KEY is not a key ssh-add can read" in script
+
+
+def test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names() -> None:
+    """A limit (Known gaps, "The template repository is written from the newest `v` tag";
+    round 1 of #1144): where the release run tagged, the template is written from the newest
+    `v` tag, as pages.yml builds its page. A change to how the tag is chosen updates that
+    entry."""
+    text = PUSHES.read_text(encoding="utf-8")
+    assert "tag=$(git tag --list 'v*' --sort=-v:refname | head -n 1)" in text
+    page = (REPO / "docs" / "design" / "known-gaps.md").read_text(encoding="utf-8")
+    gaps = page.split("Closed since, and why", 1)[0]
+    assert "**The template repository is written from the newest `v` tag**" in gaps
 
 
 def test_every_action_is_pinned_to_a_commit_with_its_release_named() -> None:

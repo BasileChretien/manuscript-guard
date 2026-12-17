@@ -79,7 +79,7 @@ them:
 | # | The mistake | Word | PDF, Xpdf | PDF, poppler |
 |:--|:--|:--|:--|:--|
 | 1 | The Abstract kept an earlier run's adjusted risk ratio, 1.52 (95% CI 1.17 to 1.97), where the Results give 1.47 (1.13 to 1.90) | Found: in no output, and not where the paper reports its results | Found, the same | Flagged, read as "ratio1.52", but so is the corrected 1.47 |
-| 2 | The crude risk ratio typed as 1.35, for 1.53 | Found: in no output, and its interval lopsided around it | Found, the same | Found by its lopsided interval |
+| 2 | The crude risk ratio typed as 1.35, for 1.53 | Found: in no output, and its interval lopsided around it | Found, the same | Found, the same |
 | 3 | "94 of 663 (12.4%)", where 94 of 663 is 14.2% | Found: in no output, and not the share of its count | Found, the same | Flagged in no output only, read as "663(12.4%)exemplamine", but so is the corrected 14.2% |
 | 4 | Table 1: 338 former smokers taking comparadol, for 383 | Found: in no output, and 338 of 1,120 is not 34.2% | In part: in no output only, since a PDF's tables are read as lines of text | In part: in no output only, and past the 40 numbers the report prints |
 | 5 | P = 0.011 beside χ²(1) = 2.54, for 0.11 | Found: in no output, and not the P the statistic gives | Found, the same | Found by the arithmetic |
@@ -95,8 +95,8 @@ the 6 judged was right, since most gave a title in translation.
 
 In the poppler column, "flagged, but so is the corrected" means the audit of the corrected
 file listed the right value the same way, so the finding did not tell the mistake from its
-correction. Read by poppler, only the arithmetic (2, 5), the retraction lookup (8) and the
-list of numbers in no output for 4 did.
+correction. Read by poppler, mistakes 2, 4, 5 and 8 were told from their corrections, and 1, 3,
+6 and 7 were not.
 
 The last three are out of the audit's reach. It does not read the works a paper cites, so it
 cannot tell that a source is the wrong one; `--cited FILE` lists each citation beside its
@@ -151,7 +151,7 @@ default reading keeps the spaces.
 - **PDF, Xpdf:** the same, with STROBE, and the initials of the authors of references 2 and 3
   (JL, DB, DG, SJ, PC, JP) asked about as short forms.
 - **PDF, poppler:** what Xpdf said, and what the lost spaces gave: 63 numbers in no output,
-  the corrected values of mistakes 1, 2, 3, 5 and 6 among them; 5 numbers of the Abstract not
+  the corrected values of mistakes 1, 3, 5 and 6 among them; 5 numbers of the Abstract not
   where the paper reports its results, the corrected estimate among them; and entry 4 again
   said to have another work's DOI.
 

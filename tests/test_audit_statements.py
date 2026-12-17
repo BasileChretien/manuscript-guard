@@ -220,6 +220,11 @@ def test_a_promise_to_share_is_not_read_as_a_deposit() -> None:
     *(f"# Competing interests\n\n{said} are pending.\n" for said in (
         "Their disclosures", "All disclosures", "The remaining disclosures",
         "ICMJE disclosure forms")),
+    # A possessive before anything but a disclosure or a declaration (round 6 of #1120).
+    "# Ethics\n\nThe IRB's approval number is pending.\n",
+    "# Funding\n\nAB's grant number is pending.\n",
+    "# Funding\n\nPfizer's funding details are pending.\n",
+    "# Competing interests\n\nCD's declaration of interests is pending.\n",
 ])  # fmt: skip
 def test_what_the_strict_reading_leaves_unnoted(text: str) -> None:
     """Known gaps: "is pending" and "to follow" only in a sentence that is one of a closed list

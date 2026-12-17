@@ -35,10 +35,11 @@ a fix".
   - Two sentence readings are strict, after three fix-only rounds of #1120 found new cases
     both ways, as #384 and #801 did (Basile, 2026-12-17, "Strict exact forms"). A sentence
     says part of its statement is still to come only where, from its first word to its stop,
-    it is one of two forms (round 4): "[The|Our] [<possessive> [kind] disclosure | [kind]
-    <what the statement is made of>] [details|information|number|form|report] [(…)]
-    [of|for|from <names>] is/are/remains [still|currently] pending." and "[<what it is made
-    of>] [details|information] to follow.". What it is made
+    it is one of two forms (round 4): "[The|Our] [<possessive> [kind]
+    disclosure|declaration | [kind] <what the statement is made of>]
+    [details|information|number|form|report] [(…)] [of|for|from <names>] is/are/remains
+    [still|currently] pending." and "[<what it is made of>] [details|information] to
+    follow.". What it is made
     of is its disclosures, details, information, contributions, funding, a number, an
     identifier, a DOI, an accession or a link ("Statement's own matter"). A deposit is
     promised only by a deposit verb in the future tense, data "will be made publicly
@@ -52,7 +53,10 @@ a fix".
     pending.", "Further details to follow.", "More details to follow.", "Grant details to
     follow.", "Their disclosures are pending.", "All disclosures are pending.", "The remaining
     disclosures are pending.", "ICMJE disclosure forms are pending." (round 5; Basile,
-    2026-12-17, "Strict, write misses down"); "The code is released on
+    2026-12-17, "Strict, write misses down"); a possessive before anything but a disclosure
+    or a declaration, "The IRB's approval number is pending.", "AB's grant number is
+    pending.", "Pfizer's funding details are pending.", and one before a declaration of
+    something, "CD's declaration of interests is pending." (round 6); "The code is released on
     publication of the paper."; "We will make the data available upon publication."; a
     clause that goes on, "Data will be made available upon publication in Dryad.", "… upon
     acceptance of the manuscript for publication.", "… upon publication of the results.";

@@ -14683,6 +14683,181 @@ def statement_papers(
             restated, numbered, code_titled)
 
 
+# ------------------------------------------------- what an audited paper's statements say
+
+#: A sentence of each kind that says nothing an audit's note on the statements is about
+#: (`auditing.statements`), none of them a name: each says something. The funding
+#: statement's promises a publication that is no deposit of data.
+NOTED_BODIES = {
+    "data": ("The extract is held by the agency and can be requested from it.",
+             "The counts are printed in the tables of the supplement."),
+    "ethics": ("The committee of the hospital approved the protocol.",
+               "No approval was needed for flying kites."),
+    "funding": ("The funder will publish its own report of the work.",
+                "The department of the first author paid for the work."),
+    "interests": ("AB holds a patent pending on the method.",
+                  "AB has applied for a patent (pending) on the device."),
+    "contributions": ("AB drew the kites and CD timed the flights.",
+                      "Both authors checked the wind tables."),
+    "ai_use": ("A language model corrected the English of two paragraphs.",
+               "A language model suggested the wording of the title."),
+}  # fmt: skip
+#: A sentence that says its statement is still to come (`statement-placeholder`).
+PENDING_SENTENCES = (
+    "The disclosures of two co-authors are pending.", "The grant number is still pending.",
+    "The details of AB and CD remain pending.", "The names of the funders are to be added.",
+    "The reference of the committee is to be confirmed.", "Placeholder for the second funder.",
+    "The disclosures of AB, CD and EF are still pending.", "Funding details (grant numbers) are"
+    " pending.", "Funding details to follow.", "The authors' disclosures are pending.",
+    "To follow.",
+)  # fmt: skip
+#: Placeholders of the forms with names joined by a comma and with a possessive, in every
+#: noisy competing interests statement, and of "to follow" in every noisy funding statement:
+#: each a note of its own (round 4 of #1120).
+PENDING_BY_NAMES = (" The disclosures of AB, CD and EF are still pending. CD's disclosure is"
+                    " pending.")
+PENDING_TO_FOLLOW = " Details to follow."
+#: An Ethics sentence that ends in "to follow" and is no placeholder (round 4 of #1120).
+AGREED_TO_FOLLOW = (" The study adhered to the Declaration of Helsinki, which all investigators"
+                    " agreed to follow.")
+#: A Data availability statement that promises a deposit and names nothing to find it by
+#: (`data-deposit-promised`).
+PROMISED_DEPOSITS = (
+    "The flight logs and the wind tables will be archived in Zenodo.",
+    "The code will be deposited in Dryad.", "The tables will also be uploaded to Figshare.",
+    "The scripts will be made publicly available on GitHub.",
+    "We will make the counts openly available in the OSF.",
+    "The tables are to be deposited upon acceptance.",
+)  # fmt: skip
+#: Data put off to acceptance or publication with no verb of depositing, a promise all the same
+#: (round 2 of #1120): one in a data statement of its own in every noisy paper.
+PUT_OFF_PROMISES = (
+    "The counts will be made available on acceptance.",
+    "The data will be shared upon acceptance.",
+    "Data will be made available in a public repository upon publication.",
+)  # fmt: skip
+#: The same promise that names the deposit, and data offered on request, none of them noted.
+NAMED_DEPOSITS = (
+    "The flight logs will be archived in Zenodo (https://doi.org/10.5281/zenodo.1234567).",
+    "The reads will be deposited in GEO under GSE123456.",
+    "The tables will be uploaded to Figshare (https://doi.org/10.6084/m9.figshare.7654321).",
+)  # fmt: skip
+ON_REQUEST = (
+    "The data will be made available on reasonable request to the authors.",
+    "The scripts will be released to researchers who request them from the first author.",
+    "The logs will be available after publication to investigators whose proposal is approved.",
+)  # fmt: skip
+#: A name of no standard kind, which ends the statement before it in a Declarations section.
+OTHER_NAMES = ("Animal welfare", "Consent for publication", "Code availability")
+#: What a data statement says after its promise or its offer, none of it a name: a sentence
+#: of five words, one in the past and one of initials; and data on publication or acceptance,
+#: and data shared after publication with no end to the clause, which promise no deposit
+#: (rounds 1 to 3 of #1120).
+SAID_AFTER_DATA = (" The logs list each flight. Logs checked twice. AB and CD. Data on publication"
+                   " counts came from Scopus. Data on acceptance rates were released by the"
+                   " journals. Data on publication counts are publicly available from PubMed."
+                   " Data on publication and citation counts were obtained from Scopus. Data"
+                   " will be shared after publication with investigators approved by the board.")
+#: Things a competing interests statement discloses as pending, which say nothing of the
+#: statement's own text, the statement's matter named elsewhere in the sentence or opening it
+#: before a clause of something else, or after a possessive (rounds 1, 2, 4 and 5 of #1120).
+PENDING_FACTS = (" AB is an inventor on a patent application that is pending. A grant"
+                 " application of CD is currently pending. EF has received funding from the"
+                 " Kite Trust and is an inventor on a patent application that is pending. As"
+                 " listed in the disclosure form, GH has a grant application that is pending."
+                 " Funding for AB's travel was received from Pfizer, and AB holds a patent"
+                 " application that is pending. AB's patent application is pending. AB's"
+                 " funding is pending.")
+#: Statements G4 reads as one kind under other names, each pair in the same words, which are
+#: two statements and not one printed twice (Basile, 2026-12-17, "Same name too").
+OTHER_NAMES_ALIKE = ("# Acknowledgements\n\nNot applicable.\n\n# Grant support\n\nNot "
+                     "applicable.\n\nDisclosures: None.\n\nConflicts of interest: None.\n")
+#: How a second copy of a statement differs from the first as typed and not in its words.
+COPIED = (str.lower, str.upper, lambda text: text.rstrip("."), lambda text: f" {text}  ")
+
+
+@st.composite
+def statement_notes(draw: st.DrawFn) -> tuple[str, list[tuple[str, str]], str]:
+    """A paper whose statements the audit notes, the notes it is owed as (code, kind), and a
+    paper whose statements it notes nothing of (`auditing.statements`). Each example holds one
+    of every kind of input, so that a rule broken for any of them fails under every seed:
+
+    - a Declarations section of run-in statements, each opened by a sentence that is only its
+      name, one with a sentence saying it is still to come and the data statement promising a
+      deposit with no identifier, ended by a name of no kind and holding sentences that are no
+      name: one of five words, one in the past and one of initials;
+    - three statements printed again in their words as other cases and marks type them, one
+      under a numbered heading, one after a label in emphasis and one after a plain label, and
+      one of another kind printed again in other words;
+    - a data statement of its own that puts data off to acceptance or publication with no
+      verb of depositing (`PUT_OFF_PROMISES`);
+    - in the competing interests statement, placeholders whose subject joins names by a
+      comma and opens on a possessive, and in the funding statement one of "to follow"
+      (`PENDING_BY_NAMES`, `PENDING_TO_FOLLOW`), each a note of its own;
+    - outside any Declarations section, sentences that are only names before a placeholder and
+      a promise, which open nothing;
+    - in the quiet paper, a disclosure of a patent pending, a funder's promise to publish, data
+      offered on request, a promised deposit that names its DOI or accession, and every copy in
+      other words;
+    - in both, data on publication or acceptance, patent and grant applications pending in
+      sentences that name the statement's matter elsewhere (`PENDING_FACTS`), an Ethics
+      sentence that ends in "to follow" (`AGREED_TO_FOLLOW`), and statements of one kind
+      under other names in the same words (`OTHER_NAMES_ALIKE`), none of them noted."""
+    kinds = draw(st.permutations(list(NOTED_BODIES)))
+    titles = {kind: draw(st.sampled_from(DECLARED_TITLES[kind])) for kind in kinds}
+    bodies = {kind: draw(st.sampled_from(NOTED_BODIES[kind])) for kind in kinds}
+    pending = draw(st.sampled_from(kinds))
+    first = {**bodies,
+             "data": draw(st.sampled_from(PROMISED_DEPOSITS)) + SAID_AFTER_DATA}
+    other_name = draw(st.sampled_from(OTHER_NAMES))
+    said = {kind: first[kind] + (f" {draw(st.sampled_from(PENDING_SENTENCES))}"
+                                 if kind == pending else "") for kind in kinds}  # fmt: skip
+    said["interests"] += PENDING_FACTS + PENDING_BY_NAMES
+    said["funding"] += PENDING_TO_FOLLOW
+    said["ethics"] += AGREED_TO_FOLLOW
+    copied = ["data", *draw(st.permutations([kind for kind in kinds if kind != "data"]))[:3]]
+    forms = draw(st.permutations(["heading", "label", "plain label"]))
+    # Three of the four ways, so that two at least change the copy's letters or marks.
+    changed = draw(st.permutations(COPIED))[:3]
+    # A copy's heading is numbered, which names no other statement (round 2 of #1120).
+    number = draw(st.sampled_from(("6.", "2.1", "3")))
+
+    def copy(kind: str, form: str, text: str) -> str:
+        title = titles[kind]
+        return {"heading": f"# {number} {title}\n\n{text}\n",
+                "label": f"# Further statements\n\n**{title}:** {text}\n",
+                "plain label": f"# Other statements\n\n{title}: {text}\n"}[form]
+
+    def paper(statements: dict[str, str], copies: list[str]) -> str:
+        # The data statement is followed by a name of no kind, which ends it.
+        run_in = " ".join(f"{titles[kind]}. {statements[kind]}"
+                          + (f" {other_name}. Not needed." if kind == "data" else "")
+                          for kind in kinds)  # fmt: skip
+        outside = (f"{titles[pending]}. {draw(st.sampled_from(PENDING_SENTENCES))} "
+                   f"{titles['data']}. {draw(st.sampled_from(PROMISED_DEPOSITS))}")
+        return ("# Introduction\n\nWe read 412 records.\n\n# Discussion\n\n"
+                f"{outside}\n\n# Declarations\n\n{run_in}\n\n" + "\n".join(copies)
+                + f"\n{OTHER_NAMES_ALIKE}\n# References\n")  # fmt: skip
+
+    noisy = [copy(kind, form, change(said[kind]))
+             for kind, form, change in zip(copied[:3], forms, changed, strict=True)]
+    other = copied[3]
+    noisy.append(copy(other, "heading", f"{bodies[other]} It was read again in 2024."))
+    noisy.append(f"# Data sharing\n\n{draw(st.sampled_from(PUT_OFF_PROMISES))}\n")
+    owed = [("statement-placeholder", pending), ("data-deposit-promised", "data"),
+            ("data-deposit-promised", "data"), ("statement-placeholder", "interests"),
+            ("statement-placeholder", "interests"), ("statement-placeholder", "funding"),
+            *(("statement-printed-twice", kind) for kind in copied[:3])]
+    quiet_said = {**bodies, "data": draw(st.sampled_from(ON_REQUEST)) + SAID_AFTER_DATA,
+                  "funding": NOTED_BODIES["funding"][0],
+                  "ethics": bodies["ethics"] + AGREED_TO_FOLLOW,
+                  "interests": draw(st.sampled_from(NOTED_BODIES["interests"])) + PENDING_FACTS}
+    quiet = [copy("data", forms[0], draw(st.sampled_from(NAMED_DEPOSITS))),
+             *(copy(kind, form, f"{quiet_said[kind]} It was read again in 2024.")
+               for kind, form in zip(copied[1:3], forms[1:], strict=True))]
+    return paper(said, noisy), sorted(owed), paper(quiet_said, quiet)
+
+
 # --------------------------------------------------- the head over a fetched PDF's title
 
 #: The cited work each first page below is judged against, its DOI and its title.
@@ -31377,6 +31552,8 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
             [drawn[0], *(text for _kind, text in drawn[1]), *drawn[3], *drawn[4]])),
         texts(),
     ),  # fmt: skip
+    "statement notes": statement_notes().flatmap(
+        lambda drawn: st.sampled_from([{"text": drawn[0]}, {"text": drawn[2]}])),
     "code statement found": st.one_of(
         statement_papers().flatmap(lambda drawn: st.sampled_from(
             [drawn[0], *drawn[3], *(text for _title, text in drawn[5])])),

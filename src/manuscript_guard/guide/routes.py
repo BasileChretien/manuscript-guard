@@ -292,6 +292,11 @@ ROUTES: dict[str, Route] = {
     # A statement every paper makes, missing: drafted from authors.yaml, what it lacks asked of
     # the authors; and a heading with nothing under it, written or taken out.
     **_all("submission-pack", None, "declaration-missing"),
+    # What an audited paper's statements say, whatever the journal (`auditing.statements`):
+    # one still to come, a deposit promised and not named, one printed twice. The skill says
+    # what a statement holds when it is sent.
+    **_all("submission-pack", None, "statement-placeholder", "data-deposit-promised",
+           "statement-printed-twice"),
     # What only the authors can answer, put to them in its exact words (`ask-authors`).
     **_all("project-setup", None, "author-question-open", who="author"),
     **_all("manuscript-writing", ("check",), "section-empty"),

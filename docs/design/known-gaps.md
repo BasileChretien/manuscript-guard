@@ -18,6 +18,65 @@ pinned until the fix lands, and the fix changes its test. Such an item says `To 
 its `Pinned by` tag, and the page of titles lists the items that say so, under "Waiting for
 a fix".
 
+- **An audit reads what a paper's statements say only as far as Basile chose to**
+  (`auditing/statements.py`, docs/audit.md, "The statements"; 2026-12-16): each point below is
+  a choice he made, and the notes say nothing past it. Accepted.
+  - A run-in heading that a PDF prints as a sentence, "Funding.", opens a statement under a
+    Declarations heading only: elsewhere, under a Discussion for instance, such sentences
+    open nothing, and the statements are read by their headings and labels alone. Pinned by
+    `tests/test_audit_statements.py::test_a_sentence_that_is_only_a_statement_s_name_is_no_label_outside_declarations`.
+  - A statement is printed twice only where its words are the same, its case, marks and white
+    space aside: a copy with one word changed, or one cut short, is not said. Nor is one under
+    another name, "Funding" on the title page and "Financial support" at the end (Basile,
+    2026-12-17, "Same name too"). Pinned by
+    `tests/test_audit_statements.py::test_two_statements_of_a_kind_in_other_words_are_not_printed_twice`
+    and
+    `tests/test_audit_statements.py::test_two_statements_of_a_kind_under_other_names_are_not_printed_twice`.
+  - Two sentence readings are strict, after three fix-only rounds of #1120 found new cases
+    both ways, as #384 and #801 did (Basile, 2026-12-17, "Strict exact forms"). A sentence
+    says part of its statement is still to come only where, from its first word to its stop,
+    it is one of two forms (round 4): "[The|Our] [<possessive> [kind]
+    disclosure|declaration | [kind] <what the statement is made of>]
+    [details|information|number|form|report] [(…)] [of|for|from <names>] is/are/remains
+    [still|currently] pending." and "[<what it is made of>] [details|information] to
+    follow.". What it is made
+    of is its disclosures, details, information, contributions, funding, a number, an
+    identifier, a DOI, an accession or a link ("Statement's own matter"). A deposit is
+    promised only by a deposit verb in the future tense, data "will be made publicly
+    available", or data that will be deposited, shared or made available with acceptance or
+    publication ending the clause. Data offered on request, or to those whose proposal is
+    approved, promise none, and "the code will be shared on GitHub" is no promise. So these
+    are not said: a pending note inside a longer sentence, "AB's patent application is
+    pending, and the disclosures of CD are pending.", "Funding information has been
+    requested and is pending."; a subject outside the forms, "The details of the second grant
+    remain pending.", "Details of the second grant to follow.", "Funding for the trial is
+    pending.", "Further details to follow.", "More details to follow.", "Grant details to
+    follow.", "Their disclosures are pending.", "All disclosures are pending.", "The remaining
+    disclosures are pending.", "ICMJE disclosure forms are pending." (round 5; Basile,
+    2026-12-17, "Strict, write misses down"); a possessive before anything but a disclosure
+    or a declaration, "The IRB's approval number is pending.", "AB's grant number is
+    pending.", "Pfizer's funding details are pending.", and one before a declaration of
+    something, "CD's declaration of interests is pending." (round 6); "The code is released on
+    publication of the paper."; "We will make the data available upon publication."; a
+    clause that goes on, "Data will be made available upon publication in Dryad.", "… upon
+    acceptance of the manuscript for publication.", "… upon publication of the results.";
+    and "Upon publication, the data will be shared." Pinned by
+    `tests/test_audit_statements.py::test_what_the_strict_reading_leaves_unnoted`,
+    `tests/test_audit_statements.py::test_a_disclosure_that_names_something_pending_is_no_placeholder`,
+    `tests/test_audit_statements.py::test_a_data_statement_with_an_identifier_or_on_request_is_not_noted`
+    and `tests/test_audit_statements.py::test_a_promise_to_share_is_not_read_as_a_deposit`.
+  - A release of data to those who send a proposal, with no word that it is approved, is read
+    as a promise: "De-identified participant data will be released to researchers who provide
+    a methodologically sound proposal." is noted where it names no deposit (round 4 of
+    #1120). Pinned by
+    `tests/test_audit_statements.py::test_a_release_to_researchers_who_send_a_proposal_is_read_as_a_promise`.
+  - A sentence of a Declarations section of three words or fewer that names no statement of
+    a standard kind and says nothing, "Animal welfare.", "Consent for publication." or "Nil.",
+    ends the statement before it: a statement whose answer is "Nil." holds nothing and is not
+    compared.
+    A longer one, "Patient and public involvement.", does not, and the statement before it
+    runs on into what follows. Accepted.
+
 - **A word a PDF's line cuts is joined as Xpdf's `pdftotext` joins it, the paper's own
   hyphens aside** (`auditing/gates.py`, `_word_cut` and `_hyphens_put_back`; docs/audit.md;
   2026-12-16): G6 and G14 read a word cut at a line's end as Xpdf gives it, except where the

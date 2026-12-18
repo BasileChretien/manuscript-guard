@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1482" width="880" height="1482" role="img" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 88 work, 8 work in part and 2 are planned.</title>
+  <title>The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 7 work in part and 2 are planned.</title>
   <rect width="880" height="1482" fill="#ffffff"/>
   <circle cx="25" cy="22" r="4.5" fill="#1a7f37"/>
-  <text x="36" y="26" font-size="12.5" fill="#59636e">works (88)</text>
+  <text x="36" y="26" font-size="12.5" fill="#59636e">works (89)</text>
   <circle cx="125" cy="22" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 125 17.5 A 4.5 4.5 0 0 0 125 26.5 Z" fill="#9a6700"/>
-  <text x="136" y="26" font-size="12.5" fill="#59636e">works in part (8)</text>
+  <text x="136" y="26" font-size="12.5" fill="#59636e">works in part (7)</text>
   <circle cx="274" cy="22" r="4.5" fill="#ffffff" stroke="#59636e" stroke-width="1.5"/>
   <text x="285" y="26" font-size="12.5" fill="#59636e">planned (2)</text>
   <rect x="20" y="44" width="266" height="416" rx="8" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
@@ -44,8 +44,8 @@
   <rect x="28" y="376" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="386.5" r="4.5" fill="#1a7f37"/>
   <text x="52" y="391" font-size="12" fill="#1f2328">Checks before each commit</text>
-  <rect x="28" y="402" width="250" height="21" rx="5" fill="#ffffff" stroke="#9a6700" stroke-width="1"/>
-  <circle cx="40" cy="412.5" r="4.5" fill="#ffffff" stroke="#9a6700" stroke-width="1.5"/><path d="M 40 408.0 A 4.5 4.5 0 0 0 40 417.0 Z" fill="#9a6700"/>
+  <rect x="28" y="402" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+  <circle cx="40" cy="412.5" r="4.5" fill="#1a7f37"/>
   <text x="52" y="417" font-size="12" fill="#1f2328">Start from a template</text>
   <rect x="28" y="428" width="250" height="21" rx="5" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
   <circle cx="40" cy="438.5" r="4.5" fill="#1a7f37"/>

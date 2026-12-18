@@ -693,12 +693,16 @@ a fix".
   view. Accepted.
   Pinned by `tests/test_reading_view.py::test_a_passage_pandoc_would_read_otherwise_is_listed_and_not_marked`
   and `tests/test_reading_view.py::test_a_mark_cut_inside_code_leaves_the_other_paragraphs_marked`.
-  - Where nothing in what pandoc reads otherwise names a mark, all of that file's marks are left
-    out, each of its questions listed with that reason. Pinned by
-    `tests/test_reading_view.py::test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so`.
-  - Where pandoc does not read the file within the view's time, none of its passages is marked,
-    and each question says so. Pinned by
-    `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops`.
+  - Where nothing in what pandoc reads otherwise names a mark, or the file still reads otherwise
+    once the marks named in it have been taken out twice, the file's other marks are left out
+    too, each of its questions listed with that reason. Pinned by
+    `tests/test_reading_view.py::test_a_file_whose_change_no_mark_explains_marks_nothing_and_says_so`
+    and `tests/test_reading_view.py::test_the_marks_left_once_the_named_are_out_are_read_again`.
+  - Where pandoc does not read the file within the view's time, with its marks or without,
+    none of its passages is marked, and each question not already left out for its own
+    paragraph says so. Pinned by
+    `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops` and
+    `tests/test_reading_view.py::test_a_marked_reading_pandoc_fails_leaves_its_marks_unread`.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records
@@ -8750,8 +8754,10 @@ Open, recorded as each change landed:
   sheet, so a raster sibling is preferred where one exists and the vector is skipped when it
   is not. Accepted.
 - **Some numbers are listed in the annotated copy's appendix and not marked in its text.**
-  A number in code, an equation, a link's text or the front matter takes no mark, and nor
-  does one inside markup the annotator cannot mark around. Where pandoc reads a paragraph
+  A number in code, an equation or a link's text takes no mark, and nor does one inside
+  markup the annotator cannot mark around. A number in a file's own header takes none
+  either, and is printed in no copy, since each takes the header out: the appendix lists it
+  as in that header, which the paper does not print. Where pandoc reads a paragraph
   differently with its marks in, every mark in that paragraph comes out, not only the one
   that did it: a number in an HTML tag's attribute unmarks its whole paragraph, and a
   hand-written grid or simple table, or a block with attributes, loses every mark in it.
@@ -13925,6 +13931,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_pdf.py::test_g6_and_g14_read_a_pdf_s_lines_as_markdown_one_paragraph_between_headings`.
   - A figure's labels, where the PDF draws them as text, are read as the paper's text.
     Accepted.
+  - A label set turned, a figure's y-axis label, is read word by word as a level line is, and
+    G14 holds it to the paper's notation: a unit run into its number in the label, "OD
+    450nm", is reported as in a sentence (Basile, 2026-12-18, "Keep, write it down").
+    Pinned by `tests/test_audit_pdf.py::test_a_figure_s_turned_label_is_read_as_prose_where_it_stands`.
+  - A line is read as turned only where each two of its words in a row are apart up the page.
+    Where two of them overlap there, even by a fraction of a point, the line is read as a
+    level one, as it was before #1166, and its words may be read as one, "Shareof". Accepted.
   - A PDF in a folder is not read, though it may be the paper; it is counted in a note.
     Pinned by `tests/test_audit_pdf.py::test_a_pdf_in_a_folder_is_not_read`.
   - One PDF named as the paper and with `--figures` is read as both, and the report draft says
@@ -16834,6 +16847,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
   would need the commit that run released, and the run's head is not it: a run started by
   `workflow_run` has main's head as it stood when it started (round 1 of #1144). Pinned by
   `tests/test_template.py::test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
+
+- **The skills-only edition has no hooks, and is written from the newest `v` tag**
+  (`tools/skills_edition.py`, `.github/workflows/skills-edition.yml`; CONTRIBUTING.md, "The
+  skills-only edition"). It holds the plugin's skills byte for byte and nothing that runs, so
+  what the hooks catch, nothing catches under it. Pinned by
+  `tests/test_skills_edition.py::test_the_edition_holds_the_plugin_s_skills_byte_for_byte_and_no_hook`.
+  - Nothing says when its skills and the installed package are of different releases, which
+    the full plugin's session-start hook says once. Its README says to update both together.
+    Accepted.
+  - Installed beside the full plugin, it gives every skill twice, under two names. Its
+    README, its description and docs/agent-tools.md say to install one or the other.
+    Accepted.
+  - Where a run of publish.yml tagged, the edition is written from the newest `v` tag, as the
+    template is, with the same consequence: a tag of that form pushed on any commit by someone
+    who can write to this repository would be taken for the release, and its script run
+    beside the key, which can write to the edition's repository and nowhere else. Pinned by
+    `tests/test_skills_edition.py::test_the_edition_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

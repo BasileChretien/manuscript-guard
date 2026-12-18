@@ -918,3 +918,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - The language server shows `check`'s findings, and reads only G2's pass as the author types
 - The VS Code and Positron extension starts the server, and no test starts an editor
 - The template repository is written from the newest `v` tag
+- The skills-only edition has no hooks, and is written from the newest `v` tag

@@ -34,7 +34,8 @@ READ_OTHERWISE = "pandoc would read its paragraph otherwise with the mark"
 UNTRACED = ("pandoc would read its file otherwise with the marks, and the view could not tell "
             "which mark changed it")  # fmt: skip
 UNREAD = "pandoc did not read its file, or not in time"
-#: How many times a file's marks are put to pandoc before all of them are left out.
+#: How many times the marks a file's reading names are taken out before the rest are read
+#: once more, and left out where the file still reads otherwise.
 _ATTEMPTS = 2
 
 
@@ -222,8 +223,11 @@ def _names(path: Path, folder: Path) -> tuple[str, ...]:
 def _prefix(texts) -> str:
     """The start of every anchor: `mgsaid`, lengthened until no file holds it, so that a span
     an author wrote as the view writes one does not carry the name of a passage the view marked.
-    One that comes to carry it all the same, written otherwise or outside the files, makes that
-    name ambiguous, and the view marks neither (`reading._named_twice`)."""
+    One that comes to carry it all the same, written otherwise or outside the files, names the
+    passage a second time, and the view marks neither (`reading._named_twice`). That holds
+    because the view's own span is in the paper wherever the placing kept it: the placing reads
+    the files the view prints, and keeps a mark only where its file reads as it did without it
+    (round 2 of #1162). A passage lost all the same would leave the other span the only one."""
     prefix = _PREFIX
     while any(prefix in text for text in texts):
         prefix += "x"
@@ -262,17 +266,20 @@ def _nested(asked: dict[tuple[Path, int, int], list[str]], texts: dict[Path, str
 
 def _checked(text: str, places: list[Place], pandoc: str) -> tuple[list[Place], dict[str, str]]:
     """The places of one file whose marks leave pandoc's reading of it as it was, and why each
-    other is left out: the marks in a block that reads otherwise are taken out, and once more;
-    then, if it still does, or nothing in what changed names a mark, all of them."""
+    other is left out: the marks in a block that reads otherwise are taken out, and once more,
+    and the file is read again with the rest. Where it still reads otherwise, or nothing in
+    what changed names a mark, the marks it names are left out for their paragraph and the
+    others as untraced; where pandoc does not read it, or not in time, they are unread (round 2
+    of #1162)."""
     plain = _read(text, pandoc)
     if plain is None:
         return [], dict.fromkeys((place.anchor for place in places), UNREAD)
     expected = [_key(block) for block in plain]
     kept, why = list(places), {}
-    for _attempt in range(_ATTEMPTS):
+    for attempt in range(_ATTEMPTS + 1):
         read = _read(marked(text, kept), pandoc)
         if read is None:
-            break
+            return [], why | dict.fromkeys((place.anchor for place in kept), UNREAD)
         keys = [_key(block) for block in read]
         matcher = difflib.SequenceMatcher(None, keys, expected, autojunk=False)
         changed = [read[index] for tag, low, high, _a, _b in matcher.get_opcodes()
@@ -284,10 +291,10 @@ def _checked(text: str, places: list[Place], pandoc: str) -> tuple[list[Place], 
         read_as = [json.dumps(block) for block in changed]
         blamed = {place.anchor for place in kept
                   if any(re.search(re.escape(place.anchor) + r"(?!\d)", one) for one in read_as)}
-        if not blamed:
-            break
         why |= dict.fromkeys(blamed, READ_OTHERWISE)
         kept = [place for place in kept if place.anchor not in blamed]
+        if not blamed or attempt == _ATTEMPTS:
+            break
     return [], why | dict.fromkeys((place.anchor for place in kept), UNTRACED)
 
 

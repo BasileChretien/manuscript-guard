@@ -3008,6 +3008,30 @@ def _pdf_sidebars() -> Reading:
     return read
 
 
+@reading("pdf turned lines")
+def _pdf_turned_lines() -> Reading:
+    """A page of figures' y-axis labels set turned a quarter (`generated.turned_labels`) read
+    as G6 and G14 read a PDF (`auditing.pdf_layout.read_layout`): each line's words and its
+    copy with each superscript citation bracketed. Needs poppler's pdftotext."""
+    import tempfile
+
+    from proof_pdf import knows_word_places, turned_page
+
+    from manuscript_guard.auditing import pdf_layout
+
+    if not knows_word_places():
+        raise Unavailable("the pdftotext found gives no word's place (poppler's does)")
+
+    def read(given: dict[str, Any]) -> list[list[str]]:
+        labels = [(tuple(words), size, down) for words, size, down in given["labels"]]
+        with tempfile.TemporaryDirectory(prefix="mg-reading-") as folder:
+            paper = Path(folder) / "paper.pdf"
+            paper.write_bytes(turned_page(labels))
+            layout, _text = pdf_layout.read_layout(paper)
+        return [[row.text, row.cited] for row in layout.rows]
+
+    return read
+
 @reading("pdf tables")
 def _pdf_tables() -> Reading:
     """`pdf paragraphs` of a paper that sets every kind of table the audit reads as one

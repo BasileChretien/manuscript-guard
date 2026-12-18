@@ -1,0 +1,166 @@
+name: Skills edition
+
+# The skills-only edition of the plugin, https://github.com/BasileChretien/manuscript-guard-skills,
+# written anew at each release: the skills of plugin/skills without the hooks, which
+# Anthropic's plugin directory takes only from an organization it has verified. Its files are
+# what tools/skills_edition.py writes at the release's tag, which tests/test_skills_edition.py
+# holds.
+#
+# It starts as template.yml does, when a run of publish.yml has finished, and goes on only
+# where that run released: where its job that tags the commit succeeded, and then from the
+# newest `v` tag, which that job has just made. By hand, it writes the tag it is given: the
+# first push, or one that failed. Nothing runs until the repository variable
+# MANUSCRIPT_GUARD_SKILLS_EDITION is `true` (CONTRIBUTING.md, "The skills-only edition").
+#
+# zizmor reports every workflow_run as dangerous: the workflow is matched by its name, so a
+# fork's pull request that adds a workflow of that name would start this one here. Nothing of
+# that run is used. The files come from a `v` tag of this repository, never from the run's
+# commit or its artefacts, and the `which` job goes on only after a run of publish.yml itself,
+# which only workflow_run starts, with this repository for its head.
+#
+# The push is made with a deploy key of the edition's repository, which can write there and
+# nowhere else. Its private half is the secret SKILLS_EDITION_DEPLOY_KEY of the
+# `skills-edition` environment, which only main can use. The job that holds it installs
+# nothing and runs nothing of PyPI's: Python's standard library writes the files, git and ssh
+# push them.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: ["Publish to PyPI"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag to write the edition from, as v0.2.560"
+        required: true
+
+permissions: {}
+
+jobs:
+  which:
+    name: Which release?
+    if: >-
+      github.repository == 'BasileChretien/manuscript-guard'
+      && vars.MANUSCRIPT_GUARD_SKILLS_EDITION == 'true'
+      && (github.event_name == 'workflow_dispatch'
+          || (github.event.workflow_run.conclusion == 'success'
+              && github.event.workflow_run.event == 'workflow_run'
+              && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: tag
+        shell: bash
+        env:
+          GIVEN: ${{ inputs.tag }}
+          RUN: ${{ github.event.workflow_run.id }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -n "$GIVEN" ]; then
+            tag="$GIVEN"
+          else
+            tagged=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq \
+              '[.jobs[] | select(.name == "Tag the commit and make the GitHub Release" and .conclusion == "success")] | length')
+            tag=""
+            if [ "$tagged" != "0" ]; then
+              tag=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
+            fi
+          fi
+          if [ -n "$tag" ]; then
+            # A version's tag and nothing else: the next job writes its number into files.
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$tag is not a release's tag"; exit 1; }
+            git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null || { echo "::error::no tag $tag"; exit 1; }
+            git cat-file -e "refs/tags/$tag:tools/skills_edition.py" 2> /dev/null \
+              || { echo "::error::$tag has no tools/skills_edition.py: its edition cannot be written"; exit 1; }
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release: ${tag:-none}"
+
+  push:
+    name: Push to the edition's repository
+    needs: which
+    if: needs.which.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One push at a time, on this job and not the workflow, for the reason template.yml gives:
+    # only a run that releases takes a place, so a push waiting is cancelled only by a later
+    # release's, which writes the newer tag.
+    concurrency:
+      group: skills-edition
+      cancel-in-progress: false
+    environment:
+      name: skills-edition
+      url: https://github.com/BasileChretien/manuscript-guard-skills
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ needs.which.outputs.tag }}
+      - name: Write the edition at this release
+        env:
+          TAG: ${{ needs.which.outputs.tag }}
+        # Isolated (-I) and without the site packages (-S): the standard library and this
+        # file, and nothing a folder, the environment or an installed package could put first.
+        run: python3 -I -S tools/skills_edition.py --release "${TAG#v}" "$RUNNER_TEMP/edition"
+      - name: Push it, where it changed
+        env:
+          DEPLOY_KEY: ${{ secrets.SKILLS_EDITION_DEPLOY_KEY }}
+          TAG: ${{ needs.which.outputs.tag }}
+          TARGET: BasileChretien/manuscript-guard-skills
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::the skills-edition environment has no secret SKILLS_EDITION_DEPLOY_KEY"; exit 1
+          fi
+          # GitHub's host key, as https://api.github.com/meta lists it: written here, so that
+          # the push never trusts a key learned over the network.
+          known="$RUNNER_TEMP/known_hosts"
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$known"
+          # The key is held by an agent, in memory, and never written to a file. Its line ends
+          # are made LF, which ssh-add needs, whatever the machine that stored it wrote.
+          eval "$(ssh-agent -s)" > /dev/null
+          trap 'ssh-agent -k > /dev/null' EXIT
+          if ! printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' | ssh-add - > /dev/null; then
+            echo "::error::SKILLS_EDITION_DEPLOY_KEY is not a key ssh-add can read, without a passphrase"
+            exit 1
+          fi
+          export GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known -o GlobalKnownHostsFile=/dev/null"
+          git init --quiet "$RUNNER_TEMP/target"
+          cd "$RUNNER_TEMP/target"
+          git remote add origin "git@github.com:$TARGET.git"
+          # main as the edition's repository has it, or nothing before its first push. Not a
+          # clone, which checks out whatever the repository's HEAD names, and nothing where
+          # that is not main: the commit below would then have no parent, and be refused.
+          found=0
+          git ls-remote --exit-code --heads origin main > /dev/null || found=$?
+          case "$found" in
+            0) git fetch --quiet origin main && git checkout --quiet -b main FETCH_HEAD ;;
+            2) echo "The edition's repository has no main yet: this is its first push." ;;
+            *) echo "::error::the edition's repository cannot be read (git ls-remote exited $found)"; exit 1 ;;
+          esac
+          # The edition is what the release writes and nothing else, so a file the release
+          # no longer writes, such as a skill taken out, goes.
+          git rm -r --quiet --ignore-unmatch .
+          cp -a "$RUNNER_TEMP/edition/." .
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The edition's repository holds what $TAG writes already."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "manuscript-guard-skills ${TAG#v}" \
+            -m "Written by tools/skills_edition.py at https://github.com/$GITHUB_REPOSITORY/tree/$TAG"
+          git push --quiet origin HEAD:main
+          echo "Pushed what $TAG writes to https://github.com/$TARGET."

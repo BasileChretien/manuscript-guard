@@ -4729,6 +4729,36 @@ def pdf_sidebars(draw: st.DrawFn) -> dict[str, Any]:
     return {"pages": pages, "head": head, "blocks": blocks, "taken": taken}
 
 
+
+#: What a figure's y-axis label set turned (`turned_labels`) is drawn from: the word it opens
+#: on, the word it ends on, the short forms it sets after "log-", and its size.
+TURNED_LEADS = ("Share", "Count", "Rate", "Mean", "Number")
+TURNED_NOUNS = ("cases", "sites", "wells", "scores", "visits", "samples")
+TURNED_SHORT = ("QC", "SD", "HR", "OR", "CV")
+TURNED_SIZES = (6.0, 6.5, 7.0, 8.0)
+
+
+@st.composite
+def turned_labels(draw: st.DrawFn) -> dict[str, Any]:
+    """Figures' y-axis labels, each set turned a quarter at a size of its own, reading up
+    the page or down it (`proof_pdf.turned_page`). Every example holds one with a short form
+    after "log-", "Share of log-QC scores", whose words read as one give a short form glued
+    to the word after it; one with a short number after a word of three letters, "Rate per
+    12 sites", whose number read as a level line's word is a superscript citation; and up to
+    two of plain words, "Mean of wells"; in an order drawn. Of the first two, one reads up
+    the page and the other down it, which one drawn, so that every example holds a label of
+    each direction. Gives the labels, each `(words, size, down)`."""
+    leads, nouns = st.sampled_from(TURNED_LEADS), st.sampled_from(TURNED_NOUNS)
+    down = draw(st.booleans())
+    logged = ([draw(leads), "of", f"log-{draw(st.sampled_from(TURNED_SHORT))}", draw(nouns)],
+              down)
+    counted = ([draw(leads), "per", str(draw(st.integers(2, 99))), draw(nouns)], not down)
+    plain = draw(st.lists(st.tuples(leads, nouns, st.booleans()).map(
+        lambda three: ([three[0], "of", three[1]], three[2])), max_size=2))
+    labels = draw(st.permutations([logged, counted, *plain]))
+    return {"labels": [(tuple(words), draw(st.sampled_from(TURNED_SIZES)), downward)
+                       for words, downward in labels]}  # fmt: skip
+
 def _back_matter(draw: st.DrawFn, words: st.SearchStrategy[str]) -> dict[str, Any]:
     """A third page, as Frontiers sets one: the reference list opens at the left column's
     foot, under its heading, after the Conclusion, and the right column's head sets the back
@@ -31230,6 +31260,7 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
                                                       "head": drawn["head"]}),
     "pdf tables": pdf_tables().map(lambda drawn: {"pages": drawn["pages"],
                                                   "head": drawn["head"]}),
+    "pdf turned lines": turned_labels(),
     "line cuts": line_cuts().map(lambda drawn: {key: drawn[key] for key in (
         "texts", "cited", "paragraphs", "headings")}),
     "hyphens dropped": hyphen_dropped().map(lambda drawn: drawn[0]),

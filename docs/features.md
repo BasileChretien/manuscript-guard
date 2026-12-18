@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 98 entries, 88 work, 8 work in part, and 2 are planned.
+Of the 98 entries, 89 work, 7 work in part, and 2 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 88 work, 8 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 7 work in part and 2 are planned.">
 </picture>
 
 ## Start
@@ -35,7 +35,7 @@ Set up a paper project, and find out what to do next.
 | **[Hooks that catch slips](agent-tools.md)** | In an agent tool, refuses edits to files the tool writes, classifies each number as it is typed, and says where the paper stands when a session starts and a turn ends. | works | hook `guard-write`, hook `after-edit`, hook `session-start`, hook `stop` | [`test_hooks.py`](../tests/test_hooks.py)<br>[`test_text_cache.py`](../tests/test_text_cache.py) |
 | **[Checks on GitHub](github-actions.md)** | A GitHub workflow runs the checks and the build on each push and pull request of the paper's repository. | works | &mdash; | [`test_github_action.py`](../tests/test_github_action.py) |
 | **[Checks before each commit](github-actions.md#before-each-commit-with-pre-commit)** | A pre-commit hook runs the checks before each commit of the paper's repository, and refuses the commit while a finding due at the paper's stage is open. | works | [`check`](commands.md#checking--audit) | [`test_pre_commit.py`](../tests/test_pre_commit.py)<br>[`test_doctor_daily.py::test_a_check_pre_commit_runs_does_not_start_it`](../tests/test_doctor_daily.py) |
-| **[Start from a template](../CONTRIBUTING.md#the-template-repository)** | A template repository on GitHub starts a paper's repository with what `init` writes, the workflow and the pre-commit hook included, at the newest release. *The template repository is empty until the release workflow first pushes to it, once its deploy key is in place.* | works in part | &mdash; | [`test_template.py`](../tests/test_template.py) |
+| **[Start from a template](github-actions.md#starting-a-paper-from-the-template)** | A template repository on GitHub starts a paper's repository with what `init` writes, the workflow and the pre-commit hook included, at a release, normally the newest. | works | &mdash; | [`test_template.py`](../tests/test_template.py) |
 | **[Report a problem](failures.md)** | Writes a report of a failure, or of a check that got something wrong, for you to read and post; it sends nothing. | works | [`report-issue`](commands.md#setup--guide) | [`test_report_issue.py`](../tests/test_report_issue.py)<br>[`test_report_about.py`](../tests/test_report_about.py) |
 
 ## Plan

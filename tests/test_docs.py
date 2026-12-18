@@ -203,8 +203,14 @@ def test_the_readme_sorts_the_gates_as_check_ends_by_grouping_them() -> None:
 
 
 #: The pages that say in words how many gates or hooks there are.
-#: The landing page says its count of gates too.
-COUNTED = [README, DOCS / "agent-tools.md", GATES, REPO / "web" / "landing" / "index.html"]
+#: The landing page says its count of gates too, and the plugin's design page its hooks.
+COUNTED = [
+    README,
+    DOCS / "agent-tools.md",
+    GATES,
+    REPO / "web" / "landing" / "index.html",
+    DOCS / "design" / "the-plugin-skills-for-judgement-hooks-for-the-moment-of-the.md",
+]
 #: Where the README of the skills-only edition is written, which says how many hooks the full
 #: plugin has, and what each does, so that its words are written again when that changes.
 EDITION = REPO / "tools" / "skills_edition.py"

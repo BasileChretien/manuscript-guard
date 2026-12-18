@@ -153,13 +153,18 @@ When a release does not go through:
   the number as it was, so it releases nothing, and the number that failed is passed over.
 - A run that failed is finished by re-running its failed jobs, on the Actions page. That
   builds the same commit, and makes the tag and the GitHub Release only where they are
-  missing. So is a run GitHub cancelled, by re-running all its jobs: the tags are made one
-  release at a time, a second release's job, not its whole run, waits behind the one that
-  is going, and a third release in those minutes cancels the one waiting.
+  missing. So is a run GitHub cancelled, by re-running all its jobs: the GitHub Releases are
+  made one at a time, a second release's job, not its whole run, waits behind the one that
+  is going, and a third release in those minutes cancels the one waiting. The tag before a
+  release is pushed without force, which git refuses where a run has pushed it first.
 - A run whose release failed with `HTTP 403: Resource not accessible by integration` had no
   key, and GitHub refused its token the tag (above). Set the key, then re-run all its jobs:
   the job that tags succeeded without the key, so re-running the failed jobs alone does not
   run it again.
+- A run whose job that pushes the tag failed, on a key `ssh-add` cannot read or a push GitHub
+  refused, holds a key that is no longer this repository's deploy key. Make a new one as
+  above, then re-run the failed jobs. The release waits for its tag, and is not made with the
+  run's token instead, which would go through only where no key is needed.
 - A run that says the commit it replaced cannot be read followed a forced push to `main`.
   It releases nothing, since nothing says that push raised the number. If it did, raise
   the number again in a commit of its own: that next number is the release, and the one

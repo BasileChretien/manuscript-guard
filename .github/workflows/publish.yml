@@ -132,10 +132,11 @@ jobs:
     needs: [decide, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # GitHub refuses the run's own token a tag on a commit that adds or changes a file of
-    # .github/workflows against main as it stands (a file main has and the commit lacks is no
-    # bar), and that token can never be given the right to. It refuses the tag a release would
-    # make, one made through the API of git references, and one pushed with git alike. A
+    # GitHub refuses the run's own token a tag on a commit that "adds or modifies any file
+    # under .github/workflows/ relative to the repository's default branch", in the words of
+    # its documentation of releases, and that token can never be given the right to. It
+    # refuses the tag a release would make, one made through the API of git references, and
+    # one pushed with git alike. A
     # release waits an hour and a half for CI, and main often changes a workflow in that time:
     # 0.2.499 and 0.2.559 never reached PyPI for it. GitHub does not refuse every such tag (it
     # let 0.2.498 through on the very difference it refused 0.2.499), so a release can never

@@ -550,6 +550,81 @@ def test_without_the_key_the_tag_job_pushes_nothing_and_says_the_next_job_tags(
     assert not calls.exists(), calls.read_text(encoding="utf-8")
 
 
+#: git writes each call to CALLS and makes the folder `git init` is given; `git ls-remote`
+#: exits with LS_REMOTE and `git push` with PUSHED, writing down the ssh it would run.
+#: ssh-add keeps the key it read in KEY_READ and exits with KEY_REFUSED; ssh-agent prints
+#: nothing for the job to eval.
+KEY_STAND_INS = {
+    "git": 'echo "git $*" >> "$CALLS"\n'
+    'case "$1" in\n'
+    '  init) for last; do :; done; mkdir -p "$last" ;;\n'
+    '  ls-remote) exit "$LS_REMOTE" ;;\n'
+    '  push) echo "ssh: $GIT_SSH_COMMAND" >> "$CALLS"; exit "$PUSHED" ;;\n'
+    "esac\n",
+    "ssh-agent": "",
+    "ssh-add": 'cat > "$KEY_READ"\nexit "$KEY_REFUSED"\n',
+}
+PUSHED_AS = [
+    "git init --quiet {temp}/repository",
+    "git remote add origin git@github.com:BasileChretien/manuscript-guard.git",
+    "git ls-remote --exit-code origin refs/tags/v0.2.9",
+]
+FETCHED_AND_PUSHED = [
+    f"git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main {COMMIT}",
+    f"git push origin {COMMIT}:refs/tags/v0.2.9",
+    "ssh: ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile={temp}/known_hosts"
+    " -o GlobalKnownHostsFile=/dev/null",
+]
+
+
+@_POSIX
+@pytest.mark.parametrize(
+    ("ls_remote", "pushed", "refused", "commit", "fails", "calls", "said"),
+    [
+        (2, 0, 0, COMMIT, False, PUSHED_AS + FETCHED_AND_PUSHED, ""),
+        (0, 0, 0, COMMIT, False, PUSHED_AS, "v0.2.9 is there already"),
+        (2, 1, 0, COMMIT, True, PUSHED_AS + FETCHED_AND_PUSHED, ""),
+        (2, 0, 1, COMMIT, True, [], "::error::RELEASE_DEPLOY_KEY is not a key ssh-add can read"),
+        (2, 0, 0, "main", True, [], "::error::main is not a commit"),
+    ],
+    ids=["tag pushed", "tag there already", "push refused", "key unreadable", "not a commit"],
+)
+def test_with_the_key_the_tag_is_pushed_once_and_a_tag_there_is_left(
+    tmp_path: Path, ls_remote: int, pushed: int, refused: int, commit: str, fails: bool,
+    calls: list[str], said: str,
+) -> None:  # fmt: skip
+    """With the key, the job pushes the tag over ssh that trusts GitHub's written host key
+    alone, after fetching main and the commit. A tag of that name already there is left
+    alone and nothing is pushed, so that re-running a release whose tag went up before a
+    later job failed finishes it, rather than failing at the push every time. A key ssh-add
+    refuses, or a commit that is not one, stops the job before git runs; the key reaches
+    ssh-add with its line ends made LF."""
+    step = _publish_step("tag")
+    bin_ = _stand_ins(tmp_path / "bin", KEY_STAND_INS)
+    temp = tmp_path / "runner"
+    temp.mkdir()
+    log, key_read = tmp_path / "calls", tmp_path / "key"
+    env = {
+        "PATH": os.pathsep.join([str(bin_), os.environ.get("PATH", "")]),
+        "CALLS": str(log), "KEY_READ": str(key_read), "RUNNER_TEMP": str(temp),
+        "DEPLOY_KEY": "-----BEGIN KEY-----\r\nsecret\r\n-----END KEY-----\r\n",
+        "REPO": "BasileChretien/manuscript-guard", "TAG": "v0.2.9", "COMMIT": commit,
+        "LS_REMOTE": str(ls_remote), "PUSHED": str(pushed), "KEY_REFUSED": str(refused),
+    }  # fmt: skip
+    ran = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-c", step["run"]],
+        env=env, capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert (ran.returncode != 0) is fails, (ran.stdout, ran.stderr)
+    assert said in ran.stdout
+    made = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    assert made == [call.format(temp=temp) for call in calls]
+    if commit == COMMIT:
+        assert key_read.read_bytes() == b"-----BEGIN KEY-----\nsecret\n-----END KEY-----\n\n"
+    else:
+        assert not key_read.exists(), "the key is read before the commit is checked"
+
+
 def test_contributing_says_how_the_release_s_key_is_set() -> None:
     """The section a failed release's message sends the maintainer to names what to set."""
     text = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")

@@ -63,6 +63,21 @@ a figure, with its review record; and a sentence of the Results or Discussion th
 neither a result nor a citation, as `explain` lists them. That last mark says what nothing
 checks, as the exempt tier does for a number.
 
+These marks stand in the margin (Basile, 2026-12-18): a label beside each paragraph says what
+its passages rest on, "cites 2, 1 passage", and selecting it outlines them and shows each one's
+record beside the text. The text itself keeps only the numbers' colours and the questions'
+underlines, which a co-author acts on; on a narrow screen the label stands at the paragraph's
+start. A passage is marked once, by one span, for the questions asked about it and what it
+rests on alike.
+
+Beside a cited sentence's passage and a quotation is G7's word on it, found in the work's stored
+copy or not, or not looked for and why; beside a passage, a person's judgement of it where one is
+recorded (Basile, 2026-12-18). The judgement is left out on a page that asks its co-author about
+that sentence: the question's evidence leaves it out so as not to give the answer before they
+read, and the margin would give it all the same. G7's word is the stored copies' on the computer
+that made the page, which a page made elsewhere may not share; such a page is written again, as
+a change of the paper.
+
 **What it does not show.** Not the gates: the AI-writing lint and the spelling check read every
 sentence, and "read by G6 and G14" beside each line would tell a reader nothing. What a
 co-author needs is what a part of the text rests on and whether someone has confirmed it. Nor
@@ -113,6 +128,8 @@ as "Notes" cannot take the identifier of one of the page's own controls.
 ## In what order
 
 Four pull requests, each usable alone: the paper in the page with its numbers marked; the items
-at their sentences; the other marks; the notes on any paragraph. The first three change what a
+at their sentences; the other marks; the notes on any paragraph. The third is three (Basile,
+2026-12-18): the literature, a cited sentence with its passages and quotations; the Methods and
+the figures; and the sentences nothing checks. The first three change what a
 co-author sees and nothing they send back. The fourth adds to the answers file, and `checker
 import` reads it.

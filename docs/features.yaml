@@ -193,13 +193,10 @@ features:
     title: Start from a template
     says: >-
       A template repository on GitHub starts a paper's repository with what `init` writes,
-      the workflow and the pre-commit hook included, at the newest release.
-    status: partial
+      the workflow and the pre-commit hook included, at a release, normally the newest.
+    status: works
     tests: [tests/test_template.py]
-    docs: CONTRIBUTING.md#the-template-repository
-    limits: >-
-      The template repository is empty until the release workflow first pushes to it, once
-      its deploy key is in place.
+    docs: docs/github-actions.md#starting-a-paper-from-the-template
 
   - id: report-issue
     stage: start
@@ -660,13 +657,15 @@ features:
     title: A work cited by its identifier
     says: >-
       Reads a work cited by its identifier, as `@doi:10.1038/nature12373` or in pandoc's
-      braces, and says where the identifier is malformed or a DOI written without braces is
-      cut short at a bracket.
+      braces, and says where the identifier is malformed, a DOI written without braces is cut
+      short at a bracket, or a DOI holds a character pandoc cannot read in a `.bib` key.
     status: partial
     gates: [G7]
     tests:
       - tests/test_corruption.py::test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught
       - tests/test_corruption.py::test_an_identifier_key_whose_identifier_is_malformed_is_caught
+      - tests/test_corruption.py::test_an_identifier_key_pandoc_cannot_read_in_a_bib_is_refused_and_nothing_written
+      - tests/test_properties.py::test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up
       - tests/test_properties.py::test_an_identifier_key_is_read_as_pandoc_reads_it
       - tests/test_properties.py::test_a_doi_key_cut_short_is_told_with_its_whole_key
       - tests/test_properties.py::test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript
@@ -1098,7 +1097,9 @@ features:
       review on, and not while a cited work has neither a stored copy nor a signed exception;
       a work with an exception is shown with it and with what stands in for it. Each page opens
       on the paper itself, every number marked as the annotated copy marks it and each sentence
-      a question asks about underlined, opening that question beside the text.
+      a question asks about underlined, opening that question beside the text. Beside each
+      paragraph that cites, the margin says what it rests on: the works, the passage recorded
+      for each or none, and its quotations, with G7's word on them.
     status: works
     commands: [checker]
     skills: [co-author-checking]
@@ -1110,7 +1111,8 @@ features:
       is not found; where no copy is stored, each item citing the work says so, with the work's
       exception. The paper is shown only where pandoc is installed, and a question is marked at
       its sentence only where pandoc reads the paragraph the same with the mark; any other is
-      listed after the paper with why.
+      listed after the paper with why. The margin says nothing of a cited sentence a mark would
+      change the reading of, and G7's word there is that of the computer that made the page.
 
   - id: approvals
     stage: review

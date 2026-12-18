@@ -982,11 +982,7 @@ def _claim_items(project, literature, documents, passages=(),
     seen: set[str] = set()
     for cited in cited_sentences(documents):
         path, line, sentence, keys = cited.path, cited.line, cited.text, cited.keys
-        # Keyed on the sentence as it prints: an anchor added to it gave the claim a new id,
-        # and the answer a co-author had given about the same printed words was lost. A
-        # sentence with no anchor keeps the id it had.
-        identifier = _identifier("claim", str(path.name), " ".join(
-            without_anchors(sentence).split()))
+        identifier = claim_identifier(cited)
         if identifier in seen:
             # One sentence written twice in a file is one claim, and asking it twice would
             # also give two items one id, which the schema refuses for the whole build.
@@ -1051,6 +1047,15 @@ def _claim_items(project, literature, documents, passages=(),
             item["sources"] = sources
         items.append(item)
     return items
+
+
+def claim_identifier(cited: CitedSentence) -> str:
+    """The identifier of the claim item that asks about `cited`: one for a sentence written
+    twice in a file. Keyed on the sentence as it prints: an anchor added to it gave the claim a
+    new id, and the answer a co-author had given about the same printed words was lost. A
+    sentence with no anchor keeps the id it had."""
+    return _identifier("claim", str(cited.path.name), " ".join(
+        without_anchors(cited.text).split()))  # fmt: skip
 
 
 def _passage_evidence(key: str, held) -> dict:

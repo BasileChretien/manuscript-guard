@@ -10,6 +10,7 @@ short where pandoc ends a plain key, `[@doi:10.1016/S0140-6736(20)30183-5]` read
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -202,6 +203,147 @@ def _unreadable_finding(use, whole: str | None) -> Finding | None:
         message=f"{cited} is cited by its {_NAMES[key.kind]}, which holds {named}: pandoc "
         "cannot read a key holding " + ("it" if len(held) == 1 else "them") + " in "
         "references.bib" + then,
+        path=use.path,
+        line=use.line,
+        hint="cite the work under a key of your own: its key in Zotero, or an entry you write "
+        "in references.bib under another key",
+    )
+
+
+#: What biber cannot read in a key, beside what pandoc cannot (`UNREADABLE`, which holds its
+#: `"` and `,`): measured with biber 2.24 and the biblatex of 2026-11-29 under MiKTeX, with and
+#: without hyperref (2026-12-17). BibTeX through natbib reads each of them.
+BIBER_UNREADABLE = frozenset("()'=")
+#: biblatex's backends that are BibTeX: any other, biber the default among them, is biber.
+_BIBTEX_BACKENDS = frozenset({"bibtex", "bibtex8", "bibtexu"})
+#: biblatex's `backend=` option, after a comma, a line break or the bracket; its value bare or
+#: in braces, `backend={bibtex}`.
+_BACKEND = re.compile(r"(?:^|[,\s])\s*backend\s*=\s*(\{[^{}]*\}|[^,\s%\]]+)")
+#: Options given to a package ahead of it, `\PassOptionsToPackage{options}{packages}`, which
+#: its own `\usepackage[options]` follow: the last `backend=` read is then the latter's.
+_PASSED = re.compile(r"\\PassOptionsToPackage\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{([^{}]*)\}")
+#: A comment of LaTeX's, to the end of its line, where the `%` is not `\%`.
+_COMMENT = re.compile(r"(?<!\\)%[^\n]*")
+
+
+def biber_reads(project) -> frozenset[bool]:
+    """The documents whose LaTeX build reads references.bib with biber, the main text (False)
+    and the supplement (True): in a LaTeX manuscript, each whose own files load biblatex with
+    biber (`biber_document`), so the main text is not held to the keys of a supplement
+    compiled apart (round 1 of #1159), and a supplement with no entry file of its own, which
+    is compiled only where the main text inputs it, as the main text is; in a Markdown one,
+    both where its journal asks for biblatex (`latex: {bibliography: {kind: biblatex}}`),
+    with which `submit --latex` builds them."""
+    from manuscript_guard.gates.journal import _profile
+    from manuscript_guard.text.latex.structure import read_document
+    from manuscript_guard.text.reader import LATEX, manuscript_format
+
+    folder = project.path("manuscript")
+    if manuscript_format(folder) != LATEX:
+        stated = ((_profile(project) or {}).get("latex") or {}).get("bibliography") or {}
+        return frozenset({False, True}) if stated.get("kind") == "biblatex" else frozenset()
+    main = biber_document(read_document(folder).sources)
+    supplement = read_document(folder, supplementary=True).sources
+    apart = any(not source.loose for source in supplement)
+    held = {False: main, True: biber_document(supplement) if apart else main}
+    return frozenset(document for document, biber in held.items() if biber)
+
+
+#: A TeX or LaTeX conditional, of whose branches the reader keeps both: `\if...` (`\ifx`, a
+#: switch of `\newif`, `\ifthenelse`), `\If...` (`\IfFileExists`), `\@if...`
+#: (`\@ifpackageloaded`), `\InputIfFileExists`, and expl3's `\..._if...:` (round 5 of #1159);
+#: not `\iffalse`, whose block the reader drops. Its `_if` is looked ahead for, so that a long
+#: name with no colon is read once, not from each `_if` in it (round 6).
+_CONDITIONAL = re.compile(
+    r"\\(?!iffalse(?![A-Za-z@]))(?:@?if|If|InputIfFileExists)[A-Za-z@]*|\\(?=[A-Za-z@_]*_if)[A-Za-z@_]+:")
+
+
+def biber_document(sources) -> bool:
+    """Whether one document's files, `sources` as the LaTeX reader gives them, load biblatex
+    with biber: with the options each `\\PassOptionsToPackage{...}{biblatex}` outside a
+    comment gives it ahead of where it is loaded, then its own (`biber_backend`); LaTeX ignores
+    a pass after the package is loaded (round 2 of #1159). The files are read in the order TeX
+    reads them, from the entry file on: a file it inputs, or a package of the author's it
+    loads, where the command stands, since the reader lists a file's packages and its inputs
+    after the file itself (round 3).
+
+    The package's first load decides, a later one doing nothing (round 4); but where a
+    conditional stands in the files read, the reader keeps both of its branches, and which one
+    TeX takes is not known, so any load with biber decides (round 5; Basile, 2026-12-18).
+    Files the entry does not reach count only where it loads biblatex nowhere, and then any
+    load among them with biber decides. The options a class file gives biblatex are not read,
+    nor a package only another package loads (Known gaps)."""
+    by_path = {source.path: source for source in sources}
+    entry = next((source for source in sources if not source.loose), None)
+    folder = posixpath.dirname(entry.path) if entry is not None else ""
+    passed: list[str] = []
+    done: set[str] = set()
+    loads: list[bool] = []
+    conditional: list[str] = []
+
+    def walk(source) -> None:
+        """Each load of biblatex in `source`, and in the files it inputs or loads, in the order
+        TeX reads them, into `loads`; each conditional read, into `conditional`."""
+        done.add(source.path)
+        # A comment blanked to its length, so that where a pass stands is where it was written.
+        text = _COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+        conditional.extend(found.group() for found in _CONDITIONAL.finditer(text))
+        events = sorted(
+            [(found.start(), "pass", found.group(1)) for found in _PASSED.finditer(text)
+             if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+            + [(at, "load", name) for at, name in source.reading.packages]
+            + [(at, "input", path) for at, path in source.targets],
+            key=lambda event: event[0],
+        )
+        # Each load of biblatex with the options the reader declared for it, in order; a
+        # placed part declares none (round 3).
+        options = iter([said for kind, said in source.reading.declared if kind == "biblatex"])
+        for _at, kind, named in events:
+            if kind == "pass":
+                passed.append(named)
+            elif kind == "load" and named == "biblatex":
+                loads.append(biber_backend(",".join([*passed, next(options, "")])))
+            else:
+                path = posixpath.join(folder, f"{named}.sty") if kind == "load" else named
+                if path in by_path and path not in done:
+                    walk(by_path[path])
+
+    if entry is not None:
+        walk(entry)
+    if loads:
+        return any(loads) if conditional else loads[0]
+    for source in sources:
+        if source.path not in done:
+            walk(source)
+    return any(loads)
+
+
+def biber_backend(options: str) -> bool:
+    """Whether biblatex loaded with these options reads the `.bib` with biber: its `backend=`
+    outside a comment, the last where several are given, its braces taken off, is not one of
+    BibTeX's."""
+    named = _BACKEND.findall(_COMMENT.sub("", options))
+    return not named or named[-1].strip("{} \t\n").lower() not in _BIBTEX_BACKENDS
+
+
+def latex_finding(use) -> Finding | None:
+    """`identifier-key-latex`: a well-formed identifier key that holds a character biber
+    cannot read in a key (`BIBER_UNREADABLE`), where biber reads references.bib
+    (`biber_reads`), whether or not references.bib holds an entry under it."""
+    key = identifier_key(use.citekey)
+    if key is None or malformed(key) is not None:
+        return None
+    held = "".join(dict.fromkeys(each for each in key.identifier if each in BIBER_UNREADABLE))
+    if not held:
+        return None
+    named = " and ".join(f'"{each}"' for each in held)
+    return Finding(
+        gate=GATE,
+        code="identifier-key-latex",
+        message=f"{cited_as(use.citekey, use.raw)} is cited by its {_NAMES[key.kind]}, which "
+        f"holds {named}: biber cannot read a key holding "
+        + ("it" if len(held) == 1 else "them") + " in references.bib, so the LaTeX build "
+        "cites nothing under it",
         path=use.path,
         line=use.line,
         hint="cite the work under a key of your own: its key in Zotero, or an entry you write "

@@ -1,0 +1,17 @@
+schema: manuscript-guard/panel/1
+round: 14
+opened_on: 2026-12-17
+manuscript_sha256: c98b12a785209fb314e93a234c6e95e16fd6c031b2707c50e5433077726122d3
+blinded: false
+rationale: 'A revision round for one sentence. The Discussion now says that published
+  disproportionality analyses have multiplied and that concern about their transparency and
+  their misreading has grown with them, citing Fusaroli et al. (2024) by its DOI, with its
+  full text stored and the supporting passage recorded. The same remit reads the change.'
+reviewers:
+- id: pharmacoepidemiologist
+  role: Pharmacoepidemiologist
+  remit: Whether the design can answer the question asked. Case and exposure definitions,
+    denominators, the difference between disproportionate reporting and risk, and
+    the biases specific to spontaneous reporting.
+  why: The sentence is about disproportionality analysis as a design and how its results
+    are read, which this remit covers.

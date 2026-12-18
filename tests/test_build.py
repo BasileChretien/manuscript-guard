@@ -181,7 +181,8 @@ def test_the_example_citations_resolve_from_the_committed_bib(project: Path) -> 
     proj, _ns, _results, literature = loaded(project)
     report = check_citations(proj, literature)
     assert "citation-unresolved" not in codes(report)
-    assert report.counts["citations_distinct"] == 2
+    # Its two invented works, and the one it cites by its DOI (A1).
+    assert report.counts["citations_distinct"] == 3
 
 
 def test_an_unknown_citekey_is_reported(project: Path) -> None:

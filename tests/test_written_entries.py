@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from conftest import before_the_example_cited_a_doi
 from test_lookup import (
     DOI,
     EXAMPLE,
@@ -41,9 +42,12 @@ PANDOC = shutil.which("pandoc")
 
 @pytest.fixture
 def paper(tmp_path: Path) -> Path:
-    """The example, citing a work by its DOI and another by its PMID besides its own keys."""
+    """The example, citing a work by its DOI and another by its PMID besides its own keys. The
+    work it cites by its DOI itself is taken out, with its entry, so that the block holds only
+    what these tests write."""
     root = tmp_path / "paper"
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("build", ".git"))
+    before_the_example_cited_a_doi(root)
     main = root / "manuscript" / "main.md"
     text = main.read_text(encoding="utf-8")
     text = text.replace("This analysis asks whether",
@@ -89,6 +93,7 @@ def _codes(root: Path) -> list[str]:
 
 
 def test_a_doi_key_and_a_pmid_key_are_looked_up_and_their_entries_written(paper: Path) -> None:
+    original = _bib(paper)
     said = _run(paper, _registries())
     project = _project(paper)
     record = read_record(project, DOI_KEY)
@@ -108,7 +113,6 @@ def test_a_doi_key_and_a_pmid_key_are_looked_up_and_their_entries_written(paper:
     assert f"  eprint = {{{PMID}}},\n  eprinttype = {{pubmed}},\n" in inside
     assert any("wrote the entries of 2 key(s)" in line for line in said)
     # The example's own entries are kept as they were, byte for byte.
-    original = (EXAMPLE / "literature" / "references.bib").read_text(encoding="utf-8")
     assert bib.startswith(original.rstrip("\n"))
 
 

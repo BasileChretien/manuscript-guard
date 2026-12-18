@@ -14,7 +14,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from conftest import EXAMPLE, IGNORE
+from conftest import EXAMPLE, IGNORE, before_the_example_cited_a_doi
 
 from manuscript_guard import software, zotero
 from manuscript_guard.contracts.project import load_project
@@ -31,9 +31,10 @@ EXPORTED = "@article{fictionalHepaticCohort2021,\n  author = {Müller, Anna},\n}
 
 @pytest.fixture
 def paper(tmp_path: Path) -> Path:
+    """The example as it stood before `lookup` wrote an entry into its references.bib (A1)."""
     root = tmp_path / "paper"
     shutil.copytree(EXAMPLE, root, ignore=IGNORE)
-    return root
+    return before_the_example_cited_a_doi(root)
 
 
 def _cites(root: Path, text: str) -> None:

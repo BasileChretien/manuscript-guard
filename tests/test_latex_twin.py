@@ -453,7 +453,8 @@ def test_g7_reads_the_twins_quotations_and_cited_statements_as_the_examples(
         assert [(f.code, f.message) for f in latex.findings] == [
             (f.code, f.message) for f in example.findings
         ]
-    assert check_passages(twin).counts["cited_statements"] == 3
+    # The example's three, and the sentence citing a work by its DOI (A1).
+    assert check_passages(twin).counts["cited_statements"] == 4
 
 
 def test_g8_recomputes_the_twins_statistics_as_the_examples(project: Path, tmp_path: Path) -> None:

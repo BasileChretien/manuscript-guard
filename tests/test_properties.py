@@ -21805,6 +21805,47 @@ def test_a_latex_citation_reads_an_identifier_key_whole(drawn: tuple[str, list[s
             if identifier_keys_module.cut_short(use.citekey, use.glued)] == [], text  # fmt: skip
 
 
+from generated import build_cited  # noqa: E402
+
+from manuscript_guard.build import document as document_module  # noqa: E402
+from manuscript_guard.build.assemble import Assembled  # noqa: E402
+
+_BUILD_FILES = {"main": Path("manuscript/main.md"),
+                "supplement": Path("manuscript/supplementary/S1.md")}  # fmt: skip
+
+
+@holds(50, build_cited())
+def test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints(
+    drawn: tuple[dict[str, tuple[str, tuple[str, ...]]], list[str]],
+) -> None:
+    """A Markdown build is citeproc's where the main text or the supplement cites a work by its
+    identifier (the design's answer 3): it finds each identifier key either file's prose cites
+    or its `nocite` names (round 1 of #1159), and none that a comment or code holds, where
+    pandoc prints no citation, nor a Zotero key."""
+    texts, keys = drawn
+    assembled = [Assembled(_BUILD_FILES[name], text, nocite)
+                 for name, (text, nocite) in texts.items()]  # fmt: skip
+    assert list(document_module.cited_by_identifier(assembled)) == sorted(set(keys)), texts
+
+
+def _a_build_reads_only_the_main_text(patch: pytest.MonkeyPatch) -> None:
+    read = document_module.cited_by_identifier
+    patch.setattr(document_module, "cited_by_identifier",
+                  lambda assembled: read([a for a in assembled if a.path.name == "main.md"]))
+
+
+def _a_build_reads_comments_and_code(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(document_module, "outside_code", lambda text: text)
+
+
+def _a_build_reads_no_nocite(patch: pytest.MonkeyPatch) -> None:
+    read = document_module.cited_by_identifier
+    patch.setattr(document_module, "cited_by_identifier",
+                  lambda assembled: read([dataclasses.replace(a, nocite=()) for a in assembled]))
+
+
+def _a_build_takes_any_key_for_an_identifier(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "identified", lambda key: key)
 from generated import unreadable_cited  # noqa: E402
 
 
@@ -21833,6 +21874,235 @@ def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
     assert said == [("identifier-key-cut", f"@{{{key}}}") for key in cut], (text, said)
     assert [key for key in unreadable if identifier_keys_module.looked_up(key)] == [], text
     assert all(identifier_keys_module.looked_up(key) for key in readable), text
+
+
+from generated import biber_preambles  # noqa: E402
+
+from manuscript_guard.text.latex import cite as latex_cite_module  # noqa: E402
+from manuscript_guard.text.latex.structure import read_tree as _read_tree  # noqa: E402
+
+
+@holds(50, biber_preambles())
+def test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said(
+    drawn: tuple[list[tuple[str, dict[str, str], bool]], str, list[str]],
+) -> None:
+    """A LaTeX file loading biblatex is read with biber unless its last `backend=` outside a
+    comment, in braces or not, and after those a `\\PassOptionsToPackage` outside a comment
+    gives it ahead, is one of BibTeX's (round 1 of #1159), a pass after the package being
+    ignored (round 2), a pass in a file the preamble inputs or a package of the author's it
+    loads counting where that command stands (round 3), and the package's first load deciding
+    (round 4), but any load with biber where a conditional stands in the files read, or where
+    the entry loads it nowhere and files it does not reach do (round 5); there each identifier
+    key holding
+    a character biber cannot read in a key is said, in the order it is cited, and no other
+    key."""
+    kinds, body, unreadable = drawn
+    for preamble, others, biber in kinds:
+        text = ("\\documentclass{article}\n" + preamble +
+                "\\begin{document}\n" + body + "\n\\end{document}\n")
+        files = {"main.tex": text, **{path: held for path, held in others.items()
+                                      if path.endswith(".tex")}}  # fmt: skip
+        packages = {path: held for path, held in others.items() if path.endswith(".sty")}
+        sources = _read_tree(files, "main.tex", packages=packages).sources
+        read = identifier_keys_module.biber_document(sources)
+        assert read == biber, (preamble, read)
+        source = sources[0]
+        said = [use.citekey for use in latex_cite_module.citations(source, MAIN)
+                if identifier_keys_module.latex_finding(use) is not None]  # fmt: skip
+        assert said == unreadable, (body, said)
+
+
+def _a_commented_backend_is_read(patch: pytest.MonkeyPatch) -> None:
+    named = identifier_keys_module._BACKEND
+
+    def biber_backend(options: str) -> bool:
+        found = named.findall(options)
+        return not found or found[-1].strip().lower() not in {"bibtex", "bibtex8", "bibtexu"}
+
+    patch.setattr(identifier_keys_module, "biber_backend", biber_backend)
+
+
+def _the_first_backend_is_read(patch: pytest.MonkeyPatch) -> None:
+    named = identifier_keys_module._BACKEND
+
+    def biber_backend(options: str) -> bool:
+        found = named.findall(re.sub(r"%[^\n]*", "", options))
+        return not found or found[0].strip().lower() not in {"bibtex", "bibtex8", "bibtexu"}
+
+    patch.setattr(identifier_keys_module, "biber_backend", biber_backend)
+
+
+def _a_braced_backend_keeps_its_braces(patch: pytest.MonkeyPatch) -> None:
+    named = identifier_keys_module._BACKEND
+
+    def biber_backend(options: str) -> bool:
+        found = named.findall(re.sub(r"%[^\n]*", "", options))
+        return not found or found[-1].strip().lower() not in {"bibtex", "bibtex8", "bibtexu"}
+
+    patch.setattr(identifier_keys_module, "biber_backend", biber_backend)
+
+
+def _options_passed_ahead_are_not_read(patch: pytest.MonkeyPatch) -> None:
+    def biber_document(sources) -> bool:
+        return any(identifier_keys_module.biber_backend(options) for source in sources
+                   for kind, options in source.reading.declared if kind == "biblatex")
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _a_commented_pass_is_read(patch: pytest.MonkeyPatch) -> None:
+    keys = identifier_keys_module
+
+    def biber_document(sources) -> bool:
+        passed = [found.group(1) for source in sources
+                  for found in keys._PASSED.finditer(source.text)
+                  if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+        return any(keys.biber_backend(",".join([*passed, options])) for source in sources
+                   for kind, options in source.reading.declared if kind == "biblatex")
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _a_pass_after_the_package_is_read(patch: pytest.MonkeyPatch) -> None:
+    keys = identifier_keys_module
+
+    def biber_document(sources) -> bool:
+        passed = [found.group(1) for source in sources
+                  for found in keys._PASSED.finditer(keys._COMMENT.sub("", source.text))
+                  if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+        return any(keys.biber_backend(",".join([*passed, options])) for source in sources
+                   for kind, options in source.reading.declared if kind == "biblatex")
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _a_pass_in_another_file_is_read_in_the_reader_s_order(patch: pytest.MonkeyPatch) -> None:
+    keys = identifier_keys_module
+
+    def biber_document(sources) -> bool:
+        """Round 2's rule: the files in the order the reader lists them."""
+        passed: list[str] = []
+        for source in sources:
+            text = keys._COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+            passes = [(found.start(), found.group(1)) for found in keys._PASSED.finditer(text)
+                      if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+            loaded = [at for at, name in source.reading.packages if name == "biblatex"]
+            options = [said for kind, said in source.reading.declared if kind == "biblatex"]
+            for at, said in zip(loaded, options, strict=True):
+                ahead = [*passed, *(given for where, given in passes if where < at)]
+                if keys.biber_backend(",".join([*ahead, said])):
+                    return True
+            passed += [given for _where, given in passes]
+        return False
+
+    patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _walked(sources, *, every_load: bool = False, packages_ahead: bool = False,
+            first_load: bool = False, entry_only: bool = False, iffalse: bool = False,
+            first_unreached: bool = False, conditional_biber: bool = False) -> bool:
+    """`biber_document`'s walk in compile order, broken as each switch says: `every_load`,
+    any load with biber deciding (round 3's rule); `packages_ahead`, every pass a package of the
+    author's gives counted ahead of every load; `first_load`, the first load deciding under a
+    conditional too, and `first_unreached`, the first load among the files the entry does not
+    reach (both round 4's rule); `entry_only`, a conditional looked for in the entry file only;
+    `iffalse`, an `\\iffalse` counted as a conditional; `conditional_biber`, a conditional
+    making the document biber's."""
+    import posixpath
+    import re
+
+    keys = identifier_keys_module
+    conditionals = (re.compile(r"\\(?:@?if|If|InputIfFileExists)[A-Za-z@]*") if iffalse
+                    else keys._CONDITIONAL)  # fmt: skip
+
+    def passes(source) -> list[tuple[int, str]]:
+        text = keys._COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+        return [(found.start(), found.group(1)) for found in keys._PASSED.finditer(text)
+                if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+
+    by_path = {source.path: source for source in sources}
+    entry = next(source for source in sources if not source.loose)
+    folder = posixpath.dirname(entry.path)
+    passed = [given for source in sources if packages_ahead and source.path.endswith(".sty")
+              for _at, given in passes(source)]  # fmt: skip
+    done: set[str] = set()
+    loads: list[bool] = []
+    conditional: list[str] = []
+
+    def walk(source) -> None:
+        done.add(source.path)
+        text = keys._COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+        if not entry_only or source is entry:
+            conditional.extend(found.group() for found in conditionals.finditer(text))
+        events = sorted([(at, "pass", given) for at, given in passes(source)
+                         if not (packages_ahead and source.path.endswith(".sty"))]
+                        + [(at, "load", name) for at, name in source.reading.packages]
+                        + [(at, "input", path) for at, path in source.targets],
+                        key=lambda event: event[0])  # fmt: skip
+        options = iter([said for kind, said in source.reading.declared if kind == "biblatex"])
+        for _at, kind, named in events:
+            if kind == "pass":
+                passed.append(named)
+            elif kind == "load" and named == "biblatex":
+                loads.append(keys.biber_backend(",".join([*passed, next(options, "")])))
+            else:
+                path = posixpath.join(folder, f"{named}.sty") if kind == "load" else named
+                if path in by_path and path not in done:
+                    walk(by_path[path])
+
+    walk(entry)
+    if loads:
+        if conditional and conditional_biber:
+            return True
+        if every_load or (conditional and not first_load):
+            return any(loads)
+        return loads[0]
+    for source in sources:
+        if source.path not in done:
+            walk(source)
+    if first_unreached:
+        return bool(loads) and loads[0]
+    return any(loads)
+
+
+def _a_later_load_of_biblatex_decides_too(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, every_load=True))  # fmt: skip
+
+
+def _a_package_s_pass_counts_wherever_it_is_loaded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, packages_ahead=True))  # fmt: skip
+
+
+def _the_first_load_decides_under_a_conditional(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, first_load=True))  # fmt: skip
+
+
+def _a_conditional_is_looked_for_in_the_entry_file_only(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, entry_only=True))  # fmt: skip
+
+
+def _an_iffalse_block_counts_as_a_conditional(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, iffalse=True))  # fmt: skip
+
+
+def _a_conditional_makes_the_document_biber_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, conditional_biber=True))  # fmt: skip
+
+
+def _the_first_file_the_entry_does_not_reach_decides(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, first_unreached=True))  # fmt: skip
+
+
+def _biber_reads_an_equals_sign(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "BIBER_UNREADABLE",
+                  identifier_keys_module.BIBER_UNREADABLE - {"="})  # fmt: skip
 
 
 def _angle_brackets_are_read_in_a_key(patch: pytest.MonkeyPatch) -> None:
@@ -41798,6 +42068,82 @@ BROKEN = {
     ),
     "a braced key is not read": (
         _a_braced_key_is_not_read, test_an_identifier_key_is_read_as_pandoc_reads_it,
+    ),
+    "a build reads only the main text": (
+        _a_build_reads_only_the_main_text,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "a build reads comments and code": (
+        _a_build_reads_comments_and_code,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "a build takes any key for an identifier": (
+        _a_build_takes_any_key_for_an_identifier,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "a build reads no nocite": (
+        _a_build_reads_no_nocite,
+        test_a_build_finds_each_identifier_key_the_main_text_or_the_supplement_prints,
+    ),
+    "a commented backend is read": (
+        _a_commented_backend_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "the first backend is read": (
+        _the_first_backend_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "biber reads an equals sign": (
+        _biber_reads_an_equals_sign,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a braced backend keeps its braces": (
+        _a_braced_backend_keeps_its_braces,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "options passed ahead are not read": (
+        _options_passed_ahead_are_not_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a commented pass is read": (
+        _a_commented_pass_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a pass after the package is read": (
+        _a_pass_after_the_package_is_read,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a pass in another file is read in the reader's order": (
+        _a_pass_in_another_file_is_read_in_the_reader_s_order,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a later load of biblatex decides too": (
+        _a_later_load_of_biblatex_decides_too,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a package's pass counts wherever it is loaded": (
+        _a_package_s_pass_counts_wherever_it_is_loaded,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "the first load decides under a conditional": (
+        _the_first_load_decides_under_a_conditional,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a conditional is looked for in the entry file only": (
+        _a_conditional_is_looked_for_in_the_entry_file_only,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "an iffalse block counts as a conditional": (
+        _an_iffalse_block_counts_as_a_conditional,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a conditional makes the document biber's": (
+        _a_conditional_makes_the_document_biber_s,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "the first file the entry does not reach decides": (
+        _the_first_file_the_entry_does_not_reach_decides,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
     ),
     "angle brackets are read in a key": (
         _angle_brackets_are_read_in_a_key,

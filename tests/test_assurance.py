@@ -165,7 +165,7 @@ def test_panel_rounds_are_counted_without_their_panel_and_never_said_stale(proje
     folder named with a superscript digit raises."""
     from manuscript_guard.running import run_all
 
-    said = "    recorded:    13 panel rounds read; the last, round 13, by Claude Code on 2026-11-10"
+    said = "    recorded:    14 panel rounds read; the last, round 14, by Claude Code on 2026-12-17"
     assert said in _said(project)
     main = project / "manuscript" / "main.md"
     main.write_text(main.read_text(encoding="utf-8").replace("Several limitations",

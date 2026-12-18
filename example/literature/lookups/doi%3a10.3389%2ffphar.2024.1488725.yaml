@@ -1,0 +1,63 @@
+schema: manuscript-guard/lookup/4
+citekey: doi:10.3389/fphar.2024.1488725
+looked_up_on: '2026-12-17'
+entry_sha256: b32bedfe552d138f672ac0d4b46e454dc576733632fc21d2284befcaaeaefe33
+identifiers:
+  doi: 10.3389/fphar.2024.1488725
+sources:
+  crossref:
+    status: found
+    doi: 10.3389/fphar.2024.1488725
+    type: journal-article
+    title: 'The reporting of disproportionality analysis in pharmacovigilance: spotlight on the READUS-PV
+      guideline'
+    container: Frontiers in Pharmacology
+    years:
+      online: 2024
+      issued: 2024
+    dates:
+      online: '2024-11-27'
+      issued: '2024-11-27'
+    volume: '15'
+    article_number: '1488725'
+    authors:
+    - family: Fusaroli
+      given: Michele
+    - family: Salvo
+      given: Francesco
+    - family: Khouri
+      given: Charles
+    - family: Raschi
+      given: Emanuel
+  openalex:
+    status: found
+    is_retracted: false
+    title: 'The reporting of disproportionality analysis in pharmacovigilance: spotlight on the READUS-PV
+      guideline'
+    type: article
+    year: 2024
+  pubmed_by_doi:
+    status: found
+    pmid: '39664518'
+    count: 1
+    title: 'The reporting of disproportionality analysis in pharmacovigilance: spotlight on the READUS-PV
+      guideline.'
+    year: 2024
+    doi: 10.3389/fphar.2024.1488725
+    pubtypes:
+    - Journal Article
+    volume: '15'
+    pages: '1488725'
+    elocation: 'doi: 10.3389/fphar.2024.1488725'
+    journal: Frontiers in pharmacology
+    journal_abbreviation: Front Pharmacol
+    authors:
+    - family: Fusaroli
+      given: M
+    - family: Salvo
+      given: F
+    - family: Khouri
+      given: C
+    - family: Raschi
+      given: E
+answers_sha256: 82b119f7b044c6256b21d203ee6d002188d542a0c93379390360d79ec07459f3

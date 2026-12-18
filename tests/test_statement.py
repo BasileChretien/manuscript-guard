@@ -566,6 +566,7 @@ def test_sync_bib_writes_the_toolkit_s_entry_where_zotero_holds_none(
 ) -> None:
     from manuscript_guard import zotero
     from manuscript_guard.gates import citations
+    from manuscript_guard.literature import written
 
     declare(project)
     place(project)
@@ -575,7 +576,9 @@ def test_sync_bib_writes_the_toolkit_s_entry_where_zotero_holds_none(
     monkeypatch.setattr(citations, "lookup", lambda _keys: zotero.Lookup())
     path, _count = citations.sync_bib(load_project(project)[0])
     assert "manuscript-guard" not in asked[0]
-    assert path.read_text(encoding="utf-8").endswith(software.bibtex())
+    # The entries `lookup` wrote, which sync-bib keeps, come after it: the example's (A1).
+    before = written.parts(path.read_text(encoding="utf-8")).before
+    assert before.rstrip("\n").endswith(software.bibtex().rstrip("\n"))
     monkeypatch.setattr(citations, "lookup",
                         lambda keys: zotero.Lookup(found=frozenset(keys)))
     citations.sync_bib(load_project(project)[0])

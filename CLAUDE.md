@@ -175,9 +175,7 @@ recipe and re-run, so the profile stays a function of the published checklist.
 - Prose in this repository, including documentation, must pass the project's own
   AI-writing lint once that exists.
 
-## Environment facts that will bite
-
-Verified 2026-08-03 on the author's machine.
+## Environment facts that will bite (verified 2026-08-03 on the author's machine)
 
 - **The tool sandbox blocks localhost.** Anything talking to Zotero needs
   `dangerouslyDisableSandbox`.

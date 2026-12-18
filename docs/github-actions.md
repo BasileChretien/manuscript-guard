@@ -43,7 +43,9 @@ template's README says what to do next: give the paper its title, then run
 
 The template is written again at each release, from what `init` writes
 (`tools/template.py`). A paper made from it stays at the release it was made at until you
-move it, as [Upgrading](#upgrading) says: it does not follow the template.
+move it, and does not follow the template: [Upgrading](#upgrading) says how to move the
+workflow, and `pre-commit autoupdate` moves the
+[pre-commit configuration](#before-each-commit-with-pre-commit).
 
 ## The workflow
 

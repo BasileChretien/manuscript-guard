@@ -944,7 +944,8 @@ const NOTE_ON = { paragraph: "this paragraph", heading: "this heading", caption:
 const NOTE_KEPT = 300;
 const NOTE_BUTTONS = [];
 // The notes kept under a key, those that read as notes. A page of #1176 kept them under one made
-// of its place (`notes_before`): read too, they are kept under this page's from now on.
+// of its place (`notes_before`): read too, they are kept under this page's from now on, and
+// that key's are taken away once they are (`markNotes`).
 function storedNotes(key) {
   let kept = {};
   try { kept = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { kept = {}; }
@@ -955,10 +956,12 @@ function storedNotes(key) {
 const NOTES_BEFORE = BUNDLE.notes_before ? "mg-notes-" + BUNDLE.notes_before : "";
 let NOTES = { ...(NOTES_BEFORE && NOTES_BEFORE !== NOTES_KEY ? storedNotes(NOTES_BEFORE) : {}),
   ...storedNotes(NOTES_KEY) };
+// Whether the notes were kept: a browser that refuses storage keeps none.
 function keepNotes() {
   try {
     localStorage.setItem(NOTES_KEY, JSON.stringify(NOTES, (key, value) => key === "on" ? undefined : value));
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 // The notes an answers file carries, each with only what the page writes; none where the page
 // does not carry the paper, which says what it was built from.
@@ -1037,7 +1040,11 @@ function markNotes() {
   });
   const placed = new Set(BLOCKS_NOW);
   Object.values(NOTES).forEach((note) => { note.on = noteBlock(note, BLOCKS_NOW); });
-  keepNotes();
+  // Once kept under this page's key, the notes under the earlier one go: read again at each
+  // load, a note deleted here came back from it (round 1 of #1179).
+  if (keepNotes() && NOTES_BEFORE && NOTES_BEFORE !== NOTES_KEY) {
+    try { localStorage.removeItem(NOTES_BEFORE); } catch (e) {}
+  }
   labelNotes();
   document.body.classList.add("rests");
   return placed.size;

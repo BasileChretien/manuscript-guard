@@ -490,6 +490,19 @@ try {
         n.built_from === carried.built_from && n.text === "Carried over."),
       `a note under the earlier key: shown "${listed}", kept ${JSON.stringify(nowKept)}, ` +
       `sent ${JSON.stringify(carriedFile.notes)}`);
+    // Deleted, it stays deleted: the page opened again in the same browser neither lists it nor
+    // sends it (round 1 of #1179: the earlier key was read again at each load).
+    await earlier.page.click(`#notesgone [data-drop="${carried.id}"]`);
+    const reopened = await earlier.context.newPage();
+    reopened.setDefaultTimeout(30000);
+    await reopened.goto(origin + "/", { waitUntil: "load" });
+    check(await drawn(reopened), "the page opened again draws no item");
+    const listedAgain = await reopened.$eval("#notesgone", (el) => el.textContent);
+    const sentAgain = await saved(reopened);
+    check(!listedAgain.includes("Carried over.") &&
+      !(sentAgain.notes || []).some((n) => n.id === carried.id),
+      `a carried note deleted, then the page opened again: shown "${listedAgain}", ` +
+      `sent ${JSON.stringify(sentAgain.notes)}`);
     check(!earlier.errors.length, `the carried notes' script failed: ${earlier.errors.join("; ")}`);
     await earlier.context.close();
   }

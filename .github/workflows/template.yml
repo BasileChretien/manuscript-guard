@@ -93,9 +93,9 @@ jobs:
     # One push at a time. On this job and not the workflow, so that only runs that write the
     # template take a place: GitHub keeps one waiting in a group and a newer one cancels it,
     # and every run of publish.yml starts this workflow, most of them releasing nothing. A push
-    # waiting is then cancelled only by a later release's, which writes the newer tag, by a run
-    # started by hand, which writes the tag it is given, or by a failed push re-run, which
-    # writes the tag its run chose at first. Either of the last two can be older.
+    # waiting is cancelled when another push joins the group before it starts. A later
+    # release's push writes the newer tag; a run by hand, or a re-run of an earlier run's
+    # push, can write an older one.
     concurrency:
       group: template
       cancel-in-progress: false

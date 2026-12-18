@@ -16848,6 +16848,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
   `workflow_run` has main's head as it stood when it started (round 1 of #1144). Pinned by
   `tests/test_template.py::test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
 
+- **The skills-only edition has no hooks, and is written from the newest `v` tag**
+  (`tools/skills_edition.py`, `.github/workflows/skills-edition.yml`; CONTRIBUTING.md, "The
+  skills-only edition"). It holds the plugin's skills byte for byte and nothing that runs, so
+  what the hooks catch, nothing catches under it. Pinned by
+  `tests/test_skills_edition.py::test_the_edition_holds_the_plugin_s_skills_byte_for_byte_and_no_hook`.
+  - Nothing says when its skills and the installed package are of different releases, which
+    the full plugin's session-start hook says once. Its README says to update both together.
+    Accepted.
+  - Installed beside the full plugin, it gives every skill twice, under two names. Its
+    README, its description and docs/agent-tools.md say to install one or the other.
+    Accepted.
+  - Where a run of publish.yml tagged, the edition is written from the newest `v` tag, as the
+    template is, with the same consequence: a tag of that form pushed on any commit by someone
+    who can write to this repository would be taken for the release, and its script run
+    beside the key, which can write to the edition's repository and nowhere else. Pinned by
+    `tests/test_skills_edition.py::test_the_edition_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
+
 Closed since, and why each mattered (an open gap goes above this line):
 
 The entries closed since are in [known-gaps-closed.md](known-gaps-closed.md).

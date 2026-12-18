@@ -504,6 +504,11 @@ run, and refused where nobody can be asked. Where the data are held in a
 [vault](docs/vault.md), the session's first line says whether the agent can read them, and a
 command that names their folder is refused while it can.
 
+Anthropic's plugin directory takes a plugin with hooks only from an organization it has
+verified, so each release also writes the skills alone, without the hooks, as
+[manuscript-guard-skills](https://github.com/BasileChretien/manuscript-guard-skills).
+Install one or the other: with both, every skill is there twice.
+
 ### Codex
 
 Codex installs the same plugin, with the same skills and hooks:
@@ -531,6 +536,7 @@ everywhere.
 | | Skills | Hooks |
 |---|---|---|
 | Claude Code | plugin | five |
+| Claude Code, `manuscript-guard-skills` | plugin | none |
 | Codex | plugin | five, once you have trusted them |
 | Gemini CLI, Mistral Vibe, Kimi Code CLI | copy | none |
 

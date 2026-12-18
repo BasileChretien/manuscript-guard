@@ -17,7 +17,8 @@ records it). So a note is filed exactly as a Word comment is (`filed_comments`):
   reworded since is kept as first filed, and said to read differently. While a record that
   cannot be read names one of the file's notes, whatever the record's name, whether the note is
   filed in it cannot be told, and none of the file's notes is filed (round 2 of #1176, round 1
-  of #1179); one that names none of them cannot hold one, and holds none back;
+  of #1179); one that names none of them cannot hold one, and the notes are filed, but for those
+  its own build would put in it, which it cannot be written to (`plan_filing`, round 1 of #1180);
 * on the paragraph it was made on, by the identifier the build gives it, only where that
   identifier is vouched for as a returned Word copy's is (`roundtrip.numbering_of_record`): the
   paragraph reads now as it did when the page was built, or is followed to where it stands now.

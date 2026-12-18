@@ -1075,8 +1075,10 @@ def _write_page(project, items, out: Path, *, person: str, shown: str, orcid: st
     pages = registered.read_register(project.root)
     anchor = next(iter(pages), "")
     earlier = tuple(page for page in pages if page != anchor)
-    # A page at this file was this person's: the register refuses one for another person at a
-    # file it records (`_registered_to_another`).
+    # Any page at this file, whoever it was for: the key of the place is made with the person
+    # this page is for (`build_page`), so it holds no one else's notes. The register's last page
+    # at a file is this person's (`_registered_to_another`), but one merged from clones, or
+    # edited by hand, can record another's before it (round 1 of #1180).
     placed = any(row.file and _same_file(project, row.file, out) for row in pages.values())
     try:
         part.unlink(missing_ok=True)

@@ -148,8 +148,8 @@ def build_page(
     not fit, and `told` says what. `anchor` is the first page the project's register records,
     which the browser keeps the notes on the paper under, with the person; none where this page
     is to be the first. `earlier` are the other pages it records, and `placed` whether one of
-    them was this person's at this page's file: the page reads the notes kept under those too
-    (`notes_earlier`)."""
+    them was at this page's file: the page reads the notes kept under those too, each with the
+    person (`notes_earlier`)."""
     person = person.strip()
     if not person:
         raise BundleError("say who the file is for: a decision is recorded under their name")

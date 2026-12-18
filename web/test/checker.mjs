@@ -523,6 +523,58 @@ try {
         `failed: ${[...earlier.errors, ...reopenedErrors].join("; ")}`);
       await earlier.context.close();
 
+      // The page opened, then opened again after `between` changed the storage in the same
+      // browser: whether it lists and sends the note, and what it keeps of it under its own key.
+      const twice = async (what, seed, between) => {
+        const first = await open(what, seeded(seed), "/", true);
+        await between(first.page);
+        const again = await first.context.newPage();
+        again.setDefaultTimeout(30000);
+        const errors = [...first.errors];
+        again.on("pageerror", (error) => errors.push(String(error.message || error)));
+        await again.goto(origin + "/", { waitUntil: "load" });
+        check(await drawn(again), `${what}: the page opened again draws no item`);
+        const shown = (await again.$eval("#notesgone", (el) => el.textContent)).includes("Carried over.");
+        const sent = sentIds(await saved(again)).includes(carried.id);
+        const kept = (await stored(again, "mg-notes-" + BUNDLE.notes)).includes(carried.id);
+        check(!errors.length, `${what}: the page failed: ${errors.join("; ")}`);
+        await first.context.close();
+        return { shown, sent, kept };
+      };
+      // Deleted on the page that kept it there, after this page took it, it is deleted here too
+      // (Basile, 2026-12-18, round 1 of #1180).
+      const deletedThere = await twice("a carried note deleted where it was taken from",
+        { [carried.id]: carried }, (page) => page.evaluate((key) => localStorage.setItem(key, "{}"),
+          earlierKey));
+      check(!deletedThere.shown && !deletedThere.sent && !deletedThere.kept,
+        `a carried note deleted where it was taken from: ${JSON.stringify(deletedThere)}`);
+      // Taken away with the whole key, as a page of #1179 moved them, it was not deleted.
+      const movedAway = await twice("a carried note whose key was taken away",
+        { [carried.id]: carried }, (page) => page.evaluate((key) => localStorage.removeItem(key),
+          earlierKey));
+      check(movedAway.shown && movedAway.sent && movedAway.kept,
+        `a carried note whose key was taken away: ${JSON.stringify(movedAway)}`);
+      // Taken by the page of another earlier key and deleted there, it is not taken again from a
+      // third: the anchor moved when two clones' registers were merged (round 1 of #1180).
+      if (check(earlierKeys.length > 1,
+        "the page names one earlier key, and two are wanted: build it three times at the same file")) {
+        const other = "mg-notes-" + earlierKeys[1];
+        const deletedElsewhere = await open("a note deleted on the page of another earlier key",
+          `localStorage.setItem(${JSON.stringify(earlierKey)}, "{}"); ` +
+          `localStorage.setItem(${JSON.stringify(earlierKey + "-taken")}, ` +
+          `${JSON.stringify(JSON.stringify([carried.id]))}); localStorage.setItem(` +
+          `${JSON.stringify(other)}, ${JSON.stringify(JSON.stringify({ [carried.id]: carried }))});`,
+          "/", true);
+        const shownElsewhere = await deletedElsewhere.page.$eval("#notesgone", (el) => el.textContent);
+        const sentElsewhere = sentIds(await saved(deletedElsewhere.page));
+        check(!shownElsewhere.includes("Carried over.") && !sentElsewhere.includes(carried.id),
+          `a note deleted on the page of another earlier key: shown "${shownElsewhere}", sent ` +
+          `${JSON.stringify(sentElsewhere)}`);
+        check(!deletedElsewhere.errors.length,
+          `the page failed: ${deletedElsewhere.errors.join("; ")}`);
+        await deletedElsewhere.context.close();
+      }
+
       // A browser that refuses to keep anything still shows the note under the earlier key and
       // sends it.
       const refused = await open("notes under an earlier key, storage refused",

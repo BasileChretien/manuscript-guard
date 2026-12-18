@@ -729,9 +729,9 @@ a fix".
   where two projects' registers both do, both pages read and send the notes. Accepted.
 - **A note reworded on an earlier page after a later one took it keeps its first words on the
   later.** A page takes once the notes kept under an earlier key, leaves them there and
-  remembers which it took, so that one deleted is not taken again. A note added there later is
-  taken; one reworded there after it was taken is sent by the later page with the words it
-  took. Accepted.
+  remembers which it took and from where, so that one deleted here is not taken again, and one
+  deleted there is deleted here too. A note added there later is taken; one reworded there
+  after it was taken is sent by the later page with the words it took. Accepted.
 - **A note whose identifier a broken record lost is filed again.** While a record that cannot be
   read names one of an answers file's notes, none of them is filed. A record broken where a
   note's identifier stood no longer names it, and the note is filed again under the build the

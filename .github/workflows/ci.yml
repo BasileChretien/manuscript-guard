@@ -771,9 +771,11 @@ jobs:
         shell: bash
         run: |
           page="$RUNNER_TEMP/checker/check-ada-example.html"
-          # Twice, so that the page names an earlier one's key to read the notes under.
-          manuscript-guard checker build "$RUNNER_TEMP/example" --for "Ada Example" -o "$page"
-          manuscript-guard checker build "$RUNNER_TEMP/example" --for "Ada Example" -o "$page"
+          # Three times, so that the page names two earlier keys to read the notes under: the
+          # second page's, and the place's.
+          for build in 1 2 3; do
+            manuscript-guard checker build "$RUNNER_TEMP/example" --for "Ada Example" -o "$page"
+          done
           failed=0
           node web/test/checker.mjs "$page" chrome || failed=1
           node web/test/checker.mjs "$page" firefox || failed=1

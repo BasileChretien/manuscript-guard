@@ -271,20 +271,35 @@ def test_no_note_is_filed_while_a_record_that_cannot_be_read_names_one(
     assert "cannot be read" in said, said
 
 
-def test_a_record_that_cannot_be_read_and_names_none_of_the_notes_holds_none_back(
+def test_a_record_that_cannot_be_read_and_names_none_of_the_notes_holds_back_only_its_own(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A record of theirs that cannot be read, and in whose text none of the file's notes is
-    named, cannot hold one of them: the notes are filed, and the record is left as it is
-    (Basile, 2026-12-18, round 1 of #1179)."""
+    """A record that cannot be read, and in whose text none of the file's notes is named, cannot
+    hold one of them: the notes are filed, and the record is left as it is (Basile, 2026-12-18,
+    round 1 of #1179). Those its own build would put in it are not, as a Word comment's are not:
+    it cannot be written to, and the import, which filed the other, says so and returns 0 as for
+    any file of which something counted (round 1 of #1180)."""
     page = built(project)
-    broken = project / "review" / "comments" / "manuscript-elsewhere" / "ada-example.yaml"
-    broken.parent.mkdir(parents=True)
-    broken.write_bytes(b"findings: [\n")
+    elsewhere = project / "review" / "comments" / "manuscript-elsewhere" / "ada-example.yaml"
+    own = record_path(load_project(project)[0], page["paper"]["notes"]["built_from"], False,
+                      "Ada Example")  # fmt: skip
+    for broken in (elsewhere, own):
+        broken.parent.mkdir(parents=True, exist_ok=True)
+        broken.write_bytes(b"findings: [\n")
     name, text = first_paragraph(project)
-    imported(project, saved(page, [note(name, text[:40])]), capsys)
-    assert [f["key"] for f in record_of(project, page)["findings"]] == [f"page:{NOTE_ID}"]
-    assert broken.read_bytes() == b"findings: [\n"
+    other = "cd" * 32
+    capsys.readouterr()
+    assert main(["checker", "import", str(project), "--answers", str(_send(
+        project, "answers-ada.json", saved(page, [
+            note(name, text[:40]),
+            note(name, text[:40], ident="0f" * 8, built_from=other),
+        ])))]) == 0  # fmt: skip
+    said = capsys.readouterr().out
+    assert f"not filed in {own.relative_to(project).as_posix()}" in said, said
+    filed = record_path(load_project(project)[0], other, False, "Ada Example")
+    assert [f["key"] for f in yaml.safe_load(filed.read_text(encoding="utf-8"))["findings"]] == [
+        f"page:{'0f' * 8}"]
+    assert elsewhere.read_bytes() == own.read_bytes() == b"findings: [\n"
 
 
 def test_a_note_filed_in_a_record_moved_by_hand_is_known_there(
@@ -361,8 +376,8 @@ def test_a_page_reads_the_key_of_its_place_only_where_the_project_built_it_there
 ) -> None:
     """A page of #1176 kept the notes under its place and the person, which a page of another
     project written to the same file shares. A page reads that key only where this project's
-    register records a page at the same file before it, which was the same person's: the
-    register refuses another's there (Basile, 2026-12-18, round 1 of #1179)."""
+    register records a page at the same file before it (Basile, 2026-12-18, round 1 of
+    #1179)."""
     outside = tmp_path / "pages" / "ada.html"
 
     def page_at(out: Path) -> dict:
@@ -376,6 +391,27 @@ def test_a_page_reads_the_key_of_its_place_only_where_the_project_built_it_there
     assert place in again["notes_earlier"]
     elsewhere = tmp_path / "pages" / "ada-2.html"
     assert _key(elsewhere.resolve(), "Ada Example") not in page_at(elsewhere)["notes_earlier"]
+
+
+def test_the_key_of_a_page_s_place_is_the_person_s_it_is_built_for(
+    project: Path, tmp_path: Path
+) -> None:
+    """The register refuses a page for another person at a file whose last page was not
+    theirs, but a register merged from clones, or edited by hand, can record another person's
+    page at the file before. The key of the place is the one of the person the page is built
+    for, so no one else's notes are read (round 1 of #1180)."""
+    outside = tmp_path / "pages" / "page.html"
+    assert main(["checker", "build", str(project), "--for", "Ada Example",
+                 "-o", str(outside)]) == 0  # fmt: skip
+    register = project / "checks" / "bundles.csv"
+    header, *rows = register.read_text(encoding="utf-8").splitlines(True)
+    ada = _page(outside)["bundle"]
+    bob = rows[-1].replace("Ada Example", "Bob Example").replace(ada, "b0b" * 4)
+    register.write_text(header + "".join(rows) + bob, encoding="utf-8")
+    assert main(["checker", "build", str(project), "--for", "Bob Example", "-o", str(outside)]) == 0
+    earlier = _page(outside)["notes_earlier"]
+    assert _key(outside.resolve(), "Bob Example") in earlier
+    assert _key(outside.resolve(), "Ada Example") not in earlier
 
 
 def test_a_note_an_earlier_page_made_and_a_later_did_not_place_keeps_its_build(

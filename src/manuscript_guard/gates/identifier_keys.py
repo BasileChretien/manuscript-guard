@@ -252,9 +252,10 @@ def biber_reads(project) -> frozenset[bool]:
 #: A TeX or LaTeX conditional, of whose branches the reader keeps both: `\if...` (`\ifx`, a
 #: switch of `\newif`, `\ifthenelse`), `\If...` (`\IfFileExists`), `\@if...`
 #: (`\@ifpackageloaded`), `\InputIfFileExists`, and expl3's `\..._if...:` (round 5 of #1159);
-#: not `\iffalse`, whose block the reader drops.
+#: not `\iffalse`, whose block the reader drops. Its `_if` is looked ahead for, so that a long
+#: name with no colon is read once, not from each `_if` in it (round 6).
 _CONDITIONAL = re.compile(
-    r"\\(?!iffalse(?![A-Za-z@]))(?:@?if|If|InputIfFileExists)[A-Za-z@]*|\\[A-Za-z@_]+_if[A-Za-z_]*:")
+    r"\\(?!iffalse(?![A-Za-z@]))(?:@?if|If|InputIfFileExists)[A-Za-z@]*|\\(?=[A-Za-z@_]*_if)[A-Za-z@_]+:")
 
 
 def biber_document(sources) -> bool:

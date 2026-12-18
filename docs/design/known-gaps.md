@@ -3683,9 +3683,15 @@ Open, recorded as each change landed:
   text and a supplement compiled apart are each judged by their own files, and a supplement
   with no `supplementary/main.tex` as the main text (round 1 of #1159).
   Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble`, `tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands`, `tests/test_corruption.py::test_biblatex_loaded_twice_is_read_by_its_first_load` and `tests/test_corruption.py::test_biblatex_loaded_in_a_conditional_is_read_by_any_load`.
-  - A paper whose conditional, wherever it stands in its files, has nothing to do with
-    biblatex, and which loads biblatex twice, BibTeX's backend first and biber's after, is
-    held to biber's keys, though LaTeX compiles it with BibTeX. Accepted.
+  - A conditional is found by its name, not as TeX reads it: one that has nothing to do with
+    biblatex counts, and so do, for instance, `\iff`, `\iftrue`, a word after a line break
+    (`\\If`), and a conditional in an `\iffalse` block, a `comment` environment or a
+    verbatim one. Beside any of these, a paper that loads biblatex twice, BibTeX's backend
+    first and biber's after, is held to biber's keys, though LaTeX compiles it with BibTeX.
+    Others are not found, for instance `\notbool`, `\unlessboolexpr` and an expl3 predicate
+    with no `_if`, and a `\PassOptionsToPackage` in a branch counts as though TeX took it: such
+    a paper may be judged by BibTeX's load, though biber compiles it (round 6 of #1159).
+    Accepted.
   - A class file, a package installed outside the manuscript folder, or a package of the
     author's that only another package loads, that loads biblatex or gives it its backend is
     not read: a paper whose class loads it with biber is not held to biber's keys, and its

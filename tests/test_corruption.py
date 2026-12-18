@@ -24634,6 +24634,20 @@ def test_biblatex_loaded_in_a_conditional_is_read_by_any_load(project: Path) -> 
     assert _biber_said(project) == []
 
 
+def test_a_backslash_and_a_long_run_of_if_are_scanned_in_linear_time(assert_linear) -> None:
+    """Round 6 of #1159: the pattern of expl3's conditionals read a backslash and `_if`
+    repeated with no colon in time quadratic in the run, in every file the walk reads."""
+    from manuscript_guard.gates.identifier_keys import biber_document
+    from manuscript_guard.text.latex.structure import read_tree
+
+    def sources(count: int):
+        text = ("\\documentclass{article}\n\\usepackage{biblatex}\n\\" + "_if" * count
+                + "\n\\begin{document}\nA claim.\n\\end{document}\n")
+        return read_tree({"main.tex": text}, "main.tex").sources
+
+    assert_linear(sources, biber_document, 2000, "a backslash and `_if` repeated")
+
+
 def test_a_supplement_compiled_with_biber_is_its_own_under_a_manuscript_folder_renamed(
     project: Path,
 ) -> None:

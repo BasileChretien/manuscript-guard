@@ -499,9 +499,9 @@ def test_every_job_builds_the_commit_ci_tested_and_none_cancels_another():
 
 def test_a_release_of_every_day_never_takes_the_place_of_the_named_one():
     """GitHub shows one release as the latest, and it is the named one, which a person new to
-    the tool installs: the maintainer marks it by hand when the `stable` branch moves. A
-    release the workflow made without the pre-release mark would become the latest in its
-    place, two or three times a day."""
+    the tool installs: stable.yml marks it when it moves the `stable` branch. A release this
+    workflow made without the pre-release mark would become the latest in its place, two or
+    three times a day."""
     steps = release_workflow()["jobs"]["release"]["steps"]
     made = [step["run"] for step in steps if "gh release create" in step.get("run", "")]
     assert len(made) == 1, "one step makes the GitHub Release"

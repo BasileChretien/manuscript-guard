@@ -164,28 +164,55 @@ Someone trying the tool needs one release to install, report against and come ba
 the releases above come two or three a day. So one of them at a time is the named release
 (docs/install.md, "The named release"). Nothing is built for it and it has no number of its
 own: it is a release already on PyPI, with three marks on GitHub. The `stable` branch is at
-its commit, it is the one release not marked pre-release since the scheme began, and it is
-the one marked latest. The version lines and the bump are as they were.
+its commit, its GitHub Release is not marked pre-release, and it is the one marked latest.
+The version lines and the bump are as they were.
 
-It moves on the maintainer's word and on nothing else: no calendar, and no session's own
-judgement that it is time. When the maintainer says to name a release, with `main` green:
+It moves by rules, with nobody's click. `.github/workflows/stable.yml` runs every Monday at
+06:00 UTC, and `.github/scripts/stable_decision.py` applies the rules, which Basile set on
+2026-12-18 and `tests/test_stable.py` holds one by one:
 
-1. Take the newest version whose release went through: `gh release view v<number>` shows
-   it, and https://pypi.org/project/manuscript-guard/<number>/ has both files.
-2. Write the notes for a reader who last saw the named release before it: what changed
-   that they would notice, what a finding they reported became, what to do differently. The
-   maintainer reads them before anything is marked.
-3. Move the branch, without force, so that it only ever goes forward:
-   `git push origin "refs/tags/v<number>^{commit}:refs/heads/stable"`.
-4. Mark the release:
-   `gh release edit v<number> --prerelease=false --latest --notes-file <the notes>`.
+1. A release can be named once PyPI has had its source distribution and its wheel for seven
+   days, and neither is yanked. Each has passed CI on Ubuntu, Windows and macOS already:
+   publish.yml releases nothing else.
+2. The branch takes the newest such release above the named one, whose tag is on a commit
+   that descends from the branch's, and crosses one minor line at most in a move: from 0.2.x
+   it goes no further than the newest 0.3.y, and never to 0.4 while 0.3 has a release not
+   yanked, ready or not. A line whose every release is yanked does not count.
+3. Nothing moves while an issue labelled `regression` is open, nor while the newest run of CI
+   on `main` that has finished did not pass.
+4. The branch goes forward only. It is pushed without force, which git refuses for anything
+   but a fast-forward.
+5. Then the release is marked the latest and not pre-release, with notes GitHub writes from
+   the pull requests merged since the named release before it, under a line saying which
+   rules it passed. Nobody reads them first. Earlier named releases keep their marks, so from
+   0.2.533 on, the releases not marked pre-release are the channel's history.
 
 The order matters to a reader in between: with the branch moved first, a plugin updated in
-those minutes is told the release's number by the session-start hook, and PyPI has it.
+those minutes is told the release's number by the session-start hook, and PyPI has it. A run
+that moved the branch and stopped before the mark is finished by re-running its failed job,
+or by the next run, which marks the release at the branch whatever holds a move.
 
-A fault in the named release is fixed on `main` and the next release is named sooner. There
-is no branch of fixes for an old release, and `stable` takes no commit of its own: a pull
+GitHub refuses a move made with a run's own token whenever it brings in a change to a file of
+`.github/workflows`, and that token can never be given the right to, so the branch is pushed
+with a deploy key of this repository, with write access. Its private half is the secret
+`STABLE_DEPLOY_KEY` of the `stable` environment, whose deployment branches are `main` alone.
+The key can write any branch here, so the one job that holds it has no right of the token and
+runs only git and ssh; the marks are made by another job, with the token.
+
+Nothing runs until the repository variable `MANUSCRIPT_GUARD_STABLE` is `true`, and set to
+anything else it holds the branch where it is. Started from the Actions page (**Run
+workflow**), the workflow applies the same rules on the day it is started: that is how the
+first move is made, and a run started by hand can move the branch on a day that is not a
+Monday. A run that cannot read PyPI, GitHub or git moves
+nothing and fails, as does one that finds GitHub's latest release past the branch, or the
+branch at a commit no release's tag names: `stable` takes no commit of its own, and a pull
 request is never opened against it.
+
+A fault in the named release is fixed on `main`, and there is no branch of fixes for an old
+release. Label the fault's issue `regression` while it is open: the branch then stays where it
+is rather than move to a later release that has the fault too. Once the issue is closed, the
+release that holds the fix is named when PyPI has had it for seven days. The rules change only
+on Basile's word, in this section, the script and its tests together.
 
 ## The template repository
 

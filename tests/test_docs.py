@@ -205,6 +205,9 @@ def test_the_readme_sorts_the_gates_as_check_ends_by_grouping_them() -> None:
 #: The pages that say in words how many gates or hooks there are.
 #: The landing page says its count of gates too.
 COUNTED = [README, DOCS / "agent-tools.md", GATES, REPO / "web" / "landing" / "index.html"]
+#: Where the README of the skills-only edition is written, which says how many hooks the full
+#: plugin has, and what each does, so that its words are written again when that changes.
+EDITION = REPO / "tools" / "skills_edition.py"
 COUNT = re.compile(r"\b([a-z]+(?:-[a-z]+)?)\s+(gates|hooks)\b")
 
 
@@ -249,29 +252,36 @@ def test_a_count_of_gates_or_hooks_is_the_number_there_are() -> None:
     number each cell of a Hooks column opens with, is held to the gates the package declares
     and the hooks the plugin registers. A Hooks cell's number is read as the count of all of
     them, so a row for a tool that runs only some would fail here and need words of its own.
+    The README the skills-only edition is written with is read too, as its script writes it.
     A count written any other way is not read here. The picture's count is the script's, and
     the test of the pictures holds that."""
     import json
 
+    spec = importlib.util.spec_from_file_location("skills_edition", EDITION)
+    assert spec and spec.loader
+    edition = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(edition)
+    pages = [(page.name, text_of(page)) for page in COUNTED]
+    pages.append(("the skills edition's README.md", edition.edition()["README.md"].decode()))
     words = {figures_script().in_words(number): number for number in range(100)}
     config = json.loads((REPO / "plugin" / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     hooks = sum(len(group["hooks"]) for groups in config["hooks"].values() for group in groups)
     there_are = {"gates": len(declared_gates()), "hooks": hooks}
-    counted = {"prose": 0, "cells": 0}
-    for page in COUNTED:
-        text = text_of(page)
+    counted = {"prose": 0, "cells": 0, "edition": 0}
+    for name, text in pages:
         for word, noun in COUNT.findall(text.lower()):
             if word in words:
                 counted["prose"] += 1
+                counted["edition"] += name.startswith("the skills edition")
                 assert words[word] == there_are[noun], (
-                    f"{page.name} says {word} {noun}; there are {there_are[noun]}"
+                    f"{name} says {word} {noun}; there are {there_are[noun]}"
                 )
         for cell in hooks_cells(text):
             word = re.match(r"[a-z-]*", cell.lower()).group()
             if word in words:
                 counted["cells"] += 1
                 assert words[word] == hooks, (
-                    f"{page.name}'s Hooks column says {cell!r}; there are {hooks}"
+                    f"{name}'s Hooks column says {cell!r}; there are {hooks}"
                 )
     assert all(counted.values()), f"a pattern no longer matches anything: {counted}"
 

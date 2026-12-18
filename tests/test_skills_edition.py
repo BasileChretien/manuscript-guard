@@ -212,16 +212,28 @@ def test_claude_code_accepts_the_edition(manifest: str, tmp_path: Path) -> None:
 # someone else will stop what it is told only to leave alone.
 
 FENCED = re.compile(r"^```.*?^```", re.DOTALL | re.MULTILINE)
-#: A hook or a guard that acts: asks, puts something to the person, refuses, holds, stops.
+#: What a hook or a guard does: asks, puts something to the person, refuses, holds, says,
+#: notes. "Run" is not among them: "the hooks run `manuscript-guard-hook`" says what they are.
+DOES = (
+    r"(?:(?:ask|put|refuse|hold|intercept|block|stop|say|note|tell|warn|remind|report|print"
+    r"|show|record|write|flag|check|reject|prompt|send|add|mark|keep|give|act)s?"
+    r"|catch(?:es)?|den(?:y|ies)|classif(?:y|ies))"
+)
+#: What may stand between the hook and what it does: "the hook will ask", "would refuse". A
+#: "not" or a "never" is not among them, so "the hook does not ask" is no claim.
+MAY = r"(?:will|would|can|could|may|might|should|must|then|also|only|always|still|first|now"
+MAY += r"|again|instead|does|do|did)"
+#: A hook or a guard that acts, as it does or as it would.
 ACTS = re.compile(
-    r"(?<!\bno )\b(?:hooks?|(?:write|submission) guard)\s+"
-    r"(?:asks?|puts?|refuses?|refuse|holds?|intercepts?|blocks?|stops?)\b"
+    rf"(?<!\bno )\b(?:hooks?|(?:write|submission) guard)(?:\s+{MAY})*\s+{DOES}\b"
     r"|\bby the (?:hooks?|(?:write|submission) guard)\b",
     re.IGNORECASE,
 )
-#: What says that it holds only where the hooks run.
+#: What says that it holds only where the hooks run. "Where they run" is not among them: the
+#: words do not say what runs.
 WHERE = re.compile(
-    r"\bwhere (?:the (?:agent tool runs the toolkit's )?hooks run|they run)\b", re.IGNORECASE
+    r"\bwhere (?:the hooks run|the agent tool (?:runs the toolkit's hooks|tells the hooks))\b",
+    re.IGNORECASE,
 )
 
 
@@ -263,6 +275,12 @@ def test_a_skill_says_what_a_hook_does_only_of_where_the_hooks_run() -> None:
         "The\nhook asks them too.",
         "The write guard refuses edits to `profiles/reporting/*.yaml`.",
         "A command that copies a `.docx` can be intercepted by the submission guard.",
+        # A hook said to act with a modal or another verb, and a "they" that names nothing.
+        "The hook will ask the person first.",
+        "The hook would refuse it.",
+        "The session-start hook says the paper is clean.",
+        "The after-edit hook notes the numbers and classifies them.",
+        "Where they run, five hooks act in any directory that has a `paper.yaml` above it.",
     ],
 )
 def test_the_hook_check_finds_a_hook_said_to_act_everywhere(said: str) -> None:
@@ -279,6 +297,10 @@ def test_the_hook_check_finds_a_hook_said_to_act_everywhere(said: str) -> None:
         "The hooks run `manuscript-guard-hook`, so the package must be on the `PATH`.",
         "## The hook asks\n\nNothing here.",
         "```\nthe hook asks\n```\n",
+        "Where the hooks run, all five act in any directory that has a `paper.yaml` above it.",
+        "Where the agent tool tells the hooks which release the skills are from, the "
+        "session-start hook says once when that release is newer.",
+        "The hook does not ask, and never refuses.",
     ],
 )
 def test_the_hook_check_passes_what_holds_with_no_hooks(said: str) -> None:

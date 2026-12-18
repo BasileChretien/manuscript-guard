@@ -744,6 +744,23 @@ a fix".
   read names one of an answers file's notes, none of them is filed. A record broken where a
   note's identifier stood no longer names it, and the note is filed again under the build the
   file came from. Accepted.
+- **A key an old page writes again, empty, reads as notes deleted there.** A note taken from an
+  earlier key that no longer holds it is deleted here, and a key taken away whole deletes
+  nothing. A page of #1176 opened at a file whose key a page of #1179 took away writes it again
+  with no notes in it (a page of another project written there, or an old copy), and a page
+  that took notes from that key then deletes them. So does a key the browser held damaged, once
+  a page of its own is opened and keeps it again, empty. Accepted.
+- **A note deleted on a page that took it can be deleted where it was written.** A page
+  remembers the key it took each note from. Where it finds one of its own notes under an
+  earlier key too, which the page of that key took from it, it remembers that key as well: two
+  clones whose merged registers put different pages first each read the other's key. Deleted on
+  the page that took it, such a note is deleted on the page it was written on too. Accepted.
+- **A note of a page's own, deleted while another page took it, can be taken back.** A page
+  remembers the notes it took, and takes none of them again. A note written on it is
+  remembered so only where it was kept under an earlier key when the page was opened. Taken,
+  after this page was opened, by the page of an earlier key that reads this one in turn (two
+  tabs), and then deleted here, it is taken back from that key when this page is opened again.
+  Accepted.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

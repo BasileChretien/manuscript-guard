@@ -3676,9 +3676,16 @@ Open, recorded as each change landed:
   reads it before the package is loaded: earlier in the same file, in a file input before
   that point, or in a package of the author's that a file of the document loads before it
   (rounds 2 and 3 of #1159). The package's first load decides, and a later one does nothing
-  (round 4). The main text and a supplement compiled apart are each judged by their own
-  files, and a supplement with no `supplementary/main.tex` as the main text (round 1 of #1159).
-  Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble`, `tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands` and `tests/test_corruption.py::test_biblatex_loaded_twice_is_read_by_its_first_load`.
+  (round 4); but where a conditional stands in the files read (an `\if...` other than
+  `\iffalse`, an `\If...`, an `\@if...`), the reader keeps both of its branches, and any load
+  with biber decides (round 5; Basile, 2026-12-18). Files the entry does not reach count only
+  where it loads biblatex nowhere, and then any load among them with biber decides. The main
+  text and a supplement compiled apart are each judged by their own files, and a supplement
+  with no `supplementary/main.tex` as the main text (round 1 of #1159).
+  Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble`, `tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands`, `tests/test_corruption.py::test_biblatex_loaded_twice_is_read_by_its_first_load` and `tests/test_corruption.py::test_biblatex_loaded_in_a_conditional_is_read_by_any_load`.
+  - A paper whose conditional, wherever it stands in its files, has nothing to do with
+    biblatex, and which loads biblatex twice, BibTeX's backend first and biber's after, is
+    held to biber's keys, though LaTeX compiles it with BibTeX. Accepted.
   - A class file, a package installed outside the manuscript folder, or a package of the
     author's that only another package loads, that loads biblatex or gives it its backend is
     not read: a paper whose class loads it with biber is not held to biber's keys, and its

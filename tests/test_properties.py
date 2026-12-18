@@ -21818,7 +21818,9 @@ def test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said(
     gives it ahead, is one of BibTeX's (round 1 of #1159), a pass after the package being
     ignored (round 2), a pass in a file the preamble inputs or a package of the author's it
     loads counting where that command stands (round 3), and the package's first load deciding
-    (round 4); there each identifier key holding
+    (round 4), but any load with biber where a conditional stands in the files read, or where
+    the entry loads it nowhere and files it does not reach do (round 5); there each identifier
+    key holding
     a character biber cannot read in a key is said, in the order it is cited, and no other
     key."""
     kinds, body, unreadable = drawn
@@ -21923,13 +21925,22 @@ def _a_pass_in_another_file_is_read_in_the_reader_s_order(patch: pytest.MonkeyPa
     patch.setattr(identifier_keys_module, "biber_document", biber_document)
 
 
-def _walked(sources, *, every_load: bool = False, packages_ahead: bool = False) -> bool:
-    """`biber_document`'s walk in compile order, with `every_load` each load of biblatex
-    deciding (round 3's rule), and with `packages_ahead` every pass a package of the author's
-    gives counted ahead of every load."""
+def _walked(sources, *, every_load: bool = False, packages_ahead: bool = False,
+            first_load: bool = False, entry_only: bool = False, iffalse: bool = False,
+            first_unreached: bool = False, conditional_biber: bool = False) -> bool:
+    """`biber_document`'s walk in compile order, broken as each switch says: `every_load`,
+    any load with biber deciding (round 3's rule); `packages_ahead`, every pass a package of the
+    author's gives counted ahead of every load; `first_load`, the first load deciding under a
+    conditional too, and `first_unreached`, the first load among the files the entry does not
+    reach (both round 4's rule); `entry_only`, a conditional looked for in the entry file only;
+    `iffalse`, an `\\iffalse` counted as a conditional; `conditional_biber`, a conditional
+    making the document biber's."""
     import posixpath
+    import re
 
     keys = identifier_keys_module
+    conditionals = (re.compile(r"\\(?:@?if|If|InputIfFileExists)[A-Za-z@]*") if iffalse
+                    else keys._CONDITIONAL)  # fmt: skip
 
     def passes(source) -> list[tuple[int, str]]:
         text = keys._COMMENT.sub(lambda found: " " * len(found.group()), source.text)
@@ -21942,9 +21953,14 @@ def _walked(sources, *, every_load: bool = False, packages_ahead: bool = False) 
     passed = [given for source in sources if packages_ahead and source.path.endswith(".sty")
               for _at, given in passes(source)]  # fmt: skip
     done: set[str] = set()
+    loads: list[bool] = []
+    conditional: list[str] = []
 
-    def walk(source) -> bool | None:
+    def walk(source) -> None:
         done.add(source.path)
+        text = keys._COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+        if not entry_only or source is entry:
+            conditional.extend(found.group() for found in conditionals.finditer(text))
         events = sorted([(at, "pass", given) for at, given in passes(source)
                          if not (packages_ahead and source.path.endswith(".sty"))]
                         + [(at, "load", name) for at, name in source.reading.packages]
@@ -21955,18 +21971,25 @@ def _walked(sources, *, every_load: bool = False, packages_ahead: bool = False) 
             if kind == "pass":
                 passed.append(named)
             elif kind == "load" and named == "biblatex":
-                biber = keys.biber_backend(",".join([*passed, next(options, "")]))
-                if biber or not every_load:
-                    return biber
+                loads.append(keys.biber_backend(",".join([*passed, next(options, "")])))
             else:
                 path = posixpath.join(folder, f"{named}.sty") if kind == "load" else named
                 if path in by_path and path not in done:
-                    found = walk(by_path[path])
-                    if found is not None:
-                        return found
-        return None
+                    walk(by_path[path])
 
-    return bool(walk(entry))
+    walk(entry)
+    if loads:
+        if conditional and conditional_biber:
+            return True
+        if every_load or (conditional and not first_load):
+            return any(loads)
+        return loads[0]
+    for source in sources:
+        if source.path not in done:
+            walk(source)
+    if first_unreached:
+        return bool(loads) and loads[0]
+    return any(loads)
 
 
 def _a_later_load_of_biblatex_decides_too(patch: pytest.MonkeyPatch) -> None:
@@ -21977,6 +22000,31 @@ def _a_later_load_of_biblatex_decides_too(patch: pytest.MonkeyPatch) -> None:
 def _a_package_s_pass_counts_wherever_it_is_loaded(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(identifier_keys_module, "biber_document",
                   lambda sources: _walked(sources, packages_ahead=True))  # fmt: skip
+
+
+def _the_first_load_decides_under_a_conditional(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, first_load=True))  # fmt: skip
+
+
+def _a_conditional_is_looked_for_in_the_entry_file_only(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, entry_only=True))  # fmt: skip
+
+
+def _an_iffalse_block_counts_as_a_conditional(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, iffalse=True))  # fmt: skip
+
+
+def _a_conditional_makes_the_document_biber_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, conditional_biber=True))  # fmt: skip
+
+
+def _the_first_file_the_entry_does_not_reach_decides(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, first_unreached=True))  # fmt: skip
 
 
 def _biber_reads_an_equals_sign(patch: pytest.MonkeyPatch) -> None:
@@ -41986,6 +42034,26 @@ BROKEN = {
     ),
     "a package's pass counts wherever it is loaded": (
         _a_package_s_pass_counts_wherever_it_is_loaded,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "the first load decides under a conditional": (
+        _the_first_load_decides_under_a_conditional,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a conditional is looked for in the entry file only": (
+        _a_conditional_is_looked_for_in_the_entry_file_only,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "an iffalse block counts as a conditional": (
+        _an_iffalse_block_counts_as_a_conditional,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a conditional makes the document biber's": (
+        _a_conditional_makes_the_document_biber_s,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "the first file the entry does not reach decides": (
+        _the_first_file_the_entry_does_not_reach_decides,
         test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
     ),
     "angle brackets are read in a key": (

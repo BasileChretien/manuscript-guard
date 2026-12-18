@@ -24609,6 +24609,31 @@ def test_biblatex_loaded_twice_is_read_by_its_first_load(project: Path) -> None:
     assert len(_biber_said(project)) == 1
 
 
+def test_biblatex_loaded_in_a_conditional_is_read_by_any_load(project: Path) -> None:
+    """The LaTeX reader keeps both branches of a conditional, and which one TeX takes is not
+    known: a paper that loads biblatex with BibTeX's backend in one branch and with none in
+    the other may be compiled with biber, and G7 holds it to biber's keys, though the first
+    load is BibTeX's. An `\\iffalse` block the reader drops is no such conditional. Files the
+    entry does not reach count only where it loads biblatex nowhere, and then any load among
+    them with biber does (round 5 of #1159; Basile, 2026-12-18)."""
+    for package in ("\\newif\\ifbibtex\n\\bibtexfalse\n\\ifbibtex\n"
+                    "\\usepackage[backend=bibtex]{biblatex}\n\\else\n\\usepackage{biblatex}\n\\fi",
+                    "\\IfFileExists{refs.bbl}{\\usepackage[backend=bibtex]{biblatex}}"
+                    "{\\usepackage{biblatex}}"):
+        _latex_citing(project, package, _CUT_LANCET)
+        assert len(_biber_said(project)) == 1, package
+    _latex_citing(project, "\\iffalse\n\\usepackage{biblatex}\n\\fi\n"
+                  "\\usepackage[backend=bibtex]{biblatex}\n\\usepackage{biblatex}", _CUT_LANCET)
+    assert _biber_said(project) == []
+    folder = project / "manuscript"
+    (folder / "a.tex").write_text("\\usepackage[backend=bibtex]{biblatex}\n", encoding="utf-8")
+    (folder / "b.tex").write_text("\\usepackage{biblatex}\n", encoding="utf-8")
+    _latex_citing(project, "", _CUT_LANCET)
+    assert len(_biber_said(project)) == 1
+    _latex_citing(project, "\\usepackage[backend=bibtex]{biblatex}", _CUT_LANCET)
+    assert _biber_said(project) == []
+
+
 def test_a_supplement_compiled_with_biber_is_its_own_under_a_manuscript_folder_renamed(
     project: Path,
 ) -> None:

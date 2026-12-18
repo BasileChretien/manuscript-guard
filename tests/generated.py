@@ -25192,10 +25192,15 @@ def biber_preambles(
     commented-out pass of BibTeX's (round 1 of #1159), and a pass of BibTeX's after the
     package, which LaTeX ignores (round 2); a pass of BibTeX's in a file the preamble inputs,
     the file's name drawn, and in a package of the author's it loads, each before the package
-    and after it (rounds 3 and 4); and the package loaded with BibTeX's backend, then again in
-    the same file or in a package of the author's, the first load deciding (round 4); each with
-    the other files of the document, by path, `.tex` and `.sty`, and whether biber reads its
-    `.bib`. Then the
+    and after it (rounds 3 and 4); the package loaded with BibTeX's backend, then again in the
+    same file or in a package of the author's, the first load deciding (round 4), or after an
+    `\\iffalse` block, which the reader drops; the package loaded in both branches of a drawn
+    conditional, with BibTeX's backend in the first and biber's in the second, in the preamble
+    and in a file it inputs, or BibTeX's in the second, either one being compiled (round 5);
+    and a preamble that
+    loads nothing, with files it does not reach loading the package, BibTeX's first in the
+    reader's order and biber's after (round 5); each with the other files of the document, by
+    path, `.tex` and `.sty`, and whether biber reads its `.bib`. Then the
     citations they share, a DOI key holding each character of `BIBER_UNREADABLE_IN_KEYS` and
     each of `BIBER_READS_IN_KEYS`, in drawn commands, some two to a command; and the keys
     biber cannot read, in the order they are cited."""
@@ -25228,6 +25233,23 @@ def biber_preambles(
         """What a file of the author's holds: the pass, a package before it or none."""
         return draw(st.sampled_from(("", "\\usepackage{csquotes}\n"))) + pass_
 
+    def conditional(first: str, second: str, put: bool | None = None) -> tuple[str, dict[str, str]]:
+        """`first` and `second` in the two branches of a drawn conditional, in the preamble or
+        with `put` in a file it inputs, drawn where `put` is None."""
+        form = draw(st.sampled_from(("newif", "ifdefined", "IfFileExists", "ifpackageloaded")))
+        one, two = first.rstrip("\n"), second.rstrip("\n")
+        held = {
+            "newif": f"\\newif\\ifbibtex\n\\bibtexfalse\n\\ifbibtex\n{one}\n\\else\n{two}\n\\fi\n",
+            "ifdefined": f"\\ifdefined\\usebibtex\n{one}\n\\else\n{two}\n\\fi\n",
+            "IfFileExists": f"\\IfFileExists{{refs.bbl}}{{{one}}}{{{two}}}\n",
+            "ifpackageloaded": (f"\\makeatletter\n\\@ifpackageloaded{{natbib}}{{{one}}}{{{two}}}\n"
+                                "\\makeatother\n"),
+        }[form]
+        if not (draw(st.booleans()) if put is None else put):
+            return held, {}
+        put_in, path_in = inputs()
+        return put_in, {path_in: held}
+
     first, second, commented = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
     braced, ahead, own = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
     after = draw(st.booleans())
@@ -25237,6 +25259,12 @@ def biber_preambles(
     twice = (loaded(among(engine(False))) + ("\\usepackage{biblatex}\n" if again == "same file"
                                              else "\\usepackage{mine}\n"),
              {} if again == "same file" else {"mine.sty": other("\\RequirePackage{biblatex}\n")})
+    either = conditional(loaded(among(engine(False))), loaded(among()), put=False)
+    either_put = conditional(loaded(among(engine(False))), loaded(among()), put=True)
+    both = conditional(loaded(among(engine(False))), loaded(among(engine(False))))
+    dropped = draw(st.sampled_from((loaded(among()), "an old setting\n")))
+    unreached = draw(st.sampled_from((("appendix.tex", "body.tex"), ("a.tex", "b.tex"),
+                                      ("extra/one.tex", "extra/two.tex"))))
     kinds = [
         (loaded(among()), {}, True),
         (loaded(among(engine(first))), {}, first),
@@ -25256,6 +25284,13 @@ def biber_preambles(
         (loaded(among()) + f"\\usepackage{{{style_after}}}\n",
          {f"{style_after}.sty": other(passed(engine(False)))}, True),
         (*twice, False),
+        ("\\iffalse\n" + dropped + "\\fi\n" + loaded(among(engine(False)))
+         + "\\usepackage{biblatex}\n", {}, False),
+        (*either, True),
+        (*either_put, True),
+        (*both, False),
+        ("", {unreached[0]: other(loaded(among(engine(False)))),
+              unreached[1]: other(loaded(among()))}, True),
     ]
     keys, unreadable = [], []
     for each in BIBER_UNREADABLE_IN_KEYS + BIBER_READS_IN_KEYS:

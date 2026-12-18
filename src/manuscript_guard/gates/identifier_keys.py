@@ -249,30 +249,44 @@ def biber_reads(project) -> frozenset[bool]:
     return frozenset(document for document, biber in held.items() if biber)
 
 
+#: A TeX or LaTeX conditional, of whose branches the reader keeps both: `\if...` (`\ifx`, a
+#: switch of `\newif`, `\ifthenelse`), `\If...` (`\IfFileExists`), `\@if...`
+#: (`\@ifpackageloaded`), `\InputIfFileExists`, and expl3's `\..._if...:` (round 5 of #1159);
+#: not `\iffalse`, whose block the reader drops.
+_CONDITIONAL = re.compile(
+    r"\\(?!iffalse(?![A-Za-z@]))(?:@?if|If|InputIfFileExists)[A-Za-z@]*|\\[A-Za-z@_]+_if[A-Za-z_]*:")
+
+
 def biber_document(sources) -> bool:
     """Whether one document's files, `sources` as the LaTeX reader gives them, load biblatex
     with biber: with the options each `\\PassOptionsToPackage{...}{biblatex}` outside a
     comment gives it ahead of where it is loaded, then its own (`biber_backend`); LaTeX ignores
-    a pass after the package is loaded (round 2 of #1159), and the package's first load
-    decides, a later one doing nothing (round 4). The files are read in the order TeX reads
-    them, from the entry file on: a file it inputs, or a package of the author's it loads,
-    where the command stands, since the reader lists a file's packages and its inputs after
-    the file itself (round 3); then any file the entry does not reach, in the reader's order.
-    The options a class file gives biblatex are not read, nor a package only another package
-    loads (Known gaps)."""
+    a pass after the package is loaded (round 2 of #1159). The files are read in the order TeX
+    reads them, from the entry file on: a file it inputs, or a package of the author's it
+    loads, where the command stands, since the reader lists a file's packages and its inputs
+    after the file itself (round 3).
+
+    The package's first load decides, a later one doing nothing (round 4); but where a
+    conditional stands in the files read, the reader keeps both of its branches, and which one
+    TeX takes is not known, so any load with biber decides (round 5; Basile, 2026-12-18).
+    Files the entry does not reach count only where it loads biblatex nowhere, and then any
+    load among them with biber decides. The options a class file gives biblatex are not read,
+    nor a package only another package loads (Known gaps)."""
     by_path = {source.path: source for source in sources}
     entry = next((source for source in sources if not source.loose), None)
     folder = posixpath.dirname(entry.path) if entry is not None else ""
     passed: list[str] = []
     done: set[str] = set()
-    decided: list[bool] = []
+    loads: list[bool] = []
+    conditional: list[str] = []
 
-    def walk(source) -> bool:
-        """Whether `source`, or a file it inputs or loads, loads biblatex: `decided` then holds
-        whether with biber."""
+    def walk(source) -> None:
+        """Each load of biblatex in `source`, and in the files it inputs or loads, in the order
+        TeX reads them, into `loads`; each conditional read, into `conditional`."""
         done.add(source.path)
         # A comment blanked to its length, so that where a pass stands is where it was written.
         text = _COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+        conditional.extend(found.group() for found in _CONDITIONAL.finditer(text))
         events = sorted(
             [(found.start(), "pass", found.group(1)) for found in _PASSED.finditer(text)
              if "biblatex" in (name.strip() for name in found.group(2).split(","))]
@@ -287,18 +301,20 @@ def biber_document(sources) -> bool:
             if kind == "pass":
                 passed.append(named)
             elif kind == "load" and named == "biblatex":
-                decided.append(biber_backend(",".join([*passed, next(options, "")])))
-                return True
+                loads.append(biber_backend(",".join([*passed, next(options, "")])))
             else:
                 path = posixpath.join(folder, f"{named}.sty") if kind == "load" else named
-                if path in by_path and path not in done and walk(by_path[path]):
-                    return True
-        return False
+                if path in by_path and path not in done:
+                    walk(by_path[path])
 
-    for source in [*([entry] if entry else []), *sources]:
-        if source.path not in done and walk(source):
-            break
-    return decided == [True]
+    if entry is not None:
+        walk(entry)
+    if loads:
+        return any(loads) if conditional else loads[0]
+    for source in sources:
+        if source.path not in done:
+            walk(source)
+    return any(loads)
 
 
 def biber_backend(options: str) -> bool:

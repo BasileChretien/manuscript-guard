@@ -58,12 +58,16 @@ pip install --upgrade git+https://github.com/BasileChretien/manuscript-guard
 ## The named release
 
 The number moves two or three times a day, which suits whoever follows the work and nobody
-who wants to try the tool on a paper, report what they find and come back a month later. For
-that there is the named release: one release among those on PyPI, chosen by the maintainer,
-that stays the same until the maintainer names the next. It is the one GitHub shows as
+who wants to try the tool on a paper, report what they find and come back later. For that
+there is the named release: one release among those on PyPI, chosen by fixed rules. Every
+Monday, and on a day the maintainer starts them by hand, the newest release that PyPI has had
+for seven days is named, unless an issue labelled `regression` is open or the tests last
+failed on `main` (CONTRIBUTING.md, "The named release", has the rules whole). It is the one
+GitHub shows as
 [the latest release](https://github.com/BasileChretien/manuscript-guard/releases/latest),
-with notes on what changed since the one before, and the `stable` branch of the repository
-is at its commit. The others are marked pre-release there.
+with notes on what changed since the named release before it, and the `stable` branch of the
+repository is at its commit. Since 0.2.533, the releases not named are marked pre-release
+there.
 
 Install it by its number, which is the title of that page:
 
@@ -102,7 +106,8 @@ Two things to know. `pip install manuscript-guard` with no number, and `pip inst
 manuscript-guard`, take the newest release on PyPI, not the named one: PyPI has one line of
 releases and no way to mark one of them. A copy that went ahead of the plugin that way is told
 so at the next session, with the command that goes back. And a named release is not mended in
-place: a fault found in it is fixed in the next one, which is then named sooner.
+place: a fault found in it is fixed in a later release, which is named once PyPI has had it
+for seven days.
 
 When you report a problem, give the number `manuscript-guard --version` prints.
 

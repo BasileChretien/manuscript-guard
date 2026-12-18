@@ -163,7 +163,10 @@
   #markwhat button.ask { border: 1px solid var(--line); background: var(--card); border-radius: 4px;
     padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer; }
   @media (max-width: 1000px) {
-    body.rests .paper, body.rests.reading-item .paper { grid-template-columns: 1fr; }
+    body.rests .paper { grid-template-columns: 1fr; }
+    /* An item answered beside the text keeps the two columns it has without the margin, so its
+       panel stands beside the answers and not over them (CI's web job, #1170). */
+    body.rests.reading-item .paper { grid-template-columns: minmax(0, 40em) minmax(340px, 1fr); }
     body.rests #gutter { display: none; }
     .mg-rests { position: static; display: inline-block; width: auto; text-align: left;
       border-right: 0; border-left: 2px solid var(--line); padding: 0 0 0 6px; margin-right: 6px; }

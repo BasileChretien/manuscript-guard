@@ -212,31 +212,94 @@ def test_claude_code_accepts_the_edition(manifest: str, tmp_path: Path) -> None:
 # someone else will stop what it is told only to leave alone.
 
 FENCED = re.compile(r"^```.*?^```", re.DOTALL | re.MULTILINE)
-#: A hook or a guard that acts: asks, puts something to the person, refuses, holds, stops.
-ACTS = re.compile(
-    r"(?<!\bno )\b(?:hooks?|(?:write|submission) guard)\s+"
-    r"(?:asks?|puts?|refuses?|refuse|holds?|intercepts?|blocks?|stops?)\b"
-    r"|\bby the (?:hooks?|(?:write|submission) guard)\b",
+#: What a hook or a guard does: asks, puts something to the person, refuses, holds, says,
+#: notes. "Run" is not among them: "the hooks run `manuscript-guard-hook`" says what they are.
+DOES = (
+    r"(?:(?:ask|put|refuse|hold|intercept|block|stop|say|note|tell|warn|remind|report|print"
+    r"|show|record|write|flag|check|reject|prompt|send|add|mark|keep|give|act)s?"
+    r"|catch(?:es)?|den(?:y|ies)|classif(?:y|ies))"
+)
+#: Those that are nouns too: after a hook named in the singular, "the hook check" is a noun,
+#: and "the hook checks" or "the hook will check" a claim.
+NOUNS = {"check", "report", "record", "prompt", "mark", "note"}
+#: What may stand between the hook and what it does: "the hook will ask", "would refuse". A
+#: "not" or a "never" is not among them, so "the hook does not ask" is no claim.
+MODAL = r"(?:will|would|can|could|may|might|should|must|does|do|did)"
+ADVERBS = r"(?:\s+(?:then|also|only|always|still|first|now|again|instead))*"
+#: A hook or a guard by its name: not "no hook", nor the `manuscript-guard-hook` command.
+NAMED = r"(?<!\bno )(?<!manuscript-guard-)\b(?:hooks?|(?:write|submission) guard)"
+
+
+def _acting(who: str) -> str:
+    return rf"(?P<who>{who}){ADVERBS}(?:\s+(?P<modal>{MODAL}))?{ADVERBS}\s+(?P<verb>{DOES})\b"
+
+
+#: A hook or a guard that acts, as it does or as it would.
+ACTS = re.compile(_acting(NAMED) + r"|\bby the (?:hooks?|(?:write|submission) guard)\b", re.I)
+#: A clause that opens on "it" or "they" acting, and what the clause before must name for
+#: the pronoun to stand for a hook: one hook or guard for "it", the hooks or two for "they".
+PRONOUN = re.compile(r"^(?:(?:and|but|so)\s+)?" + _acting(r"\b(?:it|they)"), re.IGNORECASE)
+ANTECEDENT = {
+    "it": re.compile(r"(?<!manuscript-guard-)\b(?:hook|(?:write|submission) guard)\b", re.I),
+    "they": re.compile(
+        rf"(?<!manuscript-guard-)\bhooks\b|{NAMED}\s+and\s+(?:(?:the|a)\s+)?(?:[\w-]+\s+)?"
+        rf"{NAMED}\b",
+        re.IGNORECASE,
+    ),
+}
+#: What says that it holds only where the hooks run. "Where they run" is not among them: the
+#: words do not say what runs.
+QUALIFIER = (
+    r"where (?:the hooks run|the agent tool (?:runs the toolkit's hooks"
+    r"|tells the hooks which release))\b"
+)
+WHERE = re.compile(rf"\b{QUALIFIER}", re.IGNORECASE)
+#: A qualifier that opens a sentence, which holds for all of it up to a semicolon.
+LEADS = re.compile(rf"^[\W_]*(?:(?:and|but|so)\s+)?{QUALIFIER}", re.IGNORECASE)
+#: Where a sentence's clauses part: a comma before a conjunction, a colon, and a conjunction
+#: before a qualifier.
+CLAUSES = re.compile(
+    r",\s+(?=(?:and|but|so|while|whereas)\s)|:\s+|\s+(?=(?:and|but|so)\s+where\b)",
     re.IGNORECASE,
 )
-#: What says that it holds only where the hooks run.
-WHERE = re.compile(
-    r"\bwhere (?:the (?:agent tool runs the toolkit's )?hooks run|they run)\b", re.IGNORECASE
-)
+SPAN = re.compile(r"`[^`]*`")
+
+
+def _acts(found: re.Match | None) -> bool:
+    """Whether what was found says a hook acts: all but one of NOUNS as it is, after a hook,
+    a guard or "it" with no modal between."""
+    if found is None or found.group("who") is None:
+        return found is not None
+    who = found.group("who").lower()
+    return (
+        found.group("modal") is not None
+        or found.group("verb").lower() not in NOUNS
+        or who.endswith("hooks")
+        or who == "they"
+    )
 
 
 def hook_claims(text: str) -> list[str]:
-    """The sentences of a skill's page that say a hook acts and not that it holds only where
-    the hooks run. Headings and code blocks are left out."""
+    """The sentences of a skill's page with a clause that says a hook acts, by its name or by
+    "it" or "they" for one the clause before named, and not that it holds only where the
+    hooks run. A qualifier holds for its own clause and, opening a sentence, for the rest of
+    it up to a semicolon. Headings, code blocks and code spans are left out."""
     if text.startswith("---\n"):
         text = text.split("---\n", 2)[2]
     lines = [line for line in FENCED.sub("", text).splitlines() if not line.startswith("#")]
     flat = " ".join(" ".join(lines).split())
-    return [
-        sentence
-        for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z`*(])|\s+-\s+(?=\S)", flat)
-        if ACTS.search(sentence) and not WHERE.search(sentence)
-    ]
+    found, before = [], ""
+    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z`*(])|\s+-\s+(?=\S)", flat):
+        for part in SPAN.sub("code", sentence).split(";"):
+            led = bool(LEADS.search(part.strip()))
+            for clause in (clause.strip() for clause in CLAUSES.split(part)):
+                said = PRONOUN.match(clause)
+                stands = _acts(said) and bool(ANTECEDENT[said["who"].lower()].search(before))
+                acts = stands or any(_acts(each) for each in ACTS.finditer(clause))
+                if acts and not (led or WHERE.search(clause)) and sentence not in found:
+                    found.append(sentence)
+                before = clause
+    return found
 
 
 def test_a_skill_says_what_a_hook_does_only_of_where_the_hooks_run() -> None:
@@ -263,6 +326,34 @@ def test_a_skill_says_what_a_hook_does_only_of_where_the_hooks_run() -> None:
         "The\nhook asks them too.",
         "The write guard refuses edits to `profiles/reporting/*.yaml`.",
         "A command that copies a `.docx` can be intercepted by the submission guard.",
+        # A hook said to act with a modal or another verb, and a "they" that names nothing.
+        "The hook will ask the person first.",
+        "The hook would refuse it.",
+        "The session-start hook says the paper is clean.",
+        "The after-edit hook notes the numbers and classifies them.",
+        "Where they run, five hooks act in any directory that has a `paper.yaml` above it.",
+        # A pronoun that stands for the hooks, after them; a qualifier with the wrong object;
+        # a qualifier that reaches neither another clause of its own nor past a semicolon.
+        "The hooks run on every edit. They refuse writes to `build/`.",
+        "The hooks run on every edit, and they will refuse writes to `build/`.",
+        "The write guard comes with the plugin. It then refuses writes to `build/`.",
+        "Where the agent tool tells the hooks nothing, the write guard refuses edits.",
+        "The write guard refuses edits to `build/`, and where the hooks run the hook asks first.",
+        "Where the hooks run, the hook asks; the submission guard refuses the command.",
+        "Where the hooks run, the hook asks; it then refuses the command.",
+        "The write guard refuses edits where the hooks run. It then asks the person.",
+        "The write guard refuses edits to `build/` and where the hooks run the hook asks first.",
+        "The write guard refuses edits: where the hooks run, the hook asks.",
+        # Two hooks or guards at once, one of the hooks, and a hook named with a hyphen.
+        "The write guard and the submission guard refuse edits to `build/`.",
+        "The session-start hook and the write guard ask the person first.",
+        "The write guard and the submission guard come with the plugin. They refuse edits.",
+        "One of the hooks refuses edits to `build/`.",
+        "The after-edit-hook notes the numbers.",
+        # A word that is a noun too, read as a verb after a modal, after "hooks" or "they".
+        "The hook will check the stage.",
+        "The hooks check the stage.",
+        "The hooks run. They check the stage.",
     ],
 )
 def test_the_hook_check_finds_a_hook_said_to_act_everywhere(said: str) -> None:
@@ -279,6 +370,19 @@ def test_the_hook_check_finds_a_hook_said_to_act_everywhere(said: str) -> None:
         "The hooks run `manuscript-guard-hook`, so the package must be on the `PATH`.",
         "## The hook asks\n\nNothing here.",
         "```\nthe hook asks\n```\n",
+        "Where the hooks run, the five hooks act in any directory that has a `paper.yaml`.",
+        "Where the hooks run, the hook asks, and the submission guard refuses the command.",
+        "The hooks run on every edit. They refuse writes to `build/` where the hooks run.",
+        "Where the hooks run, the hook asks, and it then refuses the command.",
+        "The write guard comes with the plugin. It is not needed for `check`.",
+        # A word that is a verb or a noun, read as a noun where the hook is not its subject.
+        "Run the hook check by hand: `check` lists them all.",
+        "The hook report and the hook prompt are printed by `check`.",
+        "`manuscript-guard-hook` checks the stage, as manuscript-guard-hook checks it by hand.",
+        "Its refusal reads `the write guard refuses results/`, naming the file.",
+        "Where the agent tool tells the hooks which release the skills are from, the "
+        "session-start hook says once when that release is newer.",
+        "The hook does not ask, and never refuses.",
     ],
 )
 def test_the_hook_check_passes_what_holds_with_no_hooks(said: str) -> None:

@@ -94,7 +94,9 @@ class Paper:
         data address, or why it is not carried. `items`, the identifiers of the items the page
         asks: a person's judgement of a passage is left out where one of them asks about its
         sentence, which would give the co-author the answer before they read (Basile,
-        2026-12-18)."""
+        2026-12-18). So it is where the page asks about the passage by another sentence: one
+        written twice, whose claim names its first place only, or one with the same words and
+        other works, which shows the same passage."""
         here = {str(one) for one in items}
         asked_here = {anchor for anchor, ids in self.asked if here.intersection(ids)}
         return {
@@ -109,18 +111,25 @@ class Paper:
             "asked": [{"anchor": anchor, "items": list(items)} for anchor, items in self.asked],
             "unplaced": [{"id": identifier, "why": why} for identifier, why in self.unplaced],
             "rests": [{"anchor": anchor,
-                       "records": [_unjudged(record) if anchor in asked_here else record
+                       "records": [_shown(record, here, anchor in asked_here)
                                    for record in records]}
                       for anchor, records in self.rests],  # fmt: skip
         }
 
 
-def _unjudged(record: dict) -> dict:
-    """A record of what a sentence rests on, without a person's judgement of its passages."""
+def _shown(record: dict, here: set[str], asked: bool) -> dict:
+    """A record of what a sentence rests on as a page shows it, whose items are `here`: a
+    passage without a person's judgement where the page asks about the sentence (`asked`) or
+    asks a claim that shows the passage; and without the claims, which are the view's own."""
     if record.get("kind") != "cites":
         return record
-    return {**record, "works": [{**work, "passages": [{**one, "judged": ""}
-                                                       for one in work["passages"]]}
+
+    def passage(one: dict) -> dict:
+        unjudged = asked or bool(here.intersection(one.get("claims", ())))
+        shown = {name: value for name, value in one.items() if name != "claims"}
+        return {**shown, "judged": ""} if unjudged else shown
+
+    return {**record, "works": [{**work, "passages": [passage(one) for one in work["passages"]]}
                                 for work in record["works"]]}  # fmt: skip
 
 

@@ -53,7 +53,12 @@ JUDGED = {
 def literature(project, texts: dict[Path, str]) -> list[Rest]:
     """Each sentence of `texts` that cites a work, where it stands, with what the page shows of
     it: the works, each with its passages, and the sentence's quotations."""
-    from manuscript_guard.checking.produce import CITED_FIELDS, _bib_records, _rows_for
+    from manuscript_guard.checking.produce import (
+        CITED_FIELDS,
+        _bib_records,
+        _rows_for,
+        claim_identifier,
+    )
     from manuscript_guard.gates.passages import survey_of
     from manuscript_guard.text.masking import blank_comments
 
@@ -64,6 +69,13 @@ def literature(project, texts: dict[Path, str]) -> list[Rest]:
             where.setdefault((path, line, sentence), []).append((start, end))
     records = _bib_records(project)
     quoted = _quotations(project, texts, records)
+    # The claims that show each passage: a person's judgement of it is left out wherever a
+    # page asks one of them, by whichever sentence it is shown (`reading.Paper.payload`).
+    claims: dict[int, set[str]] = {}
+    for index, cited in enumerate(survey.sentences):
+        for one in cited.keys:
+            for checked in survey.of(index, one):
+                claims.setdefault(checked.passage.number, set()).add(claim_identifier(cited))
     used: dict[tuple[Path, int, str], int] = {}
     rests: list[Rest] = []
     for index, cited in enumerate(survey.sentences):
@@ -74,7 +86,7 @@ def literature(project, texts: dict[Path, str]) -> list[Rest]:
             continue
         start, end = where[key][nth]
         works = [{"key": one, "rows": _rows_for(records.get(one, {}), CITED_FIELDS),
-                  "passages": [_passage(checked) for checked in survey.of(index, one)]}
+                  "passages": [_passage(checked, claims) for checked in survey.of(index, one)]}
                  for one in cited.keys]  # fmt: skip
         record = {"id": len(rests), "kind": "cites", "works": works,
                   "quotations": quoted.get(key, [])}  # fmt: skip
@@ -82,9 +94,9 @@ def literature(project, texts: dict[Path, str]) -> list[Rest]:
     return rests
 
 
-def _passage(checked) -> dict:
+def _passage(checked, claims: dict[int, set[str]]) -> dict:
     """A passage as the page shows it: its words and locator, G7's word on it, and a person's
-    judgement where one is recorded."""
+    judgement where one is recorded; with the claims that show it, which the page leaves out."""
     passage = checked.passage
     found = PASSAGE_FOUND.get(checked.found, checked.found)
     state = (FOUND if checked.found == VERIFIED
@@ -100,7 +112,8 @@ def _passage(checked) -> dict:
     if judged and passage.judged_on:
         judged += f" on {passage.judged_on}"
     return {"passage": passage.passage, "locator": passage.locator, "found": found,
-            "state": state, "judged": judged}  # fmt: skip
+            "state": state, "judged": judged,
+            "claims": sorted(claims.get(passage.number, ()))}  # fmt: skip
 
 
 def _quotations(project, texts: dict[Path, str],

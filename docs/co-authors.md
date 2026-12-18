@@ -134,7 +134,8 @@ those sentences and shows, for each, the works it cites, each with the passage r
 and its locator, or none, and each quotation it holds. Beside a passage and a quotation is G7's
 word on it: found in the stored copy, not found, or not looked for, and why. Beside a passage
 is also a person's judgement of it, where one is recorded, except on a page that asks its
-co-author about that sentence, so as not to give them the answer before they read. G7's word is
+co-author about that sentence, or about another the same passage is recorded for, so as not to
+give them the answer before they read. G7's word is
 that of the stored copies on the computer that made the page. On a narrow screen the label
 stands at the start of its paragraph. A sentence whose mark would change how pandoc reads its
 paragraph has none, and nothing is said of what it rests on.

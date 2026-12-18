@@ -271,9 +271,8 @@ def test_only_a_release_s_push_waits_its_turn() -> None:
     run of publish.yml starts this workflow, most releasing nothing, so a group on the whole
     workflow let one of those cancel a release's push that was waiting (round 1 of #1144).
     On the push job, which no run of publish.yml that releases nothing reaches, a waiting
-    push is cancelled when another push joins the group: a later release's writes the newer
-    tag, while a run by hand or a re-run of an earlier run's push can write an older one
-    (round 2 of #1144, rounds 4 and 5 of #1161)."""
+    push is cancelled when another push joins the group, and the push that joined can write
+    an older tag (round 2 of #1144, rounds 4 to 6 of #1161)."""
     workflow = _workflow()
     assert "concurrency" not in workflow
     assert "concurrency" not in workflow["jobs"]["which"]

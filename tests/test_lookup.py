@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 import yaml
+from conftest import before_the_example_cited_a_doi
 
 from manuscript_guard.cli import main
 from manuscript_guard.contracts.project import load_project
@@ -454,9 +455,11 @@ def test_a_doi_with_a_quotation_mark_is_not_searched_for() -> None:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """The example, its first reference given a DOI and a PMID, its second a DOI."""
+    """The example, its first reference given a DOI and a PMID, its second a DOI, and its
+    work cited by its DOI taken out with its record."""
     root = tmp_path / "paper"
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("build", ".git"))
+    before_the_example_cited_a_doi(root)
     _identify(root, "fictionalHepaticCohort2021", doi=f"https://doi.org/{DOI.upper()}", pmid=PMID)
     _identify(root, "fictionalClassSignal2019", doi="10.5555/fictional.2019.002")
     return root
@@ -857,14 +860,19 @@ def test_lookup_with_no_network_stops_says_why_once_and_writes_nothing(
 
 
 def test_the_example_has_nothing_to_look_up_and_sends_nothing(tmp_path, capsys, monkeypatch):
+    """Its two invented works are in no registry, and the record of the one it cites by its
+    DOI is committed and answers for its entry (A1): it is left as it is."""
     root = tmp_path / "paper"
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("build", ".git"))
+    lookups = root / "literature" / "lookups"
+    kept = {path.name: path.read_bytes() for path in lookups.iterdir()}
+    assert len(kept) == 1
     monkeypatch.setattr(lookup, "default_transport", _refused)
     assert main(["lookup", str(root)]) == 0
     out = capsys.readouterr().out
     said = "@fictionalHepaticCohort2021: not looked up: it has no DOI and no PMID, and paper.yaml"
     assert said in out
-    assert not (root / "literature" / "lookups").exists()
+    assert {path.name: path.read_bytes() for path in lookups.iterdir()} == kept
 
 
 def _refused(request: Request, timeout: float) -> Response:
@@ -1045,9 +1053,10 @@ def _searches(esearch=None, esummary=None, crossref=None, openalex=None, headers
 @pytest.fixture
 def searched(tmp_path: Path) -> Path:
     """The example, its two references without the paper.yaml that says no registry has
-    them: each is searched for by its title."""
+    them: each is searched for by its title. Its work cited by its DOI is taken out."""
     root = tmp_path / "paper"
     shutil.copytree(EXAMPLE, root, ignore=shutil.ignore_patterns("build", ".git"))
+    before_the_example_cited_a_doi(root)
     paper = root / "paper.yaml"
     text = paper.read_text(encoding="utf-8")
     paper.write_text(text[: text.index("lookup:\n")] + text[text.index("\n# Abbreviations"):],

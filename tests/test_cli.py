@@ -294,15 +294,15 @@ def test_review_holds_to_the_rounds_asked_for_beside_a_key_the_schema_refuses(
     project: Path, capsys
 ) -> None:
     """`review` does not print the schema's findings, so what it reads of `review:` is its
-    whole answer. Fourteen rounds asked for, thirteen complete, and one mistyped key beside it."""
+    whole answer. Fifteen rounds asked for, fourteen complete, and one mistyped key beside it."""
     paper = project / "paper.yaml"
     paper.write_text(
-        paper.read_text(encoding="utf-8") + "\nreview:\n  rounds_required: 14\n  typo: 1\n",
+        paper.read_text(encoding="utf-8") + "\nreview:\n  rounds_required: 15\n  typo: 1\n",
         encoding="utf-8",
     )
 
     assert run("review", str(project), "--submission") == 1
-    assert "13 of 14 review round(s) complete" in capsys.readouterr().out
+    assert "14 of 15 review round(s) complete" in capsys.readouterr().out
 
 
 def test_check_submission_is_stricter_than_a_draft(project: Path) -> None:

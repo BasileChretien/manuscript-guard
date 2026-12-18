@@ -632,6 +632,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         print(assemble_report.render(project.root))
         return 1
     _cli()._print_assembly_warnings(assemble_report, project)
+    # A work cited by its identifier has no Zotero item: the paper and its supplement are
+    # built as `--offline` builds them, which the note says (the design's answer 3).
+    args, by_citeproc = _by_citeproc(project, assembled, args)
 
     if getattr(args, "annotated", False):
         _no_page_where_blind(project)
@@ -691,7 +694,8 @@ def cmd_build(args: argparse.Namespace) -> int:
     for box in result.boxes:
         print(f"built {box} (a box the journal takes as a file of its own, left out of "
               "the manuscript)")  # fmt: skip
-    if mode == OFFLINE:
+    if mode == OFFLINE and by_citeproc is None:
+        # Not where the note said why: Zotero would be asked what a live build would meet.
         _cli()._said_offline_citations(project, result, supplement)
     # Built, and said, but not to be sent: the journal's review is blind and the document
     # names an author. The supplement's findings were printed as it was built.
@@ -801,6 +805,26 @@ def _of_blind_check(finding) -> bool:
     return finding.code == "docx-unreadable" and UNREAD_FOR in finding.message
 
 
+def _by_citeproc(project, assembled, args: argparse.Namespace
+                 ) -> tuple[argparse.Namespace, Finding | None]:  # fmt: skip
+    """`args` as `--offline` gives them where the paper or its supplement cites a work by its
+    identifier, with the note that says so, printed here; as they are, and None, otherwise.
+    Taken before the style is: an offline build formats in the journal's (`_journal_style`)."""
+    from manuscript_guard.build.document import cited_by_identifier, citeproc_note
+    from manuscript_guard.gates.numbers import is_supplementary
+
+    if getattr(args, "offline", False):
+        return args, None
+    keys = cited_by_identifier(assembled)
+    if not keys:
+        return args, None
+    folder = project.path("manuscript")
+    note = citeproc_note(keys, supplement=any(is_supplementary(folder, path)
+                                              for path in _cli().source_files(folder)))
+    print(Report().with_findings(note).render(project.root))
+    return argparse.Namespace(**{**vars(args), "offline": True}), note
+
+
 def _said_live_citations(fields: int | None) -> None:
     """How many live Zotero citation fields the document holds, and that its reader sees them,
     and its reference list, only once Zotero refreshes them in Word. Sent on as it was built,
@@ -873,6 +897,9 @@ def cmd_submit(args: argparse.Namespace) -> int:
         print(assemble_report.render(project.root))
         return 1
     _cli()._print_assembly_warnings(assemble_report, project)
+    # As `build` does, where the document is built here.
+    if args.document is None:
+        args, _note = _by_citeproc(project, assembled, args)
 
     document = args.document
     if document is None:

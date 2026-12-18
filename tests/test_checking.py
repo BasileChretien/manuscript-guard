@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import before_the_example_cited_a_doi
 
 from manuscript_guard.checking import (
     AnswersError,
@@ -3568,9 +3569,11 @@ def _by_group(page: dict, statuses: dict[str, str]) -> dict[str, str]:
 def _round(project: Path) -> tuple[dict, dict]:
     """Ada says ok to the literature and the references and `code` to the Methods; Blaise
     says wrong to the literature and is not sure of the cited sentences. Each from the page
-    built for them."""
+    built for them. The example is taken as it stood before it cited a work by its DOI, whose
+    items the counts below were written for."""
     from manuscript_guard.cli import main
 
+    before_the_example_cited_a_doi(project)
     assert main(["checker", "build", str(project), "--all"]) == 0
     ada = _page(project / "checks" / "check-ada-example.html")
     blaise = _page(project / "checks" / "check-blaise-sample.html")

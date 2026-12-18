@@ -14,6 +14,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import pytest
+from conftest import before_the_example_cited_a_doi, cited_from_zotero_alone
 
 from manuscript_guard.docxtext import Block
 from manuscript_guard.roundtrip import (
@@ -748,10 +749,13 @@ CLASS_FORMATTED = "&quot;formattedCitation&quot;:&quot;[@fictionalClassSignal201
 def _built_live(project: Path, tmp_path: Path, monkeypatch, capsys,
                 name: str = "Fictional and Fictional ") -> Path:  # fmt: skip
     """The example built live, its citations Zotero fields, with no Zotero: the filter
-    above in place of Better BibTeX's, printing `name` before a narrative citation."""
+    above in place of Better BibTeX's, printing `name` before a narrative citation. Its
+    citation by DOI is taken out first, which would have it built by citeproc."""
     from manuscript_guard.build import document
     from manuscript_guard.cli import main
     from manuscript_guard.zotero import READY, Readiness, client
+
+    cited_from_zotero_alone(project)
 
     lua = tmp_path / "zotero.lua"
     lua.write_text(FAKE_ZOTERO_LUA.replace("Fictional and Fictional ", name), encoding="utf-8")
@@ -5564,9 +5568,11 @@ def test_a_word_changed_in_word_keeps_the_bold_and_straight_quotes_beside_it(
     apostrophe came back curly. Only the two words are written now.
     The fixture is the example as it was built that day: a change to the example's
     manuscript, or to what the build prints of it, makes the count of merges fail, and
-    the document is then saved again in Word as above."""
+    the document is then saved again in Word as above. The paragraph that cites a work by
+    its DOI, added since with what it brings (A1), is taken out instead."""
     from manuscript_guard.cli import main
 
+    before_the_example_cited_a_doi(project)
     path = project / "manuscript" / "main.md"
     before = path.read_text(encoding="utf-8")
     assert main(["build", str(project), "--offline"]) == 0
@@ -11689,9 +11695,11 @@ NOTED = (
 
 
 def _built_noted(project: Path) -> Path:
-    """The example built with its last paragraph as `NOTED`."""
+    """The example built with its last paragraph as `NOTED`, as it stood when Word saved the
+    documents read against it: before it cited a work by its DOI."""
     from manuscript_guard.cli import main
 
+    before_the_example_cited_a_doi(project)
     source = project / "manuscript" / "main.md"
     text = source.read_text(encoding="utf-8")
     assert "None declared." in text

@@ -240,8 +240,8 @@ co-author check and the sign-off, which are people's.
 
 ## The build
 
-A Markdown manuscript whose main text or supplement cites any identifier key is built by
-citeproc, against `references.bib` and the journal's CSL style, whatever mode was asked
+A Markdown manuscript whose main text or supplement cites any identifier key, or names one in
+a front matter's `nocite`, is built by citeproc, against `references.bib` and the journal's CSL style, whatever mode was asked
 (answer 3). A plain `build` then builds as `build --offline` does, fetches no `zotero.lua`
 and asks Zotero nothing, and says so in a note: `citations-by-citeproc`, "Word's Zotero
 fields need every key to be Zotero's". So an author with no Zotero runs `build` and gets a
@@ -250,11 +250,20 @@ the supplement as the offline build does today. When every key is Zotero's, the 
 is unchanged.
 
 A LaTeX build (a LaTeX manuscript, or `submit --latex`) copies `references.bib` with its
-block, and BibTeX or biber reads the entries under their keys. The build PR checks keys
-holding `:`, `/`, `(` and `)` with the TeX installed on the author's machine, and LaTeX with
-babel's French, which makes `:` an active character. A DOI holding a character a LaTeX key
-cannot carry (`%`, `#`, `~`, `\`, `{` or `}`) is refused for a LaTeX build
-(`identifier-key-latex`), with a hint to cite that work under a key of the author's own.
+block, and BibTeX or biber reads the entries under their keys. Measured on 2026-12-17 under
+MiKTeX (LaTeX of 2026-11-01, biber 2.24, the biblatex of 2026-11-29), with and without
+hyperref: BibTeX through natbib reads a key holding `:`, `/`, `(` and `)`, and any other
+character a DOI was tried with but `,`; biber refuses a key holding `(`, `)`, `'`, `"`, `=` or
+`,`. A key pandoc cannot read is refused for every paper (`identifier-key-unreadable`), which
+takes in `%`, `#`, `~`, `\`, `{`, `}`, `,` and `"`. Where biber reads references.bib, in a
+document of a LaTeX manuscript whose own files load biblatex with biber, its default backend,
+or in a Markdown one whose journal asks for biblatex, a key holding `(`, `)`, `'` or `=` is refused as well
+(`identifier-key-latex`), with a hint to cite that work under a key of the author's own; so
+are most Lancet DOIs (Basile, 2026-12-17: by engine). babel's French makes `:` an active
+character, and natbib loaded after it stops at the first key holding one (Known gaps).
+`tests/test_latex_identifier_keys.py` compiles these keys with the TeX on the machine, in
+English and in French, and CI's LaTeX job installs babel's French, BibTeX's extras and
+biber for it.
 
 The example cites one real work by its DOI, with its record and written entry committed, and
 `manuscript-guard build --offline` builds it. The work is open access under a licence that

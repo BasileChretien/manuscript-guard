@@ -5617,6 +5617,51 @@ def _marked_up() -> Reading:
     return marked_up
 
 
+@reading("build identifier keys")
+def _build_identifier_keys() -> Reading:
+    """The identifier keys a Markdown build finds cited in the main text and the supplement, or
+    named in their front matter's `nocite`, for which it builds both by citeproc
+    (`document.cited_by_identifier`)."""
+    from manuscript_guard.build.assemble import Assembled
+    from manuscript_guard.build.document import cited_by_identifier
+
+    places = {"main": "manuscript/main.md", "supplement": "manuscript/supplementary/S1.md"}
+
+    def read(given: dict[str, dict[str, Any]]) -> list[str]:
+        return list(cited_by_identifier(
+            [Assembled(Path(places[name]), each["text"], tuple(each["nocite"]))
+             for name, each in given.items()]))
+
+    return read
+
+
+@reading("biber keys")
+def _biber_keys() -> Reading:
+    """Whether biber reads the `.bib` of a LaTeX file whose preamble loads biblatex, with
+    the other files it inputs or loads, by path (`identifier_keys.biber_document`, over what
+    the LaTeX reader declares), and the identifier keys its citations name that biber cannot
+    read (`latex_finding`)."""
+    from manuscript_guard.gates.identifier_keys import biber_document, latex_finding
+    from manuscript_guard.text.latex.cite import citations
+    from manuscript_guard.text.latex.structure import read_tree
+
+    def read(given: dict[str, Any]) -> list[Any]:
+        read_as = []
+        for preamble, others in given["preambles"]:
+            text = ("\\documentclass{article}\n" + preamble +
+                    "\\begin{document}\n" + given["body"] + "\n\\end{document}\n")
+            files = {"main.tex": text, **{path: held for path, held in others.items()
+                                          if path.endswith(".tex")}}  # fmt: skip
+            packages = {path: held for path, held in others.items() if path.endswith(".sty")}
+            sources = read_tree(files, "main.tex", packages=packages).sources
+            read_as.append([biber_document(sources),
+                            [use.citekey for use in citations(sources[0], Path("main.tex"))
+                             if latex_finding(use) is not None]])  # fmt: skip
+        return read_as
+
+    return read
+
+
 @reading("unreadable identifier keys")
 def _unreadable_identifier_keys() -> Reading:
     """What G7 says of each identifier key a text cites (`identifier_keys.key_finding`), with

@@ -3683,6 +3683,55 @@ Open, recorded as each change landed:
     it, as in `@doi:10.1016/S0140-6736(20)30183-5<sup>1</sup>`, is read as the DOI's, since a
     SICI DOI holds `<` and `>`, and G7 then refuses the key for a character the DOI does not
     hold, where braces would do. Accepted.
+- **biber's keys are held where a document's own files load biblatex with biber.** G7 refuses
+  an identifier key holding `(`, `)`, `'` or `=` (`identifier-key-latex`) in a document whose
+  files load biblatex with no `backend=` or with biber's. A backend in braces is read without
+  them. A `\PassOptionsToPackage{...}{biblatex}` outside a comment gives its options where TeX
+  reads it before the package is loaded: earlier in the same file, in a file input before
+  that point, or in a package of the author's that a file of the document loads before it
+  (rounds 2 and 3 of #1159). The package's first load decides, and a later one does nothing
+  (round 4); but where a conditional stands in the files read (an `\if...` other than
+  `\iffalse`, an `\If...`, an `\@if...`), the reader keeps both of its branches, and any load
+  with biber decides (round 5; Basile, 2026-12-18). Files the entry does not reach count only
+  where it loads biblatex nowhere, and then any load among them with biber decides. The main
+  text and a supplement compiled apart are each judged by their own files, and a supplement
+  with no `supplementary/main.tex` as the main text (round 1 of #1159).
+  Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble`, `tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands`, `tests/test_corruption.py::test_biblatex_loaded_twice_is_read_by_its_first_load` and `tests/test_corruption.py::test_biblatex_loaded_in_a_conditional_is_read_by_any_load`.
+  - A conditional is found by its name, not as TeX reads it: one that has nothing to do with
+    biblatex counts, and so do, for instance, `\iff`, `\iftrue`, a word after a line break
+    (`\\If`), and a conditional in an `\iffalse` block, a `comment` environment or a
+    verbatim one. Beside any of these, a paper that loads biblatex twice, BibTeX's backend
+    first and biber's after, is held to biber's keys, though LaTeX compiles it with BibTeX.
+    Others are not found, for instance `\notbool`, `\unlessboolexpr` and an expl3 predicate
+    with no `_if`, and a `\PassOptionsToPackage` in a branch counts as though TeX took it: such
+    a paper may be judged by BibTeX's load, though biber compiles it (round 6 of #1159).
+    Accepted.
+  - A class file, a package installed outside the manuscript folder, or a package of the
+    author's that only another package loads, that loads biblatex or gives it its backend is
+    not read: a paper whose class loads it with biber is not held to biber's keys, and its
+    LaTeX build cites nothing under such a key. A package of the author's beside the paper
+    that a file of the document loads is read (rounds 2 and 4 of #1159). Accepted.
+  - A Markdown paper whose journal's profile asks for biblatex is held to biber's keys from
+    drafting on, though a build for Word reads them with citeproc (Basile, keys by engine,
+    2026-12-17).
+    Pinned by `tests/test_corruption.py::test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys`.
+  - Where such a key is cited all the same, biber reads none of the `.bib`, and every
+    citation of the document is left undefined. The build lists the citations LaTeX left
+    undefined, each key taken to the first quotation mark of LaTeX's warning, so a key
+    holding `'` is not among them.
+    Pinned by `tests/test_latex_identifier_keys.py::test_biber_cannot_read_a_key_holding_what_g7_says_it_cannot`.
+  - Biber 2.19, TeX Live 2023's (CI's latex job, 2026-12-18), reads a key holding `'`, which
+    biber 2.24 refuses. G7 refuses it under every biber, so a paper compiled with the older
+    one is told of a key its biber reads.
+    Pinned by `tests/test_latex_identifier_keys.py::test_biber_cannot_read_a_key_holding_what_g7_says_it_cannot`.
+- **natbib loaded after babel's French stops at an identifier key.** babel's French makes
+  `:` an active character, and a LaTeX paper that loads natbib after it stops at the first
+  key holding one, every identifier key among them ("Missing \endcsname inserted", measured
+  under MiKTeX with the LaTeX of 2026-11-01, 2026-12-17). natbib loaded before babel, babel's
+  `shorthands=off`, plain `\cite` and biblatex each compile such a key. G7 does not read the
+  order a paper loads its packages in, so it says nothing, and the build stops at the
+  citation's line. A Markdown paper built with `--latex` is given English and is not
+  concerned. Accepted.
 - **A written entry holds what the record keeps, and no more.** The record keeps no issue
   number, no publisher and no preprint server's name from Crossref, so a written article has
   no issue, a book Crossref registered no publisher, and a preprint Crossref registered,

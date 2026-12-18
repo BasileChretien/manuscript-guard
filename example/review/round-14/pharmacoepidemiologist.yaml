@@ -1,0 +1,28 @@
+# Findings go below, each with an id, a severity and the finding itself. An empty
+# list is a reviewer who found nothing, which is a claim in its own right.
+schema: manuscript-guard/review/1
+round: 14
+reviewer: pharmacoepidemiologist
+reviewed_by: Claude Code
+reviewed_on: '2026-12-17'
+manuscript_sha256: c98b12a785209fb314e93a234c6e95e16fd6c031b2707c50e5433077726122d3
+file_sha256:
+  main.md: aa8e31db3daaeb07290db40a478df2c0290663381b40d9bfea4a0b3fb1c518fa
+  supplementary/S1_code_lists.md: 8c462c203bf3c08ac5ced6eaf25d38b56f2239502952f8d8e6b3d23cbb05b9b3
+  supplementary/S2_controls.md: c660fdcbde7c96d4cb85e6443ef7d425964b35dc2f4b1c69eeb6f2f5b2c970f8
+verdict: pass
+summary: The new sentence in the Discussion says that published disproportionality analyses
+  have multiplied and that concern about their transparency and their misreading has grown
+  with them. The stored full text of Fusaroli et al. (2024) says both, in its abstract and
+  in its second section, and the recorded passage is the abstract's. The sentence claims nothing
+  about this study, so nothing in the design needs to change for it.
+findings:
+- id: r14-pe-01
+  severity: comment
+  where: Discussion, the paragraph on published disproportionality analyses
+  finding: The sentence names the concern about such analyses but not how this one meets it.
+    The paragraph before it already keeps disproportionate reporting apart from incidence,
+    and the limitations after it name notoriety bias and the unknown denominator; one clause
+    joining the new sentence to those would show the reader why it stands in this paper's
+    Discussion.
+reading_sha256: d8afcde08acd9bae3824042ba05d8c7b92ffa3b532cd2849796f1e4263747f15

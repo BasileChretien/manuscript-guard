@@ -157,6 +157,7 @@ def render(project, items=()) -> Paper:
     from manuscript_guard.build.document import BuildError, pandoc
     from manuscript_guard.checking.placing import Placing, placing, texts_of
     from manuscript_guard.checking.resting import literature
+    from manuscript_guard.checking.resting_argued import argued
     from manuscript_guard.checking.resting_code import Reviews, methods
     from manuscript_guard.contracts import ContractError, load_namespace
     from manuscript_guard.gates.review import document_digest
@@ -171,7 +172,8 @@ def render(project, items=()) -> Paper:
                                "says why")  # fmt: skip
         texts = texts_of(project)
         rests = [replace(rest, record={**rest.record, "id": number}) for number, rest in
-                 enumerate([*literature(project, texts), *methods(project, texts, results)])]
+                 enumerate([*literature(project, texts), *methods(project, texts, results),
+                            *argued(project, texts)])]
         asked = (placing(project, items, namespace, exe, rests, texts) if items or rests
                  else Placing())  # fmt: skip
         inserts = asked.inserts()

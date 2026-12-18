@@ -97,16 +97,19 @@ def test_pandoc_is_the_version_the_suite_runs_with() -> None:
 def test_tex_live_is_the_latex_jobs() -> None:
     """The packages a LaTeX manuscript is compiled with, and pdftotext, are those
     manuscript-guard's own LaTeX tests pass with: the latex job's list, which its install
-    step installs."""
+    step installs, but for those its `TEX_FOR_TESTS_ONLY` names, which only its tests of
+    identifier keys need and an author adds with `tex-packages` (A1, Basile, 2026-12-17)."""
     job = _yaml(CI)["jobs"]["latex"]
     (install,) = [s["run"] for s in job["steps"] if "sudo apt-get install" in s.get("run", "")]
     options = "--no-install-recommends -o APT::Keep-Downloaded-Packages=true"
     assert install.rstrip().endswith(f" {options} $TEX_PACKAGES")
-    wanted = set(job["env"]["TEX_PACKAGES"].split())
+    installed = set(job["env"]["TEX_PACKAGES"].split())
+    tests_only = set(job["env"]["TEX_FOR_TESTS_ONLY"].split())
+    assert tests_only and tests_only <= installed, tests_only - installed
     script = _step("pdftotext, and TeX Live for a LaTeX manuscript")["run"]
     listed = {word for group in re.findall(r"packages\+?=\(([^)]*)\)", script)
               for word in group.split() if not word.startswith('"')}  # fmt: skip
-    assert listed == wanted
+    assert listed == installed - tests_only
 
 
 def test_the_latex_job_keeps_its_tex_packages_under_one_key() -> None:
@@ -175,6 +178,8 @@ _STAND_INS = {"apt-get": _APT, "apt-cache": _APT,
               "sleep": '#!/usr/bin/env bash\necho "$*" >> "$STATE/sleeps"\n'}  # fmt: skip
 _TEX = ["latexmk", "texlive-latex-base", "texlive-latex-recommended",
         "texlive-fonts-recommended", "cm-super-minimal", "texlive-luatex"]  # fmt: skip
+#: What the latex job installs for its tests of identifier keys alone, after the rest (A1).
+_TESTS_ONLY = _yaml(CI)["jobs"]["latex"]["env"]["TEX_FOR_TESTS_ONLY"].split()
 
 
 def _install_step(which: str) -> tuple[str, dict]:
@@ -236,7 +241,7 @@ _POSIX = pytest.mark.skipif(
     [("action", {}, ["poppler-utils"]),
      ("action", {"LATEX": "true", "EXTRA": "texlive-science  texlive-lang-french"},
       ["poppler-utils", *_TEX, "texlive-science", "texlive-lang-french"]),
-     ("latex job", {}, [*_TEX, "poppler-utils"])],
+     ("latex job", {}, [*_TEX, "poppler-utils", *_TESTS_ONLY])],
     ids=["action", "action, LaTeX", "latex job"],
 )  # fmt: skip
 def test_an_index_that_came_short_is_fetched_again(

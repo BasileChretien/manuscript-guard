@@ -38,10 +38,13 @@ from manuscript_guard.gates.cited_as_typed import typed_only
 from manuscript_guard.gates.duplicates import check_duplicates
 from manuscript_guard.gates.identifier_confirmation import check_confirmed
 from manuscript_guard.gates.identifier_keys import (
+    biber_reads,
     entries_finding,
     identified,
+    identifier_key,
     isbn_finding,
     key_finding,
+    latex_finding,
     looked_up,
     unwritten_finding,
 )
@@ -70,6 +73,16 @@ def bib_keys(project: Project) -> frozenset[str]:
     if not path.exists():
         return frozenset()
     return frozenset(_BIB_KEY.findall(path.read_text(encoding="utf-8", errors="replace")))
+
+
+def _of_supplement(project: Project, path) -> bool:
+    """Whether a cited file is of the supplement, as the build finds it: under the manuscript
+    folder `paths.manuscript` names, in its `supplementary/` (round 2 of #1159)."""
+    from manuscript_guard.gates.numbers import is_supplementary
+
+    where = Path(path)
+    return is_supplementary(project.path("manuscript"),
+                            where if where.is_absolute() else project.root / where)
 
 
 def check_citations(project: Project, literature: Literature) -> Report:
@@ -165,12 +178,19 @@ def check_citations(project: Project, literature: Literature) -> Report:
             )
         )
     weighed: set[str] = set()
+    # Where biber reads references.bib, a key it cannot read is said (A1, by engine).
+    # Each document by its own preamble: the main text's or the supplement's (round 1 of #1159).
+    biber = (biber_reads(project) if any(identifier_key(use.citekey) for use in uses)
+             else frozenset())  # fmt: skip
     for use in uses:
         if added and use.citekey == software.KEY:
             continue
         # A DOI, PMID, arXiv identifier or ISBN cited as the key: what is wrong with it is
         # said in place of a key that resolves to nothing (`gates/identifier_keys.py`).
-        if (wrong := key_finding(use, known)) is not None:
+        wrong = key_finding(use, known) or (latex_finding(use)
+                                            if _of_supplement(project, use.path) in biber
+                                            else None)  # fmt: skip
+        if wrong is not None:
             report = report.with_findings(wrong)
             continue
         # A book's entry written from one catalogue's word, said where it is first cited.

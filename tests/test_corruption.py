@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import EXAMPLE_DOI_CITED, EXAMPLE_DOI_KEY, cited_from_zotero_alone
 from test_audit_claims import registries  # noqa: F401 - loopback registries, for a report
 
 from manuscript_guard.contracts import load_namespace, load_project
@@ -21995,7 +21996,7 @@ def test_g7_places_each_cited_statement_of_the_twin_at_its_tex_line(project: Pat
     entry = _twin(project)
     text = entry.read_text(encoding="utf-8")
     words = ("In a national cohort", "exceeds the class-level estimate",
-             "is the only population-level figure")  # fmt: skip
+             "is the only population-level figure", "a lack of transparency")  # fmt: skip
     starts = [text.rindex("\n\n", 0, text.index(said)) + 2 for said in words]
     lines = [text.count("\n", 0, start) + 1 for start in starts]
     cited = cited_sentences(citing_documents(load_project(project)[0]))
@@ -22487,7 +22488,8 @@ def test_a_reference_looked_up_and_found_as_cited_passes(project: Path) -> None:
     _looked_up(project)
     found = _g7_codes(project)
     assert not {c for c, s in found.items() if s != "info"}, found
-    assert _g7(project).counts["references_looked_up"] == 1
+    # This one, and the work the example cites by its DOI, whose record is committed (A1).
+    assert _g7(project).counts["references_looked_up"] == 2
 
 
 @pytest.mark.parametrize(
@@ -24512,6 +24514,225 @@ def test_an_identifier_key_pandoc_cannot_read_in_a_bib_is_refused_and_nothing_wr
             "references.bib; cite it under a key of your own") in printed, printed
 
 
+#: DOIs holding a character biber cannot read in a key, and one holding none; and what G7
+#: says of the first three where biber reads references.bib (2026-12-17).
+_BIBER_DOIS = {
+    _CUT_LANCET: '"(" and ")"', "doi:10.5555/a=b": '"="', "doi:10.5555/it's": "\"'\"",
+}
+_BIBER_READS = "doi:10.1038/nature12373"
+_BIBER_SAID = (
+    "is cited by its DOI, which holds {held}: biber cannot read a key holding {them} in "
+    "references.bib, so the LaTeX build cites nothing under it"
+)
+
+
+def _latex_citing(root: Path, package: str, *keys: str) -> None:
+    """The project's manuscript as one LaTeX file loading `package` and citing `keys`."""
+    folder = root / "manuscript"
+    for path in folder.rglob("*.md"):
+        path.unlink()
+    cited = "".join(f"A claim \\cite{{{key}}}.\n\n" for key in keys)
+    (folder / "main.tex").write_text(
+        "\\documentclass{article}\n" + package + "\n\\begin{document}\n"
+        "\\section{Introduction}\n" + cited + "\\end{document}\n", encoding="utf-8")
+
+
+def _biber_said(root: Path) -> list[str]:
+    return [f.message for f in _g7(root).failures if f.code == "identifier-key-latex"]
+
+
+def test_an_identifier_key_biber_cannot_read_is_refused_where_biber_reads_the_bib(
+    project: Path,
+) -> None:
+    """biber refuses a key holding "(", ")", "'" or "=", which BibTeX takes, and a Lancet DOI
+    holds two: so a LaTeX paper whose biblatex reads references.bib with biber, its default
+    backend, is told to cite such a work under a key of its own, and one built by BibTeX is
+    told nothing (A1, keys by engine)."""
+    keys = (*_BIBER_DOIS, _BIBER_READS)
+    _latex_citing(project, "\\usepackage[style=numeric]{biblatex}\n\\addbibresource{x.bib}",
+                  *keys)  # fmt: skip
+    assert _biber_said(project) == [
+        f"\\cite{{{key}}} " + _BIBER_SAID.format(held=held,
+                                                 them="them" if " and " in held else "it")
+        for key, held in _BIBER_DOIS.items()
+    ]
+    for package in ("\\usepackage[backend=bibtex,\n  style=numeric]{biblatex}",
+                    "\\usepackage[numbers]{natbib}", ""):
+        _latex_citing(project, package, *keys)
+        assert _biber_said(project) == [], package
+
+
+def test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble(
+    project: Path,
+) -> None:
+    """biblatex takes the options a `\\PassOptionsToPackage` gives it ahead, and a backend in
+    braces: BibTeX then reads references.bib, and G7 said biber could not (round 1 of #1159).
+    A pass in a comment gives nothing. And a supplement compiled apart with biber holds its
+    own keys, not the main text's, which BibTeX reads."""
+    for package, said in (
+        ("\\PassOptionsToPackage{backend=bibtex}{biblatex}\n\\usepackage{biblatex}", 0),
+        ("\\PassOptionsToPackage{style=numeric, backend=bibtex8}{csquotes,biblatex}\n"
+         "\\usepackage[sorting=nyt]{biblatex}", 0),
+        ("\\usepackage[backend={bibtex}]{biblatex}", 0),
+        ("% \\PassOptionsToPackage{backend=bibtex}{biblatex}\n\\usepackage{biblatex}", 1),
+        ("\\PassOptionsToPackage{backend=bibtex}{biblatex}\n"
+         "\\usepackage[backend=biber]{biblatex}", 1),
+        # LaTeX ignores a pass after the package is loaded (round 2 of #1159).
+        ("\\usepackage{biblatex}\n\\PassOptionsToPackage{backend=bibtex}{biblatex}", 1),
+        # A package of the author's beside the paper is read as the paper is.
+        ("\\usepackage{mine}", 1),
+    ):
+        (project / "manuscript" / "mine.sty").write_text("\\RequirePackage{biblatex}\n",
+                                                        encoding="utf-8")  # fmt: skip
+        _latex_citing(project, package, _CUT_LANCET)
+        assert len(_biber_said(project)) == said, package
+    _latex_citing(project, "\\usepackage[numbers]{natbib}", _CUT_LANCET)
+    supplement = project / "manuscript" / "supplementary"
+    supplement.mkdir(exist_ok=True)
+    (supplement / "main.tex").write_text(
+        "\\documentclass{article}\n\\usepackage{biblatex}\n\\begin{document}\n"
+        f"\\section{{Supplementary methods}}\nA claim \\cite{{{_CUT_LANCET}}}.\n"
+        "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    found = [f for f in _g7(project).failures if f.code == "identifier-key-latex"]
+    assert [Path(f.path).parts[-2:] for f in found] == [("supplementary", "main.tex")], found
+    # A supplement with no entry of its own is compiled only where the main text inputs it.
+    (supplement / "main.tex").unlink()
+    (supplement / "extra.tex").write_text(f"A claim \\cite{{{_CUT_LANCET}}}.\n",
+                                          encoding="utf-8")  # fmt: skip
+    assert _biber_said(project) == []
+    _latex_citing(project, "\\usepackage{biblatex}", _CUT_LANCET)
+    found = [f for f in _g7(project).failures if f.code == "identifier-key-latex"]
+    assert sorted(Path(f.path).name for f in found) == ["extra.tex", "main.tex"], found
+
+
+def test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands(
+    project: Path,
+) -> None:
+    """The reader lists a file, then the packages of the author's it loads, then the files it
+    inputs, which is not the order TeX reads them in. A `\\PassOptionsToPackage` of BibTeX's
+    in a file the preamble inputs, or in the author's package, ahead of `\\usepackage{biblatex}`
+    was taken for one after it, and G7 held a paper BibTeX compiles to biber's keys (round 3
+    of #1159). One after the package is still ignored, as LaTeX ignores it."""
+    folder = project / "manuscript"
+    passed = "\\PassOptionsToPackage{backend=bibtex}{biblatex}\n"
+    for package, files, said in (
+        ("\\input{preamble}\n\\usepackage{biblatex}", {"preamble.tex": passed}, 0),
+        ("\\usepackage{mine}\n\\usepackage{biblatex}", {"mine.sty": passed}, 0),
+        ("\\input{setup/first}\n\\usepackage{biblatex}",
+         {"setup/first.tex": "\\input{setup/second}\n", "setup/second.tex": passed}, 0),
+        ("\\usepackage{biblatex}\n\\input{preamble}", {"preamble.tex": passed}, 1),
+        ("\\usepackage{biblatex}\n\\usepackage{mine}", {"mine.sty": passed}, 1),
+    ):
+        for name, text in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text, encoding="utf-8")
+        _latex_citing(project, package, _CUT_LANCET)
+        assert len(_biber_said(project)) == said, package
+        for name in files:
+            (folder / name).unlink()
+
+
+def test_biblatex_loaded_twice_is_read_by_its_first_load(project: Path) -> None:
+    """LaTeX loads a package once, and a later `\\usepackage` or `\\RequirePackage` of it does
+    nothing: a paper that loads biblatex with BibTeX's backend, then again with none, in its
+    own file or in the author's package, is compiled with BibTeX. G7 judged each load, and held
+    it to biber's keys (round 4 of #1159)."""
+    mine = project / "manuscript" / "mine.sty"
+    mine.write_text("\\RequirePackage{biblatex}\n", encoding="utf-8")
+    for package in ("\\usepackage[backend=bibtex]{biblatex}\n\\usepackage{biblatex}",
+                    "\\usepackage[backend=bibtex]{biblatex}\n\\usepackage{mine}"):
+        _latex_citing(project, package, _CUT_LANCET)
+        assert _biber_said(project) == [], package
+    _latex_citing(project, "\\usepackage{mine}\n\\usepackage[backend=bibtex]{biblatex}",
+                  _CUT_LANCET)  # fmt: skip
+    assert len(_biber_said(project)) == 1
+
+
+def test_biblatex_loaded_in_a_conditional_is_read_by_any_load(project: Path) -> None:
+    """The LaTeX reader keeps both branches of a conditional, and which one TeX takes is not
+    known: a paper that loads biblatex with BibTeX's backend in one branch and with none in
+    the other may be compiled with biber, and G7 holds it to biber's keys, though the first
+    load is BibTeX's. An `\\iffalse` block the reader drops is no such conditional. Files the
+    entry does not reach count only where it loads biblatex nowhere, and then any load among
+    them with biber does (round 5 of #1159; Basile, 2026-12-18)."""
+    for package in ("\\newif\\ifbibtex\n\\bibtexfalse\n\\ifbibtex\n"
+                    "\\usepackage[backend=bibtex]{biblatex}\n\\else\n\\usepackage{biblatex}\n\\fi",
+                    "\\IfFileExists{refs.bbl}{\\usepackage[backend=bibtex]{biblatex}}"
+                    "{\\usepackage{biblatex}}"):
+        _latex_citing(project, package, _CUT_LANCET)
+        assert len(_biber_said(project)) == 1, package
+    _latex_citing(project, "\\iffalse\n\\usepackage{biblatex}\n\\fi\n"
+                  "\\usepackage[backend=bibtex]{biblatex}\n\\usepackage{biblatex}", _CUT_LANCET)
+    assert _biber_said(project) == []
+    folder = project / "manuscript"
+    (folder / "a.tex").write_text("\\usepackage[backend=bibtex]{biblatex}\n", encoding="utf-8")
+    (folder / "b.tex").write_text("\\usepackage{biblatex}\n", encoding="utf-8")
+    _latex_citing(project, "", _CUT_LANCET)
+    assert len(_biber_said(project)) == 1
+    _latex_citing(project, "\\usepackage[backend=bibtex]{biblatex}", _CUT_LANCET)
+    assert _biber_said(project) == []
+
+
+def test_a_backslash_and_a_long_run_of_if_are_scanned_in_linear_time(assert_linear) -> None:
+    """Round 6 of #1159: the pattern of expl3's conditionals read a backslash and `_if`
+    repeated with no colon in time quadratic in the run, in every file the walk reads."""
+    from manuscript_guard.gates.identifier_keys import biber_document
+    from manuscript_guard.text.latex.structure import read_tree
+
+    def sources(count: int):
+        text = ("\\documentclass{article}\n\\usepackage{biblatex}\n\\" + "_if" * count
+                + "\n\\begin{document}\nA claim.\n\\end{document}\n")
+        return read_tree({"main.tex": text}, "main.tex").sources
+
+    assert_linear(sources, biber_document, 2000, "a backslash and `_if` repeated")
+
+
+def test_a_supplement_compiled_with_biber_is_its_own_under_a_manuscript_folder_renamed(
+    project: Path,
+) -> None:
+    """The supplement is found under the folder `paths.manuscript` names, as the build finds
+    it: a supplement compiled apart with biber is held to biber's keys, and the main text,
+    which BibTeX reads, is not (round 2 of #1159)."""
+    import shutil
+
+    import yaml
+
+    _latex_citing(project, "\\usepackage[numbers]{natbib}", _CUT_LANCET)
+    shutil.move(str(project / "manuscript"), str(project / "tex"))
+    paper = project / "paper.yaml"
+    document = yaml.safe_load(paper.read_text(encoding="utf-8"))
+    document["paths"] = {**document.get("paths", {}), "manuscript": "tex"}
+    paper.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    supplement = project / "tex" / "supplementary"
+    supplement.mkdir(exist_ok=True)
+    (supplement / "main.tex").write_text(
+        "\\documentclass{article}\n\\usepackage{biblatex}\n\\begin{document}\n"
+        f"\\section{{Supplementary methods}}\nA claim \\cite{{{_CUT_LANCET}}}.\n"
+        "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    found = [f for f in _g7(project).failures if f.code == "identifier-key-latex"]
+    assert [Path(f.path).parts[-2:] for f in found] == [("supplementary", "main.tex")], found
+
+
+def test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys(
+    project: Path,
+) -> None:
+    """`submit --latex` builds a Markdown paper with biblatex where its journal's profile asks
+    for it, and biber then reads references.bib: the keys it cannot read are said, and under
+    BibTeX they are not."""
+    import yaml
+
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nA claim [@{{{_CUT_LANCET}}}].\n", encoding="utf-8")  # fmt: skip
+    assert _biber_said(project) == []
+    profile = project / "profiles" / "journals" / "demo-journal.yaml"
+    document = yaml.safe_load(profile.read_text(encoding="utf-8"))
+    for kind, said in (("biblatex", 1), ("bibtex", 0)):
+        document["latex"] = {"bibliography": {"kind": kind}}
+        profile.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+        assert len(_biber_said(project)) == said, kind
+
+
 def test_an_entry_written_by_hand_under_a_key_pandoc_cannot_read_is_refused_and_kept(
     project: Path,
 ) -> None:
@@ -24598,13 +24819,12 @@ def test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_rea
 def test_an_entry_written_before_such_keys_were_refused_leaves_the_block(project: Path) -> None:
     """A block `lookup` wrote with a SICI DOI's entry in it, before the refusal: G7 says the
     block is not what the records write, and writing it again takes the entry out."""
-    from manuscript_guard.literature.written import BEGIN, END, current
+    from manuscript_guard.literature.written import current, with_block
 
-    _cite_by_identifier(project, _CUT_SICI)
+    _cite_alone_by_identifier(project, _CUT_SICI)
     bib = project / "literature" / "references.bib"
     old = f"@article{{{_CUT_SICI},\n  title = {{Two methods}},\n}}\n"
-    bib.write_text(bib.read_text(encoding="utf-8") + f"\n{BEGIN}\n{old}{END}\n",
-                   encoding="utf-8")  # fmt: skip
+    bib.write_bytes(with_block(bib.read_text(encoding="utf-8"), old).encode("utf-8"))
     assert {"identifier-key-unreadable", "identifier-entries-stale"} <= _codes(project)
     _write_entries(project, _CUT_SICI)
     assert _CUT_SICI not in current(load_project(project)[0])
@@ -24616,6 +24836,13 @@ def _cite_by_identifier(root: Path, *keys: str) -> None:
     cited = "; ".join(f"@{key}" for key in keys)
     main.write_text(main.read_text(encoding="utf-8") + f"\nRegistries agree [{cited}].\n",
                     encoding="utf-8")  # fmt: skip
+
+
+def _cite_alone_by_identifier(root: Path, *keys: str) -> None:
+    """`_cite_by_identifier`, the example's own DOI citation and the block `lookup` wrote for
+    it taken out first: for a test that writes or reads the block with its own keys alone."""
+    cited_from_zotero_alone(root)
+    _cite_by_identifier(root, *keys)
 
 
 def _identifier_record(root: Path, key: str, *, on: str = "2026-10-01", schema: str = "",
@@ -24716,7 +24943,7 @@ def test_an_identifier_key_s_record_edited_after_lookup_writes_no_entry(project:
 def test_a_written_entry_is_checked_as_an_entry_with_its_identifier_is(project: Path) -> None:
     """The record checks run on a written entry: a retraction fails it from drafting, and
     its title, year and authors agree with the record they were written from."""
-    _cite_by_identifier(project, _DOI_KEY, _PMID_KEY)
+    _cite_alone_by_identifier(project, _DOI_KEY, _PMID_KEY)
     retracted = {**_KEYED_WORK, "updated_by": [{"type": "retraction", "doi": "10.5555/n.1",
                                                 "date": "2023-02-06", "source": "publisher"}]}
     _identifier_record(project, _DOI_KEY, crossref=retracted,
@@ -24739,7 +24966,7 @@ def test_the_written_entries_not_as_the_records_write_them_are_stale(project: Pa
     lines out of pair: each is said, and `lookup` writes the block again."""
     from manuscript_guard.literature.written import BEGIN
 
-    _cite_by_identifier(project, _DOI_KEY)
+    _cite_alone_by_identifier(project, _DOI_KEY)
     _identifier_record(project, _DOI_KEY, crossref=_KEYED_WORK)
     _identifier_record(project, _PMID_KEY, pubmed=_KEYED_SUMMARY)
     bib = project / "literature" / "references.bib"
@@ -24795,7 +25022,7 @@ def _codes(root: Path) -> set[str]:
 def test_a_doi_only_datacite_knows_is_written_from_datacite_s_record(project: Path) -> None:
     """A dataset's DOI: its entry is written from the creators, the publisher and the year
     DataCite keeps, and nothing says it has none."""
-    _cite_by_identifier(project, _DOI_KEY)
+    _cite_alone_by_identifier(project, _DOI_KEY)
     _identifier_record(project, _DOI_KEY, crossref={"status": "absent"}, datacite={
         "status": "found", "doi": _KEYED_DOI, "type": "Dataset", "title": "Liver injury data",
         "year": 2020, "authors": [{"family": "Doe", "given": "Jane"}], "publisher": "Dryad"})
@@ -24811,7 +25038,7 @@ def test_an_arxiv_key_is_written_and_said_published_since(project: Path) -> None
     `IsVersionOf` is the journal's version, which G7 says, and the version's year is the
     work's, not a year that disagrees."""
     key = "arxiv:1207.7214v2"
-    _cite_by_identifier(project, key)
+    _cite_alone_by_identifier(project, key)
     _identifier_record(project, key, datacite=_PREPRINT)
     _write_entries(project, key)
     bib = (project / "literature" / "references.bib").read_text(encoding="utf-8")
@@ -24866,7 +25093,7 @@ def test_an_isbn_on_one_catalogue_s_word_is_unconfirmed_from_internal_review(
     disagree; not where they agree. An ISBN-10 key is bound to the ISBN-13 it equals."""
     from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, apply_stage
 
-    _cite_by_identifier(project, _ISBN_KEY)
+    _cite_alone_by_identifier(project, _ISBN_KEY)
     bib = project / "literature" / "references.bib"
     for citoid, said in (
         ({"status": "absent"}, "only Open Library has it, and Citoid does not"),
@@ -24965,6 +25192,144 @@ def test_an_isbn_key_s_record_of_another_isbn_is_not_its_record(project: Path) -
     assert "identifier-key-not-looked-up" in _codes(project)
 
 
+# The work the example cites by its DOI, open access and stored, its record and entry committed.
+_EXAMPLE_DOI_KEY = EXAMPLE_DOI_KEY
+_EXAMPLE_DOI_CITED = EXAMPLE_DOI_CITED
+
+
+def _no_zotero_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Zotero that fails the test if a build asks it anything or fetches its filter."""
+    from manuscript_guard.build import document
+
+    def asked(*_args, **_kwargs):
+        raise AssertionError("the build asked Zotero, or fetched Better BibTeX's filter")
+
+    monkeypatch.setattr(document, "ensure_zotero_lua", asked)
+    monkeypatch.setattr(document, "_require_zotero", asked)
+
+
+def _zotero_fields(document: Path) -> int:
+    with zipfile.ZipFile(document) as archive:
+        return archive.read("word/document.xml").decode("utf-8").count("ADDIN ZOTERO")
+
+
+def test_a_paper_citing_a_work_by_its_doi_is_built_by_citeproc_and_asks_zotero_nothing(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A work cited by its identifier has no Zotero item, so a live build of the example asked
+    Zotero for it and stopped. `build` with no `--offline` builds the paper and its supplement
+    as `--offline` does, asks Zotero nothing, and says so (the design's answer 3)."""
+    from manuscript_guard.cli import main
+
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project)]) == 0
+    said = capsys.readouterr().out
+    assert f"cites @{_EXAMPLE_DOI_KEY} by its identifier, so the paper and its supplement" in said
+    assert "Word's Zotero fields need every key to be Zotero's" in said, said
+    assert "manuscript.docx (offline)" in said, said
+    built = project / "build" / "manuscript.docx"
+    assert _zotero_fields(built) == 0
+    with zipfile.ZipFile(built) as archive:
+        assert "Fusaroli" in archive.read("word/document.xml").decode("utf-8")
+
+
+def test_a_key_pandoc_cannot_read_is_no_zotero_key_and_its_paper_is_built_by_citeproc(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A DOI key pandoc cannot read in references.bib, which G7 refuses (#1156), has no Zotero
+    item either: a paper whose only identifier key is one, built past the checks, is built by
+    citeproc as `--offline` builds it, and Zotero is asked nothing about it."""
+    from manuscript_guard.cli import main
+
+    cited_from_zotero_alone(project)
+    text = main_md(project).read_text(encoding="utf-8")
+    main_md(project).write_text(text + "\nA claim [@{doi:10.5555/a,b}].\n", encoding="utf-8")
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    # Named in braces, as it is cited: pandoc ends a plain key at the comma.
+    assert "cites @{doi:10.5555/a,b} by its identifier" in said, said
+    assert _zotero_fields(project / "build" / "manuscript.UNCHECKED.docx") == 0
+
+
+def test_a_work_cited_by_its_doi_in_the_supplement_alone_is_built_by_citeproc_in_both(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The supplement's key is read too, and both documents are citeproc's, so neither has a
+    reference list Zotero fills beside one citeproc wrote."""
+    from manuscript_guard.cli import main
+
+    paper = main_md(project)
+    paper.write_text(paper.read_text(encoding="utf-8").replace(_EXAMPLE_DOI_CITED, ""),
+                     encoding="utf-8")  # fmt: skip
+    supplement = next((project / "manuscript" / "supplementary").glob("*.md"))
+    supplement.write_text(supplement.read_text(encoding="utf-8")
+                          + f"\nReporting has drawn concern{_EXAMPLE_DOI_CITED}.\n",
+                          encoding="utf-8")  # fmt: skip
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    assert "by its identifier, so the paper and its supplement" in said, said
+    assert "(offline)" in said, said
+    for document in (project / "build").glob("*.docx"):
+        assert _zotero_fields(document) == 0, document
+
+
+def test_a_work_a_nocite_names_by_its_doi_is_printed_and_a_paper_alone_names_no_supplement(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A `nocite` naming a work by its identifier asks for a work Zotero has no item for, and
+    only citeproc prints a `nocite`: the build is citeproc's, and the work is printed (round 1
+    of #1159). With no supplement, the note names the paper alone."""
+    import shutil
+
+    from manuscript_guard.cli import main
+
+    paper = main_md(project)
+    text = paper.read_text(encoding="utf-8").replace(_EXAMPLE_DOI_CITED, "")
+    paper.write_text(text.replace("---\n", f'---\nnocite: "@{_EXAMPLE_DOI_KEY}"\n', 1),
+                     encoding="utf-8")  # fmt: skip
+    shutil.rmtree(project / "manuscript" / "supplementary")
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--skip-checks"]) == 0
+    said = capsys.readouterr().out
+    assert f"cites @{_EXAMPLE_DOI_KEY} by its identifier, so the paper is built as `build " \
+        "--offline` builds it" in said, said
+    built = project / "build" / "manuscript.UNCHECKED.docx"
+    assert _zotero_fields(built) == 0
+    with zipfile.ZipFile(built) as archive:
+        assert "Fusaroli" in archive.read("word/document.xml").decode("utf-8")
+
+
+def test_a_build_given_offline_says_no_word_of_citeproc_and_a_zotero_paper_is_built_live(
+    project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """`--offline` was asked, so the note is not said; and a paper whose every key is Zotero's
+    is built live, as before: the identifier key in a comment is no citation."""
+    from manuscript_guard.cli import main
+
+    _no_zotero_asked(monkeypatch)
+    assert main(["build", str(project), "--offline"]) == 0
+    assert "by its identifier" not in capsys.readouterr().out
+    text = main_md(project).read_text(encoding="utf-8")
+    main_md(project).write_text(
+        text.replace(_EXAMPLE_DOI_CITED, "") + f"\n<!-- {_EXAMPLE_DOI_CITED} -->\n",
+        encoding="utf-8")  # fmt: skip
+    monkeypatch.undo()
+    from manuscript_guard.build import document
+
+    reached: list[str] = []
+
+    def stopped(_cache):
+        reached.append("filter")
+        raise document.BuildError("stopped where the live build fetches its filter")
+
+    monkeypatch.setattr(document, "ensure_zotero_lua", stopped)
+    monkeypatch.setattr(document, "_require_zotero", lambda keys: merge_all([]))
+    assert main(["build", str(project), "--skip-checks"]) == 2
+    assert reached == ["filter"] and "by its identifier" not in capsys.readouterr().out
+
+
 # An identifier key's written entry names the work its registry has under the identifier, so
 # G7's comparisons of the entry with the record always agree. Before submission each such key
 # needs a person's word that it is the work cited: a passage found in its stored source, a
@@ -25006,6 +25371,26 @@ def test_an_identifier_key_no_person_confirmed_fails_at_submission(project: Path
     assert _UNCONFIRMED not in {f.code for f in review.failures}
     submission, _ = apply_stage(report, SUBMISSION)
     assert _UNCONFIRMED in {f.code for f in submission.failures}
+
+
+def test_the_example_s_doi_is_confirmed_by_its_passage_and_fails_at_submission_without_it(
+    project: Path,
+) -> None:
+    """The example cites a real work by its DOI and records a passage of it, found in its
+    stored source, which confirms the key: G7 asks nothing of it. Without that passage the key
+    fails at submission, naming the work its DOI resolved to (A1, the build's PR with 2c)."""
+    from manuscript_guard.policy import SUBMISSION, apply_stage
+
+    assert _unconfirmed(project) == []
+    passages = project / "literature" / "passages.yaml"
+    text = passages.read_text(encoding="utf-8")
+    at = text.index(f'    citekey: "{EXAMPLE_DOI_KEY}"')
+    start, end = text.rindex("  - sentence:", 0, at), text.find("\n  - ", at)
+    passages.write_text(text[:start] + (text[end + 1:] if end != -1 else ""), encoding="utf-8")
+    submission, _ = apply_stage(_g7(project), SUBMISSION)
+    found = [f.message for f in submission.failures if f.code == _UNCONFIRMED]
+    assert len(found) == 1 and found[0].startswith(f"@{EXAMPLE_DOI_KEY} is cited by its DOI"), found
+    assert "(Fusaroli, 2024)" in found[0], found
 
 
 def test_a_key_with_an_entry_of_the_author_s_own_needs_no_confirmation(project: Path) -> None:
@@ -42595,10 +42980,11 @@ def test_every_way_of_losing_a_reading_fails_a_submission(project: Path, name: s
 
 def test_the_example_s_own_rounds_are_read_as_they_were(project: Path) -> None:
     """One record a reviewer, no readers named: nothing about them changed. Rounds three to
-    thirteen read revisions with the earlier rounds in front of them, so the thirteenth
-    supersedes the twelve before it and each says it was not blinded. Round 11 read main.md
-    and S1 as they stand, so its record is not superseded; the controls' S2, which rounds three
-    to twelve did not read (PR 3 of wave 3), each is told of as a round, superseded too."""
+    fourteen read revisions with the earlier rounds in front of them, so the fourteenth
+    supersedes the thirteen before it and each says it was not blinded. Round 11 read main.md
+    and S1, and round 14 read main.md since it cites a work by its DOI (A1), so round 11's
+    record is superseded once; the controls' S2, which rounds three to twelve did not read (PR
+    3 of wave 3), each is told of as a round, superseded too."""
     from manuscript_guard.gates import check_review
 
     report = check_review(load_project(project)[0], submission=True)
@@ -42606,13 +42992,13 @@ def test_the_example_s_own_rounds_are_read_as_they_were(project: Path) -> None:
     said = sorted((f.code, f.path.parent.name) for f in report.findings)
     superseded = [("review-superseded", f"round-{n}")
                   for n, many in ((1, 3), (2, 2), (3, 2), (4, 2), (5, 2), (6, 2), (7, 1),
-                                  (8, 1), (9, 1), (10, 1), (12, 1))
+                                  (8, 1), (9, 1), (10, 1), (11, 1), (12, 1), (13, 1))
                   for _ in range(many)]  # fmt: skip
     uncovered = [("review-superseded", "review")] * 10  # rounds three to twelve, each once
     # Sorted as `said` is: "round-10" stands between "round-1" and "round-2".
-    assert said == sorted(superseded + uncovered + [("round-not-blinded", "review")] * 11), (
+    assert said == sorted(superseded + uncovered + [("round-not-blinded", "review")] * 12), (
         report.render(project))  # fmt: skip
-    assert report.counts["review_rounds_complete"] == 13
+    assert report.counts["review_rounds_complete"] == 14
 
 
 def test_a_reading_that_stops_parsing_fails_with_no_readers_named_either(project: Path) -> None:
@@ -53975,11 +54361,13 @@ def _of(report, code: str) -> list:
 
 
 def test_the_example_s_works_are_each_stored_or_excepted(project: Path) -> None:
+    """Two invented works, one stored and one excepted, and the real work the example cites
+    by its DOI (A1), stored as Europe PMC serves it."""
     report = _gathered(project, "submission")
     assert report.ok and not report.findings, report.render(project)
     assert {name: report.counts[name] for name in ("sources_cited", "sources_stored",
             "sources_excepted", "sources_not_gathered")} == {  # fmt: skip
-        "sources_cited": 2, "sources_stored": 1, "sources_excepted": 1, "sources_not_gathered": 0}
+        "sources_cited": 3, "sources_stored": 2, "sources_excepted": 1, "sources_not_gathered": 0}
 
 
 @pytest.mark.parametrize(("stage", "severity"), [
@@ -54093,7 +54481,8 @@ def test_a_copy_kept_out_of_git_is_gathered(project: Path) -> None:
 
     keep_away(project, f"{_KEY_STORED}.txt", _KEY_STORED)
     report = _gathered(project, "submission")
-    assert report.ok and report.counts["sources_stored"] == 1, report.render(project)
+    # The one kept away, and the work the example cites by its DOI (A1).
+    assert report.ok and report.counts["sources_stored"] == 2, report.render(project)
 
 
 def test_an_exception_for_a_work_stored_in_full_is_a_note(project: Path) -> None:
@@ -54103,7 +54492,7 @@ def test_an_exception_for_a_work_stored_in_full_is_a_note(project: Path) -> None
     report = _gathered(project, "submission")
     (found,) = _of(report, "source-exception-stored")
     assert found.severity == _GATHER_INFO and f"@{_KEY_EXCEPTED}" in found.message
-    assert report.ok and report.counts["sources_stored"] == 2
+    assert report.ok and report.counts["sources_stored"] == 3
 
 
 def test_an_exception_for_a_work_not_cited_is_a_warning(project: Path) -> None:
@@ -54168,7 +54557,7 @@ def test_a_work_cited_only_in_the_supplement_must_be_gathered_too(project: Path)
     report = _gathered(project, "submission")
     (found,) = _of(report, "source-not-gathered")
     assert "@fictionalSupplementOnly2018 (nothing stored)" in found.message, found.message
-    assert report.counts["sources_cited"] == 3
+    assert report.counts["sources_cited"] == 4
 
 
 def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
@@ -54183,7 +54572,7 @@ def test_a_cited_program_or_dataset_needs_no_copy(project: Path) -> None:
                     encoding="utf-8")  # fmt: skip
     report = _gathered(project, "submission")
     assert report.ok and not report.findings, report.render(project)
-    assert report.counts["sources_cited"] == 2
+    assert report.counts["sources_cited"] == 3  # the example's three: neither is counted
 
 
 def test_an_exception_for_a_cited_program_is_said_to_be_needed_by_none(project: Path) -> None:

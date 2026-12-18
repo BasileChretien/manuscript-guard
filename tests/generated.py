@@ -25163,6 +25163,186 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
     return text, keys, cut
 
 
+#: The places of a paper where a build finds no citation (`document.cited_by_identifier`), as
+#: pandoc prints none there: a comment, inline code and a code block, `{c}` the citation.
+UNPRINTED_PLACES = ("<!-- {c} -->", "`{c}`", "\n\n```\n{c}\n```\n\n")
+#: A front matter's `nocite` string naming the identifier key `{k}`, which citeproc prints
+#: (round 1 of #1159); `{o}`, another in a code span, which it does not.
+NOCITE_SHAPES = ("@{k}", "@{{{k}}}", "@smith2020, @{k}", "@{k}; @smith2020", "@*, @{k}",
+                 "`@{o}` @{k}")  # fmt: skip
+
+
+@st.composite
+def build_cited(draw: st.DrawFn) -> tuple[dict[str, tuple[str, tuple[str, ...]]], list[str]]:
+    """A paper's main text and its supplement, each citing a work by its identifier in its prose,
+    beside a Zotero key, and holding another in every place of `UNPRINTED_PLACES`, in an order
+    drawn, with a front matter whose `nocite` names a third (`NOCITE_SHAPES`); and the
+    identifier keys their prose or their `nocite` names, for which a build is citeproc's. Both
+    files, every place and a `nocite` in every example, so that a rule broken for one fails
+    under any seed."""
+
+    def citation() -> tuple[str, str]:
+        kind = draw(st.sampled_from(sorted(IDENTIFIER_KEYS)))
+        key = f"{kind}:{draw(st.sampled_from(IDENTIFIER_KEYS[kind]))}"
+        shape = draw(st.sampled_from(IDENTIFIER_KEY_SHAPES))
+        return key, shape.format(k=key, m=draw(st.sampled_from(KEY_MARKS)))
+
+    texts, keys = {}, []
+    for name in ("main", "supplement"):
+        key, cited = citation()
+        named, hidden = citation()[0], citation()[0]
+        keys += [key, named]
+        pieces = [cited, "[@smith2020]",
+                  *(place.format(c=citation()[1]) for place in UNPRINTED_PLACES)]
+        texts[name] = ("".join(
+            f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
+            f"{piece}\n"
+            for piece in draw(st.permutations(pieces))
+        ), (draw(st.sampled_from(NOCITE_SHAPES)).format(k=named, o=hidden),))
+    return texts, keys
+#: The characters biber cannot read in a key that BibTeX and pandoc can, and some biber reads,
+#: each in a DOI key a LaTeX file cites (2026-12-17).
+BIBER_UNREADABLE_IN_KEYS = ("(", ")", "'", "=")
+BIBER_READS_IN_KEYS = (";", "<", ">", "+", "*", "?", "!", "@", "|", "_")
+#: biblatex's backends, as an author may write them; the first three are BibTeX.
+BIBTEX_BACKENDS = ("bibtex", "bibtex8", "BibTeX")
+BIBER_BACKENDS = ("biber", "Biber")
+#: biblatex's other options, which a backend is written among.
+BIBLATEX_OPTIONS = ("style=numeric", "sorting=nyt", "maxnames=3", "citestyle=authoryear")
+
+
+@st.composite
+def biber_preambles(
+    draw: st.DrawFn,
+) -> tuple[list[tuple[str, dict[str, str], bool]], str, list[str]]:
+    """The preambles of documents loading biblatex, one of each kind in a drawn order: no
+    `backend=`, one backend, two of different engines (the last is read), a commented-out
+    backend of the other engine after the one read, one backend in braces, a backend passed
+    ahead with `\\PassOptionsToPackage` and the package's own after it or none, and a
+    commented-out pass of BibTeX's (round 1 of #1159), and a pass of BibTeX's after the
+    package, which LaTeX ignores (round 2); a pass of BibTeX's in a file the preamble inputs,
+    the file's name drawn, and in a package of the author's it loads, each before the package
+    and after it (rounds 3 and 4); the package loaded with BibTeX's backend, then again in the
+    same file or in a package of the author's, the first load deciding (round 4), or after an
+    `\\iffalse` block, which the reader drops; the package loaded in both branches of a drawn
+    conditional, with BibTeX's backend in the first and biber's in the second, in the preamble
+    and in a file it inputs, or BibTeX's in the second, either one being compiled (round 5);
+    and a preamble that
+    loads nothing, with files it does not reach loading the package, BibTeX's first in the
+    reader's order and biber's after (round 5); each with the other files of the document, by
+    path, `.tex` and `.sty`, and whether biber reads its `.bib`. Then the
+    citations they share, a DOI key holding each character of `BIBER_UNREADABLE_IN_KEYS` and
+    each of `BIBER_READS_IN_KEYS`, in drawn commands, some two to a command; and the keys
+    biber cannot read, in the order they are cited."""
+    def sep() -> str:
+        return draw(st.sampled_from((",", ", ", ",\n  ", " ,")))
+
+    def engine(biber: bool) -> str:
+        return draw(st.sampled_from(BIBER_BACKENDS if biber else BIBTEX_BACKENDS))
+
+    def among(*backends: str) -> str:
+        others = draw(st.lists(st.sampled_from(BIBLATEX_OPTIONS), max_size=2, unique=True))
+        written = [*others[:1], *(f"backend{draw(st.sampled_from(('=', ' = ')))}{each}"
+                                  for each in backends), *others[1:]]  # fmt: skip
+        return "".join(each + sep() for each in written[:-1]) + (written[-1] if written else "")
+
+    def loaded(options: str) -> str:
+        return "\\usepackage[" + options + "]{biblatex}\n"
+
+    def passed(backend: str) -> str:
+        packages = draw(st.sampled_from(("biblatex", "biblatex,csquotes", "csquotes, biblatex")))
+        return f"\\PassOptionsToPackage{{backend={backend}}}{{{packages}}}\n"
+
+    def inputs() -> tuple[str, str]:
+        """A file the preamble inputs, as `\\input` names it and by its path."""
+        name = draw(st.sampled_from(("preamble", "setup", "front/preamble")))
+        return draw(st.sampled_from(("\\input{{{n}}}\n", "\\input{{{n}.tex}}\n"))).format(
+            n=name), f"{name}.tex"
+
+    def other(pass_: str) -> str:
+        """What a file of the author's holds: the pass, a package before it or none."""
+        return draw(st.sampled_from(("", "\\usepackage{csquotes}\n"))) + pass_
+
+    def conditional(first: str, second: str, put: bool | None = None) -> tuple[str, dict[str, str]]:
+        """`first` and `second` in the two branches of a drawn conditional, in the preamble or
+        with `put` in a file it inputs, drawn where `put` is None."""
+        form = draw(st.sampled_from(("newif", "ifdefined", "IfFileExists", "ifpackageloaded")))
+        one, two = first.rstrip("\n"), second.rstrip("\n")
+        held = {
+            "newif": f"\\newif\\ifbibtex\n\\bibtexfalse\n\\ifbibtex\n{one}\n\\else\n{two}\n\\fi\n",
+            "ifdefined": f"\\ifdefined\\usebibtex\n{one}\n\\else\n{two}\n\\fi\n",
+            "IfFileExists": f"\\IfFileExists{{refs.bbl}}{{{one}}}{{{two}}}\n",
+            "ifpackageloaded": (f"\\makeatletter\n\\@ifpackageloaded{{natbib}}{{{one}}}{{{two}}}\n"
+                                "\\makeatother\n"),
+        }[form]
+        if not (draw(st.booleans()) if put is None else put):
+            return held, {}
+        put_in, path_in = inputs()
+        return put_in, {path_in: held}
+
+    first, second, commented = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
+    braced, ahead, own = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
+    after = draw(st.booleans())
+    (put, path), (put_after, path_after) = inputs(), inputs()
+    style, style_after = (draw(st.sampled_from(("mine", "localsetup"))) for _ in range(2))
+    again = draw(st.sampled_from(("same file", "package")))
+    twice = (loaded(among(engine(False))) + ("\\usepackage{biblatex}\n" if again == "same file"
+                                             else "\\usepackage{mine}\n"),
+             {} if again == "same file" else {"mine.sty": other("\\RequirePackage{biblatex}\n")})
+    either = conditional(loaded(among(engine(False))), loaded(among()), put=False)
+    either_put = conditional(loaded(among(engine(False))), loaded(among()), put=True)
+    both = conditional(loaded(among(engine(False))), loaded(among(engine(False))))
+    dropped = draw(st.sampled_from((loaded(among()), "an old setting\n")))
+    unreached = draw(st.sampled_from((("appendix.tex", "body.tex"), ("a.tex", "b.tex"),
+                                      ("extra/one.tex", "extra/two.tex"))))
+    kinds = [
+        (loaded(among()), {}, True),
+        (loaded(among(engine(first))), {}, first),
+        (loaded(among(engine(not second), engine(second))), {}, second),
+        (loaded(among(engine(commented)) + sep() + draw(st.sampled_from(("%", "% ")))
+                + f"backend={engine(not commented)}\n"), {}, commented),
+        (loaded(among(draw(st.sampled_from(("{{{}}}", "{{ {} }}"))).format(engine(braced)))),
+         {}, braced),
+        (passed(engine(ahead)) + loaded(among(*([engine(after)] if own else []))), {},
+         after if own else ahead),
+        (draw(st.sampled_from(("%", "% "))) + passed(engine(False)) + loaded(among()), {}, True),
+        (loaded(among()) + passed(engine(False)), {}, True),
+        (put + loaded(among()), {path: other(passed(engine(False)))}, False),
+        (loaded(among()) + put_after, {path_after: other(passed(engine(False)))}, True),
+        (f"\\usepackage{{{style}}}\n" + loaded(among()),
+         {f"{style}.sty": other(passed(engine(False)))}, False),
+        (loaded(among()) + f"\\usepackage{{{style_after}}}\n",
+         {f"{style_after}.sty": other(passed(engine(False)))}, True),
+        (*twice, False),
+        ("\\iffalse\n" + dropped + "\\fi\n" + loaded(among(engine(False)))
+         + "\\usepackage{biblatex}\n", {}, False),
+        (*either, True),
+        (*either_put, True),
+        (*both, False),
+        ("", {unreached[0]: other(loaded(among(engine(False)))),
+              unreached[1]: other(loaded(among()))}, True),
+    ]
+    keys, unreadable = [], []
+    for each in BIBER_UNREADABLE_IN_KEYS + BIBER_READS_IN_KEYS:
+        key = (f"doi:{draw(st.sampled_from(('10.5555/', '10.1016/S0140-6736', '10.1000/1')))}"
+               f"{draw(st.sampled_from(('a', '20')))}{each}{draw(st.sampled_from(('b', '30')))}")
+        keys.append((key, each in BIBER_UNREADABLE_IN_KEYS))
+    keys = draw(st.permutations(keys))
+    cited, at = [], 0
+    while at < len(keys):
+        two = draw(st.booleans()) and at + 1 < len(keys)
+        group = keys[at:at + (2 if two else 1)]
+        command = draw(st.sampled_from(("\\cite{{{k}}}", "\\parencite[p.~4]{{{k}}}",
+                                        "\\textcite{{{k}}}", "\\citep{{{k}}}")))
+        cited.append(command.format(k=",".join(key for key, _ in group)))
+        unreadable += [key for key, refused in group if refused]
+        at += len(group)
+    body = "".join(f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=3)))} "
+                   f"{each}{draw(st.sampled_from(('. ', chr(10), chr(10) * 2)))}"
+                   for each in cited)  # fmt: skip
+    return draw(st.permutations(kinds)), body, unreadable
+
+
 #: The characters a DOI can hold that pandoc 3.9.0.2 cannot read in a `.bib` key, and some it
 #: can, each in a braced DOI key (2026-12-17). A brace ends a braced key, so none is drawn.
 UNREADABLE_IN_KEYS = ("%", "#", "~", "\\", ",", '"', "<", ">")
@@ -31297,6 +31477,11 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "build identifier keys": build_cited().map(
+        lambda drawn: {name: {"text": text, "nocite": list(nocite)}
+                       for name, (text, nocite) in drawn[0].items()}),
+    "biber keys": biber_preambles().map(lambda drawn: {
+        "preambles": [[p, files] for p, files, _ in drawn[0]], "body": drawn[1]}),
     "unreadable identifier keys": unreadable_cited().map(lambda drawn: {"text": drawn[0]}),
     "remit figures": remits().flatmap(st.sampled_from),
     "trace places": trace_places(),

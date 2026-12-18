@@ -64,13 +64,15 @@ _ENDS = re.compile(r"\s+(?![\sa-z])|\s*\Z")
 @dataclass(frozen=True)
 class Argued:
     """A sentence of the Results or the Discussion that holds a word of the claim ladder: the
-    file and line it starts on, its words as typed with their spaces made one, and whether it
-    binds a result or cites a work."""
+    file and line it starts on, its words as typed with their spaces made one, whether it
+    binds a result or cites a work, and which of the two it is in, "results" or "discussion"
+    (a checker page names it, PR 3c of the reading view)."""
 
     path: Path
     line: int
     sentence: str
     rests: bool
+    part: str = ""
 
 
 #: A sentence as `sentences_in` gives it: the offset it starts at, its line, its words, and
@@ -246,12 +248,12 @@ def read_paper(project: Project) -> Paper:
     for path in [*paper, *supplement]:
         text = read_text(path)
         if path in supplement:
-            read, yes = _supplement_read(text)
+            read, yes, part = _supplement_parted(text)
         else:
-            read, has, yes = _paper_read(text, walk)
+            read, has, yes, part = _paper_parted(text, walk)
             headed = headed or has
         argues = argues or yes
-        found += [Argued(path, line, said, rests) for _at, line, said, rests in read]
+        found += [Argued(path, line, said, rests, part(line)) for _at, line, said, rests in read]
     return Paper(found, (paper or supplement or [None])[0], headed, argues)
 
 
@@ -271,11 +273,19 @@ def _paper_read(text: str, walk: Walk, boxed: Callable[[int], object] | None = N
                 against: Callable[[int], bool] | None = None) -> _FileRead:  # fmt: skip
     """`paper_argued`, whether the file has a heading, and whether a line of it is in the
     Results or the Discussion (`_argues_somewhere`)."""
+    return _paper_parted(text, walk, boxed, against)[:3]
+
+
+def _paper_parted(text: str, walk: Walk, boxed: Callable[[int], object] | None = None,
+                  against: Callable[[int], bool] | None = None,
+                  ) -> tuple[Read, bool, bool, Callable[[int], str]]:  # fmt: skip
+    """`_paper_read`, and which of the Results and the Discussion a line is in
+    (`Walk.parted`)."""
     text = _lined(text)
     sections = [one for one in split_sections(scannable(text)) if one.level]
-    inside = walk.arguing(sections)
+    inside, part = walk.parted(sections)
     return (sentences_in(text, inside, boxed, against), bool(sections),
-            _argues_somewhere(text, inside))  # fmt: skip
+            _argues_somewhere(text, inside), part)  # fmt: skip
 
 
 def supplement_argued(text: str, against: Callable[[int], bool] | None = None) -> Read:
@@ -287,9 +297,20 @@ def _supplement_read(text: str, against: Callable[[int], bool] | None = None,
                      ) -> tuple[Read, bool]:  # fmt: skip
     """`supplement_argued`, and whether a line of the file is in its Results or its
     Discussion."""
+    return _supplement_parted(text, against)[:2]
+
+
+def _supplement_parted(text: str, against: Callable[[int], bool] | None = None,
+                       ) -> tuple[Read, bool, Callable[[int], str]]:  # fmt: skip
+    """`_supplement_read`, and which of its Results and its Discussion a line is in."""
     text = _lined(text)
+    starts, parts = supplement_parts(text, supplement_part)
+
+    def part(line: int) -> str:
+        return parts[bisect_right(starts, line) - 1] or ""
+
     inside = _supplement_inside(text)
-    return sentences_in(text, inside, against=against), _argues_somewhere(text, inside)
+    return sentences_in(text, inside, against=against), _argues_somewhere(text, inside), part
 
 
 def _argues_somewhere(text: str, inside: Callable[[int], bool]) -> bool:
@@ -321,15 +342,15 @@ def _latex_argued(root: Path, walk: Walk) -> Paper:
         view = printed(sources)
         against = _typed_against_in(view)
         if supplementary:
-            read, yes = _supplement_read(view.text, against)
+            read, yes, part = _supplement_parted(view.text, against)
         else:
             boxed = _boxed_in(view, sources, walk.boxes)
-            read, headed, yes = _paper_read(view.text, walk, boxed, against)
+            read, headed, yes, part = _paper_parted(view.text, walk, boxed, against)
         argues = argues or yes
         for first, line, said, rests in read:
             where = view.place(first)
             path, placed = (where[0].path, where[1]) if where else (ENTRY, line)
-            found.append(Argued(root / path, placed, said, rests))
+            found.append(Argued(root / path, placed, said, rests, part(line)))
     return Paper(found, root / ENTRY, headed, argues)
 
 

@@ -594,24 +594,32 @@ function restsOf(spans) {
   return out;
 }
 const FIGURE_LINE = { changed: "changed since its review", unreviewed: "not reviewed",
-  unreadable: "review unreadable" };
+  unreadable: "review unreadable", incomplete: "review incomplete" };
 function restLines(found) {
   const lines = [];
   const cited = found.filter(([, r]) => r.kind === "cites");
   if (cited.length) lines.push(...citesLines(cited));
-  const steps = found.filter(([, r]) => r.kind === "methods").flatMap(([, r]) => r.steps);
-  if (found.some(([, r]) => r.kind === "methods")) {
+  const methods = found.filter(([, r]) => r.kind === "methods").map(([, r]) => r);
+  if (methods.length) {
+    const steps = methods.flatMap((r) => r.steps);
+    // The counts are the record's (resting_code._tally), summed over the texts at one mark.
+    const tally = {};
+    methods.forEach((r) => Object.entries(r.tally || {}).forEach(([k, n]) => {
+      tally[k] = (tally[k] || 0) + n; }));
     lines.push([steps.length ? "Methods: " + plural(steps.length, "step") : "Methods: no code", ""]);
-    const changed = steps.filter((one) => one.state === "changed" || one.ran).length;
-    const missing = steps.filter((one) => one.state === "missing").length;
-    const never = steps.filter((one) => one.state === "never").length;
-    if (changed) lines.push([`${changed} changed since`, "absent"]);
-    if (missing) lines.push([`${missing} not found`, "absent"]);
-    if (never) lines.push([`${never} never read`, ""]);
+    if (tally.changed) lines.push([`${tally.changed} changed since`, "absent"]);
+    if (tally.missing) lines.push([`${tally.missing} not found`, "absent"]);
+    if (tally.untold) lines.push(["methods.lock unreadable", "absent"]);
+    if (tally.never) lines.push([`${tally.never} never read`, ""]);
+    if (tally.unrecorded) lines.push([`${plural(tally.unrecorded, "script")} unrecorded`, ""]);
   }
-  found.filter(([, r]) => r.kind === "figure").forEach(([, r]) => lines.push(
-    r.state === "reviewed" ? [`review: ${r.verdict}`, r.verdict === "pass" ? "" : "absent"]
-      : [FIGURE_LINE[r.state] || r.state, "absent"]));
+  found.filter(([, r]) => r.kind === "figure").forEach(([, r]) => {
+    if (r.state !== "reviewed") { lines.push([FIGURE_LINE[r.state] || r.state, "absent"]); return; }
+    const fails = r.findings.filter((one) => one.severity === "fail").length;
+    lines.push([`review: ${r.verdict}`, r.verdict === "pass" && !r.failed && !fails ? "" : "absent"]);
+    if (r.failed) lines.push([`${plural(r.failed, "check")} failed`, "absent"]);
+    if (r.findings.length) lines.push([plural(r.findings.length, "finding"), fails ? "absent" : ""]);
+  });
   return lines;
 }
 function citesLines(found) {
@@ -656,7 +664,7 @@ function askHtml(el, what) {
   return askedAt(el).length ? `<p><button class="ask" data-said="${esc(el.dataset.said)}">` +
     `Check this ${what}</button></p>` : "";
 }
-const STEP_STATE = { changed: "absent", missing: "absent" };
+const STEP_STATE = { changed: "absent", missing: "absent", untold: "absent" };
 function methodsHtml(el, r, shown) {
   const steps = r.steps.map((one) => {
     const link = one.link && one.link.startsWith("https://")
@@ -666,7 +674,8 @@ function methodsHtml(el, r, shown) {
     return `<li><b>step ${esc(one.name)}</b>` +
       (one.where ? `<br><span class="note">${esc(one.where)}</span>` : "") +
       `<p class="note"><span class="${STEP_STATE[one.state] || ""}">${esc(one.read)}</span></p>` +
-      (one.ran ? `<p class="note"><span class="absent">${esc(one.ran)}</span></p>` : "") +
+      (one.ran ? `<p class="note"><span class="${one.ran_state === "unrecorded" ? "" : "absent"}">` +
+        `${esc(one.ran)}</span></p>` : "") +
       link + `</li>`;
   }).join("");
   const what = steps ? `<p>It points at:</p><ul>${steps}</ul>`
@@ -674,15 +683,23 @@ function methodsHtml(el, r, shown) {
   return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p>${what}` +
     `${askHtml(el, "text")}</div>`;
 }
+const FINDING = { fail: "a failure", warn: "a warning", info: "a note" };
 function figureHtml(r) {
   const checks = r.checks.map((one) => `<li><b>${esc(one.says || one.id)}</b>: ` +
     `<span class="${one.ok ? "" : "absent"}">${one.ok ? "yes" : "no"}</span>` +
     (one.note ? `<br><span class="note">${esc(one.note)}</span>` : "") + `</li>`).join("");
   const state = r.state === "reviewed" ? "" : "absent";
+  const missing = (r.missing || []).length ? `<p class="note"><span class="absent">Not ` +
+    `performed: ${r.missing.map(esc).join(", ")}</span></p>` : "";
+  const findings = (r.findings || []).map((one) => `<li><span class="` +
+    `${one.severity === "fail" ? "absent" : ""}">${esc(FINDING[one.severity] || one.severity)}` +
+    `</span>: ${esc(one.message)}` +
+    (one.where ? `<br><span class="note">${esc(one.where)}</span>` : "") + `</li>`).join("");
   return `<div class="rest"><p class="note">${esc(r.figure)}</p>` +
     `<p><span class="${state}">${esc(r.found)}</span>` +
     (r.verdict ? `; verdict: <span class="${r.verdict === "pass" ? "" : "absent"}">` +
-      `${esc(r.verdict)}</span>` : "") + `</p>` + (checks ? `<ul>${checks}</ul>` : "") + `</div>`;
+      `${esc(r.verdict)}</span>` : "") + `</p>` + (checks ? `<ul>${checks}</ul>` : "") + missing +
+    (findings ? `<p>The reviewer also recorded:</p><ul>${findings}</ul>` : "") + `</div>`;
 }
 function showRests(label, spans, found) {
   unselect();

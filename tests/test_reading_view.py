@@ -920,7 +920,8 @@ def test_a_methods_paragraph_shows_the_steps_it_points_at_and_g9_s_word_on_each(
     assert steps["ci"]["where"].startswith("analysis/01_disproportionality.py")
     assert steps["ci"]["ran"] == "" and steps["ci"]["link"] == ""
     # No code lines: they are the Methods question's.
-    assert set(steps["ci"]) == {"name", "where", "read", "state", "ran", "link", "unlinked", "at"}
+    assert set(steps["ci"]) == {"name", "where", "read", "state", "ran", "ran_state", "link",
+                                "unlinked", "at"}  # fmt: skip
     open_ = methods_record(paper, "We analysed a synthetic spontaneous reporting database")
     assert open_["steps"] == []
 
@@ -999,8 +1000,96 @@ def test_a_figure_shows_its_review_record_with_each_check(project: Path) -> None
     (one,) = [one for one in render(load_project(project)[0]).payload({})["rests"]
               if one.get("figure")]  # fmt: skip
     assert one["records"][0] == {"kind": "figure", "figure": "forest.svg", "state": "unreviewed",
-                                 "found": "nobody has reviewed it", "verdict": "", "checks": []}
+                                 "found": "nobody has reviewed it", "verdict": "", "checks": [],
+                                 "missing": [], "failed": 0, "findings": []}
 
+
+
+def figure_record(project: Path) -> dict:
+    (one,) = [one for one in render(load_project(project)[0]).payload({})["rests"]
+              if one.get("figure")]  # fmt: skip
+    (record,) = one["records"]
+    return record
+
+
+@needs_pandoc
+@pytest.mark.parametrize("written", ["checks: [\n", "reviewed_on: 2026-09-31\n"])
+def test_a_figure_review_that_does_not_parse_leaves_the_paper_and_says_so(
+    project: Path, written: str,
+) -> None:
+    """A review file that does not parse or a date that is none marks its figure, and leaves
+    the paper view as it was (round 1 of #1172)."""
+    review = project / "figures" / "forest.review.yaml"
+    text = review.read_text(encoding="utf-8")
+    review.write_text(written if written.startswith("checks") else
+                      re.sub(r"reviewed_on: \S+\n", written, text), encoding="utf-8")  # fmt: skip
+    record = figure_record(project)
+    assert record["state"] == "unreadable"
+    assert record["found"] == "its review, forest.review.yaml, cannot be read"
+
+
+@needs_pandoc
+def test_a_figure_review_g10_fails_is_not_shown_as_a_pass(project: Path) -> None:
+    """A review missing a required check, with a check that did not pass, or a finding of its
+    own: what G10 says of it, and not "review: pass" alone (round 1 of #1172)."""
+    record = figure_record(project)
+    assert (record["state"], record["failed"], record["missing"]) == ("reviewed", 0, [])
+    assert [one["severity"] for one in record["findings"]] == ["warn", "warn"]
+    assert record["findings"][0]["message"].startswith('The "no association" label is centred')
+    review = project / "figures" / "forest.review.yaml"
+    text = review.read_text(encoding="utf-8")
+    review.write_text(text.replace("- id: caption-agrees\n  ok: true", "- id: caption-agrees\n"
+                                   "  ok: false").replace("severity: warn", "severity: fail", 1),
+                      encoding="utf-8")  # fmt: skip
+    record = figure_record(project)
+    assert (record["state"], record["failed"]) == ("reviewed", 1)
+    assert [one["severity"] for one in record["findings"]] == ["fail", "warn"]
+    head, _checks = text.split("checks:\n")
+    review.write_text(head + "checks:\n- id: values-match-results\n  ok: true\n",
+                      encoding="utf-8")  # fmt: skip
+    record = figure_record(project)
+    assert record["state"] == "incomplete"
+    assert len(record["missing"]) == 6 and "caption-agrees" in record["missing"]
+    assert record["found"] == "reviewed on 2026-08-03 by claude-opus-5, without 6 of the " \
+        "checks a review needs"
+
+
+@needs_pandoc
+@pytest.mark.parametrize("written", ["<<<<<<< HEAD\n", "- a\n", "pairs: [\n"])
+def test_a_methods_lock_that_does_not_parse_leaves_the_paper_and_says_so(
+    project: Path, written: str,
+) -> None:
+    """A `methods.lock` left with a merge's markers, a list or broken text: the Methods steps
+    say G9's word cannot be told, and the paper view stands (round 1 of #1172)."""
+    (project / "methods.lock").write_text(written, encoding="utf-8")
+    record = methods_record(render(load_project(project)[0]), "The reporting odds ratio was")
+    assert [step["state"] for step in record["steps"]] == ["untold", "untold"]
+    assert record["steps"][0]["read"] == "whether it was read against its code cannot be told: " \
+        "methods.lock cannot be read"
+    assert record["tally"]["untold"] == 2 and record["tally"]["never"] == 0
+
+
+@needs_pandoc
+def test_a_script_whose_run_recorded_no_digest_is_not_counted_as_changed(
+    project: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The margin counts a script the run recorded no digest of apart from one changed since
+    (round 1 of #1172)."""
+    from dataclasses import replace
+
+    from manuscript_guard.checking import methods
+
+    real = methods.ran_of
+    monkeypatch.setattr(methods, "ran_of", lambda project, results: replace(
+        real(project, results), changed=frozenset(),
+        unrecorded=frozenset({"analysis/01_disproportionality.py"})))
+    record = methods_record(render(load_project(project)[0]), "The reporting odds ratio was")
+    assert [step["ran_state"] for step in record["steps"]] == ["unrecorded", "unrecorded"]
+    assert record["tally"] == {"changed": 0, "missing": 0, "never": 0, "untold": 0,
+                               "unrecorded": 2}  # fmt: skip
+    page = TEMPLATE.read_text(encoding="utf-8")
+    assert '"changed" || one.ran' not in page and "tally.unrecorded" in page
+    assert 'one.ran_state === "unrecorded" ? "" : "absent"' in page
 
 def test_the_page_lays_what_the_text_rests_on_in_the_margin() -> None:
     page = TEMPLATE.read_text(encoding="utf-8")

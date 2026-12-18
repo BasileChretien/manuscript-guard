@@ -22,8 +22,9 @@ from pathlib import Path
 from manuscript_guard.checking.placing import Rest
 
 #: Whether a Methods text matches its step as read, changed since, was never read against it,
-#: or points at a step no run recorded: the page draws the second and the last apart.
-MATCHES, CHANGED, NEVER, MISSING = "matches", "changed", "never", "missing"
+#: points at a step no run recorded, or cannot be told for a `methods.lock` that cannot be read
+#: (where G9 cannot run): the page draws the second and the last two apart.
+MATCHES, CHANGED, NEVER, MISSING, UNTOLD = "matches", "changed", "never", "missing", "untold"
 #: What a co-author reads of a step whose script is not what the run recorded.
 RAN = {
     "missing": "its script is not in the project now",
@@ -34,8 +35,11 @@ RAN = {
 }
 #: Why a code step, read from a commit and not run, has no link: its commit is named.
 NAMED = "its code is named by its commit, above"
-#: The states of a figure's review.
+#: The states of a figure's review, in G10's order: none, one that cannot be read, of the figure
+#: before it changed, one without every check a review needs (`figure-review-incomplete`), and
+#: a review of the figure as it stands, whose verdict, failed checks and findings are its own.
 REVIEWED, REVIEW_STALE, UNREVIEWED, UNREADABLE = "reviewed", "changed", "unreviewed", "unreadable"
+INCOMPLETE = "incomplete"
 
 
 def methods(project, texts: dict[Path, str], results) -> list[Rest]:
@@ -61,8 +65,12 @@ def methods(project, texts: dict[Path, str], results) -> list[Rest]:
         return []
     if not claims and not open_:
         return []
-    lock = read_lock(project)
-    reconciled = bool(analysis_digests(project)) and _reconciled(lock)
+    try:
+        lock = read_lock(project)
+    except (ContractError, OSError):
+        lock = None
+    untold = not isinstance(lock, dict)  # where G9 cannot run, as `recap` reads it
+    reconciled = not untold and bool(analysis_digests(project)) and _reconciled(lock)
     pairs = _judged(claims, results.steps, _locked(lock) if reconciled else None)
     ran = ran_of(project, results)
     links = code_links(project, results)
@@ -70,7 +78,7 @@ def methods(project, texts: dict[Path, str], results) -> list[Rest]:
     steps: dict[object, list[dict]] = {}
     for pair in pairs:
         steps.setdefault(pair.claim, []).append(
-            _step(pair, ran, reconciled, links, fragments))  # fmt: skip
+            _step(pair, ran, reconciled, untold, links, fragments))  # fmt: skip
     rests: list[Rest] = []
     for one, shown in [*((claim, steps.get(claim, [])) for claim in claims),
                        *((paragraph, []) for paragraph in open_)]:  # fmt: skip
@@ -78,20 +86,36 @@ def methods(project, texts: dict[Path, str], results) -> list[Rest]:
         span = _span_of(texts.get(path, ""), one.line, one.text)
         if span is not None:
             rests.append(Rest(path, *span, {"id": len(rests), "kind": "methods",
-                                            "steps": shown}))  # fmt: skip
+                                            "steps": shown, "tally": _tally(shown)}))  # fmt: skip
     return rests
 
 
-def _step(pair, ran, reconciled: bool, links, fragments: dict) -> dict:
+def _tally(steps: list[dict]) -> dict[str, int]:
+    """What the label counts of a text's steps: changed since (the text or the code against it,
+    or its script since the run), not found (no run recorded the step, or its script is gone),
+    never read, G9's word that cannot be told, and scripts the run recorded no digest of."""
+    def count(test) -> int:
+        return sum(1 for step in steps if test(step))
+
+    return {"changed": count(lambda s: s["state"] == CHANGED or s["ran_state"] in ("changed",
+                                                                                  "stale")),
+            "missing": count(lambda s: s["state"] == MISSING or s["ran_state"] == "missing"),
+            "never": count(lambda s: s["state"] == NEVER),
+            "untold": count(lambda s: s["state"] == UNTOLD),
+            "unrecorded": count(lambda s: s["ran_state"] == "unrecorded")}  # fmt: skip
+
+
+def _step(pair, ran, reconciled: bool, untold: bool, links, fragments: dict) -> dict:
     """One step of a Methods text as the margin shows it: where its code is, G9's word on the
     pair, whether its script is what ran, and its link where `code_links` is on."""
     from manuscript_guard.checking.methods import _step_fact
 
     step = pair.found
-    state, read = _read(pair, reconciled)
+    state, read = _read(pair, reconciled, untold)
+    ran_state = _ran(step, ran)
     out = {"name": pair.step, "where": _step_fact(step) if step is not None else "",
-           "read": read, "state": state, "ran": _ran(step, ran), "link": "", "unlinked": "",
-           "at": ""}  # fmt: skip
+           "read": read, "state": state, "ran": RAN.get(ran_state, ""), "ran_state": ran_state,
+           "link": "", "unlinked": "", "at": ""}  # fmt: skip
     if links is None or step is None:
         return out
     if step.named:
@@ -105,11 +129,14 @@ def _step(pair, ran, reconciled: bool, links, fragments: dict) -> dict:
     return {**out, "link": link.url, "at": link.sha}
 
 
-def _read(pair, reconciled: bool) -> tuple[str, str]:
+def _read(pair, reconciled: bool, untold: bool = False) -> tuple[str, str]:
     """G9's word on a step and the text pointing at it, as `gates.methods._judged` stands it."""
     on = f" on {pair.read_on}" if pair.read_on else ""
     if pair.standing == "unknown":
         return MISSING, "no run of the analysis recorded this step"
+    if untold:
+        return UNTOLD, ("whether it was read against its code cannot be told: methods.lock "
+                        "cannot be read")  # fmt: skip
     if not reconciled:
         return NEVER, ("not yet read against its code: the Methods have never been reconciled "
                        "with the analysis")  # fmt: skip
@@ -123,16 +150,17 @@ def _read(pair, reconciled: bool) -> tuple[str, str]:
 
 
 def _ran(step, ran) -> str:
-    """Whether a step's script is what the run recorded, where it is not (`checking.methods`)."""
+    """Whether a step's script is what the run recorded, where it is not (`checking.methods`):
+    a key of `RAN`, or nothing."""
     if step is None:
         return ""
     if step.script in ran.missing:
-        return RAN["missing"]
+        return "missing"
     if step.named:
-        return RAN["stale"] if step.name in ran.stale else ""
+        return "stale" if step.name in ran.stale else ""
     if step.script in ran.changed:
-        return RAN["changed"]
-    return RAN["unrecorded"] if step.script in ran.unrecorded else ""
+        return "changed"
+    return "unrecorded" if step.script in ran.unrecorded else ""
 
 
 class Reviews:
@@ -155,19 +183,20 @@ class Reviews:
 def _review(figure: Path, name: str) -> dict:
     """A figure's review as the margin shows it: its verdict, who and when, whether it is of the
     figure as it stands, and each check with what was seen."""
-    from manuscript_guard.contracts._schema import read_structured, validate
+    from manuscript_guard.contracts._schema import ContractError, read_structured, validate
     from manuscript_guard.gates.figure_review import REQUIRED_CHECKS, _current, review_path
     from manuscript_guard.gates.figures import content_digest
 
     out = {"kind": "figure", "figure": name, "state": UNREVIEWED,
-           "found": "nobody has reviewed it", "verdict": "", "checks": []}  # fmt: skip
+           "found": "nobody has reviewed it", "verdict": "", "checks": [], "missing": [],
+           "failed": 0, "findings": []}  # fmt: skip
     path = review_path(figure)
     if not path.exists():
         return out
     try:
         document = read_structured(path)
         readable = validate(document, "figure_review", path, gate="G10").ok
-    except (OSError, ValueError):
+    except (ContractError, OSError, ValueError):
         readable = False
     if not readable or not isinstance(document, dict):
         return {**out, "state": UNREADABLE, "found": f"its review, {path.name}, cannot be read"}
@@ -176,6 +205,19 @@ def _review(figure: Path, name: str) -> dict:
     checks = [{"id": check["id"], "says": REQUIRED_CHECKS.get(check["id"], ""),
                "ok": check["ok"], "note": check.get("note", "")}
               for check in document["checks"]]  # fmt: skip
-    return {**out, "state": REVIEWED if current else REVIEW_STALE,
-            "found": f"reviewed {by}" if current else f"changed since it was reviewed {by}",
-            "verdict": str(document["verdict"]), "checks": checks}  # fmt: skip
+    if not current:
+        return {**out, "state": REVIEW_STALE, "found": f"changed since it was reviewed {by}",
+                "verdict": str(document["verdict"]), "checks": checks}  # fmt: skip
+    missing = sorted(set(REQUIRED_CHECKS) - {check["id"] for check in checks})
+    if missing:
+        return {**out, "state": INCOMPLETE, "missing": missing, "checks": checks,
+                "found": f"reviewed {by}, without {len(missing)} of the checks a review needs",
+                "verdict": str(document["verdict"])}  # fmt: skip
+    # As G10 reads a full review: a required check that did not pass, and each finding the
+    # reviewer recorded, at the severity it was recorded with (`figure-review-finding`).
+    failed = sum(1 for check in checks if not check["ok"] and check["id"] in REQUIRED_CHECKS)
+    findings = [{"severity": str(one["severity"]), "message": " ".join(one["message"].split()),
+                 "where": str(one.get("where") or "")}
+                for one in document.get("findings", [])]  # fmt: skip
+    return {**out, "state": REVIEWED, "found": f"reviewed {by}", "checks": checks,
+            "verdict": str(document["verdict"]), "failed": failed, "findings": findings}

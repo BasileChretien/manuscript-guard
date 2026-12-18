@@ -139,13 +139,18 @@ give them the answer before they read. G7's word is
 that of the stored copies on the computer that made the page.
 
 Beside each Methods paragraph, the label gives how many steps of the code its text points at,
-or that it points at none, and in red how many changed since. Its record lists each step:
-where its code is, and G9's word on the text and the step, read against the code and as it
-was, changed since, not yet read, or a step no run recorded; whether its script changed since
-the run; and, where `code_links` is on, a link to the script at the commit the run recorded.
-The code itself is shown in the Methods question, not here. Beside each figure G10 asks a
-review of, the label gives the review's verdict, or that the figure changed since or was never
-reviewed; its record holds who reviewed it and when, and each check with what they saw. On a
+or that it points at none; in red how many changed since and how many are not found; and how
+many were never read, and how many scripts the run recorded no digest of, so that whether
+they are the code that ran cannot be told. Its record lists each step: where its code is, and
+G9's word on the text and the step, read against the code and as it was, changed since, not
+yet read, or a step no run recorded; whether its script changed since the run; and, where
+`code_links` is on, a link to the script at the commit the run recorded. Where `methods.lock`
+cannot be read, the label says so in red and no step's word is given. The code itself is shown
+in the Methods question, not here. Beside each figure G10 asks a review of, the label gives the
+review's verdict, the checks that did not pass and the findings the reviewer recorded, or that
+the figure changed since, was never reviewed, or has a review without every check one needs or
+that cannot be read; its record holds who reviewed it and when, each check with what they saw,
+and each finding. On a
 narrow screen the label stands at the start of its paragraph. A sentence whose mark would change how pandoc reads its
 paragraph has none, and nothing is said of what it rests on.
 

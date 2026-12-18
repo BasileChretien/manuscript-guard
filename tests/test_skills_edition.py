@@ -41,6 +41,7 @@ OWN = {
     ".claude-plugin/icon.png",
     "LICENSE",
     "README.md",
+    "PRIVACY.md",
 }
 
 
@@ -93,7 +94,8 @@ def test_its_manifest_is_the_plugin_s_under_a_name_of_its_own(edition, tool) -> 
     hooks away."""
     own, full = json.loads(edition[".claude-plugin/plugin.json"]), _full()
     assert own["name"] == NAME != full["name"]
-    assert set(own) == {"name", "description", *tool.KEPT}
+    assert set(own) == {"name", "description", *tool.KEPT, "repository", "privacyPolicyUrl"}
+    assert own["repository"] == f"https://github.com/{TARGET}"
     for key in tool.KEPT:
         assert own[key] == full[key], key
     assert "without its hooks" in own["description"]
@@ -149,6 +151,26 @@ def test_the_readme_is_one_the_directory_takes_and_says_what_is_missing(edition,
     assert install in plugin_readme
     for title in tool.SHARED:
         assert f"## {title}\n\n{tool.section(plugin_readme, title)}" in text, title
+
+
+def test_the_privacy_policy_the_manifest_names_is_a_file_the_edition_writes(edition, tool) -> None:
+    """The directory asks its submitter to confirm that the plugin's privacy policy describes
+    the data it handles. The edition's manifest names its PRIVACY.md on the branch the release
+    pushes, and the README points to it. It says what the project's files hold of people, and
+    what sends data in the plugin's own words, so that a command added to that section is in
+    the policy at the next release."""
+    own = json.loads(edition[".claude-plugin/plugin.json"])
+    assert own["privacyPolicyUrl"] == f"https://github.com/{TARGET}/blob/main/PRIVACY.md"
+    readme = edition["README.md"].decode("utf-8")
+    assert f"[PRIVACY.md]({own['privacyPolicyUrl']})" in readme
+    policy = edition["PRIVACY.md"].decode("utf-8")
+    for address in re.findall(r"\]\(([^)]+)\)", policy):
+        assert address.startswith("https://"), address
+    assert "no telemetry" in policy and "keeps nothing" in policy
+    assert "`authors.yaml`: each author's name, email address, ORCID identifier" in policy
+    plugin_readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    sends = tool.section(plugin_readme, "What sends data")
+    assert f"## What sends data\n\n{sends}" in policy
 
 
 def test_a_section_the_plugin_s_readme_lacks_stops_the_edition(tool) -> None:

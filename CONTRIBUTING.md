@@ -289,8 +289,9 @@ release. Nothing there is edited by hand, and nothing of it is kept here.
 
 - `tools/skills_edition.py` writes it into an empty folder: the skills byte for byte, a
   manifest named `manuscript-guard-skills` at the plugin's version, a marketplace that lists
-  it alone, the plugin's icon, `LICENSE`, and a README that takes "The skills" and "What
-  sends data" from `plugin/README.md`. `tests/test_skills_edition.py` holds what it writes,
+  it alone, the plugin's icon, `LICENSE`, a README that takes "The skills" and "What sends
+  data" from `plugin/README.md`, and a `PRIVACY.md` that takes "What sends data" too, which
+  the manifest names as its privacy policy for the directory. `tests/test_skills_edition.py` holds what it writes,
   and CI's plugin-manifests job validates it, with the directory's own checks where Claude
   Code has them.
 - Its skills are the plugin's, so a skill that says what a hook does says it of where the

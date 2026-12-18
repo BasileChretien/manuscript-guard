@@ -1099,7 +1099,8 @@ features:
       on the paper itself, every number marked as the annotated copy marks it and each sentence
       a question asks about underlined, opening that question beside the text. Beside each
       paragraph that cites, the margin says what it rests on: the works, the passage recorded
-      for each or none, and its quotations, with G7's word on them.
+      for each or none, and its quotations, with G7's word on them; beside a Methods paragraph,
+      the steps of the code it points at with G9's word on each; beside a figure, its review.
     status: works
     commands: [checker]
     skills: [co-author-checking]

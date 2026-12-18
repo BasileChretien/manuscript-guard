@@ -136,8 +136,22 @@ word on it: found in the stored copy, not found, or not looked for, and why. Bes
 is also a person's judgement of it, where one is recorded, except on a page that asks its
 co-author about that sentence, or about another the same passage is recorded for, so as not to
 give them the answer before they read. G7's word is
-that of the stored copies on the computer that made the page. On a narrow screen the label
-stands at the start of its paragraph. A sentence whose mark would change how pandoc reads its
+that of the stored copies on the computer that made the page.
+
+Beside each Methods paragraph, the label gives how many steps of the code its text points at,
+or that it points at none; in red how many changed since and how many are not found; and how
+many were never read, and how many scripts the run recorded no digest of, so that whether
+they are the code that ran cannot be told. Its record lists each step: where its code is, and
+G9's word on the text and the step, read against the code and as it was, changed since, not
+yet read, or a step no run recorded; whether its script changed since the run; and, where
+`code_links` is on, a link to the script at the commit the run recorded. Where `methods.lock`
+cannot be read, the label says so in red and no step's word is given. The code itself is shown
+in the Methods question, not here. Beside each figure G10 asks a review of, the label gives the
+review's verdict, the checks that did not pass and the findings the reviewer recorded, or that
+the figure changed since, was never reviewed, or has a review without every check one needs or
+that cannot be read; its record holds who reviewed it and when, each check with what they saw,
+and each finding. On a
+narrow screen the label stands at the start of its paragraph. A sentence whose mark would change how pandoc reads its
 paragraph has none, and nothing is said of what it rests on.
 
 The paper is made once a build, for every page, and follows the text: a page whose questions

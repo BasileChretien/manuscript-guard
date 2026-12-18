@@ -20,7 +20,7 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from manuscript_guard.annotate import TIERS, Mark
@@ -64,12 +64,13 @@ class ReadingError(Exception):
 class Figure:
     """A picture of the paper: the name the view knows it by, the name of its file, and the
     picture as a data address a page shows without asking for anything; or why a page cannot
-    carry it."""
+    carry it. And its review record, where G10 asks one of it (`resting_code.Reviews`)."""
 
     key: str
     named: str
     address: str = ""
     why: str = ""
+    review: dict | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,8 @@ class Paper:
     which of them stand in the text, its figures, and what to tell the author; each passage
     an item asks about, by its anchor, with the items, and each item with sentences none of
     which is marked, with why (`placing.py`); and each passage marked for what it rests on, by
-    its anchor, with what the page shows of it (`resting.py`)."""
+    its anchor, with what the page shows of it (`resting.py`, `resting_code.py`). A figure's
+    review is the figure's (`Figure.review`)."""
 
     html: str
     marks: tuple[Mark, ...]
@@ -110,10 +112,12 @@ class Paper:
             "figures": figures,
             "asked": [{"anchor": anchor, "items": list(items)} for anchor, items in self.asked],
             "unplaced": [{"id": identifier, "why": why} for identifier, why in self.unplaced],
-            "rests": [{"anchor": anchor,
-                       "records": [_shown(record, here, anchor in asked_here)
-                                   for record in records]}
-                      for anchor, records in self.rests],  # fmt: skip
+            "rests": [*({"anchor": anchor,
+                         "records": [_shown(record, here, anchor in asked_here)
+                                     for record in records]}
+                        for anchor, records in self.rests),
+                      *({"figure": figure.key, "records": [figure.review]}
+                        for figure in self.figures if figure.review)],  # fmt: skip
         }
 
 
@@ -143,6 +147,7 @@ def render(project, items=()) -> Paper:
     from manuscript_guard.build.document import BuildError, pandoc
     from manuscript_guard.checking.placing import Placing, placing, texts_of
     from manuscript_guard.checking.resting import literature
+    from manuscript_guard.checking.resting_code import Reviews, methods
     from manuscript_guard.contracts import ContractError, load_namespace
 
     try:
@@ -153,14 +158,16 @@ def render(project, items=()) -> Paper:
             raise ReadingError("the manuscript does not assemble; `manuscript-guard check` "
                                "says why")  # fmt: skip
         texts = texts_of(project)
-        rests = literature(project, texts)
+        rests = [replace(rest, record={**rest.record, "id": number}) for number, rest in
+                 enumerate([*literature(project, texts), *methods(project, texts, results)])]
         asked = (placing(project, items, namespace, exe, rests, texts) if items or rests
                  else Placing())  # fmt: skip
         marked, marks = annotate_assembled(project, assembled, namespace, results, exe,
                                            asked.inserts())  # fmt: skip
         style, said = _style(project)
         cleaner = _Cleaner(project, namespace, {m.anchor: m for m in marks if not m.unmarked},
-                           said, {place.anchor: place.items for place in asked.places})
+                           said, {place.anchor: place.items for place in asked.places},
+                           Reviews(project))
         trees = [(supplementary, _tree(project, ordered, supplementary, exe, style, said))
                  for supplementary in (False, True)
                  if (ordered := _ordered(project, marked, supplementary))]  # fmt: skip
@@ -390,8 +397,10 @@ class _Cleaner:
     wrote taken away, each number's mark made the view's, each picture one the page fills."""
 
     def __init__(self, project, namespace, known: dict[str, Mark], said: list[str],
-                 asked: dict[str, tuple[str, ...]] | None = None) -> None:  # fmt: skip
+                 asked: dict[str, tuple[str, ...]] | None = None,
+                 reviews=None) -> None:  # fmt: skip
         self.project = project
+        self.reviews = reviews
         self.namespace = namespace
         self.known = known
         self.said = said
@@ -500,7 +509,8 @@ class _Cleaner:
                    f"{MAX_IMAGE_BYTES // 1024 // 1024} MB one picture may be")  # fmt: skip
         else:
             address = f"data:{kind};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"
-        figure = Figure(f"figure-{len(self.figures) + 1}", named, address, why)
+        review = self.reviews.of(path) if self.reviews is not None else None
+        figure = Figure(f"figure-{len(self.figures) + 1}", named, address, why, review)
         self.figures.append(figure)
         if path is not None:
             self.files[path] = figure

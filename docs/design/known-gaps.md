@@ -713,6 +713,10 @@ a fix".
   a passage or a quotation is in a work's stored copy is read from the copies there, with that
   computer's PDF reader: a page made on another computer, or after the copy changed, may say
   otherwise, and is then written again as a change of the paper. Accepted.
+- **A code step is not linked in a checker page's margin.** Where `code_links` is on, a Methods
+  paragraph's step is linked at the commit its run recorded, which holds the script the results
+  file was written by. A step marked with `code_step()` is code the run read from a commit and
+  did not run, in another file: the margin names that commit and does not link it. Accepted.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

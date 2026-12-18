@@ -273,7 +273,10 @@ def test_nothing_the_text_holds_runs_in_the_page(project: Path) -> None:
     assert "a browser does not show a .tif picture" in why["forest.tif"]
     assert why["forest.png"] == ""
     assert any("outside.png is not shown" in line for line in paper.said)
-    assert "mgsaid" not in html  # no item asked: an author's mark of a passage is a plain span
+    # No item asked: the passages marked are the cited sentences', each with what it rests on
+    # (PR 3a), and no other.
+    assert set(re.findall(r'data-said="([^"]+)"', html)) == {anchor for anchor, _r in paper.rests}
+    assert paper.rests and paper.asked == ()
 
 
 @needs_pandoc
@@ -490,8 +493,9 @@ def test_each_item_stands_at_its_own_sentence_and_opens_from_it(project: Path) -
             lead = " ".join(re.split(r"[\[\d`']", sentence["text"])[0].split()[:6])
             assert any(one.startswith(lead) for one in found[item["id"]]), (lead, item["id"])
     assert all(item["id"] not in found for item in items if not item.get("sentences"))
-    assert len(re.findall(r'class="mg-said" data-said="mgsaid\d+"', paper["html"])) == len(
-        paper["asked"])
+    # A passage is marked once for its items and what it rests on alike (PR 3a).
+    marked = {one["anchor"] for one in paper["asked"]} | {one["anchor"] for one in paper["rests"]}
+    assert len(re.findall(r'class="mg-said" data-said="mgsaid\d+"', paper["html"])) == len(marked)
 
 
 @needs_pandoc
@@ -737,6 +741,157 @@ def test_a_passage_running_past_the_one_holding_it_is_marked_in_two_parts(projec
     assert found[claim["id"]] == ["We then computed the odds ratio",
                                   "as described (Fictional and Fictional 2019)."]
     assert paper.unplaced == ()
+
+
+# ------------------------------------------------------------------- what the text rests on
+
+
+def rested(paper: Paper) -> dict[str, dict]:
+    """Each record of what a passage of the paper rests on, by the words the page marks for it,
+    spaces made one."""
+    parser = _Passages()
+    parser.feed(paper.html)
+    return {" ".join(parser.text[anchor].split()): record
+            for anchor, records in paper.rests for record in records}  # fmt: skip
+
+
+def cited_record(paper: Paper, opening: str) -> dict:
+    (record,) = [record for words, record in rested(paper).items() if words.startswith(opening)]
+    return record
+
+
+@needs_pandoc
+def test_a_cited_sentence_shows_its_works_and_the_passage_recorded_for_it(project: Path) -> None:
+    """Each sentence that cites a work rests on it, with the passage the project recorded as
+    supporting it or without one, G7's word on the passage beside it (DESIGN.md, "Then what the
+    rest rests on"; Basile, 2026-12-18). No item needs to ask about it."""
+    paper = render(load_project(project)[0])
+    record = cited_record(paper, "In a national cohort, the crude incidence was")
+    assert record["kind"] == "cites"
+    works = {work["key"]: work for work in record["works"]}
+    assert list(works) == ["fictionalClassSignal2019", "fictionalHepaticCohort2021"]
+    assert ["Reference", "A disproportionality signal for a fictional drug class"] in works[
+        "fictionalClassSignal2019"]["rows"]
+    (passage,) = works["fictionalClassSignal2019"]["passages"]
+    assert passage == {
+        "passage": "A signal was detected for the class as a whole", "locator": "Abstract, Results",
+        "found": "found in the work's stored copy", "state": "found", "judged": "",
+        "claims": [item_with(items_of(project), "In a national cohort", "claim")["id"]]}
+    assert works["fictionalHepaticCohort2021"]["passages"] == []
+    assert record["quotations"] == []
+    from manuscript_guard.gates.passages import survey_of
+
+    assert len(rested(paper)) == len(survey_of(load_project(project)[0])[0].sentences) == 3
+    assert all(words.endswith(".") for words in rested(paper))
+    shown = paper.payload({})
+    assert [one["anchor"] for one in shown["rests"]] == [anchor for anchor, _r in paper.rests]
+    assert '"claims"' not in json.dumps(shown)  # the view's own, not the page's
+
+
+@needs_pandoc
+def test_a_quotation_is_held_to_the_stored_source_of_the_work_it_cites(project: Path) -> None:
+    written(project, 'The report found that "a signal was detected for the class" in its data '
+            '[@fictionalClassSignal2019].\n\nThe report said "the signal was driven by every '
+            'country" there [@fictionalClassSignal2019].')  # fmt: skip
+    paper = render(load_project(project)[0])
+    found = cited_record(paper, "The report found that")["quotations"]
+    absent = cited_record(paper, "The report said")["quotations"]
+    title = "A disproportionality signal for a fictional drug class"
+    assert found == [{"quote": "a signal was detected for the class",
+                      "found": f"found in the stored copy of {title}", "state": "found"}]
+    assert absent == [{"quote": "the signal was driven by every country",
+                       "found": f"not found in the stored copy of {title}",
+                       "state": "absent"}]
+
+
+@needs_pandoc
+def test_a_passage_s_judgement_is_left_out_where_the_page_asks_about_its_sentence(
+    project: Path,
+) -> None:
+    """A person's judgement of a passage is shown, but not on a page that asks its co-author
+    about the sentence, which would give them the answer before they read (Basile,
+    2026-12-18). The item and what the sentence rests on share its one mark."""
+    path = project / "literature" / "passages.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        '    # support: supports        # supports | partly | does-not\n'
+        '    # judged_by: "A Person"\n    # judged_on: 2026-10-20\n',
+        '    support: supports\n    judged_by: "A Person"\n    judged_on: 2026-10-20\n'),
+        encoding="utf-8")  # fmt: skip
+    items = items_of(project)
+    paper = render(load_project(project)[0], items)
+    claim = item_with(items, "In a national cohort", "claim")
+    (anchor,) = [anchor for anchor, ids in paper.asked if claim["id"] in ids]
+    assert anchor in dict(paper.rests)
+
+    def judged(identifiers) -> list[str]:
+        shown = paper.payload({}, identifiers)
+        (records,) = [one["records"] for one in shown["rests"] if one["anchor"] == anchor]
+        return [passage["judged"] for record in records for work in record["works"]
+                for passage in work["passages"]]  # fmt: skip
+
+    there = dict(paper.asked)[anchor]
+    assert len(there) > 1  # the claim, and the literature items of its two bound values
+    assert judged([]) == ["judged to support the sentence, by A Person on 2026-10-20"]
+    assert judged([item["id"] for item in items if item["id"] not in there]) == judged([])
+    assert all(judged([one]) == [""] for one in there)
+
+
+@needs_pandoc
+def test_a_passage_s_judgement_is_left_out_wherever_the_page_shows_it_by_another_sentence(
+    project: Path,
+) -> None:
+    """A sentence written twice is one claim, which names its first place, and one with the same
+    words and another work is another claim showing the same passage: a page that asks one of
+    them shows the passage's judgement beside none (round 1 of #1170)."""
+    said = "The class carries a signal"
+    once = f"{said} [@fictionalClassSignal2019]."
+    other = f"{said} [@fictionalClassSignal2019; @fictionalHepaticCohort2021]."
+    written(project, f"{once}\n\nA paragraph between.\n\n{once}\n\n{other}")
+    path = project / "literature" / "passages.yaml"
+    path.write_text(path.read_text(encoding="utf-8") + (
+        f"  - sentence: {said}.\n    citekey: fictionalClassSignal2019\n"
+        '    passage: "A signal was detected for the class as a whole"\n'
+        '    locator: "Abstract, Results"\n    support: partly\n'
+        '    judged_by: "A Person"\n    judged_on: 2026-10-21\n'), encoding="utf-8")  # fmt: skip
+    items = items_of(project)
+    paper = render(load_project(project)[0], items)
+    (first,) = [item for item in items if item["group"] == "claim"
+                and item["sentences"][0]["text"] == once]  # fmt: skip
+    (second,) = [item for item in items if item["group"] == "claim"
+                 and item["sentences"][0]["text"] == other]  # fmt: skip
+    parser = _Passages()
+    parser.feed(paper.html)
+
+    def judged(identifiers) -> list[str]:
+        shown = paper.payload({}, identifiers)
+        return [passage["judged"] for one in shown["rests"]
+                if parser.text[one["anchor"]].startswith(said)
+                for record in one["records"] for work in record["works"]
+                for passage in work["passages"]]  # fmt: skip
+
+    assert judged([]) == ["judged to support the sentence in part, by A Person on 2026-10-21"] * 3
+    assert judged([first["id"]]) == [""] * 3
+    assert judged([second["id"]]) == [""] * 3
+
+
+@needs_pandoc
+def test_a_cited_sentence_pandoc_would_read_otherwise_has_no_mark_in_the_margin(
+    project: Path,
+) -> None:
+    """Its mark would leave the emphasis running on into the next sentence unclosed, so the
+    paragraph keeps none, and nothing is said of what it rests on (Known gaps)."""
+    written(project, "*The rate rose [@fictionalHepaticCohort2021]. It fell later.*")
+    paper = render(load_project(project)[0])
+    assert "<em>The rate rose" in paper.html
+    assert not [words for words in rested(paper) if words.startswith("The rate rose")]
+    assert cited_record(paper, "In a national cohort, the crude incidence was")
+
+
+def test_the_page_lays_what_the_text_rests_on_in_the_margin() -> None:
+    page = TEMPLATE.read_text(encoding="utf-8")
+    assert '<div id="gutter"></div>' in page
+    assert "const RESTS = Object.fromEntries((PAPER.rests || [])" in page
+    assert 'label.className = "mg-rests"' in page
 
 
 def test_a_sentence_is_found_where_it_stands_however_it_is_spaced() -> None:

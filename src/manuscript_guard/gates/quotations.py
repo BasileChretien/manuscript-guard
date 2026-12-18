@@ -16,7 +16,7 @@ numbers are not compared: a PDF's page index is not the page printed on it.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from manuscript_guard.contracts._schema import read_text
@@ -48,11 +48,14 @@ _KEY = re.compile(rf"(?<![\w.])@({BRACED}|[A-Za-z](?:[\w:.#$%&+?<>~/-]*\w)?)")
 
 @dataclass(frozen=True)
 class Quotation:
-    """A quotation in a sentence that cites: the paragraph's line, the words, the keys."""
+    """A quotation in a sentence that cites: the paragraph's line, the words, the keys; and the
+    sentences it stands in, cut as the co-author's items cut them, by which the reading view
+    puts it beside the sentence that cites (`checking/resting.py`)."""
 
     line: int
     quote: str
     keys: tuple[str, ...]
+    sentences: tuple[str, ...] = field(default=(), compare=False)
 
 
 def quotations_in(text: str) -> list[Quotation]:
@@ -87,7 +90,7 @@ def quotations_in(text: str) -> list[Quotation]:
             keys = tuple(dict.fromkeys(unbraced(k) for s in spanned
                                        for k in _KEY.findall(s[2])))  # fmt: skip
             if keys:
-                found.append(Quotation(line, quote, keys))
+                found.append(Quotation(line, quote, keys, tuple(s[2] for s in spanned)))
         line += paragraph.count("\n") + 2
     return found
 
@@ -180,28 +183,16 @@ def check_prose_quotations(project: Project) -> Report:
     latex = manuscript_format(project.path("manuscript")) == LATEX
     kept = away(project).keys
     for path, quotation in _quotations(project):
-        stored = [(key, source) for key in quotation.keys
-                  for source in _sources_of(sources, key)]  # fmt: skip
-        texts = [(key, _text(read, source)) for key, source in stored]
-        if any(text is not None and quoted_in(text, quotation.quote) for _k, text in texts):
+        held = held_to(sources, quotation, read, kept)
+        if held.state == FOUND:
             continue
-        elsewhere = [key for key in quotation.keys if key in kept]
-        if elsewhere:
-            report = report.with_findings(_not_here(path, quotation, elsewhere, latex))
+        if held.state == NOT_HERE:
+            report = report.with_findings(_not_here(path, quotation, list(held.keys), latex))
             continue
-        if not stored:
-            report = report.with_findings(_unchecked(path, quotation, latex))
+        if held.state == UNCHECKED:
+            report = report.with_findings(_unchecked(path, quotation, latex, held.abstract_only))
             continue
-        # Named only where a source was read: a work with none was not looked in (round 1 of
-        # #282: every cited key was named). An abstract alone is no evidence that the words
-        # are not in the work (round 1 of #565): such a work was not looked in either.
-        whole = [key for (key, text), (_k, source) in zip(texts, stored, strict=True)
-                 if text is not None and not is_abstract(source)]  # fmt: skip
-        looked_in = list(dict.fromkeys(whole))
-        if not looked_in:
-            abstract_only = any(text is not None for _key, text in texts)
-            report = report.with_findings(_unchecked(path, quotation, latex, abstract_only))
-            continue
+        looked_in = held.keys
         report = report.with_findings(
             Finding(
                 gate=GATE,
@@ -216,6 +207,53 @@ def check_prose_quotations(project: Project) -> Report:
             )
         )
     return report
+
+
+#: What G7 finds of a quotation in the stored sources of the works it cites.
+FOUND = "found"
+ABSENT = "absent"
+UNCHECKED = "unchecked"
+NOT_HERE = "not here"
+
+
+@dataclass(frozen=True)
+class Held:
+    """What G7 finds of a quotation: `FOUND` in the stored source of `keys`' one work;
+    `NOT_HERE`, where the works of `keys` have a copy recorded, kept out of git and not on this
+    computer; `UNCHECKED`, where no source of a work it cites was read, or only abstracts were
+    (`abstract_only`); or `ABSENT` from the sources of `keys`, the works looked in."""
+
+    state: str
+    keys: tuple[str, ...] = ()
+    abstract_only: bool = False
+
+
+def held_to(sources: Path, quotation: Quotation, read: dict[Path, str | None],
+            kept: frozenset[str] | set[str]) -> Held:  # fmt: skip
+    """What the stored sources under `sources` say of `quotation`, each file read once into
+    `read`; `kept`, the works with a copy kept out of git (`literature/away.py`). The check
+    says it as a finding, and a co-author's reading view beside the sentence."""
+    stored = [(key, source) for key in quotation.keys
+              for source in _sources_of(sources, key)]  # fmt: skip
+    texts = [(key, _text(read, source)) for key, source in stored]
+    holding = next((key for key, text in texts
+                    if text is not None and quoted_in(text, quotation.quote)), None)  # fmt: skip
+    if holding is not None:
+        return Held(FOUND, (holding,))
+    elsewhere = tuple(key for key in quotation.keys if key in kept)
+    if elsewhere:
+        return Held(NOT_HERE, elsewhere)
+    if not stored:
+        return Held(UNCHECKED)
+    # Named only where a source was read: a work with none was not looked in (round 1 of
+    # #282: every cited key was named). An abstract alone is no evidence that the words
+    # are not in the work (round 1 of #565): such a work was not looked in either.
+    whole = [key for (key, text), (_k, source) in zip(texts, stored, strict=True)
+             if text is not None and not is_abstract(source)]  # fmt: skip
+    looked_in = tuple(dict.fromkeys(whole))
+    if not looked_in:
+        return Held(UNCHECKED, abstract_only=any(text is not None for _key, text in texts))
+    return Held(ABSENT, looked_in)
 
 
 def _quotations(project: Project) -> list[tuple[Path, Quotation]]:

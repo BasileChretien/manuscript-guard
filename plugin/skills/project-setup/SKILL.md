@@ -203,7 +203,7 @@ What arrives without a finding code, `next` does not route. These skills deal wi
 ## 6. What the hooks do in a project
 
 Not every agent tool runs hooks, and one that does may ask you to approve them first. Where
-they run, five hooks act in any directory that has a `paper.yaml` above it. Where they do
+the hooks run, all five act in any directory that has a `paper.yaml` above it. Where they do
 not, nothing below happens at the moment of the mistake. `check` still reports an edited or
 stale results file and an unbound number afterwards, and `submit` still refuses a manuscript
 that fails the submission check. Two things are then caught by nothing: a generated

@@ -703,6 +703,16 @@ a fix".
     paragraph says so. Pinned by
     `tests/test_reading_view.py::test_a_pandoc_that_hangs_marks_nothing_and_stops` and
     `tests/test_reading_view.py::test_a_marked_reading_pandoc_fails_leaves_its_marks_unread`.
+- **On a checker page's paper, the margin says what a cited sentence rests on only where its
+  mark leaves pandoc's reading as it was.** The sentence is marked by the same span as a
+  question's, and the label beside its paragraph is drawn from the marks the paragraph keeps: a
+  sentence whose mark would change the paragraph's reading has none, and the margin says nothing
+  of the works it cites. Pinned by
+  `tests/test_reading_view.py::test_a_cited_sentence_pandoc_would_read_otherwise_has_no_mark_in_the_margin`.
+- **G7's word in a checker page's margin is that of the computer that made the page.** Whether
+  a passage or a quotation is in a work's stored copy is read from the copies there, with that
+  computer's PDF reader: a page made on another computer, or after the copy changed, may say
+  otherwise, and is then written again as a change of the paper. Accepted.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

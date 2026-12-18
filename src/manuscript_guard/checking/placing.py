@@ -41,13 +41,26 @@ _ATTEMPTS = 2
 
 @dataclass(frozen=True)
 class Place:
-    """A passage of one manuscript file the page asks about, and the items that ask."""
+    """A passage of one manuscript file the view marks: the items that ask about it, and what it
+    rests on, as the indexes of the `Rest`s given (`checking/resting.py`)."""
 
     anchor: str
     path: Path
     start: int
     end: int
     items: tuple[str, ...]
+    rests: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class Rest:
+    """What a passage of one manuscript file rests on, as the page shows it, and where it is:
+    `record` is the page's (`checking/resting.py`)."""
+
+    path: Path
+    start: int
+    end: int
+    record: dict
 
 
 @dataclass(frozen=True)
@@ -70,13 +83,20 @@ class Placing:
         return out
 
 
-def placing(project, items, namespace, pandoc: str) -> Placing:
-    """Where the sentences of `items` stand, each passage marked once with every item that asks
-    about it, and the items with sentences none of which can be marked."""
+def texts_of(project) -> dict[Path, str]:
+    """The manuscript's files as the placing reads them, by their resolved paths: the files the
+    view prints (`test_the_files_the_placing_reads_are_the_files_the_view_prints`)."""
     from manuscript_guard.contracts import read_text
     from manuscript_guard.gates.numbers import source_files
 
-    texts = {path.resolve(): read_text(path) for path in source_files(project.path("manuscript"))}
+    return {path.resolve(): read_text(path) for path in source_files(project.path("manuscript"))}
+
+
+def placing(project, items, namespace, pandoc: str, rests=(), texts=None) -> Placing:
+    """Where the sentences of `items` stand, each passage marked once with every item that asks
+    about it and every one of `rests` there, and the items with sentences none of which can be
+    marked. `texts`, the files as `texts_of` reads them, where they are read already."""
+    texts = texts_of(project) if texts is None else texts
     folder = project.path("manuscript").resolve()
     found = _sentences_index(texts, folder) | _methods_index(project, texts, folder, namespace)
     asked: dict[tuple[Path, int, int], list[str]] = {}
@@ -99,7 +119,13 @@ def placing(project, items, namespace, pandoc: str) -> Placing:
                     asked[span].append(identifier)
         if item.get("sentences") and not any(identifier in ids for ids in asked.values()):
             whys[identifier] = NOT_FOUND
-    places = _nested(asked, texts, _prefix(texts.values()))
+    # A passage an item asks about and what it rests on share one mark (PR 3a of the view).
+    resting: dict[tuple[Path, int, int], list[int]] = {}
+    for index, rest in enumerate(rests):
+        resting.setdefault((rest.path, rest.start, rest.end), []).append(index)
+    spans = {span: (tuple(asked.get(span, ())), tuple(resting.get(span, ())))
+             for span in [*asked, *(one for one in resting if one not in asked)]}  # fmt: skip
+    places = _nested(spans, texts, _prefix(texts.values()))
     kept: list[Place] = []
     why: dict[str, str] = {}
     for path in dict.fromkeys(place.path for place in places):
@@ -234,15 +260,14 @@ def _prefix(texts) -> str:
     return prefix
 
 
-def _nested(asked: dict[tuple[Path, int, int], list[str]], texts: dict[Path, str],
-            prefix: str = _PREFIX) -> list[Place]:  # fmt: skip
+def _nested(asked: dict[tuple[Path, int, int], tuple[tuple[str, ...], tuple[int, ...]]],
+            texts: dict[Path, str], prefix: str = _PREFIX) -> list[Place]:  # fmt: skip
     """The passages as places, each held whole by any it starts inside: one that runs on past
     the end of the one holding it, as a cited sentence does past a Methods claim that ends at an
     anchor in it, is marked in two parts, the first held and the rest after, both opening the
     same items. The rest starts at its first letter, since pandoc drops a space a span starts
     with."""
-    work = [(str(path), start, -end, path, tuple(ids))
-            for (path, start, end), ids in asked.items()]  # fmt: skip
+    work = [(str(path), start, -end, path, ids) for (path, start, end), ids in asked.items()]
     heapq.heapify(work)
     places: list[Place] = []
     holding: list[Place] = []
@@ -258,7 +283,7 @@ def _nested(asked: dict[tuple[Path, int, int], list[str]], texts: dict[Path, str
             if rest < end:
                 heapq.heappush(work, (str(path), rest, -end, path, ids))
             end = holding[-1].end
-        place = Place(f"{prefix}{len(places) + 1}", path, start, end, ids)
+        place = Place(f"{prefix}{len(places) + 1}", path, start, end, *ids)
         places.append(place)
         holding.append(place)
     return places

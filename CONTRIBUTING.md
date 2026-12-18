@@ -135,9 +135,9 @@ is the secret `RELEASE_DEPLOY_KEY` of the `release` environment, set once:
    `ssh-keygen -t ed25519 -N "" -C "manuscript-guard release tags" -f release_key`.
 2. In the repository's settings, under Deploy keys, add `release_key.pub` with **Allow write
    access**.
-3. Under Environments, open `release` (the first release run makes it, empty) and limit its
-   deployment branches to `main`. Add the secret `RELEASE_DEPLOY_KEY`, the whole of
-   `release_key`. Delete both files.
+3. Under Environments, make `release` (or open it: a release run makes it, empty, where it is
+   missing) and limit its deployment branches to `main`. Add the secret `RELEASE_DEPLOY_KEY`,
+   the whole of `release_key`. Delete both files.
 
 The key can write any branch here, so the one job that holds it has no right of the token and
 runs only git and ssh. The release is then made by another job, with the token, on the tag,

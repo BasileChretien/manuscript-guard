@@ -260,7 +260,7 @@ def _with_paper(payload: dict, paper: Paper | None, images: dict[str, str]) -> t
         else:
             figures[figure.key] = {"name": figure.named, "src": address}
             used += len(address)
-    payload["paper"] = paper.payload(figures)
+    payload["paper"] = paper.payload(figures, [item.get("id") for item in payload["items"]])
     return tuple(told)
 
 

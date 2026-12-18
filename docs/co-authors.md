@@ -127,6 +127,18 @@ question whose sentence has changed since the page was written, or whose paragra
 change, is listed after the paper with the reason, and is still in the second view. The
 references and the authors ask about no sentence, and are answered there.
 
+Beside each paragraph that cites a work, a label in the margin says what it rests on: how many
+works it cites, how many passages the project recorded as supporting it, its quotations, and in
+red how many of those G7 did not find in the work's stored copy. Selecting the label outlines
+those sentences and shows, for each, the works it cites, each with the passage recorded for it
+and its locator, or none, and each quotation it holds. Beside a passage and a quotation is G7's
+word on it: found in the stored copy, not found, or not looked for, and why. Beside a passage
+is also a person's judgement of it, where one is recorded, except on a page that asks its
+co-author about that sentence, so as not to give them the answer before they read. G7's word is
+that of the stored copies on the computer that made the page. On a narrow screen the label
+stands at the start of its paragraph. A sentence whose mark would change how pandoc reads its
+paragraph has none, and nothing is said of what it rests on.
+
 The paper is made once a build, for every page, and follows the text: a page whose questions
 are the same and whose paper is not is written again, and `build` says that nothing new is
 asked. The answers already given are kept, in the browser and in the record, since both are

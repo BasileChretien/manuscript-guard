@@ -139,7 +139,36 @@
     padding: 5px 8px; margin: 3px 0; cursor: pointer; }
   #unasked button { display: inline; width: auto; }
   #itemsat button.cur { border-color: var(--ink); }
-  @media print { #side, .bar, .tabs, .views, #markinfo { display: none; } }
+  /* What the text rests on (resting.py): a label in the margin beside each paragraph that holds
+     a passage resting on something, which outlines those passages and shows what they rest on. */
+  .paper { position: relative; }
+  #gutter { display: none; }
+  body.rests #gutter { display: block; }
+  body.rests .paper { grid-template-columns: 9em minmax(0, 46em) 300px; }
+  body.rests.reading-item .paper { grid-template-columns: 9em minmax(0, 40em) minmax(340px, 1fr); }
+  .mg-rests { position: absolute; left: 0; width: 8.4em; box-sizing: border-box; text-align: right;
+    font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--quiet);
+    background: none; border: 0; border-right: 2px solid var(--line); padding: 1px 6px 1px 0;
+    cursor: pointer; text-indent: 0; }
+  .mg-rests span { display: block; }
+  .mg-rests .absent, #markwhat .absent { color: var(--bad); }
+  .mg-rests:hover, .mg-rests:focus, .mg-rests.sel { color: var(--ink); border-right-color: var(--ink);
+    outline: none; }
+  .mg-said.lit { background: #eef1f6; }
+  #markwhat .rest { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+  #markwhat .rest:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+  #markwhat ul { margin: 4px 0; padding-left: 18px; }
+  #markwhat blockquote { margin: 6px 0 2px; padding-left: 10px; border-left: 3px solid var(--line); }
+  #markwhat button.ask { border: 1px solid var(--line); background: var(--card); border-radius: 4px;
+    padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer; }
+  @media (max-width: 1000px) {
+    body.rests .paper, body.rests.reading-item .paper { grid-template-columns: 1fr; }
+    body.rests #gutter { display: none; }
+    .mg-rests { position: static; display: inline-block; width: auto; text-align: left;
+      border-right: 0; border-left: 2px solid var(--line); padding: 0 0 0 6px; margin-right: 6px; }
+    .mg-rests span { display: inline; }
+    .mg-rests span + span::before { content: " · "; } }
+  @media print { #side, .bar, .tabs, .views, #markinfo, .mg-rests { display: none; } }
 </style>
 </head>
 <body>
@@ -159,10 +188,11 @@
 <section id="reading" hidden>
   <div class="legend" id="legend"></div>
   <div class="paper">
+    <div id="gutter"></div>
     <div id="doc"></div>
     <aside id="markinfo">
-      <div id="markwhat">Select a marked number to see what backs it, or an underlined
-        sentence to check it.</div>
+      <div id="markwhat">Select a marked number to see what backs it, an underlined
+        sentence to check it, or a label in the margin to see what its paragraph rests on.</div>
       <div id="itemhere" hidden><div id="itemsat"></div></div>
     </aside>
   </div>
@@ -531,7 +561,113 @@ function showMark(el) {
     `<p class="note">${esc((PAPER.tiers || {})[m.tier] || "")}</p>`;
 }
 function unselect() {
-  $("doc").querySelectorAll(".sel").forEach((one) => one.classList.remove("sel"));
+  $("doc").querySelectorAll(".sel, .lit").forEach((one) => one.classList.remove("sel", "lit"));
+}
+// What each passage of the paper rests on (resting.py), by its anchor: a label in the margin
+// beside each paragraph that holds one. Selecting it outlines those passages and shows each
+// record: the works a sentence cites, the passage recorded for each or none, its quotations,
+// and G7's word on them.
+const RESTS = Object.fromEntries((PAPER.rests || []).map((r) => [r.anchor, r.records]));
+const BLOCKS = "p, li, dd, dt, td, th, blockquote, figcaption, h1, h2, h3, h4, h5, h6";
+const LABELS = [];
+function plural(n, one) { return `${n} ${one}${n === 1 ? "" : "s"}`; }
+// Each record of `spans` once, with the first span that carries it: a sentence marked in two
+// parts carries its record in both.
+function restsOf(spans) {
+  const seen = new Set(), out = [];
+  spans.forEach((el) => (RESTS[el.dataset.said] || []).forEach((r) => {
+    if (!seen.has(r.id)) { seen.add(r.id); out.push([el, r]); }
+  }));
+  return out;
+}
+function restLines(found) {
+  const works = new Set();
+  let passages = 0, quotes = 0, absent = 0;
+  found.forEach(([, r]) => {
+    (r.works || []).forEach((w) => {
+      works.add(w.key);
+      passages += w.passages.length;
+      absent += w.passages.filter((one) => one.state === "absent").length;
+    });
+    quotes += (r.quotations || []).length;
+    absent += (r.quotations || []).filter((q) => q.state === "absent").length;
+  });
+  const lines = [[`cites ${works.size}`, ""], [passages ? plural(passages, "passage") : "no passage", ""]];
+  if (quotes) lines.push([plural(quotes, "quotation"), ""]);
+  if (absent) lines.push([`${absent} not found`, "absent"]);
+  return lines;
+}
+function restHtml(el, r) {
+  const words = el.textContent.replace(/\s+/g, " ").trim();
+  const shown = words.length > 90 ? words.slice(0, 89) + "\u2026" : words;
+  const works = (r.works || []).map((w) => {
+    const rows = Object.fromEntries(w.rows || []);
+    const by = [rows.Authors, rows.Date].filter(Boolean).join(", ");
+    const passages = w.passages.length ? w.passages.map((one) =>
+      `<blockquote>${esc(one.passage)}</blockquote><p class="note">${esc(one.locator)} \u00b7 ` +
+      `<span class="${esc(one.state)}">${esc(one.found)}</span>` +
+      (one.judged ? ` \u00b7 ${esc(one.judged)}` : "") + `</p>`).join("")
+      : `<p class="note">No passage of it is recorded as supporting this sentence.</p>`;
+    return `<li><b>${esc(rows.Reference || "@" + w.key)}</b>` +
+      (by ? `<br><span class="note">${esc(by)}</span>` : "") + passages + `</li>`;
+  }).join("");
+  const quotes = (r.quotations || []).map((q) => `<p>The quotation \u201c${esc(q.quote)}\u201d: ` +
+    `<span class="${esc(q.state)}">${esc(q.found)}</span></p>`).join("");
+  const ask = askedAt(el).length
+    ? `<p><button class="ask" data-said="${esc(el.dataset.said)}">Check this sentence</button></p>` : "";
+  return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p><p>It cites:</p>` +
+    `<ul>${works}</ul>${quotes}${ask}</div>`;
+}
+function showRests(label, spans, found) {
+  unselect();
+  label.classList.add("sel");
+  spans.forEach((el) => el.classList.add("lit"));
+  $("markwhat").hidden = false;
+  $("itemhere").hidden = true;
+  document.body.classList.remove("reading-item");
+  $("markwhat").innerHTML = found.map(([el, r]) => restHtml(el, r)).join("");
+  $("markwhat").querySelectorAll("button.ask").forEach((b) => b.onclick = pressed(() => {
+    const at = $("doc").querySelector(`.mg-said[data-said="${CSS.escape(b.dataset.said)}"]`);
+    if (at) showAsked(at);
+  }));
+}
+function markRests() {
+  const blocks = new Map();
+  $("doc").querySelectorAll(".mg-said").forEach((el) => {
+    if (!RESTS[el.dataset.said]) return;
+    const block = el.closest(BLOCKS) || el.parentElement;
+    if (!blocks.has(block)) blocks.set(block, []);
+    blocks.get(block).push(el);
+  });
+  blocks.forEach((spans, block) => {
+    const found = restsOf(spans);
+    const label = document.createElement("button");
+    label.type = "button";
+    label.className = "mg-rests";
+    label.innerHTML = restLines(found).map(([words, cls]) =>
+      `<span class="${esc(cls)}">${esc(words)}</span>`).join("");
+    label.setAttribute("aria-label", "What this paragraph rests on: " +
+      restLines(found).map(([words]) => words).join(", "));
+    label.onclick = pressed(() => showRests(label, spans, found));
+    block.prepend(label);
+    LABELS.push([label, block]);
+  });
+  document.body.classList.toggle("rests", LABELS.length > 0);
+  if (window.ResizeObserver) new ResizeObserver(placeRests).observe($("doc"));
+  window.addEventListener("resize", placeRests);
+  return blocks.size;
+}
+// Each label beside its paragraph, below the one before it where two would overlap; on a
+// narrow screen each stands at its paragraph's start.
+function placeRests() {
+  if (matchMedia("(max-width: 1000px)").matches || $("reading").hidden) return;
+  const top = document.querySelector(".paper").getBoundingClientRect().top;
+  let below = -Infinity;
+  LABELS.forEach(([label, block]) => {
+    const at = Math.max(block.getBoundingClientRect().top - top, below + 4);
+    label.style.top = `${at}px`;
+    below = at + label.offsetHeight;
+  });
 }
 // Each passage an item asks about, by its anchor, and the items this page carries.
 const ITEMS = Object.fromEntries(BUNDLE.items.map((it) => [String(it.id), it]));
@@ -599,6 +735,7 @@ function renderPaper() {
   });
   $("doc").querySelectorAll(".mg-mark").forEach((el) => { el.tabIndex = 0; el.setAttribute("role", "button"); });
   markAsked();
+  const rested = markRests();
   $("doc").addEventListener("click", (e) => {
     const el = e.target.closest(".mg-mark");
     if (el) { showMark(el); return; }
@@ -614,6 +751,10 @@ function renderPaper() {
   if (asked) {
     $("legend").innerHTML += `<span><span class="underline">underlined</span>: ${esc(asked)} ` +
       `passage${asked === 1 ? "" : "s"} this page asks you to check; select one to answer</span>`;
+  }
+  if (rested) {
+    $("legend").innerHTML += `<span>in the margin: what ${esc(plural(rested, "paragraph"))} ` +
+      `rest${rested === 1 ? "s" : ""} on; select a label to see it</span>`;
   }
   const unplaced = (PAPER.unplaced || []).filter((u) => ITEMS[u.id]);
   const nowhere = BUNDLE.items.filter((it) => !(it.sentences || []).length).length;
@@ -641,6 +782,7 @@ function view(reading) {
   }
   document.body.classList.toggle("reading", reading);
   $("reading").hidden = !reading;
+  placeRests();
   $("toread").classList.toggle("on", reading);
   $("tocheck").classList.toggle("on", !reading);
 }

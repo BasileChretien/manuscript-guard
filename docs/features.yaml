@@ -1084,7 +1084,9 @@ features:
       review on, and not while a cited work has neither a stored copy nor a signed exception;
       a work with an exception is shown with it and with what stands in for it. Each page opens
       on the paper itself, every number marked as the annotated copy marks it and each sentence
-      a question asks about underlined, opening that question beside the text.
+      a question asks about underlined, opening that question beside the text. Beside each
+      paragraph that cites, the margin says what it rests on: the works, the passage recorded
+      for each or none, and its quotations, with G7's word on them.
     status: works
     commands: [checker]
     skills: [co-author-checking]
@@ -1096,7 +1098,8 @@ features:
       is not found; where no copy is stored, each item citing the work says so, with the work's
       exception. The paper is shown only where pandoc is installed, and a question is marked at
       its sentence only where pandoc reads the paragraph the same with the mark; any other is
-      listed after the paper with why.
+      listed after the paper with why. The margin says nothing of a cited sentence a mark would
+      change the reading of, and G7's word there is that of the computer that made the page.
 
   - id: approvals
     stage: review

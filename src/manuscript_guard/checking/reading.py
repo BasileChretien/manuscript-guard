@@ -75,9 +75,10 @@ class Figure:
 @dataclass(frozen=True)
 class Paper:
     """The paper as the pages carry it: its HTML, every number's mark in document order and
-    which of them stand in the text, its figures, and what to tell the author; and each passage
+    which of them stand in the text, its figures, and what to tell the author; each passage
     an item asks about, by its anchor, with the items, and each item with sentences none of
-    which is marked, with why (`placing.py`)."""
+    which is marked, with why (`placing.py`); and each passage marked for what it rests on, by
+    its anchor, with what the page shows of it (`resting.py`)."""
 
     html: str
     marks: tuple[Mark, ...]
@@ -86,10 +87,16 @@ class Paper:
     said: tuple[str, ...] = ()
     asked: tuple[tuple[str, tuple[str, ...]], ...] = ()
     unplaced: tuple[tuple[str, str], ...] = ()
+    rests: tuple[tuple[str, tuple[dict, ...]], ...] = ()
 
-    def payload(self, figures: dict[str, dict]) -> dict:
+    def payload(self, figures: dict[str, dict], items=()) -> dict:
         """What the page's data holds of it, with `figures` as the page carries them: each a
-        data address, or why it is not carried."""
+        data address, or why it is not carried. `items`, the identifiers of the items the page
+        asks: a person's judgement of a passage is left out where one of them asks about its
+        sentence, which would give the co-author the answer before they read (Basile,
+        2026-12-18)."""
+        here = {str(one) for one in items}
+        asked_here = {anchor for anchor, ids in self.asked if here.intersection(ids)}
         return {
             "html": self.html,
             "marks": [{"anchor": mark.anchor, "tier": mark.tier, "shown": mark.shown,
@@ -101,7 +108,20 @@ class Paper:
             "figures": figures,
             "asked": [{"anchor": anchor, "items": list(items)} for anchor, items in self.asked],
             "unplaced": [{"id": identifier, "why": why} for identifier, why in self.unplaced],
+            "rests": [{"anchor": anchor,
+                       "records": [_unjudged(record) if anchor in asked_here else record
+                                   for record in records]}
+                      for anchor, records in self.rests],  # fmt: skip
         }
+
+
+def _unjudged(record: dict) -> dict:
+    """A record of what a sentence rests on, without a person's judgement of its passages."""
+    if record.get("kind") != "cites":
+        return record
+    return {**record, "works": [{**work, "passages": [{**one, "judged": ""}
+                                                       for one in work["passages"]]}
+                                for work in record["works"]]}  # fmt: skip
 
 
 def render(project, items=()) -> Paper:
@@ -112,7 +132,8 @@ def render(project, items=()) -> Paper:
     from manuscript_guard.annotate import annotate_assembled
     from manuscript_guard.build.assemble import assemble
     from manuscript_guard.build.document import BuildError, pandoc
-    from manuscript_guard.checking.placing import Placing, placing
+    from manuscript_guard.checking.placing import Placing, placing, texts_of
+    from manuscript_guard.checking.resting import literature
     from manuscript_guard.contracts import ContractError, load_namespace
 
     try:
@@ -122,7 +143,10 @@ def render(project, items=()) -> Paper:
         if not report.ok:
             raise ReadingError("the manuscript does not assemble; `manuscript-guard check` "
                                "says why")  # fmt: skip
-        asked = placing(project, items, namespace, exe) if items else Placing()
+        texts = texts_of(project)
+        rests = literature(project, texts)
+        asked = (placing(project, items, namespace, exe, rests, texts) if items or rests
+                 else Placing())  # fmt: skip
         marked, marks = annotate_assembled(project, assembled, namespace, results, exe,
                                            asked.inserts())  # fmt: skip
         style, said = _style(project)
@@ -136,10 +160,14 @@ def render(project, items=()) -> Paper:
                  for supplementary, tree in trees]  # fmt: skip
     except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
         raise ReadingError(str(exc)) from exc
-    shown = [(anchor, items) for anchor, items in cleaner.asked.items() if anchor in cleaner.seen]
+    shown = [(anchor, items) for anchor, items in cleaner.asked.items()
+             if anchor in cleaner.seen and items]  # fmt: skip
+    resting = tuple((place.anchor, tuple(rests[index].record for index in place.rests))
+                    for place in asked.places if place.rests and place.anchor in cleaner.seen)
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
                  tuple(cleaner.figures), tuple(dict.fromkeys(said)), tuple(shown),
-                 _unplaced(asked.unplaced, cleaner.asked, cleaner.seen, cleaner.twice))  # fmt: skip
+                 _unplaced(asked.unplaced, cleaner.asked, cleaner.seen, cleaner.twice),
+                 resting)  # fmt: skip
 
 
 def _unplaced(before, asked: dict, seen, twice) -> tuple[tuple[str, str], ...]:

@@ -198,6 +198,29 @@ def test_a_paragraph_whose_identifier_moved_since_the_page_is_followed(
     assert filed["where"] == now[text] != name and filed["paragraph_sha256"] == digest(text)
 
 
+def test_a_note_a_later_page_places_again_is_not_filed_twice(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A page rebuilt after another paragraph changed places the note again, as of its own
+    build, and sends it. It was filed already under the first build: it is known by its
+    identifier there, and filed nowhere else (round 1 of #1176)."""
+    first = built(project)
+    tagged = [(n, t) for n, (path, t, _s) in tagged_paragraphs(load_project(project)[0]).items()
+              if path.name == "main.md"]  # fmt: skip
+    (_changed, words), (name, text) = tagged[0], tagged[2]
+    imported(project, saved(first, [note(name, text[:40])]), capsys)
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace(
+        words, f"{words} A sentence added since.", 1), encoding="utf-8")  # fmt: skip
+    later = built(project)
+    assert later["paper"]["notes"]["built_from"] != first["paper"]["notes"]["built_from"]
+    said = imported(project, saved(later, [note(name, text[:40])]), capsys)
+    assert len(record_of(project, first)["findings"]) == 1
+    assert not record_path(load_project(project)[0], later["paper"]["notes"]["built_from"],
+                           False, "Ada Example").exists()  # fmt: skip
+    assert "1 note(s) from the page filed already in" in said, said
+
+
 def test_a_note_an_earlier_page_made_and_a_later_did_not_place_keeps_its_build(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -263,6 +286,9 @@ def test_a_note_on_the_supplement_is_filed_with_the_supplement(
         ({"built_from": "../../elsewhere"}, "built from"),
         ({"notes": [note("", "x", built_from="../x")]}, "built from"),
         ({"paragraphs": ["not", "a", "record"]}, "paragraphs"),
+        ({"paragraphs": {"mg-p-maincbb16c-2": "x"}}, "paragraphs"),
+        ({"paragraphs": {"mg-p-maincbb16c-2": "6e4c3a26.3a80e4.566ebb.00"}}, "paragraphs"),
+        ({"paragraphs": {"elsewhere": "6e4c3a26.3a80e4.566ebb"}}, "paragraphs"),
     ],
 )
 def test_a_note_not_of_the_page_s_shape_refuses_the_file(

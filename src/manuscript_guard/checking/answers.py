@@ -56,6 +56,12 @@ _NOTE_ID = re.compile(r"[0-9a-f]{16,64}")
 #: What a paper was built from, as `gates.review.document_digest` writes it: a record's folder
 #: is named by it (`filed_comments.record_path`), so nothing else is taken.
 _STAMP = re.compile(r"[0-9a-f]{64}")
+#: An entry of the record of paragraphs the page carries, as the build writes it
+#: (`roundtrip.paragraph_record`): the identifier, and digests of the paragraph's text, of the
+#: block before it and, where there is one, of the one after. `roundtrip._trusted` reads an
+#: entry of any other form no further than a traceback, after the files before were recorded.
+_PARAGRAPH = re.compile(r"mg-p-[A-Za-z0-9_.-]+")
+_PARAGRAPH_READ = re.compile(r"[0-9a-f]{8}\.[0-9a-f]{6}(?:\.[0-9a-f]{6})?")
 
 
 class AnswersError(Exception):
@@ -196,7 +202,8 @@ def _notes_shaped(answers_file: Path, document: dict, wrong) -> None:
                            f"import is recorded.")  # fmt: skip
     paragraphs = document.get("paragraphs")
     if not isinstance(paragraphs, dict) or not all(
-            isinstance(k, str) and isinstance(v, str) for k, v in paragraphs.items()):
+            isinstance(k, str) and isinstance(v, str) and _PARAGRAPH.fullmatch(k)
+            and _PARAGRAPH_READ.fullmatch(v) for k, v in paragraphs.items()):
         raise AnswersError(f"{answers_file} holds notes and no record of the paper's paragraphs "
                            f"as the page writes it. Nothing from any file of this import is "
                            f"recorded.")  # fmt: skip

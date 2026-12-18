@@ -371,7 +371,8 @@ def _asked(data: dict) -> dict:
     own lines, in an excerpt, stay: no edit of the manuscript moves them. A sentence's `file`,
     its path under `manuscript/`, is left out as its line is: the page shows the `section`, and
     a page built before a sentence recorded its path asks the same as one built after (round 1
-    of #1041: each was written again, as asked of other words)."""
+    of #1041: each was written again, as asked of other words). Nor what its paper was built
+    from, which the notes are filed by and the page does not show."""
     kept = {name: value for name, value in data.items() if name not in _OF_ITS_OWN}
     items = []
     for item in kept.get("items") or []:
@@ -394,6 +395,14 @@ def _asked(data: dict) -> dict:
                 for block in item["evidence"]
             ]
         items.append(item)
+    paper = kept.get("paper")
+    if isinstance(paper, dict) and isinstance(paper.get("notes"), dict):
+        # The build the notes are filed by digests the results and the ledger byte for byte,
+        # which a run giving the same values changes; the page shows none of it (round 1 of
+        # #1176: every page was written again, and said that its paper changed). A page kept
+        # files its notes under the build it was written from.
+        notes = {name: value for name, value in paper["notes"].items() if name != "built_from"}
+        kept["paper"] = {**paper, "notes": notes}
     return {**kept, "items": items}
 
 

@@ -139,12 +139,17 @@ paragraph as it is now, by the rules `import` follows a Word copy's paragraphs b
 paragraph added or removed elsewhere. A note it can follow is filed with its file, line and the
 paragraph's digest, by which G11 places it; one on a paragraph changed since is filed as not
 matched, with the words it was made on. A note made on an earlier page, which the later one could
-not place, keeps that page's build and is filed in that build's record, with no paragraph. A
-note on a block the build does not tag (a heading, a caption, a reference) is filed with its
+not place, keeps that page's build and is filed in that build's record, with no paragraph.
+A page is not written again for what its paper does not show, such as results written again
+with the same values, which the build's digest covers byte for byte; it keeps the build it was
+written from, and its notes are filed under it, which can be an earlier build than the Word
+copy's. A note on a block the build does not tag (a heading, a caption, a reference) is filed with its
 kind and words, as a Word comment on one is.
 
-**Each note is filed once.** Its identifier is drawn at random in the browser, and a later
-answers file that carries it again files nothing new and says it was filed already. A note
+**Each note is filed once.** Its identifier is drawn at random in the browser, and `checker
+import` looks for it in each of that person's records, whatever build it was filed under: a
+later answers file that carries it again, from the same page or from a later one that placed it
+again as of its own build, files nothing new and says it was filed already. A note
 reworded on the page since is said to read differently; the record keeps the words it was
 filed with, sealed as a Word comment's are, and a note deleted on the page stays in the record,
 as a comment deleted from a later Word copy does. The author answers it there.

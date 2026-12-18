@@ -183,8 +183,8 @@ were made on; they are still sent.
 how many it filed. A note on a paragraph the build tagged is placed by its file and line where
 the paragraph can be followed to what it reads now, and filed as not matched where it has
 changed since. G11 reports each until it is answered in the record, as from the checker page.
-A note is filed once: an answers file that carries it again files nothing new, and says so
-where it has been reworded since; the record keeps what was filed, and a note deleted on the
+A note is filed once: an answers file that carries it again, from that page or a later one,
+files nothing new, and says so where it has been reworded since; the record keeps what was filed, and a note deleted on the
 page after it was filed stays there to be answered.
 
 What is asked is found from the project's own files: the values quoted from the literature with

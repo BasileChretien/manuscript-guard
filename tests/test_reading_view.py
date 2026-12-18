@@ -352,6 +352,22 @@ def test_the_page_fills_a_figure_only_from_its_own_data_and_opens_links_apart() 
 
 
 @needs_pandoc
+def test_a_change_the_paper_does_not_show_writes_no_page_again(project: Path, capsys) -> None:
+    """The build a co-author's notes are filed by digests the ledger and the results byte for
+    byte, which a run giving the same values changes; the paper shows none of it, and no page
+    is written again for it (round 1 of #1176)."""
+    write_pages(project)
+    before = {page: payload(page) for page in pages(project)}
+    ledger = project / "literature" / "ledger.yaml"
+    ledger.write_text(ledger.read_text(encoding="utf-8") + "# read again on 18 December\n",
+                      encoding="utf-8")  # fmt: skip
+    capsys.readouterr()
+    write_pages(project)
+    assert "checker pages are as they were" in capsys.readouterr().out
+    assert all(payload(page)["token"] == was["token"] for page, was in before.items())
+
+
+@needs_pandoc
 def test_a_change_to_the_paper_alone_writes_every_page_again(project: Path, capsys) -> None:
     write_pages(project)
     before = {page: payload(page) for page in pages(project)}

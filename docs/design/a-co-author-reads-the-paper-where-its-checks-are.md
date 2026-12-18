@@ -166,8 +166,10 @@ wherever the record now is: a later answers file that carries it again, from the
 from a later one that placed it again as of its own build, files nothing new and says it was
 filed already, in the record that holds it. While a record that cannot be read names one of
 the file's notes, whatever the record's name, whether that note is in it cannot be told, and no
-note of the file is filed until it is put right (the import says which record); a broken
-record that names none of them holds none back (Basile, 2026-12-18). A note
+note of the file is filed until it is put right (the import says which record). A broken
+record that names none of them cannot hold one, and the notes are filed (Basile, 2026-12-18),
+but for those its own build would put in it, which cannot be written to it, as a Word comment's
+cannot. A note
 reworded on the page since is said to read differently; the record keeps the words it was
 filed with, sealed as a Word comment's are, and a note deleted on the page stays in the record,
 as a comment deleted from a later Word copy does. The author answers it there.
@@ -185,10 +187,14 @@ register with it, shares that paper's notes (Known gaps).
 A page also reads the notes kept under each other page the register records: two clones that
 each built a page before their registers were merged kept them under their own first, and one
 of them is no longer first. And it reads the notes a page of #1176 kept under its file's place,
-where the register records a page at that file before it, which was the same person's: a page
-of another project written to the same file shares that key (Basile, 2026-12-18). It keeps
-what it finds under its own key, leaves it where it was, for a page that keeps it there still,
-and remembers what it took, so that a note taken and then deleted is not taken again. The
+where the register records a page at that file before it: a page of another project written to
+the same file shares that key (Basile, 2026-12-18). Each key is made with the person the page
+is for, so no one else's notes are read. It keeps what it finds under its own key, leaves it
+where it was, for a page that keeps it there still, and remembers what it took and from which
+key. A note taken and then deleted here is not taken again; one deleted on the page of the key
+it was taken from is deleted here too, and one the page of another earlier key took and deleted
+is not taken from a third (Basile, 2026-12-18, round 1 of #1180). A key taken away whole, as a
+page of #1179 moved the notes, deletes nothing. The
 answers file is `checking-answers/3`, which adds the notes, the build and the record of the
 paragraphs to what `/2` wrote; `/1` and `/2` are still read.
 

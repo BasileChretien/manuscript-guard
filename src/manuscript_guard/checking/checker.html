@@ -949,27 +949,55 @@ const NOTE_BUTTONS = [];
 // where they are, for a page that keeps them there still, and remembers which it has taken: one
 // taken and then deleted here is not taken again (Basile, 2026-12-18, round 1 of #1179). A note
 // added there later is taken; one reworded there after it was taken is not.
-function storedNotes(key) {
-  let kept = {};
-  try { kept = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { kept = {}; }
-  if (!kept || typeof kept !== "object" || Array.isArray(kept)) return {};
+//
+// It remembers too where it took each from (`-took`). A note deleted there afterwards, by a page
+// that keeps the notes there still, is deleted here: the key is still kept, and no longer holds
+// it. A key taken away whole was not a deletion: a page of #1179 moved the notes so. And a note
+// that the page of another earlier key took and no longer holds was deleted there, and is not
+// taken again from a third: the first page the register records moves when two clones'
+// registers are merged (Basile, 2026-12-18, round 1 of #1180).
+function readStored(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key) || fallback); } catch (e) { return null; }
+}
+// The notes kept under a key, or null where the key is not kept or does not read as notes.
+function heldNotes(key) {
+  let kept = null;
+  try { kept = localStorage.getItem(key) === null ? null : readStored(key, "{}"); } catch (e) { kept = null; }
+  if (!kept || typeof kept !== "object" || Array.isArray(kept)) return null;
   return Object.fromEntries(Object.entries(kept).filter(([id, n]) =>
     n && typeof n === "object" && n.id === id && typeof n.text === "string"));
 }
-const NOTES_TAKEN = NOTES_KEY + "-taken";
+const storedNotes = (key) => heldNotes(key) || {};
+function storedTaken(key) {
+  const ids = readStored(key + "-taken", "[]");
+  const took = readStored(key + "-took", "{}");
+  return {
+    ids: new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : []),
+    from: took && typeof took === "object" && !Array.isArray(took)
+      ? Object.fromEntries(Object.entries(took).filter(([, from]) => typeof from === "string")) : {},
+  };
+}
 let NOTES = storedNotes(NOTES_KEY);
-const TAKEN = (() => {
-  let kept = [];
-  try { kept = JSON.parse(localStorage.getItem(NOTES_TAKEN) || "[]"); } catch (e) { kept = []; }
-  return new Set(Array.isArray(kept) ? kept.filter((id) => typeof id === "string") : []);
-})();
-const TAKING = new Set();
-(BUNDLE.notes_earlier || []).map((key) => "mg-notes-" + key).filter((key) => key !== NOTES_KEY)
-  .forEach((key) => Object.entries(storedNotes(key)).forEach(([id, note]) => {
-    if (TAKEN.has(id)) return;
-    if (!(id in NOTES)) NOTES[id] = note;
-    TAKING.add(id);
-  }));
+const OWN_TAKEN = storedTaken(NOTES_KEY);
+const TAKEN = new Set([...OWN_TAKEN.ids, ...Object.keys(OWN_TAKEN.from)]);
+const TOOK = { ...OWN_TAKEN.from };
+const TAKING = new Map();
+const EARLIER = (BUNDLE.notes_earlier || []).map((key) => "mg-notes-" + key)
+  .filter((key) => key !== NOTES_KEY);
+Object.entries(TOOK).forEach(([id, from]) => {
+  const there = heldNotes(from);
+  if (there && !(id in there)) delete NOTES[id];
+});
+const DELETED_ELSEWHERE = new Set(EARLIER.flatMap((key) => {
+  const there = heldNotes(key);
+  const taken = storedTaken(key);
+  return there ? [...taken.ids, ...Object.keys(taken.from)].filter((id) => !(id in there)) : [];
+}));
+EARLIER.forEach((key) => Object.entries(storedNotes(key)).forEach(([id, note]) => {
+  if (TAKEN.has(id) || TAKING.has(id) || DELETED_ELSEWHERE.has(id)) return;
+  if (!(id in NOTES)) NOTES[id] = note;
+  TAKING.set(id, key);
+}));
 // Whether the notes were kept: a browser that refuses storage keeps none.
 function keepNotes() {
   try {
@@ -1056,10 +1084,12 @@ function markNotes() {
   Object.values(NOTES).forEach((note) => { note.on = noteBlock(note, BLOCKS_NOW); });
   // Once kept under this page's key, the notes taken from the earlier ones are remembered as
   // taken; not before, or one the browser did not keep would not be taken again.
+  // The ids alone too, under `-taken`, which a page of #1180 reads.
   if (keepNotes() && TAKING.size) {
     try {
-      localStorage.setItem(NOTES_TAKEN, JSON.stringify([...TAKEN, ...TAKING]));
-      TAKING.forEach((id) => TAKEN.add(id));
+      localStorage.setItem(NOTES_KEY + "-took", JSON.stringify({ ...TOOK, ...Object.fromEntries(TAKING) }));
+      localStorage.setItem(NOTES_KEY + "-taken", JSON.stringify([...new Set([...TAKEN, ...TAKING.keys()])]));
+      TAKING.forEach((from, id) => { TAKEN.add(id); TOOK[id] = from; });
       TAKING.clear();
     } catch (e) {}
   }

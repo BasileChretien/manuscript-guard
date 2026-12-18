@@ -471,6 +471,27 @@ try {
     check(!noting.errors.length, `the notes' script failed: ${noting.errors.join("; ")}`);
     console.log(`notes: ${file.notes.length} kept after one deleted`);
     await noting.context.close();
+
+    // A note a page of #1176 kept under the key it made of its place: shown, among the notes on
+    // text that has changed, sent, and kept under this page's key from now on.
+    const carried = { id: "c0ffee".repeat(5) + "00", document: "manuscript", block: "paragraph",
+      where: "mg-p-gone-1", anchored: "words no longer there", text: "Carried over.",
+      at: "2026-12-18T10:00:00+09:00", built_from: "ab".repeat(32), hash: "",
+      seen: "words no longer there", index: 0 };
+    const earlier = await open("notes kept under the earlier key",
+      `localStorage.setItem(${JSON.stringify("mg-notes-" + BUNDLE.notes_before)}, ` +
+      `${JSON.stringify(JSON.stringify({ [carried.id]: carried }))});`, "/", true);
+    const listed = await earlier.page.$eval("#notesgone", (el) => el.textContent);
+    const nowKept = await earlier.page.evaluate((key) => Object.keys(JSON.parse(
+      localStorage.getItem(key) || "{}")), "mg-notes-" + BUNDLE.notes);
+    const carriedFile = await saved(earlier.page);
+    check(BUNDLE.notes_before && BUNDLE.notes_before !== BUNDLE.notes && listed.includes("Carried over.") &&
+      same(nowKept, [carried.id]) && (carriedFile.notes || []).some((n) => n.id === carried.id &&
+        n.built_from === carried.built_from && n.text === "Carried over."),
+      `a note under the earlier key: shown "${listed}", kept ${JSON.stringify(nowKept)}, ` +
+      `sent ${JSON.stringify(carriedFile.notes)}`);
+    check(!earlier.errors.length, `the carried notes' script failed: ${earlier.errors.join("; ")}`);
+    await earlier.context.close();
   }
 
   // C answers only where the item's group lists it: on a literature item, with a note, it

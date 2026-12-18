@@ -182,7 +182,8 @@ A co-author can write a note on any paragraph, heading, list item, caption, tabl
 or reference: "+ Note" stands in the margin beside each, shown where it is pointed at or
 reached by the keyboard. Words selected in the block first are what the note is on; with none,
 it is on the whole block. The browser keeps the notes, shows each at its block ("1 note"), and
-puts them all in every answers file saved. A page written again keeps them, places each again
+puts them all in every answers file saved. A page written again keeps them, wherever the paper
+is built, places each again
 only where its text reads as it did, and lists the others after the paper with the words they
 were made on; they are still sent.
 
@@ -193,7 +194,8 @@ the paragraph can be followed to what it reads now, and filed as not matched whe
 changed since. G11 reports each until it is answered in the record, as from the checker page.
 A note is filed once: an answers file that carries it again, from that page or a later one,
 files nothing new, and says so where it has been reworded since; the record keeps what was filed, and a note deleted on the
-page after it was filed stays there to be answered.
+page after it was filed stays there to be answered. While a record of that person's cannot be
+read, no note of theirs is filed, and the import names the record to put right.
 
 What is asked is found from the project's own files: the values quoted from the literature with
 the passage each came from, the sentences that cite something, with the passage of the cited

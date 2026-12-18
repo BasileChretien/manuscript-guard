@@ -928,8 +928,8 @@ function renderPaper() {
 // A co-author's notes on the paper (notes.py): "+ Note" in the margin beside each block of the
 // reading view. Words selected in the block when it is pressed are what the note is made on, as
 // a Word comment's range is; with none, the whole block (Basile, 2026-12-18). The browser keeps
-// the notes under the page's place and the person, which a rebuild keeps, and each answers file
-// saved carries them all: `checker import` files each once, by the identifier drawn for it. A
+// the notes under the person and the first page the project's register records (`bundle.py`),
+// which the paper keeps wherever it is built, and each answers file saved carries them all: `checker import` files each once, by the identifier drawn for it. A
 // paragraph the build tags is known by its identifier and what it read; any other block by its
 // kind and its words. A later page places a note again only on text that reads as it did, and
 // lists the others with the words they were made on.
@@ -943,8 +943,18 @@ const NOTE_ON = { paragraph: "this paragraph", heading: "this heading", caption:
   "reference list": "this reference", text: "this text" };
 const NOTE_KEPT = 300;
 const NOTE_BUTTONS = [];
-let NOTES = {};
-try { NOTES = JSON.parse(localStorage.getItem(NOTES_KEY) || "{}") || {}; } catch (e) { NOTES = {}; }
+// The notes kept under a key, those that read as notes. A page of #1176 kept them under one made
+// of its place (`notes_before`): read too, they are kept under this page's from now on.
+function storedNotes(key) {
+  let kept = {};
+  try { kept = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) { kept = {}; }
+  if (!kept || typeof kept !== "object" || Array.isArray(kept)) return {};
+  return Object.fromEntries(Object.entries(kept).filter(([id, n]) =>
+    n && typeof n === "object" && n.id === id && typeof n.text === "string"));
+}
+const NOTES_BEFORE = BUNDLE.notes_before ? "mg-notes-" + BUNDLE.notes_before : "";
+let NOTES = { ...(NOTES_BEFORE && NOTES_BEFORE !== NOTES_KEY ? storedNotes(NOTES_BEFORE) : {}),
+  ...storedNotes(NOTES_KEY) };
 function keepNotes() {
   try {
     localStorage.setItem(NOTES_KEY, JSON.stringify(NOTES, (key, value) => key === "on" ? undefined : value));

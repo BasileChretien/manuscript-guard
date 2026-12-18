@@ -178,6 +178,8 @@ _STAND_INS = {"apt-get": _APT, "apt-cache": _APT,
               "sleep": '#!/usr/bin/env bash\necho "$*" >> "$STATE/sleeps"\n'}  # fmt: skip
 _TEX = ["latexmk", "texlive-latex-base", "texlive-latex-recommended",
         "texlive-fonts-recommended", "cm-super-minimal", "texlive-luatex"]  # fmt: skip
+#: What the latex job installs for its tests of identifier keys alone, after the rest (A1).
+_TESTS_ONLY = _yaml(CI)["jobs"]["latex"]["env"]["TEX_FOR_TESTS_ONLY"].split()
 
 
 def _install_step(which: str) -> tuple[str, dict]:
@@ -239,7 +241,7 @@ _POSIX = pytest.mark.skipif(
     [("action", {}, ["poppler-utils"]),
      ("action", {"LATEX": "true", "EXTRA": "texlive-science  texlive-lang-french"},
       ["poppler-utils", *_TEX, "texlive-science", "texlive-lang-french"]),
-     ("latex job", {}, [*_TEX, "poppler-utils"])],
+     ("latex job", {}, [*_TEX, "poppler-utils", *_TESTS_ONLY])],
     ids=["action", "action, LaTeX", "latex job"],
 )  # fmt: skip
 def test_an_index_that_came_short_is_fetched_again(

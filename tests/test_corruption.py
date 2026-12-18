@@ -21957,7 +21957,7 @@ def test_g7_places_each_cited_statement_of_the_twin_at_its_tex_line(project: Pat
     entry = _twin(project)
     text = entry.read_text(encoding="utf-8")
     words = ("In a national cohort", "exceeds the class-level estimate",
-             "is the only population-level figure")  # fmt: skip
+             "is the only population-level figure", "a lack of transparency")  # fmt: skip
     starts = [text.rindex("\n\n", 0, text.index(said)) + 2 for said in words]
     lines = [text.count("\n", 0, start) + 1 for start in starts]
     cited = cited_sentences(citing_documents(load_project(project)[0]))

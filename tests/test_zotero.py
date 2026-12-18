@@ -301,11 +301,14 @@ def test_an_export_given_as_a_list_is_read(monkeypatch) -> None:
 
 
 def test_sync_bib_writes_zoteros_export_of_the_cited_keys(project: Path, monkeypatch) -> None:
-    """`sync-bib` writes references.bib as Better BibTeX exports the keys the text cites."""
+    """`sync-bib` writes references.bib as Better BibTeX exports the keys the text cites, in
+    the example as it stood before `lookup` wrote an entry there, which sync-bib keeps (A1)."""
+    from conftest import before_the_example_cited_a_doi
+
     from manuscript_guard.gates.citations import sync_bib
     from manuscript_guard.text.reader import citation_uses
 
-    loaded = load_project(project)[0]
+    loaded = load_project(before_the_example_cited_a_doi(project))[0]
     keys = sorted({use.citekey for use in citation_uses(loaded, whole=True)})
     calls = []
     monkeypatch.setattr(client, "rpc", lambda *call, **_: calls.append(call) or "@misc{k}\n")

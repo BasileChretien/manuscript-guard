@@ -152,6 +152,9 @@
     cursor: pointer; text-indent: 0; }
   .mg-rests span { display: block; }
   .mg-rests .absent, #markwhat .absent { color: var(--bad); }
+  /* What nothing checks, in the amber of a number nobody checked (.mg-exempt): G8's note. */
+  .mg-rests .unchecked { background: #fff0b3; }
+  #markwhat .unchecked { background: #fff0b3; }
   .mg-rests:hover, .mg-rests:focus, .mg-rests.sel { color: var(--ink); border-right-color: var(--ink);
     outline: none; }
   .mg-said.lit { background: #eef1f6; }
@@ -615,6 +618,8 @@ function restLines(found) {
     const unrecorded = new Set(methods.flatMap((r) => r.unrecorded || []));
     if (unrecorded.size) lines.push([`${plural(unrecorded.size, "script")} unrecorded`, ""]);
   }
+  const argued = found.filter(([, r]) => r.kind === "argued").length;
+  if (argued) lines.push([`${plural(argued, "claim")} unchecked`, "unchecked"]);
   found.filter(([, r]) => r.kind === "figure").forEach(([, r]) => {
     if (r.state !== "reviewed") { lines.push([FIGURE_LINE[r.state] || r.state, "absent"]); return; }
     const fails = r.findings.filter((one) => one.severity === "fail").length;
@@ -646,6 +651,7 @@ function restHtml(el, r) {
   const words = el.textContent.replace(/\s+/g, " ").trim();
   const shown = words.length > 90 ? words.slice(0, 89) + "\u2026" : words;
   if (r.kind === "methods") return methodsHtml(el, r, shown);
+  if (r.kind === "argued") return argumentHtml(el, r, shown);
   const works = (r.works || []).map((w) => {
     const rows = Object.fromEntries(w.rows || []);
     const by = [rows.Authors, rows.Date].filter(Boolean).join(", ");
@@ -684,6 +690,18 @@ function methodsHtml(el, r, shown) {
     : `<p>It points at no step of the code.</p>`;
   return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p>${what}` +
     `${askHtml(el, "text")}</div>`;
+}
+// A sentence G8 counts: which part it is in, and what its words of the claim ladder claim.
+const PART = { results: "the Results", discussion: "the Discussion" };
+const RUNG = { consistency: "consistency", association: "an association", prediction: "a prediction",
+  contribution: "a contribution", effect: "an effect", causation: "causation" };
+function argumentHtml(el, r, shown) {
+  const words = r.words.map((w) => `${esc(RUNG[w.rung] || w.rung)} (\u201c${esc(w.word)}\u201d)`);
+  return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p>` +
+    `<p><span class="unchecked">Nothing checks this sentence.</span> In ` +
+    `${esc(PART[r.part] || "the Results or the Discussion")}, it claims ${words.join(" and ")}, ` +
+    `and it binds no result and cites no work: whether it follows from the results the paper ` +
+    `reports is your own judgement.</p></div>`;
 }
 const FINDING = { fail: "a failure", warn: "a warning", info: "a note" };
 function figureHtml(r) {

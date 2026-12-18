@@ -1100,7 +1100,9 @@ features:
       a question asks about underlined, opening that question beside the text. Beside each
       paragraph that cites, the margin says what it rests on: the works, the passage recorded
       for each or none, and its quotations, with G7's word on them; beside a Methods paragraph,
-      the steps of the code it points at with G9's word on each; beside a figure, its review.
+      the steps of the code it points at with G9's word on each; beside a figure, its review;
+      and, in amber, the sentences of the Results and the Discussion that claim and that
+      nothing checks, as G8 counts them.
     status: works
     commands: [checker]
     skills: [co-author-checking]

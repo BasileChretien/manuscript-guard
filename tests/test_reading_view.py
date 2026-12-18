@@ -1220,3 +1220,67 @@ def test_figures_are_carried_in_order_while_they_fit_and_the_rest_named(
     assert carried["figure-3"] == {"name": "c.tif", "why": "a browser does not show it"}
     why = carried["figure-2"]["why"]
     assert built.told == (f"b.png is not shown in the paper in the pages: {why}",)
+
+
+# ------------------------------------------------- what nothing checks (PR 3c, Basile 2026-12-18)
+
+#: A sentence of the Results and one of the Discussion that claim and rest on neither a result
+#: nor a citation, as G8 counts them.
+RESULTS_CLAIM = "Serious reports were associated with older age."
+DISCUSSION_CLAIM = "Use of example-drug increases the risk of hepatic injury in older patients."
+
+
+def argued_records(paper: Paper) -> dict[str, dict]:
+    return {words: record for words, record in rested(paper).items()
+            if record["kind"] == "argued"}  # fmt: skip
+
+
+def with_claims(project: Path) -> None:
+    main = project / "manuscript" / "main.md"
+    text = main.read_text(encoding="utf-8")
+    assert text.count("{{figure.forest}}\n") == text.count("\n# Data availability") == 1
+    text = text.replace("{{figure.forest}}\n", f"{{{{figure.forest}}}}\n\n{RESULTS_CLAIM}\n")
+    text = text.replace("\n# Data availability", f"\n{DISCUSSION_CLAIM}\n\n# Data availability")
+    main.write_text(text, encoding="utf-8")
+
+
+@needs_pandoc
+def test_a_sentence_nothing_checks_says_why_with_its_claim_words(project: Path) -> None:
+    """Each sentence of the Results and the Discussion that claims and rests on neither a result
+    nor a citation, the ones G8 counts, is marked with its part and its words of the claim
+    ladder with their rungs (Basile, 2026-12-18: "Why, with its claim words")."""
+    from manuscript_guard.gates.interpretation import read_paper
+
+    assert argued_records(render(load_project(project)[0])) == {}
+    with_claims(project)
+    loaded = load_project(project)[0]
+    found = argued_records(render(loaded))
+    counted = [one.sentence for one in read_paper(loaded).found if not one.rests]
+    assert sorted(found) == sorted(counted) == sorted([RESULTS_CLAIM, DISCUSSION_CLAIM])
+    results, discussion = found[RESULTS_CLAIM], found[DISCUSSION_CLAIM]
+    assert set(discussion) == {"id", "kind", "part", "words"}
+    assert (results["part"], discussion["part"]) == ("results", "discussion")
+    assert results["words"] == [{"word": "associated", "rung": "association"}]
+    assert discussion["words"] == [{"word": "increases", "rung": "effect"}]
+
+
+@needs_pandoc
+def test_a_sentence_of_the_supplement_nothing_checks_is_marked_as_well(project: Path) -> None:
+    """The supplement's Results and Discussion are read as G8 reads them (the supplement has the
+    paper's rules)."""
+    supplement = project / "manuscript" / "supplementary" / "S2_controls.md"
+    said = "Example-drug causes hepatic injury."
+    supplement.write_text(supplement.read_text(encoding="utf-8") + f"\n## Discussion\n\n{said}\n",
+                          encoding="utf-8")  # fmt: skip
+    found = argued_records(render(load_project(project)[0]))
+    assert found[said]["part"] == "discussion"
+    assert found[said]["words"] == [{"word": "causes", "rung": "causation"}]
+
+
+def test_the_margin_counts_what_nothing_checks_in_the_exempt_tier_s_amber() -> None:
+    """In the amber of a number nobody checked, not the red of what is wrong (Basile,
+    2026-12-18: "Amber, like an exempt number")."""
+    page = TEMPLATE.read_text(encoding="utf-8")
+    assert 'r.kind === "argued"' in page and "argumentHtml(el, r, shown)" in page
+    assert '`${plural(argued, "claim")} unchecked`, "unchecked"' in page
+    assert ".mg-rests .unchecked { background: #fff0b3; }" in page

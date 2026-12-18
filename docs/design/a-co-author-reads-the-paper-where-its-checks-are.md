@@ -86,6 +86,15 @@ figure changed since or was never reviewed, and each check with what was seen (B
 2026-12-18). A code step read from a commit and not run is named by its commit and not
 linked.
 
+Beside a paragraph of the Results or the Discussion, the supplement's with the paper's, the
+sentences in it that claim and rest on neither a result nor a citation, as G8 counts them, are
+counted as "claims unchecked" in the amber of a number nobody checked, not in the red the
+margin keeps for what is wrong or not found: G8 counts them as a note (Basile, 2026-12-18).
+Selecting it says why nothing checks each: which of the two parts it is in, and its words of
+the claim ladder with what each claims, so that a co-author knows the judgement is theirs
+(Basile, 2026-12-18). No reader's verdict stands beside it: a review panel's interpretation
+reading is not recorded sentence by sentence.
+
 **What it does not show.** Not the gates: the AI-writing lint and the spelling check read every
 sentence, and "read by G6 and G14" beside each line would tell a reader nothing. What a
 co-author needs is what a part of the text rests on and whether someone has confirmed it. Nor

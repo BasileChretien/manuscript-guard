@@ -2292,17 +2292,7 @@ def numbering(project, document: Path, *, stale: bool) -> Numbering:
     known = tagged_paragraphs(project)
     recorded = paragraphs_of(document)
     if recorded is not None:
-        now = paragraph_record(project)
-        trusted = _trusted(recorded, now)
-        printed = [names for names, _runs in _printed(_sources(project))]
-        return Numbering(
-            trusted=trusted,
-            recorded=True,
-            sent=tuple(recorded),
-            beside_changed=_beside_changed(recorded, now, trusted),
-            followed=_followed(recorded, now, printed, trusted),
-            same_text=_same_text(recorded, now),
-        )
+        return numbering_of_record(project, recorded)
     # Whether the old rules and these number its files alike can only be asked of the text
     # it was built from, and a stale document was built from other text.
     if stale:
@@ -2330,6 +2320,25 @@ def numbering(project, document: Path, *, stale: bool) -> Numbering:
         )
     unsure = frozenset(name for name, (_p, text, _s) in known.items() if _LONE.fullmatch(text))
     return Numbering(trusted=frozenset(known) - unsure, unsure=unsure)
+
+
+def numbering_of_record(project, recorded: dict[str, str]) -> Numbering:
+    """Which identifiers a record of paragraphs, `{identifier: <text>.<before>.<around>}` as a
+    build writes it (`paragraph_record`), still names its paragraphs by: those whose paragraph
+    reads now as it did, and those followed to where it stands now. A document's record, read
+    from its properties (`numbering`), or a checker page's, sent back with a co-author's notes
+    (`checking/notes.py`)."""
+    now = paragraph_record(project)
+    trusted = _trusted(recorded, now)
+    printed = [names for names, _runs in _printed(_sources(project))]
+    return Numbering(
+        trusted=trusted,
+        recorded=True,
+        sent=tuple(recorded),
+        beside_changed=_beside_changed(recorded, now, trusted),
+        followed=_followed(recorded, now, printed, trusted),
+        same_text=_same_text(recorded, now),
+    )
 
 
 def numbering_refusal(name: str, problem: str) -> str:

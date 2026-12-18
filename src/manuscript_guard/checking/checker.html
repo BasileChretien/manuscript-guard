@@ -175,7 +175,28 @@
       border-right: 0; border-left: 2px solid var(--line); padding: 0 0 0 6px; margin-right: 6px; }
     .mg-rests span { display: inline; }
     .mg-rests span + span::before { content: " · "; } }
-  @media print { #side, .bar, .tabs, .views, #markinfo, .mg-rests { display: none; } }
+  /* A co-author's notes on the paper (notes.py): a quiet "+ Note" in the margin beside each
+     block, shown where the block is pointed at or the button has the focus, and always on a
+     screen with no pointer that hovers; one that holds notes says how many, always. */
+  .mg-note-add { position: absolute; left: 0; width: 8.4em; box-sizing: border-box;
+    text-align: right; font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--quiet); background: none; border: 0; padding: 1px 6px 1px 0; cursor: pointer;
+    opacity: 0; }
+  .mg-note-add:hover, .mg-note-add:focus, .mg-note-add.has, .mg-note-add.sel { opacity: 1; }
+  /* Apart: a browser that does not read `:has` drops the rule it stands in. */
+  .mg-note-add:has(+ :hover) { opacity: 1; }
+  .mg-note-add.has { color: var(--ink); font-weight: 600; }
+  .mg-note-add:focus, .mg-note-add.sel { outline: 2px solid var(--line); }
+  @media (hover: none) { .mg-note-add { opacity: .6; } }
+  #markwhat textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px;
+    min-height: 6em; margin: 6px 0; }
+  #markwhat .notebar button, #notesgone button { border: 1px solid var(--line); background: var(--card);
+    border-radius: 4px; padding: 4px 10px; font: inherit; font-size: 14px; cursor: pointer;
+    margin-right: 6px; }
+  #notesgone { max-width: 46em; margin-top: 32px; font-size: 15px; }
+  @media (max-width: 1000px) {
+    .mg-note-add { position: static; float: right; width: auto; padding: 0 0 0 6px; } }
+  @media print { #side, .bar, .tabs, .views, #markinfo, .mg-rests, .mg-note-add { display: none; } }
 </style>
 </head>
 <body>
@@ -205,6 +226,7 @@
   </div>
   <div id="unmarked"></div>
   <div id="unasked"></div>
+  <div id="notesgone"></div>
 </section>
 
 <div class="wrap">
@@ -488,19 +510,26 @@ function pressed(act) {
 }
 
 function answersFile() {
+  const notes = sentNotes();
   return JSON.stringify({
-    schema: "manuscript-guard/checking-answers/2",
+    schema: "manuscript-guard/checking-answers/3",
     bundle: BUNDLE.bundle, by: BUNDLE.by, built_on: BUNDLE.built_on,
     orcid: (BUNDLE.person || {}).orcid || "", token: BUNDLE.token, state: BUNDLE.state,
     saved_on: stamp(),
     answers: Object.values(S.answers),
+    // What the paper was built from, and what its paragraphs read then: what `checker import`
+    // files the notes by, as a Word copy's comments are filed (notes.py).
+    built_from: NOTED.built_from || "", paragraphs: notes.length ? PARAGRAPHS : {},
+    notes,
   }, null, 1);
 }
 
 function save() {
   const text = answersFile();
   const done = Object.keys(S.answers).length;
-  $("sentwhat").textContent = `${done} of ${BUNDLE.items.length} answered. The file is called ` +
+  const notes = sentNotes().length;
+  $("sentwhat").textContent = `${done} of ${BUNDLE.items.length} answered` +
+    (notes ? `, and ${plural(notes, "note")} on the paper` : "") + `. The file is called ` +
     `${BUNDLE.filename}; send it back to ${BUNDLE.to || "the corresponding author"}.`;
   $("blob").value = text;
   try {
@@ -767,15 +796,26 @@ function markRests() {
   return blocks.size;
 }
 // Each label beside its paragraph, below the one before it where two would overlap; on a
-// narrow screen each stands at its paragraph's start.
+// narrow screen each stands at its paragraph's start. A block's "+ Note" stands below its label;
+// one that holds no note is shown only when pointed at, and moves nothing below it.
 function placeRests() {
   if (matchMedia("(max-width: 1000px)").matches || $("reading").hidden) return;
   const top = document.querySelector(".paper").getBoundingClientRect().top;
-  let below = -Infinity;
-  LABELS.forEach(([label, block]) => {
-    const at = Math.max(block.getBoundingClientRect().top - top, below + 4);
-    label.style.top = `${at}px`;
-    below = at + label.offsetHeight;
+  const entries = [...LABELS.map(([el, block]) => [el, block, 0]),
+    ...NOTE_BUTTONS.map(([el, one]) => [el, one.el, 1])];
+  entries.sort((a, b) => a[1] === b[1] ? a[2] - b[2]
+    : (a[1].compareDocumentPosition(b[1]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+  let below = -Infinity, last = null;
+  entries.forEach(([el, block, note]) => {
+    const own = block.getBoundingClientRect().top - top;
+    if (note && !el.classList.contains("has")) {
+      el.style.top = `${last === block ? below + 2 : own}px`;
+      return;
+    }
+    const at = Math.max(own, below + 4);
+    el.style.top = `${at}px`;
+    below = at + el.offsetHeight;
+    last = block;
   });
 }
 // Each passage an item asks about, by its anchor, and the items this page carries.
@@ -845,6 +885,7 @@ function renderPaper() {
   $("doc").querySelectorAll(".mg-mark").forEach((el) => { el.tabIndex = 0; el.setAttribute("role", "button"); });
   markAsked();
   const rested = markRests();
+  const notable = markNotes();
   $("doc").addEventListener("click", (e) => {
     const el = e.target.closest(".mg-mark");
     if (el) { showMark(el); return; }
@@ -865,6 +906,10 @@ function renderPaper() {
     $("legend").innerHTML += `<span>in the margin: what ${esc(plural(rested, "paragraph"))} ` +
       `rest${rested === 1 ? "s" : ""} on; select a label to see it</span>`;
   }
+  if (notable) {
+    $("legend").innerHTML += `<span>+ Note, in the margin beside any paragraph: a note of your ` +
+      `own, sent with your answers; select words first to put it on them</span>`;
+  }
   const unplaced = (PAPER.unplaced || []).filter((u) => ITEMS[u.id]);
   const nowhere = BUNDLE.items.filter((it) => !(it.sentences || []).length).length;
   $("unasked").innerHTML = (unplaced.length ? `<h3>Items not marked in the text</h3><ul>` +
@@ -880,6 +925,178 @@ function renderPaper() {
       `(${esc(m.label)}): ${esc(m.unmarked)}</li>`).join("") + `</ul>` : "";
   return true;
 }
+// A co-author's notes on the paper (notes.py): "+ Note" in the margin beside each block of the
+// reading view. Words selected in the block when it is pressed are what the note is made on, as
+// a Word comment's range is; with none, the whole block (Basile, 2026-12-18). The browser keeps
+// the notes under the page's place and the person, which a rebuild keeps, and each answers file
+// saved carries them all: `checker import` files each once, by the identifier drawn for it. A
+// paragraph the build tags is known by its identifier and what it read; any other block by its
+// kind and its words. A later page places a note again only on text that reads as it did, and
+// lists the others with the words they were made on.
+const NOTE_FIELDS = ["anchored", "at", "block", "built_from", "document", "id", "text", "where"];
+const NOTED = PAPER.notes || {};
+const PARAGRAPHS = NOTED.paragraphs || {};
+const NOTES_KEY = "mg-notes-" + (BUNDLE.notes || BUNDLE.storage || BUNDLE.bundle);
+const NOTE_BLOCKS = "p, li, dd, dt, blockquote, figcaption, h1, h2, h3, h4, h5, h6, table, .csl-entry";
+const NOTE_ON = { paragraph: "this paragraph", heading: "this heading", caption: "this caption",
+  table: "this table", "list item": "this list item", quotation: "this quotation",
+  "reference list": "this reference", text: "this text" };
+const NOTE_KEPT = 300;
+const NOTE_BUTTONS = [];
+let NOTES = {};
+try { NOTES = JSON.parse(localStorage.getItem(NOTES_KEY) || "{}") || {}; } catch (e) { NOTES = {}; }
+function keepNotes() {
+  try {
+    localStorage.setItem(NOTES_KEY, JSON.stringify(NOTES, (key, value) => key === "on" ? undefined : value));
+  } catch (e) {}
+}
+// The notes an answers file carries, each with only what the page writes; none where the page
+// does not carry the paper, which says what it was built from.
+function sentNotes() {
+  if (!NOTED.built_from) return [];
+  return Object.values(NOTES).map((n) => Object.fromEntries(NOTE_FIELDS.map((f) => [f, String(n[f] ?? "")])));
+}
+function newNoteId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function plainText(text) { return String(text || "").replace(/\s+/g, " ").trim(); }
+// Each block a note can be made on, in document order: a table and a reference whole, and of
+// blocks inside others the innermost. A list item whose own words stand outside any paragraph,
+// above a list inside it (pandoc's tight list), is one too.
+function noteBlocks() {
+  return [...$("doc").querySelectorAll(NOTE_BLOCKS)].filter((el) => {
+    if (el.tagName !== "TABLE" && el.closest("table")) return false;
+    if (!el.classList.contains("csl-entry") && el.closest(".csl-entry")) return false;
+    if (el.tagName === "TABLE" || el.classList.contains("csl-entry")) return true;
+    if (el.tagName === "LI" && !el.querySelector(":scope > p") &&
+      el.querySelector(":scope > ul, :scope > ol")) return true;
+    return !el.querySelector(NOTE_BLOCKS);
+  }).map((el, index) => {
+    const tag = el.tagName === "P" ? el.querySelector(":scope > .mg-para") : null;
+    const where = tag ? tag.dataset.para : "";
+    const doc = el.closest("article.mg-doc");
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll(".mg-rests, :scope > ul, :scope > ol").forEach((one) => one.remove());
+    return { el, index, where, kind: kindOf(el, where),
+      document: doc && doc.dataset.document === "supplementary" ? "supplementary" : "manuscript",
+      hash: where ? String(PARAGRAPHS[where] || "").split(".")[0] : "", seen: plainText(copy.textContent) };
+  });
+}
+function kindOf(el, where) {
+  if (el.closest(".csl-entry, .references")) return "reference list";
+  if (/^H[1-6]$/.test(el.tagName)) return "heading";
+  if (el.closest("figcaption, caption, .mg-caption")) return "caption";
+  if (el.closest("table")) return "table";
+  if (el.closest("li")) return "list item";
+  if (el.closest("blockquote")) return "quotation";
+  return where ? "paragraph" : "text";
+}
+// The block a note stands on in this page: on the page it was made on, the one it was made on;
+// on a later one, the one block that reads as it did, which it is then placed on; else none.
+function noteBlock(note, blocks) {
+  const same = note.built_from === NOTED.built_from;
+  if (same && note.where) {
+    const found = blocks.find((b) => b.where === note.where);
+    if (found) return found;
+  }
+  if (same && !note.where) {
+    const found = blocks[note.index];
+    if (found && found.kind === note.block && found.seen === note.seen) return found;
+  }
+  const like = blocks.filter((b) => b.document === note.document && b.kind === note.block &&
+    (note.where ? b.hash && b.hash === note.hash : b.seen === note.seen));
+  if (like.length !== 1) return null;
+  Object.assign(note, { where: like[0].where, index: like[0].index, built_from: NOTED.built_from });
+  return like[0];
+}
+let BLOCKS_NOW = [];
+function markNotes() {
+  if (!NOTED.built_from) return 0;
+  BLOCKS_NOW = noteBlocks();
+  BLOCKS_NOW.forEach((one) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mg-note-add";
+    // Pressed by the mouse, the button would take the selection away before it is read.
+    button.onmousedown = (e) => e.preventDefault();
+    button.onclick = () => showNotes(one, selectedIn(one.el));
+    one.el.before(button);
+    NOTE_BUTTONS.push([button, one]);
+  });
+  const placed = new Set(BLOCKS_NOW);
+  Object.values(NOTES).forEach((note) => { note.on = noteBlock(note, BLOCKS_NOW); });
+  keepNotes();
+  labelNotes();
+  document.body.classList.add("rests");
+  return placed.size;
+}
+function notesOn(one) { return Object.values(NOTES).filter((n) => n.on === one); }
+function labelNotes() {
+  NOTE_BUTTONS.forEach(([button, one]) => {
+    const n = notesOn(one).length;
+    button.textContent = n ? plural(n, "note") : "+ Note";
+    button.classList.toggle("has", n > 0);
+    button.setAttribute("aria-label", n ? `Your ${plural(n, "note")} on ${NOTE_ON[one.kind]}`
+      : `Write a note on ${NOTE_ON[one.kind]}`);
+  });
+  const gone = Object.values(NOTES).filter((n) => !n.on);
+  $("notesgone").innerHTML = gone.length ? `<h3>Your notes on text that has changed</h3>` +
+    `<p class="note">The paper no longer reads where you wrote these. They are sent with the ` +
+    `words they were made on.</p><ul>` + gone.map((n) => `<li><span class="note">On ` +
+    `\u201c${esc(n.anchored)}\u201d:</span> ${esc(n.text)} <button data-drop="${esc(n.id)}">` +
+    `Delete</button></li>`).join("") + `</ul>` : "";
+  $("notesgone").querySelectorAll("[data-drop]").forEach((b) =>
+    b.onclick = pressed(() => { delete NOTES[b.dataset.drop]; keepNotes(); labelNotes(); }));
+  placeRests();
+}
+function selectedIn(el) {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return "";
+  if (!el.contains(sel.getRangeAt(0).commonAncestorContainer)) return "";
+  return plainText(sel.toString());
+}
+// The notes on a block, and a box to write one: on the words selected, else the block.
+function showNotes(one, picked, editing) {
+  unselect();
+  const button = NOTE_BUTTONS.find(([, b]) => b === one)[0];
+  button.classList.add("sel");
+  $("markwhat").hidden = false;
+  $("itemhere").hidden = true;
+  document.body.classList.remove("reading-item");
+  const note = editing ? NOTES[editing] : null;
+  const on = note ? note.anchored : (picked || one.seen).slice(0, NOTE_KEPT);
+  const mine = notesOn(one);
+  $("markwhat").innerHTML = mine.map((n) => `<div class="rest"><p class="note">Your note on ` +
+      `\u201c${esc(n.anchored)}\u201d:</p><p>${esc(n.text)}</p><p class="notebar">` +
+      `<button data-edit="${esc(n.id)}">Change</button><button data-drop="${esc(n.id)}">Delete` +
+      `</button></p></div>`).join("") +
+    `<div class="rest"><p class="note">${note ? "Change your note" : "A note"} on ` +
+    (picked || note ? `\u201c${esc(on)}\u201d` : esc(NOTE_ON[one.kind])) + `. It goes back with ` +
+    `your answers, and the author answers it.</p><textarea id="notetext" aria-label="Your note">` +
+    `${esc(note ? note.text : "")}</textarea><p class="notebar"><button id="notesave">` +
+    `Save the note</button></p>` + (picked || note ? "" : `<p class="note">To put it on some of ` +
+    `the words, select them, then press + Note.</p>`) + `</div>`;
+  $("markwhat").querySelectorAll("[data-edit]").forEach((b) =>
+    b.onclick = pressed(() => showNotes(one, "", b.dataset.edit)));
+  $("markwhat").querySelectorAll("[data-drop]").forEach((b) => b.onclick = pressed(() => {
+    delete NOTES[b.dataset.drop]; keepNotes(); labelNotes(); showNotes(one, "");
+  }));
+  $("notesave").onclick = pressed(() => {
+    const text = $("notetext").value.trim();
+    if (!text) { $("notetext").focus(); return; }
+    const id = note ? note.id : newNoteId();
+    NOTES[id] = { id, document: one.document, block: one.kind, where: one.where, anchored: on,
+      text, at: stamp(), built_from: NOTED.built_from, hash: one.hash, seen: one.seen,
+      index: one.index, on: one };
+    keepNotes();
+    labelNotes();
+    showNotes(one, "");
+  });
+  $("notetext").focus();
+}
+
 function view(reading) {
   if (!reading) {
     // The item's box goes back to the second view.

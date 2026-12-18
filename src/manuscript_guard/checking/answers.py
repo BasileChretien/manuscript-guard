@@ -2,7 +2,11 @@
 
 A page built since the register exists writes `checking-answers/2`: the page's identifier, the
 name and ORCID iD it was built for, its token and the digest of what it asked. Pages built before
-wrote `checking-answers/1`, which has the identifier and the name only, and both are read.
+wrote `checking-answers/1`, which has the identifier and the name only. A page with the paper's
+notes writes `checking-answers/3`: `/2`, and the notes written in its reading view, with what the
+paper was built from and what each of its paragraphs read then, which `checker import` files the
+notes by (`notes.py`). All three are read; a tool that reads only the first two refuses the third
+rather than drop its notes.
 
 What the file says about who made it is then held to `checks/bundles.csv` (`register.py`):
 
@@ -28,6 +32,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,9 +40,28 @@ from manuscript_guard.checking.register import REGISTER, Row, read_register, tok
 
 SCHEMA_1 = "manuscript-guard/checking-answers/1"
 SCHEMA_2 = "manuscript-guard/checking-answers/2"
+SCHEMA_3 = "manuscript-guard/checking-answers/3"
 #: What the page writes now.
-ANSWERS_SCHEMA = SCHEMA_2
-READ = (SCHEMA_1, SCHEMA_2)
+ANSWERS_SCHEMA = SCHEMA_3
+READ = (SCHEMA_1, SCHEMA_2, SCHEMA_3)
+#: What a registered page writes: with its token, before the notes and since.
+TOKENED = (SCHEMA_2, SCHEMA_3)
+#: The documents a note is made in, and the blocks it can be made on, as a Word comment's are
+#: filed (`filed_comments`).
+NOTE_DOCUMENTS = ("manuscript", "supplementary")
+NOTE_BLOCKS = ("paragraph", "heading", "caption", "table", "list item", "quotation",
+               "reference list", "text")  # fmt: skip
+#: A note's identifier, which the page draws at random and `checker import` knows it again by.
+_NOTE_ID = re.compile(r"[0-9a-f]{16,64}")
+#: What a paper was built from, as `gates.review.document_digest` writes it: a record's folder
+#: is named by it (`filed_comments.record_path`), so nothing else is taken.
+_STAMP = re.compile(r"[0-9a-f]{64}")
+#: An entry of the record of paragraphs the page carries, as the build writes it
+#: (`roundtrip.paragraph_record`): the identifier, and digests of the paragraph's text, of the
+#: block before it and, where there is one, of the one after. `roundtrip._trusted` reads an
+#: entry of any other form no further than a traceback, after the files before were recorded.
+_PARAGRAPH = re.compile(r"mg-p-[A-Za-z0-9_.-]+")
+_PARAGRAPH_READ = re.compile(r"[0-9a-f]{8}\.[0-9a-f]{6}(?:\.[0-9a-f]{6})?")
 
 
 class AnswersError(Exception):
@@ -110,9 +134,12 @@ def read_answers(answers_file: Path, *, project_root: Path, project=None,
 
 #: Each field of the file, and of an answer in it, with the type it must have where it is given.
 _FILE_FIELDS = {"schema": str, "bundle": str, "by": str, "built_on": str, "saved_on": str,
-                "orcid": str, "token": str, "state": str, "answers": list}  # fmt: skip
+                "orcid": str, "token": str, "state": str, "answers": list, "notes": list,
+                "built_from": str, "paragraphs": dict}  # fmt: skip
 _ANSWER_FIELDS = {"id": str, "digest": str, "status": str, "note": str, "at": str,
                   "title": str, "group": str}  # fmt: skip
+_NOTE_FIELDS = {"id": str, "document": str, "block": str, "where": str, "anchored": str,
+                "text": str, "at": str, "built_from": str}  # fmt: skip
 
 
 def _shaped(answers_file: Path, document: dict) -> None:
@@ -136,14 +163,59 @@ def _shaped(answers_file: Path, document: dict) -> None:
                 raise wrong(f"answer {n}'s ", field, answer[field], kind)
         if not str(answer.get("id") or "").strip():
             raise AnswersError(f"{answers_file}: answer {n} names no item")
+    _notes_shaped(answers_file, document, wrong)
+
+
+def _notes_shaped(answers_file: Path, document: dict, wrong) -> None:
+    """Refuse notes of another shape than the page writes, with the rest of the file: a note
+    names the document and the kind of block it was made on as `filed_comments` files them,
+    an identifier the page drew, and the file what the paper was built from and the record of
+    its paragraphs, by which `checker import` files it (`notes.py`)."""
+    notes = document.get("notes") or ()
+    for n, one in enumerate(notes, 1):
+        if not isinstance(one, dict):
+            raise wrong(f"note {n} ", "itself", one, dict)
+        for field, kind in _NOTE_FIELDS.items():
+            if not isinstance(one.get(field), kind):
+                raise AnswersError(
+                    f"{answers_file}: note {n}'s {field} is {type(one.get(field)).__name__}, and "
+                    f"the page writes {kind.__name__}. Nothing from any file of this import is "
+                    f"recorded."
+                )
+        for field, allowed in (("document", NOTE_DOCUMENTS), ("block", NOTE_BLOCKS)):
+            if one[field] not in allowed:
+                raise AnswersError(f"{answers_file}: note {n}'s {field} is {one[field]!r}, and "
+                                   f"the page writes one of {', '.join(allowed)}. Nothing from "
+                                   f"any file of this import is recorded.")  # fmt: skip
+        if not _NOTE_ID.fullmatch(one["id"]):
+            raise AnswersError(f"{answers_file}: note {n}'s id is not one the page draws. "
+                               f"Nothing from any file of this import is recorded.")  # fmt: skip
+        if not _STAMP.fullmatch(one["built_from"]):
+            raise AnswersError(f"{answers_file}: note {n} does not say what the paper it was "
+                               f"made on was built from, as the page writes it. Nothing from "
+                               f"any file of this import is recorded.")  # fmt: skip
+    if not notes:
+        return
+    if not _STAMP.fullmatch(str(document.get("built_from") or "")):
+        raise AnswersError(f"{answers_file} holds notes and does not say what the paper was "
+                           f"built from, as the page writes it. Nothing from any file of this "
+                           f"import is recorded.")  # fmt: skip
+    paragraphs = document.get("paragraphs")
+    if not isinstance(paragraphs, dict) or not all(
+            isinstance(k, str) and isinstance(v, str) and _PARAGRAPH.fullmatch(k)
+            and _PARAGRAPH_READ.fullmatch(v) for k, v in paragraphs.items()):
+        raise AnswersError(f"{answers_file} holds notes and no record of the paper's paragraphs "
+                           f"as the page writes it. Nothing from any file of this import is "
+                           f"recorded.")  # fmt: skip
 
 
 def _held_to(answers_file: Path, document: dict, said: str, row: Row) -> None:
     page = f"page {row.bundle}, built for {row.person} on {row.built_on} ({REGISTER})"
-    if document.get("schema") != SCHEMA_2:
+    if document.get("schema") not in TOKENED:
         raise Refused(
             f"{answers_file} names {page}, and is written as {document.get('schema')!r}: that "
-            f"page writes {SCHEMA_2!r} with its token. Nothing from the file is recorded."
+            f"page writes {' or '.join(map(repr, TOKENED))} with its token. Nothing from the "
+            f"file is recorded."
         )
     token = str(document.get("token") or "")
     # Compared in constant time, though nothing here is a server: it costs nothing.

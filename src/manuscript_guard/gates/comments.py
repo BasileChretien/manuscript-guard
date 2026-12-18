@@ -1,7 +1,9 @@
 """G11, for the comments co-authors leave in Word: each is answered, or it is reported.
 
 `import` files every comment of a returned document as a finding, in a record of its own
-kind under `review/comments/` (`filed_comments`). Here each record is read, and a finding
+kind under `review/comments/` (`filed_comments`), and `checker import` files there the notes a
+co-author wrote in the reading view of their checker page (`checking/notes.py`), each said to
+be one. Here each record is read, and a finding
 with neither a `resolution` nor an `overridden` reason is reported, whatever its severity:
 a warning while the paper is written, a failure in `check --submission`. The author chose
 that on 2026-10-20: a co-author's note left unanswered at submission is what filing them is
@@ -19,6 +21,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from manuscript_guard.checking.notes import from_page
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.filed_comments import SUPPLEMENTARY, made_on
 from manuscript_guard.filed_comments import _digest as digest_of
@@ -200,6 +203,8 @@ def _unanswered(path: Path, document: dict, finding: dict, passages, severity: s
         notes.append("made on a paragraph not matched to the source when it was filed")
     if finding.get("resolved_in_word"):
         notes.append("resolved in Word")
+    if from_page(str(finding.get("key") or "")):
+        notes.append("made on the checker page")
     anchored = finding.get("anchored") or ""
     # Where it is, as the author finds it: a file and a line, or the words it was made on.
     # The paragraph's identifier, `mg-p-main3f2a1c-34`, is found in no file the author opens.

@@ -218,8 +218,10 @@ nothing changed for that person keeps their progress.
 Every page built is a row of `checks/bundles.csv`, append-only like the decisions and kept from
 an agent's editor by the hooks: when, for whom, the identifier, the token's SHA-256 (never the
 token), the digest of the items, how many, and the file, relative to the project where it is
-inside it and by its whole path where it is not. The page writes `checking-answers/2`, which
-adds the token, the ORCID iD and that digest to what `/1` wrote; both are read.
+inside it and by its whole path where it is not. The page writes `checking-answers/3`. `/2`
+added the token, the ORCID iD and that digest to what `/1` wrote, and `/3` adds the notes a
+co-author wrote on the paper, with what they were made on ("A note on any paragraph", in "A
+co-author reads the paper where its checks are"); all three are read.
 
 **The pages go with the paper (#804).** They existed only where somebody ran `checker build`,
 and nothing said so: on a real study (25 and 26 November 2026) a draft could go round the

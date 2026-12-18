@@ -34,6 +34,10 @@ PREFIXES = {False: "mg-paper-", True: "mg-supplement-"}
 #: The classes citeproc gives the reference list and its entries, which the view styles.
 CITEPROC_CLASSES = frozenset({"references", "csl-bib-body", "hanging-indent", "csl-entry",
                               "csl-left-margin", "csl-right-inline", "csl-block", "csl-indent"})
+#: The class of the empty span the view puts at the start of each paragraph the build tags
+#: (`roundtrip.tag`), which names it in `data-para` by the identifier the Word copy carries for
+#: it too: a co-author's note on the paragraph is filed by it (`checking/notes.py`).
+PARAGRAPH = "mg-para"
 #: The paragraph style `figure_caption.lua` gives a figure's caption, and the class it takes.
 CAPTION = ("Figure Caption", "mg-caption")
 #: A link kept: to the web, to mail, or to a place in the page.
@@ -90,6 +94,11 @@ class Paper:
     asked: tuple[tuple[str, tuple[str, ...]], ...] = ()
     unplaced: tuple[tuple[str, str], ...] = ()
     rests: tuple[tuple[str, tuple[dict, ...]], ...] = ()
+    #: What the paper was built from, as a Word copy's stamp says it (`document_digest`), and
+    #: what each paragraph read then (`roundtrip.paragraph_record`): what a co-author's notes
+    #: are filed by and vouched for with, as a Word copy's comments are.
+    built_from: str = ""
+    paragraphs: tuple[tuple[str, str], ...] = ()
 
     def payload(self, figures: dict[str, dict], items=()) -> dict:
         """What the page's data holds of it, with `figures` as the page carries them: each a
@@ -118,6 +127,7 @@ class Paper:
                         for anchor, records in self.rests),
                       *({"figure": figure.key, "records": [figure.review]}
                         for figure in self.figures if figure.review)],  # fmt: skip
+            "notes": {"built_from": self.built_from, "paragraphs": dict(self.paragraphs)},
         }
 
 
@@ -150,6 +160,8 @@ def render(project, items=()) -> Paper:
     from manuscript_guard.checking.resting_argued import argued
     from manuscript_guard.checking.resting_code import Reviews, methods
     from manuscript_guard.contracts import ContractError, load_namespace
+    from manuscript_guard.gates.review import document_digest
+    from manuscript_guard.roundtrip import paragraph_record
 
     try:
         exe = pandoc()
@@ -164,16 +176,22 @@ def render(project, items=()) -> Paper:
                             *argued(project, texts)])]
         asked = (placing(project, items, namespace, exe, rests, texts) if items or rests
                  else Placing())  # fmt: skip
+        inserts = asked.inserts()
+        for path, tags in _paragraph_tags(project, texts).items():
+            inserts.setdefault(path, []).extend(tags)
         marked, marks = annotate_assembled(project, assembled, namespace, results, exe,
-                                           asked.inserts())  # fmt: skip
+                                           inserts)  # fmt: skip
+        record = paragraph_record(project)
         style, said = _style(project)
         cleaner = _Cleaner(project, namespace, {m.anchor: m for m in marks if not m.unmarked},
                            said, {place.anchor: place.items for place in asked.places},
-                           Reviews(project))
+                           Reviews(project), frozenset(record))
         trees = [(supplementary, _tree(project, ordered, supplementary, exe, style, said))
                  for supplementary in (False, True)
                  if (ordered := _ordered(project, marked, supplementary))]  # fmt: skip
         cleaner.twice = _named_twice([tree for _supplementary, tree in trees])
+        cleaner.paragraphs_twice = _named_twice([tree for _supplementary, tree in trees],
+                                                PARAGRAPH, "data-para")  # fmt: skip
         parts = [_written(project, tree, supplementary, exe, cleaner)
                  for supplementary, tree in trees]  # fmt: skip
     except (BuildError, ContractError, OSError, subprocess.SubprocessError) as exc:
@@ -185,7 +203,19 @@ def render(project, items=()) -> Paper:
     return Paper("".join(parts), tuple(marks), frozenset(cleaner.placed),
                  tuple(cleaner.figures), tuple(dict.fromkeys(said)), tuple(shown),
                  _unplaced(asked.unplaced, cleaner.asked, cleaner.seen, cleaner.twice),
-                 resting)  # fmt: skip
+                 resting, document_digest(project), tuple(record.items()))  # fmt: skip
+
+
+def _paragraph_tags(project, texts: dict[Path, str]) -> dict[Path, list[tuple[int, tuple, str]]]:
+    """An empty `PARAGRAPH` span at the start of each paragraph the build tags, where the build
+    puts its identifier (`roundtrip.identified`), as an insert of `annotate`'s: after a passage
+    that ends there and before one that starts, so that neither takes it in."""
+    from manuscript_guard.roundtrip import identified
+
+    folder = project.path("manuscript").resolve()
+    return {path: [(start, (0.5,), f'[]{{.{PARAGRAPH} data-para="{name}"}}')
+                   for name, _text, start in identified(raw, path.relative_to(folder).as_posix())]
+            for path, raw in texts.items()}  # fmt: skip
 
 
 def _unplaced(before, asked: dict, seen, twice) -> tuple[tuple[str, str], ...]:
@@ -292,7 +322,8 @@ def _written(project, tree: dict, supplementary: bool, exe: str, cleaner: _Clean
     written = _pandoc(exe, project, ["-f", "json", "-t", "html5", "--wrap=none",
                                      f"--id-prefix={PREFIXES[supplementary]}"],
                       json.dumps(cleaner.document(tree)), cleaner.said)  # fmt: skip
-    return f'<article class="mg-doc">{written}</article>'
+    document = "supplementary" if supplementary else "manuscript"
+    return f'<article class="mg-doc" data-document="{document}">{written}</article>'
 
 
 def _unasked(node):
@@ -311,7 +342,7 @@ def _unasked(node):
     return {key: _unasked(value) for key, value in node.items()}
 
 
-def _named_twice(trees: list[dict]) -> set[str]:
+def _named_twice(trees: list[dict], marked: str = "", attribute: str = "data-said") -> set[str]:
     """The names more than one passage span carries, in the documents and their titles alike:
     pandoc reads an attribute's character references and the title's Markdown, so a name the
     view gave may come back from a span an author wrote, however it was written (round 1 of
@@ -319,9 +350,13 @@ def _named_twice(trees: list[dict]) -> set[str]:
 
     Only what the page shows is counted. Pandoc keeps a figure's caption again as its picture's
     alternative text, and with citeproc a citation's prefix and suffix again in the words it
-    writes for the citation: neither copy is a second span (round 2 of #1162)."""
+    writes for the citation: neither copy is a second span (round 2 of #1162).
+
+    With `marked` and `attribute`, the names spans of that class carry in that attribute: a
+    paragraph's (`PARAGRAPH`), which a span an author wrote may carry too."""
     from manuscript_guard.checking.placing import SAID
 
+    marked = marked or SAID
     seen: dict[str, int] = {}
     work: list = list(trees)
     while work:
@@ -332,7 +367,7 @@ def _named_twice(trees: list[dict]) -> set[str]:
             kind, content = node.get("t"), node.get("c")
             if kind == "Span" and isinstance(content, list) and content:
                 (_id, classes, pairs), *_rest = content
-                anchor = dict(pairs).get("data-said") if SAID in classes else None
+                anchor = dict(pairs).get(attribute) if marked in classes else None
                 if anchor:
                     seen[anchor] = seen.get(anchor, 0) + 1
             # A YAML key named `t` holds a value, not a node's kind (round 3 of #1162).
@@ -400,8 +435,13 @@ class _Cleaner:
 
     def __init__(self, project, namespace, known: dict[str, Mark], said: list[str],
                  asked: dict[str, tuple[str, ...]] | None = None,
-                 reviews=None) -> None:  # fmt: skip
+                 reviews=None, paragraphs: frozenset[str] = frozenset()) -> None:  # fmt: skip
         self.project = project
+        #: The paragraphs the build tags, by identifier; those named once in the page, and
+        #: those named more than once, by a span an author wrote too (`_named_twice`).
+        self.paragraphs = paragraphs
+        self.named: set[str] = set()
+        self.paragraphs_twice: set[str] = set()
         self.reviews = reviews
         self.namespace = namespace
         self.known = known
@@ -431,6 +471,8 @@ class _Cleaner:
             return mark
         if kind == "Span" and (passage := self._asked(content)) is not None:
             return passage
+        if kind == "Span" and (paragraph := self._paragraph(content)) is not None:
+            return paragraph
         if kind == "Link":
             return self._link(content)
         if kind == "Image":
@@ -473,6 +515,17 @@ class _Cleaner:
             return None
         self.seen.add(anchor)
         return {"t": "Span", "c": [["", [SAID], [["data-said", anchor]]], self._inner(inlines)]}
+
+    def _paragraph(self, content) -> dict | None:
+        """The view's empty span naming a paragraph, as the view writes it; None for any other,
+        or for a name another span carries too, which is then no mark of the view's."""
+        (_identifier, classes, pairs), inlines = content
+        name = dict(pairs).get("data-para")
+        if (PARAGRAPH not in classes or inlines or name not in self.paragraphs
+                or name in self.named or name in self.paragraphs_twice):  # fmt: skip
+            return None
+        self.named.add(name)
+        return {"t": "Span", "c": [["", [PARAGRAPH], [["data-para", name]]], []]}
 
     def _link(self, content) -> dict:
         attributes, inlines, (target, title) = content

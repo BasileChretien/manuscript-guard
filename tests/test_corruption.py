@@ -34939,6 +34939,30 @@ def test_an_unanswered_comment_is_placed_and_still_fails(
     assert "comments-altered" not in {f.code for f in report.failures}
 
 
+def test_an_unanswered_note_from_the_checker_page_fails_the_submission(project: Path) -> None:
+    """A co-author's note written on the checker page is filed as their Word comments are, and
+    held as they are: unanswered, it fails the submission, said to be from the page; its words
+    changed by hand are caught."""
+    from manuscript_guard.filed_comments import Thread, plan_filing, write_filing
+
+    note = Thread(key="page:" + "5e" * 16, author="Ann Coauthor", date="2026-12-18",
+                  text="Before or after the exclusions?", block="paragraph",
+                  anchored="the words")  # fmt: skip
+    (filing,) = plan_filing(
+        load_project(project)[0], [note], stamp=_STAMP, printed=None, supplementary=False,
+        today="2026-12-18",
+    )  # fmt: skip
+    write_filing(filing)
+    report = _g11(project, submission=True)
+    (found,) = [f for f in report.failures if f.code == "comment-unanswered"]
+    assert "Before or after the exclusions?" in found.message
+    assert "made on the checker page" in found.message, found.message
+    record = _record_of(filing.path)
+    record["findings"][0]["finding"] = "Fine as it is."
+    _rewrite_comments(filing.path, record)
+    assert "comments-altered" in {f.code for f in _g11(project, submission=True).failures}
+
+
 def test_a_comment_lowered_to_the_least_severity_still_binds(project: Path) -> None:
     """Severity is the author's to set and not sealed; it decides nothing here."""
     path = _filed(project, "Rename the heading.")

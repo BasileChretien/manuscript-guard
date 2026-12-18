@@ -3706,6 +3706,10 @@ Open, recorded as each change landed:
     undefined, each key taken to the first quotation mark of LaTeX's warning, so a key
     holding `'` is not among them.
     Pinned by `tests/test_latex_identifier_keys.py::test_biber_cannot_read_a_key_holding_what_g7_says_it_cannot`.
+  - Biber 2.19, TeX Live 2023's (CI's latex job, 2026-12-18), reads a key holding `'`, which
+    biber 2.24 refuses. G7 refuses it under every biber, so a paper compiled with the older
+    one is told of a key its biber reads.
+    Pinned by `tests/test_latex_identifier_keys.py::test_biber_cannot_read_a_key_holding_what_g7_says_it_cannot`.
 - **natbib loaded after babel's French stops at an identifier key.** babel's French makes
   `:` an active character, and a LaTeX paper that loads natbib after it stops at the first
   key holding one, every identifier key among them ("Missing \endcsname inserted", measured

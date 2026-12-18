@@ -14,7 +14,9 @@ missing program fails here rather than skips.
 from __future__ import annotations
 
 import os
+import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -31,6 +33,12 @@ needs_bibtex = pytest.mark.skipif(not _REQUIRED and not (_LATEX and shutil.which
                                   reason="latexmk, pdflatex and bibtex are needed")  # fmt: skip
 needs_biber = pytest.mark.skipif(not _REQUIRED and not (_LATEX and shutil.which("biber")),
                                  reason="latexmk, pdflatex and biber are needed")  # fmt: skip
+
+
+def _biber_version() -> tuple[int, ...]:
+    """The version `biber --version` prints, as numbers."""
+    said = subprocess.run(["biber", "--version"], capture_output=True, text=True, timeout=120)
+    return tuple(int(part) for part in re.search(r"(\d+)\.(\d+)", said.stdout).groups())
 
 #: A Lancet DOI, with brackets, and one with none of the characters biber cannot read.
 LANCET = "doi:10.1016/S0140-6736(20)30183-5"
@@ -127,12 +135,16 @@ def test_biber_cannot_read_a_key_holding_what_g7_says_it_cannot(
     biber, or stops the build: what `identifier-key-latex` says, as this TeX reads it. Biber
     then reads none of the `.bib`, and the example's own citations are undefined with it. The
     build takes a key in LaTeX's warning to its first quotation mark, so it names no key
-    holding one (Known gaps)."""
+    holding one (Known gaps). Biber 2.19, TeX Live 2023's on CI, reads a key holding `'`,
+    which 2.24 refuses (2026-12-18), and G7 refuses it under both (Known gaps)."""
     key = f"doi:10.5555/a{held}b"
     _cite(project, twin, key, _BIBLATEX[0], _BIBLATEX[1])
     try:
         undefined = _undefined(project)
     except BuildError:
+        return
+    if held == "'" and _biber_version() <= (2, 19):
+        assert undefined == (), undefined
         return
     assert {"fictionalHepaticCohort2021", "fictionalClassSignal2019"} <= set(undefined)
     assert (key in undefined) == (held != "'"), undefined

@@ -1085,8 +1085,9 @@ def test_a_script_whose_run_recorded_no_digest_is_not_counted_as_changed(
         unrecorded=frozenset({"analysis/01_disproportionality.py"})))
     record = methods_record(render(load_project(project)[0]), "The reporting odds ratio was")
     assert [step["ran_state"] for step in record["steps"]] == ["unrecorded", "unrecorded"]
+    # Two steps of one script: the label counts the script once.
     assert record["tally"] == {"changed": 0, "missing": 0, "never": 0, "untold": 0,
-                               "unrecorded": 2}  # fmt: skip
+                               "unrecorded": 1}  # fmt: skip
     page = TEMPLATE.read_text(encoding="utf-8")
     assert '"changed" || one.ran' not in page and "tally.unrecorded" in page
     assert 'one.ran_state === "unrecorded" ? "" : "absent"' in page

@@ -76,24 +76,29 @@ def methods(project, texts: dict[Path, str], results) -> list[Rest]:
     links = code_links(project, results)
     fragments = {Path(fragment.path): fragment for fragment in results.fragments}
     steps: dict[object, list[dict]] = {}
+    unrecorded: dict[object, set[str]] = {}  # scripts, not steps: several steps share one
     for pair in pairs:
-        steps.setdefault(pair.claim, []).append(
-            _step(pair, ran, reconciled, untold, links, fragments))  # fmt: skip
+        shown = _step(pair, ran, reconciled, untold, links, fragments)
+        steps.setdefault(pair.claim, []).append(shown)
+        if shown["ran_state"] == "unrecorded":
+            unrecorded.setdefault(pair.claim, set()).add(pair.found.script)
     rests: list[Rest] = []
     for one, shown in [*((claim, steps.get(claim, [])) for claim in claims),
                        *((paragraph, []) for paragraph in open_)]:  # fmt: skip
         path = Path(one.path).resolve()
         span = _span_of(texts.get(path, ""), one.line, one.text)
         if span is not None:
+            tally = _tally(shown, len(unrecorded.get(one, ())))
             rests.append(Rest(path, *span, {"id": len(rests), "kind": "methods",
-                                            "steps": shown, "tally": _tally(shown)}))  # fmt: skip
+                                            "steps": shown, "tally": tally}))  # fmt: skip
     return rests
 
 
-def _tally(steps: list[dict]) -> dict[str, int]:
+def _tally(steps: list[dict], unrecorded: int) -> dict[str, int]:
     """What the label counts of a text's steps: changed since (the text or the code against it,
     or its script since the run), not found (no run recorded the step, or its script is gone),
-    never read, G9's word that cannot be told, and scripts the run recorded no digest of."""
+    never read, G9's word that cannot be told; and `unrecorded`, the scripts of its steps the
+    run recorded no digest of."""
     def count(test) -> int:
         return sum(1 for step in steps if test(step))
 
@@ -102,7 +107,7 @@ def _tally(steps: list[dict]) -> dict[str, int]:
             "missing": count(lambda s: s["state"] == MISSING or s["ran_state"] == "missing"),
             "never": count(lambda s: s["state"] == NEVER),
             "untold": count(lambda s: s["state"] == UNTOLD),
-            "unrecorded": count(lambda s: s["ran_state"] == "unrecorded")}  # fmt: skip
+            "unrecorded": unrecorded}  # fmt: skip
 
 
 def _step(pair, ran, reconciled: bool, untold: bool, links, fragments: dict) -> dict:

@@ -201,10 +201,11 @@ def build_page(
     # The keys the page reads the notes under too, and brings under its own. Each other page the
     # register records: a clone that built a page before the registers were merged kept the
     # notes under its first, which another clone's then follows. And the key a page of #1176
-    # made of its own place, only where the register says this project built this person's page
-    # at this file: a page of another project written there shares it (Basile, 2026-12-18,
-    # round 1 of #1179). A page is written beside its place first (`cli._write_page`), under its
-    # name and ".part".
+    # made of its own place, only where the register records a page of this project at this
+    # file, whoever it was for (`placed`): a page of another project written there shares it
+    # (Basile, 2026-12-18, round 1 of #1179). Every key is made with the person this page is
+    # for, so it holds no one else's notes (round 1 of #1180). A page is written beside its
+    # place first (`cli._write_page`), under its name and ".part".
     place = out.resolve()
     place = place.with_name(place.name.removesuffix(".part"))
     keys = [*earlier, *([place] if placed else [])]

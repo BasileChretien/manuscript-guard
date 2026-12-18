@@ -124,6 +124,26 @@ workflow runs in this repository only, so a fork does not tag itself. It cannot 
 by hand, because a run by hand builds whatever `main` holds at that moment, and after a
 later merge that is not the commit the number was raised on.
 
+The tag is pushed with a deploy key of this repository. GitHub refuses a run's own token a
+tag on a commit that adds or changes a file of `.github/workflows` against `main` as it
+stands, whether the release makes the tag, the API of git references or `git push`, and that
+token can never be given the right to. A release waits for CI, and `main` often changes a
+workflow in that time: 0.2.499 and 0.2.559 never reached PyPI for it. The key's private half
+is the secret `RELEASE_DEPLOY_KEY` of the `release` environment, set once:
+
+1. Make a key without a passphrase:
+   `ssh-keygen -t ed25519 -N "" -C "manuscript-guard release tags" -f release_key`.
+2. In the repository's settings, under Deploy keys, add `release_key.pub` with **Allow write
+   access**.
+3. Under Environments, make `release` (or open it: a release run makes it, empty, where it is
+   missing) and limit its deployment branches to `main`. Add the secret `RELEASE_DEPLOY_KEY`,
+   the whole of `release_key`. Delete both files.
+
+The key can write any branch here, so the one job that holds it has no right of the token and
+runs only git and ssh. The release is then made by another job, with the token, on the tag,
+and GitHub is not told the commit. Until the secret is set, a release goes as it did before:
+the run's token makes the tag with the release, where GitHub lets it.
+
 When a release does not go through:
 
 - A run that says CI did not pass on the commit releases nothing yet. Where the failure
@@ -133,9 +153,18 @@ When a release does not go through:
   the number as it was, so it releases nothing, and the number that failed is passed over.
 - A run that failed is finished by re-running its failed jobs, on the Actions page. That
   builds the same commit, and makes the tag and the GitHub Release only where they are
-  missing. So is a run GitHub cancelled, by re-running all its jobs: the tags are made one
-  release at a time, a second release's job, not its whole run, waits behind the one that
-  is going, and a third release in those minutes cancels the one waiting.
+  missing. So is a run GitHub cancelled, by re-running all its jobs: the GitHub Releases are
+  made one at a time, a second release's job, not its whole run, waits behind the one that
+  is going, and a third release in those minutes cancels the one waiting. The tag before a
+  release is pushed without force, which git refuses where a run has pushed it first.
+- A run whose release failed with `HTTP 403: Resource not accessible by integration` had no
+  key, and GitHub refused its token the tag (above). Set the key, then re-run all its jobs:
+  the job that tags succeeded without the key, so re-running the failed jobs alone does not
+  run it again.
+- A run whose job that pushes the tag failed, on a key `ssh-add` cannot read or a push GitHub
+  refused, holds a key that is no longer this repository's deploy key. Make a new one as
+  above, then re-run the failed jobs. The release waits for its tag, and is not made with the
+  run's token instead, which would go through only where no key is needed.
 - A run that says the commit it replaced cannot be read followed a forced push to `main`.
   It releases nothing, since nothing says that push raised the number. If it did, raise
   the number again in a commit of its own: that next number is the release, and the one

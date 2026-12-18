@@ -3,14 +3,19 @@
 keeping the token, each job given only the permissions it needs, and the page deployed only
 after a release of this repository. zizmor (https://docs.zizmor.sh) reports the same things;
 these tests hold them without it and without a network. CI's `zizmor` job runs it for the
-rest of what it reads, and the last tests here hold how that job runs it.
+rest of what it reads, and the tests after it hold how that job runs it. The last tests hold
+the release's tag, which a deploy key pushes.
 
 The action a paper's workflow runs (action.yml) has rules of its own, held in
 tests/test_github_action.py."""
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -370,3 +375,261 @@ def test_the_zizmor_job_s_condition_written_otherwise_is_read_as_the_same(condit
     job = _workflow(CI)["jobs"]["zizmor"]
     job["if"] = condition
     _runs_zizmor_as_decided(job)
+
+
+# --------------------------------------------------------------------------- the release's tag
+
+PUBLISH = REPO / ".github" / "workflows" / "publish.yml"
+
+#: GitHub's host key, as https://api.github.com/meta lists it (stable.yml writes the same).
+GITHUB_HOST_KEY = (
+    "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+)
+
+_POSIX = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="the jobs run on Ubuntu; a bash on Windows may be WSL's, which takes no "
+    "environment from here",
+)
+
+
+def _publish_step(job: str) -> dict:
+    """The one step of a job of publish.yml that runs a script."""
+    (step,) = [step for step in _workflow(PUBLISH)["jobs"][job]["steps"] if "run" in step]
+    return step
+
+
+def test_the_release_s_tag_is_pushed_with_the_key_alone_and_never_moved() -> None:
+    """GitHub refuses the run's own token a tag on a commit that adds or changes a workflow
+    file against main as it stands, whether the release makes it, the API of git references
+    or git's push, and the token can never be given the right to: 0.2.499 and 0.2.559 never
+    reached PyPI for it. So a deploy key pushes the tag. The key can write any branch of the
+    repository: one job holds it, with no right of the token, in an environment only main can
+    use, and runs git and ssh alone. Its push has neither `+` nor --force, so git never moves
+    a tag that is there."""
+    jobs = _workflow(PUBLISH)["jobs"]
+    holding = [name for name, job in jobs.items() if "secrets." in str(job)]
+    assert holding == ["tag"]
+    tag = jobs["tag"]
+    assert tag["needs"] == ["decide", "build"]
+    assert tag["environment"]["name"] == "release"
+    assert tag["permissions"] == {}
+    assert "github.token" not in str(tag)
+    (step,) = tag["steps"]
+    assert "uses" not in step, "nothing checked out or run"
+    assert step["env"]["DEPLOY_KEY"] == "${{ secrets.RELEASE_DEPLOY_KEY }}"
+    script = step["run"]
+    assert "${{" not in script, "values reach the script through its environment alone"
+    for word in ("pip", "uv", "npm", "curl", "wget", "gh", "python"):
+        assert not re.search(rf"(?<![-.])\b{word}\b(?![-.])", script), word
+    assert f'echo "{GITHUB_HOST_KEY}" > "$known"' in script
+    assert "StrictHostKeyChecking=yes" in script and "GlobalKnownHostsFile=/dev/null" in script
+    commands = [
+        line.strip()
+        for line in script.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    (push,) = [command for command in commands if "git push" in command]
+    assert push == 'git push origin "$COMMIT:refs/tags/$TAG"'
+    assert not [command for command in commands if "--force" in command or "+$COMMIT" in command]
+    # The job that makes the release waits for the tag, under the name the workflows that
+    # follow a release read it by.
+    release = jobs["release"]
+    assert release["needs"] == ["decide", "build", "tag"]
+    assert release["name"] == "Tag the commit and make the GitHub Release"
+    assert jobs["publish"]["needs"] == ["decide", "build", "release"]
+
+
+def _stand_ins(folder: Path, scripts: dict[str, str]) -> Path:
+    """Programs written as shell scripts in a folder of their own, to go first on PATH."""
+    folder.mkdir()
+    for name, body in scripts.items():
+        program = folder / name
+        program.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        program.chmod(0o755)
+    return folder
+
+
+#: git says where the tag is from TAG_AT; gh says whether the release is there from
+#: RELEASED, fails to make one where CREATE_FAILS is set, and writes each call to CALLS.
+RELEASE_STAND_INS = {
+    "git": 'echo "git $*" >> "$CALLS"\n[ -n "$TAG_AT" ] && echo "$TAG_AT"\n',
+    "gh": 'echo "gh $*" >> "$CALLS"\n'
+    'case "$1 $2" in\n'
+    '  "release view") [ -n "$RELEASED" ] ;;\n'
+    '  "release create") [ -z "$CREATE_FAILS" ] ;;\n'
+    "  *) exit 2 ;;\n"
+    "esac\n",
+}
+COMMIT = "a" * 40
+ELSEWHERE = "b" * 40
+HINT = 'CONTRIBUTING.md, "Releases on PyPI"'
+
+
+@_POSIX
+@pytest.mark.parametrize(
+    ("tag_at", "released", "create_fails", "made_on", "fails", "said"),
+    [
+        (COMMIT, "", "", "--verify-tag", False, ""),
+        ("", "", "", f"--target {COMMIT}", False, ""),
+        (COMMIT, "yes", "", None, False, ""),
+        ("", "yes", "", None, False, ""),
+        (ELSEWHERE, "", "", None, True, f"::error::v0.2.9 is already at {ELSEWHERE}"),
+        ("", "", "yes", f"--target {COMMIT}", True, HINT),
+        (COMMIT, "", "yes", "--verify-tag", True, ""),
+    ],
+    ids=[
+        "tag pushed",
+        "no key, so no tag",
+        "made already",
+        "made already, no tag here",
+        "tag on another commit",
+        "no tag, refused",
+        "tag pushed, refused",
+    ],
+)
+def test_the_release_names_the_commit_only_where_no_tag_is_there(
+    tmp_path: Path, tag_at: str, released: str, create_fails: str, made_on: str | None,
+    fails: bool, said: str,
+) -> None:  # fmt: skip
+    """A release given a commit whose workflow files differ from main's is refused to the
+    run's token even where the tag is there already (a scratch repository refused it each
+    time), so the release on a tag the job before pushed names the tag alone, with
+    --verify-tag. Only where there is no tag, the job before having no key, is GitHub given
+    the commit to make the tag with, as before; and a refusal there says how the key is set.
+    A tag on another commit stops the release before anything is made."""
+    step = _publish_step("release")
+    bin_ = _stand_ins(tmp_path / "bin", RELEASE_STAND_INS)
+    calls = tmp_path / "calls"
+    env = {
+        "PATH": os.pathsep.join([str(bin_), os.environ.get("PATH", "")]),
+        "CALLS": str(calls), "TAG": "v0.2.9", "COMMIT": COMMIT, "GH_TOKEN": "",
+        "TAG_AT": tag_at, "RELEASED": released, "CREATE_FAILS": create_fails,
+    }  # fmt: skip
+    ran = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-c", step["run"]],
+        env=env, capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    made = [line for line in calls.read_text(encoding="utf-8").splitlines()
+            if line.startswith("gh release create")]  # fmt: skip
+    if made_on is None:
+        assert made == []
+    else:
+        assert made == [
+            f"gh release create v0.2.9 {made_on} --title v0.2.9 --generate-notes --prerelease"
+        ]
+    assert (ran.returncode != 0) is fails, (ran.stdout, ran.stderr)
+    assert said in ran.stdout
+    if HINT not in said:
+        assert HINT not in ran.stdout, "the hint is for a tag GitHub was asked to make"
+
+
+@_POSIX
+def test_without_the_key_the_tag_job_pushes_nothing_and_says_the_next_job_tags(
+    tmp_path: Path,
+) -> None:
+    """Until the secret is set, a release goes as it went before: the tag job runs nothing
+    and says why, and the next job makes the tag with the run's token."""
+    step = _publish_step("tag")
+    log = 'echo "$0 $*" >> "$CALLS"\n'
+    bin_ = _stand_ins(
+        tmp_path / "bin", {name: log for name in ("git", "ssh", "ssh-agent", "ssh-add")}
+    )
+    calls = tmp_path / "calls"
+    env = {
+        "PATH": os.pathsep.join([str(bin_), os.environ.get("PATH", "")]),
+        "CALLS": str(calls), "RUNNER_TEMP": str(tmp_path), "DEPLOY_KEY": "",
+        "REPO": "BasileChretien/manuscript-guard", "TAG": "v0.2.9", "COMMIT": COMMIT,
+    }  # fmt: skip
+    ran = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-c", step["run"]],
+        env=env, capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert ran.returncode == 0, (ran.stdout, ran.stderr)
+    assert "::warning::the release environment has no secret RELEASE_DEPLOY_KEY" in ran.stdout
+    assert not calls.exists(), calls.read_text(encoding="utf-8")
+
+
+#: git writes each call to CALLS and makes the folder `git init` is given; `git ls-remote`
+#: exits with LS_REMOTE and `git push` with PUSHED, writing down the ssh it would run.
+#: ssh-add keeps the key it read in KEY_READ and exits with KEY_REFUSED; ssh-agent prints
+#: nothing for the job to eval.
+KEY_STAND_INS = {
+    "git": 'echo "git $*" >> "$CALLS"\n'
+    'case "$1" in\n'
+    '  init) for last; do :; done; mkdir -p "$last" ;;\n'
+    '  ls-remote) exit "$LS_REMOTE" ;;\n'
+    '  push) echo "ssh: $GIT_SSH_COMMAND" >> "$CALLS"; exit "$PUSHED" ;;\n'
+    "esac\n",
+    "ssh-agent": "",
+    "ssh-add": 'cat > "$KEY_READ"\nexit "$KEY_REFUSED"\n',
+}
+PUSHED_AS = [
+    "git init --quiet {temp}/repository",
+    "git remote add origin git@github.com:BasileChretien/manuscript-guard.git",
+    "git ls-remote --exit-code origin refs/tags/v0.2.9",
+]
+FETCHED_AND_PUSHED = [
+    f"git fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main {COMMIT}",
+    f"git push origin {COMMIT}:refs/tags/v0.2.9",
+    "ssh: ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile={temp}/known_hosts"
+    " -o GlobalKnownHostsFile=/dev/null",
+]
+
+
+@_POSIX
+@pytest.mark.parametrize(
+    ("ls_remote", "pushed", "refused", "commit", "fails", "calls", "said"),
+    [
+        (2, 0, 0, COMMIT, False, PUSHED_AS + FETCHED_AND_PUSHED, ""),
+        (0, 0, 0, COMMIT, False, PUSHED_AS, "v0.2.9 is there already"),
+        (2, 1, 0, COMMIT, True, PUSHED_AS + FETCHED_AND_PUSHED, ""),
+        (2, 0, 1, COMMIT, True, [], "::error::RELEASE_DEPLOY_KEY is not a key ssh-add can read"),
+        (2, 0, 0, "main", True, [], "::error::main is not a commit"),
+    ],
+    ids=["tag pushed", "tag there already", "push refused", "key unreadable", "not a commit"],
+)
+def test_with_the_key_the_tag_is_pushed_once_and_a_tag_there_is_left(
+    tmp_path: Path, ls_remote: int, pushed: int, refused: int, commit: str, fails: bool,
+    calls: list[str], said: str,
+) -> None:  # fmt: skip
+    """With the key, the job pushes the tag over ssh that trusts GitHub's written host key
+    alone, after fetching main and the commit. A tag of that name already there is left
+    alone and nothing is pushed, so that re-running a release whose tag went up before a
+    later job failed finishes it, rather than failing at the push every time. A key ssh-add
+    refuses, or a commit that is not one, stops the job before git runs; the key reaches
+    ssh-add with its line ends made LF."""
+    step = _publish_step("tag")
+    bin_ = _stand_ins(tmp_path / "bin", KEY_STAND_INS)
+    temp = tmp_path / "runner"
+    temp.mkdir()
+    log, key_read = tmp_path / "calls", tmp_path / "key"
+    env = {
+        "PATH": os.pathsep.join([str(bin_), os.environ.get("PATH", "")]),
+        "CALLS": str(log), "KEY_READ": str(key_read), "RUNNER_TEMP": str(temp),
+        "DEPLOY_KEY": "-----BEGIN KEY-----\r\nsecret\r\n-----END KEY-----\r\n",
+        "REPO": "BasileChretien/manuscript-guard", "TAG": "v0.2.9", "COMMIT": commit,
+        "LS_REMOTE": str(ls_remote), "PUSHED": str(pushed), "KEY_REFUSED": str(refused),
+    }  # fmt: skip
+    ran = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-e", "-c", step["run"]],
+        env=env, capture_output=True, text=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert (ran.returncode != 0) is fails, (ran.stdout, ran.stderr)
+    assert said in ran.stdout
+    made = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    assert made == [call.format(temp=temp) for call in calls]
+    if commit == COMMIT:
+        assert key_read.read_bytes() == b"-----BEGIN KEY-----\nsecret\n-----END KEY-----\n\n"
+    else:
+        assert not key_read.exists(), "the key is read before the commit is checked"
+
+
+def test_contributing_says_how_the_release_s_key_is_set() -> None:
+    """The section a failed release's message sends the maintainer to names what to set."""
+    text = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    section = text.split("## Releases on PyPI", 1)[1].split("\n## ", 1)[0]
+    flat = " ".join(section.split())
+    for said in ("`RELEASE_DEPLOY_KEY`", "the `release` environment", "Allow write access",
+                 "Resource not accessible by integration"):  # fmt: skip
+        assert said in flat, said

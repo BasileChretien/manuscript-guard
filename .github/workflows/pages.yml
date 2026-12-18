@@ -4,14 +4,14 @@ name: Pages
 # from each release: the landing page (web/landing/) at its root, and the in-browser audit
 # page (web/, docs/audit-page.md) at audit/.
 #
-# publish.yml makes a release and tags it with the workflow's own token, and a tag pushed so
-# starts no workflow. So this starts when a run of publish.yml has finished, and builds only
-# where that run released: where its job that tags the commit succeeded, and then from the
-# newest `v` tag, which that job has just made (a version only goes up). Not from the run's
-# head commit: a run started by workflow_run has main's head as it stood when it started,
-# which a merge during the release's CI moves past the commit released (round 1 of #527). A
-# run that released nothing ends here. By hand, it builds the tag it is given: the first
-# page, or a release's page put back.
+# publish.yml tags a release and makes it, and no workflow here starts on a tag. So this
+# starts when a run of publish.yml has finished, and builds only where that run released:
+# where its job that makes the release succeeded, which it does only with the tag there, and
+# then from the newest `v` tag, which that run has just made (a version only goes up). Not
+# from the run's head commit: a run started by workflow_run has main's head as it stood when
+# it started, which a merge during the release's CI moves past the commit released (round 1 of
+# #527). A run that released nothing ends here. By hand, it builds the tag it is given: the
+# first page, or a release's page put back.
 #
 # The page is built and checked as CI's `web` job builds and checks it (the audit-page
 # action), from the tag's own files, and deployed only if the check passed.

@@ -7,10 +7,11 @@ name: Template
 # tests/test_template.py holds to `init`).
 #
 # It starts as pages.yml does, when a run of publish.yml has finished, and goes on only where
-# that run released: where its job that tags the commit succeeded, and then from the newest
-# `v` tag, which that job has just made. By hand, it writes the tag it is given: the first
-# push, or one that failed. Nothing runs until the repository variable
-# MANUSCRIPT_GUARD_TEMPLATE is `true` (CONTRIBUTING.md, "The template repository").
+# that run released: where its job that makes the release succeeded, which it does only with
+# the tag there, and then from the newest `v` tag, which that run has just made. By hand, it
+# writes the tag it is given: the first push, or one that failed. Nothing runs until the
+# repository variable MANUSCRIPT_GUARD_TEMPLATE is `true` (CONTRIBUTING.md, "The template
+# repository").
 #
 # zizmor reports every workflow_run as dangerous: the workflow is matched by its name, so a
 # fork's pull request that adds a workflow of that name would start this one here. Nothing of

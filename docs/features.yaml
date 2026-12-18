@@ -660,6 +660,7 @@ features:
       - tests/test_corruption.py::test_a_markdown_paper_whose_journal_asks_for_biblatex_is_held_to_biber_s_keys
       - tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble
       - tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands
+      - tests/test_corruption.py::test_biblatex_loaded_twice_is_read_by_its_first_load
       - tests/test_corruption.py::test_a_supplement_compiled_with_biber_is_its_own_under_a_manuscript_folder_renamed
       - tests/test_properties.py::test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said
       - tests/test_latex_identifier_keys.py

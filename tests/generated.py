@@ -25190,10 +25190,12 @@ def biber_preambles(
     backend of the other engine after the one read, one backend in braces, a backend passed
     ahead with `\\PassOptionsToPackage` and the package's own after it or none, and a
     commented-out pass of BibTeX's (round 1 of #1159), and a pass of BibTeX's after the
-    package, which LaTeX ignores (round 2); and a pass of BibTeX's in a file the preamble
-    inputs, the file's name drawn, before the package or after it, and in a package of the
-    author's it loads before the package (round 3); each with the other files of the document,
-    by path, `.tex` and `.sty`, and whether biber reads its `.bib`. Then the
+    package, which LaTeX ignores (round 2); a pass of BibTeX's in a file the preamble inputs,
+    the file's name drawn, and in a package of the author's it loads, each before the package
+    and after it (rounds 3 and 4); and the package loaded with BibTeX's backend, then again in
+    the same file or in a package of the author's, the first load deciding (round 4); each with
+    the other files of the document, by path, `.tex` and `.sty`, and whether biber reads its
+    `.bib`. Then the
     citations they share, a DOI key holding each character of `BIBER_UNREADABLE_IN_KEYS` and
     each of `BIBER_READS_IN_KEYS`, in drawn commands, some two to a command; and the keys
     biber cannot read, in the order they are cited."""
@@ -25230,7 +25232,11 @@ def biber_preambles(
     braced, ahead, own = draw(st.booleans()), draw(st.booleans()), draw(st.booleans())
     after = draw(st.booleans())
     (put, path), (put_after, path_after) = inputs(), inputs()
-    style = draw(st.sampled_from(("mine", "localsetup")))
+    style, style_after = (draw(st.sampled_from(("mine", "localsetup"))) for _ in range(2))
+    again = draw(st.sampled_from(("same file", "package")))
+    twice = (loaded(among(engine(False))) + ("\\usepackage{biblatex}\n" if again == "same file"
+                                             else "\\usepackage{mine}\n"),
+             {} if again == "same file" else {"mine.sty": other("\\RequirePackage{biblatex}\n")})
     kinds = [
         (loaded(among()), {}, True),
         (loaded(among(engine(first))), {}, first),
@@ -25247,6 +25253,9 @@ def biber_preambles(
         (loaded(among()) + put_after, {path_after: other(passed(engine(False)))}, True),
         (f"\\usepackage{{{style}}}\n" + loaded(among()),
          {f"{style}.sty": other(passed(engine(False)))}, False),
+        (loaded(among()) + f"\\usepackage{{{style_after}}}\n",
+         {f"{style_after}.sty": other(passed(engine(False)))}, True),
+        (*twice, False),
     ]
     keys, unreadable = [], []
     for each in BIBER_UNREADABLE_IN_KEYS + BIBER_READS_IN_KEYS:

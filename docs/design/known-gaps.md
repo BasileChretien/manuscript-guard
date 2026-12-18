@@ -3674,14 +3674,16 @@ Open, recorded as each change landed:
   files load biblatex with no `backend=` or with biber's. A backend in braces is read without
   them. A `\PassOptionsToPackage{...}{biblatex}` outside a comment gives its options where TeX
   reads it before the package is loaded: earlier in the same file, in a file input before
-  that point, or in a package of the author's loaded before it (rounds 2 and 3 of #1159). The
-  main text and a supplement compiled apart are each judged by their own files, and a
-  supplement with no `supplementary/main.tex` as the main text (round 1 of #1159).
-  Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble` and `tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands`.
-  - A class file, or a package installed outside the manuscript folder, that loads biblatex
-    or gives it its backend is not read: a paper whose class loads it with biber is not held
-    to biber's keys, and its LaTeX build cites nothing under such a key. A package of the
-    author's beside the paper is read (round 2 of #1159). Accepted.
+  that point, or in a package of the author's that a file of the document loads before it
+  (rounds 2 and 3 of #1159). The package's first load decides, and a later one does nothing
+  (round 4). The main text and a supplement compiled apart are each judged by their own
+  files, and a supplement with no `supplementary/main.tex` as the main text (round 1 of #1159).
+  Pinned by `tests/test_corruption.py::test_a_backend_passed_ahead_or_braced_is_read_and_each_document_by_its_own_preamble`, `tests/test_corruption.py::test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands` and `tests/test_corruption.py::test_biblatex_loaded_twice_is_read_by_its_first_load`.
+  - A class file, a package installed outside the manuscript folder, or a package of the
+    author's that only another package loads, that loads biblatex or gives it its backend is
+    not read: a paper whose class loads it with biber is not held to biber's keys, and its
+    LaTeX build cites nothing under such a key. A package of the author's beside the paper
+    that a file of the document loads is read (rounds 2 and 4 of #1159). Accepted.
   - A Markdown paper whose journal's profile asks for biblatex is held to biber's keys from
     drafting on, though a build for Word reads them with citeproc (Basile, keys by engine,
     2026-12-17).

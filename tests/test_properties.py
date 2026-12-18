@@ -21816,8 +21816,9 @@ def test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said(
     """A LaTeX file loading biblatex is read with biber unless its last `backend=` outside a
     comment, in braces or not, and after those a `\\PassOptionsToPackage` outside a comment
     gives it ahead, is one of BibTeX's (round 1 of #1159), a pass after the package being
-    ignored (round 2), and a pass in a file the preamble inputs or a package of the author's
-    it loads counting where that command stands (round 3); there each identifier key holding
+    ignored (round 2), a pass in a file the preamble inputs or a package of the author's it
+    loads counting where that command stands (round 3), and the package's first load deciding
+    (round 4); there each identifier key holding
     a character biber cannot read in a key is said, in the order it is cited, and no other
     key."""
     kinds, body, unreadable = drawn
@@ -21920,6 +21921,62 @@ def _a_pass_in_another_file_is_read_in_the_reader_s_order(patch: pytest.MonkeyPa
         return False
 
     patch.setattr(identifier_keys_module, "biber_document", biber_document)
+
+
+def _walked(sources, *, every_load: bool = False, packages_ahead: bool = False) -> bool:
+    """`biber_document`'s walk in compile order, with `every_load` each load of biblatex
+    deciding (round 3's rule), and with `packages_ahead` every pass a package of the author's
+    gives counted ahead of every load."""
+    import posixpath
+
+    keys = identifier_keys_module
+
+    def passes(source) -> list[tuple[int, str]]:
+        text = keys._COMMENT.sub(lambda found: " " * len(found.group()), source.text)
+        return [(found.start(), found.group(1)) for found in keys._PASSED.finditer(text)
+                if "biblatex" in (name.strip() for name in found.group(2).split(","))]
+
+    by_path = {source.path: source for source in sources}
+    entry = next(source for source in sources if not source.loose)
+    folder = posixpath.dirname(entry.path)
+    passed = [given for source in sources if packages_ahead and source.path.endswith(".sty")
+              for _at, given in passes(source)]  # fmt: skip
+    done: set[str] = set()
+
+    def walk(source) -> bool | None:
+        done.add(source.path)
+        events = sorted([(at, "pass", given) for at, given in passes(source)
+                         if not (packages_ahead and source.path.endswith(".sty"))]
+                        + [(at, "load", name) for at, name in source.reading.packages]
+                        + [(at, "input", path) for at, path in source.targets],
+                        key=lambda event: event[0])  # fmt: skip
+        options = iter([said for kind, said in source.reading.declared if kind == "biblatex"])
+        for _at, kind, named in events:
+            if kind == "pass":
+                passed.append(named)
+            elif kind == "load" and named == "biblatex":
+                biber = keys.biber_backend(",".join([*passed, next(options, "")]))
+                if biber or not every_load:
+                    return biber
+            else:
+                path = posixpath.join(folder, f"{named}.sty") if kind == "load" else named
+                if path in by_path and path not in done:
+                    found = walk(by_path[path])
+                    if found is not None:
+                        return found
+        return None
+
+    return bool(walk(entry))
+
+
+def _a_later_load_of_biblatex_decides_too(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, every_load=True))  # fmt: skip
+
+
+def _a_package_s_pass_counts_wherever_it_is_loaded(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "biber_document",
+                  lambda sources: _walked(sources, packages_ahead=True))  # fmt: skip
 
 
 def _biber_reads_an_equals_sign(patch: pytest.MonkeyPatch) -> None:
@@ -41921,6 +41978,14 @@ BROKEN = {
     ),
     "a pass in another file is read in the reader's order": (
         _a_pass_in_another_file_is_read_in_the_reader_s_order,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a later load of biblatex decides too": (
+        _a_later_load_of_biblatex_decides_too,
+        test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
+    ),
+    "a package's pass counts wherever it is loaded": (
+        _a_package_s_pass_counts_wherever_it_is_loaded,
         test_where_biber_reads_the_bib_each_identifier_key_it_cannot_read_is_said,
     ),
     "angle brackets are read in a key": (

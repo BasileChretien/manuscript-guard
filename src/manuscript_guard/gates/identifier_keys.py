@@ -253,18 +253,23 @@ def biber_document(sources) -> bool:
     """Whether one document's files, `sources` as the LaTeX reader gives them, load biblatex
     with biber: with the options each `\\PassOptionsToPackage{...}{biblatex}` outside a
     comment gives it ahead of where it is loaded, then its own (`biber_backend`); LaTeX ignores
-    a pass after the package is loaded (round 2 of #1159). The files are read in the order TeX
-    reads them, from the entry file on: a file it inputs, or a package of the author's it
-    loads, where the command stands, since the reader lists a file's packages and its inputs
-    after the file itself (round 3); then any file the entry does not reach, in the reader's
-    order. The options a class file gives biblatex are not read (Known gaps)."""
+    a pass after the package is loaded (round 2 of #1159), and the package's first load
+    decides, a later one doing nothing (round 4). The files are read in the order TeX reads
+    them, from the entry file on: a file it inputs, or a package of the author's it loads,
+    where the command stands, since the reader lists a file's packages and its inputs after
+    the file itself (round 3); then any file the entry does not reach, in the reader's order.
+    The options a class file gives biblatex are not read, nor a package only another package
+    loads (Known gaps)."""
     by_path = {source.path: source for source in sources}
     entry = next((source for source in sources if not source.loose), None)
     folder = posixpath.dirname(entry.path) if entry is not None else ""
     passed: list[str] = []
     done: set[str] = set()
+    decided: list[bool] = []
 
     def walk(source) -> bool:
+        """Whether `source`, or a file it inputs or loads, loads biblatex: `decided` then holds
+        whether with biber."""
         done.add(source.path)
         # A comment blanked to its length, so that where a pass stands is where it was written.
         text = _COMMENT.sub(lambda found: " " * len(found.group()), source.text)
@@ -282,16 +287,18 @@ def biber_document(sources) -> bool:
             if kind == "pass":
                 passed.append(named)
             elif kind == "load" and named == "biblatex":
-                if biber_backend(",".join([*passed, next(options, "")])):
-                    return True
+                decided.append(biber_backend(",".join([*passed, next(options, "")])))
+                return True
             else:
                 path = posixpath.join(folder, f"{named}.sty") if kind == "load" else named
                 if path in by_path and path not in done and walk(by_path[path]):
                     return True
         return False
 
-    return any(walk(source) for source in [*([entry] if entry else []), *sources]
-               if source.path not in done)
+    for source in [*([entry] if entry else []), *sources]:
+        if source.path not in done and walk(source):
+            break
+    return decided == [True]
 
 
 def biber_backend(options: str) -> bool:

@@ -24593,6 +24593,22 @@ def test_a_pass_in_a_file_the_preamble_inputs_or_loads_is_read_where_it_stands(
             (folder / name).unlink()
 
 
+def test_biblatex_loaded_twice_is_read_by_its_first_load(project: Path) -> None:
+    """LaTeX loads a package once, and a later `\\usepackage` or `\\RequirePackage` of it does
+    nothing: a paper that loads biblatex with BibTeX's backend, then again with none, in its
+    own file or in the author's package, is compiled with BibTeX. G7 judged each load, and held
+    it to biber's keys (round 4 of #1159)."""
+    mine = project / "manuscript" / "mine.sty"
+    mine.write_text("\\RequirePackage{biblatex}\n", encoding="utf-8")
+    for package in ("\\usepackage[backend=bibtex]{biblatex}\n\\usepackage{biblatex}",
+                    "\\usepackage[backend=bibtex]{biblatex}\n\\usepackage{mine}"):
+        _latex_citing(project, package, _CUT_LANCET)
+        assert _biber_said(project) == [], package
+    _latex_citing(project, "\\usepackage{mine}\n\\usepackage[backend=bibtex]{biblatex}",
+                  _CUT_LANCET)  # fmt: skip
+    assert len(_biber_said(project)) == 1
+
+
 def test_a_supplement_compiled_with_biber_is_its_own_under_a_manuscript_folder_renamed(
     project: Path,
 ) -> None:

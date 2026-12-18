@@ -14,7 +14,9 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -221,6 +223,95 @@ def test_a_note_a_later_page_places_again_is_not_filed_twice(
     assert "1 note(s) from the page filed already in" in said, said
 
 
+def _later(project: Path) -> tuple[dict, str, str]:
+    """A note on the third paragraph imported from the page; then another paragraph changed and
+    the page built again. The page first built, and the note's paragraph."""
+    first = built(project)
+    tagged = [(n, t) for n, (path, t, _s) in tagged_paragraphs(load_project(project)[0]).items()
+              if path.name == "main.md"]  # fmt: skip
+    (_changed, words), (name, text) = tagged[0], tagged[2]
+    imported(project, saved(first, [note(name, text[:40])]), _Quiet())
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace(
+        words, f"{words} A sentence added since.", 1), encoding="utf-8")  # fmt: skip
+    return first, name, text
+
+
+class _Quiet:
+    """Stands in for capsys where what is printed is not read."""
+
+    def readouterr(self) -> SimpleNamespace:
+        return SimpleNamespace(out="", err="")
+
+
+def test_no_note_is_filed_while_a_record_of_theirs_cannot_be_read(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Whether a note was filed already in a record that cannot be read cannot be told, so none
+    of the file's notes is filed until it is put right (round 2 of #1176: the note was filed a
+    second time under the later build)."""
+    first, name, text = _later(project)
+    path = record_path(load_project(project)[0], first["paper"]["notes"]["built_from"], False,
+                       "Ada Example")  # fmt: skip
+    path.write_text("findings: [\n", encoding="utf-8")
+    later = built(project)
+    capsys.readouterr()
+    assert main(["checker", "import", str(project), "--answers",
+                 str(_send(project, "answers-ada-2.json", saved(later, [note(name, text[:40])])))
+                 ]) == 1  # fmt: skip
+    said = capsys.readouterr().out
+    assert not record_path(load_project(project)[0], later["paper"]["notes"]["built_from"],
+                           False, "Ada Example").exists()  # fmt: skip
+    assert f"notes from the page not filed in {path.relative_to(project).as_posix()}" in said
+    assert "cannot be read" in said, said
+
+
+def test_a_note_filed_in_a_record_moved_by_hand_is_known_there(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A record moved or renamed by hand is where the note is filed: it is not filed again
+    where the record was, nor beside it (round 2 of #1176)."""
+    first, name, text = _later(project)
+    path = record_path(load_project(project)[0], first["paper"]["notes"]["built_from"], False,
+                       "Ada Example")  # fmt: skip
+    moved = path.parent.with_name("manuscript-elsewhere") / path.name
+    moved.parent.mkdir()
+    path.rename(moved)
+    later = built(project)
+    said = imported(project, saved(later, [note(name, text[:40])]), capsys)
+    assert not path.exists()
+    assert not record_path(load_project(project)[0], later["paper"]["notes"]["built_from"],
+                           False, "Ada Example").exists()  # fmt: skip
+    assert ("1 note(s) from the page filed already in "
+            "review/comments/manuscript-elsewhere/ada-example.yaml, not again") in said, said
+
+
+def test_the_notes_are_kept_under_the_paper_and_the_person_wherever_it_is_built(
+    project: Path, tmp_path: Path
+) -> None:
+    """The browser keeps a co-author's notes under the person and the first page the project's
+    register records, which is committed with the project and never rewritten (Basile,
+    2026-12-18, round 1 of #1176): the same paper built again, from a moved folder or another
+    computer's copy, keeps them; another paper never shares them. The page also names the key
+    a page of #1176 made of its place, to bring the notes kept under it to its own."""
+    first = built(project)
+    again = built(project)
+    elsewhere = tmp_path / "moved"
+    shutil.copytree(project, elsewhere)
+    moved = built(elsewhere)
+    other = tmp_path / "another"
+    shutil.copytree(project, other)
+    (other / "checks" / "bundles.csv").unlink()
+    another = built(other)
+    assert first["notes"] == again["notes"] == moved["notes"] != another["notes"]
+
+    def place(root: Path) -> str:
+        page = (root / "checks" / "check-ada-example.html").resolve()
+        return hashlib.sha256(f"{page}\n{first['by']}".encode()).hexdigest()[:12]
+
+    assert first["notes_before"] == place(project) != moved["notes_before"] == place(elsewhere)
+
+
 def test_a_note_an_earlier_page_made_and_a_later_did_not_place_keeps_its_build(
     project: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -249,17 +340,19 @@ def test_a_note_on_another_block_keeps_its_kind_and_its_words(
 
 
 @pytest.mark.parametrize("block", ["list item", "quotation", "caption"])
-def test_a_tagged_paragraph_of_another_kind_is_placed_by_its_identifier(
+def test_a_note_of_another_kind_is_not_placed_by_an_identifier_it_names(
     project: Path, capsys: pytest.CaptureFixture[str], block: str
 ) -> None:
-    """A paragraph the build tags inside a list item, a quotation or a caption is shown with its
-    identifier and its kind, and is placed by the identifier, as a Word comment on it is."""
+    """A note is placed by its paragraph's identifier only on a paragraph, as a Word comment is
+    (`filed_comments.threads`): the build tags no paragraph in a list or a quotation
+    (`roundtrip.tag`), and the page sends an identifier with no other kind. One a file names
+    anyway is filed by its kind and its words (round 1 of #1176)."""
     page = built(project)
     name, text = first_paragraph(project)
     imported(project, saved(page, [note(name, text[:40], block=block)]), capsys)
     (filed,) = record_of(project, page)["findings"]
-    assert filed["block"] == block and filed["where"] == name
-    assert filed["paragraph_sha256"] == digest(text) and "unmatched" not in filed
+    assert filed["block"] == block and filed["anchored"] == text[:40]
+    assert "where" not in filed and "paragraph_sha256" not in filed and "unmatched" not in filed
 
 
 def test_a_note_on_the_supplement_is_filed_with_the_supplement(

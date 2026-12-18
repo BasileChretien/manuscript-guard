@@ -157,19 +157,28 @@ A page is not written again for what its paper does not show, such as results wr
 with the same values, which the build's digest covers byte for byte; it keeps the build it was
 written from, and its notes are filed under it, which can be an earlier build than the Word
 copy's. A note on a block the build does not tag (a heading, a caption, a reference) is filed with its
-kind and words, as a Word comment on one is.
+kind and words, as a Word comment on one is; and as a Word comment, only a note on a paragraph
+is placed by an identifier.
 
 **Each note is filed once.** Its identifier is drawn at random in the browser, and `checker
-import` looks for it in each of that person's records, whatever build it was filed under: a
-later answers file that carries it again, from the same page or from a later one that placed it
-again as of its own build, files nothing new and says it was filed already. A note
+import` looks for it in each of that person's records, whatever build it was filed under and
+wherever the record now is: a later answers file that carries it again, from the same page or
+from a later one that placed it again as of its own build, files nothing new and says it was
+filed already, in the record that holds it. While a record of that person's cannot be read,
+whether a note is in it cannot be told, and no note of the file is filed until it is put right
+(the import says which record). A note
 reworded on the page since is said to read differently; the record keeps the words it was
 filed with, sealed as a Word comment's are, and a note deleted on the page stays in the record,
 as a comment deleted from a later Word copy does. The author answers it there.
 
-**Kept apart from the answers.** The browser keeps the notes under the page's place and the
-person, hashed, and not under the items as it keeps the answers: a page rebuilt because the
-items changed keeps them. The answers file is `checking-answers/3`, which adds the notes, the
+**Kept apart from the answers.** The browser keeps the notes under the person and the first
+page the project's register records (`checks/bundles.csv`), hashed, and not under the items as
+it keeps the answers: a page rebuilt because the items changed keeps them. The register is
+committed with the project and never rewritten, so the same paper built again in a moved
+folder, or from another computer's copy, keeps them too, and another paper never shares them
+(Basile, 2026-12-18, of four keys: the register's first row, a project identifier written to a
+file of its own, the paper's title, and the page's place, left as it was). A page also reads the
+notes a page of the first release kept under its place, and keeps them under its own key. The answers file is `checking-answers/3`, which adds the notes, the
 build and the record of the paragraphs to what `/2` wrote; `/1` and `/2` are still read.
 
 ## What the file carries, and what it lets through

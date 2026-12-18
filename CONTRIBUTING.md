@@ -124,6 +124,26 @@ workflow runs in this repository only, so a fork does not tag itself. It cannot 
 by hand, because a run by hand builds whatever `main` holds at that moment, and after a
 later merge that is not the commit the number was raised on.
 
+The tag is pushed with a deploy key of this repository. GitHub refuses a run's own token a
+tag on a commit that adds or changes a file of `.github/workflows` against `main` as it
+stands, whether the release makes the tag, the API of git references or `git push`, and that
+token can never be given the right to. A release waits for CI, and `main` often changes a
+workflow in that time: 0.2.499 and 0.2.559 never reached PyPI for it. The key's private half
+is the secret `RELEASE_DEPLOY_KEY` of the `release` environment, set once:
+
+1. Make a key without a passphrase:
+   `ssh-keygen -t ed25519 -N "" -C "manuscript-guard release tags" -f release_key`.
+2. In the repository's settings, under Deploy keys, add `release_key.pub` with **Allow write
+   access**.
+3. Under Environments, open `release` (the first release run makes it, empty) and limit its
+   deployment branches to `main`. Add the secret `RELEASE_DEPLOY_KEY`, the whole of
+   `release_key`. Delete both files.
+
+The key can write any branch here, so the one job that holds it has no right of the token and
+runs only git and ssh. The release is then made by another job, with the token, on the tag,
+and GitHub is not told the commit. Until the secret is set, a release goes as it did before:
+the run's token makes the tag with the release, where GitHub lets it.
+
 When a release does not go through:
 
 - A run that says CI did not pass on the commit releases nothing yet. Where the failure
@@ -136,6 +156,10 @@ When a release does not go through:
   missing. So is a run GitHub cancelled, by re-running all its jobs: the tags are made one
   release at a time, a second release's job, not its whole run, waits behind the one that
   is going, and a third release in those minutes cancels the one waiting.
+- A run whose release failed with `HTTP 403: Resource not accessible by integration` had no
+  key, and GitHub refused its token the tag (above). Set the key, then re-run all its jobs:
+  the job that tags succeeded without the key, so re-running the failed jobs alone does not
+  run it again.
 - A run that says the commit it replaced cannot be read followed a forced push to `main`.
   It releases nothing, since nothing says that push raised the number. If it did, raise
   the number again in a commit of its own: that next number is the release, and the one

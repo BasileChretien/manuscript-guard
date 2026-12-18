@@ -39,9 +39,10 @@ permissions: {}
 # One run per commit, and none cancelling another. Every CI run on main starts this
 # workflow, most of them to release nothing, so runs are not queued behind one another: in
 # one group GitHub keeps a single run waiting, and a newer one cancels it, so a release
-# waiting its turn would be cancelled by a commit that releases nothing. The tag and the
-# GitHub Release, which two runs could make for one number, are made one run at a time (the
-# `release` job), and only runs that release get there.
+# waiting its turn would be cancelled by a commit that releases nothing. The GitHub Release,
+# which two runs could make for one number, is made one run at a time (the `release` job),
+# and only runs that release get there. The tag before it is pushed without force, which git
+# refuses where a run has made it first (the `tag` job).
 concurrency:
   group: publish-to-pypi-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
@@ -126,9 +127,76 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  release:
-    name: Tag the commit and make the GitHub Release
+  tag:
+    name: Push the tag, with the deploy key
     needs: [decide, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # GitHub refuses the run's own token a tag on a commit that adds or changes a file of
+    # .github/workflows against main as it stands (a file main has and the commit lacks is no
+    # bar), and that token can never be given the right to. It refuses the tag a release would
+    # make, one made through the API of git references, and one pushed with git alike. A
+    # release waits an hour and a half for CI, and main often changes a workflow in that time:
+    # 0.2.499 and 0.2.559 never reached PyPI for it. GitHub does not refuse every such tag (it
+    # let 0.2.498 through on the very difference it refused 0.2.499), so a release can never
+    # count on being let through. So the tag is pushed with a deploy key of this repository,
+    # as stable.yml pushes the `stable` branch. The key can write any branch here: its private
+    # half is the secret RELEASE_DEPLOY_KEY of the `release` environment, which only main can
+    # use, and this job is given no right of the token, checks out nothing and runs nothing
+    # but git and ssh. Without the secret it pushes nothing and says so, and the next job
+    # makes the tag with the token, as it did before, where GitHub lets it.
+    environment:
+      name: release
+    permissions: {}
+    steps:
+      - name: Push v<version> at this commit, unless a tag of that name is there
+        env:
+          DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          REPO: ${{ github.repository }}
+          TAG: v${{ needs.decide.outputs.version }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::warning::the release environment has no secret RELEASE_DEPLOY_KEY, so the" \
+              "next job makes $TAG with the run's own token, which GitHub refuses where this" \
+              "commit's workflow files differ from main's"
+            exit 0
+          fi
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$COMMIT is not a commit"; exit 1; }
+          # GitHub's host key, as https://api.github.com/meta lists it: written here, so that
+          # the push never trusts a key learned over the network.
+          known="$RUNNER_TEMP/known_hosts"
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$known"
+          # The key is held by an agent, in memory, and never written to a file. Its line ends
+          # are made LF, which ssh-add needs, whatever the machine that stored it wrote.
+          eval "$(ssh-agent -s)" > /dev/null
+          trap 'ssh-agent -k > /dev/null' EXIT
+          if ! printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' | ssh-add - > /dev/null; then
+            echo "::error::RELEASE_DEPLOY_KEY is not a key ssh-add can read, without a passphrase"
+            exit 1
+          fi
+          export GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known -o GlobalKnownHostsFile=/dev/null"
+          git init --quiet "$RUNNER_TEMP/repository"
+          cd "$RUNNER_TEMP/repository"
+          git remote add origin "git@github.com:$REPO.git"
+          # A tag of this name is left where it is, whatever made it: the next job stops the
+          # release where it is not at this commit.
+          if git ls-remote --exit-code origin "refs/tags/$TAG" > /dev/null; then
+            echo "$TAG is there already"
+            exit 0
+          fi
+          # main and the commit, with their history, so that git can see GitHub has every
+          # object the tag names, and sends none.
+          git fetch --quiet --no-tags origin "+refs/heads/main:refs/remotes/origin/main" "$COMMIT"
+          # Neither `+` nor --force: git refuses to move a tag made since the check above.
+          git push origin "$COMMIT:refs/tags/$TAG"
+
+  release:
+    # Named as it was when it made the tag too: pages.yml, skills-edition.yml and template.yml
+    # read a run's release by this name, and it succeeds only where the tag is there.
+    name: Tag the commit and make the GitHub Release
+    needs: [decide, build, tag]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One at a time across runs, so that a second commit claiming a number finds the first
@@ -136,7 +204,8 @@ jobs:
     concurrency:
       group: publish-to-pypi
       cancel-in-progress: false
-    # The one job that may write to the repository, and it writes a tag and a release.
+    # The one job here that the token lets write, and it writes a release, and the tag where
+    # the job before pushed none.
     permissions:
       contents: write
     steps:
@@ -146,7 +215,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           # With the tags, to see whether this version's is already there.
           fetch-depth: 0
-      - name: Tag v<version> at this commit, unless it is already there
+      - name: Make the GitHub Release of v<version>, unless it is already there
         # The description PyPI shows links to files at this tag, so the tag comes before
         # the upload: a release on GitHub with no upload yet is mended by running again,
         # an upload whose links lead nowhere is not. A tag of this name on another commit
@@ -161,14 +230,29 @@ jobs:
               echo "::error::$TAG is already at $at, and this run builds $COMMIT"
               exit 1
             fi
+            # The release is made on the tag, and GitHub is not told the commit: given one
+            # whose workflow files differ from main's, it refuses this token the release,
+            # though the tag is there.
+            on=(--verify-tag)
+          else
+            # No tag: the job before had no key. GitHub makes the tag with the release, where
+            # it lets the token.
+            on=(--target "$COMMIT")
           fi
           # Marked a pre-release on GitHub, which is a label there and changes nothing on
           # PyPI: the release GitHub shows as the latest is the named one, which stable.yml
           # marks when it moves the `stable` branch, by rules (CONTRIBUTING.md, "The named
           # release"). A release made without the mark would take that place from it.
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --target "$COMMIT" --title "$TAG" --generate-notes \
-              --prerelease
+            if ! gh release create "$TAG" "${on[@]}" --title "$TAG" --generate-notes \
+              --prerelease; then
+              if [ "${on[0]}" = --target ]; then
+                echo "::error::Where GitHub answered 403, it refused the run's token a tag on a" \
+                  "commit whose workflow files differ from main's: CONTRIBUTING.md, \"Releases" \
+                  "on PyPI\", says how to set the deploy key that pushes it"
+              fi
+              exit 1
+            fi
           fi
 
   publish:

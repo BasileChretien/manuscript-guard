@@ -695,19 +695,22 @@ function methodsHtml(el, r, shown) {
 const PART = { results: "the Results", discussion: "the Discussion" };
 const RUNG = { consistency: "consistency", association: "an association", prediction: "a prediction",
   contribution: "a contribution", effect: "an effect", causation: "causation" };
-// A negation, a hedge or a limit: the sentence speaks of what its ladder words name, and does
-// not claim it ("was not associated").
-const QUALIFIED = { negation: "negated", hedge: "hedged", limit: "limited" };
+// A word of the lists of negations, hedges and limits is named by its list and nothing more:
+// nothing says what it bears on. "No fewer than 40 improved" negates nothing, and "was not
+// associated" claims no association (rounds 1 and 2 of #1175).
+const KIND = { negation: "a negation", hedge: "a hedge", limit: "a limit" };
 function argumentHtml(el, r, shown) {
-  const said = (w) => `(\u201c${esc(w.word)}\u201d)`;
-  const words = r.words.filter((w) => w.rung).map((w) => `${esc(RUNG[w.rung] || w.rung)} ${said(w)}`);
-  const quals = r.words.filter((w) => !w.rung).map((w) => `, ${esc(QUALIFIED[w.kind] || w.kind)} ${said(w)}`);
+  const named = r.words.map((w) => `${esc(w.rung ? RUNG[w.rung] || w.rung : KIND[w.kind] || w.kind)} ` +
+    `(\u201c${esc(w.word)}\u201d)`);
+  const kinds = r.words.some((w) => !w.rung);
+  const where = esc(PART[r.part] || "the Results or the Discussion");
+  const said = kinds ? `In ${where}, its claim words are ${named.join(" and ")}; it binds no ` +
+      `result and cites no work: what it claims, and whether that follows from the results ` +
+      `the paper reports, is your own judgement.`
+    : `In ${where}, it claims ${named.join(" and ")}, and it binds no result and cites no ` +
+      `work: whether it follows from the results the paper reports is your own judgement.`;
   return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p>` +
-    `<p><span class="unchecked">Nothing checks this sentence.</span> In ` +
-    `${esc(PART[r.part] || "the Results or the Discussion")}, it ` +
-    `${quals.length ? "speaks of" : "claims"} ${words.join(" and ")}${quals.join("")}, ` +
-    `and it binds no result and cites no work: whether it follows from the results the paper ` +
-    `reports is your own judgement.</p></div>`;
+    `<p><span class="unchecked">Nothing checks this sentence.</span> ${said}</p></div>`;
 }
 const FINDING = { fail: "a failure", warn: "a warning", info: "a note" };
 function figureHtml(r) {

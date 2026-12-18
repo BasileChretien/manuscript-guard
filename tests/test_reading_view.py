@@ -1277,12 +1277,12 @@ def test_a_sentence_of_the_supplement_nothing_checks_is_marked_as_well(project: 
     assert found[said]["words"] == [{"word": "causes", "rung": "causation"}]
 
 
-
 @needs_pandoc
 def test_a_negated_or_hedged_sentence_nothing_checks_is_not_said_to_claim(project: Path) -> None:
-    """A negation, a hedge or a limit in the sentence is named with its words of the ladder, and
-    the page says the sentence speaks of what they name rather than claims it: "was not
-    associated" claims no association (round 1 of #1175)."""
+    """A negation, a hedge or a limit in the sentence is named with its words of the ladder, by
+    its list and without saying what it bears on, and the page does not say the sentence claims
+    what they name: "was not associated" claims no association (round 1 of #1175), and "no
+    fewer than" negates nothing (round 2)."""
     negated = "Exposure was not associated with hepatic injury."
     hedged = "Example-drug may increase the risk of hepatic injury."
     main = project / "manuscript" / "main.md"
@@ -1295,9 +1295,11 @@ def test_a_negated_or_hedged_sentence_nothing_checks_is_not_said_to_claim(projec
                                        {"word": "associated", "rung": "association"}]
     assert found[hedged]["words"] == [{"word": "may", "kind": "hedge"},
                                       {"word": "increase", "rung": "effect"}]
+    # Named by its list and nothing more: "no fewer than" negates nothing (round 2 of #1175).
     page = TEMPLATE.read_text(encoding="utf-8")
-    assert 'quals.length ? "speaks of" : "claims"' in page
-    assert 'const QUALIFIED = { negation: "negated", hedge: "hedged", limit: "limited" };' in page
+    assert 'const KIND = { negation: "a negation", hedge: "a hedge", limit: "a limit" };' in page
+    assert "its claim words are ${named.join(\" and \")}; it binds no" in page
+    assert "negated" not in page and "speaks of" not in page
 
 def test_the_margin_counts_what_nothing_checks_in_the_exempt_tier_s_amber() -> None:
     """In the amber of a number nobody checked, not the red of what is wrong (Basile,

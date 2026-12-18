@@ -153,9 +153,11 @@ that cannot be read; its record holds who reviewed it and when, each check with 
 and each finding. Beside a paragraph of the Results or the Discussion, the label counts in amber
 the sentences that claim something and rest on neither a result nor a citation, the ones `check`
 counts as a note and `explain` lists: nothing checks them. Selecting it says, for each, which of
-the two parts it is in, its words of the claim ladder with what each claims ("increases", an
-effect), and any word that negates, hedges or limits them ("not", "may"), so that whether it
-follows from the results the paper reports is your own judgement. On a
+the two parts it is in and its words of the claim ladder with what each claims ("increases",
+an effect). A word of the lists of negations, hedges and limits ("not", "may") is named as
+one, without saying what it bears on, and the sentence is then not said to claim anything:
+what it claims, and whether that follows from the results the paper reports, is your own
+judgement. On a
 narrow screen the label stands at the start of its paragraph. A sentence whose mark would change how pandoc reads its
 paragraph has none, and nothing is said of what it rests on.
 

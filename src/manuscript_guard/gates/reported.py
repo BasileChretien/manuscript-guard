@@ -342,8 +342,19 @@ class Walk:
         """Whether each line of one file, given its headings in order, is in the Results or
         the Discussion (`_argues`): what G8 reads the paper's interpretation in
         (`gates/interpretation.py`)."""
-        starts, _places, _results, argued, _discussion = self._placed(sections)
-        return lambda line: argued[bisect_right(starts, line) - 1]
+        return self.parted(sections)[0]
+
+    def parted(self, sections: list[Section]) -> tuple[Callable[[int], bool],
+                                                       Callable[[int], str]]:  # fmt: skip
+        """`arguing`, and which of the two a line it reads is in: "results" where its heading
+        is the Results' (`_in_results`), "discussion" otherwise, as a checker page names it."""
+        starts, _places, results, argued, _discussion = self._placed(sections)
+
+        def at(line: int) -> int:
+            return bisect_right(starts, line) - 1
+
+        return (lambda line: argued[at(line)],
+                lambda line: "results" if results[at(line)] else "discussion")
 
     def _placed(self, sections: list[Section]) -> tuple[
             list[int], list[object], list[bool], list[bool], list[str | None]]:  # fmt: skip

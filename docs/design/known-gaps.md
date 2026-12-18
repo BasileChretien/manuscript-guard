@@ -717,6 +717,25 @@ a fix".
   paragraph's step is linked at the commit its run recorded, which holds the script the results
   file was written by. A step marked with `code_step()` is code the run read from a commit and
   did not run, in another file: the margin names that commit and does not link it. Accepted.
+- **A paper started from a copy of another's folder shares its co-authors' notes.** A
+  co-author's browser keeps the notes on a paper under the person and the first page the
+  project's register, `checks/bundles.csv`, records. A folder copied with its register gives
+  the new paper's pages the same key, and nothing in the files tells a copy from a move: the new
+  paper's page shows the other's notes, among those on text that has changed, and sends them.
+  `docs/co-authors.md` says to start a paper from the template, or delete the register. Accepted.
+- **Two projects that wrote one person's page to the same file both read a page of #1176's
+  notes there.** A page of #1176 kept the notes under its file's place and the person. A later
+  page reads that key only where its project's register records a page at that file before it;
+  where two projects' registers both do, both pages read and send the notes. Accepted.
+- **A note reworded on an earlier page after a later one took it keeps its first words on the
+  later.** A page takes once the notes kept under an earlier key, leaves them there and
+  remembers which it took, so that one deleted is not taken again. A note added there later is
+  taken; one reworded there after it was taken is sent by the later page with the words it
+  took. Accepted.
+- **A note whose identifier a broken record lost is filed again.** While a record that cannot be
+  read names one of an answers file's notes, none of them is filed. A record broken where a
+  note's identifier stood no longer names it, and the note is filed again under the build the
+  file came from. Accepted.
 - **A methods item's code is read from disk, and only what the step's digest holds.** The
   lines shown are the script as it is when the page is built, and a script whose digest is not
   the one its run recorded is said to be so on the page and by `build`; a fragment that records

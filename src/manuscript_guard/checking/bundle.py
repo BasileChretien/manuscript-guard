@@ -132,6 +132,8 @@ def build_page(
     drawn: bool = True,
     paper: Paper | None = None,
     anchor: str = "",
+    earlier: tuple[str, ...] = (),
+    placed: bool = False,
 ) -> Built:
     """Write the page for one person, carrying their name, their ORCID iD where they have one
     and a random token of its own (`register.new_token`, unless one is given).
@@ -143,9 +145,11 @@ def build_page(
     what the items show of the works they quote; with `drawn` false the page only names it, to
     be compared with another page and not sent. `paper` is the paper the page shows, with every
     number marked (`reading.render`), where there is one; the page leaves out what of it does
-    not fit, and `told` says what. `anchor` is the first page the project's register records
-    (`register.first_page`), which the browser keeps the notes on the paper under, with the
-    person; none where this page is to be the first."""
+    not fit, and `told` says what. `anchor` is the first page the project's register records,
+    which the browser keeps the notes on the paper under, with the person; none where this page
+    is to be the first. `earlier` are the other pages it records, and `placed` whether one of
+    them was this person's at this page's file: the page reads the notes kept under those too
+    (`notes_earlier`)."""
     person = person.strip()
     if not person:
         raise BundleError("say who the file is for: a decision is recorded under their name")
@@ -194,12 +198,18 @@ def build_page(
     # whatever the page asks; and no other project's, which a key of the person alone would
     # share (Basile, 2026-12-18, round 1 of #1176).
     notes = hashlib.sha256(f"{anchor or identity}\n{person}".encode()).hexdigest()[:12]
-    # The key a page of #1176 made of its own place instead, which the page reads too, so that
-    # the notes kept under it come under this one. A page is written beside its place first
-    # (`cli._write_page`), under its name and ".part".
+    # The keys the page reads the notes under too, and brings under its own. Each other page the
+    # register records: a clone that built a page before the registers were merged kept the
+    # notes under its first, which another clone's then follows. And the key a page of #1176
+    # made of its own place, only where the register says this project built this person's page
+    # at this file: a page of another project written there shares it (Basile, 2026-12-18,
+    # round 1 of #1179). A page is written beside its place first (`cli._write_page`), under its
+    # name and ".part".
     place = out.resolve()
     place = place.with_name(place.name.removesuffix(".part"))
-    before = hashlib.sha256(f"{place}\n{person}".encode()).hexdigest()[:12]
+    keys = [*earlier, *([place] if placed else [])]
+    keyed = (hashlib.sha256(f"{one}\n{person}".encode()).hexdigest()[:12] for one in keys)
+    before = [key for key in dict.fromkeys(keyed) if key != notes]
     orcid = orcid.strip()
     state = state_of(digests)
     payload.update(
@@ -209,7 +219,7 @@ def build_page(
             "bundle": identity,
             "storage": storage[:12],
             "notes": notes,
-            "notes_before": before,
+            "notes_earlier": before,
             "by": person,
             "person": {"name": shown.strip() or person, "orcid": orcid},
             "token": token,
@@ -331,7 +341,7 @@ def _encoded(payload: dict) -> str:
 #: And where the browser keeps the notes on its paper, which follows the project and the person,
 #: and where a page of an earlier release kept them, which follows the page's place: neither is
 #: what it asks.
-_OF_ITS_OWN = ("bundle", "token", "built_on", "files", "notes", "notes_before")
+_OF_ITS_OWN = ("bundle", "token", "built_on", "files", "notes", "notes_earlier")
 #: The page's data, on its one line of the template.
 _DATA = re.compile(r"(?m)^const BUNDLE = (.*);\r?$")
 _TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)

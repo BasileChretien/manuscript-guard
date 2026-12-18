@@ -83,13 +83,6 @@ def read_register(project_root: Path) -> dict[str, Row]:
     return {row.bundle: row for row in rows}
 
 
-def first_page(project_root: Path) -> str:
-    """The identifier of the first page the register records, which a co-author's notes are
-    kept under in their browser (`bundle.build_page`); empty where none is recorded yet. The
-    register is append-only and committed with the project, so it is the same in any copy."""
-    return next(iter(read_register(project_root)), "")
-
-
 def append_row(project_root: Path, row: Row) -> None:
     path = register_path(project_root)
     path.parent.mkdir(parents=True, exist_ok=True)

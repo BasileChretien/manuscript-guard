@@ -194,8 +194,12 @@ the paragraph can be followed to what it reads now, and filed as not matched whe
 changed since. G11 reports each until it is answered in the record, as from the checker page.
 A note is filed once: an answers file that carries it again, from that page or a later one,
 files nothing new, and says so where it has been reworded since; the record keeps what was filed, and a note deleted on the
-page after it was filed stays there to be answered. While a record of that person's cannot be
-read, no note of theirs is filed, and the import names the record to put right.
+page after it was filed stays there to be answered. While a record that cannot be read names
+one of the notes, none of them is filed, and the import names the record to put right.
+
+Start a new paper from the template, or delete its `checks/bundles.csv`, rather than copy
+another paper's folder as it is: the register is what the notes are kept under, and a copy's
+pages would show and send the other paper's.
 
 What is asked is found from the project's own files: the values quoted from the literature with
 the passage each came from, the sentences that cite something, with the passage of the cited

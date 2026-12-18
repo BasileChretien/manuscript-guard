@@ -771,6 +771,8 @@ jobs:
         shell: bash
         run: |
           page="$RUNNER_TEMP/checker/check-ada-example.html"
+          # Twice, so that the page names an earlier one's key to read the notes under.
+          manuscript-guard checker build "$RUNNER_TEMP/example" --for "Ada Example" -o "$page"
           manuscript-guard checker build "$RUNNER_TEMP/example" --for "Ada Example" -o "$page"
           failed=0
           node web/test/checker.mjs "$page" chrome || failed=1

@@ -164,9 +164,10 @@ is placed by an identifier.
 import` looks for it in each of that person's records, whatever build it was filed under and
 wherever the record now is: a later answers file that carries it again, from the same page or
 from a later one that placed it again as of its own build, files nothing new and says it was
-filed already, in the record that holds it. While a record of that person's cannot be read,
-whether a note is in it cannot be told, and no note of the file is filed until it is put right
-(the import says which record). A note
+filed already, in the record that holds it. While a record that cannot be read names one of
+the file's notes, whatever the record's name, whether that note is in it cannot be told, and no
+note of the file is filed until it is put right (the import says which record); a broken
+record that names none of them holds none back (Basile, 2026-12-18). A note
 reworded on the page since is said to read differently; the record keeps the words it was
 filed with, sealed as a Word comment's are, and a note deleted on the page stays in the record,
 as a comment deleted from a later Word copy does. The author answers it there.
@@ -177,9 +178,19 @@ it keeps the answers: a page rebuilt because the items changed keeps them. The r
 committed with the project and never rewritten, so the same paper built again in a moved
 folder, or from another computer's copy, keeps them too, and another paper never shares them
 (Basile, 2026-12-18, of four keys: the register's first row, a project identifier written to a
-file of its own, the paper's title, and the page's place, left as it was). A page also reads the
-notes a page of the first release kept under its place, and keeps them under its own key. The answers file is `checking-answers/3`, which adds the notes, the
-build and the record of the paragraphs to what `/2` wrote; `/1` and `/2` are still read.
+file of its own, the paper's title, and the page's place, left as it was). Nothing in the files
+tells a copy of the folder from a move, so a new paper started from a copy of another's, its
+register with it, shares that paper's notes (Known gaps).
+
+A page also reads the notes kept under each other page the register records: two clones that
+each built a page before their registers were merged kept them under their own first, and one
+of them is no longer first. And it reads the notes a page of #1176 kept under its file's place,
+where the register records a page at that file before it, which was the same person's: a page
+of another project written to the same file shares that key (Basile, 2026-12-18). It keeps
+what it finds under its own key, leaves it where it was, for a page that keeps it there still,
+and remembers what it took, so that a note taken and then deleted is not taken again. The
+answers file is `checking-answers/3`, which adds the notes, the build and the record of the
+paragraphs to what `/2` wrote; `/1` and `/2` are still read.
 
 ## What the file carries, and what it lets through
 

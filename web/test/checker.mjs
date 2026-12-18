@@ -472,39 +472,70 @@ try {
     console.log(`notes: ${file.notes.length} kept after one deleted`);
     await noting.context.close();
 
-    // A note a page of #1176 kept under the key it made of its place: shown, among the notes on
-    // text that has changed, sent, and kept under this page's key from now on.
-    const carried = { id: "c0ffee".repeat(5) + "00", document: "manuscript", block: "paragraph",
-      where: "mg-p-gone-1", anchored: "words no longer there", text: "Carried over.",
-      at: "2026-12-18T10:00:00+09:00", built_from: "ab".repeat(32), hash: "",
-      seen: "words no longer there", index: 0 };
-    const earlier = await open("notes kept under the earlier key",
-      `localStorage.setItem(${JSON.stringify("mg-notes-" + BUNDLE.notes_before)}, ` +
-      `${JSON.stringify(JSON.stringify({ [carried.id]: carried }))});`, "/", true);
-    const listed = await earlier.page.$eval("#notesgone", (el) => el.textContent);
-    const nowKept = await earlier.page.evaluate((key) => Object.keys(JSON.parse(
-      localStorage.getItem(key) || "{}")), "mg-notes-" + BUNDLE.notes);
-    const carriedFile = await saved(earlier.page);
-    check(BUNDLE.notes_before && BUNDLE.notes_before !== BUNDLE.notes && listed.includes("Carried over.") &&
-      same(nowKept, [carried.id]) && (carriedFile.notes || []).some((n) => n.id === carried.id &&
-        n.built_from === carried.built_from && n.text === "Carried over."),
-      `a note under the earlier key: shown "${listed}", kept ${JSON.stringify(nowKept)}, ` +
-      `sent ${JSON.stringify(carriedFile.notes)}`);
-    // Deleted, it stays deleted: the page opened again in the same browser neither lists it nor
-    // sends it (round 1 of #1179: the earlier key was read again at each load).
-    await earlier.page.click(`#notesgone [data-drop="${carried.id}"]`);
-    const reopened = await earlier.context.newPage();
-    reopened.setDefaultTimeout(30000);
-    await reopened.goto(origin + "/", { waitUntil: "load" });
-    check(await drawn(reopened), "the page opened again draws no item");
-    const listedAgain = await reopened.$eval("#notesgone", (el) => el.textContent);
-    const sentAgain = await saved(reopened);
-    check(!listedAgain.includes("Carried over.") &&
-      !(sentAgain.notes || []).some((n) => n.id === carried.id),
-      `a carried note deleted, then the page opened again: shown "${listedAgain}", ` +
-      `sent ${JSON.stringify(sentAgain.notes)}`);
-    check(!earlier.errors.length, `the carried notes' script failed: ${earlier.errors.join("; ")}`);
-    await earlier.context.close();
+    // A note kept under an earlier key (`notes_earlier`: another page the register records, or
+    // the place a page of #1176 kept them under): shown, among the notes on text that has
+    // changed, sent, and kept under this page's key too; and left under the earlier one, for a
+    // page that keeps it there still (Basile, 2026-12-18, round 1 of #1179).
+    const earlierKeys = BUNDLE.notes_earlier || [];
+    if (check(earlierKeys.length > 0 && !earlierKeys.includes(BUNDLE.notes),
+      "the page names no earlier key to read the notes under: build it twice at the same file")) {
+      const earlierKey = "mg-notes-" + earlierKeys[0];
+      const carried = { id: "c0ffee".repeat(5) + "00", document: "manuscript", block: "paragraph",
+        where: "mg-p-gone-1", anchored: "words no longer there", text: "Carried over.",
+        at: "2026-12-18T10:00:00+09:00", built_from: "ab".repeat(32), hash: "",
+        seen: "words no longer there", index: 0 };
+      const added = { ...carried, id: "decade".repeat(5) + "00", text: "Added on the old page." };
+      const seeded = (notes) => `localStorage.setItem(${JSON.stringify(earlierKey)}, ` +
+        `${JSON.stringify(JSON.stringify(notes))});`;
+      const stored = (page, key) => page.evaluate((k) => Object.keys(JSON.parse(
+        localStorage.getItem(k) || "{}")), key);
+      const sentIds = (file) => (file.notes || []).map((n) => n.id);
+      const earlier = await open("notes kept under an earlier key",
+        seeded({ [carried.id]: carried }), "/", true);
+      const listed = await earlier.page.$eval("#notesgone", (el) => el.textContent);
+      const nowKept = await stored(earlier.page, "mg-notes-" + BUNDLE.notes);
+      const leftThere = await stored(earlier.page, earlierKey);
+      const carriedFile = await saved(earlier.page);
+      check(listed.includes("Carried over.") && same(nowKept, [carried.id]) &&
+        same(leftThere, [carried.id]) && (carriedFile.notes || []).some((n) => n.id === carried.id &&
+          n.built_from === carried.built_from && n.text === "Carried over."),
+        `a note under an earlier key: shown "${listed}", kept ${JSON.stringify(nowKept)}, left ` +
+        `${JSON.stringify(leftThere)}, sent ${JSON.stringify(carriedFile.notes)}`);
+      // Deleted, it stays deleted, though the earlier key still holds it: the page opened again
+      // in the same browser neither lists it nor sends it (round 1 of #1179). A note added under
+      // the earlier key since, by a page that keeps them there, is taken.
+      await earlier.page.click(`#notesgone [data-drop="${carried.id}"]`);
+      await earlier.page.evaluate((key, value) => localStorage.setItem(key, value), earlierKey,
+        JSON.stringify({ [carried.id]: carried, [added.id]: added }));
+      const reopened = await earlier.context.newPage();
+      reopened.setDefaultTimeout(30000);
+      const reopenedErrors = [];
+      reopened.on("pageerror", (error) => reopenedErrors.push(String(error.message || error)));
+      await reopened.goto(origin + "/", { waitUntil: "load" });
+      check(await drawn(reopened), "the page opened again draws no item");
+      const listedAgain = await reopened.$eval("#notesgone", (el) => el.textContent);
+      const sentAgain = sentIds(await saved(reopened));
+      check(!listedAgain.includes("Carried over.") && !sentAgain.includes(carried.id) &&
+        listedAgain.includes("Added on the old page.") && sentAgain.includes(added.id),
+        `a carried note deleted and another added under the earlier key, then the page opened ` +
+        `again: shown "${listedAgain}", sent ${JSON.stringify(sentAgain)}`);
+      check(!earlier.errors.length && !reopenedErrors.length, "the carried notes' script " +
+        `failed: ${[...earlier.errors, ...reopenedErrors].join("; ")}`);
+      await earlier.context.close();
+
+      // A browser that refuses to keep anything still shows the note under the earlier key and
+      // sends it.
+      const refused = await open("notes under an earlier key, storage refused",
+        seeded({ [carried.id]: carried }) + " Storage.prototype.setItem = function () { " +
+        "throw new DOMException('refused', 'QuotaExceededError'); };", "/", true);
+      const listedRefused = await refused.page.$eval("#notesgone", (el) => el.textContent);
+      const sentRefused = sentIds(await saved(refused.page));
+      check(listedRefused.includes("Carried over.") && sentRefused.includes(carried.id),
+        `a note under an earlier key, storage refused: shown "${listedRefused}", sent ` +
+        `${JSON.stringify(sentRefused)}`);
+      check(!refused.errors.length, `the page failed with storage refused: ${refused.errors.join("; ")}`);
+      await refused.context.close();
+    }
   }
 
   // C answers only where the item's group lists it: on a literature item, with a note, it

@@ -244,16 +244,21 @@ class _Quiet:
         return SimpleNamespace(out="", err="")
 
 
-def test_no_note_is_filed_while_a_record_of_theirs_cannot_be_read(
-    project: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("renamed", [False, True], ids=["in-place", "renamed"])
+def test_no_note_is_filed_while_a_record_that_cannot_be_read_names_one(
+    project: Path, capsys: pytest.CaptureFixture[str], renamed: bool
 ) -> None:
-    """Whether a note was filed already in a record that cannot be read cannot be told, so none
-    of the file's notes is filed until it is put right (round 2 of #1176: the note was filed a
-    second time under the later build)."""
+    """Whether a note was filed already in a record that cannot be read cannot be told where its
+    identifier is in it, so none of the file's notes is filed until it is put right (round 2 of
+    #1176: the note was filed a second time under the later build). The record is found by the
+    identifiers in its text, whatever its name (round 1 of #1179: a record renamed by hand was
+    passed over, and the note filed again)."""
     first, name, text = _later(project)
     path = record_path(load_project(project)[0], first["paper"]["notes"]["built_from"], False,
                        "Ada Example")  # fmt: skip
-    path.write_text("findings: [\n", encoding="utf-8")
+    if renamed:
+        path = path.rename(path.with_name("ada.yaml"))
+    path.write_text(path.read_text(encoding="utf-8") + "\nfindings: [\n", encoding="utf-8")
     later = built(project)
     capsys.readouterr()
     assert main(["checker", "import", str(project), "--answers",
@@ -264,6 +269,22 @@ def test_no_note_is_filed_while_a_record_of_theirs_cannot_be_read(
                            False, "Ada Example").exists()  # fmt: skip
     assert f"notes from the page not filed in {path.relative_to(project).as_posix()}" in said
     assert "cannot be read" in said, said
+
+
+def test_a_record_that_cannot_be_read_and_names_none_of_the_notes_holds_none_back(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A record of theirs that cannot be read, and in whose text none of the file's notes is
+    named, cannot hold one of them: the notes are filed, and the record is left as it is
+    (Basile, 2026-12-18, round 1 of #1179)."""
+    page = built(project)
+    broken = project / "review" / "comments" / "manuscript-elsewhere" / "ada-example.yaml"
+    broken.parent.mkdir(parents=True)
+    broken.write_bytes(b"findings: [\n")
+    name, text = first_paragraph(project)
+    imported(project, saved(page, [note(name, text[:40])]), capsys)
+    assert [f["key"] for f in record_of(project, page)["findings"]] == [f"page:{NOTE_ID}"]
+    assert broken.read_bytes() == b"findings: [\n"
 
 
 def test_a_note_filed_in_a_record_moved_by_hand_is_known_there(
@@ -286,14 +307,18 @@ def test_a_note_filed_in_a_record_moved_by_hand_is_known_there(
             "review/comments/manuscript-elsewhere/ada-example.yaml, not again") in said, said
 
 
+def _key(page: str, person: str) -> str:
+    """The key the browser keeps a person's notes under, of a page's identifier or its place."""
+    return hashlib.sha256(f"{page}\n{person}".encode()).hexdigest()[:12]
+
+
 def test_the_notes_are_kept_under_the_paper_and_the_person_wherever_it_is_built(
     project: Path, tmp_path: Path
 ) -> None:
     """The browser keeps a co-author's notes under the person and the first page the project's
     register records, which is committed with the project and never rewritten (Basile,
     2026-12-18, round 1 of #1176): the same paper built again, from a moved folder or another
-    computer's copy, keeps them; another paper never shares them. The page also names the key
-    a page of #1176 made of its place, to bring the notes kept under it to its own."""
+    computer's copy, keeps them; another paper never shares them."""
     first = built(project)
     again = built(project)
     elsewhere = tmp_path / "moved"
@@ -304,12 +329,53 @@ def test_the_notes_are_kept_under_the_paper_and_the_person_wherever_it_is_built(
     (other / "checks" / "bundles.csv").unlink()
     another = built(other)
     assert first["notes"] == again["notes"] == moved["notes"] != another["notes"]
+    assert first["notes"] == _key(first["bundle"], "Ada Example")
+    assert another["notes"] == _key(another["bundle"], "Ada Example")
 
-    def place(root: Path) -> str:
-        page = (root / "checks" / "check-ada-example.html").resolve()
-        return hashlib.sha256(f"{page}\n{first['by']}".encode()).hexdigest()[:12]
 
-    assert first["notes_before"] == place(project) != moved["notes_before"] == place(elsewhere)
+def test_the_page_reads_the_notes_of_the_first_page_of_another_clone(
+    project: Path, tmp_path: Path
+) -> None:
+    """Two clones that each built a page before their registers were merged each kept the notes
+    under their own first page. After the merge one of them is no longer first, and the page
+    reads the notes kept under every other page the register records, to bring them under its
+    own key (Basile, 2026-12-18, round 1 of #1179)."""
+    register = Path("checks") / "bundles.csv"
+    assert not (project / register).exists()
+    clone = tmp_path / "clone"
+    shutil.copytree(project, clone)
+    ours, theirs = built(project), built(clone)
+    header, *our_rows = (project / register).read_text(encoding="utf-8").splitlines(True)
+    _header, *their_rows = (clone / register).read_text(encoding="utf-8").splitlines(True)
+    for root, rows in ((project, their_rows + our_rows), (clone, their_rows + our_rows)):
+        (root / register).write_text(header + "".join(rows), encoding="utf-8")
+    ours_after, theirs_after = built(project), built(clone)
+    assert ours_after["notes"] == theirs_after["notes"] == theirs["notes"] != ours["notes"]
+    assert ours["notes"] in ours_after["notes_earlier"]
+    assert ours["notes"] in theirs_after["notes_earlier"]
+    assert ours_after["notes"] not in ours_after["notes_earlier"]
+
+
+def test_a_page_reads_the_key_of_its_place_only_where_the_project_built_it_there(
+    project: Path, tmp_path: Path
+) -> None:
+    """A page of #1176 kept the notes under its place and the person, which a page of another
+    project written to the same file shares. A page reads that key only where this project's
+    register records a page at the same file before it, which was the same person's: the
+    register refuses another's there (Basile, 2026-12-18, round 1 of #1179)."""
+    outside = tmp_path / "pages" / "ada.html"
+
+    def page_at(out: Path) -> dict:
+        assert main(["checker", "build", str(project), "--for", "Ada Example", "-o", str(out)]) == 0
+        return _page(out)
+
+    first = page_at(outside)
+    place = _key(outside.resolve(), "Ada Example")
+    assert place not in first["notes_earlier"]
+    again = page_at(outside)
+    assert place in again["notes_earlier"]
+    elsewhere = tmp_path / "pages" / "ada-2.html"
+    assert _key(elsewhere.resolve(), "Ada Example") not in page_at(elsewhere)["notes_earlier"]
 
 
 def test_a_note_an_earlier_page_made_and_a_later_did_not_place_keeps_its_build(

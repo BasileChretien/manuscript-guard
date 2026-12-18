@@ -14,9 +14,10 @@ records it). So a note is filed exactly as a Word comment is (`filed_comments`):
 * known again by its identifier, `page:<id>`, in any record of that person's, whatever build it
   was filed under and wherever the record now is: a file saved twice, or a later page that
   placed the note again as of its own build, files nothing twice (round 1 of #1176), and a note
-  reworded since is kept as first filed, and said to read differently. While a record of theirs
-  cannot be read, whether a note is in it cannot be told, and none of the file's notes is filed
-  (round 2 of #1176);
+  reworded since is kept as first filed, and said to read differently. While a record that
+  cannot be read names one of the file's notes, whatever the record's name, whether the note is
+  filed in it cannot be told, and none of the file's notes is filed (round 2 of #1176, round 1
+  of #1179); one that names none of them cannot hold one, and holds none back;
 * on the paragraph it was made on, by the identifier the build gives it, only where that
   identifier is vouched for as a returned Word copy's is (`roundtrip.numbering_of_record`): the
   paragraph reads now as it did when the page was built, or is followed to where it stands now.
@@ -85,22 +86,26 @@ def threads(project, answers: Answers) -> dict[tuple[bool, str], list[Thread]]:
     return out
 
 
-#: Why no note of a file is filed while a record of its person's cannot be read.
-UNREAD = ("it cannot be read as a comments record, so whether a note of this file was filed in "
-          "it already cannot be told; put it right, then import again")  # fmt: skip
+#: Why no note of a file is filed while a record that names one of them cannot be read.
+UNREAD = ("it cannot be read as a comments record, and it names a note of this file, which may "
+          "be filed in it already; put it right, then import again")  # fmt: skip
 
 
-def _filed_under(project, commenter: str) -> tuple[list[Path], dict[str, tuple[Path, str, str]]]:
-    """The records of `commenter`'s that cannot be read, named by the file their name gives
-    (`filed_comments.record_path`); and each note from the page filed already in one that can,
-    with the record, the finding's id and its words: the first, where a record copied by hand
-    holds it twice. By the record's place as it is, not where its build would put it: a record
-    moved by hand is where the note is filed."""
+def _filed_under(
+    project, commenter: str, ids: set[str]
+) -> tuple[list[Path], dict[str, tuple[Path, str, str]]]:
+    """The records that cannot be read and whose text names one of the notes `ids`, whatever
+    the record's name or person: whether the note is filed there cannot be told (Basile,
+    2026-12-18, round 1 of #1179); and each note from the page filed already in a record of
+    `commenter`'s that can, with the record, the finding's id and its words: the first, where a
+    record copied by hand holds it twice. By the record's place as it is, not where its build
+    would put it: a record moved by hand is where the note is filed."""
     from manuscript_guard.contracts._schema import ContractError, read_structured
     from manuscript_guard.filed_comments import records
     from manuscript_guard.gates.review import reading_slug
 
     slug = reading_slug(commenter) or "unnamed"
+    named = [identifier.encode("utf-8") for identifier in ids if identifier]
     unread: list[Path] = []
     found: dict[str, tuple[Path, str, str]] = {}
     for path in records(project):
@@ -109,7 +114,12 @@ def _filed_under(project, commenter: str) -> tuple[list[Path], dict[str, tuple[P
         except (ContractError, OSError, ValueError, RecursionError):
             record = None
         if not isinstance(record, dict) or not isinstance(record.get("findings"), list):
-            if path.stem == slug:
+            try:
+                text = path.read_bytes()
+            except OSError:
+                text = None
+            # A note's identifier is drawn at random: found in the text, it is that note.
+            if text is None or any(identifier in text for identifier in named):
                 unread.append(path)
             continue
         if (reading_slug(str(record.get("commenter"))) or "unnamed") != slug:
@@ -128,7 +138,8 @@ def plan(project, answers: Answers, today: str | None = None) -> list[Filing]:
     made = threads(project, answers)
     if not made:
         return []
-    unread, filed = _filed_under(project, answers.by)
+    ids = {str(note.get("id") or "") for note in answers.document.get("notes") or []}
+    unread, filed = _filed_under(project, answers.by, ids)
     if unread:
         return [Filing(path, answers.by, refused=UNREAD) for path in unread]
     out: list[Filing] = []

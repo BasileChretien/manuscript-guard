@@ -164,6 +164,11 @@
   @media (max-width: 1000px) {
     body.rests .paper, body.rests.reading-item .paper { grid-template-columns: 1fr; }
     body.rests #gutter { display: none; }
+    /* Above the answers, as the rule at the top of the sheet means, which the sticky one after
+       it overrode: the bar is two rows while an item is answered beside the text, and the page
+       sets --bar to its height. Low enough to leave the header's buttons clear. */
+    #markinfo { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bar, 62px) + 8px);
+      top: auto; z-index: 5; max-height: 40vh; }
     .mg-rests { position: static; display: inline-block; width: auto; text-align: left;
       border-right: 0; border-left: 2px solid var(--line); padding: 0 0 0 6px; margin-right: 6px; }
     .mg-rests span { display: inline; }
@@ -801,6 +806,11 @@ if (PAPER.why) { $("nopaper").hidden = false; $("nopaper").textContent = `The pa
 rebuild(true);
 render();
 if (renderPaper()) { $("views").hidden = false; view(true); }
+// The answer bar's height, which the panel beside the text stands above on a narrow screen.
+const BAR = document.querySelector(".bar");
+function barHeight() { document.documentElement.style.setProperty("--bar", `${BAR.offsetHeight}px`); }
+barHeight();
+if (window.ResizeObserver) new ResizeObserver(barHeight).observe(BAR);
 </script>
 </body>
 </html>

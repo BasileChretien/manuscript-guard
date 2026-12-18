@@ -494,7 +494,8 @@ def test_each_item_stands_at_its_own_sentence_and_opens_from_it(project: Path) -
             assert any(one.startswith(lead) for one in found[item["id"]]), (lead, item["id"])
     assert all(item["id"] not in found for item in items if not item.get("sentences"))
     # A passage is marked once for its items and what it rests on alike (PR 3a).
-    marked = {one["anchor"] for one in paper["asked"]} | {one["anchor"] for one in paper["rests"]}
+    marked = {one["anchor"] for one in paper["asked"]} | {
+        one["anchor"] for one in paper["rests"] if one.get("anchor")}  # a figure's goes by its name
     assert len(re.findall(r'class="mg-said" data-said="mgsaid\d+"', paper["html"])) == len(marked)
 
 
@@ -825,7 +826,7 @@ def test_a_passage_s_judgement_is_left_out_where_the_page_asks_about_its_sentenc
 
     def judged(identifiers) -> list[str]:
         shown = paper.payload({}, identifiers)
-        (records,) = [one["records"] for one in shown["rests"] if one["anchor"] == anchor]
+        (records,) = [one["records"] for one in shown["rests"] if one.get("anchor") == anchor]
         return [passage["judged"] for record in records for work in record["works"]
                 for passage in work["passages"]]  # fmt: skip
 
@@ -865,7 +866,7 @@ def test_a_passage_s_judgement_is_left_out_wherever_the_page_shows_it_by_another
     def judged(identifiers) -> list[str]:
         shown = paper.payload({}, identifiers)
         return [passage["judged"] for one in shown["rests"]
-                if parser.text[one["anchor"]].startswith(said)
+                if parser.text.get(one.get("anchor"), "").startswith(said)
                 for record in one["records"] for work in record["works"]
                 for passage in work["passages"]]  # fmt: skip
 
@@ -887,11 +888,125 @@ def test_a_cited_sentence_pandoc_would_read_otherwise_has_no_mark_in_the_margin(
     assert cited_record(paper, "In a national cohort, the crude incidence was")
 
 
+def methods_record(paper: Paper, opening: str) -> dict:
+    (record,) = [record for words, record in rested(paper).items()
+                 if words.startswith(opening) and record["kind"] == "methods"]  # fmt: skip
+    return record
+
+
+@needs_pandoc
+def test_a_methods_paragraph_shows_the_steps_it_points_at_and_g9_s_word_on_each(
+    project: Path,
+) -> None:
+    """Each step of the code the text points at, where its code is and G9's word on the pair,
+    read against the code or not since; a paragraph that points at no step says so (Basile,
+    2026-12-18: steps and G9's word, the code itself left to the Methods question)."""
+    lock = project / "methods.lock"
+    text = lock.read_text(encoding="utf-8")
+    ror = "e69d6eb9f9dd3caefdeb61cc79d54cc3949734cc7785d86b9232f1c682fdd419"
+    assert text.count(ror) == 1
+    lock.write_text(text.replace(ror, "ab" * 32), encoding="utf-8")
+    paper = render(load_project(project)[0])
+    record = methods_record(paper, "The reporting odds ratio was computed from a 2 x 2 table")
+    steps = {step["name"]: step for step in record["steps"]}
+    assert list(steps) == ["ror", "ci"]
+    assert steps["ci"]["state"] == "matches"
+    assert steps["ci"]["read"] == "read against the code on 2026-11-10; neither has changed since"
+    assert steps["ror"]["state"] == "changed"
+    assert steps["ror"]["read"] == "its code has changed since the text was read against it on " \
+        "2026-11-10"
+    assert steps["ci"]["where"].startswith("analysis/01_disproportionality.py")
+    assert steps["ci"]["ran"] == "" and steps["ci"]["link"] == ""
+    # No code lines: they are the Methods question's.
+    assert set(steps["ci"]) == {"name", "where", "read", "state", "ran", "link", "unlinked", "at"}
+    open_ = methods_record(paper, "We analysed a synthetic spontaneous reporting database")
+    assert open_["steps"] == []
+
+
+@needs_pandoc
+def test_a_methods_paragraph_never_reconciled_and_a_script_edited_since_its_run_say_so(
+    project: Path,
+) -> None:
+    (project / "methods.lock").unlink()
+    script = project / "analysis" / "01_disproportionality.py"
+    script.write_text(script.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+    paper = render(load_project(project)[0])
+    (step, _ci) = methods_record(paper, "The reporting odds ratio was computed")["steps"]
+    assert step["state"] == "never"
+    assert step["read"] == "not yet read against its code: the Methods have never been " \
+        "reconciled with the analysis"
+    assert step["ran"] == "its script has changed since the run that recorded the step"
+
+
+@needs_pandoc
+def test_a_step_s_script_is_linked_at_its_commit_only_where_code_links_is_on(
+    project: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.build import code_links
+
+    paper = render(load_project(project)[0])
+    (step, _ci) = methods_record(paper, "The reporting odds ratio was computed")["steps"]
+    assert step["link"] == step["unlinked"] == ""
+    settings = project / "paper.yaml"
+    settings.write_text(settings.read_text(encoding="utf-8") + "\ncode_links: true\n",
+                        encoding="utf-8")  # fmt: skip
+    paper = render(load_project(project)[0])
+    (step, _ci) = methods_record(paper, "The reporting odds ratio was computed")["steps"]
+    assert step["link"] == "" and step["unlinked"] == "git finds no commit in the project's folder"
+
+    def link(self, script, digest, recorded):
+        return code_links.Link(script, "a" * 40, f"https://example.org/blob/{script}",
+                               "https://example.org/commit")  # fmt: skip
+
+    monkeypatch.setattr(code_links.Linker, "link", link)
+    monkeypatch.setattr(code_links, "linker", lambda root: code_links.Linker(None, object()))
+    paper = render(load_project(project)[0])
+    (step, _ci) = methods_record(paper, "The reporting odds ratio was computed")["steps"]
+    assert step["link"] == "https://example.org/blob/analysis/01_disproportionality.py"
+    assert step["at"] == "a" * 40
+
+
+@needs_pandoc
+def test_a_figure_shows_its_review_record_with_each_check(project: Path) -> None:
+    """The verdict, who and when, whether the figure changed since, and each check with what the
+    reviewer saw (Basile, 2026-12-18)."""
+    paper = render(load_project(project)[0])
+    shown = paper.payload({})
+    (one,) = [one for one in shown["rests"] if one.get("figure")]
+    (record,) = one["records"]
+    assert record["kind"] == "figure" and record["figure"] == "forest.svg"
+    assert (record["state"], record["verdict"]) == ("reviewed", "pass")
+    assert record["found"] == "reviewed on 2026-08-03 by claude-opus-5"
+    checks = {check["id"]: check for check in record["checks"]}
+    assert checks["values-match-results"]["says"] == "every number shown matches the results file"
+    assert checks["values-match-results"]["ok"] is True
+    assert checks["values-match-results"]["note"].startswith('Reads "3.84 (95% CI 2.89 to 5.12)"')
+    (figure,) = [f for f in paper.figures if f.key == one["figure"]]
+    assert figure.named == "forest.png"
+
+    review = project / "figures" / "forest.review.yaml"
+    text = review.read_text(encoding="utf-8")
+    review.write_text(re.sub(r"content_sha256: \w+", "content_sha256: " + "ab" * 32, text),
+                      encoding="utf-8")  # fmt: skip
+    (one,) = [one for one in render(load_project(project)[0]).payload({})["rests"]
+              if one.get("figure")]  # fmt: skip
+    assert one["records"][0]["state"] == "changed"
+    assert one["records"][0]["found"] == "changed since it was reviewed on 2026-08-03 by " \
+        "claude-opus-5"
+    review.unlink()
+    (one,) = [one for one in render(load_project(project)[0]).payload({})["rests"]
+              if one.get("figure")]  # fmt: skip
+    assert one["records"][0] == {"kind": "figure", "figure": "forest.svg", "state": "unreviewed",
+                                 "found": "nobody has reviewed it", "verdict": "", "checks": []}
+
+
 def test_the_page_lays_what_the_text_rests_on_in_the_margin() -> None:
     page = TEMPLATE.read_text(encoding="utf-8")
     assert '<div id="gutter"></div>' in page
     assert "const RESTS = Object.fromEntries((PAPER.rests || [])" in page
     assert 'label.className = "mg-rests"' in page
+    assert '".mg-said, img[data-figure]"' in page and 'r.kind === "methods"' in page
+    assert 'if (r.kind === "figure") return figureHtml(r);' in page
 
 
 def test_a_sentence_is_found_where_it_stands_however_it_is_spaced() -> None:

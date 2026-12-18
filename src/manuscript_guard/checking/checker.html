@@ -155,6 +155,7 @@
   .mg-rests:hover, .mg-rests:focus, .mg-rests.sel { color: var(--ink); border-right-color: var(--ink);
     outline: none; }
   .mg-said.lit { background: #eef1f6; }
+  img.lit { outline: 3px solid #c9d3e6; }
   #markwhat .rest { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
   #markwhat .rest:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
   #markwhat ul { margin: 4px 0; padding-left: 18px; }
@@ -561,13 +562,21 @@ function showMark(el) {
     `<p class="note">${esc((PAPER.tiers || {})[m.tier] || "")}</p>`;
 }
 function unselect() {
-  $("doc").querySelectorAll(".sel, .lit").forEach((one) => one.classList.remove("sel", "lit"));
+  document.querySelectorAll("#doc .sel, #doc .lit, #gutter .sel").forEach((one) =>
+    one.classList.remove("sel", "lit"));
 }
 // What each passage of the paper rests on (resting.py), by its anchor: a label in the margin
 // beside each paragraph that holds one. Selecting it outlines those passages and shows each
 // record: the works a sentence cites, the passage recorded for each or none, its quotations,
-// and G7's word on them.
-const RESTS = Object.fromEntries((PAPER.rests || []).map((r) => [r.anchor, r.records]));
+// and G7's word on them; a Methods text's steps and G9's word on each (resting_code.py). And
+// beside each figure, its review record, by the figure's name in the page.
+const RESTS = Object.fromEntries((PAPER.rests || []).filter((r) => r.anchor)
+  .map((r) => [r.anchor, r.records]));
+const FIGURE_RESTS = Object.fromEntries((PAPER.rests || []).filter((r) => r.figure)
+  .map((r) => [r.figure, r.records]));
+function recordsOf(el) {
+  return (el.dataset.said ? RESTS[el.dataset.said] : FIGURE_RESTS[el.dataset.figure]) || [];
+}
 const BLOCKS = "p, li, dd, dt, td, th, blockquote, figcaption, h1, h2, h3, h4, h5, h6";
 const LABELS = [];
 function plural(n, one) { return `${n} ${one}${n === 1 ? "" : "s"}`; }
@@ -575,12 +584,34 @@ function plural(n, one) { return `${n} ${one}${n === 1 ? "" : "s"}`; }
 // parts carries its record in both.
 function restsOf(spans) {
   const seen = new Set(), out = [];
-  spans.forEach((el) => (RESTS[el.dataset.said] || []).forEach((r) => {
-    if (!seen.has(r.id)) { seen.add(r.id); out.push([el, r]); }
+  spans.forEach((el) => recordsOf(el).forEach((r) => {
+    const key = r.kind === "figure" ? "figure " + el.dataset.figure : r.id;
+    if (!seen.has(key)) { seen.add(key); out.push([el, r]); }
   }));
   return out;
 }
+const FIGURE_LINE = { changed: "changed since its review", unreviewed: "not reviewed",
+  unreadable: "review unreadable" };
 function restLines(found) {
+  const lines = [];
+  const cited = found.filter(([, r]) => r.kind === "cites");
+  if (cited.length) lines.push(...citesLines(cited));
+  const steps = found.filter(([, r]) => r.kind === "methods").flatMap(([, r]) => r.steps);
+  if (found.some(([, r]) => r.kind === "methods")) {
+    lines.push([steps.length ? "Methods: " + plural(steps.length, "step") : "Methods: no code", ""]);
+    const changed = steps.filter((one) => one.state === "changed" || one.ran).length;
+    const missing = steps.filter((one) => one.state === "missing").length;
+    const never = steps.filter((one) => one.state === "never").length;
+    if (changed) lines.push([`${changed} changed since`, "absent"]);
+    if (missing) lines.push([`${missing} not found`, "absent"]);
+    if (never) lines.push([`${never} never read`, ""]);
+  }
+  found.filter(([, r]) => r.kind === "figure").forEach(([, r]) => lines.push(
+    r.state === "reviewed" ? [`review: ${r.verdict}`, r.verdict === "pass" ? "" : "absent"]
+      : [FIGURE_LINE[r.state] || r.state, "absent"]));
+  return lines;
+}
+function citesLines(found) {
   const works = new Set();
   let passages = 0, quotes = 0, absent = 0;
   found.forEach(([, r]) => {
@@ -598,8 +629,10 @@ function restLines(found) {
   return lines;
 }
 function restHtml(el, r) {
+  if (r.kind === "figure") return figureHtml(r);
   const words = el.textContent.replace(/\s+/g, " ").trim();
   const shown = words.length > 90 ? words.slice(0, 89) + "\u2026" : words;
+  if (r.kind === "methods") return methodsHtml(el, r, shown);
   const works = (r.works || []).map((w) => {
     const rows = Object.fromEntries(w.rows || []);
     const by = [rows.Authors, rows.Date].filter(Boolean).join(", ");
@@ -613,10 +646,40 @@ function restHtml(el, r) {
   }).join("");
   const quotes = (r.quotations || []).map((q) => `<p>The quotation \u201c${esc(q.quote)}\u201d: ` +
     `<span class="${esc(q.state)}">${esc(q.found)}</span></p>`).join("");
-  const ask = askedAt(el).length
-    ? `<p><button class="ask" data-said="${esc(el.dataset.said)}">Check this sentence</button></p>` : "";
   return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p><p>It cites:</p>` +
-    `<ul>${works}</ul>${quotes}${ask}</div>`;
+    `<ul>${works}</ul>${quotes}${askHtml(el, "sentence")}</div>`;
+}
+function askHtml(el, what) {
+  return askedAt(el).length ? `<p><button class="ask" data-said="${esc(el.dataset.said)}">` +
+    `Check this ${what}</button></p>` : "";
+}
+const STEP_STATE = { changed: "absent", missing: "absent" };
+function methodsHtml(el, r, shown) {
+  const steps = r.steps.map((one) => {
+    const link = one.link && one.link.startsWith("https://")
+      ? `<p class="note"><a href="${esc(one.link)}" target="_blank" rel="noopener noreferrer">` +
+        `The script at commit ${esc(one.at.slice(0, 9))}</a></p>`
+      : one.unlinked ? `<p class="note">Not linked: ${esc(one.unlinked)}</p>` : "";
+    return `<li><b>step ${esc(one.name)}</b>` +
+      (one.where ? `<br><span class="note">${esc(one.where)}</span>` : "") +
+      `<p class="note"><span class="${STEP_STATE[one.state] || ""}">${esc(one.read)}</span></p>` +
+      (one.ran ? `<p class="note"><span class="absent">${esc(one.ran)}</span></p>` : "") +
+      link + `</li>`;
+  }).join("");
+  const what = steps ? `<p>It points at:</p><ul>${steps}</ul>`
+    : `<p>It points at no step of the code.</p>`;
+  return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p>${what}` +
+    `${askHtml(el, "text")}</div>`;
+}
+function figureHtml(r) {
+  const checks = r.checks.map((one) => `<li><b>${esc(one.says || one.id)}</b>: ` +
+    `<span class="${one.ok ? "" : "absent"}">${one.ok ? "yes" : "no"}</span>` +
+    (one.note ? `<br><span class="note">${esc(one.note)}</span>` : "") + `</li>`).join("");
+  const state = r.state === "reviewed" ? "" : "absent";
+  return `<div class="rest"><p class="note">${esc(r.figure)}</p>` +
+    `<p><span class="${state}">${esc(r.found)}</span>` +
+    (r.verdict ? `; verdict: <span class="${r.verdict === "pass" ? "" : "absent"}">` +
+      `${esc(r.verdict)}</span>` : "") + `</p>` + (checks ? `<ul>${checks}</ul>` : "") + `</div>`;
 }
 function showRests(label, spans, found) {
   unselect();
@@ -633,9 +696,9 @@ function showRests(label, spans, found) {
 }
 function markRests() {
   const blocks = new Map();
-  $("doc").querySelectorAll(".mg-said").forEach((el) => {
-    if (!RESTS[el.dataset.said]) return;
-    const block = el.closest(BLOCKS) || el.parentElement;
+  $("doc").querySelectorAll(".mg-said, img[data-figure]").forEach((el) => {
+    if (!recordsOf(el).length) return;
+    const block = el.closest(el.dataset.figure ? "figure, " + BLOCKS : BLOCKS) || el.parentElement;
     if (!blocks.has(block)) blocks.set(block, []);
     blocks.get(block).push(el);
   });
@@ -646,7 +709,7 @@ function markRests() {
     label.className = "mg-rests";
     label.innerHTML = restLines(found).map(([words, cls]) =>
       `<span class="${esc(cls)}">${esc(words)}</span>`).join("");
-    label.setAttribute("aria-label", "What this paragraph rests on: " +
+    label.setAttribute("aria-label", "What this rests on: " +
       restLines(found).map(([words]) => words).join(", "));
     label.onclick = pressed(() => showRests(label, spans, found));
     block.prepend(label);

@@ -53,6 +53,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - On a checker page's paper, a question is marked at its sentence only where the mark leaves pandoc's reading as it was.
 - On a checker page's paper, the margin says what a cited sentence rests on only where its mark leaves pandoc's reading as it was.
 - G7's word in a checker page's margin is that of the computer that made the page.
+- A code step is not linked in a checker page's margin.
 - A methods item's code is read from disk, and only what the step's digest holds.
 - An "ok" given on code edited and not yet run again is about the old code.
 - A cross-reference in a Methods item prints only where the count is exact.

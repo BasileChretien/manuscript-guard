@@ -145,13 +145,19 @@ def hand_written(text: str) -> frozenset[str]:
 def kept(text: str) -> str:
     """What `sync-bib` keeps of a `.bib` file's text when it writes the file from Zotero's
     answer: every entry under an identifier key outside the block, which the author wrote
-    by hand and Zotero is not asked for, then the block as it stands. Raises `Broken`."""
-    from manuscript_guard.gates.identifier_keys import looked_up
+    by hand and Zotero is not asked for, then the block as it stands. One under a key G7
+    refuses because pandoc cannot read it is kept too: it is the author's text, and G7 says
+    what is wrong with it. Raises `Broken`."""
+    from manuscript_guard.gates.identifier_keys import identifier_key, looked_up, unreadable
+
+    def by_hand(key: str) -> bool:
+        named = identifier_key(key)
+        return looked_up(key) is not None or (named is not None and bool(unreadable(named)))
 
     found = parts(text)
     outside = found.before + found.after
     hand = [outside[start:end].rstrip() + "\n" for _kind, key, start, _body, end
-            in entry_spans(outside) if looked_up(key) is not None]  # fmt: skip
+            in entry_spans(outside) if by_hand(key)]  # fmt: skip
     block = [_block(found.inside)] if found.inside is not None else []
     return "\n".join(hand + block)
 

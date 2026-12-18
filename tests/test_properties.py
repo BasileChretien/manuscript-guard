@@ -357,6 +357,7 @@ pytestmark = pytest.mark.usefixtures("stopped_if_stuck")
 #: report of "report passages" is written and audited for each input.
 PAIRS = dict.fromkeys(READINGS, 75) | {"check": 6, "import": 1, "finding keys": 6,
                                       "pdf paragraphs": 6, "pdf sidebars": 6, "pdf tables": 6,
+                                      "pdf turned lines": 12,
                                       "abstracts read apart": 15, "report passages": 20}
 
 #: The quotation marks the LaTeX reader writes for ``` `` ``` and `''`.
@@ -5351,7 +5352,7 @@ def test_a_line_of_a_maths_font_read_wrongly_is_passed_over(drawn: dict[str, Any
     assert _garbled_said(drawn["text"], False) == drawn["every"], drawn["text"]
 
 
-from generated import pdf_layouts, pdf_sidebars  # noqa: E402
+from generated import pdf_layouts, pdf_sidebars, turned_labels  # noqa: E402
 from proof_pdf import knows_word_places  # noqa: E402
 
 
@@ -5458,6 +5459,78 @@ def test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset(drawn: dict[str, 
     expected, spans = _as_markdown(drawn["blocks"])
     assert _g14_said(text, displays) == _g14_said(expected, spans), (text, expected)
     assert not [f for f in writing if f.code == "vague-attribution"], writing
+
+
+@holds(20, turned_labels())
+def test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised(
+    drawn: dict[str, Any],
+) -> None:
+    """Item 11(b) of an audited paper's defects (2026-12-15): a figure's y-axis label, set
+    turned a quarter and reading up the page or down it, is read as set, whatever its words,
+    size and place: its words apart along the line as it runs, as a level line's are, and none of
+    them a superscript citation for G6, a short number after a word of three letters
+    included."""
+    from proof_pdf import turned_page
+
+    from manuscript_guard.auditing import pdf_layout
+
+    if not knows_word_places():
+        # In the body, so that the broken rules' cases skip with it (`BROKEN`).
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    with tempfile.TemporaryDirectory(prefix="mg-turned-") as folder:
+        paper = Path(folder) / "paper.pdf"
+        paper.write_bytes(turned_page(drawn["labels"]))
+        layout, _text = pdf_layout.read_layout(paper)
+    read = [(row.text, row.cited) for row in layout.rows]
+    for words, _size, _down in drawn["labels"]:
+        said = " ".join(words)
+        assert (said, said) in read, (said, read)
+
+
+def _a_turned_line_is_read_as_a_level_one(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    patch.setattr(pdf_layout.Line, "turned", property(lambda line: False))
+
+
+def _a_turned_line_s_short_number_may_be_raised(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def raised(line) -> None:
+        # `_raised` as it was, a turned line's words measured as a level line's.
+        if len(line.words) < 2:
+            return
+        heights = sorted(word.y1 - word.y0 for word in line.words)
+        body = heights[len(heights) // 2]
+        foot = max(word.y1 for word in line.words if word.y1 - word.y0 >= 0.9 * body)
+        for before, word in zip(line.words, line.words[1:], strict=False):
+            if (pdf_layout.CITATION.match(word.text)
+                    and word.y1 - word.y0 < pdf_layout.RAISED_HEIGHT * body
+                    and word.y1 < foot - pdf_layout.RAISED_FOOT * body and not before.raised
+                    and pdf_layout.CITED.search(before.text)):  # fmt: skip
+                word.raised = True
+
+    patch.setattr(pdf_layout, "_raised", raised)
+
+
+def _a_turned_line_s_gaps_are_measured_reading_up_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def along(before, word, turned) -> float:
+        # A word above the one before it, as in a line reading up; reading down, the gap
+        # comes out below nothing and the words are read as one.
+        return before.y0 - word.y1 if turned else word.x0 - before.x1
+
+    patch.setattr(pdf_layout, "_along", along)
+
+
+def _a_turned_line_s_gaps_are_measured_reading_down_only(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.auditing import pdf_layout
+
+    def along(before, word, turned) -> float:
+        return word.y0 - before.y1 if turned else word.x0 - before.x1
+
+    patch.setattr(pdf_layout, "_along", along)
 
 
 @holds(12, pdf_sidebars())
@@ -21730,6 +21803,91 @@ def test_a_latex_citation_reads_an_identifier_key_whole(drawn: tuple[str, list[s
     assert sorted(use.citekey for use in uses) == sorted(keys), text
     assert [use.citekey for use in uses
             if identifier_keys_module.cut_short(use.citekey, use.glued)] == [], text  # fmt: skip
+
+
+from generated import unreadable_cited  # noqa: E402
+
+
+@holds(50, unreadable_cited())
+def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
+    drawn: tuple[str, list[str], list[str], list[str]],
+) -> None:
+    """G7 refuses each DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key,
+    braced or written plain and cut short at a bracket, a locator glued to it or not, and
+    `lookup` asks nothing for it; a DOI key holding only what pandoc reads is neither refused
+    nor passed over, and one cut short with a locator, a quotation mark or the next key of its
+    group glued to it, or a period or a bracket inside the quotation mark, is said cut, as
+    before, its hint naming the DOI in braces and nothing glued to it (rounds 1 to 3 of
+    #1156)."""
+    text, unreadable, readable, cut = drawn
+    refused, said = [], []
+    for use in citations_module.find_citations(text, MAIN):
+        found = identifier_keys_module.key_finding(use, frozenset())
+        whole = identifier_keys_module.cut_short(use.citekey, use.glued)
+        whole = identifier_keys_module.cut_doi(whole) if whole else use.citekey
+        if found is not None and found.code == "identifier-key-unreadable":
+            refused.append(whole)
+        elif found is not None:
+            said.append((found.code, found.hint.split(", ")[1]))
+    assert sorted(refused) == sorted(unreadable), (text, refused)
+    assert said == [("identifier-key-cut", f"@{{{key}}}") for key in cut], (text, said)
+    assert [key for key in unreadable if identifier_keys_module.looked_up(key)] == [], text
+    assert all(identifier_keys_module.looked_up(key) for key in readable), text
+
+
+def _angle_brackets_are_read_in_a_key(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "UNREADABLE",
+                  identifier_keys_module.UNREADABLE - {"<", ">"})  # fmt: skip
+
+
+def _a_key_pandoc_cannot_read_is_looked_up(patch: pytest.MonkeyPatch) -> None:
+    shaped = identifier_keys_module.malformed
+
+    def looked_up(citekey: str):
+        key = identifier_keys_module.identifier_key(citekey)
+        return key if key is not None and shaped(key) is None else None
+
+    patch.setattr(identifier_keys_module, "looked_up", looked_up)
+
+
+def _a_comma_glued_to_a_cut_key_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "cut_doi", lambda whole: whole)
+
+
+def _the_stops_inside_a_quotation_are_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    cut, balanced = identifier_keys_module.cut_short, identifier_keys_module._balanced
+
+    def cut_short(citekey: str, glued: str) -> str | None:
+        if cut(citekey, glued) is None:
+            return None
+        return identifier_keys_module.cut_doi(balanced(citekey + glued))
+
+    patch.setattr(identifier_keys_module, "cut_short", cut_short)
+
+
+def _the_next_key_of_a_group_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "cut_doi",
+                  lambda whole: re.split(r'[,"]', whole, maxsplit=1)[0])  # fmt: skip
+
+
+def _the_cut_hint_names_what_is_glued(patch: pytest.MonkeyPatch) -> None:
+    judged = identifier_keys_module.key_finding
+
+    def key_finding(use, known):
+        found = judged(use, known)
+        whole = identifier_keys_module._balanced(use.citekey + use.glued)
+        if found is None or found.code != "identifier-key-cut":
+            return found
+        return dataclasses.replace(found, hint=f"cite it in braces, @{{{whole}}}, which pandoc "
+                                   "reads to the closing brace")  # fmt: skip
+
+    patch.setattr(identifier_keys_module, "key_finding", key_finding)
+
+
+def _a_key_cut_short_is_judged_as_read(patch: pytest.MonkeyPatch) -> None:
+    said = identifier_keys_module._unreadable_finding
+    patch.setattr(identifier_keys_module, "_unreadable_finding",
+                  lambda use, _whole: said(use, None))  # fmt: skip
 
 
 def _a_braced_key_is_not_read(patch: pytest.MonkeyPatch) -> None:
@@ -39338,6 +39496,22 @@ BROKEN = {
         _a_pdf_s_statement_under_a_plain_label_is_not_quiet,
         test_a_pdf_s_first_page_sidebar_is_taken_out_and_the_rest_read_where_it_stands,
     ),
+    "a PDF's turned line is read as a level one": (
+        _a_turned_line_is_read_as_a_level_one,
+        test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised,
+    ),
+    "a short number in a PDF's turned line may be raised": (
+        _a_turned_line_s_short_number_may_be_raised,
+        test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised,
+    ),
+    "a PDF's turned line's gaps are measured reading up only": (
+        _a_turned_line_s_gaps_are_measured_reading_up_only,
+        test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised,
+    ),
+    "a PDF's turned line's gaps are measured reading down only": (
+        _a_turned_line_s_gaps_are_measured_reading_down_only,
+        test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised,
+    ),
     "a PDF's blocks are read in poppler's flow order": (
         _poppler_s_flow_order,
         test_a_pdf_s_lines_are_rebuilt_into_the_paragraphs_typeset,
@@ -41624,6 +41798,34 @@ BROKEN = {
     ),
     "a braced key is not read": (
         _a_braced_key_is_not_read, test_an_identifier_key_is_read_as_pandoc_reads_it,
+    ),
+    "angle brackets are read in a key": (
+        _angle_brackets_are_read_in_a_key,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key pandoc cannot read is looked up": (
+        _a_key_pandoc_cannot_read_is_looked_up,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key cut short is judged as read": (
+        _a_key_cut_short_is_judged_as_read,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a comma glued to a cut key is the DOI's": (
+        _a_comma_glued_to_a_cut_key_is_the_doi_s,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "the next key of a group is the DOI's": (
+        _the_next_key_of_a_group_is_the_doi_s,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "the stops inside a quotation are the DOI's": (
+        _the_stops_inside_a_quotation_are_the_doi_s,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "the cut hint names what is glued": (
+        _the_cut_hint_names_what_is_glued,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
     ),
     "a braced key keeps its braces": (
         _a_braced_key_keeps_its_braces, test_an_identifier_key_is_read_as_pandoc_reads_it,

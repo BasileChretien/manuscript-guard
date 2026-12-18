@@ -3008,6 +3008,30 @@ def _pdf_sidebars() -> Reading:
     return read
 
 
+@reading("pdf turned lines")
+def _pdf_turned_lines() -> Reading:
+    """A page of figures' y-axis labels set turned a quarter (`generated.turned_labels`) read
+    as G6 and G14 read a PDF (`auditing.pdf_layout.read_layout`): each line's words and its
+    copy with each superscript citation bracketed. Needs poppler's pdftotext."""
+    import tempfile
+
+    from proof_pdf import knows_word_places, turned_page
+
+    from manuscript_guard.auditing import pdf_layout
+
+    if not knows_word_places():
+        raise Unavailable("the pdftotext found gives no word's place (poppler's does)")
+
+    def read(given: dict[str, Any]) -> list[list[str]]:
+        labels = [(tuple(words), size, down) for words, size, down in given["labels"]]
+        with tempfile.TemporaryDirectory(prefix="mg-reading-") as folder:
+            paper = Path(folder) / "paper.pdf"
+            paper.write_bytes(turned_page(labels))
+            layout, _text = pdf_layout.read_layout(paper)
+        return [[row.text, row.cited] for row in layout.rows]
+
+    return read
+
 @reading("pdf tables")
 def _pdf_tables() -> Reading:
     """`pdf paragraphs` of a paper that sets every kind of table the audit reads as one
@@ -5591,6 +5615,25 @@ def _marked_up() -> Reading:
             }
 
     return marked_up
+
+
+@reading("unreadable identifier keys")
+def _unreadable_identifier_keys() -> Reading:
+    """What G7 says of each identifier key a text cites (`identifier_keys.key_finding`), with
+    no entry under it, and whether `lookup` asks the registries for it (`looked_up`): a key
+    pandoc cannot read in a `.bib` key is refused, and never looked up."""
+    from manuscript_guard.gates.identifier_keys import key_finding, looked_up
+    from manuscript_guard.zotero import find_citations
+
+    def read(given: dict[str, str]) -> list[list[Any]]:
+        read_as = []
+        for use in find_citations(given["text"], Path("manuscript/main.md")):
+            said = key_finding(use, frozenset())
+            read_as.append([use.citekey, said.code if said else None,
+                            looked_up(use.citekey) is not None])  # fmt: skip
+        return read_as
+
+    return read
 
 
 @reading("remit figures")

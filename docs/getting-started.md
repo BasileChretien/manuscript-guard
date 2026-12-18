@@ -100,6 +100,12 @@ decision the project needs at its start and writes the project from your answers
 ([starting a paper in conversation](setup.md)). Then ask it to work through the paper with
 you: the `guide` skill reads `next` and puts each choice to you as numbered options.
 
+A paper kept on GitHub can start from the
+[template repository](github-actions.md#starting-a-paper-from-the-template) instead: its
+**Use this template** button makes a repository holding what `init` writes, with the
+workflow that runs `check` on each push to its default branch and each pull request. Clone it
+and run `manuscript-guard next` there.
+
 A new project starts at the `design` stage, and `check` fails nothing on the project as `init`
 wrote it: what is not due yet is printed and counted. Each finding fails from the stage at
 which it starts to matter ([stages](stages.md)), so the checks arrive as the paper does.

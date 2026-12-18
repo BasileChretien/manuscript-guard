@@ -298,6 +298,28 @@ def test_g6_and_g14_read_a_pdf_s_lines_as_markdown_one_paragraph_between_heading
                                     "paper: 'OR' here, then CI."), (first, undefined)
 
 
+def test_a_figure_s_turned_label_is_read_as_prose_where_it_stands(tmp_path: Path, capsys) -> None:
+    """A known gap (DESIGN.md, Known gaps, "A PDF manuscript"): a figure's label is read as
+    the paper's text, and one set turned, a y-axis label, is read word by word as a level
+    line is (Basile, 2026-12-18). So G14 holds it to the paper's notation: a unit run into
+    its number in the label is reported, though the label belongs to the figure."""
+    from proof_pdf import Piece, knows_word_places, pdf
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    body = ["Methods", "Each batch was read for optical density (OD) at 450 nm in triplicate.",
+            "Results", "The second batch gave the higher OD in each of the three plates."]
+    pieces = [Piece(72.0, 760.0 - 14 * at, line, size=10.0) for at, line in enumerate(body)]
+    pieces += [Piece(80.0, 420.0, "OD 450nm (A.U.)", size=7.0, turned=True),
+               Piece(100.0, 400.0, "Minutes after loading", size=7.0)]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(pdf([pieces]))
+    reading._REBUILT.clear()
+    _code, report, _err = audited(capsys, str(paper))
+    units = [f["message"] for f in found(report, "notation-unit")]
+    assert units == ["a number runs into its unit once: '450nm'"], units
+
+
 @needs_pdftotext
 def test_a_pdf_that_numbers_its_lines_gives_the_number(tmp_path: Path, capsys) -> None:
     paper = write(tmp_path / "paper.pdf", line_numbers=True)

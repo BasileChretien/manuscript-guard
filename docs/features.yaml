@@ -140,6 +140,20 @@ features:
     tests: [tests/test_plugin.py, tests/test_skillcopy.py]
     docs: docs/agent-tools.md
 
+  - id: skills-edition
+    stage: start
+    title: The skills alone
+    says: >-
+      Writes the skills, without the hooks, to a repository of their own at each release, for
+      Anthropic's plugin directory, which takes a plugin with hooks only from an organization
+      it has verified.
+    status: partial
+    tests: [tests/test_skills_edition.py]
+    docs: CONTRIBUTING.md#the-skills-only-edition
+    limits: >-
+      The edition's repository is empty until the release workflow first pushes to it, once
+      its deploy key is in place, and the directory has it only once the maintainer submits it.
+
   - id: agent-hooks
     stage: start
     title: Hooks that catch slips
@@ -179,13 +193,10 @@ features:
     title: Start from a template
     says: >-
       A template repository on GitHub starts a paper's repository with what `init` writes,
-      the workflow and the pre-commit hook included, at the newest release.
-    status: partial
+      the workflow and the pre-commit hook included, at a release, normally the newest.
+    status: works
     tests: [tests/test_template.py]
-    docs: CONTRIBUTING.md#the-template-repository
-    limits: >-
-      The template repository is empty until the release workflow first pushes to it, once
-      its deploy key is in place.
+    docs: docs/github-actions.md#starting-a-paper-from-the-template
 
   - id: report-issue
     stage: start
@@ -646,13 +657,15 @@ features:
     title: A work cited by its identifier
     says: >-
       Reads a work cited by its identifier, as `@doi:10.1038/nature12373` or in pandoc's
-      braces, and says where the identifier is malformed or a DOI written without braces is
-      cut short at a bracket.
+      braces, and says where the identifier is malformed, a DOI written without braces is cut
+      short at a bracket, or a DOI holds a character pandoc cannot read in a `.bib` key.
     status: partial
     gates: [G7]
     tests:
       - tests/test_corruption.py::test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught
       - tests/test_corruption.py::test_an_identifier_key_whose_identifier_is_malformed_is_caught
+      - tests/test_corruption.py::test_an_identifier_key_pandoc_cannot_read_in_a_bib_is_refused_and_nothing_written
+      - tests/test_properties.py::test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up
       - tests/test_properties.py::test_an_identifier_key_is_read_as_pandoc_reads_it
       - tests/test_properties.py::test_a_doi_key_cut_short_is_told_with_its_whole_key
       - tests/test_properties.py::test_the_digits_of_an_identifier_key_are_no_number_of_the_manuscript
@@ -1309,7 +1322,8 @@ features:
       each cell apart, and not its running heads, its line numbers or the publisher's
       matter, the sidebar beside its first page's text and the blocks that open on a
       publisher's label, a licence, how to cite it, its editors, its dates; a word a line
-      cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; the
+      cuts is joined as Xpdf joins it, keeping a hyphen the paper prints inside a line; a
+      line set turned on its side, a figure's y-axis label, is read word by word; the
       language checks ask nothing of a line that a maths font read wrongly, where a short
       form's definition and use still count.
     status: partial
@@ -1324,6 +1338,8 @@ features:
       - tests/test_corruption.py::test_a_short_form_xpdf_joins_without_its_hyphen_is_the_form_with_it
       - tests/test_properties.py::test_a_pdf_s_word_cut_at_a_line_s_end_is_joined_as_xpdf_joins_it_or_as_the_paper_prints_it
       - tests/test_properties.py::test_a_short_form_a_pdf_s_text_prints_without_its_hyphens_is_read_with_them
+      - tests/test_properties.py::test_a_pdf_s_turned_line_is_read_word_by_word_and_none_of_its_words_raised
+      - tests/test_corruption.py::test_a_line_a_pdf_sets_turned_is_read_word_by_word
       - tests/test_audit_pdf.py::test_g6_and_g14_s_findings_on_a_rebuilt_pdf_are_placed_by_its_rebuilt_lines
       - tests/test_audit_pdf.py::test_a_pdf_whose_lines_cannot_be_rebuilt_is_read_by_g6_and_g14_as_before
       - tests/test_audit_pdf.py::test_a_pdf_s_first_page_sidebar_is_left_out_of_what_g6_and_g14_read

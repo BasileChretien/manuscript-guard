@@ -269,6 +269,7 @@ hand: run it after adding an entry, closing one or changing a title.
 - The PMID PubMed gives a DOI is refused where the answer is not one.
 - A later version or a correction is as current as the record.
 - A DOI only doi.org knows gets no written entry.
+- A work whose DOI pandoc cannot read in a key is cited under a key of the author's own.
 - A written entry holds what the record keeps, and no more.
 - A book cited by its ISBN is the catalogues' word for one edition.
 - An arXiv preprint DataCite does not know yet is written from arXiv's answer.
@@ -921,3 +922,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - The language server shows `check`'s findings, and reads only G2's pass as the author types
 - The VS Code and Positron extension starts the server, and no test starts an editor
 - The template repository is written from the newest `v` tag
+- The skills-only edition has no hooks, and is written from the newest `v` tag

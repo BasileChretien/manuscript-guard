@@ -320,6 +320,29 @@ def test_sync_bib_with_identifier_keys_alone_asks_zotero_nothing(paper: Path,
     assert _bib(paper) == before
 
 
+def test_sync_bib_asks_zotero_nothing_of_a_key_pandoc_cannot_read(paper: Path,
+                                                                    monkeypatch) -> None:
+    """Round 1 of #1156: a SICI DOI's key, which G7 refuses, is still no Zotero item's, so
+    `sync-bib` does not ask Zotero for it: Better BibTeX refuses an export naming a key no item
+    has, and `sync-bib` wrote nothing at all."""
+    sici = "doi:10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
+    main = paper / "manuscript" / "main.md"
+    text = main.read_text(encoding="utf-8").replace("@fictionalHepaticCohort2021",
+                                                    f"@{{{sici}}}")  # fmt: skip
+    main.write_text(text, encoding="utf-8")
+    asked: list[list[str]] = []
+
+    def export(keys):
+        asked.append(list(keys))
+        return "".join(f"@article{{{key},\n  title = {{Z}},\n}}\n\n" for key in keys)
+
+    monkeypatch.setattr("manuscript_guard.zotero.export", export)
+    monkeypatch.setattr("manuscript_guard.gates.citations.lookup",
+                        lambda keys: __import__("manuscript_guard.zotero").zotero.Lookup())
+    sync_bib(_project(paper))
+    assert asked == [["fictionalClassSignal2019"]]
+
+
 def test_sync_bib_asks_zotero_for_a_key_lookup_writes_no_entry_for(paper: Path,
                                                                      monkeypatch) -> None:
     """Round 1 of #1115: a malformed identifier as the key is not one `lookup` writes an

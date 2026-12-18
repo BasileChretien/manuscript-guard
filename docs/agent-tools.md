@@ -42,6 +42,15 @@ Installed as above, the plugin follows `main`, which moves several times a day. 
 two update commands then take a new release only when one is named. Where the marketplace is
 already added from `main`, that command is refused: [remove it first](install.md#the-named-release).
 
+Anthropic's plugin directory takes a plugin with hooks only from an organization it has
+verified. For it, each release also writes the skills alone, without the hooks, as the plugin
+`manuscript-guard-skills`, in
+[a repository of its own](https://github.com/BasileChretien/manuscript-guard-skills). Its
+skills are these, byte for byte, but nothing is caught at the moment of the mistake, as under
+the [tools without hooks](#gemini-cli-mistral-vibe-kimi-code-cli-and-other-agent-tools).
+Install one plugin or the other: with both, every skill is there twice. To move from that
+one to this, remove it first, with `claude plugin uninstall manuscript-guard-skills`.
+
 To work on the skills themselves, load the directory for one session instead, and edits
 apply on the next start: `claude --plugin-dir ./plugin`.
 
@@ -308,6 +317,7 @@ unbound number is reported when one of them next runs.
 | | Skills | `AGENTS.md` | Hooks |
 |---|---|---|---|
 | Claude Code | plugin | read where there is no `CLAUDE.md` | five |
+| Claude Code, `manuscript-guard-skills` | plugin | read where there is no `CLAUDE.md` | none |
 | Codex | plugin | read | five, once you have trusted them |
 | Gemini CLI | copy | read once a setting lists it | none |
 | Mistral Vibe | copy | read in a folder you have trusted | none |

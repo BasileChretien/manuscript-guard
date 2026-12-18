@@ -162,7 +162,7 @@ function differs(file, expected, where) {
   try { parsed = typeof file === "string" ? JSON.parse(file) : file; } catch (e) {
     return fail(`${where}: not an answers file: ${String(file).slice(0, 80)}`);
   }
-  if (!parsed || parsed.schema !== "manuscript-guard/checking-answers/2" ||
+  if (!parsed || parsed.schema !== "manuscript-guard/checking-answers/3" ||
       parsed.bundle !== BUNDLE.bundle || parsed.token !== BUNDLE.token || parsed.by !== BUNDLE.by) {
     return fail(`${where}: not this page's answers file: ${JSON.stringify(parsed).slice(0, 200)}`);
   }
@@ -395,6 +395,82 @@ try {
     check(!outside.length, `the paper asked ${outside.join(", ")}`);
     console.log(`the paper: ${seen.marks.length} numbers marked, ${seen.figures.length} figure(s)`);
     await reader.context.close();
+
+    // Notes on the paper (notes.py): one on words selected in a paragraph, one on a heading with
+    // nothing selected; both in the file saved, kept across a reload, and one deleted.
+    const noting = await open("notes on the paper", null, "/", true);
+    // Wide enough for the margin the buttons stand in. At the default 800 pixels the page is
+    // one column, and the panel a note opens stands over the text below it.
+    await noting.page.setViewport({ width: 1400, height: 900 });
+    const saved = async (page) => {
+      await page.click("#save");
+      await sent(page, true, "Save my answers, with notes");
+      const file = JSON.parse(await page.$eval("#blob", (box) => box.value));
+      await page.click("#shut");
+      await sent(page, false, "Close, with notes");
+      return file;
+    };
+    const write = async (page, selector, words, select) => {
+      await page.$eval(selector, (el) => el.scrollIntoView({ block: "center" }));
+      if (select) {
+        await page.$eval(selector, (el, count) => {
+          const text = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim().length > count);
+          const range = document.createRange();
+          range.setStart(text, 0);
+          range.setEnd(text, count);
+          getSelection().removeAllRanges();
+          getSelection().addRange(range);
+        }, 12);
+      }
+      const button = await page.evaluateHandle((at) => document.querySelector(at).previousElementSibling, selector);
+      await button.click();
+      await page.waitForSelector("#notetext");
+      await page.keyboard.type(words);
+      await page.click("#notesave");
+    };
+    const para = await noting.page.evaluate(() => {
+      const tag = [...document.querySelectorAll("#doc p > .mg-para")].find((t) =>
+        [...t.parentElement.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim().length > 12));
+      tag.parentElement.id = "noted-paragraph";
+      return { where: tag.dataset.para, words: [...tag.parentElement.childNodes]
+        .find((n) => n.nodeType === 3 && n.textContent.trim().length > 12).textContent.slice(0, 12) };
+    });
+    const heading = await noting.page.evaluate(() => {
+      const h = document.querySelector("#doc article h2, #doc article h1");
+      h.id = "noted-heading";
+      return h.textContent.replace(/\s+/g, " ").trim();
+    });
+    await write(noting.page, "#noted-paragraph", "Before or after the exclusions?", true);
+    await write(noting.page, "#noted-heading", "Rename this section.", false);
+    let file = await saved(noting.page);
+    const byText = Object.fromEntries((file.notes || []).map((n) => [n.text, n]));
+    const onWords = byText["Before or after the exclusions?"] || {};
+    const onHeading = byText["Rename this section."] || {};
+    check(file.schema === "manuscript-guard/checking-answers/3" &&
+      file.built_from === BUNDLE.paper.notes.built_from &&
+      same(Object.keys(file.paragraphs).sort(), Object.keys(BUNDLE.paper.notes.paragraphs).sort()),
+      `the file's record of the paper: ${JSON.stringify({ schema: file.schema, built_from: file.built_from })}`);
+    check(onWords.block === "paragraph" && onWords.where === para.where &&
+      onWords.anchored === para.words.replace(/\s+/g, " ").trim() && onWords.document === "manuscript" &&
+      /^[0-9a-f]{32}$/.test(onWords.id) && onWords.built_from === file.built_from,
+      `the note on the paragraph's words: ${JSON.stringify(onWords)}, selected ${JSON.stringify(para)}`);
+    check(onHeading.block === "heading" && onHeading.where === "" && onHeading.anchored === heading,
+      `the note on the heading: ${JSON.stringify(onHeading)}, heading "${heading}"`);
+    await noting.page.reload({ waitUntil: "load" });
+    const kept = await noting.page.evaluate(() => [...document.querySelectorAll("#doc .mg-note-add.has")]
+      .map((b) => [b.textContent, b.nextElementSibling.tagName]));
+    check(kept.length === 2 && kept.every(([text]) => text === "1 note"),
+      `the notes after a reload: ${JSON.stringify(kept)}`);
+    const headingButton = await noting.page.evaluateHandle(() =>
+      document.querySelector("#doc article h2, #doc article h1").previousElementSibling);
+    await headingButton.click();
+    await noting.page.click("#markwhat [data-drop]");
+    file = await saved(noting.page);
+    check(file.notes.length === 1 && file.notes[0].text === "Before or after the exclusions?",
+      `after deleting the heading's note: ${JSON.stringify(file.notes)}`);
+    check(!noting.errors.length, `the notes' script failed: ${noting.errors.join("; ")}`);
+    console.log(`notes: ${file.notes.length} kept after one deleted`);
+    await noting.context.close();
   }
 
   // C answers only where the item's group lists it: on a literature item, with a note, it

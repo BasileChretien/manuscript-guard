@@ -2000,7 +2000,7 @@ def _checker_import(project, items, args) -> int:
     except AnswersError as exc:
         print(f"manuscript-guard: {exc}", file=sys.stderr)
         return 2
-    counted, troubled = 0, False
+    counted, troubled, notes_filed = 0, False, False
     for answers in read:
         brought = record(project.root, answers, items)
         counted += len(brought.recorded)
@@ -2026,8 +2026,47 @@ def _checker_import(project, items, args) -> int:
             )
         for called, why in brought.refused:
             print(f"  not recorded: {called} — {why}")
+        filed, refused = _file_page_notes(project, answers)
+        counted += filed
+        troubled = troubled or refused
+        notes_filed = notes_filed or bool(filed)
+    if notes_filed:
+        print("G11 reports each note until it is answered in its record: what was done in "
+              "`resolution`, or why it is left in `overridden`.")  # fmt: skip
     # As before: nothing that counts came in, and something was wrong with what did.
     return 1 if troubled and not counted else 0
+
+
+def _file_page_notes(project, answers) -> tuple[int, bool]:
+    """File the notes an answers file holds, as `import` files a Word copy's comments
+    (`checking/notes.py`), and say what was filed where. How many were filed or added to, and
+    whether a record refused them."""
+    from manuscript_guard.checking import notes
+    from manuscript_guard.filed_comments import FilingError, write_filing
+
+    filed, refused = 0, False
+    for filing in notes.plan(project, answers):
+        where = filing.path.relative_to(project.root).as_posix()
+        if filing.refused:
+            refused = True
+            print(f"  notes from the page not filed in {where}: {filing.refused}.")
+            continue
+        if filing.document is not None:
+            try:
+                write_filing(filing)
+            except (FilingError, OSError) as exc:
+                refused = True
+                print(f"  notes from the page not filed in {where}: {exc}")
+                continue
+            filed += len(filing.added)
+            print(f"  {len(filing.added)} note(s) from the page filed in {where}: "
+                  f"{', '.join(filing.added)}")  # fmt: skip
+        if filing.kept:
+            print(f"  {filing.kept} note(s) from the page filed already in {where}, not again")
+        for identifier in filing.reworded:
+            print(f"  {identifier} reads differently in {answers.path.name}; the record keeps "
+                  f"the words it was filed with.")  # fmt: skip
+    return filed, refused
 
 
 def _checker_recap(project, items, args) -> int:

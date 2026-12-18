@@ -23,7 +23,9 @@ never read as an instruction. Its severity starts as `comment` and is the author
 words. Not by `w:id`: Word renumbers that each time it saves (verified in Word 16 on
 2026-10-20), so a copy the co-author saved again, with one comment added above another,
 would have filed the other a second time. A later copy can add replies to a comment filed
-already, and mark its thread resolved; those are added to it.
+already, and mark its thread resolved; those are added to it. A note a co-author wrote on the
+checker page is filed in the same record, known by the identifier the page drew for it
+(`page:`, `checking/notes.py`).
 
 **The record is sealed** (`words_sha256`): the commenter, the document and the build, and
 each finding's words, place and replies. Severity and the answers are the author's and stay

@@ -1,0 +1,304 @@
+"""A co-author's notes on the paper, written in the reading view of their checker page (PR 4 of
+the view; DESIGN.md, "A co-author reads the paper where its checks are").
+
+A note goes back in the answers file, with what the page was built from and the record of its
+paragraphs, and `checker import` files it under `review/comments/` as `import` files a comment
+left in Word: in the same record as that person's Word comments on the same build, known again
+by the page's id for it, on the paragraph it was made on where the paragraph reads as it did
+(Basile, 2026-12-18: "Margin button, selection anchors", "Any block shown", "With their Word
+comments", "Their own notes only"). G11 then holds it until the author answers it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+from test_checking import _page, _rows, _send
+
+from manuscript_guard.checking.reading import render
+from manuscript_guard.cli import main
+from manuscript_guard.contracts import load_project
+from manuscript_guard.filed_comments import Thread, plan_filing, record_path, write_filing
+from manuscript_guard.roundtrip import paragraph_record, tagged_paragraphs
+
+pytestmark = pytest.mark.paper_view
+
+NOTE_ID = "a1b2c3d4e5f60718"
+SAID = "Is this before or after the exclusions?"
+
+
+@pytest.fixture(autouse=True)
+def outside_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CI", raising=False)
+
+
+def built(project: Path) -> dict:
+    """The page built for Ada Example, as it carries its data."""
+    assert main(["checker", "build", str(project), "--for", "Ada Example"]) == 0
+    return _page(project / "checks" / "check-ada-example.html")
+
+
+def first_paragraph(project: Path, supplementary: bool = False) -> tuple[str, str]:
+    """The identifier and source text of the first tagged paragraph of the paper or of its
+    supplement."""
+    folder = "supplementary/" if supplementary else "main.md"
+    paragraphs = tagged_paragraphs(load_project(project)[0]).items()
+    return next((name, text) for name, (path, text, _start) in paragraphs
+                if path.relative_to(project / "manuscript").as_posix().startswith(folder))
+
+
+def saved(page: dict, notes: list[dict], **changed) -> dict:
+    """The answers file the page writes with `notes` and no answer, as `answersFile()` does."""
+    document = {
+        "schema": "manuscript-guard/checking-answers/3",
+        "bundle": page["bundle"], "by": page["by"], "built_on": page["built_on"],
+        "orcid": page["person"]["orcid"], "token": page["token"], "state": page["state"],
+        "saved_on": "2026-12-18T10:05:00+09:00", "answers": [],
+        "built_from": page["paper"]["notes"]["built_from"],
+        "paragraphs": page["paper"]["notes"]["paragraphs"],
+        "notes": [{**one, "built_from": one["built_from"] or page["paper"]["notes"]["built_from"]}
+                  for one in notes],
+    }  # fmt: skip
+    document.update(changed)
+    return document
+
+
+def note(where: str, anchored: str, *, block: str = "paragraph", document: str = "manuscript",
+         ident: str = NOTE_ID, text: str = SAID, built_from: str = "") -> dict:  # fmt: skip
+    """A note as the page writes it; made on the page `saved` writes the file of, unless
+    `built_from` names another build."""
+    return {"id": ident, "document": document, "block": block, "where": where,
+            "anchored": anchored, "text": text, "at": "2026-12-18T10:00:00+09:00",
+            "built_from": built_from}  # fmt: skip
+
+
+def imported(project: Path, document: dict, capsys: pytest.CaptureFixture[str]) -> str:
+    capsys.readouterr()
+    assert main(["checker", "import", str(project), "--answers",
+                 str(_send(project, "answers-ada.json", document))]) == 0  # fmt: skip
+    return capsys.readouterr().out
+
+
+def record_of(project: Path, page: dict, supplementary: bool = False) -> dict:
+    path = record_path(load_project(project)[0], page["paper"]["notes"]["built_from"],
+                       supplementary, "Ada Example")  # fmt: skip
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def test_each_paragraph_of_the_view_carries_its_identifier_and_the_page_its_record(
+    project: Path,
+) -> None:
+    """The paragraph a note is made on is known by the identifier the build gives it, which
+    the Word copy carries too, and the page carries what each paragraph read at its build, as
+    a Word copy records it, for `checker import` to vouch for the identifier with."""
+    from manuscript_guard.gates.review import document_digest
+
+    loaded = load_project(project)[0]
+    paper = render(loaded)
+    named = re.findall(r'data-para="([^"]+)"', paper.html)
+    assert sorted(named) == sorted(tagged_paragraphs(loaded)), named
+    for name, (_path, text, _start) in tagged_paragraphs(loaded).items():
+        # The identifier stands at its own paragraph's start.
+        at = paper.html.index(f'data-para="{name}"')
+        assert paper.html.rfind("<p", 0, at) > paper.html.rfind("</p>", 0, at), name
+        assert text.split()[0].strip("*_[") in paper.html[at:at + 400 + len(text)], name
+    assert paper.payload({})["notes"] == {"built_from": document_digest(loaded),
+                                          "paragraphs": paragraph_record(loaded)}
+
+
+def test_a_span_written_with_a_paragraph_s_name_takes_it_from_both(project: Path) -> None:
+    """An author's span carrying the class and the name the view gives a paragraph is no mark
+    of the view's: neither copy is kept, and a note there is filed on its words."""
+    loaded = load_project(project)[0]
+    name, _text = first_paragraph(project)
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace(
+        "# Data availability", f'[]{{.mg-para data-para="{name}"}}Copied.\n\n# Data availability'),
+        encoding="utf-8")  # fmt: skip
+    assert f'data-para="{name}"' not in render(loaded).html
+
+
+def test_a_note_on_a_paragraph_is_filed_with_their_word_comments_until_answered(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from manuscript_guard.gates import check_review
+
+    page = built(project)
+    name, text = first_paragraph(project)
+    loaded = load_project(project)[0]
+    stamp = page["paper"]["notes"]["built_from"]
+    # A Word comment of theirs on the same build, filed first: the note joins its record.
+    word = Thread(key="durable:1A2B3C4D", author="Ada Example", date="2026-12-17",
+                  text="A comment from Word.", block="heading", anchored="Methods")
+    write_filing(plan_filing(loaded, [word], stamp=stamp, printed=None, supplementary=False,
+                             today="2026-12-17")[0])  # fmt: skip
+    said = imported(project, saved(page, [note(name, text[:40])]), capsys)
+    assert "1 note(s) from the page filed in review/comments/manuscript-" in said, said
+    record = record_of(project, page)
+    assert [f["key"] for f in record["findings"]] == ["durable:1A2B3C4D", f"page:{NOTE_ID}"]
+    filed = record["findings"][1]
+    assert filed == {"id": "c2", "key": f"page:{NOTE_ID}", "severity": "comment",
+                     "date": "2026-12-18", "block": "paragraph", "where": name,
+                     "paragraph_sha256": digest(text), "anchored": text[:40],
+                     "finding": SAID}  # fmt: skip
+    assert _rows(project) == []
+    report = check_review(load_project(project)[0], submission=True)
+    found = [f for f in report.failures if f.code == "comment-unanswered"]
+    assert len(found) == 2 and "comments-altered" not in {f.code for f in report.failures}
+    (from_page,) = [f for f in found if SAID in f.message]
+    assert "made on the checker page" in from_page.message, from_page.message
+    assert "in manuscript/main.md, line " in from_page.message, from_page.message
+    # Saved again with the note reworded: known again by its id, and the record keeps the
+    # words first filed, as it keeps a Word comment's.
+    said = imported(project, saved(page, [note(name, text[:40], text="Reworded.")]), capsys)
+    assert "filed already" in said and "reads differently" in said, said
+    assert record_of(project, page)["findings"][1]["finding"] == SAID
+
+
+def test_a_note_on_a_paragraph_changed_since_the_page_is_filed_unmatched(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The paragraph's identifier is vouched for as a Word copy's is: where the paragraph no
+    longer reads as it did when the page was built, the note keeps its words and no place."""
+    page = built(project)
+    name, text = first_paragraph(project)
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace(text, text + " Added since."),
+                       encoding="utf-8")  # fmt: skip
+    imported(project, saved(page, [note(name, text[:40])]), capsys)
+    (filed,) = record_of(project, page)["findings"]
+    assert filed["unmatched"] is True and "where" not in filed and "paragraph_sha256" not in filed
+
+
+def test_a_paragraph_whose_identifier_moved_since_the_page_is_followed(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A paragraph added above it since moves its identifier; the note follows the paragraph,
+    as an edit in a Word copy does, where what stood around it stands as it did: not beside
+    the paragraph added (`roundtrip._followed`)."""
+    page = built(project)
+    tagged = [(n, t) for n, (path, t, _s) in tagged_paragraphs(load_project(project)[0]).items()
+              if path.name == "main.md"]  # fmt: skip
+    (_first, above), (name, text) = tagged[0], tagged[2]
+    main_md = project / "manuscript" / "main.md"
+    main_md.write_text(main_md.read_text(encoding="utf-8").replace(
+        above, f"A paragraph added above it.\n\n{above}", 1), encoding="utf-8")  # fmt: skip
+    imported(project, saved(page, [note(name, text[:40])]), capsys)
+    (filed,) = record_of(project, page)["findings"]
+    now = {t: n for n, (_p, t, _s) in tagged_paragraphs(load_project(project)[0]).items()}
+    assert filed["where"] == now[text] != name and filed["paragraph_sha256"] == digest(text)
+
+
+def test_a_note_an_earlier_page_made_and_a_later_did_not_place_keeps_its_build(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A later page sends the notes its person made on an earlier one. Those it could not place
+    again come with the build they were made on: filed in that build's record, and with no
+    paragraph, since the file's record of paragraphs is the later build's."""
+    page = built(project)
+    name, text = first_paragraph(project)
+    earlier = "ab" * 32
+    imported(project, saved(page, [note(name, text[:40], built_from=earlier)]), capsys)
+    path = record_path(load_project(project)[0], earlier, False, "Ada Example")
+    (filed,) = yaml.safe_load(path.read_text(encoding="utf-8"))["findings"]
+    assert filed["unmatched"] is True and "where" not in filed
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["built_from"] == earlier
+
+
+@pytest.mark.parametrize("block", ["heading", "caption", "table", "list item", "quotation",
+                                   "reference list", "text"])  # fmt: skip
+def test_a_note_on_another_block_keeps_its_kind_and_its_words(
+    project: Path, capsys: pytest.CaptureFixture[str], block: str
+) -> None:
+    page = built(project)
+    imported(project, saved(page, [note("", "Methods", block=block)]), capsys)
+    (filed,) = record_of(project, page)["findings"]
+    assert filed["block"] == block and filed["anchored"] == "Methods" and "where" not in filed
+
+
+@pytest.mark.parametrize("block", ["list item", "quotation", "caption"])
+def test_a_tagged_paragraph_of_another_kind_is_placed_by_its_identifier(
+    project: Path, capsys: pytest.CaptureFixture[str], block: str
+) -> None:
+    """A paragraph the build tags inside a list item, a quotation or a caption is shown with its
+    identifier and its kind, and is placed by the identifier, as a Word comment on it is."""
+    page = built(project)
+    name, text = first_paragraph(project)
+    imported(project, saved(page, [note(name, text[:40], block=block)]), capsys)
+    (filed,) = record_of(project, page)["findings"]
+    assert filed["block"] == block and filed["where"] == name
+    assert filed["paragraph_sha256"] == digest(text) and "unmatched" not in filed
+
+
+def test_a_note_on_the_supplement_is_filed_with_the_supplement(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = built(project)
+    name, text = first_paragraph(project, supplementary=True)
+    imported(project, saved(page, [note(name, text[:40], document="supplementary")]), capsys)
+    (filed,) = record_of(project, page, supplementary=True)["findings"]
+    assert filed["where"] == name and filed["paragraph_sha256"] == digest(text)
+    assert not record_path(load_project(project)[0], page["paper"]["notes"]["built_from"],
+                           False, "Ada Example").exists()  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("changed", "said"),
+    [
+        ({"notes": [note("", "x", document="elsewhere")]}, "document"),
+        ({"notes": [note("", "x", block="sidebar")]}, "block"),
+        ({"notes": [note("", "x", ident="")]}, "id"),
+        ({"notes": [note("", "x", ident="../../x")]}, "id"),
+        ({"notes": [{**note("", "x"), "text": 3}]}, "text"),
+        ({"built_from": ""}, "built from"),
+        ({"built_from": "../../elsewhere"}, "built from"),
+        ({"notes": [note("", "x", built_from="../x")]}, "built from"),
+        ({"paragraphs": ["not", "a", "record"]}, "paragraphs"),
+    ],
+)
+def test_a_note_not_of_the_page_s_shape_refuses_the_file(
+    project: Path, capsys: pytest.CaptureFixture[str], changed: dict, said: str
+) -> None:
+    """Refused before anything from any file is recorded, as an answer of the wrong shape is."""
+    page = built(project)
+    document = {**saved(page, [note("", "Methods", block="heading")]), **changed}
+    capsys.readouterr()
+    assert main(["checker", "import", str(project), "--answers",
+                 str(_send(project, "answers-ada.json", document))]) == 2  # fmt: skip
+    assert said in capsys.readouterr().err
+    assert not (project / "review" / "comments").exists()
+
+
+def test_an_answers_file_of_before_the_notes_is_still_read(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = built(project)
+    item = page["items"][0]
+    document = {**saved(page, []), "schema": "manuscript-guard/checking-answers/2",
+                "answers": [{"id": item["id"], "digest": item["digest"], "status": "ok",
+                             "note": "", "at": "2026-12-18T10:00:00+09:00"}]}  # fmt: skip
+    for key in ("notes", "built_from", "paragraphs"):
+        document.pop(key)
+    said = imported(project, document, capsys)
+    assert "1 decision(s) recorded" in said and "note" not in said.split("recorded")[1], said
+
+
+def test_the_page_writes_its_notes_in_the_answers_file() -> None:
+    """The page's own code: the schema it writes, and what each note carries."""
+    from manuscript_guard.checking.answers import ANSWERS_SCHEMA
+    from manuscript_guard.checking.bundle import TEMPLATE
+
+    page = TEMPLATE.read_text(encoding="utf-8")
+    assert ANSWERS_SCHEMA == "manuscript-guard/checking-answers/3"
+    assert f'schema: "{ANSWERS_SCHEMA}"' in page
+    fields = ("id", "document", "block", "where", "anchored", "text", "at", "built_from")
+    assert f"const NOTE_FIELDS = {json.dumps(sorted(fields))};" in page

@@ -181,6 +181,14 @@ def build_page(
     # Where the browser keeps a co-author's unsent answers: the items and who they went to, so a
     # page rebuilt with nothing changed for them keeps their progress.
     storage = hashlib.sha256((json.dumps(digests, sort_keys=True) + person).encode()).hexdigest()
+    # Where the browser keeps the notes they write on the paper (`notes.py`): the page's place
+    # and who it is for, which a rebuild keeps whatever it asks, so that their notes outlast a
+    # change of the items; and no other project's page, which a key of the person alone would
+    # share. Hashed, the place says nothing of the author's folders. A page is written beside
+    # its place first (`cli._write_page`), under its name and ".part".
+    place = out.resolve()
+    place = place.with_name(place.name.removesuffix(".part"))
+    notes = hashlib.sha256(f"{place}\n{person}".encode()).hexdigest()[:12]
     # The page's own name, which the register keys on: that, and the token, so that no two
     # builds share one and an answers file names the one page it came from.
     identity = hashlib.sha256((storage + token).encode()).hexdigest()[:12]
@@ -192,6 +200,7 @@ def build_page(
             "files": held.files,
             "bundle": identity,
             "storage": storage[:12],
+            "notes": notes,
             "by": person,
             "person": {"name": shown.strip() or person, "orcid": orcid},
             "token": token,
@@ -310,7 +319,9 @@ def _encoded(payload: dict) -> str:
 
 #: What a page built again has another of though it asks the same: its own name, and the files
 #: that show a work's pages, which another computer draws otherwise (`of` says which they are).
-_OF_ITS_OWN = ("bundle", "token", "built_on", "files")
+#: And where the browser keeps the notes on its paper, which follows the page's place and
+#: person, not what it asks: a page is only compared with the one at its own place.
+_OF_ITS_OWN = ("bundle", "token", "built_on", "files", "notes")
 #: The page's data, on its one line of the template.
 _DATA = re.compile(r"(?m)^const BUNDLE = (.*);\r?$")
 _TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)

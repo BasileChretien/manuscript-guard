@@ -32,7 +32,8 @@ needs_pandoc = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc
 #: Every attribute pandoc writes of a tree the view cleaned, and the view's own.
 ATTRIBUTES = frozenset({"id", "class", "href", "title", "alt", "src", "style", "role",
                         "data-mark", "data-figure", "data-cites", "colspan", "rowspan",
-                        "start", "type", "aria-hidden", "data-said"})  # fmt: skip
+                        "start", "type", "aria-hidden", "data-said", "data-document",
+                        "data-para"})  # fmt: skip
 #: What pandoc writes in a `style` of its own: a column's width and a cell's alignment.
 STYLES = re.compile(r"width: \d+%|text-align: (?:left|right|center);")
 _TAG = re.compile(r"<[a-zA-Z][^>]*>")
@@ -123,7 +124,8 @@ def test_the_page_shows_the_paper_and_its_supplement_each_number_marked(project:
     write_pages(project)
     shown = payload(pages(project)[0])["paper"]
     html = shown["html"]
-    assert html.count('<article class="mg-doc">') == 2
+    assert html.count('<article class="mg-doc" data-document="manuscript">') == 1
+    assert html.count('<article class="mg-doc" data-document="supplementary">') == 1
     assert 'id="mg-paper-' in html and 'id="mg-supplement-' in html
     assert 'class="mg-title"' in html and ">References</h1>" in html
     assert "(Fictional and Fictional 2019)" in html  # citeproc, as an offline build
@@ -267,6 +269,8 @@ def test_nothing_the_text_holds_runs_in_the_page(project: Path) -> None:
         assert name != "src" or value == "", value
         assert name != "style" or STYLES.fullmatch(value), value
         assert name != "href" or re.match(r"(https?:|mailto:|#mg-)", value), value
+        assert name != "data-document" or value in ("manuscript", "supplementary"), value
+        assert name != "data-para" or re.fullmatch(r"mg-p-[A-Za-z0-9_.-]+", value), value
     why = {figure.named: figure.why for figure in paper.figures}
     assert "the page loads nothing else" in why["p.png"]
     assert "the page loads nothing else" in why["outside.png"]

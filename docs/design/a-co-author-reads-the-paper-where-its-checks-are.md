@@ -105,12 +105,54 @@ the person, and the answers file is matched to items, not to the page's text.
 ## A note on any paragraph
 
 A co-author may attach a note to any paragraph of the view, not only to an item (Basile,
-2026-12-17). The note goes back in the answers file with what a comment from Word is filed
-with: the digest of the paragraph's source, by which G11 finds it (`paragraph_sha256`), and
-what the paper was built from. `checker import` files it under `review/comments/` as a comment
-left in Word is filed,
-and G11 holds it until the author answers it ("A co-author's comment is filed, and answered").
-A co-author who only reads and remarks then needs nothing but the page.
+2026-12-17). `checker import` files it under `review/comments/` as a comment left in Word is
+filed, and G11 holds it until the author answers it ("A co-author's comment is filed, and
+answered"). A co-author who only reads and remarks then needs nothing but the page. Basile
+chose, on 2026-12-18, the recommended answer to each of four questions:
+
+- **Where a note starts.** A quiet "+ Note" in the margin beside each block, reached by the
+  keyboard and by touch. Words selected in that block when it is pressed are what the note is
+  on, as a Word comment's range is; with none, the whole block. Rejected: a note started from a
+  selection alone, which a keyboard or a phone makes hard, and a note on a whole paragraph only.
+- **What a note can be on.** Any block the view shows: a paragraph, a heading, a list item, a
+  caption, a table, a quotation, a reference. Each is filed with its kind, as Word's comments
+  are.
+- **Where it is filed.** With the person's Word comments: one record per person and build
+  (`review/comments/manuscript-<build>/<person>.yaml`, the supplement's under `supplementary-`),
+  each note's key saying it came from the page (`page:` and its identifier), and G11 saying so
+  of one unanswered ("made on the checker page"). Rejected: a record of the page's own, which
+  would split one person's remarks on one draft in two.
+- **What the co-author sees later.** Their own notes only. The browser keeps them, shows them
+  at their blocks, and writes them all into every answers file saved. A page rebuilt places a
+  note again only on a block that reads as it did, and lists the others with the words they
+  were made on. The author's answers are not shown: they are in the record, which the
+  co-author does not hold.
+
+**How a note is placed.** The page carries what the paper was built from, the digest the Word
+copy carries (`stamp_into`), and the build's record of its paragraphs, each identifier with
+digests of its text and of the paragraphs around it, as the Word copy's round trip records
+them (`roundtrip.paragraph_record`). In the view each paragraph the build tags carries its
+identifier. A note on one names it; the answers file carries the record and the build, and each
+note the build it was made on. `checker import` follows each identifier from that record to the
+paragraph as it is now, by the rules `import` follows a Word copy's paragraphs by
+(`roundtrip.numbering_of_record`): one that reads the same, or one it can follow past a
+paragraph added or removed elsewhere. A note it can follow is filed with its file, line and the
+paragraph's digest, by which G11 places it; one on a paragraph changed since is filed as not
+matched, with the words it was made on. A note made on an earlier page, which the later one could
+not place, keeps that page's build and is filed in that build's record, with no paragraph. A
+note on a block the build does not tag (a heading, a caption, a reference) is filed with its
+kind and words, as a Word comment on one is.
+
+**Each note is filed once.** Its identifier is drawn at random in the browser, and a later
+answers file that carries it again files nothing new and says it was filed already. A note
+reworded on the page since is said to read differently; the record keeps the words it was
+filed with, sealed as a Word comment's are, and a note deleted on the page stays in the record,
+as a comment deleted from a later Word copy does. The author answers it there.
+
+**Kept apart from the answers.** The browser keeps the notes under the page's place and the
+person, hashed, and not under the items as it keeps the answers: a page rebuilt because the
+items changed keeps them. The answers file is `checking-answers/3`, which adds the notes, the
+build and the record of the paragraphs to what `/2` wrote; `/1` and `/2` are still read.
 
 ## What the file carries, and what it lets through
 
@@ -140,4 +182,4 @@ at their sentences; the other marks; the notes on any paragraph. The third is th
 2026-12-18): the literature, a cited sentence with its passages and quotations; the Methods and
 the figures; and the sentences nothing checks. The first three change what a
 co-author sees and nothing they send back. The fourth adds to the answers file, and `checker
-import` reads it.
+import` reads it (the four choices of 2026-12-18 are above).

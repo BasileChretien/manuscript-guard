@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://manuscript-guard.org/schemas/comments/1",
   "title": "manuscript-guard comments record",
-  "description": "The Word comments one commenter left in a document this tool built, filed by `manuscript-guard import` as findings the author answers. One record per commenter per document built, at review/comments/<document>-<build>/<commenter>.yaml, outside every panel round. G11 reports each finding until it has a resolution or an override with a reason, and fails `check --stage submission` while one has neither, whatever its severity. Internal: nothing in it goes into a build or a submission pack.",
+  "description": "The Word comments one commenter left in a document this tool built, filed by `manuscript-guard import` as findings the author answers, and the notes they wrote in the reading view of their checker page on the same text, filed by `checker import`. One record per commenter per document built, at review/comments/<document>-<build>/<commenter>.yaml, outside every panel round. G11 reports each finding until it has a resolution or an override with a reason, and fails `check --stage submission` while one has neither, whatever its severity. Internal: nothing in it goes into a build or a submission pack.",
   "type": "object",
   "required": ["schema", "commenter", "document", "built_from", "filed_on", "words_sha256", "findings"],
   "additionalProperties": false,
@@ -43,8 +43,8 @@
           "id": { "type": "string", "pattern": "^c[1-9][0-9]*$" },
           "key": {
             "type": "string",
-            "pattern": "^(durable|para|text):[0-9A-Fa-f]+$",
-            "description": "How the comment is known again in another copy: the id Word keeps through a save (durable), its paragraph's w14:paraId (para), or a digest of its author, date and words (text). Never Word's w:id, which Word renumbers each time it saves."
+            "pattern": "^(durable|para|text|page):[0-9A-Fa-f]+$",
+            "description": "How the comment is known again in another copy: the id Word keeps through a save (durable), its paragraph's w14:paraId (para), or a digest of its author, date and words (text); or, for a note written in the reading view of a co-author's checker page, the identifier the page drew for it (page). Never Word's w:id, which Word renumbers each time it saves."
           },
           "severity": {
             "enum": ["major", "minor", "comment"],

@@ -85,9 +85,10 @@ whole import. Importing a file twice adds nothing. Two authors who share a full 
 be told apart in the record, so checker refuses them (`--all` builds for everyone else and says
 so) until one name is written in a form of its own in `authors.yaml`, a middle initial, say.
 
-**Leave the import to the author.** It puts a co-author's name to the answers in a file, so the
-hooks put an agent's `checker import` to the person, as they do `approve`. Say which files came
-from whom and let the author run it. Never write `checks/decisions.csv` or `checks/bundles.csv`.
+**Leave the import to the author.** It puts a co-author's name to the answers in a file, so
+where the hooks run they put an agent's `checker import` to the person, as they do `approve`.
+Say which files came from whom and let the author run it. Never write `checks/decisions.csv`
+or `checks/bundles.csv`.
 
 `status` says how many items nobody has answered, what each person answered, and **where two
 people disagree about the same item**, which is a finding in itself.

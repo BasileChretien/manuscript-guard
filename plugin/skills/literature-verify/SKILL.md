@@ -287,9 +287,9 @@ judgement, ask them to record it themselves:
     judged_on: 2026-10-20
 ```
 
-`check` refuses a model's name there, and the hook puts to the author any edit of yours that
-names a judge or changes the words of a judged entry. A `does-not` fails from internal-review
-and a `partly` is a warning: the sentence should say only what the work says.
+`check` refuses a model's name there, and where the hooks run they put to the author any edit
+of yours that names a judge or changes the words of a judged entry. A `does-not` fails from
+internal-review and a `partly` is a warning: the sentence should say only what the work says.
 
 ## What good looks like
 

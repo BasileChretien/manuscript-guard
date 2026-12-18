@@ -223,6 +223,61 @@ rm key key.pub
 An old key is then deleted from the template repository's deploy keys
 (`gh repo deploy-key list` and `gh repo deploy-key delete`, with its `--repo`).
 
+## The skills-only edition
+
+Anthropic's plugin directory takes a plugin with command hooks only from an organization it
+has verified, and it verifies only a registered business. So the directory is offered
+[manuscript-guard-skills](https://github.com/BasileChretien/manuscript-guard-skills): the
+skills of `plugin/skills` without the hooks, in a repository of its own, written at each
+release. Nothing there is edited by hand, and nothing of it is kept here.
+
+- `tools/skills_edition.py` writes it into an empty folder: the skills byte for byte, a
+  manifest named `manuscript-guard-skills` at the plugin's version, a marketplace that lists
+  it alone, the plugin's icon, `LICENSE`, and a README that takes "The skills" and "What
+  sends data" from `plugin/README.md`. `tests/test_skills_edition.py` holds what it writes,
+  and CI's plugin-manifests job validates it, with the directory's own checks where Claude
+  Code has them.
+- Its skills are the plugin's, so a skill that says what a hook does says it of where the
+  hooks run, as "Where the hooks run, they ask the person". The same file's
+  `test_a_skill_says_what_a_hook_does_only_of_where_the_hooks_run` finds a sentence that
+  says a hook acts and not that.
+- `.github/workflows/skills-edition.yml` starts and pushes as `template.yml` does, one
+  commit a release, with a deploy key of the edition's repository: the secret
+  `SKILLS_EDITION_DEPLOY_KEY` of this repository's `skills-edition` environment, which only
+  `main` can use. Nothing runs until the repository variable
+  `MANUSCRIPT_GUARD_SKILLS_EDITION` is `true`.
+
+To set it up, the maintainer makes the repository and the environment, then the key, in an
+empty folder: the private half goes from the file to the secret, and the files are then
+deleted. A new key in place of an old one is the second group alone.
+
+```bash
+gh repo create BasileChretien/manuscript-guard-skills --public \
+  --description "The skills of manuscript-guard, without its hooks"
+gh api -X PUT repos/BasileChretien/manuscript-guard/environments/skills-edition \
+  -F "deployment_branch_policy[protected_branches]=false" \
+  -F "deployment_branch_policy[custom_branch_policies]=true"
+gh api -X POST repos/BasileChretien/manuscript-guard/environments/skills-edition/deployment-branch-policies \
+  -f name=main -f type=branch
+
+ssh-keygen -t ed25519 -N "" -C manuscript-guard-skills -f key
+gh repo deploy-key add key.pub --repo BasileChretien/manuscript-guard-skills \
+  --allow-write --title "manuscript-guard release workflow"
+gh secret set SKILLS_EDITION_DEPLOY_KEY --repo BasileChretien/manuscript-guard --env skills-edition < key
+rm key key.pub
+```
+
+Then the variable, and a first run by hand with the newest release's tag:
+
+```bash
+gh variable set MANUSCRIPT_GUARD_SKILLS_EDITION --repo BasileChretien/manuscript-guard --body true
+gh workflow run skills-edition.yml --repo BasileChretien/manuscript-guard -f tag=v<number>
+```
+
+The directory is given that repository, its default branch and no path, at
+https://claude.ai/directory/manage. Each release raises the edition's version, as the
+directory asks.
+
 ## Running it
 
 ```bash

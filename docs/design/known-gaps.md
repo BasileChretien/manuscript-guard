@@ -13956,6 +13956,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_pdf.py::test_g6_and_g14_read_a_pdf_s_lines_as_markdown_one_paragraph_between_headings`.
   - A figure's labels, where the PDF draws them as text, are read as the paper's text.
     Accepted.
+  - A label set turned, a figure's y-axis label, is read word by word as a level line is, and
+    G14 holds it to the paper's notation: a unit run into its number in the label, "OD
+    450nm", is reported as in a sentence (Basile, 2026-12-18, "Keep, write it down").
+    Pinned by `tests/test_audit_pdf.py::test_a_figure_s_turned_label_is_read_as_prose_where_it_stands`.
+  - A line is read as turned only where each two of its words in a row are apart up the page.
+    Where two of them overlap there, even by a fraction of a point, the line is read as a
+    level one, as it was before #1166, and its words may be read as one, "Shareof". Accepted.
   - A PDF in a folder is not read, though it may be the paper; it is counted in a note.
     Pinned by `tests/test_audit_pdf.py::test_a_pdf_in_a_folder_is_not_read`.
   - One PDF named as the paper and with `--figures` is read as both, and the report draft says
@@ -16865,6 +16872,23 @@ What papers converted from Word showed (see "What papers converted from Word sho
   would need the commit that run released, and the run's head is not it: a run started by
   `workflow_run` has main's head as it stood when it started (round 1 of #1144). Pinned by
   `tests/test_template.py::test_the_template_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
+
+- **The skills-only edition has no hooks, and is written from the newest `v` tag**
+  (`tools/skills_edition.py`, `.github/workflows/skills-edition.yml`; CONTRIBUTING.md, "The
+  skills-only edition"). It holds the plugin's skills byte for byte and nothing that runs, so
+  what the hooks catch, nothing catches under it. Pinned by
+  `tests/test_skills_edition.py::test_the_edition_holds_the_plugin_s_skills_byte_for_byte_and_no_hook`.
+  - Nothing says when its skills and the installed package are of different releases, which
+    the full plugin's session-start hook says once. Its README says to update both together.
+    Accepted.
+  - Installed beside the full plugin, it gives every skill twice, under two names. Its
+    README, its description and docs/agent-tools.md say to install one or the other.
+    Accepted.
+  - Where a run of publish.yml tagged, the edition is written from the newest `v` tag, as the
+    template is, with the same consequence: a tag of that form pushed on any commit by someone
+    who can write to this repository would be taken for the release, and its script run
+    beside the key, which can write to the edition's repository and nowhere else. Pinned by
+    `tests/test_skills_edition.py::test_the_edition_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

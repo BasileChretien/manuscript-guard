@@ -90,11 +90,12 @@ Beside a paragraph of the Results or the Discussion, the supplement's with the p
 sentences in it that claim and rest on neither a result nor a citation, as G8 counts them, are
 counted as "claims unchecked" in the amber of a number nobody checked, not in the red the
 margin keeps for what is wrong or not found: G8 counts them as a note (Basile, 2026-12-18).
-Selecting it says why nothing checks each: which of the two parts it is in and its words of
-the claim ladder with what each claims. A word of the lists of negations, hedges and limits is
-named by its list and nothing more, since nothing says what it bears on ("no fewer than"
-negates nothing), and the sentence is then not said to claim anything; so a co-author knows the
-judgement is theirs
+Selecting it says why nothing checks each: which of the two parts it is in and its claim
+words, each word of the claim ladder with what it names and each word of the lists of
+negations, hedges and limits by its list. It never says what the sentence claims: the lists
+say nothing of what a word bears on ("no fewer than" negates nothing), and a sentence may deny
+or question its claim in words no list holds ("failed to reduce", "it remains unclear
+whether"). So a co-author knows the judgement is theirs
 (Basile, 2026-12-18). No reader's verdict stands beside it: a review panel's interpretation
 reading is not recorded sentence by sentence.
 

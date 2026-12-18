@@ -782,10 +782,12 @@ def test_a_cited_sentence_shows_its_works_and_the_passage_recorded_for_it(projec
     assert record["quotations"] == []
     from manuscript_guard.gates.passages import survey_of
 
-    assert len(rested(paper)) == len(survey_of(load_project(project)[0])[0].sentences) == 3
-    assert all(words.endswith(".") for words in rested(paper))
+    cited = [words for words, one in rested(paper).items() if one["kind"] == "cites"]
+    assert len(cited) == len(survey_of(load_project(project)[0])[0].sentences) == 3
+    assert all(words.endswith(".") for words in cited)
     shown = paper.payload({})
-    assert [one["anchor"] for one in shown["rests"]] == [anchor for anchor, _r in paper.rests]
+    assert [one["anchor"] for one in shown["rests"] if "figure" not in one] == [
+        anchor for anchor, _r in paper.rests]
     assert '"claims"' not in json.dumps(shown)  # the view's own, not the page's
 
 

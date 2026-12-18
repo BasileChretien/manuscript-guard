@@ -13931,6 +13931,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by `tests/test_audit_pdf.py::test_g6_and_g14_read_a_pdf_s_lines_as_markdown_one_paragraph_between_headings`.
   - A figure's labels, where the PDF draws them as text, are read as the paper's text.
     Accepted.
+  - A label set turned, a figure's y-axis label, is read word by word as a level line is, and
+    G14 holds it to the paper's notation: a unit run into its number in the label, "OD
+    450nm", is reported as in a sentence (Basile, 2026-12-18, "Keep, write it down").
+    Pinned by `tests/test_audit_pdf.py::test_a_figure_s_turned_label_is_read_as_prose_where_it_stands`.
+  - A line is read as turned only where each two of its words in a row are apart up the page.
+    Where two of them overlap there, even by a fraction of a point, the line is read as a
+    level one, as it was before #1166, and its words may be read as one, "Shareof". Accepted.
   - A PDF in a folder is not read, though it may be the paper; it is counted in a note.
     Pinned by `tests/test_audit_pdf.py::test_a_pdf_in_a_folder_is_not_read`.
   - One PDF named as the paper and with `--figures` is read as both, and the report draft says

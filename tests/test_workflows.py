@@ -85,10 +85,10 @@ def test_an_action_pinned_or_of_this_repository_is_not_found() -> None:
 
 
 def test_no_checkout_keeps_the_token() -> None:
-    """Nothing here pushes to this repository with git: publish.yml's `release`, the one job that
-    writes to it, makes its tag through GitHub's API, and template.yml's push goes to the template
-    repository with its deploy key, not the token. A token kept in .git/config is one a later
-    step could read, or upload with the working folder."""
+    """Nothing here pushes to this repository with git: publish.yml's `release` makes its tag
+    through GitHub's API, stable.yml's `move` moves the branch through it, and template.yml's
+    push goes to the template repository with its deploy key, not the token. A token kept in
+    .git/config is one a later step could read, or upload with the working folder."""
     checkouts = 0
     for path in WORKFLOWS:
         for name, job in _workflow(path)["jobs"].items():
@@ -100,10 +100,11 @@ def test_no_checkout_keeps_the_token() -> None:
     assert checkouts > 0
 
 
-def test_each_workflow_names_its_permissions_and_three_jobs_alone_write() -> None:
+def test_each_workflow_names_its_permissions_and_four_jobs_alone_write() -> None:
     """A job left without `permissions` has the repository's default, a setting outside these
     files. Every workflow names its own; ci.yml's jobs read the repository and nothing more,
-    and the jobs that write are the tag, the upload to PyPI and the page's deployment."""
+    and the jobs that write are the tag, the upload to PyPI, the page's deployment and the
+    move of the `stable` branch."""
     writing = {}
     for path in WORKFLOWS:
         workflow = _workflow(path)
@@ -116,6 +117,7 @@ def test_each_workflow_names_its_permissions_and_three_jobs_alone_write() -> Non
         "publish.yml release": {"contents": "write"},
         "publish.yml publish": {"id-token": "write"},
         "pages.yml deploy": {"pages": "write", "id-token": "write"},
+        "stable.yml move": {"contents": "write"},
     }
     ci = _workflow(CI)
     assert ci["permissions"] == {"contents": "read"}

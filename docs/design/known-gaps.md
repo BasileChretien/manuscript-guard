@@ -116,6 +116,14 @@ a fix".
   would close it, and was set aside (Basile, 2026-12-08): it changes the form of the number
   in every place that reads it, and a number on PyPI is never taken back. Accepted.
 
+- **The named release is held back only by a fault somebody reports** (CONTRIBUTING.md, "The
+  named release"; `.github/scripts/stable_decision.py`). The rules name the newest release
+  PyPI has had for seven days, and read nothing of how it behaves on a paper: a fault in it
+  that nobody has filed under the `regression` label by the Monday it qualifies is named with
+  it, and stays named until the issue is closed and a release with the fix has been on PyPI
+  for seven days. GitHub may also start a scheduled run late, or drop it when its runners are
+  busy, and the branch then waits for the next Monday. Accepted.
+
 - **`review --report-check` holds a reviewer's report to the works it cites, within limits**
   (DESIGN.md, "A reviewer's report is drafted from its round, and the works it cites are
   checked"; `reviewer_report/`). What it holds a report to is a work's record and abstract, a

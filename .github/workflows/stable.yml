@@ -1,0 +1,97 @@
+name: Stable
+
+# The `stable` branch is the plugin's channel for the named release (CONTRIBUTING.md, "The
+# named release"): `claude plugin marketplace add BasileChretien/manuscript-guard@stable`. It
+# moves by rules, with nobody's click. Every Monday .github/scripts/stable_decision.py picks
+# the newest release that PyPI has had for seven days, unyanked and with both its files, one
+# minor line on at most, unless an issue labelled `regression` is open or main's CI last
+# failed; this workflow then moves the branch to its tag and marks its GitHub Release the
+# latest. Started by hand, it applies the same rules: that is how the first move is made.
+#
+# Nothing runs until the repository variable MANUSCRIPT_GUARD_STABLE is `true`, and set to
+# anything else it holds the branch where it is.
+#
+# The branch goes forward only. It is moved through GitHub's API without force, which GitHub
+# refuses for anything but a fast-forward, and no git here holds a token that could push.
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# A run by hand and Monday's are never two moves at once.
+concurrency:
+  group: stable
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: Which release is named?
+    if: >-
+      github.repository == 'BasileChretien/manuscript-guard'
+      && vars.MANUSCRIPT_GUARD_STABLE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # It reads, and writes nothing.
+    permissions:
+      contents: read # the tags, the branch and the latest release
+      issues: read # the open issues labelled `regression`
+      actions: read # CI's runs on main
+    outputs:
+      move: ${{ steps.decide.outputs.move }}
+      tag: ${{ steps.decide.outputs.tag }}
+      commit: ${{ steps.decide.outputs.commit }}
+      previous: ${{ steps.decide.outputs.previous }}
+      why: ${{ steps.decide.outputs.why }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Every tag, and the history that says which commits descend from the branch's.
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/scripts/stable_decision.py >> "$GITHUB_OUTPUT"
+
+  move:
+    name: Move stable and mark the release
+    needs: decide
+    if: needs.decide.outputs.move == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The one job here that writes, and it writes the branch and a release. It checks out
+    # nothing and runs nothing but gh.
+    permissions:
+      contents: write # the branch, the release's marks and its notes
+    steps:
+      # First the branch, so that a plugin updated in the minutes between is told a number
+      # PyPI has. A move that stopped after this step is finished by the next run.
+      - name: Move the branch forward to the release's commit, never forced
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.decide.outputs.commit }}
+        run: >-
+          gh api --method PATCH "repos/$REPO/git/refs/heads/stable"
+          -f sha="$COMMIT" -F force=false
+      - name: Mark the release the latest, with notes since the named release before it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.decide.outputs.tag }}
+          PREVIOUS: ${{ needs.decide.outputs.previous }}
+          WHY: ${{ needs.decide.outputs.why }}
+        run: |
+          gh api --method POST "repos/$REPO/releases/generate-notes" \
+            -f tag_name="$TAG" -f previous_tag_name="$PREVIOUS" --jq .body > "$RUNNER_TEMP/changes.md"
+          {
+            printf 'The named release, by the rules of [CONTRIBUTING.md](https://github.com/%s/blob/main/CONTRIBUTING.md#the-named-release): %s.\n\n' "$REPO" "$WHY"
+            cat "$RUNNER_TEMP/changes.md"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --repo "$REPO" --prerelease=false --latest \
+            --notes-file "$RUNNER_TEMP/notes.md"

@@ -4767,6 +4767,45 @@ def test_a_word_a_pdf_kerns_in_two_is_one_word(tmp_path: Path) -> None:
                for f in run.language), run.language
 
 
+def test_a_line_a_pdf_sets_turned_is_read_word_by_word(tmp_path: Path) -> None:
+    """A figure's y-axis label is set turned a quarter, reading up the page, and poppler
+    gives each of its words a box above the one before it, all at one place across the
+    page. The gap between two words was measured across the page, where it came out below
+    nothing, so the label was read as one word, and in an audited paper G14 then asked for
+    the short form glued to the word after it to be defined. A turned line's words are
+    apart along the line as it runs, as a level line's are; and a short number in it, its
+    box shorter up the page than the words', is no superscript citation for G6."""
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).parent))
+    from proof_pdf import Piece, knows_word_places, pdf
+
+    from manuscript_guard.auditing import gates
+    from manuscript_guard.auditing import pdf as pdf_module
+    from manuscript_guard.auditing.gates import run_gates
+
+    if not knows_word_places():
+        pytest.skip("the pdftotext found gives no word's place (poppler's does)")
+    body = ["Methods", "Each site ran quality control (QC) on every batch it sent.",
+            "Results", "Most sites met the QC target in the first year."]
+    pieces = [Piece(72.0, 760.0 - 14 * at, line, size=10.0) for at, line in enumerate(body)]
+    pieces += [Piece(80.0, 420.0, "Share of log-QC scores", size=7.0, turned=True),
+               Piece(100.0, 400.0, "Year of follow-up", size=7.0),
+               Piece(330.0, 420.0, "Cases per 10 sites", size=7.0, turned=True),
+               Piece(350.0, 400.0, "Month of the year", size=7.0)]
+    paper = tmp_path / "paper.pdf"
+    paper.write_bytes(pdf([pieces]))
+    pdf_module._REBUILT.clear()
+    run = run_gates(paper, paragraphs=True)
+    assert run.places is not None, run.read
+    lines = run.places.text.split("\n")
+    assert "Share of log-QC scores" in lines and "Cases per 10 sites" in lines, lines
+    assert not [f for f in run.language if "QCscores" in f.message], run.language
+    pdf_module._REBUILT.clear()
+    cited = gates._staged_pdf(paper, True).cited["main.md"]
+    assert "Cases per 10 sites" in cited and "[10]" not in cited, cited
+
+
 def test_a_double_spaced_manuscript_s_numbered_lines_are_its_paragraphs(tmp_path: Path) -> None:
     """pdf-educ-B2 of the real-paper corpus, a preprint set double-spaced with its lines
     numbered in the margin: poppler gives each line a block of its own, and the first

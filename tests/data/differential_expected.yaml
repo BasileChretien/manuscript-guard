@@ -31,6 +31,12 @@ expected:
       of its being cut short or looked up, and `lookup` no longer asks for it: a SICI DOI's
       written entry left pandoc reading none of references.bib, and every build failed (A1,
       Basile, 2026-12-17). The other DOI keys are read as before
+  - reading: pdf turned lines
+    why: >-
+      a new reading, a page of figures' y-axis labels set turned: the base measures the gap
+      between two of a turned line's words across the page, where it is below nothing, and
+      reads each label as one word, and a short number after a word of three letters in one
+      as a superscript citation; the working tree reads each as set
   - reading: code statement found
     why: >-
       a new reading, the text G4 reads as a main text's Code availability statement

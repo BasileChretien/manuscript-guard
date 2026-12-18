@@ -13,6 +13,11 @@ claude plugin marketplace add BasileChretien/manuscript-guard
 claude plugin install manuscript-guard@manuscript-guard
 ```
 
+Each release also writes the skills alone, without the hooks, as
+[manuscript-guard-skills](https://github.com/BasileChretien/manuscript-guard-skills), for
+Anthropic's plugin directory. Install one or the other: with both, every skill is there
+twice.
+
 Alpha, under the MIT licence. The documentation is at
 <https://github.com/BasileChretien/manuscript-guard>.
 

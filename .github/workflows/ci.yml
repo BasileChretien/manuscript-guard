@@ -433,6 +433,13 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code@${{ matrix.claude }} # zizmor: ignore[adhoc-packages]
       - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict' || '' }} .
       - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict' || '' }} plugin
+      # The skills-only edition, as a release writes it for its own repository
+      # (tools/skills_edition.py). Each manifest by its path: given the folder, which holds
+      # both, 2.1.119 reads only the marketplace. The latest adds the checks Anthropic's
+      # plugin directory runs that this command has, such as the README's length.
+      - run: python3 -I -S tools/skills_edition.py "$RUNNER_TEMP/edition"
+      - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict --profile directory' || '' }} "$RUNNER_TEMP/edition/.claude-plugin/plugin.json"
+      - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict' || '' }} "$RUNNER_TEMP/edition/.claude-plugin/marketplace.json"
 
   codex-plugin:
     # Codex installs the plugin from the manifests Claude Code reads, and the README tells a

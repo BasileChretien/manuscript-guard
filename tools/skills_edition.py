@@ -1,0 +1,212 @@
+"""Write the skills-only edition of the plugin: its skills, without its hooks.
+
+    python tools/skills_edition.py OUT                    # the edition, at the plugin's version
+    python tools/skills_edition.py --release 0.2.560 OUT  # the same, refused unless 0.2.560 is it
+
+Anthropic's plugin directory lists a plugin with command hooks only from an organization it
+has verified, so it lists manuscript-guard as manuscript-guard-skills: the skills of
+`plugin/skills`, byte for byte, a manifest of its own, a marketplace that lists it alone, the
+plugin's icon, the licence, and a README that says what is missing and where the full plugin
+is. Nothing of it is kept in this repository. On each release,
+.github/workflows/skills-edition.yml runs this at the release's tag with `--release` and
+pushes what it writes to https://github.com/BasileChretien/manuscript-guard-skills, the
+repository the directory reads. tests/test_skills_edition.py holds what it writes, and CI's
+plugin-manifests job validates it. It imports only the standard library, so that the job
+holding the key to that repository installs nothing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+PLUGIN = REPO / "plugin"
+MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
+MARKETPLACE = REPO / ".claude-plugin" / "marketplace.json"
+#: The edition's name, which is not the full plugin's: two plugins of one name from two
+#: marketplaces both load, and Claude Code leaves out the hooks of one of them.
+NAME = "manuscript-guard-skills"
+#: The repository the release workflow pushes the edition to.
+TARGET = "BasileChretien/manuscript-guard-skills"
+HOME = "https://github.com/BasileChretien/manuscript-guard"
+#: What the edition's manifest takes from the full plugin's, as it is there. Any other key is
+#: left out, so that a component the full plugin declares in its manifest (`hooks`,
+#: `mcpServers`) never comes with it.
+KEPT = ("version", "author", "homepage", "license", "keywords")
+#: A version a release may be given: a tag's number, and nothing a shell or YAML would read.
+#: ASCII digits, as the workflow's check of the tag has them: `\d` takes any script's.
+VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+#: The sections of the plugin's README that are as true of the edition, taken whole.
+SHARED = ("The skills", "What sends data")
+
+DESCRIPTION = (
+    "Make every number in a scientific manuscript traceable to its source. The skills of "
+    "manuscript-guard, without its hooks: setting up a paper project, drafting, literature "
+    "verification, figure review, journal compliance, review panels, a co-author's check of "
+    "what no gate can ask, the Word round trip and the response to reviewers. Needs the "
+    "manuscript-guard Python package. For the hooks too, install the full plugin from "
+    "github.com/BasileChretien/manuscript-guard in place of this one."
+)
+
+README = f"""\
+# manuscript-guard-skills
+
+The skills of [manuscript-guard]({HOME}) as a plugin without hooks, written for
+Anthropic's plugin directory. manuscript-guard is a toolkit for writing a scientific
+manuscript in which every number can be traced to its source. The skills work with its
+Python package, which does the checking. Install the package first (`pip install
+manuscript-guard`, or with `pipx` or `uv tool`): the skills tell the agent which of its
+commands to run, and without it they do nothing.
+
+Each release of manuscript-guard writes this repository from its own `plugin/skills`, so
+nothing here is edited by hand. Report a problem, or propose a change, at
+[manuscript-guard]({HOME}/issues).
+
+## Installing
+
+From Anthropic's plugin directory, or from this repository, which is its own marketplace:
+
+```bash
+claude plugin marketplace add {TARGET}
+claude plugin install {NAME}@{NAME}
+```
+
+## The skills
+
+{{skills}}
+## Without hooks
+
+The full plugin has five hooks besides these skills. They refuse an edit to a file the
+toolkit writes itself, note the numbers just saved in a manuscript file, hold a command that
+looks like a submission to the submission check, and say where the manuscript stands when a
+session starts and after a turn that changed it. This edition has none of them, so nothing is
+caught at the moment of the mistake. `check`, `build` and `submit` hold as they do
+everywhere: an edited results file or an unbound number is reported when one of them next
+runs. When a skill says what a hook does, that holds where the hooks run, and they do not
+run here.
+
+Nothing says when the skills and the package are from different releases, which the full
+plugin's session-start hook says once. Update this plugin and upgrade the package together.
+
+## The full plugin
+
+manuscript-guard is its own plugin marketplace, from which the full plugin installs. Remove
+this edition first: with both installed, every skill is there twice.
+
+```bash
+claude plugin uninstall {NAME}
+claude plugin marketplace add BasileChretien/manuscript-guard
+claude plugin install manuscript-guard@manuscript-guard
+```
+
+[Agent tools]({HOME}/blob/main/docs/agent-tools.md) says what the hooks do, and how Codex
+and other agent tools install the skills.
+
+## What sends data
+
+{{sends}}
+## Licence
+
+MIT, as `LICENSE` says. Alpha: the skills and the package change with each release.
+"""
+
+
+def section(text: str, title: str) -> str:
+    """The body of the README's `## title` section, up to the next heading of that level."""
+    found = re.search(rf"^## {re.escape(title)}\n\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    if not found:
+        raise SystemExit(f"plugin/README.md has no section `## {title}` to take")
+    return found.group(1).strip() + "\n"
+
+
+def manifest(full: dict) -> dict:
+    """The edition's plugin.json: its own name and description, and what `KEPT` names of the
+    full plugin's."""
+    missing = [key for key in KEPT if key not in full]
+    if missing:
+        raise SystemExit(f"plugin/.claude-plugin/plugin.json has no {', '.join(missing)}")
+    return {"name": NAME, "description": DESCRIPTION, **{key: full[key] for key in KEPT}}
+
+
+def marketplace(edition_manifest: dict) -> dict:
+    """The edition's marketplace.json: one plugin, the folder it is in, with the owner and the
+    category of this repository's marketplace."""
+    market = json.loads(MARKETPLACE.read_text(encoding="utf-8"))
+    (entry,) = [p for p in market["plugins"] if p.get("source") == "./plugin"]
+    listed = {key: edition_manifest[key] for key in ("description", "version", "author")}
+    return {
+        "name": NAME,
+        "owner": market["owner"],
+        "metadata": {"description": "The skills of manuscript-guard, without its hooks."},
+        "plugins": [
+            {
+                "name": NAME,
+                "source": "./",
+                **listed,
+                "category": entry["category"],
+                "homepage": HOME,
+                "license": edition_manifest["license"],
+            }
+        ],
+    }
+
+
+def as_json(data: dict) -> bytes:
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def edition(release: str | None = None) -> dict[str, bytes]:
+    """The edition's files by their path from its root. `release`, where given, has to be the
+    version the plugin's manifest states: the tag and the commit it names agree."""
+    full = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    if release is not None and release != full.get("version"):
+        raise SystemExit(f"the release is {release}, but plugin/.claude-plugin/plugin.json "
+                         f"states {full.get('version')}")  # fmt: skip
+    plugin_readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    skills, sends = (section(plugin_readme, title) for title in SHARED)
+    own = manifest(full)
+    files = {
+        ".claude-plugin/plugin.json": as_json(own),
+        ".claude-plugin/marketplace.json": as_json(marketplace(own)),
+        ".claude-plugin/icon.png": (PLUGIN / ".claude-plugin" / "icon.png").read_bytes(),
+        "LICENSE": (REPO / "LICENSE").read_bytes(),
+        "README.md": README.format(skills=skills, sends=sends).encode("utf-8"),
+    }
+    for path in sorted((PLUGIN / "skills").rglob("*")):
+        if path.is_file():
+            files[path.relative_to(PLUGIN).as_posix()] = path.read_bytes()
+    return files
+
+
+def write(folder: Path, files: dict[str, bytes]) -> None:
+    """Write `files` into `folder`, each as its bytes."""
+    for name, data in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
+    parser.add_argument("--release", metavar="VERSION",
+                        help="the release being written, which has to be the version the "
+                             "plugin's manifest states")  # fmt: skip
+    parser.add_argument("out", type=Path, help="the folder to write into, which must be empty")
+    args = parser.parse_args(argv)
+    if args.release is not None and not VERSION.fullmatch(args.release):
+        parser.error(f"{args.release!r} is not a release's version, such as 0.2.560")
+    if args.out.exists() and (not args.out.is_dir() or any(args.out.iterdir())):
+        parser.error(f"{args.out} is not an empty folder")
+    files = edition(args.release)
+    write(args.out, files)
+    version = json.loads(files[".claude-plugin/plugin.json"])["version"]
+    print(f"wrote {NAME} {version} into {args.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

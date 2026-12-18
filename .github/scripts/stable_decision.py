@@ -18,8 +18,8 @@ Basile set its rules on 2026-12-18, and they are these, each held by tests/test_
   yanked, ready or not. A line whose every release is yanked does not count.
 - Nothing moves while an issue labelled `regression` is open, or while the newest run of CI
   on main that has finished did not pass.
-- The branch goes forward only: the workflow moves it without force, and GitHub refuses that
-  for anything but a fast-forward.
+- The branch goes forward only: the workflow pushes it without force, which git refuses for
+  anything but a fast-forward.
 
 A run that moved the branch and stopped before it marked the release leaves GitHub's latest
 release behind the branch. The next run finds that and marks the release at the branch,

@@ -88,17 +88,19 @@ def methods(project, texts: dict[Path, str], results) -> list[Rest]:
         path = Path(one.path).resolve()
         span = _span_of(texts.get(path, ""), one.line, one.text)
         if span is not None:
-            tally = _tally(shown, len(unrecorded.get(one, ())))
-            rests.append(Rest(path, *span, {"id": len(rests), "kind": "methods",
-                                            "steps": shown, "tally": tally}))  # fmt: skip
+            # The scripts by name, not a count: a label stands for a paragraph, whose texts may
+            # share a script, and counts each once.
+            rests.append(Rest(path, *span, {"id": len(rests), "kind": "methods", "steps": shown,
+                                            "tally": _tally(shown),
+                                            "unrecorded": sorted(unrecorded.get(one, ()))}))
     return rests
 
 
-def _tally(steps: list[dict], unrecorded: int) -> dict[str, int]:
+def _tally(steps: list[dict]) -> dict[str, int]:
     """What the label counts of a text's steps: changed since (the text or the code against it,
     or its script since the run), not found (no run recorded the step, or its script is gone),
-    never read, G9's word that cannot be told; and `unrecorded`, the scripts of its steps the
-    run recorded no digest of."""
+    never read, and G9's word that cannot be told. The scripts the run recorded no digest of
+    are the record's `unrecorded`, by name."""
     def count(test) -> int:
         return sum(1 for step in steps if test(step))
 
@@ -106,8 +108,7 @@ def _tally(steps: list[dict], unrecorded: int) -> dict[str, int]:
                                                                                   "stale")),
             "missing": count(lambda s: s["state"] == MISSING or s["ran_state"] == "missing"),
             "never": count(lambda s: s["state"] == NEVER),
-            "untold": count(lambda s: s["state"] == UNTOLD),
-            "unrecorded": unrecorded}  # fmt: skip
+            "untold": count(lambda s: s["state"] == UNTOLD)}  # fmt: skip
 
 
 def _step(pair, ran, reconciled: bool, untold: bool, links, fragments: dict) -> dict:

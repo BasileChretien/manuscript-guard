@@ -611,7 +611,9 @@ function restLines(found) {
     if (tally.missing) lines.push([`${tally.missing} not found`, "absent"]);
     if (tally.untold) lines.push(["methods.lock unreadable", "absent"]);
     if (tally.never) lines.push([`${tally.never} never read`, ""]);
-    if (tally.unrecorded) lines.push([`${plural(tally.unrecorded, "script")} unrecorded`, ""]);
+    // By name: the texts of one paragraph may share a script, counted once.
+    const unrecorded = new Set(methods.flatMap((r) => r.unrecorded || []));
+    if (unrecorded.size) lines.push([`${plural(unrecorded.size, "script")} unrecorded`, ""]);
   }
   found.filter(([, r]) => r.kind === "figure").forEach(([, r]) => {
     if (r.state !== "reviewed") { lines.push([FIGURE_LINE[r.state] || r.state, "absent"]); return; }

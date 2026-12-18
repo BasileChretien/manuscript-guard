@@ -1067,6 +1067,7 @@ def test_a_methods_lock_that_does_not_parse_leaves_the_paper_and_says_so(
     assert record["steps"][0]["read"] == "whether it was read against its code cannot be told: " \
         "methods.lock cannot be read"
     assert record["tally"]["untold"] == 2 and record["tally"]["never"] == 0
+    assert record["unrecorded"] == []
 
 
 @needs_pandoc
@@ -1085,11 +1086,13 @@ def test_a_script_whose_run_recorded_no_digest_is_not_counted_as_changed(
         unrecorded=frozenset({"analysis/01_disproportionality.py"})))
     record = methods_record(render(load_project(project)[0]), "The reporting odds ratio was")
     assert [step["ran_state"] for step in record["steps"]] == ["unrecorded", "unrecorded"]
-    # Two steps of one script: the label counts the script once.
-    assert record["tally"] == {"changed": 0, "missing": 0, "never": 0, "untold": 0,
-                               "unrecorded": 1}  # fmt: skip
+    assert record["tally"] == {"changed": 0, "missing": 0, "never": 0, "untold": 0}
+    # Two steps of one script: the script once, by name, so that a label standing for a
+    # paragraph whose texts share it counts it once too (round 3 of #1172).
+    assert record["unrecorded"] == ["analysis/01_disproportionality.py"]
     page = TEMPLATE.read_text(encoding="utf-8")
-    assert '"changed" || one.ran' not in page and "tally.unrecorded" in page
+    assert '"changed" || one.ran' not in page and "tally.unrecorded" not in page
+    assert "new Set(methods.flatMap((r) => r.unrecorded || []))" in page
     assert 'one.ran_state === "unrecorded" ? "" : "absent"' in page
 
 def test_the_page_lays_what_the_text_rests_on_in_the_margin() -> None:

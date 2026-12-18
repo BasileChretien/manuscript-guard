@@ -142,9 +142,26 @@ def test_versions_are_compared_as_numbers(stable, newer, named):
     ids=["one line", "the next line", "two lines and a major on", "0.3 skipped", "to 1.0"],
 )
 def test_a_move_crosses_one_minor_line_at_most(ready, named):
-    """From 0.2.x the branch goes no further than the newest release of the next line that
-    has one ready, whatever its number, and is there for the next move to go on from."""
+    """From 0.2.x the branch goes no further than the newest release of the next line,
+    whatever its number, and is there for the next move to go on from."""
     assert decide([released(version, 10) for version in ready]).version == named
+
+
+@pytest.mark.parametrize(
+    ("unready", "named"),
+    [
+        (released("0.3.0", 3), "0.2.560"),
+        (released("0.3.0", 10, complete=False), "0.2.560"),
+        (released("0.3.0", 10, yanked=True), "0.4.1"),
+    ],
+    ids=["too young", "a file missing", "yanked"],
+)
+def test_a_line_with_a_release_not_ready_is_not_stepped_over(unready, named):
+    """0.3 has a release on PyPI that is not ready, and 0.4 one that is: the branch stays on
+    0.2 until 0.3 is ready, rather than cross two lines. A line whose every release is yanked
+    is no line (round 1 of #1178)."""
+    releases = [released("0.2.560", 10), unready, released("0.4.1", 10)]
+    assert decide(releases).version == named
 
 
 def test_an_open_issue_labelled_regression_holds_the_branch():
@@ -490,21 +507,60 @@ def test_nothing_runs_until_the_variable_says_so_and_never_in_a_fork():
     assert decide_job["permissions"] == {"contents": "read", "issues": "read", "actions": "read"}
 
 
-def test_the_branch_is_moved_forward_only_then_the_release_marked():
+#: GitHub's host key, as https://api.github.com/meta lists it.
+GITHUB_HOST_KEY = (
+    "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+)
+
+
+def test_the_branch_is_pushed_forward_only_with_the_key_alone():
+    """The run's own token cannot move the branch past a change to a workflow file, so a
+    deploy key pushes it (round 1 of #1178). The key can write any branch of the repository:
+    one job holds it, with no right of the token, in an environment only main can use, and
+    runs git and ssh alone. Its push has neither `+` nor --force, so git refuses anything but
+    a fast-forward."""
     jobs = workflow()["jobs"]
+    holding = [name for name, job in jobs.items() if "secrets." in str(job)]
+    assert holding == ["move"]
     move = jobs["move"]
     assert move["needs"] == "decide"
     assert move["if"] == "needs.decide.outputs.move == 'true'"
-    assert move["permissions"] == {"contents": "write"}
-    runs = [step["run"] for step in move["steps"]]
-    assert all("uses" not in step for step in move["steps"]), "nothing checked out or run"
-    branch, mark = runs
-    assert re.search(r'PATCH "repos/\$REPO/git/refs/heads/stable"', branch)
-    assert "-F force=false" in branch and "force=true" not in branch
-    assert "--prerelease=false --latest" in mark
-    assert 'previous_tag_name="$PREVIOUS"' in mark
-    text = WORKFLOW.read_text(encoding="utf-8")
-    assert "git push" not in text and "--force" not in text
+    assert move["environment"]["name"] == "stable"
+    assert move["permissions"] == {}
+    assert "github.token" not in str(move)
+    (step,) = move["steps"]
+    assert "uses" not in step, "nothing checked out or run"
+    assert step["env"]["DEPLOY_KEY"] == "${{ secrets.STABLE_DEPLOY_KEY }}"
+    script = step["run"]
+    assert "${{" not in script, "values reach the script through its environment alone"
+    for word in ("pip", "uv", "npm", "curl", "wget", "gh", "python"):
+        assert not re.search(rf"(?<![-.])\b{word}\b(?![-.])", script), word
+    assert f'echo "{GITHUB_HOST_KEY}" > "$known"' in script
+    assert "StrictHostKeyChecking=yes" in script and "GlobalKnownHostsFile=/dev/null" in script
+    commands = [
+        line.strip()
+        for line in script.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    (push,) = [command for command in commands if "git push" in command]
+    assert push == 'git push origin "$COMMIT:refs/heads/stable"'
+    assert not [command for command in commands if "--force" in command or "+$COMMIT" in command]
+    assert "::error::STABLE_DEPLOY_KEY is not a key ssh-add can read" in script
+
+
+def test_the_release_is_marked_after_the_move_by_the_one_job_the_token_lets_write():
+    jobs = workflow()["jobs"]
+    mark = jobs["mark"]
+    assert mark["needs"] == ["decide", "move"]
+    assert mark["permissions"] == {"contents": "write"}
+    (step,) = mark["steps"]
+    assert "uses" not in step
+    script = step["run"]
+    assert "${{" not in script
+    assert "--prerelease=false --latest" in script
+    assert 'previous_tag_name="$PREVIOUS"' in script
+    assert "git " not in script, "the token pushes nothing"
+    assert set(jobs) == {"decide", "move", "mark"}
 
 
 def test_contributing_states_the_rules_the_script_applies():
@@ -514,7 +570,8 @@ def test_contributing_states_the_rules_the_script_applies():
     flat = " ".join(section.split())
     for said in (
         "seven days", f"`{rules.HOLD_LABEL}`", "`MANUSCRIPT_GUARD_STABLE`", "Monday",
-        "06:00 UTC", "one minor line", "without force",
+        "06:00 UTC", "one minor line", "without force", "`STABLE_DEPLOY_KEY`",
+        "the `stable` environment",
     ):
         assert said in flat, said
     assert timedelta(days=7) == rules.AGE, "the section says seven days"

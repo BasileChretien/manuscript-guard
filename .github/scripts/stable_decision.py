@@ -14,7 +14,8 @@ Basile set its rules on 2026-12-18, and they are these, each held by tests/test_
   Windows and macOS.
 - The branch takes the newest such release above the one it is at, whose tag names a commit
   that descends from the branch's, and crosses one minor line at most in a move: from 0.2.x
-  it goes no further than the newest 0.3.y.
+  it goes no further than the newest 0.3.y, and never to 0.4 while 0.3 has a release not
+  yanked, ready or not. A line whose every release is yanked does not count.
 - Nothing moves while an issue labelled `regression` is open, or while the newest run of CI
   on main that has finished did not pass.
 - The branch goes forward only: the workflow moves it without force, and GitHub refuses that
@@ -155,7 +156,10 @@ def _newest(
     tags: Mapping[str, str],
     descends: Callable[[str], bool],
 ) -> Decision:
-    """The newest release past `stable` that can be named, one minor line on at most."""
+    """The newest release past `stable` that can be named, one minor line on at most. The next
+    line is the lowest past the branch's with a release on PyPI not yanked, ready or not: a
+    line whose releases are all too young, or lack a file, is not stepped over. One whose
+    every release is yanked is no line."""
     ready = [
         version
         for version, release in releases.items()
@@ -166,7 +170,14 @@ def _newest(
         and version in tags
         and descends(tags[version])
     ]
-    beyond = sorted({line_of(version) for version in ready} - {line_of(stable)})
+    beyond = sorted(
+        {
+            line_of(version)
+            for version, release in releases.items()
+            if numbers_of(version) > numbers_of(stable) and not release.yanked
+        }
+        - {line_of(stable)}
+    )
     lines = {line_of(stable), *beyond[:1]}
     within = [version for version in ready if line_of(version) in lines]
     if not within:

@@ -59,13 +59,15 @@ pip install --upgrade git+https://github.com/BasileChretien/manuscript-guard
 
 The number moves two or three times a day, which suits whoever follows the work and nobody
 who wants to try the tool on a paper, report what they find and come back later. For that
-there is the named release: one release among those on PyPI, chosen by fixed rules, that
-changes at most once a week. Every Monday the newest release that PyPI has had for seven days
-is named, unless an issue labelled `regression` is open or the tests last failed on `main`
-(CONTRIBUTING.md, "The named release", has the rules whole). It is the one GitHub shows as
+there is the named release: one release among those on PyPI, chosen by fixed rules. Every
+Monday, and on a day the maintainer starts them by hand, the newest release that PyPI has had
+for seven days is named, unless an issue labelled `regression` is open or the tests last
+failed on `main` (CONTRIBUTING.md, "The named release", has the rules whole). It is the one
+GitHub shows as
 [the latest release](https://github.com/BasileChretien/manuscript-guard/releases/latest),
 with notes on what changed since the named release before it, and the `stable` branch of the
-repository is at its commit. The releases not named are marked pre-release there.
+repository is at its commit. Since 0.2.533, the releases not named are marked pre-release
+there.
 
 Install it by its number, which is the title of that page:
 

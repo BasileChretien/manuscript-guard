@@ -176,25 +176,34 @@ It moves by rules, with nobody's click. `.github/workflows/stable.yml` runs ever
    publish.yml releases nothing else.
 2. The branch takes the newest such release above the named one, whose tag is on a commit
    that descends from the branch's, and crosses one minor line at most in a move: from 0.2.x
-   it goes no further than the newest 0.3.y.
+   it goes no further than the newest 0.3.y, and never to 0.4 while 0.3 has a release not
+   yanked, ready or not. A line whose every release is yanked does not count.
 3. Nothing moves while an issue labelled `regression` is open, nor while the newest run of CI
    on `main` that has finished did not pass.
-4. The branch goes forward only. It is moved through GitHub's API without force, which GitHub
-   refuses for anything but a fast-forward.
+4. The branch goes forward only. It is pushed without force, which git refuses for anything
+   but a fast-forward.
 5. Then the release is marked the latest and not pre-release, with notes GitHub writes from
    the pull requests merged since the named release before it, under a line saying which
-   rules it passed. Nobody reads them first. Earlier named releases keep their marks, so the
-   releases not marked pre-release are the channel's history.
+   rules it passed. Nobody reads them first. Earlier named releases keep their marks, so from
+   0.2.533 on, the releases not marked pre-release are the channel's history.
 
 The order matters to a reader in between: with the branch moved first, a plugin updated in
 those minutes is told the release's number by the session-start hook, and PyPI has it. A run
 that moved the branch and stopped before the mark is finished by re-running its failed job,
 or by the next run, which marks the release at the branch whatever holds a move.
 
+GitHub refuses a move made with a run's own token whenever it brings in a change to a file of
+`.github/workflows`, and that token can never be given the right to, so the branch is pushed
+with a deploy key of this repository, with write access. Its private half is the secret
+`STABLE_DEPLOY_KEY` of the `stable` environment, whose deployment branches are `main` alone.
+The key can write any branch here, so the one job that holds it has no right of the token and
+runs only git and ssh; the marks are made by another job, with the token.
+
 Nothing runs until the repository variable `MANUSCRIPT_GUARD_STABLE` is `true`, and set to
 anything else it holds the branch where it is. Started from the Actions page (**Run
-workflow**), the workflow applies the same rules: that is how the first move is made, and it
-names nothing the Monday run would not. A run that cannot read PyPI, GitHub or git moves
+workflow**), the workflow applies the same rules on the day it is started: that is how the
+first move is made, and a run started by hand can move the branch on a day that is not a
+Monday. A run that cannot read PyPI, GitHub or git moves
 nothing and fails, as does one that finds GitHub's latest release past the branch, or the
 branch at a commit no release's tag names: `stable` takes no commit of its own, and a pull
 request is never opened against it.

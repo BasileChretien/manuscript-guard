@@ -39,9 +39,8 @@ and blocks nothing.
 Installed as above, the plugin follows `main`, which moves several times a day. To stay on
 [the named release](install.md#the-named-release) instead, add the marketplace at the
 `stable` branch, `claude plugin marketplace add BasileChretien/manuscript-guard@stable`: the
-two update commands then take a new release only when one is named, at most once a week.
-Where the marketplace is already added from `main`, that command is refused:
-[remove it first](install.md#the-named-release).
+two update commands then take a new release only when one is named. Where the marketplace is
+already added from `main`, that command is refused: [remove it first](install.md#the-named-release).
 
 Anthropic's plugin directory takes a plugin with hooks only from an organization it has
 verified. For it, each release also writes the skills alone, without the hooks, as the plugin

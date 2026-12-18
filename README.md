@@ -392,7 +392,7 @@ manuscript-guard --version
 
 That takes the newest release, and there are two or three a day. To try the tool on a paper
 and come back to the same one, take [the named release](docs/install.md#the-named-release),
-which moves by fixed rules, at most once a week.
+which moves by fixed rules, applied every Monday.
 
 To audit one paper without installing anything, [uv](https://docs.astral.sh/uv/) runs it in
 one line, fetching a Python if there is none:

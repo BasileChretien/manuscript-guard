@@ -11,8 +11,10 @@ name: Stable
 # Nothing runs until the repository variable MANUSCRIPT_GUARD_STABLE is `true`, and set to
 # anything else it holds the branch where it is.
 #
-# The branch goes forward only. It is moved through GitHub's API without force, which GitHub
-# refuses for anything but a fast-forward, and no git here holds a token that could push.
+# The branch goes forward only. It is pushed without force, which git refuses for anything but
+# a fast-forward, with a deploy key of this repository: GitHub refuses a move by the run's own
+# token whenever it brings in a change to a workflow file (CONTRIBUTING.md, "The named
+# release", says how the key is set up).
 on:
   schedule:
     - cron: "0 6 * * 1"
@@ -59,27 +61,65 @@ jobs:
         run: python .github/scripts/stable_decision.py >> "$GITHUB_OUTPUT"
 
   move:
-    name: Move stable and mark the release
+    name: Move stable forward, never forced
     needs: decide
     if: needs.decide.outputs.move == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # The one job here that writes, and it writes the branch and a release. It checks out
-    # nothing and runs nothing but gh.
-    permissions:
-      contents: write # the branch, the release's marks and its notes
+    timeout-minutes: 10
+    # GitHub refuses a move made with the run's own token whenever it brings in a change to a
+    # file of .github/workflows, and that token can never be given the right to, so the branch
+    # is pushed with a deploy key of this repository. The key can write any branch here: its
+    # private half is the secret STABLE_DEPLOY_KEY of the `stable` environment, which only main
+    # can use, and this job is given no right of the token, checks out nothing and runs nothing
+    # but git and ssh. A move that stopped after this job is finished by the next run.
+    environment:
+      name: stable
+    permissions: {}
     steps:
-      # First the branch, so that a plugin updated in the minutes between is told a number
-      # PyPI has. A move that stopped after this step is finished by the next run.
-      - name: Move the branch forward to the release's commit, never forced
+      - name: Push the release's commit to stable, which git refuses unless it is a fast-forward
         env:
-          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.STABLE_DEPLOY_KEY }}
           REPO: ${{ github.repository }}
           COMMIT: ${{ needs.decide.outputs.commit }}
-        run: >-
-          gh api --method PATCH "repos/$REPO/git/refs/heads/stable"
-          -f sha="$COMMIT" -F force=false
-      - name: Mark the release the latest, with notes since the named release before it
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::the stable environment has no secret STABLE_DEPLOY_KEY"; exit 1
+          fi
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::$COMMIT is not a commit"; exit 1; }
+          # GitHub's host key, as https://api.github.com/meta lists it: written here, so that
+          # the push never trusts a key learned over the network.
+          known="$RUNNER_TEMP/known_hosts"
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$known"
+          # The key is held by an agent, in memory, and never written to a file. Its line ends
+          # are made LF, which ssh-add needs, whatever the machine that stored it wrote.
+          eval "$(ssh-agent -s)" > /dev/null
+          trap 'ssh-agent -k > /dev/null' EXIT
+          if ! printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' | ssh-add - > /dev/null; then
+            echo "::error::STABLE_DEPLOY_KEY is not a key ssh-add can read, without a passphrase"
+            exit 1
+          fi
+          export GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known -o GlobalKnownHostsFile=/dev/null"
+          git init --quiet "$RUNNER_TEMP/repository"
+          cd "$RUNNER_TEMP/repository"
+          git remote add origin "git@github.com:$REPO.git"
+          # The branch as it stands and the release's commit, with their history, so that git
+          # can tell whether the one descends from the other.
+          git fetch --quiet --no-tags origin "+refs/heads/stable:refs/remotes/origin/stable" "$COMMIT"
+          # Neither `+` nor --force: git pushes a fast-forward and refuses anything else.
+          git push origin "$COMMIT:refs/heads/stable"
+
+  mark:
+    name: Mark the release the latest, with notes since the named release before it
+    needs: [decide, move]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The one job here that the token lets write, and it writes a release's marks and notes.
+    # It holds no key, checks out nothing and runs nothing but gh.
+    permissions:
+      contents: write # the release's marks and its notes
+    steps:
+      - name: Mark the release the latest and not a pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

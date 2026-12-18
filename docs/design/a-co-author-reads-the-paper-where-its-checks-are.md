@@ -78,6 +78,14 @@ read, and the margin would give it all the same. G7's word is the stored copies'
 that made the page, which a page made elsewhere may not share; such a page is written again, as
 a change of the paper.
 
+Beside a Methods paragraph, each step its text points at: where its code is, G9's word on the
+text and the step, and, where `code_links` is on, the script at the commit the run recorded;
+the code itself stays in the Methods question, so a page does not grow by every step's code
+(Basile, 2026-12-18). Beside a figure, its review: the verdict, who and when, whether the
+figure changed since or was never reviewed, and each check with what was seen (Basile,
+2026-12-18). A code step read from a commit and not run is named by its commit and not
+linked.
+
 **What it does not show.** Not the gates: the AI-writing lint and the spelling check read every
 sentence, and "read by G6 and G14" beside each line would tell a reader nothing. What a
 co-author needs is what a part of the text rests on and whether someone has confirmed it. Nor

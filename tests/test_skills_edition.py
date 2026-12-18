@@ -267,7 +267,7 @@ SPAN = re.compile(r"`[^`]*`")
 
 def _acts(found: re.Match | None) -> bool:
     """Whether what was found says a hook acts: all but one of NOUNS as it is, after a hook,
-    a guard or "it" with nothing between."""
+    a guard or "it" with no modal between."""
     if found is None or found.group("who") is None:
         return found is not None
     who = found.group("who").lower()
@@ -350,6 +350,10 @@ def test_a_skill_says_what_a_hook_does_only_of_where_the_hooks_run() -> None:
         "The write guard and the submission guard come with the plugin. They refuse edits.",
         "One of the hooks refuses edits to `build/`.",
         "The after-edit-hook notes the numbers.",
+        # A word that is a noun too, read as a verb after a modal, after "hooks" or "they".
+        "The hook will check the stage.",
+        "The hooks check the stage.",
+        "The hooks run. They check the stage.",
     ],
 )
 def test_the_hook_check_finds_a_hook_said_to_act_everywhere(said: str) -> None:

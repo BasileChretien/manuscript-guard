@@ -1277,6 +1277,28 @@ def test_a_sentence_of_the_supplement_nothing_checks_is_marked_as_well(project: 
     assert found[said]["words"] == [{"word": "causes", "rung": "causation"}]
 
 
+
+@needs_pandoc
+def test_a_negated_or_hedged_sentence_nothing_checks_is_not_said_to_claim(project: Path) -> None:
+    """A negation, a hedge or a limit in the sentence is named with its words of the ladder, and
+    the page says the sentence speaks of what they name rather than claims it: "was not
+    associated" claims no association (round 1 of #1175)."""
+    negated = "Exposure was not associated with hepatic injury."
+    hedged = "Example-drug may increase the risk of hepatic injury."
+    main = project / "manuscript" / "main.md"
+    text = main.read_text(encoding="utf-8")
+    main.write_text(text.replace("{{figure.forest}}\n", f"{{{{figure.forest}}}}\n\n{negated}\n")
+                    .replace("\n# Data availability", f"\n{hedged}\n\n# Data availability"),
+                    encoding="utf-8")  # fmt: skip
+    found = argued_records(render(load_project(project)[0]))
+    assert found[negated]["words"] == [{"word": "not", "kind": "negation"},
+                                       {"word": "associated", "rung": "association"}]
+    assert found[hedged]["words"] == [{"word": "may", "kind": "hedge"},
+                                      {"word": "increase", "rung": "effect"}]
+    page = TEMPLATE.read_text(encoding="utf-8")
+    assert 'quals.length ? "speaks of" : "claims"' in page
+    assert 'const QUALIFIED = { negation: "negated", hedge: "hedged", limit: "limited" };' in page
+
 def test_the_margin_counts_what_nothing_checks_in_the_exempt_tier_s_amber() -> None:
     """In the amber of a number nobody checked, not the red of what is wrong (Basile,
     2026-12-18: "Amber, like an exempt number")."""

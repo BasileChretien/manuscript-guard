@@ -695,11 +695,17 @@ function methodsHtml(el, r, shown) {
 const PART = { results: "the Results", discussion: "the Discussion" };
 const RUNG = { consistency: "consistency", association: "an association", prediction: "a prediction",
   contribution: "a contribution", effect: "an effect", causation: "causation" };
+// A negation, a hedge or a limit: the sentence speaks of what its ladder words name, and does
+// not claim it ("was not associated").
+const QUALIFIED = { negation: "negated", hedge: "hedged", limit: "limited" };
 function argumentHtml(el, r, shown) {
-  const words = r.words.map((w) => `${esc(RUNG[w.rung] || w.rung)} (\u201c${esc(w.word)}\u201d)`);
+  const said = (w) => `(\u201c${esc(w.word)}\u201d)`;
+  const words = r.words.filter((w) => w.rung).map((w) => `${esc(RUNG[w.rung] || w.rung)} ${said(w)}`);
+  const quals = r.words.filter((w) => !w.rung).map((w) => `, ${esc(QUALIFIED[w.kind] || w.kind)} ${said(w)}`);
   return `<div class="rest"><p class="note">\u201c${esc(shown)}\u201d</p>` +
     `<p><span class="unchecked">Nothing checks this sentence.</span> In ` +
-    `${esc(PART[r.part] || "the Results or the Discussion")}, it claims ${words.join(" and ")}, ` +
+    `${esc(PART[r.part] || "the Results or the Discussion")}, it ` +
+    `${quals.length ? "speaks of" : "claims"} ${words.join(" and ")}${quals.join("")}, ` +
     `and it binds no result and cites no work: whether it follows from the results the paper ` +
     `reports is your own judgement.</p></div>`;
 }

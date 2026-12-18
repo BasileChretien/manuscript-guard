@@ -239,6 +239,27 @@ def test_a_release_is_complete_when_pypi_has_its_second_file():
 
 
 @pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("2026-12-10T04:16:28Z", datetime(2026, 12, 10, 4, 16, 28, 0, timezone.utc)),
+        ("2026-12-10T04:16:28.1Z", datetime(2026, 12, 10, 4, 16, 28, 100000, timezone.utc)),
+        ("2026-12-10T04:16:28.524Z", datetime(2026, 12, 10, 4, 16, 28, 524000, timezone.utc)),
+        ("2026-12-10T04:16:28.524052Z", datetime(2026, 12, 10, 4, 16, 28, 524052, timezone.utc)),
+        ("2026-12-10T04:16:28.5240529Z", datetime(2026, 12, 10, 4, 16, 28, 524052, timezone.utc)),
+        (
+            "2026-12-10T13:16:28.52+09:00",
+            datetime(2026, 12, 10, 4, 16, 28, 520000, timezone.utc),
+        ),
+    ],
+    ids=["no fraction", "one digit", "three", "six", "seven", "another zone"],
+)
+def test_pypi_s_times_are_read_whatever_their_fraction(written, read):
+    """Python 3.10 reads a fraction of three or six digits alone, and no `Z` (round 3's CI on
+    3.10, #1178): the time is read as PyPI writes it on every Python the package supports."""
+    assert rules._moment(written) == read
+
+
+@pytest.mark.parametrize(
     "document",
     [
         [],
@@ -249,10 +270,13 @@ def test_a_release_is_complete_when_pypi_has_its_second_file():
         {"releases": {"0.2.540": [pypi_file("sdist", "yesterday")]}},
         {"releases": {"0.2.540": [pypi_file("sdist", "2026-12-10T04:16:28")]}},
         {"releases": {"0.2.540": [{"packagetype": "sdist"}]}},
+        {"releases": {"0.2.540": [pypi_file("sdist", "2026-12-10T04:16:28.Z")]}},
+        {"releases": {"0.2.540": [pypi_file("sdist", "2026-13-10T04:16:28Z")]}},
     ],
     ids=[
         "a list", "no releases", "releases as a list", "files as a mapping", "a file as text",
-        "a time unread", "a time with no zone", "no time",
+        "a time unread", "a time with no zone", "no time", "a point and no fraction",
+        "a thirteenth month",
     ],
 )
 def test_a_document_pypi_sent_in_another_shape_stops_the_run(document):

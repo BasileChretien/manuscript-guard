@@ -201,13 +201,19 @@ def _newest(
 # ---------------------------------------------------------------------------- what PyPI has
 
 
+#: A time as PyPI writes it: a date, a time, a fraction of a second of any length or none,
+#: and a zone. Python 3.10's `datetime.fromisoformat` reads neither `Z` nor a fraction of
+#: other than three or six digits, so the fraction is made six digits first.
+MOMENT = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d+))?(Z|[+-]\d\d:\d\d)")
+
+
 def _moment(text: object) -> datetime:
-    if not isinstance(text, str):
-        raise ValueError(f"{text!r} is not a time")
-    moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    if moment.tzinfo is None:
-        raise ValueError(f"{text!r} names no time zone")
-    return moment
+    found = MOMENT.fullmatch(text) if isinstance(text, str) else None
+    if found is None:
+        raise ValueError(f"{text!r} is not a time with its zone")
+    whole, fraction, zone = found.groups()
+    micro = (fraction or "")[:6].ljust(6, "0")
+    return datetime.fromisoformat(f"{whole}.{micro}{'+00:00' if zone == 'Z' else zone}")
 
 
 def releases_from(document: object) -> dict[str, Release]:

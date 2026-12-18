@@ -193,6 +193,9 @@ BINDS_AT = {
     # pandoc ends a plain key: pandoc finds no entry for it, or prints part of it as text.
     "identifier-key-malformed": DRAFTING,
     "identifier-key-cut": DRAFTING,
+    # One whose identifier holds a character pandoc cannot read in a `.bib` key: no entry can
+    # be written under it, and the build would read none of references.bib.
+    "identifier-key-unreadable": DRAFTING,
     # An identifier key with no entry: never looked up, or looked up and no entry could be
     # written; and the written entries not what the records write.
     "identifier-key-not-looked-up": DRAFTING,

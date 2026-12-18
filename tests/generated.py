@@ -25163,6 +25163,52 @@ def identifier_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str]]:
     return text, keys, cut
 
 
+#: The characters a DOI can hold that pandoc 3.9.0.2 cannot read in a `.bib` key, and some it
+#: can, each in a braced DOI key (2026-12-17). A brace ends a braced key, so none is drawn.
+UNREADABLE_IN_KEYS = ("%", "#", "~", "\\", ",", '"', "<", ">")
+READABLE_IN_KEYS = ("(", ")", ";", "'", "=", "&", "_", "+")
+#: A SICI DOI, which pandoc cuts at its bracket where it is written plain.
+SICI_KEY = "doi:10.1002/(SICI)1097-0258(19980430)17:8<857::AID-SIM777>3.0.CO;2-E"
+#: DOIs with a bracket and nothing pandoc cannot read, which a plain key is cut short in.
+CUT_READABLE = ("doi:10.1016/S0140-6736(20)30183-5", "doi:10.1002/sim.(1998)17")
+#: Keys of the author's own, braced, the next key of a group a cut DOI key opens: its braces
+#: are no part of the DOI (round 2 of #1156).
+GROUP_KEYS = ("smith2020", "fictionalClassSignal2019", "Lee_2021a")
+
+
+@st.composite
+def unreadable_cited(draw: st.DrawFn) -> tuple[str, list[str], list[str], list[str]]:
+    """Text citing a braced DOI key that holds each character of `UNREADABLE_IN_KEYS` and each
+    of `READABLE_IN_KEYS`, in a group, with a locator or narrative, the SICI DOI written
+    plain, and with a comma and a locator glued to it; and a DOI of `CUT_READABLE` written
+    plain with a comma and a locator glued to it, in quotation marks (round 1 of #1156), with
+    the next key of its group glued to it, braced (round 2), and in quotation marks with a
+    period or a bracket of the sentence's inside them (round 3), in an order drawn among drawn
+    words. Then the whole keys pandoc cannot read, those it can, and the DOI of each citation
+    cut short of one it can read. Every kind in every example, so that a rule broken for one
+    fails under any seed."""
+    pieces, unreadable, readable = [], [], []
+    for each in UNREADABLE_IN_KEYS + READABLE_IN_KEYS:
+        key = (f"doi:{draw(st.sampled_from(('10.5555/', '10.1002/x.', '10.1000/1')))}"
+               f"{draw(st.sampled_from(('a', '7')))}{each}"
+               f"{draw(st.sampled_from(('ab', '12', 'x-1')))}")  # fmt: skip
+        shape = draw(st.sampled_from(("[@{{{k}}}]", "[see @{{{k}}}, p. 4]", "@{{{k}}}{m}")))
+        pieces.append(shape.format(k=key, m=draw(st.sampled_from(KEY_MARKS))))
+        (unreadable if each in UNREADABLE_IN_KEYS else readable).append(key)
+    pieces += [f"[@{SICI_KEY}]", f"[@{SICI_KEY},p. {draw(st.integers(1, 99))}]"]
+    unreadable += [SICI_KEY, SICI_KEY]
+    cut = draw(st.sampled_from(CUT_READABLE))
+    group = f"{draw(st.sampled_from(('', '-')))}@{{{draw(st.sampled_from(GROUP_KEYS))}}}"
+    pieces += [f"[@{cut},p. {draw(st.integers(1, 99))}]", f'"as @{cut}"', f"[@{cut};{group}]",
+               f'"as @{cut}."', f'"(see @{cut})"']
+    text = "".join(
+        f"{' '.join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))} "
+        f"{piece}{draw(st.sampled_from((' ', '. ', chr(10))))}"
+        for piece in draw(st.permutations(pieces))
+    )
+    return text, unreadable, readable, [cut] * 5
+
+
 #: The words of a registry's title, by kind (`registry_titles`): a name, which a title in
 #: sentence case gives a capital past its first word; an acronym and a word in mixed case,
 #: which pandoc keeps as they are; a word in small letters; a small word a title in Title
@@ -31251,6 +31297,7 @@ def pdf_two_readings(draw: st.DrawFn) -> list[tuple[str, str, str, str, bool]]:
 
 
 INPUTS: dict[str, st.SearchStrategy[Any]] = {
+    "unreadable identifier keys": unreadable_cited().map(lambda drawn: {"text": drawn[0]}),
     "remit figures": remits().flatmap(st.sampled_from),
     "trace places": trace_places(),
     "label lists": label_lists().map(lambda drawn: {"text": drawn[0]}),

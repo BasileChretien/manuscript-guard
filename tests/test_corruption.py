@@ -24374,14 +24374,15 @@ def test_a_doi_key_cut_short_where_pandoc_ends_a_plain_key_is_caught(project: Pa
         f"In braces [@{{{_CUT_LANCET}}}] and @{{{_CUT_SICI}}}.\n"), encoding="utf-8")  # fmt: skip
     report = _g7(project)
     cut = [f for f in report.failures if f.code == "identifier-key-cut"]
-    told = (_CUT_LANCET, _CUT_SICI, _CUT_LANCET, _CUT_LANCET)
+    # The SICI DOI holds "<" and ">", which no braces help: it is refused (below).
+    told = (_CUT_LANCET, _CUT_LANCET, _CUT_LANCET)
     assert [f.hint for f in cut] == [f"cite it in braces, @{{{key}}}, which pandoc reads to the "
                                      "closing brace" for key in told], cut
     assert cut[0].message == ("@doi:10.1016/S0140-6736 is cut short: pandoc ends a key at "
                               '"(", and prints the rest of the DOI as text'), cut[0].message
     never = [f.message for f in report.failures if f.code == "identifier-key-not-looked-up"]
     assert never == [f"@{{{key}}} is cited by its DOI, which was never looked up, so it has no "
-                     "entry" for key in (_CUT_LANCET, _CUT_SICI)], never
+                     "entry" for key in (_CUT_LANCET,)], never
     assert "citation-unresolved" not in {f.code for f in report.failures}
 
 
@@ -24463,6 +24464,151 @@ _KEYED_SUMMARY = {"status": "found", "title": "Liver injury reported in a regist
                   "year": 2022, "doi": _KEYED_DOI, "pubtypes": ["Journal Article"],
                   "journal": "Journal of Imaginary Pharmacoepidemiology", "volume": "13",
                   "pages": "11-9", "authors": [{"family": "Doe", "given": "J"}]}  # fmt: skip
+
+
+_UNREADABLE_SAID = (
+    "is cited by its DOI, which holds {held}: pandoc cannot read a key holding {them} in "
+    "references.bib, and the build would read none of the file"
+)
+#: Each character pandoc 3.9.0.2 cannot read in a `.bib` key, in a DOI: SICI's, with "<" and
+#: ">", and one each of the rest a DOI may hold, braced (2026-12-17).
+_UNREADABLE_DOIS = {
+    _CUT_SICI: '"<" and ">"', "doi:10.5555/abc%20def": '"%"', "doi:10.5555/a#b": '"#"',
+    "doi:10.5555/a~b": '"~"', "doi:10.5555/a,b": '","', 'doi:10.5555/a"b': '"""',
+    "doi:10.5555/a\\b": '"\\"',
+}  # fmt: skip
+
+
+def test_an_identifier_key_pandoc_cannot_read_in_a_bib_is_refused_and_nothing_written(
+    project: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """pandoc reads none of references.bib where a key holds "<", "%" or the like, so a SICI
+    DOI's written entry broke every build while `check` passed (A1, 2026-12-17). Such a key is
+    refused, plain or braced, in place of its being cut short or never looked up; `lookup`
+    asks nothing for it and says why."""
+    from manuscript_guard.cli import main
+    from manuscript_guard.zotero.citations import cited_as
+
+    main_text = main_md(project)
+    cited = "".join(f"\nA claim [see @{{{key}}}, p. 4].\n" for key in _UNREADABLE_DOIS)
+    main_text.write_text(main_text.read_text(encoding="utf-8") + cited
+                         + f"\nPlain [@{_CUT_SICI}].\n", encoding="utf-8")  # fmt: skip
+    report = _g7(project)
+    said = [f.message for f in report.failures if f.code == "identifier-key-unreadable"]
+    expected = [f"{cited_as(key)} " + _UNREADABLE_SAID.format(
+        held=held, them="them" if " and " in held else "it")
+        for key, held in [*_UNREADABLE_DOIS.items(), (_CUT_SICI, _UNREADABLE_DOIS[_CUT_SICI])]]
+    assert said == expected, said
+    hints = {f.hint for f in report.failures if f.code == "identifier-key-unreadable"}
+    assert hints == {"cite the work under a key of your own: its key in Zotero, or an entry "
+                     "you write in references.bib under another key"}, hints
+    codes = {f.code for f in report.failures}
+    assert not codes & {"identifier-key-cut", "identifier-key-not-looked-up",
+                        "citation-unresolved"}, codes  # fmt: skip
+    capsys.readouterr()
+    assert main(["lookup", "--dry-run", str(project)]) == 0
+    printed = capsys.readouterr().out
+    assert (f"@{_CUT_SICI}: not looked up: pandoc cannot read a key holding \"<\" and \">\" in "
+            "references.bib; cite it under a key of your own") in printed, printed
+
+
+def test_an_entry_written_by_hand_under_a_key_pandoc_cannot_read_is_refused_and_kept(
+    project: Path,
+) -> None:
+    """An entry of the author's under such a key resolves the citation for G7's own reader,
+    and pandoc still reads none of the file, so the key is refused all the same; `sync-bib`
+    keeps the entry, which is the author's text."""
+    from manuscript_guard.literature.written import kept
+
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nBraced [@{{{_CUT_SICI}}}].\n", encoding="utf-8")  # fmt: skip
+    bib = project / "literature" / "references.bib"
+    entry = (f"@article{{{_CUT_SICI},\n  title = {{Two methods}},\n  year = {{1998}},\n"
+             f"  doi = {{{_CUT_SICI.removeprefix('doi:')}}}\n}}\n")
+    bib.write_text(bib.read_text(encoding="utf-8") + "\n" + entry, encoding="utf-8")
+    codes = _codes(project)
+    assert "identifier-key-unreadable" in codes
+    # Round 1 of #1156: `lookup` asks nothing for the key, so nothing sends the author to it.
+    assert "lookup-missing" not in codes, codes
+    assert entry in kept(bib.read_text(encoding="utf-8"))
+
+
+def test_g7_asks_zotero_nothing_of_a_key_pandoc_cannot_read(
+    project: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Round 1 of #1156: a well-formed DOI key is no Zotero item's, whether or not pandoc can
+    read it, so G7 does not ask Zotero for one it refuses. (Written plain, pandoc cuts it to
+    `doi:10.1002/`, a malformed key, which is asked of Zotero as on main.)"""
+    from manuscript_guard.gates import citations as citations_module
+    from manuscript_guard.zotero import Lookup
+
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nBraced [@{{{_CUT_SICI}}}].\n", encoding="utf-8")  # fmt: skip
+    asked: list[tuple[str, ...]] = []
+    monkeypatch.setattr(citations_module, "available", lambda: True)
+    monkeypatch.setattr(citations_module, "lookup",
+                        lambda keys: asked.append(tuple(keys)) or Lookup())  # fmt: skip
+    assert "identifier-key-unreadable" in {f.code for f in _g7(project, closed=False).findings}
+    assert asked and not any(_CUT_SICI in keys for keys in asked), asked
+
+
+def test_a_locator_or_a_quotation_mark_glued_to_a_cut_doi_key_is_no_part_of_it(
+    project: Path,
+) -> None:
+    """Round 1 of #1156: a comma glued to a DOI key cut short opens its locator, and a
+    quotation mark closes a quotation, so neither is read as a character of the DOI pandoc
+    cannot read: the Lancet DOI is said cut short, as before, and a SICI DOI is refused under
+    its own whole key. Round 2: nor is the next key of a group, braced, and the hint names the
+    DOI in braces with nothing glued to it. Round 3: nor a period or a bracket of the
+    sentence's inside the quotation mark."""
+    main_text = main_md(project)
+    main_text.write_text(main_text.read_text(encoding="utf-8")
+                         + f"\nA claim [@{_CUT_LANCET},p. 4], \"as @{_CUT_LANCET}\", "
+                         f"[@{_CUT_LANCET};@{{fictionalClassSignal2019}}], "
+                         f"\"as @{_CUT_LANCET}.\", \"(see @{_CUT_LANCET})\" and "
+                         f"[@{_CUT_SICI},p. 4].\n", encoding="utf-8")  # fmt: skip
+    found = sorted((f.code, f.message.split(" ", 1)[0], f.hint) for f in _g7(project).failures
+                   if f.code.startswith("identifier-key-"))  # fmt: skip
+    cut = ("identifier-key-cut", "@" + _CUT_LANCET.split("(", 1)[0],
+           f"cite it in braces, @{{{_CUT_LANCET}}}, which pandoc reads to the closing brace")
+    assert [each[:2] for each in found] == [cut[:2]] * 5 + [
+        ("identifier-key-unreadable", f"@{{{_CUT_SICI}}}")], found
+    assert found[:5] == [cut] * 5, found
+
+
+def test_a_latex_paper_is_told_no_entry_is_written_under_a_key_pandoc_cannot_read(
+    project: Path,
+) -> None:
+    """Round 1 of #1156: a LaTeX paper's build compiles references.bib with BibTeX or biber,
+    so G7 does not say its build would read none of the file; it says no entry is written."""
+    folder = project / "manuscript"
+    for path in folder.rglob("*.md"):
+        path.unlink()
+    (folder / "main.tex").write_text(
+        "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\n"
+        "A claim \\cite{doi:10.5555/a<b}.\n\\end{document}\n", encoding="utf-8")
+    said = [f.message for f in _g7(project).failures if f.code == "identifier-key-unreadable"]
+    assert said == ['\\cite{doi:10.5555/a<b} is cited by its DOI, which holds "<": pandoc '
+                    "cannot read a key holding it in references.bib, so no entry is written "
+                    "under it"], said
+
+
+def test_an_entry_written_before_such_keys_were_refused_leaves_the_block(project: Path) -> None:
+    """A block `lookup` wrote with a SICI DOI's entry in it, before the refusal: G7 says the
+    block is not what the records write, and writing it again takes the entry out."""
+    from manuscript_guard.literature.written import BEGIN, END, current
+
+    _cite_by_identifier(project, _CUT_SICI)
+    bib = project / "literature" / "references.bib"
+    old = f"@article{{{_CUT_SICI},\n  title = {{Two methods}},\n}}\n"
+    bib.write_text(bib.read_text(encoding="utf-8") + f"\n{BEGIN}\n{old}{END}\n",
+                   encoding="utf-8")  # fmt: skip
+    assert {"identifier-key-unreadable", "identifier-entries-stale"} <= _codes(project)
+    _write_entries(project, _CUT_SICI)
+    assert _CUT_SICI not in current(load_project(project)[0])
+    assert "identifier-entries-stale" not in _codes(project)
 
 
 def _cite_by_identifier(root: Path, *keys: str) -> None:

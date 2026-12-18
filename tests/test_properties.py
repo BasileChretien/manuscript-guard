@@ -21805,6 +21805,91 @@ def test_a_latex_citation_reads_an_identifier_key_whole(drawn: tuple[str, list[s
             if identifier_keys_module.cut_short(use.citekey, use.glued)] == [], text  # fmt: skip
 
 
+from generated import unreadable_cited  # noqa: E402
+
+
+@holds(50, unreadable_cited())
+def test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up(
+    drawn: tuple[str, list[str], list[str], list[str]],
+) -> None:
+    """G7 refuses each DOI key holding a character pandoc 3.9.0.2 cannot read in a `.bib` key,
+    braced or written plain and cut short at a bracket, a locator glued to it or not, and
+    `lookup` asks nothing for it; a DOI key holding only what pandoc reads is neither refused
+    nor passed over, and one cut short with a locator, a quotation mark or the next key of its
+    group glued to it, or a period or a bracket inside the quotation mark, is said cut, as
+    before, its hint naming the DOI in braces and nothing glued to it (rounds 1 to 3 of
+    #1156)."""
+    text, unreadable, readable, cut = drawn
+    refused, said = [], []
+    for use in citations_module.find_citations(text, MAIN):
+        found = identifier_keys_module.key_finding(use, frozenset())
+        whole = identifier_keys_module.cut_short(use.citekey, use.glued)
+        whole = identifier_keys_module.cut_doi(whole) if whole else use.citekey
+        if found is not None and found.code == "identifier-key-unreadable":
+            refused.append(whole)
+        elif found is not None:
+            said.append((found.code, found.hint.split(", ")[1]))
+    assert sorted(refused) == sorted(unreadable), (text, refused)
+    assert said == [("identifier-key-cut", f"@{{{key}}}") for key in cut], (text, said)
+    assert [key for key in unreadable if identifier_keys_module.looked_up(key)] == [], text
+    assert all(identifier_keys_module.looked_up(key) for key in readable), text
+
+
+def _angle_brackets_are_read_in_a_key(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "UNREADABLE",
+                  identifier_keys_module.UNREADABLE - {"<", ">"})  # fmt: skip
+
+
+def _a_key_pandoc_cannot_read_is_looked_up(patch: pytest.MonkeyPatch) -> None:
+    shaped = identifier_keys_module.malformed
+
+    def looked_up(citekey: str):
+        key = identifier_keys_module.identifier_key(citekey)
+        return key if key is not None and shaped(key) is None else None
+
+    patch.setattr(identifier_keys_module, "looked_up", looked_up)
+
+
+def _a_comma_glued_to_a_cut_key_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "cut_doi", lambda whole: whole)
+
+
+def _the_stops_inside_a_quotation_are_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    cut, balanced = identifier_keys_module.cut_short, identifier_keys_module._balanced
+
+    def cut_short(citekey: str, glued: str) -> str | None:
+        if cut(citekey, glued) is None:
+            return None
+        return identifier_keys_module.cut_doi(balanced(citekey + glued))
+
+    patch.setattr(identifier_keys_module, "cut_short", cut_short)
+
+
+def _the_next_key_of_a_group_is_the_doi_s(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(identifier_keys_module, "cut_doi",
+                  lambda whole: re.split(r'[,"]', whole, maxsplit=1)[0])  # fmt: skip
+
+
+def _the_cut_hint_names_what_is_glued(patch: pytest.MonkeyPatch) -> None:
+    judged = identifier_keys_module.key_finding
+
+    def key_finding(use, known):
+        found = judged(use, known)
+        whole = identifier_keys_module._balanced(use.citekey + use.glued)
+        if found is None or found.code != "identifier-key-cut":
+            return found
+        return dataclasses.replace(found, hint=f"cite it in braces, @{{{whole}}}, which pandoc "
+                                   "reads to the closing brace")  # fmt: skip
+
+    patch.setattr(identifier_keys_module, "key_finding", key_finding)
+
+
+def _a_key_cut_short_is_judged_as_read(patch: pytest.MonkeyPatch) -> None:
+    said = identifier_keys_module._unreadable_finding
+    patch.setattr(identifier_keys_module, "_unreadable_finding",
+                  lambda use, _whole: said(use, None))  # fmt: skip
+
+
 def _a_braced_key_is_not_read(patch: pytest.MonkeyPatch) -> None:
     plain, glued = citekeys_module.PLAIN, citations_module._NOT_GLUED
     patch.setattr(citations_module, "KEY_IN_BODY",
@@ -41713,6 +41798,34 @@ BROKEN = {
     ),
     "a braced key is not read": (
         _a_braced_key_is_not_read, test_an_identifier_key_is_read_as_pandoc_reads_it,
+    ),
+    "angle brackets are read in a key": (
+        _angle_brackets_are_read_in_a_key,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key pandoc cannot read is looked up": (
+        _a_key_pandoc_cannot_read_is_looked_up,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a key cut short is judged as read": (
+        _a_key_cut_short_is_judged_as_read,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "a comma glued to a cut key is the DOI's": (
+        _a_comma_glued_to_a_cut_key_is_the_doi_s,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "the next key of a group is the DOI's": (
+        _the_next_key_of_a_group_is_the_doi_s,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "the stops inside a quotation are the DOI's": (
+        _the_stops_inside_a_quotation_are_the_doi_s,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
+    ),
+    "the cut hint names what is glued": (
+        _the_cut_hint_names_what_is_glued,
+        test_an_identifier_key_pandoc_cannot_read_is_refused_and_never_looked_up,
     ),
     "a braced key keeps its braces": (
         _a_braced_key_keeps_its_braces, test_an_identifier_key_is_read_as_pandoc_reads_it,

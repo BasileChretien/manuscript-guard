@@ -51,7 +51,10 @@ DOI, a PMID of digits, one of arXiv's two forms, an ISBN with the right check di
 - `[@doi:10.1016/S0140-6736(20)30183-5]` is read as the key `doi:10.1016/S0140-6736`, and
   the rest is printed as text. Citeproc warns that the key is not found.
 - `[@{doi:10.1016/S0140-6736(20)30183-5}]` is read as the whole key.
-- Pandoc's BibTeX reader accepts an entry key that holds `:`, `/`, `(` and `)`.
+- Pandoc's BibTeX reader accepts an entry key that holds `:`, `/`, `(` and `)`. It reads
+  none of the file where a key holds `%`, `#`, `~`, `\`, `{`, `}`, `,`, `"`, `<` or `>`
+  (2026-12-17), so an identifier key holding one, a SICI DOI's `<` among them, is refused
+  (`identifier-key-unreadable`) and `lookup` writes no entry under it (Basile, 2026-12-17).
 
 So a DOI that holds a character which ends a plain key is cited in braces (answer 2). Only a
 DOI can hold one: PMIDs, arXiv identifiers and ISBNs are made of digits, letters, dots,

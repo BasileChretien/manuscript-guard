@@ -5617,6 +5617,25 @@ def _marked_up() -> Reading:
     return marked_up
 
 
+@reading("unreadable identifier keys")
+def _unreadable_identifier_keys() -> Reading:
+    """What G7 says of each identifier key a text cites (`identifier_keys.key_finding`), with
+    no entry under it, and whether `lookup` asks the registries for it (`looked_up`): a key
+    pandoc cannot read in a `.bib` key is refused, and never looked up."""
+    from manuscript_guard.gates.identifier_keys import key_finding, looked_up
+    from manuscript_guard.zotero import find_citations
+
+    def read(given: dict[str, str]) -> list[list[Any]]:
+        read_as = []
+        for use in find_citations(given["text"], Path("manuscript/main.md")):
+            said = key_finding(use, frozenset())
+            read_as.append([use.citekey, said.code if said else None,
+                            looked_up(use.citekey) is not None])  # fmt: skip
+        return read_as
+
+    return read
+
+
 @reading("remit figures")
 def _remit_figures() -> Reading:
     """Whether G11 takes a review remit to ask for the figures, which no model is sent, so

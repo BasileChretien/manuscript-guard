@@ -19,16 +19,19 @@
 Your agent, Claude Code or Codex with the plugin, drafts the paper, runs the analysis and
 answers what is found. Seventeen gates decide whether the manuscript is clean: code that asks
 no model anything, the same offline and in CI. You make the calls only a person may make.
-No coding is needed: you bring the question, and the agent puts each decision to you in
-plain words.
+You write no code: your agent does, and you or someone you trust reads it. You bring the
+question, and the agent puts each decision to you in plain words.
 
-<!-- film: idea, sha256 7b68125d0fd91978467b90d89628315d8689966cd737e441f955b0c3a1817977 -->
-https://github.com/user-attachments/assets/1dd70576-cabc-45b6-a105-1fa35c1bc5df
+<!-- film: idea, sha256 500b8b5926628f898b65fe351ccc6d851125d376bbca5aaf721c2b0098566656 -->
+https://github.com/user-attachments/assets/8518b69d-709d-46ab-bad4-8c1def681c89
 
-A question becomes a checked paper. You answer in plain words; your agent plans the study,
-runs the analysis and writes; a number typed by hand is caught and linked to its result;
-seventeen checks, made by code, pass; a co-author confirms a source; only you approve. The
-scenes are illustrated, and the checks' findings are the worked example's.
+A question becomes a checked paper in ten steps, each showing what you decide, what your
+agent does and what manuscript-guard brings. You answer in plain words; your agent plans the
+study, runs the analysis and writes; a number typed by hand is caught and linked to its result;
+you choose what to cite; seventeen checks, made by code, pass; a co-author confirms a source and
+edits in Word; you approve, which your agent cannot do for you. Any of it can be changed later:
+an answer, the plan, a sentence, a setting. The scenes are illustrated, and the checks' findings
+are the worked example's.
 
 [Audit a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
 [Start with an agent](#try-it) · [All 99 features](docs/features.md) ·
@@ -208,12 +211,17 @@ browser ([how](docs/audit-page.md)). At a terminal, with
 uvx manuscript-guard audit paper.docx
 ```
 
-<!-- film: audit, sha256 e8cdcdf30e5ed55d15e95a39320f6edaad0d378af366e54ec531de548513a00d -->
-https://github.com/user-attachments/assets/161672b3-0264-4a30-bb09-f44292a34ffb
+<!-- film: audit, sha256 0ddb9dcf6b1767ff1feb447f1a0b335bb2bf9ae787bc017027314914fb73d92b -->
+https://github.com/user-attachments/assets/49dddaef-ea81-4962-957f-bbdde433567c
 
-The audit page on the showcase's invented paper and its analysis tables: of 170 numbers read,
-56 are found in the outputs, 72 only as a rounding and 22 not found. Then the report, and each
-finding as a comment in Word. The paper is never uploaded.
+Three parts. First your own paper, on the audit page with the showcase's invented paper and
+its analysis tables: of 170 numbers read, 56 are found in the outputs, 72 only as a rounding and
+22 not found; then the report, each finding as a comment in Word, and a journal's own copy of
+the page. Then a paper a journal sent you: your agent will not open it and asks you first; you
+check it on the page with the journal's rules, look up its references, start your report, have
+it read on your own machine, and draft the editor's report and letter, still in progress; then
+the revision beside the first. Last, the reviews of your own paper: hidden text quoted, each
+change you claim checked, a marked-up copy. The paper is never uploaded.
 
 A paper a journal sent you to review or to handle is confidential, so no agent reads it: run
 the audit yourself ([for editors and reviewers](docs/refereeing.md)).
@@ -249,8 +257,8 @@ found it. `manuscript-guard checker build --all` writes each co-author one page,
 in a browser with nothing installed and sends nothing; each answer carries the digest of what
 its maker saw ([working with co-authors](docs/co-authors.md)).
 
-<!-- film: coauthor, sha256 9f20c8a7735a11d7759a08e8308556808d3d6900591b408b1b1c4e60630cad17 -->
-https://github.com/user-attachments/assets/d005c7df-a5c2-4b62-8e9e-8d0cf34f5ad8
+<!-- film: coauthor, sha256 4859b7f1e0fc93d0e88e37eaac0a6f78ba7d488c71b293e038a0a6d76b6be5c6 -->
+https://github.com/user-attachments/assets/91e4731b-b55d-4095-a958-ddffc24e53db
 
 Ada Example's page for the worked example. Selecting a number shows the result it is traced
 to; a sentence that quotes a source asks whether the passage says the number, and the answer is

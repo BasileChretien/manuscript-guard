@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  The README's three films, one after another: idea (0-34.5 s), audit (34.5-51.1 s) and coauthor (51.1-65.6 s). Each is a scene
+  The README's three films, one after another: idea (0-120.6 s), audit (120.6-223.6 s) and coauthor (223.6-238.1 s). Each is a scene
   in compositions/, and films.mjs renders each one on its own from its time range. SPEC.md has
   the shots, STORYLINES.md the storylines that were not built.
 -->
@@ -26,7 +26,7 @@
       id="root"
       data-composition-id="main"
       data-start="0"
-      data-duration="65.6"
+      data-duration="238.1"
       data-width="1920"
       data-height="1080"
       data-fps="30"
@@ -36,7 +36,7 @@
         data-composition-id="idea"
         data-composition-src="compositions/idea.html"
         data-start="0"
-        data-duration="34.5"
+        data-duration="120.6"
         data-track-index="1"
         data-track-kind="graphics"
         data-width="1920"
@@ -47,8 +47,8 @@
         id="audit"
         data-composition-id="audit"
         data-composition-src="compositions/audit.html"
-        data-start="34.5"
-        data-duration="16.6"
+        data-start="120.6"
+        data-duration="103"
         data-track-index="2"
         data-track-kind="graphics"
         data-width="1920"
@@ -58,7 +58,7 @@
         id="coauthor"
         data-composition-id="coauthor"
         data-composition-src="compositions/coauthor.html"
-        data-start="51.1"
+        data-start="223.6"
         data-duration="14.5"
         data-track-index="3"
         data-track-kind="graphics"
@@ -66,36 +66,56 @@
         data-height="1080"
       ></div>
 
-      <!-- idea's sound. The drums enter 19.405 s into the track, as "Checked by code" lands
-           at 19.4 s; the quiet guitar before them is raised, and comes back down as the track
-           builds. Each effect's peak lands a frame after its picture. -->
+      <!-- idea's sound: the track from its start. The drums enter 19.4 s in, as the Data chapter
+           opens; the quiet guitar before them, and in the break from 58.2 s, is raised; the beat
+           comes back at 77.6 s, as the ground floods teal for the checks. Each click lands a
+           frame after the press it sounds. -->
       <audio id="idea-music" class="clip" src="assets/music/summer-guitar-hip-hop-beat.mp3"
-        data-start="0" data-duration="34.5" data-media-start="0" data-track-index="20"
+        data-start="0" data-duration="120.6" data-media-start="0" data-track-index="20"
         data-volume="2.2" data-fade-out="1.6"
-        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":1},{"t":17.5,"v":1},{"t":19.1,"v":0.45}]}]}'></audio>
-      <audio id="idea-click-1" class="clip" src="assets/sfx/click-a.wav" data-start="4.433" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
-      <audio id="idea-whoosh-1" class="clip" src="assets/sfx/whoosh-a.wav" data-start="8.55" data-duration="0.55" data-track-index="22" data-volume="1"></audio>
-      <audio id="idea-whoosh-2" class="clip" src="assets/sfx/whoosh-b.wav" data-start="11.6" data-duration="0.5" data-track-index="22" data-volume="1"></audio>
-      <audio id="idea-click-2" class="clip" src="assets/sfx/click-b.wav" data-start="24.633" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
-      <audio id="idea-click-3" class="clip" src="assets/sfx/click-a.wav" data-start="26.933" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
-      <audio id="idea-whoosh-3" class="clip" src="assets/sfx/whoosh-a.wav" data-start="29.3" data-duration="0.55" data-track-index="22" data-volume="0.8"></audio>
+        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":1},{"t":17.5,"v":1},{"t":19.1,"v":0.45},{"t":58,"v":0.45},{"t":58.8,"v":1},{"t":75.4,"v":1},{"t":77.6,"v":0.45}]}]}'></audio>
+      <audio id="idea-click-1" class="clip" src="assets/sfx/click-a.wav" data-start="9.833" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-2" class="clip" src="assets/sfx/click-b.wav" data-start="15.433" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-3" class="clip" src="assets/sfx/click-a.wav" data-start="30.133" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-4" class="clip" src="assets/sfx/click-b.wav" data-start="46.033" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-5" class="clip" src="assets/sfx/click-a.wav" data-start="65.833" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-6" class="clip" src="assets/sfx/click-b.wav" data-start="66.783" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-7" class="clip" src="assets/sfx/click-a.wav" data-start="87.433" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-8" class="clip" src="assets/sfx/click-b.wav" data-start="100.333" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-9" class="clip" src="assets/sfx/click-a.wav" data-start="109.433" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-whoosh-1" class="clip" src="assets/sfx/whoosh-b.wav" data-start="30.85" data-duration="0.5" data-track-index="22" data-volume="0.8"></audio>
+      <audio id="idea-whoosh-2" class="clip" src="assets/sfx/whoosh-a.wav" data-start="40.2" data-duration="0.55" data-track-index="22" data-volume="1"></audio>
+      <audio id="idea-whoosh-3" class="clip" src="assets/sfx/whoosh-b.wav" data-start="50.35" data-duration="0.5" data-track-index="22" data-volume="1"></audio>
+      <audio id="idea-whoosh-4" class="clip" src="assets/sfx/whoosh-a.wav" data-start="77.35" data-duration="0.55" data-track-index="22" data-volume="0.8"></audio>
+      <audio id="idea-whoosh-5" class="clip" src="assets/sfx/whoosh-b.wav" data-start="109.85" data-duration="0.5" data-track-index="22" data-volume="0.9"></audio>
+      <audio id="idea-whoosh-6" class="clip" src="assets/sfx/whoosh-a.wav" data-start="113.95" data-duration="0.55" data-track-index="22" data-volume="0.7"></audio>
 
-      <!-- audit's sound: the bar before the drums, so they enter (19.405 s in the track) as the
-           audit page arrives, 2.4 s into the film. -->
+      <!-- audit's sound: from the bar 36.38 s into the track, so that its break (58.2 s) opens
+           part 2, the paper sent in confidence, and the beat comes back (77.6 s) as its findings
+           arrive, 41.2 s into the film. The break is raised, and the softer bars of part 3. -->
       <audio id="audit-music" class="clip" src="assets/music/summer-guitar-hip-hop-beat.mp3"
-        data-start="34.5" data-duration="16.6" data-media-start="17.005" data-track-index="20"
-        data-volume="1" data-fade-in="0.2" data-fade-out="1.2"></audio>
-      <audio id="audit-whoosh-1" class="clip" src="assets/sfx/whoosh-b.wav" data-start="39.95" data-duration="0.5" data-track-index="22" data-volume="0.9"></audio>
-      <audio id="audit-click-1" class="clip" src="assets/sfx/click-b.wav" data-start="47.033" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+        data-start="120.6" data-duration="103" data-media-start="36.38" data-track-index="20"
+        data-volume="1" data-fade-in="0.2" data-fade-out="1.6"
+        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":1},{"t":21.6,"v":1},{"t":22.4,"v":2.2},{"t":40.6,"v":2.2},{"t":41.4,"v":1},{"t":80.2,"v":1},{"t":81,"v":1.5},{"t":97.4,"v":1.5},{"t":98.4,"v":1}]}]}'></audio>
+      <audio id="audit-click-1" class="clip" src="assets/sfx/click-b.wav" data-start="135.883" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="audit-click-2" class="clip" src="assets/sfx/click-a.wav" data-start="151.833" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="audit-click-3" class="clip" src="assets/sfx/click-b.wav" data-start="158.133" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="audit-click-4" class="clip" src="assets/sfx/click-a.wav" data-start="172.833" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="audit-whoosh-1" class="clip" src="assets/sfx/whoosh-b.wav" data-start="123" data-duration="0.5" data-track-index="22" data-volume="0.9"></audio>
+      <audio id="audit-whoosh-2" class="clip" src="assets/sfx/whoosh-a.wav" data-start="127.55" data-duration="0.55" data-track-index="22" data-volume="1"></audio>
+      <audio id="audit-whoosh-3" class="clip" src="assets/sfx/whoosh-b.wav" data-start="137.55" data-duration="0.5" data-track-index="22" data-volume="0.7"></audio>
+      <audio id="audit-whoosh-4" class="clip" src="assets/sfx/whoosh-a.wav" data-start="142.55" data-duration="0.55" data-track-index="22" data-volume="0.6"></audio>
+      <audio id="audit-whoosh-5" class="clip" src="assets/sfx/whoosh-b.wav" data-start="161.8" data-duration="0.5" data-track-index="22" data-volume="0.8"></audio>
+      <audio id="audit-whoosh-6" class="clip" src="assets/sfx/whoosh-a.wav" data-start="217.55" data-duration="0.55" data-track-index="22" data-volume="0.7"></audio>
 
-      <!-- coauthor's sound: the last 14.5 s of the excerpt, in full voice, from a beat. -->
+      <!-- coauthor's sound: 14.5 s of the track's first verse, in full voice, from a beat. -->
       <audio id="coauthor-music" class="clip" src="assets/music/summer-guitar-hip-hop-beat.mp3"
-        data-start="51.1" data-duration="14.5" data-media-start="31.82" data-track-index="20"
+        data-start="223.6" data-duration="14.5" data-media-start="31.82" data-track-index="20"
         data-volume="0.9" data-fade-in="0.3" data-fade-out="1.2"></audio>
-      <audio id="coauthor-click-1" class="clip" src="assets/sfx/click-a.wav" data-start="55.083" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
-      <audio id="coauthor-click-2" class="clip" src="assets/sfx/click-b.wav" data-start="59.283" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
-      <audio id="coauthor-click-3" class="clip" src="assets/sfx/click-a.wav" data-start="61.533" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
-      <audio id="coauthor-whoosh-1" class="clip" src="assets/sfx/whoosh-a.wav" data-start="61.8" data-duration="0.55" data-track-index="22" data-volume="0.7"></audio>
+      <audio id="coauthor-click-1" class="clip" src="assets/sfx/click-a.wav" data-start="227.583" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="coauthor-click-2" class="clip" src="assets/sfx/click-b.wav" data-start="231.783" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="coauthor-click-3" class="clip" src="assets/sfx/click-a.wav" data-start="234.033" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="coauthor-whoosh-1" class="clip" src="assets/sfx/whoosh-a.wav" data-start="234.3" data-duration="0.55" data-track-index="22" data-volume="0.7"></audio>
     </div>
     <script>
       window.__timelines["main"] = gsap.timeline({ paused: true });

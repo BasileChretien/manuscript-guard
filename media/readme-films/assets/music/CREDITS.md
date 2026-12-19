@@ -1,6 +1,6 @@
 # The films' music
 
-`summer-guitar-hip-hop-beat.mp3` is the first 46.5 seconds of "Summer [Guitar Hip-Hop Beat]"
+`summer-guitar-hip-hop-beat.mp3` is the first 142 seconds of "Summer [Guitar Hip-Hop Beat]"
 by Seth_Makes_Sounds, from Freesound:
 <https://freesound.org/people/Seth_Makes_Sounds/sounds/820076/>.
 
@@ -11,12 +11,12 @@ shared, for any purpose, without asking. Read 2026-12-19.
 The file was cut from the page's high-quality preview, without re-encoding:
 
 ```
-ffmpeg -i 820076_13228046-hq.mp3 -t 46.5 -c copy -map_metadata -1 summer-guitar-hip-hop-beat.mp3
+ffmpeg -i 820076_13228046-hq.mp3 -t 142 -c copy -map_metadata -1 summer-guitar-hip-hop-beat.mp3
 ```
 
 | File | SHA-256 |
 |---|---|
 | `820076_13228046-hq.mp3`, the preview as served by `cdn.freesound.org` | `be19f5f0bedc5d7b1fb74b567e8d6c88aae17621d3a1243937d8dfabd3e9974e` |
-| `summer-guitar-hip-hop-beat.mp3`, the cut | `fff6cd0d30b53c511853e6d7ac51914cce0f4e2345122f7ca5dd039b1a8cccdc` |
+| `summer-guitar-hip-hop-beat.mp3`, the cut | `9e9371bb943020a83f86a06195df3b4c531b0b9fe8598ff5e42c28c1a96806aa` |
 
 The sound effects in `../sfx/` are not recordings: `sfx.mjs` makes them from seeded noise.

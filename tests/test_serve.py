@@ -55,6 +55,8 @@ class Serve:
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )  # fmt: skip
         self.answers: dict[Any, dict] = {}
+        #: The notifications the server sent, in order.
+        self.notes: list[dict] = []
         self.lock = threading.Condition()
         self.next_id = 0
         threading.Thread(target=self._read, daemon=True).start()
@@ -82,7 +84,10 @@ class Serve:
             if length is not None:
                 message = json.loads(out.read(length).decode("utf-8"))
                 with self.lock:
-                    self.answers[message.get("id")] = message
+                    if "id" in message and "method" not in message:
+                        self.answers[message["id"]] = message
+                    else:
+                        self.notes.append(message)
                     self.lock.notify_all()
 
     def send(self, message: dict) -> None:
@@ -94,19 +99,42 @@ class Serve:
     def ask(self, method: str, **params: Any) -> dict:
         """The whole answer to a request: `params` is left out where none are given, as a
         client may."""
+        return self.answer(self.start(method, **params))
+
+    def start(self, method: str, **params: Any) -> int:
+        """Send a request, and return its id without waiting for the answer."""
         self.next_id += 1
-        asked = self.next_id
-        message = {"jsonrpc": "2.0", "id": asked, "method": method}
+        message = {"jsonrpc": "2.0", "id": self.next_id, "method": method}
         if params:
             message["params"] = params
         self.send(message)
-        end = time.monotonic() + LIMIT
+        return self.next_id
+
+    def answer(self, asked: int, limit: float = LIMIT) -> dict:
+        """The whole answer to the request `asked`, once it comes."""
+        end = time.monotonic() + limit
         with self.lock:
             while asked not in self.answers:
                 left = end - time.monotonic()
-                assert left > 0, f"no answer to {method}"
+                assert left > 0, f"no answer to request {asked}"
                 self.lock.wait(left)
             return self.answers.pop(asked)
+
+    def cancel(self, asked: int) -> None:
+        self.send({"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": asked}})
+
+    def notes_of(self, asked: int, method: str) -> list[dict]:
+        """The params of each notification `method` naming the request `asked`."""
+        with self.lock:
+            named = [one for one in self.notes if one.get("method") == method]
+            return [one["params"] for one in named if one["params"].get("id") == asked]
+
+    def until(self, test, what: str, limit: float = LIMIT) -> None:
+        """Wait until `test()` holds, polling, and fail saying `what` did not happen."""
+        end = time.monotonic() + limit
+        while not test():
+            assert time.monotonic() < end, f"{what} did not happen"
+            time.sleep(0.05)
 
     def end(self, shutdown: bool = True) -> int:
         if shutdown:

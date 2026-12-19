@@ -159,6 +159,7 @@ comment or a test, is to the page of that title below.
 - [The editor shows `check`'s findings, on save and as the author types](docs/design/the-editor-shows-check-s-findings-on-save-and-as-the-author.md)
 - [A co-author reads the paper where its checks are](docs/design/a-co-author-reads-the-paper-where-its-checks-are.md)
 - [The desktop app follows the engine, which says what it can do](docs/design/the-desktop-app-follows-the-engine-which-says-what-it-can-do.md)
+- [A command run through `serve` is the command line the terminal runs](docs/design/a-command-run-through-serve-is-the-command-line-the-terminal.md)
 - [Known gaps](docs/design/known-gaps.md)
   - [Known gaps, by title](docs/design/known-gaps-index.md)
   - [Known gaps, closed](docs/design/known-gaps-closed.md)

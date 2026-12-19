@@ -36,6 +36,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from manuscript_guard.build.document import BuildError, MisreadError
+from manuscript_guard.process_tree import Job
 
 #: latexmk's switch for each engine a profile may name.
 ENGINES = {"pdflatex": "-pdf", "lualatex": "-lualatex", "xelatex": "-xelatex"}
@@ -334,7 +335,7 @@ def _run(command: list[str], folder: Path, env: dict[str, str]) -> tuple[bool, s
     (round 1 of step 9). So what it says goes to a file, and on Windows it runs in a job that
     is ended whole, elsewhere in a process group of its own. An interrupt stops them too."""
     said = folder / "latexmk.out"
-    job = _Job() if sys.platform == "win32" else None
+    job = Job() if sys.platform == "win32" else None
     try:
         with said.open("w", encoding="utf-8", errors="replace") as out:
             process = subprocess.Popen(command, cwd=folder, env=env, stdout=out,
@@ -358,7 +359,7 @@ def _run(command: list[str], folder: Path, env: dict[str, str]) -> tuple[bool, s
     return stopped, _read(said)
 
 
-def _stop(process: subprocess.Popen, job: _Job | None) -> None:
+def _stop(process: subprocess.Popen, job: Job | None) -> None:
     """Stop `process` and every program it started (round 2 of step 9)."""
     if job is not None:
         job.end(process)
@@ -370,72 +371,6 @@ def _stop(process: subprocess.Popen, job: _Job | None) -> None:
     except subprocess.TimeoutExpired:
         raise BuildError(f"LaTeX ran past its limit and could not be stopped: process "
                          f"{process.pid} is still running") from None  # fmt: skip
-
-
-class _Job:
-    """A Windows job object that ends every process in it when it is ended or closed. Where
-    the job cannot be made or the process put in it, `end` stops the process's tree by
-    `taskkill` (round 2 of step 9)."""
-
-    def __init__(self) -> None:
-        import ctypes
-        from ctypes import wintypes
-
-        kernel = self._kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-        for name, arguments, returned in (
-            ("CreateJobObjectW", [wintypes.LPVOID, wintypes.LPCWSTR], wintypes.HANDLE),
-            ("SetInformationJobObject",
-             [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD], wintypes.BOOL),
-            ("AssignProcessToJobObject", [wintypes.HANDLE, wintypes.HANDLE], wintypes.BOOL),
-            ("TerminateJobObject", [wintypes.HANDLE, wintypes.UINT], wintypes.BOOL),
-            ("CloseHandle", [wintypes.HANDLE], wintypes.BOOL),
-        ):  # fmt: skip
-            getattr(kernel, name).argtypes = arguments
-            getattr(kernel, name).restype = returned
-        self._handle = kernel.CreateJobObjectW(None, None)
-        self._taken = False
-
-        class _Basic(ctypes.Structure):
-            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64),
-                        ("PerJobUserTimeLimit", ctypes.c_int64),
-                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                        ("MaximumWorkingSetSize", ctypes.c_size_t),
-                        ("ActiveProcessLimit", wintypes.DWORD), ("Affinity", ctypes.c_size_t),
-                        ("PriorityClass", wintypes.DWORD),
-                        ("SchedulingClass", wintypes.DWORD)]  # fmt: skip
-
-        class _Extended(ctypes.Structure):
-            _fields_ = [("BasicLimitInformation", _Basic), ("IoInfo", ctypes.c_uint64 * 6),
-                        ("ProcessMemoryLimit", ctypes.c_size_t),
-                        ("JobMemoryLimit", ctypes.c_size_t),
-                        ("PeakProcessMemoryUsed", ctypes.c_size_t),
-                        ("PeakJobMemoryUsed", ctypes.c_size_t)]  # fmt: skip
-
-        limits = _Extended()
-        limits.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        # 9 is JobObjectExtendedLimitInformation.
-        if self._handle and not kernel.SetInformationJobObject(
-            self._handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)
-        ):
-            kernel.CloseHandle(self._handle)
-            self._handle = None
-
-    def take(self, process: subprocess.Popen) -> None:
-        self._taken = bool(self._handle) and bool(
-            self._kernel.AssignProcessToJobObject(self._handle, int(process._handle))
-        )
-
-    def end(self, process: subprocess.Popen) -> None:
-        if not (self._taken and self._kernel.TerminateJobObject(self._handle, 1)):
-            # What taskkill leaves running, `_stop` names (round 3 of step 9).
-            with contextlib.suppress(subprocess.TimeoutExpired, OSError):
-                subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)],
-                               capture_output=True, timeout=60, check=False)  # fmt: skip
-
-    def close(self) -> None:
-        if self._handle:
-            self._kernel.CloseHandle(self._handle)
-            self._handle = None
 
 
 def _miktex(binary: str) -> bool:

@@ -16968,10 +16968,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
     workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
     a trusted workspace only. Accepted.
-- **`serve` lists what the engine's source declares, and runs no command yet**
-  ([serve.md](../serve.md)). It describes each command for a front end to draw, and running
-  one through it is the next stage's (DESIGN.md, "The desktop app follows the engine, which
-  says what it can do"). Accepted.
+- **`serve` lists what the engine's source declares, and runs a command as the terminal would**
+  ([serve.md](../serve.md)). It describes each command for a front end to draw, and runs the
+  command line a front end writes from it as a job (DESIGN.md, "The desktop app follows the
+  engine, which says what it can do" and "A command run through `serve` is the command line the
+  terminal runs"). Accepted.
   - A code's gates are those the source names where the finding is made: the gate given to
     the call that makes it, as text or as a name bound to text in its module or imported from
     another, or the gate of a helper of the same module that is handed the code and makes a
@@ -16988,6 +16989,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     before the command does. Accepted.
   - A code made as the engine runs is listed by its start, `design-`, and a front end's map
     names the start, not each code. Accepted.
+  - A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
+    running: the program that started it has them to stop. Accepted.
+  - The rule of one job a folder knows the folder a job runs in, not the paths its values name:
+    a command given another project's folder runs beside a job in that project. Accepted.
+  - On Windows, a program the command starts before it is put in its job object is not stopped
+    with it. The command is put there as soon as it has started, before it has imported the
+    tool. Accepted.
+  - Elsewhere, a cancel stops the job's process group and each process `ps` lists below the
+    command: a program started between that list and the stop, or whose parent ended before
+    the cancel, is not stopped, and where `ps` cannot be run only the group is. Accepted.
+  - Only `audit` and `compare` say steps as they run; the other commands' come as their
+    screens need them (Basile, 2026-12-19). Accepted.
 
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the

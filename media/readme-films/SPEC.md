@@ -49,8 +49,8 @@ SHOTS:   (seconds; each chapter has a numbered tag, a title and a row of ten pro
  75.4- 85.2  7 CHECK. Seventeen checks count in; teal on the beat; "Checked by code, not by
              AI", "The same answer, every time. Offline, with no model."
  85.2- 96.6  8 CO-AUTHORS. "Co-authors confirm each source": Ada Example's page, "Matches",
-             "1 of 20 done"; her Word edits, the reworded sentence included: the wording taken,
-             a changed number refused.
+             "1 of 20 done"; her Word edits, in two paragraphs: the Discussion's wording taken,
+             the Abstract's refused for its changed number, as `import` does.
  96.6-108.4  9 CHANGE YOUR MIND. The journal changed from "Example Journal" to "Demo Journal"; the agent
              asks "Replace the journal? Its limits will apply."; "That setting changed. Every
              other kept."; "Your words. Your plan. Your settings. Your co-authors' edits.",
@@ -110,7 +110,8 @@ with the same dock: "You decide", "Your agent", "manuscript-guard".
              rules, typed once": the "For a journal" form, double-blind, the authors' boxes,
              "Copy a link with these rules". "Each finding, with its place": three lines of the
              showcase report, each with its quote. "References, looked up if you ask": "Sends
-             each reference's DOI, never a sentence of the paper." "Your report, started":
+             what identifies each reference, and any trial's number. Never a sentence of the
+             paper." "Your report, started":
              "Findings and their places only; the judgement is yours." "A second reading, on
              your machine": you and models on your own machine, each reading sealed. "For the
              editor: a report and a letter", tagged In progress. "The revision, beside the

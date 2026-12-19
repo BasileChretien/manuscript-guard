@@ -397,7 +397,8 @@ def test_a_composition_changed_without_a_render_or_a_film_changed_alone_is_caugh
 
 
 #: Stand-ins for the four steps of the build, run by build.mjs in a copy of the folder: each
-#: writes what its step writes, or fails, or changes what the build noted before it began.
+#: writes what its step writes, or fails, or changes what the build noted before it began,
+#: or (any other name) writes nothing.
 STAND_INS = """import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const step = process.argv[2];
 if (step === "render") {
@@ -472,6 +473,8 @@ def test_the_build_records_only_a_film_it_made_from_what_it_noted(tmp_path: Path
     assert not build(encode="fail"), "a record of a build one of whose steps failed"
     assert not build(poster="edit"), "a record of a composition changed during its build"
     assert not build(poster="upgrade"), "a record of a HyperFrames changed during its build"
+    # A render that succeeds and writes nothing, with the last build's render still on disk.
+    assert not build(render="nothing"), "a record of a film encoded from an earlier render"
 
 
 @each_page

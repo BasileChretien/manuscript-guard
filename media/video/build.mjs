@@ -6,18 +6,22 @@
 // that was never rendered fails there instead of reaching the page.
 //
 // It notes what the film is made from and with, runs the four steps of package.json (render,
-// encode, poster, vtt) one after the other, and writes the record only when each step succeeded
-// and nothing it noted has changed. No record names a film this run did not make.
+// encode, poster, vtt) one after the other, from a render of its own, and writes the record only
+// when each step succeeded and nothing it noted has changed. No record names a film this run did
+// not make.
 // Usage: node build.mjs   (what `npm run build` runs)
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
 const FILM = ["web/landing/media/vord.mp4", "web/landing/media/vord-poster.png"];
+// What `render` writes and `encode` reads. An earlier build's is removed before the steps, so
+// that a render that writes nothing leaves encode nothing to encode.
+const RAW = resolve(here, "renders/vord-raw.mp4");
 const TOOLS = ["hyperframes", "gsap"];
 const STEPS = ["render", "encode", "poster", "vtt"];
 // The steps whose commands the record keeps: those that make the film and its still.
@@ -66,6 +70,7 @@ function made() {
 
 const noted = made();
 const scripts = JSON.parse(read(resolve(here, "package.json"))).scripts;
+rmSync(RAW, { force: true });
 for (const step of STEPS) {
   console.log(`> ${step}: ${scripts[step]}`);
   const done = spawnSync(scripts[step], { cwd: here, shell: true, stdio: "inherit" });

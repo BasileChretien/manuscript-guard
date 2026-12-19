@@ -3,11 +3,12 @@ of its own.
 
 `run` takes a command's name and the values a person filled in on its screen, writes the command
 line from them as `arguments.command_line` does, and runs `<serve's Python> -m manuscript_guard
-<line>` in the folder the request names (`interpreter`), in serve's own environment. One
-request is one job (Basile, 2026-12-19): the answer comes when the command ends, with its exit
-status, the line it ran and, where it was given `--json`, what it printed, parsed. As it runs,
-what it prints comes in `job/output` notifications, and the steps `audit` and `compare` say
-(`auditing.progress`) in `job/step` notifications, each naming the request by its `id`.
+<line>` in the folder the request names (`interpreter`), in serve's own environment
+(`_environment`). One request is one job (Basile, 2026-12-19): the answer comes when the command
+ends, with its exit status, the line it ran and, where it was given `--json`, what it printed,
+parsed. As it runs, what it prints comes in `job/output` notifications, and the steps `audit`
+and `compare` say (`auditing.progress`) in `job/step` notifications, each naming the request by
+its `id`.
 
 Its standard input is closed: nobody is at a prompt, as under a script, so a command that would
 ask the person refuses or takes no, and names the flag that says yes. The front end asks the
@@ -145,9 +146,10 @@ def interpreter() -> list[str]:
 
 
 def _environment() -> dict[str, str]:
-    # serve's own, as the terminal's would be, with the steps asked for. The command writes
-    # UTF-8 to a pipe (`streams.utf8_when_piped`).
-    return {**os.environ, progress.VARIABLE: "1"}
+    # serve's own, as the terminal's would be, with the steps asked for, and PYTHONIOENCODING,
+    # since what the job prints is read as UTF-8: the command writes UTF-8 to a pipe of itself
+    # (`streams.utf8_when_piped`) only where neither it nor PYTHONUTF8 is set (round 2 of #1192).
+    return {**os.environ, "PYTHONIOENCODING": "utf-8", progress.VARIABLE: "1"}
 
 
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:

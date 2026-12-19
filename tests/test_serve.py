@@ -48,8 +48,8 @@ LIMIT = 120.0
 class Serve:
     """`manuscript-guard serve` as a process, spoken to in Content-Length frames."""
 
-    def __init__(self) -> None:
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    def __init__(self, env: dict[str, str] | None = None) -> None:
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", **(env or {})}
         self.process = subprocess.Popen(
             [sys.executable, "-m", "manuscript_guard", "serve"], cwd=REPO, env=env,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

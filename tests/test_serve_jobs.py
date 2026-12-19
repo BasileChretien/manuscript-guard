@@ -203,6 +203,24 @@ def test_a_job_s_input_is_closed_so_nobody_is_at_its_prompt(served: Serve, tmp_p
     assert (result["exit"], out) == (0, "")
 
 
+def test_what_a_job_prints_is_read_as_written_whatever_encoding_serve_was_given(
+    tmp_path: Path,
+) -> None:
+    """`serve` reads what a job prints as UTF-8, and gives the job `PYTHONIOENCODING=utf-8`: a
+    command writes UTF-8 to a pipe of itself only where that variable and `PYTHONUTF8` are
+    unset. Started where a person set another encoding, an `é` the job prints still arrives as
+    `é` (round 2 of #1192)."""
+    folder = tmp_path / "café"
+    folder.mkdir()
+    server = Serve({"PYTHONIOENCODING": "cp1252"})
+    try:
+        result, out, _err = through_serve(server, "next", {}, folder)
+    finally:
+        server.end()
+    assert result["exit"] == 0
+    assert "café" in out and "\ufffd" not in out
+
+
 # ---------------------------------------------------------------- stopping a job
 
 

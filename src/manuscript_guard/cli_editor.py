@@ -44,9 +44,9 @@ def add_serve(sub: argparse._SubParsersAction) -> None:
 
     serve = sub.add_parser(
         "serve",
-        help="tell a front end, such as the desktop app, what this engine can do: every "
-        "command with its arguments, every gate, feature and finding code; and run a command "
-        "for it (a JSON-RPC server, which the front end starts)",
+        help="tell a front end, such as the desktop app, what this engine can do (every "
+        "command with its arguments, every gate, feature and finding code), and run its "
+        "commands for it: a server the front end starts",
         description="A JSON-RPC 2.0 server over standard input and output, in the Content-Length "
         "frames the Language Server Protocol uses. It answers `capabilities`, the description "
         "of every command, gate, feature and finding code; `parity`, which holds a front "

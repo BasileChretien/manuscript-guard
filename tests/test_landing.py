@@ -9,11 +9,14 @@ CI's `web` job (`web/test/browser.mjs`).
 
 from __future__ import annotations
 
+import hashlib
 import html
 import importlib.util
 import json
 import posixpath
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -300,6 +303,182 @@ def test_the_videos_terminal_prints_what_check_prints() -> None:
     shown = "".join({"value": figures.TYPED, "CASES": cases}.get(name, single or double)
                     for single, double, name in pieces)  # fmt: skip
     assert re.sub(r"<[^>]*>", "", shown) == figures.QUOTED
+
+
+#: What media/video/build.mjs records of package.json: the versions that render the film and the
+#: commands that make it.
+STAMPED_TOOLS = ("hyperframes", "gsap")
+STAMPED_STEPS = ("render", "encode", "poster")
+#: Where the composition names a file it loads, as build.mjs reads it: the value of a src, href or
+#: srcset attribute, of a url() or of an @import, quoted or not. A style sheet's own loads are
+#: not followed; the composition keeps its style inline.
+LOADS = re.compile(
+    r"""\b(src|href|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"""
+    r"""|\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^\s"')]+))\s*\)"""
+    r"""|@import\s+(?:"([^"]*)"|'([^']*)')"""
+)
+
+
+def loads(composed: str) -> set[str]:
+    """The files of media/video the composition loads: each name LOADS finds (each candidate of
+    a srcset), without its query or fragment, but for an address with a scheme or a host, and
+    for GSAP, which comes from node_modules and whose installed version is recorded instead."""
+    found = set()
+    for match in LOADS.finditer(composed):
+        value = next(group for group in match.groups()[1:] if group is not None)
+        names = ([candidate.split()[0] for candidate in value.split(",") if candidate.strip()]
+                 if match[1] == "srcset" else [value])  # fmt: skip
+        for whole in names:
+            name = re.split(r"[?#]", whole, maxsplit=1)[0]
+            if name and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:|//|node_modules/", name):
+                found.add(name)
+    return found
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def unrendered(root: Path) -> list[str]:
+    """What differs from media/video/rendered.json, which build.mjs writes as it builds the film:
+    each file the film is made from or made into whose digest is not the one recorded, and the
+    lists, versions and commands the record no longer matches."""
+    folder = root / "media" / "video"
+    stamped = json.loads((folder / "rendered.json").read_text(encoding="utf-8"))
+    composed = (folder / "index.html").read_text(encoding="utf-8")
+    package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+    opening, whole = video(root / "web" / "landing" / "index.html")
+    shown = (re.search(r'\sposter="([^"]+)"', opening).group(1),
+             re.search(r'<source\b[^>]*\ssrc="([^"]+)"', whole).group(1))  # fmt: skip
+    sources = sorted(f"media/video/{name}" for name in {"index.html", *loads(composed)})
+    differ = []
+    if sorted(stamped["sources"]) != sources:
+        differ.append("the files the composition loads")
+    if sorted(stamped["film"]) != sorted(f"web/landing/{name}" for name in shown):
+        differ.append("the files the page shows")
+    differ += [name for name, recorded in {**stamped["sources"], **stamped["film"]}.items()
+               if not (root / name).is_file() or sha256(root / name) != recorded]  # fmt: skip
+    if stamped["tools"] != {name: package["devDependencies"][name] for name in STAMPED_TOOLS}:
+        differ.append("the versions package.json pins")
+    if stamped["steps"] != {name: package["scripts"][name] for name in STAMPED_STEPS}:
+        differ.append("the commands package.json runs")
+    return differ
+
+
+def test_the_film_is_the_one_rendered_from_the_composition_as_it_is() -> None:
+    """The test above holds the composition's terminal to what `check` prints, and this one
+    the film to the composition: a change to a line of `check`, a caption or a drawing must be
+    rendered before it is committed. The film rendered on 2026-11-07 ended on 13 warnings, and
+    every later change of that count reached the composition and never the film."""
+    assert unrendered(ROOT) == [], "render the film again: `npm run build` in media/video"
+
+
+def test_a_composition_changed_without_a_render_or_a_film_changed_alone_is_caught(
+    tmp_path: Path,
+) -> None:
+    stamped = json.loads((ROOT / "media" / "video" / "rendered.json").read_text(encoding="utf-8"))
+    for name in ("media/video/rendered.json", "media/video/package.json",
+                 "web/landing/index.html", *stamped["sources"], *stamped["film"]):  # fmt: skip
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes((ROOT / name).read_bytes())
+    assert unrendered(tmp_path) == []
+    composition = tmp_path / "media" / "video" / "index.html"
+    before = composition.read_text(encoding="utf-8")
+    after = before.replace('["ok", "0 failing, ', '["ok", "0 failing, 1', 1)
+    assert after != before, "the composition's last line of `check` is no longer where it was"
+    composition.write_bytes(after.encode("utf-8"))
+    film = tmp_path / "web" / "landing" / "media" / "vord.mp4"
+    film.write_bytes(film.read_bytes() + b"\0")
+    assert unrendered(tmp_path) == ["media/video/index.html", "web/landing/media/vord.mp4"]
+    for changed in (before.replace('src="assets/', 'src="assets/new-', 1),
+                    before + "<style>p { background: url('assets/x.svg') }</style>"):  # fmt: skip
+        composition.write_bytes(changed.encode("utf-8"))
+        assert "the files the composition loads" in unrendered(tmp_path)
+
+
+#: Stand-ins for the four steps of the build, run by build.mjs in a copy of the folder: each
+#: writes what its step writes, or fails, or changes what the build noted before it began,
+#: or (any other name) writes nothing.
+STAND_INS = """import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const step = process.argv[2];
+if (step === "render") {
+  mkdirSync("renders", { recursive: true });
+  writeFileSync("renders/vord-raw.mp4", "raw");
+}
+if (step === "encode") {
+  const raw = readFileSync("renders/vord-raw.mp4", "utf8");
+  writeFileSync("../../web/landing/media/vord.mp4", "film of " + raw);
+}
+if (step === "poster") writeFileSync("../../web/landing/media/vord-poster.png", "still");
+if (step === "fail") process.exit(3);
+if (step === "edit") writeFileSync("index.html", readFileSync("index.html", "utf8") + "<!-- -->");
+if (step === "upgrade") {
+  writeFileSync("node_modules/hyperframes/package.json", JSON.stringify({ version: "0.0.1" }));
+}
+"""
+#: A file loaded in each form LOADS reads, and addresses that are not files of the folder.
+EVERY_FORM = """
+<link rel="preconnect" href="https://fonts.example.org"><a href="#top">top</a>
+<script src="//cdn.example.org/x.js"></script>
+<img srcset="assets/a.svg 1x, assets/b.svg 2x" src='assets/c.svg?v=2#part' alt="">
+<style>@import "extra.css"; p { background: url(assets/d.svg) }
+q { background: url( "assets/d.svg#x" ) }</style>
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_the_build_records_only_a_film_it_made_from_what_it_noted(tmp_path: Path) -> None:
+    """`npm run build` runs build.mjs, which notes what the film is made from and with, runs the
+    four steps, and writes the record only when each step succeeded and nothing it noted changed
+    meanwhile. So no record can name a film that its own run did not make. Its reading of the
+    composition's loads is the test's: the composition here names files in each form."""
+    stamped = json.loads((ROOT / "media" / "video" / "rendered.json").read_text(encoding="utf-8"))
+    for name in ("media/video/build.mjs", "web/landing/index.html", *stamped["sources"]):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes((ROOT / name).read_bytes())
+    folder = tmp_path / "media" / "video"
+    (tmp_path / "web" / "landing" / "media").mkdir()
+    (folder / "stand-ins.mjs").write_bytes(STAND_INS.encode("utf-8"))
+    extra = ("assets/a.svg", "assets/b.svg", "assets/c.svg", "assets/d.svg", "extra.css")
+    for name in extra:
+        (folder / name).write_bytes(name.encode("utf-8"))
+    composition = folder / "index.html"
+    composed = composition.read_bytes() + EVERY_FORM.encode("utf-8")
+    record = folder / "rendered.json"
+
+    def install(versions: dict[str, str]) -> None:
+        for tool, version in versions.items():
+            (folder / "node_modules" / tool).mkdir(parents=True, exist_ok=True)
+            (folder / "node_modules" / tool / "package.json").write_text(
+                json.dumps({"name": tool, "version": version}), encoding="utf-8")
+
+    def build(**instead: str) -> bool:
+        steps = {step: f"node stand-ins.mjs {instead.get(step, step)}"
+                 for step in ("render", "encode", "poster", "vtt")}  # fmt: skip
+        package = {"scripts": steps, "devDependencies": stamped["tools"]}
+        (folder / "package.json").write_text(json.dumps(package), encoding="utf-8")
+        composition.write_bytes(composed)
+        install(stamped["tools"])
+        record.unlink(missing_ok=True)
+        done = subprocess.run(["node", "build.mjs"], cwd=folder, capture_output=True, text=True,
+                              timeout=120)  # fmt: skip
+        assert (done.returncode == 0) == record.is_file(), done.stderr
+        return done.returncode == 0
+
+    assert build(), "a build whose steps all succeeded was not recorded"
+    assert unrendered(tmp_path) == []
+    recorded = json.loads(record.read_text(encoding="utf-8"))["sources"]
+    assert {f"media/video/{name}" for name in extra} < set(recorded)
+    assert not [name for name in recorded if re.search(r"example|[#?]|node_modules", name)]
+    assert not build(encode="fail"), "a record of a build one of whose steps failed"
+    assert not build(poster="edit"), "a record of a composition changed during its build"
+    assert not build(poster="upgrade"), "a record of a HyperFrames changed during its build"
+    # A step that succeeds and writes nothing, with what an earlier build wrote still on disk.
+    assert not build(render="nothing"), "a record of a film encoded from an earlier render"
+    assert build()
+    assert not build(encode="nothing"), "a record of a film an earlier build encoded"
+    assert build()
+    assert not build(poster="nothing"), "a record of a still an earlier build cut"
 
 
 @each_page

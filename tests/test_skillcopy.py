@@ -80,13 +80,15 @@ def test_the_skills_a_checkout_copies_are_the_plugins_own() -> None:
 
 def test_the_wheel_carries_the_plugins_skills_and_no_copy_is_kept_in_the_package() -> None:
     """The wheel takes `plugin/skills` as `manuscript_guard/skills` when it is built. A copy
-    kept under `src/` instead would be a second source, free to drift from the first."""
+    kept under `src/` instead would be a second source, free to drift from the first. The one
+    other file it takes from outside the package is `docs/features.yaml`, which `serve` lists."""
     pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
     heading = "[tool.hatch.build.targets.wheel.force-include]"
     assert heading in pyproject
     section = pyproject.split(heading, 1)[1].split("\n[", 1)[0]
     forced = re.findall(r'^"([^"]+)"\s*=\s*"([^"]+)"', section, re.MULTILINE)
-    assert forced == [("plugin/skills", "manuscript_guard/skills")]
+    assert forced == [("plugin/skills", "manuscript_guard/skills"),
+                      ("docs/features.yaml", "manuscript_guard/data/features.yaml")]
     assert not (REPO / "src" / "manuscript_guard" / "skills").exists()
 
 

@@ -1903,10 +1903,19 @@ def test_an_option_written_in_full_is_still_read(project: Path, capsys) -> None:
 COMMAND_LINES = Path(__file__).resolve().parent / "data" / "command_lines.json"
 
 
+def _typed_samples() -> dict[object, str]:
+    """A value each type of its own takes. Any other argument is given `x`, which text and a
+    path take: a new type that refuses it joins this table, or `tests/test_serve.py`, which
+    parses every line drawn here, fails on its line."""
+    from manuscript_guard import cli
+
+    return {int: "1", float: "1", cli._seconds: "60"}
+
+
 def _sample_value(action: argparse.Action, choice: object = None) -> str:
     if action.choices:
         return str(next(iter(action.choices)) if choice is None else choice)
-    return "1" if action.type in (int, float) else "x"
+    return _typed_samples().get(action.type, "x")
 
 
 def _sample_values(action: argparse.Action, optional_too: bool, choice: object = None) -> list[str]:

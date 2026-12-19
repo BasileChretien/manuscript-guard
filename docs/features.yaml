@@ -930,6 +930,22 @@ features:
       The underline covers the word at a finding's column; a LaTeX file is read on save only,
       and as the author types only G2's pass over the file runs (Known gaps).
 
+  - id: engine-capabilities
+    stage: check
+    title: What the engine can do
+    says: >-
+      Tells a front end, such as the desktop app, every command with its arguments, every
+      gate, feature and finding code, so that it can offer each one the day the engine has
+      it; and holds the front end's map to that list, so that one which has not caught up
+      fails its test.
+    status: partial
+    commands: [serve]
+    tests: [tests/test_serve.py]
+    docs: docs/serve.md
+    limits: >-
+      It describes the commands and runs none of them yet; a code's gates are listed only
+      where the source names them where the finding is made (Known gaps).
+
   - id: journal-rules
     stage: check
     title: The journal's rules

@@ -16968,6 +16968,26 @@ What papers converted from Word showed (see "What papers converted from Word sho
     `.venv`, or one its settings name through `python.defaultInterpreterPath`, which a
     workspace may set: the extension then runs `python -m manuscript_guard` from it. It runs in
     a trusted workspace only. Accepted.
+- **`serve` lists what the engine's source declares, and runs no command yet**
+  ([serve.md](../serve.md)). It describes each command for a front end to draw, and running
+  one through it is the next stage's (DESIGN.md, "The desktop app follows the engine, which
+  says what it can do"). Accepted.
+  - A code's gates are those the source names where the finding is made: the gate given to
+    the call that makes it, as text or as a name bound to text in its module or imported from
+    another, or the gate of a helper of the same module that is handed the code and makes a
+    finding or an item of `audit`'s report with it. A code made
+    in a module that names no gate, and handed on by a gate, is listed with none:
+    `binding-in-table`, made in `tables.py`, is one. Pinned by
+    `tests/test_serve.py::test_a_code_made_where_no_gate_is_named_has_none`.
+  - A code `audit` or `compare` gives directly to an item of its own report, and not to a
+    finding or to a helper handed the code, is not listed: `abstract-conflict` is one. Pinned by
+    `tests/test_serve.py::test_a_code_an_audit_report_makes_as_its_own_item_is_not_listed`.
+  - No code has a text of help of its own: a finding carries its message and its hint, and
+    the route names the skill that answers it. Accepted.
+  - A path, a date or a duration is a string to a front end, which checks nothing of it
+    before the command does. Accepted.
+  - A code made as the engine runs is listed by its start, `design-`, and a front end's map
+    names the start, not each code. Accepted.
 
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the

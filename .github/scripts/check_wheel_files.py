@@ -22,7 +22,8 @@ PACKAGE_DIR = "src/manuscript_guard"
 
 # Tracked outside the package and taken into it when the wheel is built (pyproject.toml,
 # force-include): where git has them, and where the wheel does.
-FORCED = {"plugin/skills/": "manuscript_guard/skills/"}
+FORCED = {"plugin/skills/": "manuscript_guard/skills/",
+          "docs/features.yaml": "manuscript_guard/data/features.yaml"}
 
 
 def wheel_files(wheel: Path) -> set[str]:

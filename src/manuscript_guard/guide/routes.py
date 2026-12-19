@@ -297,6 +297,11 @@ ROUTES: dict[str, Route] = {
     # what a statement holds when it is sent.
     **_all("submission-pack", None, "statement-placeholder", "data-deposit-promised",
            "statement-printed-twice"),
+    # What an audit asks the author of a number of the Abstract (`auditing.abstract`): one
+    # found only where the paper reports nothing, a Background figure given nowhere. The
+    # skill puts each to the author as it is written.
+    **_all("paper-audit", None, "question-number-only-in", "question-background-unsourced",
+           who="author"),
     # What only the authors can answer, put to them in its exact words (`ask-authors`).
     **_all("project-setup", None, "author-question-open", who="author"),
     **_all("manuscript-writing", ("check",), "section-empty"),

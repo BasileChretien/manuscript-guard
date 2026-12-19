@@ -29,7 +29,7 @@ It needs Node 22 or later, FFmpeg on `PATH` and a Chrome that HyperFrames can fi
 cd media/video
 npm ci
 npm run check    # lint, runtime errors, layout, contrast
-npm run build    # render, encode, poster, captions, and their record
+npm run build    # render, encode, poster, captions, and a record of the film
 ```
 
 `build` runs four steps, which can be run one at a time:

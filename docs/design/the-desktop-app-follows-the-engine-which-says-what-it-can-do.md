@@ -1,0 +1,279 @@
+# The desktop app follows the engine, which says what it can do
+
+On 2026-12-17 Basile chose to build a free, open-source desktop app that covers every stage
+of a paper, from starting the project to answering the reviewers and auditing other people's
+papers. A feasibility study had recommended a narrower app, for verification only; he
+answered "Keep full scope". He added a rule that shapes everything below: "The desktop app
+must be based on the engine. Engine developments must be followed by the desktop app." So
+the engine is not frozen while the app is built. The app reads what the engine can do from
+the engine itself, and a test fails when the app has not caught up.
+
+This page sets out the app's stages in order, then the first one in detail. The first stage
+lives in this repository, because it is part of the engine.
+
+## What was decided on 2026-12-17, and is not asked again
+
+Basile answered eight questions that day, each the recommended option except the scope:
+
+- **Two repositories.** `manuscript-guard serve` and everything the engine promises go in
+  this repository, with tests. The app (its shell, screens, packaging, signing and
+  translations) goes in a new repository, `manuscript-guard-desktop`, which pins released
+  engines. Creating that repository is his to do.
+- **Claude.** Subscribers use their own Claude Code with the plugin and an MCP server, while
+  the app shows the project. Inside the app, Claude is used with an API key only. He writes to
+  Anthropic about launching `claude` from the app.
+- **The assistant.** For users with an API key or a local model, a built-in assistant with a
+  closed list of tools and no shell, which proposes edits as diffs, on any provider. Coding
+  agents, through the Agent Client Protocol, write analysis code only.
+- **Installs.** The app asks before it installs anything, and engine updates arrive as signed
+  app releases. The command line keeps its daily update with no question.
+- **Signing.** A Microsoft Store MSIX for the alpha, unsigned builds for testers only, then
+  SignPath once there are users. Windows first; macOS and Linux at 1.0.
+- **Literature review** is built here, on PubMed, Europe PMC, OpenAlex and Crossref and the
+  engine's quote checks, without PaperQA2.
+- **The engine keeps developing**, and the app follows each release: a bot opens a pull
+  request in the app's repository for each engine release, and app releases are batched.
+
+## The rule that holds the stages together
+
+Every stage pairs work a model can help with and a record the engine checks: the model
+drafts, the engine verifies, and the person decides. A stage whose record the engine cannot
+check yet ships labelled "assisted, not verified", never as verified.
+
+So the engine's half of a stage comes first. Where a stage needs something the engine does
+not have (screening records for a literature review, for instance), it is built here, with a
+gate and with tests, before the app has a screen for it. The app's screens show what the
+engine decided and put the person's questions to them. No rule of the app decides whether a
+manuscript is clean, and nothing the app does can be done differently by the command line,
+the hooks or CI.
+
+## The stages, in order
+
+The engine stages are pull requests to this repository. The app releases are releases of
+`manuscript-guard-desktop`, each usable on its own.
+
+| Stage | What it adds | What verifies it | Done when |
+|---|---|---|---|
+| **E1** (this page) | `serve`, which answers a `capabilities` request and checks an app's map against it | The capabilities document is held to `--help`, `docs/gates.md`, `docs/features.yaml` and the codes the source reports | A map that lacks one command, gate, feature or code fails |
+| **E2** | Any command run through `serve`, as a job: its progress, its output as it comes, cancelling it, its exit status and its `--json` | The job runs the same command line the terminal would; the tests compare the two | A test client runs a whole project through `serve` |
+| **E3** | Findings that carry their values apart from their message; a `doctor` that asks before it installs; the MCP server | The findings' keys stay as they are (`keys.SCHEME`); the CLI's daily update is unchanged | A finding can be translated without reading its message |
+| **0.1** Audit and check | The shell and installer on Windows; a screen for any command, drawn from its arguments; a findings view; audit, check, build; providers; the parity test and the bot | Every gate, as now | Ten people who do not program check or audit a paper without help |
+| **0.2** Write and respond | An editor that talks to `lsp`; the built-in assistant; the reviewer-response workspace; the AI-use log | `lsp`, the guard's hooks, `reworded`, G13 | An assistant cannot write a machine-written file or claim a change it did not make |
+| **0.3** Review and submit | Panel and referee workspaces, the co-author reading view, the submission checklist | G11, approvals bound to what was read, `sign` | A panel round and a submission pack made from the app alone |
+| **0.4** Start and analyse | A wizard over `setup`; the plan drafted and held by G12; a run panel; coding agents on the vault's synthetic copy | G12, G1, the vault | A project goes from question to bound results, and no agent reads the real data |
+| **0.5** Literature review | First here: the search strategy recorded, duplicates removed, two readers screening, extraction quoting its source, PRISMA counts as bound values. Then its workspace | The quote-in-source gate, and the gate the screening records get | A small review's flow-diagram counts are bound values |
+| **0.6** Other languages | The app in Japanese, Simplified Chinese and French; findings translated from their values (E3) | The parity test, extended to the translations | Testers working in Japanese and in Chinese do the tasks of 0.1 to 0.3 |
+| **1.0** | macOS and Linux | The same tests on each system | |
+
+The study estimated 24 to 30 months to 1.0 for one person working with Claude Code, with the
+engine still developing. That is an estimate, not a measurement.
+
+## Stage 1: the engine says what it can do
+
+The app draws a screen for any command from that command's arguments, and a findings view
+for any finding. For that it needs, from the engine it bundles, every command with its
+arguments, every gate, every feature and every finding code. Stage 1 gives it that, and gives
+the app's repository the test that fails when the app's map lacks one of them.
+
+### `serve`, beside `lsp`
+
+There is no `serve` command yet. The nearest piece is `lsp`, the language server of
+2026-12-16 (#1130, #1132, #1141), which an editor starts.
+
+**Proposed: a new command, `serve`, and `lsp` left as it is** (question 2 below). `lsp`'s
+contract is the Language Server Protocol's: it waits for an editor's `initialize`, keeps the
+documents the editor opens, and publishes diagnostics. What the app asks for (what the
+engine can do now; jobs, findings and settings later) is none of that, and its contract is
+this project's to version. The VS Code extension would carry requests it never sends if they
+were added to `lsp`. The app's editor (0.2) starts `lsp` the way the VS Code extension does,
+and the app starts `serve` for everything else.
+
+The two would share what they can. `serve` would be written on pygls's JSON-RPC server
+(`pygls.server.JsonRPCServer`, which pygls's `LanguageServer` is built on; read in pygls 3.0.0
+on 2026-12-19), with the same framing as `lsp`. It would need the `[editor]` extra, as `lsp`
+does, and say which command installs it where it is missing (`cli_editor.install_command`).
+pygls already handles a request cancelled by the client and the reports of work in progress,
+which E2's jobs need.
+
+### The channel
+
+**Proposed** (question 3): JSON-RPC 2.0 over the command's standard input and output, in
+Content-Length frames, the base protocol of LSP. Nothing else is printed to standard output;
+the log goes to standard error. There is no network port. The app starts
+`<its Python> -m manuscript_guard serve`. One client library in the app (vscode-jsonrpc, MIT)
+then speaks to both `lsp` and `serve`, and the tests reuse the framing of
+`tests/lsp_client.py`.
+
+Stage 1 answers four messages:
+
+- `capabilities`, with no parameters: the document below.
+- `parity`, with an app's map: what the map lacks and what it names that the engine does
+  not have.
+- `shutdown`, then the notification `exit`, which ends the process. The end of standard input
+  ends it too.
+
+### The capabilities document
+
+Each part is read from where the engine already keeps it. Nothing in the document is written
+by hand.
+
+- **`version`** is the number of the document's shape (question 5), and **`engine`** the
+  package's version.
+- **`commands`**: every command `--help` lists, which is every command but `hook`, as
+  `docs/commands.md` lists them. For each: its group and whether it is one of the daily
+  commands (`cli.COMMAND_GROUPS`, `cli.DAILY_COMMANDS`); its line of help and its
+  description; its arguments as a JSON Schema; how each argument is written on the command
+  line; its output; and the features that name it.
+- **`groups`**: the six groups, in order.
+- **`gates`**: the gates `docs/gates.md` lists, read as `tests/test_docs.py` reads them (each
+  gate module's `GATE`), with the words `gates.GATES` gives them.
+- **`features`** and **`work_stages`**: the entries and the stages of `docs/features.yaml`,
+  as written.
+- **`paper_stages`**: the stages a paper moves through (`policy.STAGES`), with what each means
+  (`policy.DESCRIPTIONS`). These are not the stages of `docs/features.yaml`, and the two keep
+  their own names in the document.
+- **`codes`**: every finding code the package reports. For each, the gates the source makes it
+  under where it names them, the stage from which it fails (`policy.binds_at`), and the route
+  `next` gives it: the skill that answers it, the command that does the work and whose action
+  it is (`guide.routes`). The codes made at run time are listed by the start they are made
+  with; there is one today, `design-`.
+- **`output_schemas`**: the JSON Schemas, from `contracts/schemas/`, of the outputs the
+  commands name.
+
+**Arguments.** Each command's arguments become one JSON Schema object, with a property for
+each argument argparse holds, keyed by its `dest`, and `--help` left out. A flag
+(`store_true`) is a boolean. An argument given more than once (`append`, `extend`) or taking
+several values (`nargs`) is an array. A fixed list of values (`choices`) is an `enum`. `type=int`
+is an integer; a path, a duration (`_seconds`) and anything else are strings, and the document
+says which. `default`, `required` and `description` come from argparse. The options argparse
+holds apart (four groups today) are listed, so that a screen holds them apart too. Each
+property says how the argument is written: its option in full (the parser takes no
+abbreviation, `cli._Parser`) or its place among the positionals. A test builds, from the
+document, the command line for each of the 218 lines `tests/test_cli.py` records, and parses
+it to what the recorded line parses to. So the screen the app draws can reach every option.
+
+**Output.** Seventeen commands take `--json` today. The document names, for each, the schema
+its output follows where one exists, and says where none does. A table in the module holds
+this, and a test holds every command with a `--json` option to a row of it.
+
+**`docs/features.yaml` in the wheel.** The wheel does not carry `docs/` today. It would take
+`docs/features.yaml` as it takes the skills, by `force-include` into
+`manuscript_guard/data/features.yaml`; in a checkout the package reads it from `docs/`, as
+`skillcopy.shipped` finds the skills. The test that builds a wheel checks that it carries the
+file. The file keeps its one home.
+
+**The codes** (question 4). The engine has no list of its codes while it runs. The only list
+is the walk of the source in `tests/test_guide.py` (`reported_codes`): it reads each value
+given as a finding's `code`, each code the stage policy lists, and the codes the review gate's
+seal makes. On 2026-12-19 it found 763 codes and one start of a code made at run time, and took
+27 s on this machine. That is too slow for each start of the app, and it needs the source as
+text. **Proposed:** the walk moves into `tools/finding_codes.py`, which writes
+`src/manuscript_guard/data/finding_codes.json`; `tests/test_guide.py` imports the walk from
+there; and a test walks the source again and compares the file byte for byte, as the other
+derived files are held. A pull request that adds a code then runs that command, and the test's
+message names it, as `python tools/feature_map.py` is named for a feature.
+
+The engine has no text of help for each code. A finding carries its own message and hint,
+which the findings view shows, and the route names the skill that answers the code. A sentence
+for each of 763 codes is not part of stage 1.
+
+### The version of the document
+
+**Proposed** (question 5): `version` is an integer, raised only when the document's shape
+changes so that an app that read the old shape would misread the new one: a field removed or
+renamed, or its meaning changed. A field added does not raise it. A command, gate, feature or
+code added or removed is content, not shape, and the parity test is what reads it. The
+document's schema is `contracts/schemas/capabilities.schema.json`. A test keeps the schema's
+digest beside the number, so that a change to the schema is a decision: raise the number, or
+record the new digest under the same number when only a field was added. An app given a
+number it does not know says which engine it needs and draws nothing from the document.
+
+### The parity rule
+
+**Proposed** (question 6): the rule lives in the engine. The app's repository keeps its map, a
+JSON file listing every command, gate, feature, code and start of a code, each with how the app
+shows it: by a screen of its own (`screen`) or by the screen drawn from the engine's
+description (`generic`). Its schema is `contracts/schemas/app-map.schema.json`. `parity` answers
+with two lists:
+
+- `missing`: what the engine has and the map does not list. An engine release that adds a
+  command fails the app's test until someone decides how the app shows it.
+- `unknown`: what the map lists and the engine no longer has. An engine release that renames
+  or removes something the app names fails too, which is how a screen that calls a command
+  that is gone is found before the app ships.
+
+The app's test starts the engine it bundles, sends `parity` with its map, and fails on any
+item in either list. The rule, and the case that shows it fails, are tested here. A second test
+in the app's repository, which checks each call a screen of its own makes against the engine's
+schemas, comes with 0.1 and is not part of this stage.
+
+### What stage 1 adds to the repository
+
+- `serve`, its row in `docs/commands.md` (Checking & Audit, after `lsp`), an entry in
+  `docs/features.yaml` (stage `check`, beside the editor's) with the map redrawn, and
+  `docs/serve.md`, which says what the requests and the document hold for anyone writing a
+  front end.
+- The derived codes file and its tool; `docs/features.yaml` in the wheel; the two schemas.
+- Tests, starting `serve` as a process and speaking to it as the app will:
+  - `capabilities` lists exactly the commands `--help` lists, the gates `docs/gates.md` lists,
+    the entries of `docs/features.yaml` and the codes of the derived file, and the document
+    follows its schema;
+  - the command lines built from the document parse as the 218 recorded ones do;
+  - `parity` with the document's own map is empty. With one command, one gate, one feature
+    and one code taken out, `missing` names exactly those four; with an invented name added,
+    `unknown` names it. These are the failing cases;
+  - without pygls, `serve` exits 2 and names the install command, and `cli` imports neither
+    pygls nor lsprotocol at start (`tests/test_lazy_imports.py`);
+  - a row in `tests/test_reads_nothing.py`, as `lsp` has, with no `exits`, since the command
+    waits on its input.
+- `tests/test_docs.py`, `tests/test_features.py` and `tests/test_cli.py` pass with the rows
+  added.
+
+### Limits, for Known gaps with the code
+
+- A code's gates are listed only where the source names them where the finding is made.
+- No code has help text of its own.
+- In stage 1 `serve` describes the commands and runs none of them. That is E2.
+- A path, a date or a duration is a string to the screen, which checks nothing about it
+  before the command does.
+- A code made at run time is listed by the start it is made with.
+
+## The app's shell (question 1)
+
+The shell is decided in the app's repository, and asked here because the client of `serve`
+follows from it. **Proposed:** Tauri 2, with a TypeScript web interface, and the Python engine
+as a process the shell starts. On Windows, Tauri uses WebView2, which ships with Windows 10
+and 11, so there is no browser engine to bundle. Its messages between window and shell are
+refused unless a capabilities file allows them, and its updater checks a signature that cannot
+be turned off. The project's web pages (the audit page, the landing page, the reading view)
+are web interfaces already. The costs are a little Rust, and WebKitGTK on Linux, which lags.
+Electron gives the same Chromium on every system and mature updaters, for an installer the
+study estimated 80 to 150 MB larger (not measured), and needs more hardening. PySide6 keeps
+everything in Python, but the web pages would be written again, and showing HTML needs
+QtWebEngine, which brings back a browser engine and its licence notices.
+
+## The questions put to Basile
+
+Each was put in a question box, with the recommended option first. His answers replace the
+"Proposed" above.
+
+1. The app's shell and stack.
+2. `serve` beside `lsp`, or `lsp` extended.
+3. The channel and the shape of a request.
+4. Where the list of finding codes comes from.
+5. How the capabilities document is versioned.
+6. Where the parity rule lives.
+
+## Not in this design
+
+Running commands through `serve` (E2). Findings carrying their values, the `doctor` that asks,
+and the MCP server (E3). Anything of the app's repository: the shell's code, the screens, the
+packaging, the signing, the map itself and the bot.
+
+## The order of the work
+
+This page first. Then stage 1, in one pull request: the codes tool and its file,
+`docs/features.yaml` in the wheel, the two schemas, the capabilities module, `serve` with
+`capabilities` and `parity`, the tests and the rows, and `docs/serve.md`. Then the app's
+repository, once Basile has made it, with its map written from the first document `serve`
+gives.

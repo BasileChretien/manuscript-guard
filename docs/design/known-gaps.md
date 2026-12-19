@@ -16996,6 +16996,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
     who can write to this repository would be taken for the release, and its script run
     beside the key, which can write to the edition's repository and nowhere else. Pinned by
     `tests/test_skills_edition.py::test_the_edition_is_written_from_the_newest_tag_a_limit_known_gaps_names`.
+  - Its manifest names its privacy policy in `privacyPolicyUrl`, the one place Anthropic's
+    directory reads it from, and Claude Code 2.1.119, the oldest version the plugin was
+    verified with, refuses that key ("Unrecognized key"). Claude Code's plugins reference
+    says Claude Code ignores it at load time, and that `claude plugin validate` stopped
+    calling it unknown in 2.1.281; a version older than that may refuse the edition. CI's plugin-manifests job
+    checks the manifest whole with the latest release and, at 2.1.119, without that key.
+    Pinned by
+    `tests/test_skills_edition.py::test_only_the_oldest_claude_code_checks_the_edition_without_its_privacy_link`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

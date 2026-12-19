@@ -6,13 +6,14 @@
 Anthropic's plugin directory lists a plugin with command hooks only from an organization it
 has verified, so it lists manuscript-guard as manuscript-guard-skills: the skills of
 `plugin/skills`, byte for byte, a manifest of its own, a marketplace that lists it alone, the
-plugin's icon, the licence, and a README that says what is missing and where the full plugin
-is. Nothing of it is kept in this repository. On each release,
-.github/workflows/skills-edition.yml runs this at the release's tag with `--release` and
-pushes what it writes to https://github.com/BasileChretien/manuscript-guard-skills, the
-repository the directory reads. tests/test_skills_edition.py holds what it writes, and CI's
-plugin-manifests job validates it. It imports only the standard library, so that the job
-holding the key to that repository installs nothing.
+plugin's icon, the licence, a README that says what is missing and where the full plugin
+is, and the privacy policy the directory asks for. Nothing of it is kept in this
+repository. On each release, .github/workflows/skills-edition.yml runs this at the release's
+tag with `--release` and pushes what it writes to
+https://github.com/BasileChretien/manuscript-guard-skills, the repository the directory reads.
+tests/test_skills_edition.py holds what it writes, and CI's plugin-manifests job validates
+it. It imports only the standard library, so that the job holding the key to that repository
+installs nothing.
 """
 
 from __future__ import annotations
@@ -33,6 +34,12 @@ NAME = "manuscript-guard-skills"
 #: The repository the release workflow pushes the edition to.
 TARGET = "BasileChretien/manuscript-guard-skills"
 HOME = "https://github.com/BasileChretien/manuscript-guard"
+#: Where the directory, and anyone, reads the edition's privacy policy: its file on the
+#: branch the release pushes.
+PRIVACY_URL = f"https://github.com/{TARGET}/blob/main/PRIVACY.md"
+#: What the edition's manifest says of itself besides what it takes from the full plugin's:
+#: the directory's listing reads both.
+OWN_LINKS = {"repository": f"https://github.com/{TARGET}", "privacyPolicyUrl": PRIVACY_URL}
 #: What the edition's manifest takes from the full plugin's, as it is there. Any other key is
 #: left out, so that a component the full plugin declares in its manifest (`hooks`,
 #: `mcpServers`) never comes with it.
@@ -109,9 +116,84 @@ and other agent tools install the skills.
 ## What sends data
 
 {{sends}}
+[PRIVACY.md]({PRIVACY_URL}) is the edition's privacy policy.
+
 ## Licence
 
 MIT, as `LICENSE` says. Alpha: the skills and the package change with each release.
+"""
+
+PRIVACY = f"""\
+# Privacy
+
+The privacy policy of manuscript-guard-skills, the skills of
+[manuscript-guard]({HOME})
+as a plugin without hooks. Its author runs no service for it: the plugin has no account, no
+server and no telemetry. Nothing reaches its author unless a person posts it, as a report on
+manuscript-guard's public issue tracker (see "Reports of a fault" below).
+
+## What the plugin is
+
+Instructions for an agent, and nothing that runs: no hooks, no MCP server and no script. The
+skills tell the agent which commands of the manuscript-guard Python package to run on the
+author's own project, and the agent runs them on the author's machine.
+
+## What it reads and stores
+
+A project is a folder on the author's machine, and the commands read and write its files
+there. Some of these files hold personal data:
+
+- `authors.yaml`: each author's name, degrees, email address, ORCID identifier,
+  affiliations, contributions, funding and competing interests; who declared the use of AI;
+  and the people named in roles such as the statistician, the data custodian and the ethics
+  lead, who need not be authors, with their email address, ORCID identifier and
+  organisation where given.
+- The records of what people decided: the name or ORCID identifier of an author who approves
+  the manuscript or signs off a finding, of a person whose review is recorded, and of a
+  co-author whose answers or Word comments are brought back.
+- The study's data, which may be about people, read where the author keeps them. The agent
+  can read them like any other file unless the operating system keeps it out, through
+  another account, a container or a volume that is not mounted: nothing in this plugin does.
+  `manuscript-guard vault check` says whether the session it runs in can read them, and
+  [the vault]({HOME}/blob/main/docs/vault.md) describes each setup.
+
+These files stay where the author keeps them. They leave the machine only as the author sends
+them: in a built document, a submission, a repository the author pushes to, or through the
+commands below.
+
+Outside any project, the package keeps a record of each failure of its own, the newest
+twenty, in a folder of the user's: the versions, the system's name, the command and the
+names of its flags, the place in the code, and the error's message with paths, addresses,
+secrets and authors' names taken out. Nothing is sent.
+`MANUSCRIPT_GUARD_NO_REPORTS=1` records nothing.
+
+The agent that follows the skills reads the project's files as it works, and what it reads
+goes to the provider of its model, under that provider's terms. The plugin adds no other
+recipient.
+
+## What sends data
+
+{{sends}}
+## Reports of a fault
+
+After a failure of the tool's own, or a check that got something wrong, the skills have the
+agent offer `manuscript-guard report-issue`. It writes a report from the failure's record, or
+from a short made-up text that shows the fault, and gives the address of manuscript-guard's
+GitHub issue page with the report filled in. It sends nothing itself. The person reads and
+edits the report, and only their own click on Submit posts it, publicly, under GitHub's
+terms. The skills tell the agent never to put the manuscript's own sentences in it unasked.
+
+## How long data is kept
+
+The plugin's author receives only what a person posts as an issue, which stays public on
+GitHub until it is deleted. Each service a command sends data to keeps it under its own
+policy.
+
+## Questions
+
+Ask at [manuscript-guard's issues]({HOME}/issues).
+For something that should not be public, use the private vulnerability reporting that
+[SECURITY.md]({HOME}/blob/main/SECURITY.md) describes.
 """
 
 
@@ -124,12 +206,13 @@ def section(text: str, title: str) -> str:
 
 
 def manifest(full: dict) -> dict:
-    """The edition's plugin.json: its own name and description, and what `KEPT` names of the
-    full plugin's."""
+    """The edition's plugin.json: its own name, description and links, and what `KEPT` names
+    of the full plugin's."""
     missing = [key for key in KEPT if key not in full]
     if missing:
         raise SystemExit(f"plugin/.claude-plugin/plugin.json has no {', '.join(missing)}")
-    return {"name": NAME, "description": DESCRIPTION, **{key: full[key] for key in KEPT}}
+    kept = {key: full[key] for key in KEPT}
+    return {"name": NAME, "description": DESCRIPTION, **kept, **OWN_LINKS}
 
 
 def marketplace(edition_manifest: dict) -> dict:
@@ -175,6 +258,7 @@ def edition(release: str | None = None) -> dict[str, bytes]:
         ".claude-plugin/icon.png": (PLUGIN / ".claude-plugin" / "icon.png").read_bytes(),
         "LICENSE": (REPO / "LICENSE").read_bytes(),
         "README.md": README.format(skills=skills, sends=sends).encode("utf-8"),
+        "PRIVACY.md": PRIVACY.format(sends=sends).encode("utf-8"),
     }
     for path in sorted((PLUGIN / "skills").rglob("*")):
         if path.is_file():

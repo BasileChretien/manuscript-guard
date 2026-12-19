@@ -41,6 +41,7 @@ OWN = {
     ".claude-plugin/icon.png",
     "LICENSE",
     "README.md",
+    "PRIVACY.md",
 }
 
 
@@ -93,7 +94,8 @@ def test_its_manifest_is_the_plugin_s_under_a_name_of_its_own(edition, tool) -> 
     hooks away."""
     own, full = json.loads(edition[".claude-plugin/plugin.json"]), _full()
     assert own["name"] == NAME != full["name"]
-    assert set(own) == {"name", "description", *tool.KEPT}
+    assert set(own) == {"name", "description", *tool.KEPT, "repository", "privacyPolicyUrl"}
+    assert own["repository"] == f"https://github.com/{TARGET}"
     for key in tool.KEPT:
         assert own[key] == full[key], key
     assert "without its hooks" in own["description"]
@@ -149,6 +151,33 @@ def test_the_readme_is_one_the_directory_takes_and_says_what_is_missing(edition,
     assert install in plugin_readme
     for title in tool.SHARED:
         assert f"## {title}\n\n{tool.section(plugin_readme, title)}" in text, title
+
+
+def test_the_privacy_policy_the_manifest_names_is_a_file_the_edition_writes(edition, tool) -> None:
+    """The directory asks its submitter to confirm that the plugin's privacy policy describes
+    the data it handles. The edition's manifest names its PRIVACY.md on the branch the release
+    pushes, and the README points to it. It says what the project's files hold of people, and
+    what sends data in the plugin's own words, so that a command added to that section is in
+    the policy at the next release."""
+    own = json.loads(edition[".claude-plugin/plugin.json"])
+    assert own["privacyPolicyUrl"] == f"https://github.com/{TARGET}/blob/main/PRIVACY.md"
+    readme = edition["README.md"].decode("utf-8")
+    assert f"[PRIVACY.md]({own['privacyPolicyUrl']})" in readme
+    policy = edition["PRIVACY.md"].decode("utf-8")
+    for address in re.findall(r"\]\(([^)]+)\)", policy):
+        assert address.startswith("https://"), address
+    assert "no telemetry" in policy
+    assert "`authors.yaml`: each author's name, degrees, email address, ORCID identifier" in policy
+    assert "who need not be authors" in policy and "The study's data" in policy
+    # The one way anything reaches the author, which the skills offer, and the records it
+    # is written from, kept outside the project.
+    offered = [skill for skill in SKILLS.glob("*/SKILL.md")
+               if "report-issue" in skill.read_text(encoding="utf-8")]  # fmt: skip
+    assert offered and "`manuscript-guard report-issue`" in policy
+    assert "`MANUSCRIPT_GUARD_NO_REPORTS=1` records nothing" in policy
+    plugin_readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
+    sends = tool.section(plugin_readme, "What sends data")
+    assert f"## What sends data\n\n{sends}" in policy
 
 
 def test_a_section_the_plugin_s_readme_lacks_stops_the_edition(tool) -> None:
@@ -497,3 +526,26 @@ def test_every_action_is_pinned_to_a_commit_with_its_release_named() -> None:
     assert lines
     for line in lines:
         assert re.fullmatch(r"(- )?uses: [\w.-]+/[\w.-]+@[0-9a-f]{40} # v\d+(\.\d+)*", line), line
+
+
+def test_only_the_oldest_claude_code_checks_the_edition_without_its_privacy_link(tool) -> None:
+    """Claude Code 2.1.119 refuses `privacyPolicyUrl`, which only Anthropic's directory reads
+    (Known gaps, "The skills-only edition"). CI's plugin-manifests job takes that key, and no
+    other, out of the edition's manifest at 2.1.119 alone, after the edition is written and
+    before its manifest is validated, so that the latest checks the manifest whole."""
+    job = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))["jobs"][
+        "plugin-manifests"
+    ]
+    assert "2.1.119" in job["strategy"]["matrix"]["claude"]
+    steps = job["steps"]
+    runs = [step.get("run", "") for step in steps]
+    written = next(i for i, run in enumerate(runs) if "tools/skills_edition.py" in run)
+    (taken,) = [i for i, run in enumerate(runs) if "privacyPolicyUrl" in run]
+    manifest = "edition/.claude-plugin/plugin.json"
+    checked = next(i for i, run in enumerate(runs) if "validate" in run and manifest in run)
+    assert written < taken < checked
+    assert steps[taken]["if"] == "matrix.claude != 'latest'"
+    assert re.findall(r'del d\["(\w+)"\]', runs[taken]) == ["privacyPolicyUrl"]
+    assert "privacyPolicyUrl" in tool.OWN_LINKS
+    page = (REPO / "docs" / "design" / "known-gaps.md").read_text(encoding="utf-8")
+    assert "Claude Code 2.1.119" in page.split("Closed since, and why", 1)[0].split(f"**{GAP}**")[1]

@@ -80,7 +80,7 @@ the app's repository the test that fails when the app's map lacks one of them.
 There is no `serve` command yet. The nearest piece is `lsp`, the language server of
 2026-12-16 (#1130, #1132, #1141), which an editor starts.
 
-**Proposed: a new command, `serve`, and `lsp` left as it is** (question 2 below). `lsp`'s
+**Chosen: a new command, `serve`, and `lsp` left as it is** (Basile, 2026-12-19). `lsp`'s
 contract is the Language Server Protocol's: it waits for an editor's `initialize`, keeps the
 documents the editor opens, and publishes diagnostics. What the app asks for (what the
 engine can do now; jobs, findings and settings later) is none of that, and its contract is
@@ -88,21 +88,33 @@ this project's to version. The VS Code extension would carry requests it never s
 were added to `lsp`. The app's editor (0.2) starts `lsp` the way the VS Code extension does,
 and the app starts `serve` for everything else.
 
-The two would share what they can. `serve` would be written on pygls's JSON-RPC server
+The two share what they can. `serve` is written on pygls's JSON-RPC server
 (`pygls.server.JsonRPCServer`, which pygls's `LanguageServer` is built on; read in pygls 3.0.0
-on 2026-12-19), with the same framing as `lsp`. It would need the `[editor]` extra, as `lsp`
-does, and say which command installs it where it is missing (`cli_editor.install_command`).
-pygls already handles a request cancelled by the client and the reports of work in progress,
-which E2's jobs need.
+on 2026-12-19), with the same framing as `lsp`. It needs the `[editor]` extra, as `lsp` does,
+and says which command installs it where it is missing (`cli_editor.install_command`). pygls
+already handles a request cancelled by the client and the reports of work in progress, which
+E2's jobs need.
+
+**Rejected: `serve` on the standard library alone.** It would need no extra, but the framing,
+the dispatch and, for E2, cancelling and progress would be this project's to write and test.
+
+**Rejected: `lsp` extended with the app's requests.** One process fewer, but the app's
+contract would be bound to an editor's `initialize` and to the documents it opens, and the
+VS Code extension would carry requests it never sends.
 
 ### The channel
 
-**Proposed** (question 3): JSON-RPC 2.0 over the command's standard input and output, in
+**Chosen** (Basile, 2026-12-19): JSON-RPC 2.0 over the command's standard input and output, in
 Content-Length frames, the base protocol of LSP. Nothing else is printed to standard output;
 the log goes to standard error. There is no network port. The app starts
 `<its Python> -m manuscript_guard serve`. One client library in the app (vscode-jsonrpc, MIT)
 then speaks to both `lsp` and `serve`, and the tests reuse the framing of
 `tests/lsp_client.py`.
+
+**Rejected: one JSON message a line**, as MCP's standard-input transport does. It is easier to
+read by hand, and it would be a second framing beside `lsp`'s. **Rejected: HTTP on a loopback
+port.** Any HTTP tool could call it, but it needs a port, a random token and a check of each
+request's origin against DNS rebinding and cross-site requests, none of which a pipe needs.
 
 Stage 1 answers four messages:
 
@@ -117,7 +129,7 @@ Stage 1 answers four messages:
 Each part is read from where the engine already keeps it. Nothing in the document is written
 by hand.
 
-- **`version`** is the number of the document's shape (question 5), and **`engine`** the
+- **`version`** is the number of the document's shape (below), and **`engine`** the
   package's version.
 - **`commands`**: every command `--help` lists, which is every command but `hook`, as
   `docs/commands.md` lists them. For each: its group and whether it is one of the daily
@@ -162,16 +174,22 @@ this, and a test holds every command with a `--json` option to a row of it.
 `skillcopy.shipped` finds the skills. The test that builds a wheel checks that it carries the
 file. The file keeps its one home.
 
-**The codes** (question 4). The engine has no list of its codes while it runs. The only list
+**The codes.** The engine has no list of its codes while it runs. The only list
 is the walk of the source in `tests/test_guide.py` (`reported_codes`): it reads each value
 given as a finding's `code`, each code the stage policy lists, and the codes the review gate's
 seal makes. On 2026-12-19 it found 763 codes and one start of a code made at run time, and took
 27 s on this machine. That is too slow for each start of the app, and it needs the source as
-text. **Proposed:** the walk moves into `tools/finding_codes.py`, which writes
-`src/manuscript_guard/data/finding_codes.json`; `tests/test_guide.py` imports the walk from
-there; and a test walks the source again and compares the file byte for byte, as the other
+text. **Chosen** (Basile, 2026-12-19): the walk moves into `tools/finding_codes.py`, which
+writes `src/manuscript_guard/data/finding_codes.json`; `tests/test_guide.py` imports the walk
+from there; and a test walks the source again and compares the file byte for byte, as the other
 derived files are held. A pull request that adds a code then runs that command, and the test's
 message names it, as `python tools/feature_map.py` is named for a feature.
+
+**Rejected: the walk at run time.** No pull request would need the extra command, but the
+first request would take about 27 s, a walk that reads names through variables would move into
+the package, and it would need the source installed as text. **Rejected: a registry of the
+codes in the source**, each declared once in a table the findings use. It would hold best in
+the long run, and it is a change to all 763 codes at once.
 
 The engine has no text of help for each code. A finding carries its own message and hint,
 which the findings view shows, and the route names the skill that answers the code. A sentence
@@ -179,7 +197,7 @@ for each of 763 codes is not part of stage 1.
 
 ### The version of the document
 
-**Proposed** (question 5): `version` is an integer, raised only when the document's shape
+**Chosen** (Basile, 2026-12-19): `version` is an integer, raised only when the document's shape
 changes so that an app that read the old shape would misread the new one: a field removed or
 renamed, or its meaning changed. A field added does not raise it. A command, gate, feature or
 code added or removed is content, not shape, and the parity test is what reads it. The
@@ -188,13 +206,17 @@ digest beside the number, so that a change to the schema is a decision: raise th
 record the new digest under the same number when only a field was added. An app given a
 number it does not know says which engine it needs and draws nothing from the document.
 
+**Rejected: a major and a minor number**, the minor raised for a field added. It says a little
+more, and it is one more thing each pull request has to get right. **Rejected: the engine's
+version alone.** The app would have to know which of the engine's releases changed the shape.
+
 ### The parity rule
 
-**Proposed** (question 6): the rule lives in the engine. The app's repository keeps its map, a
-JSON file listing every command, gate, feature, code and start of a code, each with how the app
-shows it: by a screen of its own (`screen`) or by the screen drawn from the engine's
-description (`generic`). Its schema is `contracts/schemas/app-map.schema.json`. `parity` answers
-with two lists:
+**Chosen** (Basile, 2026-12-19): the rule lives in the engine. The app's repository keeps its
+map, a JSON file listing every command, gate, feature, code and start of a code, each with how
+the app shows it: by a screen of its own (`screen`) or by the screen drawn from the engine's
+description (`generic`). Its schema is `contracts/schemas/app-map.schema.json`. `parity`
+answers with two lists:
 
 - `missing`: what the engine has and the map does not list. An engine release that adds a
   command fails the app's test until someone decides how the app shows it.
@@ -206,6 +228,10 @@ The app's test starts the engine it bundles, sends `parity` with its map, and fa
 item in either list. The rule, and the case that shows it fails, are tested here. A second test
 in the app's repository, which checks each call a screen of its own makes against the engine's
 schemas, comes with 0.1 and is not part of this stage.
+
+**Rejected: the rule in the app's repository**, written in TypeScript against the document.
+The engine would publish the document alone, and the rule and the case that shows it fails
+would wait for a repository that does not exist yet.
 
 ### What stage 1 adds to the repository
 
@@ -238,31 +264,34 @@ schemas, comes with 0.1 and is not part of this stage.
   before the command does.
 - A code made at run time is listed by the start it is made with.
 
-## The app's shell (question 1)
+## The app's shell
 
-The shell is decided in the app's repository, and asked here because the client of `serve`
-follows from it. **Proposed:** Tauri 2, with a TypeScript web interface, and the Python engine
-as a process the shell starts. On Windows, Tauri uses WebView2, which ships with Windows 10
-and 11, so there is no browser engine to bundle. Its messages between window and shell are
-refused unless a capabilities file allows them, and its updater checks a signature that cannot
-be turned off. The project's web pages (the audit page, the landing page, the reading view)
-are web interfaces already. The costs are a little Rust, and WebKitGTK on Linux, which lags.
-Electron gives the same Chromium on every system and mature updaters, for an installer the
-study estimated 80 to 150 MB larger (not measured), and needs more hardening. PySide6 keeps
-everything in Python, but the web pages would be written again, and showing HTML needs
-QtWebEngine, which brings back a browser engine and its licence notices.
+The shell belongs to the app's repository. It was asked with stage 1 because the client of
+`serve` follows from it. **Chosen** (Basile, 2026-12-19): Tauri 2, with a TypeScript web
+interface, and the Python engine as a process the shell starts. On Windows, Tauri uses
+WebView2, which ships with Windows 10 and 11, so there is no browser engine to bundle. Its
+messages between window and shell are refused unless a capabilities file allows them, and its
+updater checks a signature that cannot be turned off. The project's web pages (the audit page,
+the landing page, the reading view) are web interfaces already. The costs are a little Rust,
+and WebKitGTK on Linux, which lags.
 
-## The questions put to Basile
+**Rejected: Electron.** It gives the same Chromium on every system and mature updaters, for
+an installer the study estimated 80 to 150 MB larger (not measured), and it needs more
+hardening. **Rejected: PySide6.** It keeps everything in Python, but the web pages would be
+written again, and showing HTML needs QtWebEngine, which brings back a browser engine and its
+licence notices.
 
-Each was put in a question box, with the recommended option first. His answers replace the
-"Proposed" above.
+## Basile's answers of 2026-12-19
 
-1. The app's shell and stack.
-2. `serve` beside `lsp`, or `lsp` extended.
-3. The channel and the shape of a request.
-4. Where the list of finding codes comes from.
-5. How the capabilities document is versioned.
-6. Where the parity rule lives.
+Each was put to him in a question box with the recommended option first, and he chose that
+option each time:
+
+1. The app's shell: Tauri 2 with a TypeScript web interface.
+2. A new command, `serve`, on pygls, with `lsp` left as it is.
+3. JSON-RPC 2.0 in Content-Length frames over standard input and output.
+4. The codes in a derived file, written by a tool and held by a test.
+5. The document's shape numbered, and the number raised only for a change an app would misread.
+6. The parity rule in the engine, as a request of `serve`.
 
 ## Not in this design
 

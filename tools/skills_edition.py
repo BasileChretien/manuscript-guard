@@ -129,8 +129,8 @@ PRIVACY = f"""\
 The privacy policy of manuscript-guard-skills, the skills of
 [manuscript-guard]({HOME})
 as a plugin without hooks. Its author runs no service for it: the plugin has no account, no
-server and no telemetry. Nothing it handles is sent to its author, who therefore keeps
-nothing.
+server and no telemetry. Nothing reaches its author unless a person posts it, as a report on
+manuscript-guard's public issue tracker (see "Reports of a fault" below).
 
 ## What the plugin is
 
@@ -141,16 +141,33 @@ author's own project, and the agent runs them on the author's machine.
 ## What it reads and stores
 
 A project is a folder on the author's machine, and the commands read and write its files
-there. Some of these files hold personal data that the authors enter:
+there. Some of these files hold personal data:
 
-- `authors.yaml`: each author's name, email address, ORCID identifier and affiliations.
+- `authors.yaml`: each author's name, degrees, email address, ORCID identifier,
+  affiliations, contributions, funding and competing interests; who declared the use of AI;
+  and the people named in roles such as the statistician, the data custodian and the ethics
+  lead, who need not be authors, with their email address, ORCID identifier and
+  organisation where given.
 - The records of what people decided: the name or ORCID identifier of an author who approves
   the manuscript or signs off a finding, of a person whose review is recorded, and of a
   co-author whose answers or Word comments are brought back.
+- The study's data, which may be about people, read where the author keeps them. Without
+  the vault, the agent can read them like any other file. With it, the operating system's
+  permissions keep them from the agent, which works on a synthetic copy; the vault commands
+  check that and say so, and only a process the person starts reads the real data. The
+  project then holds a profile of each file (each column's type, missing values, and levels
+  or centiles, with counts below the custodian's minimum held back), the synthetic copy drawn
+  from it, and what the analysis writes and a person releases.
 
 These files stay where the author keeps them. They leave the machine only as the author sends
 them: in a built document, a submission, a repository the author pushes to, or through the
 commands below.
+
+Outside any project, the package keeps a record of each failure of its own, the newest
+twenty, in a folder of the user's: the versions, the system's name, the command and the
+names of its flags, the place in the code, and the error's message with paths, addresses,
+secrets and authors' names taken out. Nothing is sent.
+`MANUSCRIPT_GUARD_NO_REPORTS=1` records nothing.
 
 The agent that follows the skills reads the project's files as it works, and what it reads
 goes to the provider of its model, under that provider's terms. The plugin adds no other
@@ -159,10 +176,20 @@ recipient.
 ## What sends data
 
 {{sends}}
+## Reports of a fault
+
+After a failure of the tool's own, or a check that got something wrong, the skills have the
+agent offer `manuscript-guard report-issue`. It writes a report from the failure's record, or
+from a short made-up text that shows the fault, and gives the address of manuscript-guard's
+GitHub issue page with the report filled in. It sends nothing itself. The person reads and
+edits the report, and only their own click on Submit posts it, publicly, under GitHub's
+terms. The skills tell the agent never to put the manuscript's own sentences in it unasked.
+
 ## How long data is kept
 
-The plugin's author receives nothing, so keeps nothing. Each service a command sends data to
-keeps it under its own policy.
+The plugin's author receives only what a person posts as an issue, which stays public on
+GitHub until it is deleted. Each service a command sends data to keeps it under its own
+policy.
 
 ## Questions
 

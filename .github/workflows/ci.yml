@@ -438,6 +438,15 @@ jobs:
       # both, 2.1.119 reads only the marketplace. The latest adds the checks Anthropic's
       # plugin directory runs that this command has, such as the README's length.
       - run: python3 -I -S tools/skills_edition.py "$RUNNER_TEMP/edition"
+      # 2.1.119 refuses privacyPolicyUrl, which only the directory reads: the latest checks the
+      # manifest whole, and 2.1.119 the rest of it (known-gaps.md, "The skills-only edition").
+      # `del` fails the step if the edition no longer writes the key.
+      - if: matrix.claude != 'latest'
+        run: >-
+          python3 -I -S -c 'import json, sys; p = sys.argv[1];
+          d = json.load(open(p, encoding="utf-8")); del d["privacyPolicyUrl"];
+          open(p, "w", encoding="utf-8").write(json.dumps(d))'
+          "$RUNNER_TEMP/edition/.claude-plugin/plugin.json"
       - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict --profile directory' || '' }} "$RUNNER_TEMP/edition/.claude-plugin/plugin.json"
       - run: claude plugin validate ${{ matrix.claude == 'latest' && '--strict' || '' }} "$RUNNER_TEMP/edition/.claude-plugin/marketplace.json"
 

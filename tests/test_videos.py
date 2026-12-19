@@ -271,28 +271,29 @@ def test_a_film_changed_without_a_render_or_a_poster_changed_alone_is_caught(
     assert "the films index.html mounts" in unrendered(tmp_path)
 
 
-#: Stand-ins for the three steps, run by films.mjs in a copy of the folder: each writes what its
-#: step writes for the film it is given, or fails, or changes what films.mjs noted before it
-#: began, or writes a film too large to upload, or (any other name) writes nothing.
+#: Stand-ins for the three steps, run by films.mjs in a copy of the folder: each does its step's
+#: work for the film it is given, `render`, `encode` or `poster`, and then, as a third word asks,
+#: fails, changes what films.mjs noted before it began, or writes a film too large to upload. A
+#: step named `nothing` writes nothing.
 STAND_INS = """import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-const [step, film] = process.argv.slice(2);
+const [step, film, then] = process.argv.slice(2);
+const made = (path) => readFileSync(path, "utf8");
 if (step === "render") {
   mkdirSync("renders", { recursive: true });
   writeFileSync(`renders/${film}-raw.mp4`, `raw ${film}`);
 }
-const made = (path) => readFileSync(path, "utf8");
 if (step === "encode") {
   writeFileSync(`renders/${film}.mp4`, `film of ${made(`renders/${film}-raw.mp4`)}`);
 }
 if (step === "poster") {
   writeFileSync(`../../docs/img/video/${film}.webp`, `still of ${made(`renders/${film}.mp4`)}`);
 }
-if (step === "fail") process.exit(3);
-if (step === "edit") writeFileSync("films.css", readFileSync("films.css", "utf8") + "/* */");
-if (step === "upgrade") {
+if (then === "fail") process.exit(3);
+if (then === "edit") writeFileSync("films.css", made("films.css") + "/* */");
+if (then === "upgrade") {
   writeFileSync("node_modules/hyperframes/package.json", JSON.stringify({ version: "0.0.1" }));
 }
-if (step === "large") writeFileSync(`renders/${film}.mp4`, Buffer.alloc(10 * 1024 * 1024 + 1));
+if (then === "large") writeFileSync(`renders/${film}.mp4`, Buffer.alloc(10 * 1024 * 1024 + 1));
 """
 
 
@@ -308,8 +309,12 @@ def test_films_mjs_records_only_films_it_made_from_what_it_noted(tmp_path: Path)
     (folder / "stand-ins.mjs").write_text(STAND_INS, encoding="utf-8")
     rendered = folder / "rendered.json"
 
-    def build(**instead: str) -> bool:
-        steps = {step: f"node stand-ins.mjs {instead.get(step, step)} {{film}}" for step in STEPS}
+    def refused(**then: str) -> str:
+        """Why films.mjs recorded nothing, as it says it; empty where it recorded the run."""
+        steps = {step: f"node stand-ins.mjs {step} {{film}} {then.get(step, '')}".rstrip()
+                 for step in STEPS}  # fmt: skip
+        steps |= {step: "node stand-ins.mjs nothing {film}"
+                  for step, what in then.items() if what == "nothing"}  # fmt: skip
         package = {"devDependencies": stamped["tools"], "filmSteps": steps}
         (folder / "package.json").write_text(json.dumps(package), encoding="utf-8")
         copy(["media/readme-films/films.css"], tmp_path)
@@ -321,19 +326,21 @@ def test_films_mjs_records_only_films_it_made_from_what_it_noted(tmp_path: Path)
         done = subprocess.run(["node", "films.mjs"], cwd=folder, capture_output=True, text=True,
                               timeout=120)  # fmt: skip
         assert (done.returncode == 0) == rendered.is_file(), done.stderr
-        return done.returncode == 0
+        return "" if done.returncode == 0 else done.stderr
 
-    assert build(), "a render whose steps all succeeded was not recorded"
+    assert refused() == "", "a render whose steps all succeeded was not recorded"
     assert unrendered(tmp_path) == []
     assert list(json.loads(text_of(rendered))["films"]) == NAMES
-    assert not build(encode="fail"), "a record of a render one of whose steps failed"
-    assert not build(poster="edit"), "a record of a film whose sources changed during its render"
-    assert not build(poster="upgrade"), "a record of a HyperFrames changed during the render"
-    assert not build(encode="large"), "a record of a film too large for GitHub to play"
-    # A step that succeeds and writes nothing, with what an earlier run wrote still on disk.
-    for step in STEPS:
-        assert build()
-        assert not build(**{step: "nothing"}), f"a record of what an earlier {step} wrote"
+    # Each step does its work first, so that only the guard named can refuse the run.
+    assert "failed (3)" in refused(encode="fail"), "a record of a render one of whose steps failed"
+    assert "changed during the render" in refused(poster="edit"), "sources changed while it ran"
+    assert "changed during the render" in refused(poster="upgrade"), "HyperFrames changed"
+    assert "over GitHub's" in refused(encode="large"), "a film too large for GitHub to play"
+    # A step that succeeds and writes nothing, with what an earlier run wrote still on disk: the
+    # encode finds no render to read, and the record no film or poster.
+    for step, said in (("render", "failed"), ("encode", "not written"), ("poster", "not written")):
+        assert refused() == ""
+        assert said in refused(**{step: "nothing"}), f"a record of what an earlier {step} wrote"
 
 
 # ------------------------------------------------------------------- what the films say of the tool

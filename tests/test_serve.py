@@ -1,0 +1,325 @@
+"""`manuscript-guard serve`: what the engine can do, told to a front end, and a map held to it.
+
+The tests start `serve` as a process and speak to it in Content-Length frames, as the desktop
+app will, so they check what the app receives (DESIGN.md, "The desktop app follows the engine,
+which says what it can do"). What the document holds is held to where the engine keeps each
+part: the commands to the parser `--help` prints, the gates to the gate modules, the features to
+`docs/features.yaml` and the codes to the file `tools/finding_codes.py` derives.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from jsonschema import Draft202012Validator
+
+pytest.importorskip("pygls")
+
+from manuscript_guard.cli import HIDDEN_COMMANDS, build_parser  # noqa: E402
+from manuscript_guard.contracts._schema import SCHEMA_DIR, load_schema  # noqa: E402
+from manuscript_guard.serve import capabilities, parity  # noqa: E402
+from manuscript_guard.serve.arguments import command_line  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_cli import _typed_samples, sample_command_lines  # noqa: E402
+from test_docs import declared_gates  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[1]
+#: The digest of the document's schema for each number of its shape. A change to the schema is
+#: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
+#: old shape would misread, or record the new digest under the same number where only a field
+#: was added.
+SHAPES = {1: "6ea69ac6d01d100740e5c0a80edd3f1e43d7d21a0151c646391fd85cf2aa1bf7"}
+#: How long a test waits for an answer: the first `capabilities` imports every gate.
+LIMIT = 120.0
+
+
+class Serve:
+    """`manuscript-guard serve` as a process, spoken to in Content-Length frames."""
+
+    def __init__(self) -> None:
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+        self.process = subprocess.Popen(
+            [sys.executable, "-m", "manuscript_guard", "serve"], cwd=REPO, env=env,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )  # fmt: skip
+        self.answers: dict[Any, dict] = {}
+        self.lock = threading.Condition()
+        self.next_id = 0
+        threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._drain, daemon=True).start()
+
+    def _drain(self) -> None:
+        assert self.process.stderr is not None
+        for _line in self.process.stderr:
+            pass
+
+    def _read(self) -> None:
+        out = self.process.stdout
+        assert out is not None
+        while True:
+            length = None
+            while True:
+                line = out.readline()
+                if not line:
+                    return
+                if line in (b"\r\n", b"\n"):
+                    break
+                name, _, value = line.decode("ascii").partition(":")
+                if name.lower() == "content-length":
+                    length = int(value.strip())
+            if length is not None:
+                message = json.loads(out.read(length).decode("utf-8"))
+                with self.lock:
+                    self.answers[message.get("id")] = message
+                    self.lock.notify_all()
+
+    def send(self, message: dict) -> None:
+        body = json.dumps(message).encode("utf-8")
+        assert self.process.stdin is not None
+        self.process.stdin.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+        self.process.stdin.flush()
+
+    def ask(self, method: str, **params: Any) -> dict:
+        """The whole answer to a request: `params` is left out where none are given, as a
+        client may."""
+        self.next_id += 1
+        asked = self.next_id
+        message = {"jsonrpc": "2.0", "id": asked, "method": method}
+        if params:
+            message["params"] = params
+        self.send(message)
+        end = time.monotonic() + LIMIT
+        with self.lock:
+            while asked not in self.answers:
+                left = end - time.monotonic()
+                assert left > 0, f"no answer to {method}"
+                self.lock.wait(left)
+            return self.answers.pop(asked)
+
+    def end(self, shutdown: bool = True) -> int:
+        if shutdown:
+            assert self.ask("shutdown") == {"jsonrpc": "2.0", "id": self.next_id, "result": None}
+        self.send({"jsonrpc": "2.0", "method": "exit"})
+        return self.process.wait(timeout=LIMIT)
+
+
+@pytest.fixture(scope="module")
+def served():
+    server = Serve()
+    yield server
+    if server.process.poll() is None:
+        server.process.kill()
+        server.process.wait(timeout=LIMIT)
+
+
+@pytest.fixture(scope="module")
+def document(served: Serve) -> dict:
+    """The document `serve` answers with, to a request with no `params`."""
+    return served.ask("capabilities")["result"]
+
+
+def _commands() -> dict[str, argparse.ArgumentParser]:
+    (commands,) = [a for a in build_parser()._actions
+                   if isinstance(a, argparse._SubParsersAction)]  # fmt: skip
+    return dict(commands.choices)
+
+
+# ------------------------------------------------------------------------- the document
+
+
+def test_the_document_follows_its_schema_and_numbers_its_shape(document: dict) -> None:
+    schema = load_schema(capabilities.SCHEMA)
+    assert list(Draft202012Validator(schema).iter_errors(document)) == []
+    assert document["version"] == capabilities.VERSION
+    assert schema["$id"].endswith(f"/{capabilities.VERSION}")
+    digest = hashlib.sha256((SCHEMA_DIR / "capabilities.schema.json").read_bytes()).hexdigest()
+    assert SHAPES.get(capabilities.VERSION) == digest, (
+        "the capabilities schema changed: raise capabilities.VERSION and its $id for a change an "
+        "app reading the old shape would misread, or record this digest under the same number "
+        f"in SHAPES where only a field was added: {digest}"
+    )
+
+
+def test_the_document_lists_every_command_help_lists_in_its_group(document: dict) -> None:
+    from manuscript_guard.cli import COMMAND_GROUPS, DAILY_COMMANDS
+
+    listed = [command["name"] for command in document["commands"]]
+    assert sorted(listed) == sorted(set(_commands()) - HIDDEN_COMMANDS)
+    assert listed == [name for _, names in COMMAND_GROUPS for name in names]
+    daily = {command["name"] for command in document["commands"] if command["daily"]}
+    assert daily == {name for name, _ in DAILY_COMMANDS}
+    assert [group["name"] for group in document["groups"]] == [name for name, _ in COMMAND_GROUPS]
+
+
+def test_the_document_lists_the_gates_the_features_and_the_codes(document: dict) -> None:
+    from manuscript_guard.policy import STAGES
+
+    assert {gate["id"] for gate in document["gates"]} == declared_gates()
+    assert all(gate["says"] for gate in document["gates"]), "a gate with no words"
+    source = yaml.safe_load((REPO / "docs" / "features.yaml").read_text(encoding="utf-8"))
+    assert document["features"] == source["features"]
+    assert document["work_stages"] == source["stages"]
+    assert [stage["id"] for stage in document["paper_stages"]] == list(STAGES)
+    derived = json.loads(capabilities.codes_file().read_text(encoding="utf-8"))
+    assert {code["code"]: code["gates"] for code in document["codes"]} == derived["codes"]
+    assert [one["prefix"] for one in document["code_prefixes"]] == derived["prefixes"]
+
+
+def test_each_command_says_the_features_that_name_it(document: dict) -> None:
+    named = {command["name"]: set(command["features"]) for command in document["commands"]}
+    for feature in document["features"]:
+        for command in feature.get("commands") or ():
+            assert feature["id"] in named[command], (command, feature["id"])
+
+
+def test_every_command_with_json_has_a_row_of_outputs(document: dict) -> None:
+    with_json = {name for name, command in _commands().items() if name not in HIDDEN_COMMANDS
+                 and any("--json" in a.option_strings for a in command._actions)}  # fmt: skip
+    assert set(capabilities.OUTPUTS) == with_json
+    for command in document["commands"]:
+        assert command["output"]["json"] == (command["name"] in with_json)
+        for name in command["output"]["schemas"]:
+            assert document["output_schemas"][name] == json.loads(
+                (SCHEMA_DIR / name).read_text(encoding="utf-8"))
+
+
+def test_every_type_an_argument_takes_has_a_kind_and_a_sample() -> None:
+    """A type the document has no kind for would be shown as text, and one the sampler has no
+    value for would be drawn with `x`: a new type joins both tables."""
+    from manuscript_guard.serve.arguments import _kinds
+
+    known = {None, str, int, float, *_kinds(), *_typed_samples()}
+    for name, command in _commands().items():
+        for action in command._actions:
+            assert action.type in known, (name, action.dest, action.type)
+
+
+def test_the_command_line_written_back_parses_to_the_same_values(document: dict) -> None:
+    """Every line the sampler draws from the parser at the head is parsed, its values are
+    given to the document's rules as the app would give them (JSON), and the line written
+    back parses to the same values. A command or an option added later is drawn the same day."""
+    by_name = {command["name"]: command for command in document["commands"]}
+    lines = [argv for argv in sample_command_lines(build_parser()) if argv[0] in by_name]
+    assert {argv[0] for argv in lines} == set(by_name), "every command is drawn"
+    for argv in lines:
+        parsed = vars(build_parser().parse_args(argv))
+        schema = by_name[argv[0]]["arguments"]
+        values = json.loads(json.dumps({dest: parsed[dest] for dest in schema["properties"]},
+                                       default=lambda value: Path(value).as_posix()))  # fmt: skip
+        again = command_line(argv[0], schema, values)
+        assert vars(build_parser().parse_args(again)) == parsed, (argv, again)
+
+
+# ---------------------------------------------------------------------------- parity
+
+
+def test_parity_with_the_document_s_own_map_is_empty(served: Serve, document: dict) -> None:
+    own = parity.own_map(document)
+    assert any(item["name"] == "install-skills" for item in own["commands"])
+    answer = served.ask("parity", map=own)
+    assert answer["result"] == {"missing": [], "unknown": []}
+
+
+def test_parity_names_each_kind_the_map_lacks(served: Serve, document: dict) -> None:
+    """The failing case: one of each kind taken out of the map, the command one whose name is
+    also a feature's, which stays in the map."""
+    taken = {"commands": "search", "gates": "G0", "features": "new-project",
+             "codes": "ai-phrasing", "code_prefixes": "design-"}  # fmt: skip
+    app_map = parity.own_map(document)
+    assert any(item["name"] == "search" for item in app_map["features"])
+    for kind, name in taken.items():
+        app_map[kind] = [item for item in app_map[kind] if item["name"] != name]
+    answer = served.ask("parity", map=app_map)["result"]
+    assert answer == {"missing": [{"kind": kind, "name": name} for kind, name in taken.items()],
+                      "unknown": []}  # fmt: skip
+
+
+def test_parity_names_what_the_map_lists_and_the_engine_has_not(
+    served: Serve, document: dict
+) -> None:
+    app_map = parity.own_map(document)
+    app_map["commands"].append({"name": "invented", "shows": "screen"})
+    app_map["codes"].append({"name": "never-reported", "shows": "generic"})
+    answer = served.ask("parity", map=app_map)["result"]
+    assert answer == {"missing": [], "unknown": [{"kind": "commands", "name": "invented"},
+                                                 {"kind": "codes", "name": "never-reported"}]}
+
+
+@pytest.mark.parametrize("app_map", [None, {"commands": "check"}, {"commands": [{"name": "x"}]}])
+def test_a_map_of_another_shape_is_refused(served: Serve, app_map: Any) -> None:
+    answer = served.ask("parity", map=app_map)
+    assert answer["error"]["code"] == -32602 and "the map is refused" in answer["error"]["message"]
+
+
+# ----------------------------------------------------------------------------- the server
+
+
+def test_a_request_the_server_does_not_answer_is_refused(served: Serve) -> None:
+    assert served.ask("check")["error"]["code"] == -32601
+
+
+def test_exit_after_shutdown_ends_with_0_and_without_it_with_1() -> None:
+    assert Serve().end(shutdown=True) == 0
+    assert Serve().end(shutdown=False) == 1
+
+
+def test_the_end_of_standard_input_ends_the_server() -> None:
+    server = Serve()
+    assert server.process.stdin is not None
+    server.process.stdin.close()
+    server.process.wait(timeout=LIMIT)
+
+
+def test_without_pygls_serve_says_which_command_installs_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from manuscript_guard.cli import main
+    from manuscript_guard.cli_editor import INSTALL_WITH
+
+    monkeypatch.setitem(sys.modules, "pygls", None)
+    assert main(["serve"]) == 2
+    said = capsys.readouterr().err.splitlines()
+    assert len(said) == 2 and "`serve` needs the editor extra" in said[0]
+    assert said[1].startswith(INSTALL_WITH)
+
+
+def test_a_code_made_where_no_gate_is_named_has_none(document: dict) -> None:
+    """A code's gates are those the source names where the finding is made. `binding-in-table`
+    is made in `tables.py`, which names no gate, and G2 hands it on: the document lists none.
+    `unclassified-number` is made under a `GATE` that `gates/numbers.py` imports, and a design
+    round's seal is reported by the design review's gate."""
+    gates = {code["code"]: code["gates"] for code in document["codes"]}
+    assert gates["binding-in-table"] == []
+    assert gates["unclassified-number"] == ["G2"]
+    assert gates["design-reading-altered"] == ["G12"]
+
+
+def test_a_code_an_audit_report_makes_as_its_own_item_is_not_listed(document: dict) -> None:
+    """A code given directly to an item of `audit`'s or `compare`'s own report, `Item(...)`,
+    is not read: `abstract-conflict` is one. One handed to a helper that makes the item is,
+    with the item's gate."""
+    gates = {code["code"]: code["gates"] for code in document["codes"]}
+    assert "abstract-conflict" not in gates
+    assert gates["question-number-only-in"] == ["audit"]
+
+
+def test_the_codes_file_is_what_the_source_gives() -> None:
+    """`data/finding_codes.json` is derived, and never edited by hand."""
+    from test_guide import _finding_codes, reported_codes
+
+    derived = _finding_codes().render(reported_codes())
+    assert capabilities.codes_file().read_bytes() == derived.encode("utf-8"), (
+        "src/manuscript_guard/data/finding_codes.json is stale: run python tools/finding_codes.py"
+    )

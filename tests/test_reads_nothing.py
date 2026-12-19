@@ -132,6 +132,9 @@ COMMANDS = {
     "lsp": Zero("the editor's messages, and the project of each document it is sent",
                 why="it is a server and waits on its input, so it is not run here; a file "
                 "in no project gets no diagnostics, and its log says so"),
+    "serve": Zero("a front end's requests: what the engine can do, and its map",
+                  why="it is a server and waits on its input, so it is not run here; it reads "
+                  "no project, and a map of another shape is refused with an error"),
     "lookup": Zero("the DOIs and PMIDs of the cited references", exits=2,
                    argv=("lookup", "{project}")),
     "methods": Zero("the analysis files", why="it prints `analysis_files`, 0 included"),
@@ -312,6 +315,8 @@ LATEX = {
     "hook": ("reads", ("hook", "session-start")),
     # Each save runs `check`, which reads it; the reading while typing reads Markdown only.
     "lsp": ("reads", ("lsp",)),
+    # It describes the engine and reads no project.
+    "serve": ("no manuscript", ("serve",)),
     "impact": ("refuses", ("impact", "{project}/paper.yaml")),
     "import": ("refuses", ("import", "{project}/returned.docx", "{project}")),
     # Without `--latex` it would put `main.md` beside `main.tex` (step 12).

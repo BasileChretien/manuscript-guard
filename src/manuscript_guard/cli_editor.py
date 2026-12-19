@@ -1,9 +1,10 @@
-"""`manuscript-guard lsp`: `check`'s findings in an editor, through the Language Server Protocol.
+"""`manuscript-guard lsp`, `check`'s findings in an editor through the Language Server Protocol,
+and `manuscript-guard serve`, what the engine can do, told to a front end over JSON-RPC.
 
-The server speaks over its standard input and output and nothing else, so once it starts,
+Each server speaks over its standard input and output and nothing else, so once it starts,
 whatever else would print to standard output goes to standard error. pygls and lsprotocol are
-the `[editor]` extra, imported only here and only once the command runs; where they are
-missing, the command says which command installs them for the way this copy was installed.
+the `[editor]` extra, imported only here and only once a command runs; where they are missing,
+the command says which command installs them for the way this copy was installed.
 """
 
 from __future__ import annotations
@@ -37,6 +38,23 @@ def add_lsp(sub: argparse._SubParsersAction) -> None:
     lsp.set_defaults(func=cli.cmd_lsp)
 
 
+def add_serve(sub: argparse._SubParsersAction) -> None:
+    from manuscript_guard import cli
+
+    serve = sub.add_parser(
+        "serve",
+        help="tell a front end, such as the desktop app, what this engine can do: every "
+        "command with its arguments, every gate, feature and finding code (a JSON-RPC server, "
+        "which the front end starts)",
+        description="A JSON-RPC 2.0 server over standard input and output, in the Content-Length "
+        "frames the Language Server Protocol uses. It answers `capabilities`, the description "
+        "of every command, gate, feature and finding code, and `parity`, which holds a front "
+        "end's map to it. docs/serve.md says what each holds. It needs the editor extra: pip "
+        "install \"manuscript-guard[editor]\".",
+    )
+    serve.set_defaults(func=cli.cmd_serve)
+
+
 def install_command() -> str:
     """The command that gives this copy of manuscript-guard the editor extra, for the way it
     was installed (`doctor.versions.own`)."""
@@ -58,19 +76,40 @@ def install_command() -> str:
     return f'{python} -m pip install "{EXTRA}"'
 
 
-def cmd_lsp(args: argparse.Namespace) -> int:
+def _without_extra(command: str) -> bool:
+    """Whether the editor extra is missing, said with the command that installs it."""
     try:
         import lsprotocol  # noqa: F401
         import pygls  # noqa: F401
     except ImportError:
-        print("manuscript-guard: `lsp` needs the editor extra (pygls and lsprotocol), which "
-              "this copy of manuscript-guard does not have.", file=sys.stderr)  # fmt: skip
+        print(f"manuscript-guard: `{command}` needs the editor extra (pygls and lsprotocol), "
+              "which this copy of manuscript-guard does not have.", file=sys.stderr)  # fmt: skip
         print(f"{INSTALL_WITH}{install_command()}", file=sys.stderr)
-        return 2
-    from manuscript_guard.editor.server import build
+        return True
+    return False
 
+
+def _speak(server) -> int:
     protocol = sys.stdout.buffer
     # Only the protocol's messages go to standard output: a stray print would end the session.
     sys.stdout = sys.stderr
-    build().start_io(sys.stdin.buffer, protocol)
+    server.start_io(sys.stdin.buffer, protocol)
     return 0
+
+
+def cmd_lsp(args: argparse.Namespace) -> int:
+    if _without_extra("lsp"):
+        return 2
+    from manuscript_guard.editor.server import build
+
+    return _speak(build())
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    if _without_extra("serve"):
+        return 2
+    from manuscript_guard.serve.server import build
+
+    server = build()
+    _speak(server)
+    return server.ended_with

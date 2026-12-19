@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/capabilities/1",
+  "title": "manuscript-guard serve: capabilities",
+  "description": "What `manuscript-guard serve` answers to `capabilities`: every command `--help` lists with its arguments, every gate, every feature and stage of docs/features.yaml, the stages a paper moves through, and every finding code. `version` is the number of this shape, which `$id` ends with: it is raised only for a change an app that read the old shape would misread. docs/serve.md describes each field.",
+  "type": "object",
+  "required": ["version", "engine", "groups", "commands", "gates", "work_stages", "features", "paper_stages", "codes", "code_prefixes", "output_schemas"],
+  "additionalProperties": false,
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "names": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "route": {
+      "description": "What `next` gives the code: the skill that answers it, the command's words after the program's name (the project's folder left out), and whose action it is. Null where `next` gives none.",
+      "type": ["object", "null"],
+      "required": ["skill", "command", "who"],
+      "additionalProperties": false,
+      "properties": {
+        "skill": { "type": ["string", "null"] },
+        "command": { "type": ["array", "null"], "items": { "type": "string" } },
+        "who": { "$ref": "#/$defs/text" }
+      }
+    }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "engine": { "$ref": "#/$defs/text" },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "commands"],
+        "additionalProperties": false,
+        "properties": { "name": { "$ref": "#/$defs/text" }, "commands": { "$ref": "#/$defs/names" } }
+      }
+    },
+    "commands": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "group", "daily", "help", "description", "arguments", "output", "features"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "group": { "$ref": "#/$defs/text" },
+          "daily": { "type": "boolean" },
+          "help": { "type": "string" },
+          "description": { "type": "string" },
+          "arguments": {
+            "description": "A JSON Schema of the command's arguments, one property for each, keyed by its dest. `x-argv` says how each is written, `x-kind` what a string is, `x-const` the value an option given bare means, `x-default` a default in words, and `x-exclusive` the arguments held apart.",
+            "type": "object",
+            "required": ["type", "properties"],
+            "properties": {
+              "type": { "const": "object" },
+              "properties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "required": ["x-argv"],
+                  "properties": {
+                    "x-argv": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "option": { "type": "string", "pattern": "^-" },
+                        "position": { "type": "integer", "minimum": 0 },
+                        "each": { "const": true },
+                        "sets": { "type": "boolean" }
+                      },
+                      "oneOf": [{ "required": ["option"] }, { "required": ["position"] }]
+                    },
+                    "x-kind": { "enum": ["path", "seconds", "text"] }
+                  }
+                }
+              },
+              "x-exclusive": { "type": "array", "items": { "$ref": "#/$defs/names" } }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": ["json", "schemas"],
+            "additionalProperties": false,
+            "properties": {
+              "json": { "type": "boolean" },
+              "schemas": { "type": "array", "items": { "type": "string", "pattern": "\\.schema\\.json$" } }
+            }
+          },
+          "features": { "$ref": "#/$defs/names" }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "says"],
+        "additionalProperties": false,
+        "properties": { "id": { "type": "string", "pattern": "^G[0-9]+$" }, "says": { "type": ["string", "null"] } }
+      }
+    },
+    "work_stages": {
+      "description": "The stages of docs/features.yaml, as written there.",
+      "type": "array",
+      "items": { "type": "object", "required": ["id", "title", "says"] }
+    },
+    "features": {
+      "description": "The entries of docs/features.yaml, as written there; tests/test_features.py holds their shape.",
+      "type": "array",
+      "items": { "type": "object", "required": ["id", "stage", "title", "says", "status"] }
+    },
+    "paper_stages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "says"],
+        "additionalProperties": false,
+        "properties": { "id": { "$ref": "#/$defs/text" }, "says": { "$ref": "#/$defs/text" } }
+      }
+    },
+    "codes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "gates", "binds_at", "route", "asks_nothing"],
+        "additionalProperties": false,
+        "properties": {
+          "code": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$" },
+          "gates": { "$ref": "#/$defs/names" },
+          "binds_at": { "enum": ["design", "analysis", "drafting", "internal-review", "submission"] },
+          "route": { "$ref": "#/$defs/route" },
+          "asks_nothing": { "type": "boolean" }
+        }
+      }
+    },
+    "code_prefixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["prefix", "route"],
+        "additionalProperties": false,
+        "properties": { "prefix": { "type": "string", "pattern": "-$" }, "route": { "$ref": "#/$defs/route" } }
+      }
+    },
+    "output_schemas": {
+      "description": "The JSON Schemas the commands' `output.schemas` name, by file name.",
+      "type": "object",
+      "additionalProperties": { "type": "object" }
+    }
+  }
+}

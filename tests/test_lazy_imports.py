@@ -268,6 +268,9 @@ NOT_AT_START = (
     "pygls",
     "lsprotocol",
     "manuscript_guard.editor.server",
+    # What `serve` tells a front end, imported by `serve` alone.
+    "manuscript_guard.serve.server",
+    "manuscript_guard.serve.capabilities",
 )
 
 

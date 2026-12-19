@@ -294,8 +294,9 @@ see is under [Known gaps](docs/design/known-gaps.md).
   [Hosting the audit page](docs/hosting-the-audit-page.md) · [An invented paper, audited](docs/showcase.md) ·
   [How often a warning is wrong](docs/false-alarms.md)
 - Supervisors and groups: [For supervisors and research groups](docs/teams.md)
-- Checking the tool: [Principles](docs/principles.md) · [Reviewing the code](docs/reviewing.md) ·
-  [One number, followed through the code](docs/one-number.md) · [Measuring the gates](docs/corpus.md) ·
+- Checking the tool, or building on it: [Principles](docs/principles.md) ·
+  [Reviewing the code](docs/reviewing.md) · [One number, followed through the code](docs/one-number.md) ·
+  [Measuring the gates](docs/corpus.md) · [What the engine can do, for a front end](docs/serve.md) ·
   [DESIGN.md](DESIGN.md) · [ATTRIBUTION.md](ATTRIBUTION.md) · [SECURITY.md](SECURITY.md)
 - Helping: [Testers wanted](docs/testers.md) ([Japanese](docs/testers.ja.md),
   [Chinese](docs/testers.zh.md)) · [Supporting the project](docs/funding.md) ·

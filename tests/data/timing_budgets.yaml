@@ -87,6 +87,12 @@ reads:
       0.2 to 230 ms against 2 s across the seven, measured idle and beside a full suite. The
       slowest, 8,000 definitions, has about 9x; the rest 17x or more.
 
+  - where: tests/test_serve.py::Serve
+    kind: timestamp
+    why: >-
+      The test client's deadline for the server's answer, a limit on waiting that fails the
+      test with the method it asked. Times nothing.
+
   - where: tests/test_writing.py::test_an_unclosed_bracket_of_citations_is_judged_in_time
     kind: budget
     budget: 1.0

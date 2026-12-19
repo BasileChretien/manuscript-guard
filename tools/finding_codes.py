@@ -1,0 +1,309 @@
+"""Derive `src/manuscript_guard/data/finding_codes.json`: every finding code the package reports.
+
+    python tools/finding_codes.py      # writes the file from the package's source
+
+The package has no list of its codes while it runs: each is a string where a finding is made.
+This reads the source instead, and writes what it finds, so that `manuscript-guard serve` can
+say which codes there are (`serve.capabilities`) without reading 300 files each time it starts,
+which takes half a minute. The file is never edited by hand. `tests/test_finding_codes.py`
+reads the source again and fails while the file differs, and its message names this command:
+run it after adding, renaming or removing a code, and commit what it writes.
+
+A code is each value given as a finding's `code`, by keyword or by position to a function whose
+parameter is `code`, read through a conditional, a name bound in the function or the module,
+a place of a tuple a helper returns, or the fixed start of an f-string; each code the stage
+policy lists; and the design rounds' codes made from the review gate's seal. A code made at
+run time leaves its fixed start, as `design-`. `tests/test_guide.py` holds every code read
+here to a route of `next`.
+
+Beside each code are the gates it is made under, where the call that makes it says: the gate
+given to `Finding` or `Question` (first by position, or `gate=`), or to a helper whose
+parameter is `gate`, as text or as a name bound to text (`GATE = "G0"`), in the module or in
+the module of the package it is imported from; or the gate a helper of the same module makes
+its finding under when it is handed the code. A gate the code works out as it runs is not
+read, and such a code has no gate here.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+SRC = REPO / "src" / "manuscript_guard"
+TARGET = SRC / "data" / "finding_codes.json"
+
+#: What a finding code looks like.
+SHAPE = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+")
+#: The fixed start of a code an f-string makes: `f"design-{f.code}"`.
+_PREFIX = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*-")
+#: What a gate looks like where a finding is made: `G2`, `G8r`, `BUILD`, `audit`.
+GATE = re.compile(r"G\d+r?|[A-Z][A-Z0-9]*|audit")
+#: The functions that make a finding with the gate first and the code second.
+MAKERS = ("Finding", "Question")
+
+
+@dataclass
+class Walk:
+    """What the walk of the source found: the codes, and the prefixes of codes made at run
+    time, with where each code-taking function takes its `code`."""
+
+    codes: set[str] = field(default_factory=set)
+    prefixes: set[str] = field(default_factory=set)
+    positions: dict[str, set[int]] = field(default_factory=lambda: {"Finding": {1}})
+    #: What each function returns, by place in a returned tuple (-1 for a bare value).
+    returns: dict[str, dict[int, list[ast.expr]]] = field(default_factory=dict)
+    #: Where each function takes its `gate`.
+    gate_positions: dict[str, set[int]] = field(default_factory=lambda: {
+        name: {0} for name in MAKERS})  # fmt: skip
+    #: The gates each code is made under, where the source says.
+    gates: dict[str, set[str]] = field(default_factory=dict)
+
+
+def strings(value: ast.expr, names: dict[str, list[ast.expr]], walk: Walk,
+            depth: int = 0) -> None:  # fmt: skip
+    """Add the codes `value` can be to `walk`: a string, either side of a conditional, a name
+    bound to one in the function or the module, an element of a tuple a helper returns, or
+    the fixed start of an f-string."""
+    if depth > 6:
+        return
+    if isinstance(value, ast.IfExp):
+        for side in (value.body, value.orelse):
+            strings(side, names, walk, depth + 1)
+    elif isinstance(value, ast.Constant) and isinstance(value.value, str):
+        if SHAPE.fullmatch(value.value):
+            walk.codes.add(value.value)
+    elif isinstance(value, ast.JoinedStr) and value.values:
+        first = value.values[0]
+        fixed = _PREFIX.match(first.value) if isinstance(first, ast.Constant) else None
+        if fixed:
+            walk.prefixes.add(fixed.group())
+    elif isinstance(value, ast.Name):
+        for bound in names.get(value.id, ()):
+            strings(bound, names, walk, depth + 1)
+
+
+def gate_strings(value: ast.expr, names: dict[str, list[ast.expr]], depth: int = 0) -> set[str]:
+    """The gates `value` can be: text, either side of a conditional, or a name bound to one."""
+    if depth > 6:
+        return set()
+    if isinstance(value, ast.Constant) and isinstance(value.value, str):
+        return {value.value} if GATE.fullmatch(value.value) else set()
+    if isinstance(value, ast.IfExp):
+        return gate_strings(value.body, names, depth + 1) | gate_strings(
+            value.orelse, names, depth + 1
+        )
+    if isinstance(value, ast.Name):
+        found: set[str] = set()
+        for bound in names.get(value.id, ()):
+            found |= gate_strings(bound, names, depth + 1)
+        return found
+    return set()
+
+
+def called(call: ast.expr) -> str | None:
+    if not isinstance(call, ast.Call):
+        return None
+    return getattr(call.func, "id", None) or getattr(call.func, "attr", None)
+
+
+def bindings(scope: ast.AST, walk: Walk) -> dict[str, list[ast.expr]]:
+    """Each name the scope binds, with what it may be bound to: an assignment, one place of a
+    tuple unpacked from a tuple or from a helper's return, or one place of the items of a
+    loop over a literal list or tuple."""
+    names: dict[str, list[ast.expr]] = {}
+
+    def bind(target: ast.expr, value: ast.expr) -> None:
+        if isinstance(target, ast.Name):
+            names.setdefault(target.id, []).append(value)
+            for held in walk.returns.get(called(value) or "", {}).get(-1, ()):
+                names[target.id].append(held)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            if isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts):
+                for part, held in zip(target.elts, value.elts, strict=True):
+                    bind(part, held)
+            for index, part in enumerate(target.elts):
+                for held in walk.returns.get(called(value) or "", {}).get(index, ()):
+                    bind(part, held)
+
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                bind(target, node.value)
+        elif isinstance(node, ast.For) and isinstance(node.iter, (ast.Tuple, ast.List)):
+            for item in node.iter.elts:
+                bind(node.target, item)
+    return names
+
+
+def _returns(tree: ast.AST, walk: Walk) -> None:
+    """Where each function takes its `code` and its `gate`, and what it returns, by place."""
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        names = [a.arg for a in node.args.args if a.arg != "self"]
+        if "code" in names:
+            walk.positions.setdefault(node.name, set()).add(names.index("code"))
+        if "gate" in names:
+            walk.gate_positions.setdefault(node.name, set()).add(names.index("gate"))
+        held = walk.returns.setdefault(node.name, {})
+        for returned in ast.walk(node):
+            if not isinstance(returned, ast.Return) or returned.value is None:
+                continue
+            if isinstance(returned.value, ast.Tuple):
+                for index, part in enumerate(returned.value.elts):
+                    held.setdefault(index, []).append(part)
+            else:
+                held.setdefault(-1, []).append(returned.value)
+
+
+def _code_and_gate(node: ast.AST, walk: Walk) -> tuple[list[ast.expr], list[ast.expr]]:
+    """What a call gives as a finding's code, and as its gate."""
+    if not isinstance(node, ast.Call):
+        return [], []
+    name = called(node) or ""
+    codes = [k.value for k in node.keywords if k.arg == "code"]
+    codes += [node.args[i] for i in walk.positions.get(name, ()) if i < len(node.args)]
+    gates = [k.value for k in node.keywords if k.arg == "gate"]
+    gates += [node.args[i] for i in walk.gate_positions.get(name, ()) if i < len(node.args)]
+    return codes, gates
+
+
+def _helper_gates(
+    tree: ast.AST, module: dict[str, list[ast.expr]], walk: Walk
+) -> dict[str, set[str]]:
+    """For each function of the module that takes a `code`, the gates it makes a finding under
+    when it hands that code on."""
+    helpers: dict[str, set[str]] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if "code" not in [a.arg for a in node.args.args]:
+            continue
+        names = {**module, **bindings(node, walk)}
+        for inner in ast.walk(node):
+            codes, gates = _code_and_gate(inner, walk)
+            if any(isinstance(c, ast.Name) and c.id == "code" for c in codes):
+                for gate in gates:
+                    helpers.setdefault(node.name, set()).update(gate_strings(gate, names))
+    return helpers
+
+
+def _module_of(path: Path, src: Path) -> tuple[str, bool]:
+    """The dotted name of the package's module at `path`, and whether it is a package."""
+    parts = list(path.relative_to(src).with_suffix("").parts)
+    package = parts[-1] == "__init__"
+    return ".".join([src.name, *(parts[:-1] if package else parts)]), package
+
+
+def _source_of(node: ast.ImportFrom, module: str, package: bool) -> str:
+    """The module an import names, a relative one read from `module`."""
+    if not node.level:
+        return node.module or ""
+    base = module.split(".")
+    base = base[: len(base) - node.level + (1 if package else 0)]
+    return ".".join([*base, *([node.module] if node.module else [])])
+
+
+def _tops(trees: dict[Path, ast.Module], src: Path, walk: Walk) -> dict[Path, dict]:
+    """Each module's names bound at its top, with those it imports from the package's other
+    modules: a name a module imports from one that imports it in turn is followed."""
+    own = {}
+    for path, tree in trees.items():
+        top = ast.Module(body=[n for n in tree.body if isinstance(n, ast.Assign)], type_ignores=[])
+        own[path] = bindings(top, walk)
+    named = {_module_of(path, src)[0]: path for path in trees}
+    tops = {path: dict(names) for path, names in own.items()}
+    for _ in range(4):
+        for path, tree in trees.items():
+            module, package = _module_of(path, src)
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.ImportFrom):
+                    continue
+                held = tops.get(named.get(_source_of(node, module, package)))
+                for alias in node.names if held else ():
+                    if alias.name in held and (alias.asname or alias.name) not in own[path]:
+                        tops[path][alias.asname or alias.name] = held[alias.name]
+    return tops
+
+
+def read_source(src: Path = SRC) -> Walk:
+    """Every code the package reports, with its gates, as far as reading its source says."""
+    from manuscript_guard.policy import BINDS_AT
+
+    trees = {
+        path: ast.parse(path.read_text(encoding="utf-8")) for path in sorted(src.rglob("*.py"))
+    }
+    walk = Walk()
+    for tree in trees.values():
+        _returns(tree, walk)
+    tops = _tops(trees, src, walk)
+    for path, tree in trees.items():
+        module = tops[path]
+        helpers = _helper_gates(tree, module, walk)
+        scopes = [node for node in ast.walk(tree)
+                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]  # fmt: skip
+        for scope in [tree, *scopes]:
+            names = {**module, **(bindings(scope, walk) if scope is not tree else {})}
+            for node in ast.walk(scope):
+                if isinstance(node, ast.keyword) and node.arg == "code":
+                    strings(node.value, names, walk)
+                codes, gates = _code_and_gate(node, walk)
+                if not codes:
+                    continue
+                made = Walk(positions=walk.positions, returns=walk.returns)
+                for code in codes:
+                    strings(code, names, made)
+                    strings(code, names, walk)
+                under: set[str] = set()
+                for gate in gates:
+                    under |= gate_strings(gate, names)
+                under |= helpers.get(called(node) or "", set())
+                for code in made.codes:
+                    walk.gates.setdefault(code, set()).update(under)
+    seal = next(node for node in ast.walk(trees[src / "gates" / "review.py"])
+                if isinstance(node, ast.FunctionDef) and node.name == "_check_seal")  # fmt: skip
+    sealed = {node.value for node in ast.walk(seal) if isinstance(node, ast.Constant)
+              and isinstance(node.value, str) and SHAPE.fullmatch(node.value)}  # fmt: skip
+    walk.codes |= set(BINDS_AT) | {f"design-{code}" for code in sealed}
+    for code in sealed:
+        walk.gates.setdefault(f"design-{code}", set()).add("G11")
+    return walk
+
+
+def render(walk: Walk) -> str:
+    """The file: one line for each code with its gates, then the starts of codes made at run
+    time. Sorted, so that a change to the source changes only its own lines."""
+    lines = [
+        "{",
+        '"about": "Derived by tools/finding_codes.py from the package\'s source. Never edit it '
+        'by hand: run that command after a code is added, renamed or removed.",',
+        '"codes": {',
+    ]
+    entries = [
+        f"{json.dumps(code)}: {json.dumps(sorted(walk.gates.get(code, ())))}"
+        for code in sorted(walk.codes)
+    ]
+    lines.append(",\n".join(entries))
+    lines.append("},")
+    lines.append(f'"prefixes": {json.dumps(sorted(walk.prefixes))}')
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    sys.path.insert(0, str(REPO / "src"))
+    text = render(read_source())
+    TARGET.write_bytes(text.encode("utf-8"))
+    codes = json.loads(text)["codes"]
+    print(f"wrote {TARGET.relative_to(REPO).as_posix()}: {len(codes)} codes, "
+          f"{sum(1 for gates in codes.values() if gates)} with a gate")  # fmt: skip
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

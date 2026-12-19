@@ -560,6 +560,7 @@ everywhere.
 | [Features](docs/features.md) | everything it is meant to do, on one picture of a paper's stages, each feature with what does it and the tests that prove it |
 | [What is checked](docs/gates.md) | each gate and what it holds, and what `check` says when it ends |
 | [Findings in the editor](docs/editor.md) | `lsp`, the language server, and the VS Code and Positron extension: `check`'s findings underlined in the editor, after each save and as you type |
+| [What the engine can do, for a front end](docs/serve.md) | `serve`: every command with its arguments, every gate, feature and finding code, told to a program such as the desktop app, and that program's map held to them |
 | [Commands](docs/commands.md) | every command, in the groups of `manuscript-guard --help`, with what it does |
 | [Agent tools](docs/agent-tools.md) | Claude Code, Codex and the others: installing, updating, what each enforces |
 | [A review panel read by several models](docs/review-panel.md) | internal review by people, an agent, or models from several providers |

@@ -123,6 +123,10 @@ artifacts = ["src/manuscript_guard/profiles/**/*.yaml"]
 # holds a second copy: the package finds them here in a checkout (skillcopy.shipped).
 [tool.hatch.build.targets.wheel.force-include]
 "plugin/skills" = "manuscript_guard/skills"
+# What the package promises, which `serve` lists for a front end (`serve.capabilities`). Its one
+# home is docs/, where tests/test_features.py holds it; the package reads it there in a
+# checkout.
+"docs/features.yaml" = "manuscript_guard/data/features.yaml"
 
 [tool.pytest.ini_options]
 # The release that reads `tmp_path_retention_policy` below. An older pytest would warn of a

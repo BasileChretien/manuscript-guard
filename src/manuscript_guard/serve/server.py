@@ -1,0 +1,99 @@
+"""The JSON-RPC server `manuscript-guard serve` runs: Content-Length frames over standard input
+and output, as the Language Server Protocol's base protocol has them, with no network port.
+
+It is pygls's JSON-RPC server (`pygls.server.JsonRPCServer`, the base of its language server),
+with what pygls gives only to a language server written here. pygls's bare protocol needs
+every message to carry `params`, and answers nothing to a request without them, which JSON-RPC
+2.0 allows; and it turns `params` into named tuples, which make a name such as
+`install-skills` into `_1`. So this protocol reads each request and notification itself, with
+`params` as plain JSON and optional, and leaves to pygls only `$/cancelRequest`, whose `id` it
+reads. `shutdown` and `exit` end the process as a language server's do: `exit` after
+`shutdown` ends it with 0, and without one with 1. pygls swallows the code `sys.exit` is given,
+so the server keeps it (`ended_with`), and the command returns it. The end of standard input
+ends the process with 0.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+import attrs
+from pygls.exceptions import JsonRpcInvalidParams
+from pygls.protocol import JsonRPCProtocol, default_converter
+from pygls.server import JsonRPCServer
+
+#: The requests the server answers.
+CAPABILITIES = "capabilities"
+PARITY = "parity"
+SHUTDOWN = "shutdown"
+EXIT = "exit"
+CANCEL = "$/cancelRequest"
+
+
+@attrs.define
+class Request:
+    """A request, with its `params` as the client sent them, or None."""
+
+    id: Any
+    method: str
+    jsonrpc: str
+    params: Any = None
+
+
+@attrs.define
+class Notification:
+    """A notification, with its `params` as the client sent them, or None."""
+
+    method: str
+    jsonrpc: str
+    params: Any = None
+
+
+class Protocol(JsonRPCProtocol):
+    """pygls's JSON-RPC protocol, reading the client's requests and notifications as sent."""
+
+    def structure_message(self, data: dict[str, Any]) -> Any:
+        if "jsonrpc" in data and "method" in data and data["method"] != CANCEL:
+            return self._converter.structure(data, Request if "id" in data else Notification)
+        return super().structure_message(data)
+
+
+class Server(JsonRPCServer):
+    """The server, and whether the client has asked it to shut down."""
+
+    def __init__(self) -> None:
+        super().__init__(Protocol, default_converter)
+        self.shut_down = False
+        #: What the process ends with: 1 for an `exit` with no `shutdown` before it.
+        self.ended_with = 0
+
+
+def build() -> Server:
+    """The server, with a handler for each request it answers."""
+    from manuscript_guard.serve import capabilities, parity
+
+    server = Server()
+
+    @server.feature(CAPABILITIES)
+    def _capabilities(_server: Server, _params: Any) -> dict[str, Any]:
+        return capabilities.document()
+
+    @server.feature(PARITY)
+    def _parity(_server: Server, params: Any) -> dict[str, Any]:
+        app_map = params.get("map") if isinstance(params, dict) else None
+        try:
+            return parity.compare(capabilities.document(), app_map)
+        except parity.MapRefused as refused:
+            raise JsonRpcInvalidParams(f"the map is refused: {refused}") from None
+
+    @server.feature(SHUTDOWN)
+    def _shutdown(ls: Server, _params: Any) -> None:
+        ls.shut_down = True
+
+    @server.feature(EXIT)
+    def _exit(ls: Server, _params: Any) -> None:
+        ls.ended_with = 0 if ls.shut_down else 1
+        sys.exit(ls.ended_with)
+
+    return server

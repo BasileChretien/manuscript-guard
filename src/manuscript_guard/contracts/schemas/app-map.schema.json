@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://manuscript-guard.org/schemas/app-map/1",
+  "title": "manuscript-guard serve: an app's map",
+  "description": "What a front end lists of the engine, which `parity` holds to the capabilities document: one list for each kind, each name with how the app shows it, by a screen of its own or by the screen drawn from the engine's description. The kinds are kept apart because a name can be in two of them. docs/serve.md describes it.",
+  "type": "object",
+  "required": ["commands", "gates", "features", "codes", "code_prefixes"],
+  "additionalProperties": false,
+  "$defs": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "shows"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "shows": { "enum": ["screen", "generic"] }
+        }
+      }
+    }
+  },
+  "properties": {
+    "engine": { "description": "The engine release the map was written for: said, not compared.", "type": "string" },
+    "commands": { "$ref": "#/$defs/items" },
+    "gates": { "$ref": "#/$defs/items" },
+    "features": { "$ref": "#/$defs/items" },
+    "codes": { "$ref": "#/$defs/items" },
+    "code_prefixes": { "$ref": "#/$defs/items" }
+  }
+}

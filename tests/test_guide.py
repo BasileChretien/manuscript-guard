@@ -8,11 +8,12 @@ project goes wrong, and the example itself is read with nothing written.
 from __future__ import annotations
 
 import ast
+import functools
+import importlib.util
 import json
 import random
 import re
 import sys
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -37,12 +38,13 @@ from manuscript_guard.guide import (
 )
 from manuscript_guard.guide.model import MISSING, PLACEHOLDER
 from manuscript_guard.guide.routes import PERSON_ONLY
-from manuscript_guard.policy import BINDS_AT, STAGES
+from manuscript_guard.policy import STAGES
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_plugin import described_codes, skill_names  # noqa: E402
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "manuscript_guard"
+TOOLS = Path(__file__).resolve().parent.parent / "tools"
 DESIGNS = (("cohort", "cohort study", ("STROBE", "RECORD")),
            ("trial", "randomised trial", ("CONSORT",)))  # fmt: skip
 
@@ -817,128 +819,25 @@ def test_a_command_names_the_folder_where_next_was_run_elsewhere(tmp_path: Path)
 # ------------------------------------------------------------------------- the routes
 
 
-_SHAPE = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)+")
-#: The fixed start of a code an f-string makes: `f"design-{f.code}"`.
-_PREFIX = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*-")
+@functools.cache
+def _finding_codes():
+    """`tools/finding_codes.py`, which reads the codes from the source and writes the list
+    `serve` gives: the one walk, so that the codes routed here are the codes it lists."""
+    spec = importlib.util.spec_from_file_location("finding_codes", TOOLS / "finding_codes.py")
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    # Its dataclass looks itself up by its module's name.
+    sys.modules.setdefault("finding_codes", module)
+    spec.loader.exec_module(module)
+    return module
 
 
-@dataclass
-class _Walk:
-    """What the walk of the source found: the codes, and the prefixes of codes made at run
-    time, with where each code-taking function takes its `code`."""
-
-    codes: set[str] = field(default_factory=set)
-    prefixes: set[str] = field(default_factory=set)
-    positions: dict[str, set[int]] = field(default_factory=lambda: {"Finding": {1}})
-    #: What each function returns, by place in a returned tuple (-1 for a bare value).
-    returns: dict[str, dict[int, list[ast.expr]]] = field(default_factory=dict)
-
-
-def _strings(value: ast.expr, names: dict[str, list[ast.expr]], walk: _Walk,
-             depth: int = 0) -> None:  # fmt: skip
-    """Add the codes `value` can be to `walk`: a string, either side of a conditional, a name
-    bound to one in the function or the module, an element of a tuple a helper returns, or
-    the fixed start of an f-string."""
-    if depth > 6:
-        return
-    if isinstance(value, ast.IfExp):
-        for side in (value.body, value.orelse):
-            _strings(side, names, walk, depth + 1)
-    elif isinstance(value, ast.Constant) and isinstance(value.value, str):
-        if _SHAPE.fullmatch(value.value):
-            walk.codes.add(value.value)
-    elif isinstance(value, ast.JoinedStr) and value.values:
-        first = value.values[0]
-        fixed = _PREFIX.match(first.value) if isinstance(first, ast.Constant) else None
-        if fixed:
-            walk.prefixes.add(fixed.group())
-    elif isinstance(value, ast.Name):
-        for bound in names.get(value.id, ()):
-            _strings(bound, names, walk, depth + 1)
-
-
-def _called(call: ast.expr) -> str | None:
-    if not isinstance(call, ast.Call):
-        return None
-    return getattr(call.func, "id", None) or getattr(call.func, "attr", None)
-
-
-def _bindings(scope: ast.AST, walk: _Walk) -> dict[str, list[ast.expr]]:
-    """Each name the scope binds, with what it may be bound to: an assignment, one place of a
-    tuple unpacked from a tuple or from a helper's return, or one place of the items of a
-    loop over a literal list or tuple."""
-    names: dict[str, list[ast.expr]] = {}
-
-    def bind(target: ast.expr, value: ast.expr) -> None:
-        if isinstance(target, ast.Name):
-            names.setdefault(target.id, []).append(value)
-            for held in walk.returns.get(_called(value) or "", {}).get(-1, ()):
-                names[target.id].append(held)
-        elif isinstance(target, (ast.Tuple, ast.List)):
-            if isinstance(value, (ast.Tuple, ast.List)) and len(value.elts) == len(target.elts):
-                for part, held in zip(target.elts, value.elts, strict=True):
-                    bind(part, held)
-            for index, part in enumerate(target.elts):
-                for held in walk.returns.get(_called(value) or "", {}).get(index, ()):
-                    bind(part, held)
-
-    for node in ast.walk(scope):
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                bind(target, node.value)
-        elif isinstance(node, ast.For) and isinstance(node.iter, (ast.Tuple, ast.List)):
-            for item in node.iter.elts:
-                bind(node.target, item)
-    return names
-
-
-def _returns(tree: ast.AST, walk: _Walk) -> None:
-    """Where each function takes its `code`, and what it returns, by place."""
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        names = [a.arg for a in node.args.args if a.arg != "self"]
-        if "code" in names:
-            walk.positions.setdefault(node.name, set()).add(names.index("code"))
-        held = walk.returns.setdefault(node.name, {})
-        for returned in ast.walk(node):
-            if not isinstance(returned, ast.Return) or returned.value is None:
-                continue
-            if isinstance(returned.value, ast.Tuple):
-                for index, part in enumerate(returned.value.elts):
-                    held.setdefault(index, []).append(part)
-            else:
-                held.setdefault(-1, []).append(returned.value)
-
-
-def reported_codes() -> _Walk:
-    """Every code the package reports, as far as reading its source says: each value given
-    as a finding's `code`, by keyword or by position to a function whose parameter is `code`,
-    read through `_strings`; each code the stage policy lists; and the design rounds' codes
-    made from the review gate's seal. A code made at run time leaves its fixed start."""
-    trees = {path: ast.parse(path.read_text(encoding="utf-8")) for path in SRC.rglob("*.py")}
-    walk = _Walk()
-    for tree in trees.values():
-        _returns(tree, walk)
-    for tree in trees.values():
-        top = ast.Module(body=[n for n in tree.body if isinstance(n, ast.Assign)], type_ignores=[])
-        module = _bindings(top, walk)
-        scopes = [node for node in ast.walk(tree)
-                  if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]  # fmt: skip
-        for scope in [tree, *scopes]:
-            names = {**module, **(_bindings(scope, walk) if scope is not tree else {})}
-            for node in ast.walk(scope):
-                if isinstance(node, ast.keyword) and node.arg == "code":
-                    _strings(node.value, names, walk)
-                for index in walk.positions.get(_called(node) or "", ()):
-                    if index < len(node.args):
-                        _strings(node.args[index], names, walk)
-    seal = next(node for node in ast.walk(trees[SRC / "gates" / "review.py"])
-                if isinstance(node, ast.FunctionDef) and node.name == "_check_seal")  # fmt: skip
-    sealed = {node.value for node in ast.walk(seal) if isinstance(node, ast.Constant)
-              and isinstance(node.value, str) and _SHAPE.fullmatch(node.value)}  # fmt: skip
-    walk.codes |= set(BINDS_AT) | {f"design-{code}" for code in sealed}
-    return walk
+@functools.cache
+def reported_codes():
+    """Every code the package reports, as far as reading its source says
+    (`tools/finding_codes.py`, `read_source`). A code made at run time leaves its fixed
+    start."""
+    return _finding_codes().read_source(SRC)
 
 
 def _routed(code: str) -> bool:

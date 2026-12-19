@@ -91,12 +91,18 @@ and the app starts `serve` for everything else.
 The two share what they can. `serve` is written on pygls's JSON-RPC server
 (`pygls.server.JsonRPCServer`, which pygls's `LanguageServer` is built on; read in pygls 3.0.0
 on 2026-12-19), with the same framing as `lsp`. It needs the `[editor]` extra, as `lsp` does,
-and says which command installs it where it is missing (`cli_editor.install_command`). pygls
-already handles a request cancelled by the client and the reports of work in progress, which
-E2's jobs need.
+and says which command installs it where it is missing (`cli_editor.install_command`).
+`JsonRPCServer` gives the framing, the dispatch to a handler for each method, and a request
+cancelled by the client (`$/cancelRequest`), which E2's jobs need. The rest is `serve`'s own.
+pygls's bare protocol needs every message to carry `params`: tried in pygls 3.0.0 on
+2026-12-19, a request without them, which JSON-RPC 2.0 allows, failed in its reader and got no
+answer at all. So `serve`'s protocol reads a message without `params` as one whose `params`
+are empty, and otherwise reads them as pygls does, so that a cancel still finds its `id`.
+`shutdown` and `exit`, and for E2 the reports of work in progress, are pygls's only for a
+language server (`LanguageServerProtocol`), and `serve` writes its own.
 
 **Rejected: `serve` on the standard library alone.** It would need no extra, but the framing,
-the dispatch and, for E2, cancelling and progress would be this project's to write and test.
+the dispatch and, for E2, cancelling would be this project's to write and test as well.
 
 **Rejected: `lsp` extended with the app's requests.** One process fewer, but the app's
 contract would be bound to an editor's `initialize` and to the documents it opens, and the
@@ -138,7 +144,8 @@ by hand.
   line; its output; and the features that name it.
 - **`groups`**: the six groups, in order.
 - **`gates`**: the gates `docs/gates.md` lists, read as `tests/test_docs.py` reads them (each
-  gate module's `GATE`), with the words `gates.GATES` gives them.
+  gate module's `GATE`), with the words `gates.GATES` gives them. G0, which
+  `gates/formats.py` declares, has no words there, and stage 1 adds them.
 - **`features`** and **`work_stages`**: the entries and the stages of `docs/features.yaml`,
   as written.
 - **`paper_stages`**: the stages a paper moves through (`policy.STAGES`), with what each means
@@ -157,12 +164,22 @@ each argument argparse holds, keyed by its `dest`, and `--help` left out. A flag
 (`store_true`) is a boolean. An argument given more than once (`append`, `extend`) or taking
 several values (`nargs`) is an array. A fixed list of values (`choices`) is an `enum`. `type=int`
 is an integer; a path, a duration (`_seconds`) and anything else are strings, and the document
-says which. `default`, `required` and `description` come from argparse. The options argparse
-holds apart (four groups today) are listed, so that a screen holds them apart too. Each
-property says how the argument is written: its option in full (the parser takes no
-abbreviation, `cli._Parser`) or its place among the positionals. A test builds, from the
-document, the command line for each of the 218 lines `tests/test_cli.py` records, and parses
-it to what the recorded line parses to. So the screen the app draws can reach every option.
+says which. `required` and `description` come from argparse, and so does `default` where it is
+a value JSON can hold. Many commands take the current folder as the default of their `path`,
+which argparse reads when the parser is built: the document says the default is the folder
+the command runs in, and gives no path. The options argparse holds apart (four groups today)
+are listed, so that a screen holds them apart too. Each property says how the argument is
+written: its option in full (the parser takes no abbreviation, `cli._Parser`) or its place
+among the positionals.
+
+A test draws command lines from the parser as it is at the head, with
+`sample_command_lines` of `tests/test_cli.py`: for each command, its shortest line, then that
+line with each option or optional positional added, in every spelling and with every value of
+a fixed list. For each line of a command the document lists, it parses the line, writes the
+values back into a command line by what the document says of each argument, and parses that
+to the same values. A command or an option added later is drawn the same day. The 218 lines
+`tests/test_cli.py` recorded at 40dcb675 hold 38 commands as they were then, and would not
+see one.
 
 **Output.** Seventeen commands take `--json` today. The document names, for each, the schema
 its output follows where one exists, and says where none does. A table in the module holds
@@ -171,8 +188,9 @@ this, and a test holds every command with a `--json` option to a row of it.
 **`docs/features.yaml` in the wheel.** The wheel does not carry `docs/` today. It would take
 `docs/features.yaml` as it takes the skills, by `force-include` into
 `manuscript_guard/data/features.yaml`; in a checkout the package reads it from `docs/`, as
-`skillcopy.shipped` finds the skills. The test that builds a wheel checks that it carries the
-file. The file keeps its one home.
+`skillcopy.shipped` finds the skills. CI's check of the wheel's files
+(`.github/scripts/check_wheel_files.py`) lists it beside the skills among the files taken in
+from outside the package. The file keeps its one home.
 
 **The codes.** The engine has no list of its codes while it runs. The only list
 is the walk of the source in `tests/test_guide.py` (`reported_codes`): it reads each value
@@ -182,8 +200,11 @@ seal makes. On 2026-12-19 it found 763 codes and one start of a code made at run
 text. **Chosen** (Basile, 2026-12-19): the walk moves into `tools/finding_codes.py`, which
 writes `src/manuscript_guard/data/finding_codes.json`; `tests/test_guide.py` imports the walk
 from there; and a test walks the source again and compares the file byte for byte, as the other
-derived files are held. A pull request that adds a code then runs that command, and the test's
-message names it, as `python tools/feature_map.py` is named for a feature.
+derived files are held. The walk records codes and nothing else today. It is extended to note
+the gate a finding is made under, where the call that makes it names the gate as written text.
+A gate held in a name or worked out as the code runs is not noted. A pull request that adds a
+code then runs that command, and the test's message names it, as `python tools/feature_map.py`
+is named for a feature.
 
 **Rejected: the walk at run time.** No pull request would need the extra command, but the
 first request would take about 27 s, a walk that reads names through variables would move into
@@ -213,10 +234,12 @@ version alone.** The app would have to know which of the engine's releases chang
 ### The parity rule
 
 **Chosen** (Basile, 2026-12-19): the rule lives in the engine. The app's repository keeps its
-map, a JSON file listing every command, gate, feature, code and start of a code, each with how
-the app shows it: by a screen of its own (`screen`) or by the screen drawn from the engine's
-description (`generic`). Its schema is `contracts/schemas/app-map.schema.json`. `parity`
-answers with two lists:
+map, a JSON file with one list for each kind: commands, gates, features, codes and starts of
+codes. Each name says how the app shows it: by a screen of its own (`screen`) or by the screen
+drawn from the engine's description (`generic`). The kinds are kept apart because a name can
+be in two of them: twenty features have the name of a command (`check`, `search`, `audit` and
+others). Its schema is `contracts/schemas/app-map.schema.json`. `parity` answers with two
+lists, each item a kind and a name:
 
 - `missing`: what the engine has and the map does not list. An engine release that adds a
   command fails the app's test until someone decides how the app shows it.
@@ -244,14 +267,17 @@ would wait for a repository that does not exist yet.
   - `capabilities` lists exactly the commands `--help` lists, the gates `docs/gates.md` lists,
     the entries of `docs/features.yaml` and the codes of the derived file, and the document
     follows its schema;
-  - the command lines built from the document parse as the 218 recorded ones do;
-  - `parity` with the document's own map is empty. With one command, one gate, one feature
-    and one code taken out, `missing` names exactly those four; with an invented name added,
-    `unknown` names it. These are the failing cases;
+  - the command lines written back from the document parse to the values of the lines
+    drawn from the parser at the head;
+  - `parity` with the document's own map is empty. With one command, one gate, one feature,
+    one code and the start `design-` taken out, `missing` names exactly those five; the
+    command taken out is one whose name is also a feature's, which stays in the map. With an
+    invented name added, `unknown` names it. These are the failing cases;
   - without pygls, `serve` exits 2 and names the install command, and `cli` imports neither
     pygls nor lsprotocol at start (`tests/test_lazy_imports.py`);
-  - a row in `tests/test_reads_nothing.py`, as `lsp` has, with no `exits`, since the command
-    waits on its input.
+  - two rows in `tests/test_reads_nothing.py`, as `lsp` has: one in `COMMANDS`, with no
+    `exits`, since the command waits on its input, and one in `LATEX`, where it reads no
+    manuscript.
 - `tests/test_docs.py`, `tests/test_features.py` and `tests/test_cli.py` pass with the rows
   added.
 

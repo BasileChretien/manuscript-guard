@@ -369,18 +369,30 @@ def figures_script():
     return module
 
 
+#: The page that shows each picture the script draws, by the name it starts with, and the path
+#: the page gives it. The demo is the README's still of its first video, for a reader who
+#: turns motion off; the check moved to the gates page with the README's rewrite.
+SHOWN_ON = {
+    "check": (GATES, "img/"),
+    "demo": (README, "docs/img/"),
+    "loop": (README, "docs/img/"),
+}
+
+
 def test_the_pictures_are_the_ones_the_script_draws() -> None:
     """They are committed, so a change to the script that nobody ran would leave the README
     showing the old ones."""
     drawn = figures_script().figures()
     assert drawn
+    assert {name.split("-")[0] for name in drawn} == set(SHOWN_ON)
     # A picture drawn by hand may sit beside these; only the script's own are compared.
     for name, text in drawn.items():
         path = DOCS / "img" / name
         assert path.is_file(), f"docs/img/{name} is missing: run python tools/readme_figures.py"
         on_disk = path.read_text(encoding="utf-8")
         assert on_disk == text, f"docs/img/{name} is stale: run python tools/readme_figures.py"
-        assert f"docs/img/{name}" in text_of(README), f"the README does not show {name}"
+        page, prefix = SHOWN_ON[name.split("-")[0]]
+        assert f'="{prefix}{name}"' in text_of(page), f"{page.name} does not show {name}"
 
 
 def said(output: str) -> str:
@@ -410,8 +422,9 @@ def test_the_terminal_picture_says_what_check_says(project: Path, capsys) -> Non
     assert finding in printed, "check no longer prints the finding the picture shows"
 
 
-#: The alternative text the README gives the demo.
-DEMO_ALT = re.compile(r'<img src="docs/img/demo-light\.svg"[^>]*?\salt="([^"]*)"')
+#: The alternative text the README gives its first video, which shows the demo's two scenes
+#: as the landing page's film draws them, and whose still is the demo.
+DEMO_ALT = re.compile(r'<img src="docs/img/video/catch\.webp"[^>]*?\salt="([^"]*)"')
 
 
 def test_the_demo_ends_with_what_check_says_once_the_number_is_bound(
@@ -454,7 +467,7 @@ def test_the_demo_ends_with_what_check_says_once_the_number_is_bound(
     assert printed[-1] == shown[-1], "the demo's last line is not the last line check prints"
 
     alt = DEMO_ALT.search(text_of(README))
-    assert alt, "the README shows the demo with no alternative text"
+    assert alt, "the README shows its first video with no alternative text"
     for line in [said(script.CARD[2][1]), said(script.CARD[3][1]), *shown]:
         assert says(said(alt.group(1)), line), f"the demo's alternative text does not say: {line}"
 
@@ -471,15 +484,16 @@ def test_a_line_of_the_demo_is_said_only_whole() -> None:
     assert not says("G8: 0 failing, 1 warnings", "G8: 0 failing, 1 warning")
 
 
-def test_the_readme_quotes_what_check_says_of_an_edited_results_file(
+def test_the_gates_page_quotes_what_check_says_of_an_edited_results_file(
     project: Path, capsys
 ) -> None:
-    """The lines the README quotes are printed, in that order, and where it leaves one out it
-    says so with `...`: that is the only line the block may drop."""
+    """The lines the gates page quotes, which the README quoted until its rewrite, are
+    printed, in that order, and where it leaves one out it says so with `...`: that is the only
+    line the block may drop."""
     block = re.search(
-        r"changed by hand\..*?\n\n```text\n(.*?)```", text_of(README), re.DOTALL
+        r"changed by hand\..*?\n\n```text\n(.*?)```", text_of(GATES), re.DOTALL
     )
-    assert block, "the README no longer quotes that finding"
+    assert block, "the gates page no longer quotes that finding"
     quoted = [said(line) for line in block.group(1).splitlines()]
     assert len(quoted) >= 3 and quoted[0].startswith("[FAIL] G1 "), quoted
     results = project / "results" / "01_disproportionality.json"

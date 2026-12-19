@@ -3,8 +3,18 @@
 A study answers to more than its journal: the reporting guideline of its design, the
 recommendations every medical journal follows, its registration, the norms on reusing one's
 own text, the standards its methods are judged by, and the rules of whoever holds its data.
-Each row of the README's [table](../README.md#the-guidelines-it-answers-to) is set out here:
-where the guideline is read from, what the check holds, and what it leaves to a reader.
+The table sums them up, and a section below sets out each row: where the guideline is read
+from, what the check holds, and what it leaves to a reader.
+
+| Guideline | What is checked | Gate |
+|---|---|---|
+| Reporting checklists: CONSORT 2025, SPIRIT 2025, STROBE, RECORD, RECORD-PE, PRISMA 2020, TRIPOD+AI, STARD 2015, CARE 2013, PROCESS 2023, SRQR 2014, COREQ, CHEERS 2022, ARRIVE 2.0, MDAR, SAGER 2022, READUS-PV, and SANRA for a narrative review | each item says where it is addressed, or why it does not apply; a warning where the study design declared has none of its guidelines, and where a guideline's authors have replaced it | G5 |
+| The journal's instructions for authors | each rule quoted from the journal's stored page: limits, sections, required statements, the data availability statement against the data policy, artwork, the boxes beside the abstract | G4 |
+| ICMJE's recommendations | tables and figures cited in the order of their first citation; an earlier output of the same data disclosed | G2, G8 |
+| The study's registration, at ClinicalTrials.gov, the EU PAS register, OSF or ISRCTN | made before the study started, or said to be retrospective; each registered outcome reported in the registry's words and role, or its absence said | G12 |
+| Text recycling (Text Recycling Research Project; COPE and BioMed Central) | passages shared with the authors' earlier papers, with the part of the paper each is in | G7 |
+| Methods standards: the ENCePP Guide, target trial emulation, ROBINS-I, RoB 2, PROBAST+AI, ROBIS and others | a method taken from a similar study is appraised against one, and taken on a person's decision | G12 |
+| The data custodian's rules | no count printed below the custodian's minimum; a restricted input never packaged | G2, `package` |
 
 Two things hold for all of them. Each is read from its source, a document or a page kept in
 the project, and never from memory: a checklist whose items are roughly right gives

@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1280, height=720" />
+    <title>From the plan to the submission</title>
+    <script src="node_modules/gsap/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="readme.css" />
+    <style>
+      /* The stages along the top, the one under way lit. */
+      #rail {
+        position: absolute;
+        left: 86px;
+        top: 28px;
+        display: flex;
+        gap: 12px;
+      }
+      .pill {
+        width: 128px;
+        height: 40px;
+        line-height: 38px;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        text-align: center;
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--steel);
+        opacity: 0.55;
+      }
+      /* The stage: its name and what it is for, on the left. */
+      .stage {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+      }
+      .stage .side {
+        position: absolute;
+        left: 86px;
+        top: 200px;
+        width: 350px;
+      }
+      .stage .count {
+        font-family: var(--mono);
+        font-size: 18px;
+        color: var(--brass);
+      }
+      .stage h2 {
+        margin-top: 10px;
+        font-size: 64px;
+        line-height: 1.05;
+        font-weight: 700;
+        color: var(--text);
+      }
+      .stage .says {
+        margin-top: 22px;
+        font-size: 31px;
+        line-height: 1.3;
+        color: var(--steel);
+      }
+      /* What the stage runs and what it writes, on the right. */
+      .stage .cards {
+        position: absolute;
+        left: 470px;
+        top: 96px;
+        width: 724px;
+        height: 610px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 22px;
+      }
+      .card {
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+      }
+      .card .label {
+        padding: 9px 20px;
+        font-family: var(--mono);
+        font-size: 17px;
+      }
+      .card .body {
+        padding: 14px 22px 18px;
+        font-family: var(--mono);
+        font-size: 21px;
+        line-height: 1.55;
+        white-space: pre;
+      }
+      .card.terminal {
+        background: var(--term-box);
+        border: 1px solid var(--term-line);
+      }
+      .card.terminal .label {
+        color: var(--term-soft);
+        border-bottom: 1px solid var(--term-line);
+      }
+      .card.terminal .body {
+        color: var(--term-text);
+      }
+      .card.terminal .prompt {
+        color: var(--teal-soft);
+      }
+      .card.terminal .comment {
+        color: var(--term-soft);
+      }
+      .card.file {
+        background: var(--paper);
+      }
+      .card.file .label {
+        background: #d9d5c7;
+        color: #3a4356;
+      }
+      .card.file .body {
+        color: #1b2333;
+      }
+      .card.file .bound {
+        color: var(--teal);
+        font-weight: 700;
+      }
+      .card.file .gates {
+        color: var(--teal);
+        font-weight: 700;
+      }
+      .line {
+        opacity: 0;
+      }
+      .card.rendered {
+        background: #ffffff;
+      }
+      .card.rendered .label {
+        background: #d9d5c7;
+        color: #3a4356;
+      }
+      .card.rendered .body {
+        font-family: var(--sans);
+        font-size: 28px;
+        color: #1b2333;
+        white-space: normal;
+      }
+      .card.rendered .bound {
+        color: var(--teal);
+        font-weight: 700;
+      }
+
+      /* The end card, as the landing page's film ends. */
+      #endcard {
+        opacity: 0;
+      }
+      #endcard .stack {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 92px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      #endcard img {
+        width: 170px;
+        height: 170px;
+        display: block;
+      }
+      #endcard h1 {
+        margin-top: 26px;
+        font-size: 60px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text);
+      }
+      #endcard .tagline {
+        margin-top: 10px;
+        font-size: 32px;
+        color: var(--steel);
+      }
+      #endcard .url {
+        margin-top: 22px;
+        font-family: var(--mono);
+        font-size: 23px;
+        color: var(--brass);
+      }
+    </style>
+  </head>
+  <body>
+    <!-- The README's tour of the stages, from setting a paper up to depositing what it rests
+         on. Each stage's name and sentence are its entry in docs/features.yaml, its commands
+         parse, and each line of a file is a line of the worked example (tests/test_videos.py).
+         The script below draws the stages from this block. -->
+    <script type="application/json" id="stages">
+      [
+        {
+          "id": "start",
+          "title": "Start",
+          "says": "Set up a paper project, and find out what to do next.",
+          "cards": [
+            { "kind": "terminal", "label": "terminal", "lines": [
+              "$ pip install manuscript-guard",
+              "$ manuscript-guard init my-paper",
+              "$ cd my-paper",
+              "$ manuscript-guard next      # what to do now"
+            ] },
+            { "kind": "file", "label": "my-paper/", "from": "init", "lines": [
+              "paper.yaml",
+              "authors.yaml",
+              "design/plan.md",
+              "manuscript/main.md",
+              "literature/ledger.yaml",
+              "AGENTS.md"
+            ] }
+          ]
+        },
+        {
+          "id": "plan",
+          "title": "Plan",
+          "says": "Decide the study before its data are analysed.",
+          "cards": [
+            { "kind": "file", "label": "design/plan.md", "from": "example/design/plan.md", "lines": [
+              "## Research question",
+              "## Design",
+              "## Population and data source",
+              "## Exposure",
+              "## Outcome",
+              "## Analysis",
+              "## Planned results"
+            ] },
+            { "kind": "file", "label": "design/plan.frozen.yaml, written with the first results", "from": "example/design/plan.frozen.yaml", "lines": [
+              "\"by\": \"analysis/01_disproportionality.py\","
+            ] }
+          ]
+        },
+        {
+          "id": "analyse",
+          "title": "Analyse",
+          "says": "Run the analysis so that each result is kept with what made it.",
+          "cards": [
+            { "kind": "file", "label": "your analysis, in Python (there is one for R)", "from": "README.md", "lines": [
+              "em = Emitter(__file__, inputs=[\"data/reports.csv\"])",
+              "em.value(\"cohort.n_reports\", 4000)",
+              "em.value(\"ror.point\", 3.4211, digits=2)",
+              "em.write()"
+            ] },
+            { "kind": "terminal", "label": "terminal", "lines": [
+              "$ manuscript-guard verify    # re-run, and compare"
+            ] }
+          ]
+        },
+        {
+          "id": "write",
+          "title": "Write",
+          "says": "Write the paper with every number tied to its source.",
+          "cards": [
+            { "kind": "file", "label": "manuscript/main.md", "from": "example/manuscript/main.md", "lines": [
+              "Of {{results.cohort.n_reports}} reports,",
+              "{{results.case.n_cases}} described"
+            ] },
+            { "kind": "rendered", "label": "manuscript.docx", "from": "example/results/01_disproportionality.json", "lines": [
+              "Of {{results.cohort.n_reports}} reports, {{results.case.n_cases}} described"
+            ] },
+            { "kind": "terminal", "label": "terminal", "lines": [
+              "$ manuscript-guard bind      # each typed number"
+            ] }
+          ]
+        },
+        {
+          "id": "cite",
+          "title": "Cite",
+          "says": "Cite the literature, and keep each citation true to its source.",
+          "cards": [
+            { "kind": "terminal", "label": "terminal", "lines": [
+              "$ manuscript-guard lookup        # DOIs, PMIDs",
+              "$ manuscript-guard sync-sources  # each work's copy"
+            ] },
+            { "kind": "file", "label": "literature/ledger.yaml", "from": "example/literature/ledger.yaml", "lines": [
+              "- key: background.class_ror",
+              "  value: 2.6",
+              "  source_file: sources/fictionalClassSignal2019.txt",
+              "  quote: \"A signal was detected for the class",
+              "    as a whole (ROR 2.6, 95% CI 2.1-3.2).\""
+            ] }
+          ]
+        },
+        {
+          "id": "check",
+          "title": "Check",
+          "says": "Hold the paper to the journal, the guideline and its own records.",
+          "cards": [
+            { "kind": "terminal", "label": "terminal", "lines": [
+              "$ manuscript-guard check"
+            ] },
+            { "kind": "table", "label": "what check sums up, gate by gate", "from": "dimensions", "rows": [
+              ["computational reproducibility", "G1"],
+              ["numerical provenance", "G2, G3, G7, G8"],
+              ["reporting completeness", "G4, G5, G13"],
+              ["methodological validity", "G9, G12, G15"],
+              ["data", "G16"],
+              ["literature", "G7"],
+              ["review", "G10, G11"],
+              ["language and writing", "G6, G14"]
+            ] }
+          ]
+        },
+        {
+          "id": "review",
+          "title": "Review",
+          "says": "Have the paper read by co-authors, a panel and the people who sign.",
+          "cards": [
+            { "kind": "terminal", "label": "terminal", "lines": [
+              "$ manuscript-guard checker build --all",
+              "$ manuscript-guard review",
+              "$ manuscript-guard approve --as \"Ada Example\""
+            ] },
+            { "kind": "file", "label": "checks/, a page for each co-author", "from": "authors", "lines": [
+              "check-ada-example.html",
+              "check-blaise-sample.html"
+            ] }
+          ]
+        },
+        {
+          "id": "submit",
+          "title": "Submit",
+          "says": "Send the paper, answer the reviewers, and publish what it rests on.",
+          "cards": [
+            { "kind": "terminal", "label": "terminal", "lines": [
+              "$ manuscript-guard build",
+              "$ manuscript-guard submit",
+              "$ manuscript-guard deposit --target zenodo \\",
+              "    --bundle release --dry-run"
+            ] },
+            { "kind": "file", "label": "build/", "from": "build", "lines": [
+              "manuscript.docx",
+              "supplementary.docx"
+            ] }
+          ]
+        }
+      ]
+    </script>
+
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="40"
+      data-width="1280"
+      data-height="720"
+    >
+      <section id="tour" class="scene clip" data-start="0" data-duration="37.4" data-track-index="1">
+        <div id="rail"></div>
+        <div id="board"></div>
+      </section>
+
+      <section id="endcard" class="scene clip" data-start="37.2" data-duration="2.8" data-track-index="2">
+        <div class="stack">
+          <img src="assets/emblem-dark.svg" alt="" />
+          <h1>manuscript-guard</h1>
+          <div class="tagline">Every number traceable to its source.</div>
+          <div class="url">docs/features.md: every feature, by stage</div>
+        </div>
+      </section>
+
+      <div id="fader" class="clip" data-start="0" data-duration="40" data-track-index="3"></div>
+    </div>
+
+    <script>
+      (function () {
+        const STAGES = JSON.parse(document.getElementById("stages").textContent);
+        const VALUES = {
+          "results.cohort.n_reports": "4000",
+          "results.case.n_cases": "77",
+        };
+        const START = 0.5;
+        const EACH = 4.6;
+
+        const escape = (text) =>
+          text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const bound = (text) =>
+          escape(text).replace(/\{\{[^}]+\}\}/g, (binding) => `<span class="bound">${binding}</span>`);
+        const rendered = (text) =>
+          escape(text).replace(/\{\{([^}]+)\}\}/g, (_, key) => `<span class="bound">${VALUES[key]}</span>`);
+
+        function terminalLine(text) {
+          if (!text.startsWith("$ ")) return escape(text);
+          const hash = text.indexOf("  #");
+          const command = hash < 0 ? text.slice(2) : text.slice(2, hash);
+          const comment = hash < 0 ? "" : `<span class="comment">${escape(text.slice(hash))}</span>`;
+          return `<span class="prompt">$ </span>${escape(command)}${comment}`;
+        }
+
+        function card(spec) {
+          const lines =
+            spec.kind === "table"
+              ? spec.rows.map(([name, gates]) => `${escape(name.padEnd(30))}<span class="gates">${gates}</span>`)
+              : spec.lines.map((text) =>
+                  spec.kind === "terminal" ? terminalLine(text)
+                  : spec.kind === "rendered" ? rendered(text)
+                  : bound(text));
+          const kind = spec.kind === "table" ? "file" : spec.kind;
+          return (
+            `<div class="card ${kind}"><div class="label">${escape(spec.label)}</div>` +
+            `<div class="body">${lines.map((line) => `<div class="line">${line}</div>`).join("")}</div></div>`
+          );
+        }
+
+        document.getElementById("rail").innerHTML = STAGES.map(
+          (stage) => `<div class="pill" id="pill-${stage.id}">${escape(stage.title)}</div>`
+        ).join("");
+        document.getElementById("board").innerHTML = STAGES.map(
+          (stage, i) =>
+            `<div class="stage" id="stage-${stage.id}">` +
+            `<div class="side"><div class="count">${i + 1} of ${STAGES.length}</div>` +
+            `<h2>${escape(stage.title)}</h2><div class="says">${escape(stage.says)}</div></div>` +
+            `<div class="cards">${stage.cards.map(card).join("")}</div></div>`
+        ).join("");
+
+        window.__timelines = window.__timelines || {};
+        const tl = gsap.timeline({ paused: true });
+        const ease = "power2.out";
+
+        tl.fromTo("#fader", { opacity: 1 }, { opacity: 0, duration: 0.6, ease: "sine.inOut" }, 0);
+
+        STAGES.forEach((stage, i) => {
+          const t0 = START + EACH * i;
+          const root = `#stage-${stage.id}`;
+          const pill = `#pill-${stage.id}`;
+          // The stage's pill lights, and stays marked once the tour has passed it.
+          tl.to(pill, { opacity: 1, backgroundColor: "#1f7479", borderColor: "#5fb3a9", color: "#ffffff", duration: 0.3, ease }, t0);
+          if (i < STAGES.length - 1) {
+            tl.to(pill, { backgroundColor: "rgba(31,116,121,0)", color: "#5fb3a9", opacity: 0.9, duration: 0.3, ease }, t0 + EACH - 0.1);
+          }
+          // The stage comes in at a cut, with its name and its sentence, then each card, line by
+          // line. Nothing slides or fades across the frame: an animated WebP stores a frame that
+          // changed little for little, and a fade changes every pixel it covers.
+          tl.set(root, { opacity: 1 }, t0);
+          let at = t0 + 0.3;
+          document.querySelectorAll(`${root} .card`).forEach((element) => {
+            tl.fromTo(element, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none" }, at);
+            const lines = element.querySelectorAll(".line");
+            const step = Math.min(0.3, 1.1 / lines.length);
+            lines.forEach((line, n) => {
+              tl.fromTo(line, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none" }, at + 0.25 + step * n);
+            });
+            at += 0.35 + step * lines.length + 0.2;
+          });
+          // And goes at the cut to the next one.
+          tl.set(root, { opacity: 0 }, t0 + EACH);
+        });
+
+        tl.set("#rail", { opacity: 0 }, 37.3);
+        tl.set("#endcard", { opacity: 1 }, 37.3);
+        tl.to("#fader", { opacity: 1, duration: 0.35, ease: "sine.inOut" }, 39.6);
+
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </body>
+</html>

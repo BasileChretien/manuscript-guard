@@ -35,6 +35,13 @@ LINK = re.compile(r"\]\(([^)\s]+)\)")
 SOURCE = re.compile(r'\b(?:src|srcset)="([^"]+)"')
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*$", re.MULTILINE)
 FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
+#: A film of the README: the comment that names it and the digest of the file uploaded, then
+#: the address GitHub plays, alone on its line. tests/test_videos.py holds the digest.
+FILM = re.compile(
+    r"^<!-- film: ([a-z]+), sha256 ([0-9a-f]{64}) -->\r?\n"
+    r"(https://github\.com/user-attachments/assets/[0-9a-f-]+)$",
+    re.MULTILINE,
+)
 
 
 def text_of(path: Path) -> str:
@@ -370,8 +377,8 @@ def figures_script():
 
 
 #: The page that shows each picture the script draws, by the name it starts with, and the path
-#: the page gives it. The demo is the README's still of its first video, for a reader who
-#: turns motion off; the check moved to the gates page with the README's rewrite.
+#: the page gives it. The demo shows a typed number caught, where the README says how the
+#: toolkit works; the check moved to the gates page with the README's rewrite.
 SHOWN_ON = {
     "check": (GATES, "img/"),
     "demo": (README, "docs/img/"),
@@ -422,9 +429,8 @@ def test_the_terminal_picture_says_what_check_says(project: Path, capsys) -> Non
     assert finding in printed, "check no longer prints the finding the picture shows"
 
 
-#: The alternative text the README gives its first video, an agent session whose two runs of
-#: `check` are the demo's (tests/test_videos.py holds them), and whose still is the demo.
-DEMO_ALT = re.compile(r'<img src="docs/img/video/agent\.webp"[^>]*?\salt="([^"]*)"')
+#: The alternative text the README gives the demo.
+DEMO_ALT = re.compile(r'<img src="docs/img/demo-light\.svg"[^>]*?\salt="([^"]*)"')
 
 
 def test_the_demo_ends_with_what_check_says_once_the_number_is_bound(
@@ -467,7 +473,7 @@ def test_the_demo_ends_with_what_check_says_once_the_number_is_bound(
     assert printed[-1] == shown[-1], "the demo's last line is not the last line check prints"
 
     alt = DEMO_ALT.search(text_of(README))
-    assert alt, "the README shows its first video with no alternative text"
+    assert alt, "the README shows the demo with no alternative text"
     for line in [said(script.CARD[2][1]), said(script.CARD[3][1]), *shown]:
         assert says(said(alt.group(1)), line), f"the demo's alternative text does not say: {line}"
 
@@ -1130,7 +1136,15 @@ def test_the_description_pypi_shows_has_no_link_that_leads_nowhere(tmp_path: Pat
 
     in_readme = FENCE.sub("", text_of(README))
     in_description = FENCE.sub("", description)
-    links, pictures = LINK.findall(in_readme), SOURCE.findall(in_readme)
+    # Each film, which GitHub plays, is on PyPI its poster with a link to the film.
+    films = FILM.findall(in_readme)
+    assert films, "the README shows no film; the pattern no longer matches"
+    for name, _digest, address in films:
+        poster = f'<a href="{address}"><img src="{file}docs/img/video/{name}.webp"'
+        assert poster in in_description, f"PyPI shows the {name} film as something else"
+        assert (REPO / "docs" / "img" / "video" / f"{name}.webp").is_file(), name
+    on_pypi = FILM.sub(lambda film: f'<img src="docs/img/video/{film[1]}.webp">', in_readme)
+    links, pictures = LINK.findall(in_readme), SOURCE.findall(on_pypi)
     assert any(not re.match(r"[a-z]+:|#", link) for link in links), "no relative link to test"
     assert pictures, "the README shows no picture; the pattern no longer matches"
     assert LINK.findall(in_description) == [becomes(link, page) for link in links]

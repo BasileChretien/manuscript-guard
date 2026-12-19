@@ -1,8 +1,9 @@
-// Films the two real pages the README's videos show, as a reader sees them, and writes the
-// frames the compositions are made from: captures/audit-*.png from the audit page, run on the
-// invented paper of docs/showcase/ against its outputs, and captures/coauthor-*.png from a
-// co-author's page of the worked example. captures/points.js gives each place a video points
-// at or frames, in the page's own pixels, so that the compositions follow the pages.
+// Films the two real pages the README's films show, as a reader sees them in a light theme,
+// and writes the frames the compositions are made from: assets/captures/audit-*.png from the
+// audit page, run on the invented paper of docs/showcase/ against its outputs, and
+// assets/captures/coauthor-*.png from a co-author's page of the worked example.
+// assets/captures/points.js gives each place a film points at or frames, in the page's own
+// pixels, so that the compositions follow the pages.
 //
 //   node capture.mjs <site> <co-author page>
 //
@@ -17,7 +18,7 @@ import puppeteer from "puppeteer-core";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SHOWCASE = resolve(here, "../../docs/showcase");
-const OUT = join(here, "captures");
+const OUT = join(here, "assets", "captures");
 const [site, coauthorPage] = process.argv.slice(2);
 if (!site || !coauthorPage) {
   console.error("usage: node capture.mjs <site> <co-author page>");
@@ -32,6 +33,8 @@ if (!chrome) throw new Error("no Chrome found; name it with CHROME");
 // The size a reader's window is drawn at, and how many pixels each CSS pixel gets, so that a
 // composition can frame a place at half again its size with no blur.
 const VIEW = { width: 1280, height: 720, deviceScaleFactor: 1.5 };
+// The films are drawn on paper, so each page is asked for its light theme.
+const LIGHT = [{ name: "prefers-color-scheme", value: "light" }];
 // What the showcase's report was made with (docs/showcase.md), but --lookup: the page asks no
 // registry here, and the video says nothing is sent.
 const PAPER = "paper/submitted.docx";
@@ -78,6 +81,7 @@ async function audit(browser, points) {
   const page = await browser.newPage();
   page.setDefaultTimeout(600000);
   await page.setViewport(VIEW);
+  await page.emulateMediaFeatures(LIGHT);
   await page.goto(`http://127.0.0.1:${server.address().port}/audit/`);
   await page.waitForFunction("window.mgReady || /could not start/.test(document.getElementById('status').textContent)");
   const status = await page.$eval("#status", (element) => element.textContent);
@@ -141,6 +145,7 @@ async function audit(browser, points) {
 async function coauthor(browser, points) {
   const page = await browser.newPage();
   await page.setViewport(VIEW);
+  await page.emulateMediaFeatures(LIGHT);
   await page.goto(pathToFileURL(resolve(coauthorPage)).href);
   await pause(800);
   await page.screenshot({ path: join(OUT, "coauthor-1.png") });
@@ -151,28 +156,22 @@ async function coauthor(browser, points) {
   points.coauthor = { number: await rect(number) };
   await number.click();
   await pause(500);
-  await page.screenshot({ path: join(OUT, "coauthor-2.png") });
   points.coauthor.backs = await box(page, "#markinfo");
 
   // The first sentence the page asks about, in view; then its question, beside the text.
   const said = '[data-said="mgsaid1"]';
   await page.$eval(said, (element) => element.scrollIntoView({ block: "center" }));
   await pause(300);
-  await page.screenshot({ path: join(OUT, "coauthor-3.png") });
   points.coauthor.sentence = await box(page, said);
   await page.click(said);
   await pause(700);
   await page.screenshot({ path: join(OUT, "coauthor-4.png") });
   points.coauthor.question = await box(page, "#markinfo");
 
-  // Answered: it matches.
+  // The button that answers it.
   const matches = await page.evaluateHandle(() =>
     [...document.querySelectorAll("button")].find((button) => /^Matches\b/.test(button.textContent.trim())));
   points.coauthor.matches = await rect(matches);
-  await matches.click();
-  await pause(700);
-  await page.screenshot({ path: join(OUT, "coauthor-5.png") });
-  points.coauthor.progress = await box(page, "#progress");
   await page.close();
 }
 
@@ -187,6 +186,6 @@ try {
   await browser.close();
 }
 writeFileSync(join(OUT, "points.js"),
-  "// Written by capture.mjs: the places the README's videos point at, in CSS pixels.\n" +
+  "// Written by capture.mjs: the places the README's films point at, in CSS pixels.\n" +
   `window.POINTS = ${JSON.stringify(points, null, 2)};\n`);
-console.log(`wrote ${OUT}: 9 frames and points.js`);
+console.log(`wrote ${OUT}: 6 frames and points.js`);

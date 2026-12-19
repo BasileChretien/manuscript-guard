@@ -1,4 +1,4 @@
-# The landing page's video, and the README's
+# The landing page's video
 
 `index.html` is a [HyperFrames](https://github.com/heygen-com/hyperframes) composition (Apache-2.0)
 that renders the short video on the landing page, `web/landing/media/vord.mp4`. It runs 58
@@ -53,44 +53,6 @@ the data-leakage shadow) are drawn in the fonts of the machine that
 renders, as on the page, since a drawing shown as an image cannot use the
 composition's fonts. A render on another machine can differ in those words' typeface.
 
-## The README's videos
-
-The README shows four short videos as animated WebP pictures in `docs/img/video/`, each 860
-pixels wide at fifteen frames a second, with a still beside it for a reader who turns motion
-off. `readme-media.mjs` makes them all (`npm run readme`, or `node readme-media.mjs plan` for
-one), and `tests/test_videos.py` holds what they show to the tool.
-
-- `agent` is `readme-agent.html`: an agent session on the worked example, in which the
-  plugin's hooks and `check` say, word for word, what they print there. The JSON block at its
-  top keeps those lines, and the test runs the hooks to compare; what the person and the agent
-  say is written for the film, which says so at its end. Its still is `docs/img/demo-*.svg`,
-  which `tools/readme_figures.py` draws of the same two runs of `check`.
-- `plan` is `readme-plan.html`: the stages of `docs/features.yaml` but the last, each with
-  commands of the tool and lines of the worked example's files, kept in the JSON block at its
-  top.
-- `audit` is `readme-audit.html`: the audit page run on the invented paper of
-  `docs/showcase/` and its outputs.
-- `coauthor` is `readme-coauthor.html`: Ada Example's page of the worked example.
-
-The last two show real pages, which `capture.mjs` films first into `captures/` (not
-committed). From the repository's root:
-
-```bash
-pip wheel . --no-deps -w dist
-cd web && npm ci && cd ..
-python web/build.py --wheel dist/manuscript_guard-<version>-py3-none-any.whl --out <site>
-cp -r example <copy> && cd <copy>
-python analysis/00_simulate.py && python analysis/01_disproportionality.py && python figures/forest.py
-manuscript-guard checker build . --all
-cd -
-node media/video/capture.mjs <site> <copy>/checks/check-ada-example.html
-```
-
-The camera of these two cuts from one framing to the next and never pans or zooms: an animated
-WebP stores a frame that did not change for almost nothing, and a zoom changes every pixel of
-every frame it lasts. With slow zooms the audit's video came to near three megabytes; with
-cuts it is about three hundred kilobytes. The tour changes stage at a cut for the same reason.
-
 ## What is in the folder
 
 - `assets/`: the dark-page drawings, copied unchanged from `docs/img/brand/` (CC BY 4.0, see
@@ -98,11 +60,10 @@ cuts it is about three hundred kilobytes. The tour changes stage at a cut for th
 - `fonts/`: Atkinson Hyperlegible and JetBrains Mono, Latin, regular and bold, as WOFF2 files from
   the npm packages `@fontsource/atkinson-hyperlegible@5.3.0` and `@fontsource/jetbrains-mono@5.3.0`.
   Both are under the SIL Open Font License 1.1, whose text is beside them.
-- `package.json` pins `hyperframes` at 0.8.190, `gsap` at 3.14.2 (GSAP's own no-charge
-  licence) and `puppeteer-core` at 25.16.0, which `capture.mjs` drives Chrome with.
-  `node_modules/`, `renders/`, `captures/` and `.hyperframes/` are not committed.
-- `readme-*.html`, `readme.css` and `readme-camera.js`: the README's four compositions, what
-  they share, and the camera of the two that show captured pages.
+- `package.json` pins `hyperframes` at 0.8.190 and `gsap` at 3.14.2 (GSAP's own no-charge
+  licence). `node_modules/`, `renders/` and `.hyperframes/` are not committed.
+
+The README's three films are made in `media/readme-films/`.
 
 The code here (the compositions and the scripts) is under the MIT licence, which is
 what `package.json` says. The drawings in `assets/` and the video made from them are under

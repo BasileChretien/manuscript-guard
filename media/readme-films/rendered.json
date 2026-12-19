@@ -1,0 +1,69 @@
+{
+  "sources": {
+    "media/readme-films/assets/captures/audit-1.png": "510466682bbe4fb8cea3194a8299dfa389dca1d9dd2a6c9cdb2c87b422330535",
+    "media/readme-films/assets/captures/audit-2.png": "76d9873af7c12101e6df7be9bcff90b3f54c980324bba1b0daab3ae4f003570a",
+    "media/readme-films/assets/captures/audit-3.png": "c5f8230de78cc1072932901aa639b8c2cbe9006ff0a7cb3852df576b623d9ace",
+    "media/readme-films/assets/captures/audit-4.png": "5808c5e6592a0efb9646a6b18fee66c3b41d8f87992bce25b55073dc36485919",
+    "media/readme-films/assets/captures/coauthor-1.png": "5fb27e46a1979a62dee089ffd4ed78beaf67395636c826e4d661c7f4f770a1af",
+    "media/readme-films/assets/captures/coauthor-4.png": "b03361a9031dcd57c59454d9b843cb715a3375e288511cbc7902cd352edec0e0",
+    "media/readme-films/assets/captures/points.js": "e0583b3673fbdeafe1a002b6c35ee0b524176507750ed19e675dc1901fb17470",
+    "media/readme-films/assets/emblem.svg": "c26e7ae589d6a1cad9748ec46900ab321252adf258c408bf2c870d321eb0cfad",
+    "media/readme-films/assets/fonts/atkinson-hyperlegible-latin-400-normal.woff2": "d64ba838ef5472bba248620ec4fd8b5aa7cf0db2908e0bb230600caf279ba7bc",
+    "media/readme-films/assets/fonts/atkinson-hyperlegible-latin-700-normal.woff2": "140e2bd25a7315c8a062508391426b0d8c3297400c947b8d847be28f73a199f0",
+    "media/readme-films/assets/fonts/caveat-latin-700-normal.woff2": "15f9638095ad5ec9816f93d66805ca1a87e71dc5a76b596bfce1c78d4704c405",
+    "media/readme-films/assets/fonts/OFL-atkinson-hyperlegible.txt": "e137caeef2ff7c04fbf87078ad09cf3dcba8a3a58a4aa4e2f399d42c50bc4b18",
+    "media/readme-films/assets/fonts/OFL-caveat.txt": "163a2b400e16916ad3196296c946c526d0efce6baf22a2164269ffc62fb9f671",
+    "media/readme-films/assets/fonts/OFL-source-serif-4.txt": "07f6d1b12554c2a4664540ae4d775ab9a94bdf74894d1aa69467cd049857ad91",
+    "media/readme-films/assets/fonts/source-serif-4-latin-400-normal.woff2": "02194deb92d3975dd30e11a3824a1f1db32b48c93654e60560cb81ce8e7b5f95",
+    "media/readme-films/assets/fonts/source-serif-4-latin-600-normal.woff2": "f2b7e1cf1d277b7608231868135648f8ad8e2b58d8e97ca088bee15dc357bee7",
+    "media/readme-films/assets/music/CREDITS.md": "5a3b04b0a83b6abf7d2e16a736f42fea1eeaaffbf6aa1dc18bb58a432e9dee25",
+    "media/readme-films/assets/music/summer-guitar-hip-hop-beat.mp3": "fff6cd0d30b53c511853e6d7ac51914cce0f4e2345122f7ca5dd039b1a8cccdc",
+    "media/readme-films/assets/sfx/click-a.wav": "e4688ce17c0f50d7706b40c329f50f6f440da80c00c512a1e9292ebe981ae6c2",
+    "media/readme-films/assets/sfx/click-b.wav": "f7c0e315b1ca765f8a0df164b038e7fe1b983f0bba8096ec2fca635bf5a27452",
+    "media/readme-films/assets/sfx/whoosh-a.wav": "5e62526ff50275de13f96054dc30ed982acd3d6d47a38dfd138b543638a2f3d9",
+    "media/readme-films/assets/sfx/whoosh-b.wav": "54ee8dc02d704544790a9602628c0b360845d639ec26eb6bd92c791f2d7d7300",
+    "media/readme-films/compositions/audit.html": "221ef503945335a9c5fb7a87ba7b10df9ddec451931d44fdca1e5917da9297a4",
+    "media/readme-films/compositions/coauthor.html": "d1948a2509bbc948bf021e905b91b4d7786f092074cc7ffe164efb0461d788e5",
+    "media/readme-films/compositions/idea.html": "349e66aa481803ee9e745503d3c48fe875d9d6db60d8903340b020169c033656",
+    "media/readme-films/films.css": "c52576c4700082f6ba9f121230f793d25f81161a9085d3bdc174490dbcbf6e72",
+    "media/readme-films/index.html": "b6bef7f5071d84a939fafbb952195cecb2b89f503df0a9700db153806e63967c"
+  },
+  "tools": {
+    "hyperframes": "0.10.50",
+    "gsap": "3.14.2"
+  },
+  "steps": {
+    "render": "npx --no-install hyperframes render --quality standard --fps 30 --start {start} --end {end} -o renders/{film}-raw.mp4",
+    "encode": "ffmpeg -y -v error -i renders/{film}-raw.mp4 -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -profile:v high -movflags +faststart -c:a aac -b:a 160k -map_metadata -1 renders/{film}.mp4",
+    "poster": "ffmpeg -y -v error -ss {at} -i renders/{film}.mp4 -frames:v 1 -vf scale=1280:-1 -c:v libwebp -quality 82 ../../docs/img/video/{film}.webp"
+  },
+  "films": {
+    "idea": {
+      "start": 0,
+      "end": 34.5,
+      "mp4": "eab36ec4c32bb60702d817f1f45b0c93a3f3d77a780a04d6970636d369044740",
+      "bytes": 5137117,
+      "poster": "docs/img/video/idea.webp",
+      "poster_at": 21.9,
+      "poster_sha256": "63512a14b88caf16e7c710696641af22b33b4d650d5d557742df8ffe85a347cf"
+    },
+    "audit": {
+      "start": 34.5,
+      "end": 51.1,
+      "mp4": "b3e55d8aab26e080e3dea8af1d3b58581cb79c57784d1823396b0026cc5924cf",
+      "bytes": 3082311,
+      "poster": "docs/img/video/audit.webp",
+      "poster_at": 8.8,
+      "poster_sha256": "fec52c195911ceccc24a636055cec700e20afd9c6c55adf4a339c82770dd7588"
+    },
+    "coauthor": {
+      "start": 51.1,
+      "end": 65.6,
+      "mp4": "305516247ac8f1c74b7a3f5a9e0ab6ddaeac08c14033a00107b9bf193cb9cee4",
+      "bytes": 3133904,
+      "poster": "docs/img/video/coauthor.webp",
+      "poster_at": 8.6,
+      "poster_sha256": "b9524be705973089461a49dbeb617fdf2851bb7ad9ed71f02ed202974e2e5cf4"
+    }
+  }
+}

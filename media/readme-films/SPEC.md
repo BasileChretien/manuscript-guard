@@ -44,7 +44,7 @@ SHOTS:   (seconds)
            arrives and opens into the question box, "Which outcome should the study test
            first?"; the cursor clicks "Liver injury". Title: "You answer in plain words".
  5.6- 8.4  PLAN. The chosen answer widens into the plan page; its lines write in; the last,
-           in teal: "Written before any data were analysed". Title: "Your agent plans it".
+           in teal: "The plan came before the results". Title: "Your agent plans it".
  8.4-11.6  ANALYSE. The camera zooms through "Method"; the ground floods navy; the forest
            plot draws: axis, the line at 1, the interval, the point, then its label.
            Title: "runs the analysis".
@@ -84,8 +84,10 @@ QA:      0.0 (the thumbnail: the question card, readable), 4.4 (the click), 10.8
 - "Which outcome should the study test first?" with two answers: the project-setup and
   analysis-plan skills put each decision to the author as a question, in question boxes where
   the agent has them.
-- "Written before any data were analysed": G12 holds that there was an analysis plan, and that
-  it did not change after the first results without saying so.
+- "The plan came before the results", on the plan and again in the checks: G12 holds that there
+  was an analysis plan, and that a change to it after the first results is declared under
+  Deviations. It does not hold that no data were looked at while the plan was written, so the
+  film does not say so.
 - The forest plot and 3.84 (2.89 to 5.12): `example/results/01_disproportionality.json`.
 - "Of 4,000 reports" typed by hand, and the check failing on it: `CARD` in
   `tools/readme_figures.py`, which `tests/test_docs.py` holds to what `check` prints.

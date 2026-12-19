@@ -22,8 +22,8 @@ no model anything, the same offline and in CI. You make the calls only a person 
 No coding is needed: you bring the question, and the agent puts each decision to you in
 plain words.
 
-<!-- film: idea, sha256 eab36ec4c32bb60702d817f1f45b0c93a3f3d77a780a04d6970636d369044740 -->
-https://github.com/user-attachments/assets/upload-pending-idea
+<!-- film: idea, sha256 7b68125d0fd91978467b90d89628315d8689966cd737e441f955b0c3a1817977 -->
+https://github.com/user-attachments/assets/1dd70576-cabc-45b6-a105-1fa35c1bc5df
 
 A question becomes a checked paper. You answer in plain words; your agent plans the study,
 runs the analysis and writes; a number typed by hand is caught and linked to its result;
@@ -208,8 +208,8 @@ browser ([how](docs/audit-page.md)). At a terminal, with
 uvx manuscript-guard audit paper.docx
 ```
 
-<!-- film: audit, sha256 b3e55d8aab26e080e3dea8af1d3b58581cb79c57784d1823396b0026cc5924cf -->
-https://github.com/user-attachments/assets/upload-pending-audit
+<!-- film: audit, sha256 e8cdcdf30e5ed55d15e95a39320f6edaad0d378af366e54ec531de548513a00d -->
+https://github.com/user-attachments/assets/161672b3-0264-4a30-bb09-f44292a34ffb
 
 The audit page on the showcase's invented paper and its analysis tables: of 170 numbers read,
 56 are found in the outputs, 72 only as a rounding and 22 not found. Then the report, and each
@@ -249,8 +249,8 @@ found it. `manuscript-guard checker build --all` writes each co-author one page,
 in a browser with nothing installed and sends nothing; each answer carries the digest of what
 its maker saw ([working with co-authors](docs/co-authors.md)).
 
-<!-- film: coauthor, sha256 305516247ac8f1c74b7a3f5a9e0ab6ddaeac08c14033a00107b9bf193cb9cee4 -->
-https://github.com/user-attachments/assets/upload-pending-coauthor
+<!-- film: coauthor, sha256 9f20c8a7735a11d7759a08e8308556808d3d6900591b408b1b1c4e60630cad17 -->
+https://github.com/user-attachments/assets/d005c7df-a5c2-4b62-8e9e-8d0cf34f5ad8
 
 Ada Example's page for the worked example. Selecting a number shows the result it is traced
 to; a sentence that quotes a source asks whether the passage says the number, and the answer is

@@ -24,7 +24,7 @@
     "media/readme-films/assets/sfx/whoosh-b.wav": "54ee8dc02d704544790a9602628c0b360845d639ec26eb6bd92c791f2d7d7300",
     "media/readme-films/compositions/audit.html": "221ef503945335a9c5fb7a87ba7b10df9ddec451931d44fdca1e5917da9297a4",
     "media/readme-films/compositions/coauthor.html": "d1948a2509bbc948bf021e905b91b4d7786f092074cc7ffe164efb0461d788e5",
-    "media/readme-films/compositions/idea.html": "349e66aa481803ee9e745503d3c48fe875d9d6db60d8903340b020169c033656",
+    "media/readme-films/compositions/idea.html": "8f74dadc3986b38c506d39e0a45117f1c2fa2e2f67fa5915caea2909bd13b160",
     "media/readme-films/films.css": "c52576c4700082f6ba9f121230f793d25f81161a9085d3bdc174490dbcbf6e72",
     "media/readme-films/index.html": "b6bef7f5071d84a939fafbb952195cecb2b89f503df0a9700db153806e63967c"
   },
@@ -41,29 +41,29 @@
     "idea": {
       "start": 0,
       "end": 34.5,
-      "mp4": "eab36ec4c32bb60702d817f1f45b0c93a3f3d77a780a04d6970636d369044740",
-      "bytes": 5137117,
+      "mp4": "7b68125d0fd91978467b90d89628315d8689966cd737e441f955b0c3a1817977",
+      "bytes": 5133033,
       "poster": "docs/img/video/idea.webp",
       "poster_at": 21.9,
-      "poster_sha256": "63512a14b88caf16e7c710696641af22b33b4d650d5d557742df8ffe85a347cf"
+      "poster_sha256": "fa956c1cda25d8e4f60cd3a500cc741b1f800bf897f9a00de0f4d2bd997c26a1"
     },
     "audit": {
       "start": 34.5,
       "end": 51.1,
-      "mp4": "b3e55d8aab26e080e3dea8af1d3b58581cb79c57784d1823396b0026cc5924cf",
-      "bytes": 3082311,
+      "mp4": "e8cdcdf30e5ed55d15e95a39320f6edaad0d378af366e54ec531de548513a00d",
+      "bytes": 3082741,
       "poster": "docs/img/video/audit.webp",
       "poster_at": 8.8,
-      "poster_sha256": "fec52c195911ceccc24a636055cec700e20afd9c6c55adf4a339c82770dd7588"
+      "poster_sha256": "262a3b8e1f7fe95811fcca0497160469a1dbffa619a3559160c6a3c541cabd4c"
     },
     "coauthor": {
       "start": 51.1,
       "end": 65.6,
-      "mp4": "305516247ac8f1c74b7a3f5a9e0ab6ddaeac08c14033a00107b9bf193cb9cee4",
-      "bytes": 3133904,
+      "mp4": "9f20c8a7735a11d7759a08e8308556808d3d6900591b408b1b1c4e60630cad17",
+      "bytes": 3129540,
       "poster": "docs/img/video/coauthor.webp",
       "poster_at": 8.6,
-      "poster_sha256": "b9524be705973089461a49dbeb617fdf2851bb7ad9ed71f02ed202974e2e5cf4"
+      "poster_sha256": "32e3d1c9b5f5dd1c1fee89d619ec66afa776e3bfd02383a3ce2ee5707d66e3d0"
     }
   }
 }

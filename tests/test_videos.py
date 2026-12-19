@@ -400,6 +400,10 @@ def test_the_heros_checks_are_the_gates_and_the_readme_counts_them() -> None:
     gates = sorted(script_.gate_names(), key=lambda gate: int(gate[1:]))
     shown = [item.attrs["data-gate"] for item in scene("idea").walk() if "data-gate" in item.attrs]
     assert shown == gates, "the hero's checks are not the gates, one each, in order"
+    said = {item.attrs["data-gate"]: item.text() for item in scene("idea").walk()
+            if "data-gate" in item.attrs}  # fmt: skip
+    (sealed,) = by_class("idea", "plan-sealed")
+    assert sealed.text() == said["G12"], "the plan's last line says more than G12 holds"
     assert f"{script_.in_words(len(gates))} checks, made by code" in caption("idea")
 
 

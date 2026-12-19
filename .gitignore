@@ -67,5 +67,3 @@ media/video/node_modules/
 media/video/.hyperframes/
 media/video/renders/
 media/video/snapshots/
-# The pages capture.mjs films for the README's videos, and what it measured of them.
-media/video/captures/

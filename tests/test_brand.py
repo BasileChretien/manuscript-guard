@@ -128,6 +128,17 @@ def test_the_videos_drawings_are_the_brands() -> None:
         )
 
 
+def test_the_readme_films_emblem_is_the_brands() -> None:
+    """The README's films keep a copy of the light emblem, which a change to the brand would
+    leave stale."""
+    copy = REPO / "media" / "readme-films" / "assets" / "emblem.svg"
+    drawn = REPO / "docs" / "img" / "brand" / "emblem-light.svg"
+    assert copy.read_bytes() == drawn.read_bytes(), (
+        "copy docs/img/brand/emblem-light.svg to media/readme-films/assets/emblem.svg, "
+        "then render the films again"
+    )
+
+
 def png_size(path: Path) -> tuple[int, int]:
     head = path.read_bytes()[:24]
     assert head[:8] == b"\x89PNG\r\n\x1a\n", f"{path.name} is not a PNG"

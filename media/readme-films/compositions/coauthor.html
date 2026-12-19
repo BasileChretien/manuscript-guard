@@ -1,0 +1,151 @@
+<!--
+  The co-author film (14.5 s): Ada Example's page of the worked example, filmed by capture.mjs.
+  Where the page shows a key or a file name, the film shows a card in plain words instead: the
+  number's "Traced" box says it is traced to a result the analysis wrote, and the question is set
+  out in the page's own words. The passage, the buttons and the numbers are the page's. Ids
+  carry "cf-": every film shares one document.
+-->
+<template id="coauthor-template">
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+    }
+  </style>
+  <div id="root" class="film" data-composition-id="coauthor" data-width="1920" data-height="1080">
+    <svg class="defs" width="0" height="0" aria-hidden="true">
+      <symbol id="cf-arrow" viewBox="0 0 24 36">
+        <path d="M2 2v27l7-6.5 4.6 10.4 4.3-1.9-4.5-10.2H23z" fill="#1d2840" stroke="#fffdf8" stroke-width="2" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="cf-tick" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="15" fill="#175f63" />
+        <path d="M9 16.5l4.6 4.6L23.5 11" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="cf-file" viewBox="0 0 24 24">
+        <path d="M6 2h8l5 5v15H6z" fill="#fffdf8" stroke="#175f63" stroke-width="1.6" stroke-linejoin="round" />
+        <path d="M14 2v5h5" fill="none" stroke="#175f63" stroke-width="1.6" stroke-linejoin="round" />
+      </symbol>
+    </svg>
+
+    <div id="cf-ground" class="clip paper-ground" data-start="0" data-duration="14.5" data-track-index="0"></div>
+
+    <!-- 0 THE PAGE: whole at frame 0, with its title. -->
+    <div id="cf-open" class="clip" data-start="0" data-duration="2.6" data-track-index="2">
+      <div id="cf-win" class="window">
+        <div class="chrome"><b></b><b></b><b></b><span class="addr">Hepatic injury with example-drug</span></div>
+        <div class="viewport"><img class="cap" src="assets/captures/coauthor-1.png" alt="" /></div>
+      </div>
+    </div>
+
+    <!-- 2.5 A NUMBER: what backs it. -->
+    <div id="cf-number" class="clip" data-start="2.5" data-duration="3.1" data-track-index="3">
+      <div id="cf-crop1" class="cf-crop cf-crop1"><img class="cap" src="assets/captures/coauthor-1.png" alt="" /></div>
+      <div id="cf-traced" class="cf-pop">
+        <p class="cf-pop-label"><svg><use href="#cf-tick" /></svg>Traced</p>
+        <p class="cf-pop-text">to the analysis's results</p>
+      </div>
+    </div>
+
+    <!-- 5.5 A QUOTE: put beside its source, answered. -->
+    <div id="cf-quote" class="clip" data-start="5.5" data-duration="4.2" data-track-index="4">
+      <div id="cf-crop2" class="cf-crop cf-crop2"><img class="cap" src="assets/captures/coauthor-4.png" alt="" /></div>
+      <div id="cf-ask" class="cf-ask">
+        <p class="cf-q">Does the quoted passage say this number?</p>
+        <p class="cf-row"><span>Value as printed</span>2.6</p>
+        <p class="cf-row"><span>Where in the source</span>Abstract, Results</p>
+      </div>
+      <div id="cf-bar" class="cf-crop cf-bar"><img class="cap" src="assets/captures/coauthor-4.png" alt="" /></div>
+      <p id="cf-done" class="cf-done"><svg><use href="#cf-tick" /></svg>1 of 20 done</p>
+    </div>
+
+    <!-- 9.6 BACK TO YOU: saved, and sent to the author. -->
+    <div id="cf-send" class="clip" data-start="9.6" data-duration="2.1" data-track-index="5">
+      <div id="cf-save" class="cf-crop cf-save"><img class="cap" src="assets/captures/coauthor-4.png" alt="" /></div>
+      <div id="cf-answers" class="cf-answers"><svg><use href="#cf-file" /></svg><span>Ada Example's answers</span></div>
+      <div id="cf-you" class="cf-you"><span>You</span></div>
+    </div>
+
+    <!-- 11.6 END -->
+    <div id="cf-end" class="clip" data-start="11.6" data-duration="2.9" data-track-index="6">
+      <img id="cf-emblem" class="emblem" src="assets/emblem.svg" alt="" />
+      <p id="cf-wordmark" class="wordmark">manuscript-guard</p>
+      <p id="cf-tagline" class="tagline">Your co-authors confirm the sources.</p>
+      <p id="cf-cta" class="hand cta">One page each.</p>
+      <p id="cf-works" class="works">Opens in any browser. Nothing to install.</p>
+      <p id="cf-fine" class="fine">The worked example's own page, made for Ada Example.</p>
+    </div>
+
+    <h2 id="cf-t-open" class="clip title" data-start="0" data-duration="2.5" data-track-index="10"><span>Each</span> <span>co-author</span> <span>gets</span> <span>a</span> <span>page</span></h2>
+    <h2 id="cf-t-number" class="clip title" data-start="2.7" data-duration="2.8" data-track-index="10"><span>Select</span> <span>a</span> <span>number,</span> <span>see</span> <span>what</span> <span>backs</span> <span>it</span></h2>
+    <h2 id="cf-t-quote" class="clip title" data-start="5.7" data-duration="3.9" data-track-index="10"><span>Each</span> <span>quote</span> <span>beside</span> <span>its</span> <span>source</span></h2>
+    <h2 id="cf-t-send" class="clip title" data-start="9.7" data-duration="1.9" data-track-index="10"><span>Their</span> <span>answers</span> <span>come</span> <span>back</span> <span>to</span> <span>you</span></h2>
+
+    <div id="cf-cur1" class="clip cursor" data-start="3.2" data-duration="1.5" data-track-index="12"><svg viewBox="0 0 24 36"><use href="#cf-arrow" /></svg></div>
+    <div id="cf-cur2" class="clip cursor" data-start="7.4" data-duration="1.4" data-track-index="12"><svg viewBox="0 0 24 36"><use href="#cf-arrow" /></svg></div>
+    <div id="cf-cur3" class="clip cursor" data-start="9.9" data-duration="1.0" data-track-index="12"><svg viewBox="0 0 24 36"><use href="#cf-arrow" /></svg></div>
+  </div>
+  <script>
+      const tl = gsap.timeline({ paused: true });
+      const ARRIVE = "power3.out";
+      const LEAVE = "power2.in";
+
+      function title(id, at, until, first) {
+        if (first) {
+          tl.set(`#${id} span`, { opacity: 1, filter: "blur(0px)" }, at);
+        } else {
+          tl.fromTo(`#${id} span`, { opacity: 0, filter: "blur(8px)" },
+            { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out", stagger: 0.07 }, at);
+        }
+        tl.to(`#${id}`, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, until - 0.22);
+      }
+      function cursor(id, from, to, at, click) {
+        tl.fromTo(`#${id}`, { x: from[0], y: from[1] }, { x: to[0], y: to[1], duration: click - at - 0.1, ease: "power3.out" }, at);
+        tl.to(`#${id} svg`, { scale: 0.86, duration: 0.08, ease: "power2.in", transformOrigin: "10% 6%" }, click);
+        tl.to(`#${id} svg`, { scale: 1, duration: 0.16, ease: "power2.out" }, click + 0.08);
+      }
+
+      // THE PAGE: still at frame 0, then a slow push toward its abstract.
+      tl.to("#cf-win", { scale: 1.06, y: -20, duration: 2.3, ease: "power1.inOut" }, 0);
+      tl.to("#cf-win", { opacity: 0, scale: 1.25, y: 40, filter: "blur(10px)", duration: 0.35, ease: LEAVE }, 2.3);
+
+      // A NUMBER: the abstract's line, close; 3.84 selected; what backs it.
+      tl.fromTo("#cf-crop1", { opacity: 0, scale: 0.9, filter: "blur(10px)" },
+        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.5, ease: ARRIVE }, 2.5);
+      cursor("cf-cur1", [1700, 1000], [1580, 486], 3.2, 3.95);
+      tl.fromTo("#cf-traced", { opacity: 0, y: -16, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.35, ease: "back.out(1.6)" }, 4.05);
+      tl.to(["#cf-crop1", "#cf-traced"], { opacity: 0, filter: "blur(10px)", duration: 0.28, ease: LEAVE }, 5.3);
+
+      // A QUOTE: the passage, the question beside it, the answer.
+      tl.fromTo("#cf-crop2", { opacity: 0, x: -80, filter: "blur(10px)" },
+        { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: ARRIVE }, 5.55);
+      tl.fromTo("#cf-ask", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.45, ease: ARRIVE }, 5.85);
+      tl.fromTo("#cf-bar", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: ARRIVE }, 6.3);
+      cursor("cf-cur2", [900, 1150], [270, 742], 7.4, 8.15);
+      tl.fromTo("#cf-done", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 8.3);
+      tl.to(["#cf-crop2", "#cf-ask", "#cf-bar", "#cf-done"], { opacity: 0, filter: "blur(10px)", duration: 0.28, ease: LEAVE }, 9.4);
+
+      // BACK TO YOU: saved; the answers travel to the author.
+      tl.fromTo("#cf-save", { opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1, duration: 0.35, ease: ARRIVE }, 9.65);
+      tl.fromTo("#cf-you", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.6)" }, 9.8);
+      cursor("cf-cur3", [900, 900], [600, 618], 9.9, 10.4);
+      tl.fromTo("#cf-answers", { opacity: 0, x: 0, y: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.25, ease: ARRIVE }, 10.45);
+      tl.to("#cf-answers", { x: 830, y: -115, duration: 0.6, ease: "power2.inOut" }, 10.75);
+      tl.to("#cf-answers", { opacity: 0, scale: 0.6, duration: 0.2, ease: LEAVE }, 11.3);
+      tl.to("#cf-you", { scale: 1.12, duration: 0.12, ease: "power2.out" }, 11.32);
+      tl.to("#cf-you", { scale: 1, duration: 0.2, ease: "power2.inOut" }, 11.44);
+      tl.to(["#cf-save", "#cf-you"], { opacity: 0, filter: "blur(10px)", duration: 0.2, ease: LEAVE }, 11.5);
+
+      // END
+      tl.fromTo("#cf-emblem", { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.46, ease: "back.out(1.4)" }, 11.6);
+      tl.fromTo("#cf-wordmark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.4, ease: "power2.out" }, 11.8);
+      tl.fromTo(["#cf-tagline", "#cf-cta"], { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, stagger: 0.12 }, 12.0);
+      tl.fromTo(["#cf-works", "#cf-fine"], { opacity: 0 }, { opacity: 1, duration: 0.25, stagger: 0.1 }, 12.2);
+
+      title("cf-t-open", 0, 2.5, true);
+      title("cf-t-number", 2.7, 5.5);
+      title("cf-t-quote", 5.7, 9.6);
+      title("cf-t-send", 9.7, 11.6);
+
+      window.__timelines["coauthor"] = tl;
+  </script>
+</template>

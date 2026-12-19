@@ -1,0 +1,22 @@
+{
+  "name": "manuscript-guard-readme-films",
+  "private": true,
+  "description": "The README's three films, made with HyperFrames",
+  "license": "MIT",
+  "scripts": {
+    "check": "hyperframes check",
+    "capture": "node capture.mjs",
+    "sfx": "node sfx.mjs",
+    "films": "node films.mjs"
+  },
+  "devDependencies": {
+    "gsap": "3.14.2",
+    "hyperframes": "0.10.50",
+    "puppeteer-core": "25.16.0"
+  },
+  "filmSteps": {
+    "render": "npx --no-install hyperframes render --quality standard --fps 30 --start {start} --end {end} -o renders/{film}-raw.mp4",
+    "encode": "ffmpeg -y -v error -i renders/{film}-raw.mp4 -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -profile:v high -movflags +faststart -c:a aac -b:a 160k -map_metadata -1 renders/{film}.mp4",
+    "poster": "ffmpeg -y -v error -ss {at} -i renders/{film}.mp4 -frames:v 1 -vf scale=1280:-1 -c:v libwebp -quality 82 ../../docs/img/video/{film}.webp"
+  }
+}

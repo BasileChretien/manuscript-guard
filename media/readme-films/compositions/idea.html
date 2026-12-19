@@ -1,0 +1,387 @@
+<!--
+  The README's first film: a researcher's question, all the way to a checked paper.
+
+  The person's words and the agent's are written for the film; the end card says so. What the
+  film shows of the tool is what it does on the worked example in example/: the forest plot and
+  its numbers are example/results/01_disproportionality.json and example/figures/forest.svg; the
+  sentence is the Results sentence of example/manuscript/main.md; the number typed by hand is the
+  one CARD in tools/readme_figures.py shows `check` failing on; the seventeen checks are the
+  gates G0 to G16; the co-author's page is captured from the worked example (capture.mjs).
+  tests/test_videos.py holds each of these to its source. SPEC.md has the shots.
+-->
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+  </style>
+    <div
+      id="root"
+      class="film"
+      data-composition-id="idea"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="paper-ground" aria-hidden="true"></div>
+
+      <!-- The analysis world: navy, opened from the plan's Method line. -->
+      <div id="flood" class="clip flood" data-start="8.4" data-duration="3.9" data-track-index="1"></div>
+
+      <!-- 0.0 HOOK: the question, in the person's hand. -->
+      <div id="s-hook" class="clip" data-start="0" data-duration="5.9" data-track-index="2">
+        <div id="qcard" class="index-card">
+          <div class="card-rule"></div>
+          <p id="q1" class="hand q-line">Is example-drug linked</p>
+          <p id="q2" class="hand q-line">to liver injury?</p>
+          <svg id="q-pen" class="q-pen" viewBox="0 0 560 40" aria-hidden="true"><path d="M6 26 C 120 14, 260 30, 380 18 S 520 22, 552 12" /></svg>
+        </div>
+        <p id="qnote" class="hand note">I've never written code.</p>
+      </div>
+
+      <!-- 2.6 ASK: the agent asks one plain question. -->
+      <div id="s-ask" class="clip" data-start="2.6" data-duration="3.4" data-track-index="3">
+        <div id="agent" class="agent-dot"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#crest-mark" /></svg></div>
+        <div id="qbox" class="qbox">
+          <p class="qbox-who">Your agent</p>
+          <p class="qbox-q">Which outcome should the study test first?</p>
+          <div id="opt1" class="opt"><span>Liver injury</span><span class="opt-tag">Recommended</span></div>
+          <div id="opt2" class="opt"><span>Any serious reaction</span></div>
+        </div>
+      </div>
+
+      <!-- 5.4 PLAN: the answer becomes the analysis plan. -->
+      <div id="s-plan" class="clip" data-start="5.4" data-duration="3.4" data-track-index="4">
+        <div id="plan" class="page plan">
+          <p class="plan-head">Analysis plan</p>
+          <p id="pl1" class="plan-line"><span class="k">Question</span> example-drug and liver injury</p>
+          <p id="pl2" class="plan-line"><span class="k">Outcome</span> <mark>liver injury</mark></p>
+          <p id="pl3" class="plan-line"><span class="k">Method</span> reporting odds ratio</p>
+          <p id="pl4" class="plan-line plan-sealed"><svg class="tick" viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>The plan came before the results</p>
+        </div>
+      </div>
+
+      <!-- 8.6 ANALYSE: the worked example's forest plot, drawn from its results. -->
+      <div id="s-plot" class="clip" data-start="8.6" data-duration="3.6" data-track-index="5">
+        <svg id="plot" class="plot" viewBox="0 0 1920 1080" aria-hidden="true">
+          <line id="axis" x1="330" y1="760" x2="1650" y2="760" />
+          <g id="ticks">
+            <g class="tk"><line x1="330" y1="760" x2="330" y2="776" /><text x="330" y="820">0.5</text></g>
+            <g class="tk"><line x1="635.4" y1="760" x2="635.4" y2="776" /><text x="635.4" y="820">1</text></g>
+            <g class="tk"><line x1="940.8" y1="760" x2="940.8" y2="776" /><text x="940.8" y="820">2</text></g>
+            <g class="tk"><line x1="1344.6" y1="760" x2="1344.6" y2="776" /><text x="1344.6" y="820">5</text></g>
+            <g class="tk"><line x1="1650" y1="760" x2="1650" y2="776" /><text x="1650" y="820">10</text></g>
+          </g>
+          <text id="axis-title" x="990" y="890">Reporting odds ratio (log scale)</text>
+          <line id="null-line" x1="635.4" y1="370" x2="635.4" y2="760" />
+          <text id="null-label" x="635.4" y="650" data-layout-allow-occlusion>no association</text>
+          <text id="row-label" x="300" y="533">example-drug</text>
+          <line id="ci" x1="1103" y1="520" x2="1355" y2="520" />
+          <line id="ci-lo" x1="1103" y1="500" x2="1103" y2="540" />
+          <line id="ci-hi" x1="1355" y1="500" x2="1355" y2="540" />
+          <circle id="point" cx="1228.3" cy="520" r="17" />
+          <text id="estimate" x="1103" y="462"><tspan id="est-point">3.84</tspan> (95% CI 2.89 to 5.12)</text>
+        </svg>
+      </div>
+
+      <!-- 17.9 CHECK: the payoff. The ground floods teal; the page stays. -->
+      <div id="teal" class="clip flood teal-flood" data-start="19" data-duration="3.76" data-track-index="7"></div>
+      <!-- 11.6 WRITE onwards: the manuscript page, its sentence and the caught number. -->
+      <div id="s-page" class="clip" data-start="11.6" data-duration="11.3" data-track-index="8">
+        <div id="page-cam" class="page-cam">
+          <div id="page" class="page manuscript">
+            <p class="ms-title">Reporting of hepatic injury with example-drug: a disproportionality analysis of a synthetic spontaneous reporting database</p>
+            <p class="ms-head">Results</p>
+            <p id="sentence" class="ms-body">Of <span id="typed" class="typed">4,000</span><span id="bound" class="bound">4000</span> reports, <span class="bound">77</span> described hepatic injury with example-drug. The reporting odds ratio was <span id="slot" class="bound slot">3.84</span> (95% CI <span class="bound">2.89</span> to <span class="bound">5.12</span>).</p>
+            <p class="ms-body ms-more">Reporting of hepatic injury is disproportionate for example-drug in these synthetic data. Disproportionality is not incidence and cannot establish risk.</p>
+          </div>
+        </div>
+        <div id="catch" class="callout" data-layout-allow-occlusion>
+          <p id="catch-a" class="callout-text"><b>Typed by hand.</b><br />Not from the analysis.</p>
+          <p id="catch-b" class="callout-text"><b>Linked to its result.</b></p>
+        </div>
+      </div>
+
+      <!-- The number that travels from the plot into the sentence. -->
+      <div id="fly" class="clip fly" data-start="11.55" data-duration="1.05" data-track-index="7">
+        <span id="fly-sans" class="fly-sans">3.84</span><span id="fly-serif" class="fly-serif">3.84</span>
+      </div>
+
+      <!-- 18.0 CHECK: the seventeen gates, each in plain words. -->
+      <div id="s-checks" class="clip" data-start="19.1" data-duration="3.8" data-track-index="9">
+        <ol id="checks" class="checks">
+          <li data-gate="G0"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The manuscript can be read</li>
+          <li data-gate="G1"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Results are as the analysis wrote them</li>
+          <li data-gate="G2"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Every number comes from somewhere</li>
+          <li data-gate="G3"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Figures trace back to the results</li>
+          <li data-gate="G4"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The journal's limits are met</li>
+          <li data-gate="G5"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The reporting checklist is complete</li>
+          <li data-gate="G6"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>No AI leftovers or placeholders</li>
+          <li data-gate="G7"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Citations and quotes match their sources</li>
+          <li data-gate="G8"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>No result reported under two names</li>
+          <li data-gate="G9"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The Methods match the analysis</li>
+          <li data-gate="G10"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Every figure has been looked at</li>
+          <li data-gate="G11"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>A review panel's points are answered</li>
+          <li data-gate="G12"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The plan came before the results</li>
+          <li data-gate="G13"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Every reviewer's point is answered</li>
+          <li data-gate="G14"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Abbreviations defined before use</li>
+          <li data-gate="G15"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Each model fits its variables</li>
+          <li data-gate="G16"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Variables match the data dictionary</li>
+        </ol>
+      </div>
+
+      <!-- 21.6 CONFIRM: a co-author's question, as the co-author's page asks it (its own words and
+           buttons; the passage is the worked example's, its numbers as printed). -->
+      <div id="s-coauthor" class="clip" data-start="22.7" data-duration="3.7" data-track-index="10">
+        <div id="co-view" class="page co-view">
+          <p class="co-who"><span class="co-avatar">AE</span>Ada Example, co-author</p>
+          <p class="co-passage"><span class="co-quote">In a national cohort, the crude incidence was 14 per 100 000 person-years (Fictional and Fictional 2021), and a disproportionality signal has been reported for the drug class as a whole (ROR <mark>2.6</mark>) (Fictional and Fictional 2019).</span></p>
+        </div>
+        <div id="co-ask" class="page co-ask">
+          <p class="co-q">Does the quoted passage say this number?</p>
+          <p class="co-row"><span>Value as printed</span>2.6</p>
+          <p class="co-row"><span>Where in the source</span>Abstract, Results</p>
+        </div>
+        <div id="co-bar" class="co-bar">
+          <span id="co-yes" class="co-btn co-yes">Matches</span>
+          <span class="co-btn co-no">Does not match</span>
+          <span class="co-btn co-unsure">Not sure</span>
+          <span id="co-done" class="co-done"><svg viewBox="0 0 32 32"><use href="#tick" /></svg>1 of 20 done</span>
+        </div>
+      </div>
+
+      <!-- 24.9 APPROVE: the call only the person makes. -->
+      <div id="s-approve" class="clip" data-start="26" data-duration="4.1" data-track-index="10">
+        <div id="docs" class="docs">
+          <div id="doc1" class="doc"><p class="doc-title">Covering letter</p><div class="doc-lines"></div></div>
+          <div id="doc2" class="doc"><p class="doc-title doc-right">Supplement</p><div class="doc-lines"></div></div>
+          <div id="doc3" class="doc"><p class="doc-title">Manuscript</p><div class="doc-lines"></div></div>
+        </div>
+        <div id="approve" class="approve"><span id="approve-word">Approve</span></div>
+      </div>
+
+      <!-- 28.4 END. -->
+      <div id="s-end" class="clip" data-start="29.5" data-duration="5" data-track-index="11">
+        <img id="emblem" class="emblem" src="assets/emblem.svg" alt="" />
+        <p id="wordmark" class="wordmark">manuscript-guard</p>
+        <p id="tagline" class="tagline">Every number traceable to its source.</p>
+        <p id="cta-lead" class="cta-lead">Ask your agent:</p>
+        <p id="cta" class="hand cta">“Start a paper with manuscript-guard.”</p>
+        <p id="works" class="works">Works with Claude Code and Codex · free and open source</p>
+        <p id="fine" class="fine">Scenes illustrated. The checks' findings are the worked example's.</p>
+      </div>
+
+      <!-- Titles: each lands, holds still, and leaves. -->
+      <h2 id="t-ask" class="clip title" data-start="3" data-duration="2.8" data-track-index="12"><span>You</span> <span>answer</span> <span>in</span> <span>plain</span> <span>words</span></h2>
+      <h2 id="t-plan" class="clip title" data-start="5.9" data-duration="2.6" data-track-index="12"><span>Your</span> <span class="accent">agent</span> <span>plans</span> <span>it</span></h2>
+      <h2 id="t-analyse" class="clip title on-navy" data-start="9.1" data-duration="2.5" data-track-index="12"><span>runs</span> <span>the</span> <span>analysis</span></h2>
+      <h2 id="t-write" class="clip title" data-start="12.3" data-duration="2.2" data-track-index="12"><span>and</span> <span>writes</span> <span>the</span> <span>paper</span></h2>
+      <h2 id="t-catch" class="clip title" data-start="14.7" data-duration="4.4" data-track-index="12"><span>A</span> <span>slip</span> <span>is</span> <span>caught</span> <span>at</span> <span>once</span></h2>
+      <h2 id="t-check" class="clip title on-navy" data-start="19.4" data-duration="3.02" data-track-index="12"><span>Checked</span> <span>by</span> <span class="accent">code,</span> <span>not</span> <span>by</span> <span>AI</span></h2>
+      <p id="t-check2" class="clip subtitle on-teal" data-start="20.6" data-duration="1.82" data-track-index="13">The same answer, every time.</p>
+      <h2 id="t-confirm" class="clip title" data-start="23" data-duration="3.1" data-track-index="12"><span>Co-authors</span> <span>confirm</span> <span>each</span> <span>source</span></h2>
+      <h2 id="t-approve" class="clip title" data-start="26.3" data-duration="1.9" data-track-index="12"><span>Only</span> <span>you</span> <span>can</span> <span>approve</span></h2>
+      <h2 id="t-ready" class="clip title" data-start="28.3" data-duration="1.3" data-track-index="12"><span>Ready</span> <span>to</span> <span>submit</span></h2>
+
+      <!-- The person's hand on the mouse. -->
+      <div id="cur1" class="clip cursor" data-start="3.4" data-duration="1.6" data-track-index="14"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur2" class="clip cursor" data-start="23.8" data-duration="1.5" data-track-index="14"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur3" class="clip cursor" data-start="26.2" data-duration="1.3" data-track-index="14"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+
+      <svg class="defs" aria-hidden="true">
+        <defs>
+          <path id="crest-l" d="M10 1.5C5.5 1.5 4.5 3.5 4.5 7v4c0 2-1 3-3 3c2 0 3 1 3 3v4c0 3.5 1 5.5 5.5 5.5" />
+          <path id="crest-r" d="M2 1.5C6.5 1.5 7.5 3.5 7.5 7v4c0 2 1 3 3 3c-2 0-3 1-3 3v4c0 3.5-1 5.5-5.5 5.5" />
+          <symbol id="crest-mark" viewBox="-2 -1 60 30">
+            <g fill="none" stroke="#f6f4ee" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+              <use href="#crest-l" /><use href="#crest-l" x="9" /><use href="#crest-r" x="35" /><use href="#crest-r" x="44" />
+            </g>
+            <circle cx="28" cy="14" r="3" fill="#e6c878" />
+          </symbol>
+          <symbol id="tick" viewBox="0 0 32 32">
+            <circle cx="16" cy="16" r="15" fill="#175f63" />
+            <path d="M9 16.5l4.6 4.6L23.5 11" fill="none" stroke="#f6f4ee" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+          </symbol>
+          <symbol id="tick-light" viewBox="0 0 32 32">
+            <circle cx="16" cy="16" r="15" fill="#f6f4ee" />
+            <path d="M9 16.5l4.6 4.6L23.5 11" fill="none" stroke="#175f63" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+          </symbol>
+          <symbol id="arrow" viewBox="0 0 24 36">
+            <path d="M2 2 L2 29 L8.6 22.8 L13 33 L17.6 31 L13.2 21 L22 21 Z" fill="#1d2840" stroke="#fffdf8" stroke-width="2" stroke-linejoin="round" />
+          </symbol>
+        </defs>
+      </svg>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      const ARRIVE = "expo.out";
+      const CAMERA = "power2.inOut";
+      const LEAVE = "power3.in";
+
+      // Where an element sits on the stage, from layout alone: what its transforms do not move.
+      function spot(el) {
+        let x = 0, y = 0, node = el;
+        while (node && node.dataset.compositionId !== "idea") {
+          x += node.offsetLeft;
+          y += node.offsetTop;
+          node = node.offsetParent;
+        }
+        return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+      }
+      // Where an element is drawn now, on the stage's own scale (for the plot's SVG text).
+      function seen(id) {
+        const stage = document.querySelector('[data-composition-id="idea"]').getBoundingClientRect();
+        const box = document.getElementById(id).getBoundingClientRect();
+        const k = stage.width / 1920;
+        return { x: (box.left - stage.left) / k, y: (box.top - stage.top) / k };
+      }
+      // A title's words blur in 70 ms apart, hold still, and blur out together.
+      function title(id, at, until) {
+        const words = `#${id} span`;
+        tl.fromTo(words, { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out", stagger: 0.07 }, at);
+        tl.to(`#${id}`, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, until - 0.22);
+      }
+      function cursorTo(id, from, to, at, travel, click) {
+        tl.fromTo(`#${id}`, { x: from[0], y: from[1] },
+          { x: to[0], y: to[1], duration: travel, ease: "power3.out" }, at);
+        tl.to(`#${id} svg`, { scale: 0.86, duration: 0.08, ease: "power2.in", transformOrigin: "10% 6%" }, click);
+        tl.to(`#${id} svg`, { scale: 1, duration: 0.16, ease: "power2.out" }, click + 0.08);
+      }
+
+      // HOOK
+      tl.set("#qcard", { rotation: -1.5 }, 0);
+      tl.fromTo("#q-pen path", { strokeDashoffset: 620 }, { strokeDashoffset: 0, duration: 0.55, ease: "power1.inOut" }, 0.35);
+      tl.fromTo("#qnote", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power1.inOut" }, 1.0);
+      // The card becomes the person's message, top left.
+      tl.to("#qnote", { opacity: 0, filter: "blur(6px)", duration: 0.2, ease: LEAVE }, 2.6);
+      tl.to("#qcard", { x: 500, y: -96, scale: 0.44, rotation: -1, duration: 0.6, ease: CAMERA }, 2.6);
+      tl.to("#qcard", { filter: "blur(4px)", duration: 0.3, ease: "power2.in", yoyo: true, repeat: 1 }, 2.6);
+      tl.to("#qcard", { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: LEAVE }, 5.5);
+
+      // ASK
+      tl.fromTo("#agent", { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.5)" }, 2.9);
+      tl.fromTo("#qbox", { opacity: 0, scaleX: 0.08, filter: "blur(12px)" },
+        { opacity: 1, scaleX: 1, filter: "blur(0px)", duration: 0.42, ease: "power3.out" }, 3.1);
+      tl.fromTo("#qbox > *", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.07 }, 3.22);
+      cursorTo("cur1", [1500, 1000], [700, 640], 3.4, 0.8, 4.4);
+      tl.to("#opt1", { backgroundColor: "#e3efee", borderColor: "#175f63", duration: 0.15 }, 4.45);
+      tl.to(["#agent", "#opt2", "#qbox .qbox-who", "#qbox .qbox-q"], { opacity: 0, filter: "blur(6px)", duration: 0.22, ease: LEAVE }, 5.3);
+      tl.to("#qbox", { backgroundColor: "rgba(255,253,248,0)", boxShadow: "0 0 0 rgba(0,0,0,0)", duration: 0.2 }, 5.3);
+
+      // PLAN: the chosen answer widens into the page.
+      tl.fromTo("#plan", { x: -494, y: 356, scaleX: 1.01, scaleY: 0.135, opacity: 0 },
+        { x: 0, y: 0, scaleX: 1, scaleY: 1, opacity: 1, duration: 0.6, ease: "power3.out" }, 5.4);
+      tl.to("#opt1", { opacity: 0, filter: "blur(6px)", duration: 0.18 }, 5.52);
+      tl.fromTo("#plan .plan-head", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 5.6);
+      ["#pl1", "#pl2", "#pl3", "#pl4"].forEach((id, i) => {
+        tl.fromTo(id, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "power1.inOut" }, 5.75 + i * 0.4);
+      });
+      // ANALYSE: through the Method line into navy.
+      tl.to("#plan", { scale: 2.4, transformOrigin: "17% 43%", opacity: 0, filter: "blur(10px)", duration: 0.5, ease: LEAVE }, 8.3);
+      tl.fromTo("#flood", { clipPath: "circle(0% at 51% 48%)" }, { clipPath: "circle(150% at 51% 48%)", duration: 0.55, ease: "power3.in" }, 8.4);
+      tl.fromTo("#axis", { attr: { x2: 330 } }, { attr: { x2: 1650 }, duration: 0.45, ease: "power2.out" }, 8.95);
+      tl.fromTo("#ticks .tk", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.05 }, 9.1);
+      tl.fromTo("#axis-title", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25 }, 9.25);
+      tl.fromTo("#null-line", { attr: { y1: 760 } }, { attr: { y1: 370 }, duration: 0.35, ease: "power2.out" }, 9.3);
+      tl.fromTo(["#null-label", "#row-label"], { opacity: 0 }, { opacity: 1, duration: 0.25, stagger: 0.1 }, 9.45);
+      tl.fromTo("#point", { attr: { r: 0 } }, { attr: { r: 17 }, duration: 0.45, ease: "back.out(2)" }, 9.55);
+      tl.fromTo("#ci", { attr: { x1: 1228.3, x2: 1228.3 } }, { attr: { x1: 1103, x2: 1355 }, duration: 0.5, ease: ARRIVE }, 9.7);
+      tl.fromTo(["#ci-lo", "#ci-hi"], { opacity: 0 }, { opacity: 1, duration: 0.15 }, 10.1);
+      tl.fromTo("#estimate", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power1.inOut" }, 10.1);
+      // WRITE: 3.84 carries across; the ground floods back to paper.
+      tl.set("#est-point", { opacity: 0 }, 11.55);
+      tl.to(["#axis", "#ticks", "#axis-title", "#null-line", "#null-label", "#row-label", "#ci", "#ci-lo", "#ci-hi", "#point", "#estimate"],
+        { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 11.55);
+      tl.to("#flood", { clipPath: "circle(0% at 64% 42%)", duration: 0.5, ease: CAMERA }, 11.65);
+      tl.fromTo("#page", { opacity: 0, scale: 0.94, filter: "blur(10px)" },
+        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 11.75);
+      tl.fromTo("#fly", { x: () => seen("est-point").x, y: () => seen("est-point").y, scale: 1 }, {
+        x: () => spot(document.getElementById("slot")).x,
+        y: () => spot(document.getElementById("slot")).y,
+        scale: 34 / 44, duration: 0.7, ease: CAMERA, immediateRender: false,
+      }, 11.55);
+      tl.to("#fly", { filter: "blur(6px)", duration: 0.35, ease: "power2.in", yoyo: true, repeat: 1 }, 11.55);
+      tl.fromTo("#fly-serif", { opacity: 0 }, { opacity: 1, duration: 0.25 }, 11.85);
+      tl.fromTo("#fly-sans", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 11.85);
+      tl.fromTo("#slot", { opacity: 0 }, { opacity: 1, duration: 0.08 }, 12.25);
+      tl.to("#fly", { opacity: 0, duration: 0.08 }, 12.3);
+      tl.fromTo("#slot", { backgroundSize: "100% 0px" }, { backgroundSize: "100% 4px", duration: 0.3 }, 12.35);
+
+      // CATCH: push in on the number typed by hand.
+      tl.to("#page-cam", { scale: 1.55, x: 40, y: 110, transformOrigin: "720px 505px", duration: 0.6, ease: CAMERA }, 14.5);
+      tl.to("#typed", { color: "#c9502f", duration: 0.25 }, 14.85);
+      tl.fromTo("#typed", { backgroundSize: "0% 6px" }, { backgroundSize: "100% 6px", duration: 0.3, ease: "power2.out" }, 14.85);
+      tl.to(["#page .ms-more", "#page .ms-title", "#page .ms-head"], { opacity: 0.18, duration: 0.3 }, 14.85);
+      tl.to(["#page .ms-more", "#page .ms-title", "#page .ms-head"], { opacity: 1, duration: 0.3 }, 18.9);
+      tl.fromTo("#catch", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: ARRIVE }, 15.05);
+      tl.fromTo("#catch-a", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 15.15);
+      // The agent links it to its result: the typed 4,000 gives way to the bound 4000.
+      tl.to("#typed", { opacity: 0, filter: "blur(4px)", duration: 0.18 }, 17);
+      tl.set("#typed", { display: "none" }, 17.18);
+      tl.set("#bound", { display: "inline" }, 17.18);
+      tl.fromTo("#bound", { opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 17.18);
+      tl.to("#catch", { borderLeftColor: "#175f63", duration: 0.2 }, 17.1);
+      tl.to("#catch-a", { opacity: 0, filter: "blur(6px)", duration: 0.15 }, 17.1);
+      tl.fromTo("#catch-b", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 17.25);
+      tl.to("#catch", { opacity: 0, y: 16, duration: 0.25, ease: LEAVE }, 18.85);
+
+      // CHECK: the page steps aside for the seventeen checks.
+      tl.to("#page-cam", { scale: 0.66, x: -444, y: 85, duration: 0.6, ease: CAMERA }, 18.95);
+      tl.fromTo("#teal", { clipPath: "circle(0% at 30% 62%)" }, { clipPath: "circle(150% at 30% 62%)", duration: 0.6, ease: "power3.in" }, 19);
+      tl.to("#teal", { clipPath: "circle(0% at 50% 46%)", duration: 0.36, ease: "power2.in" }, 22.38);
+      tl.fromTo("#checks li", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.3, ease: ARRIVE, stagger: 0.06 }, 19.4);
+      tl.fromTo("#checks li svg", { scale: 0 }, { scale: 1, duration: 0.3, ease: "back.out(2.2)", stagger: 0.06 }, 19.55);
+      tl.to(["#page-cam", "#checks"], { opacity: 0, filter: "blur(10px)", duration: 0.22, ease: LEAVE }, 22.2);
+
+      // CONFIRM: the page becomes the co-author's view; the cursor answers "Matches".
+      tl.fromTo("#co-view", { opacity: 0, x: -120, scale: 0.9, filter: "blur(10px)" },
+        { opacity: 1, x: 0, scale: 1, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 22.66);
+      tl.fromTo("#co-ask", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.5, ease: ARRIVE }, 23.05);
+      tl.fromTo(".co-quote", { backgroundSize: "0% 3px" }, { backgroundSize: "100% 3px", duration: 0.6, ease: "power1.inOut" }, 23.2);
+      tl.fromTo("#co-bar .co-btn", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.35, ease: ARRIVE, stagger: 0.06 }, 23.5);
+      cursorTo("cur2", [700, 1150], [292, 838], 23.8, 0.7, 24.6);
+      tl.to("#co-yes", { scale: 0.95, duration: 0.08 }, 24.6);
+      tl.to("#co-yes", { scale: 1, duration: 0.18, ease: "power2.out" }, 24.68);
+      tl.fromTo("#co-done", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 24.75);
+      tl.to(["#co-view", "#co-ask", "#co-bar"], { opacity: 0, filter: "blur(10px)", duration: 0.28, ease: LEAVE }, 26.05);
+
+      // APPROVE
+      tl.fromTo("#approve", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.6)" }, 26.1);
+      cursorTo("cur3", [1400, 900], [1010, 596], 26.2, 0.6, 26.9);
+      tl.to("#approve", { scale: 0.95, duration: 0.08 }, 26.9);
+      tl.to("#approve", { scale: 1, duration: 0.18, ease: "power2.out" }, 26.98);
+      tl.fromTo("#docs .doc", { opacity: 0, y: 60, rotation: 0 }, {
+        opacity: 1, y: 0, rotation: (i) => [-8, 7, -1][i], x: (i) => [-310, 310, 0][i],
+        duration: 0.6, ease: ARRIVE, stagger: 0.12,
+      }, 27.5);
+      tl.to("#approve", { y: 300, duration: 0.5, ease: CAMERA }, 27.4);
+      // END: the button's circle becomes the emblem's shield.
+      tl.to("#docs", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 29.4);
+      tl.to("#approve-word", { opacity: 0, duration: 0.15 }, 29.4);
+      tl.to("#approve", { x: -450, y: -110, scale: 0.5, duration: 0.45, ease: CAMERA }, 29.45);
+      tl.to("#approve", { opacity: 0, filter: "blur(6px)", duration: 0.2 }, 29.7);
+      tl.fromTo("#emblem", { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.46, ease: "back.out(1.4)" }, 29.55);
+      tl.fromTo("#wordmark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power2.out" }, 30.1);
+      tl.fromTo("#tagline", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25 }, 30.55);
+      tl.fromTo(["#cta-lead", "#cta"], { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, stagger: 0.15 }, 31);
+      tl.fromTo(["#works", "#fine"], { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.2 }, 31.3);
+
+      title("t-ask", 3, 5.8);
+      title("t-plan", 5.9, 8.5);
+      title("t-analyse", 9.1, 11.6);
+      title("t-write", 12.3, 14.5);
+      title("t-catch", 14.7, 19.1);
+      title("t-check", 19.4, 22.42);
+      tl.fromTo("#t-check2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 20.6);
+      tl.to("#t-check2", { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, 22.2);
+      title("t-confirm", 23, 26.1);
+      title("t-approve", 26.3, 28.2);
+      title("t-ready", 28.3, 29.6);
+
+      window.__timelines["idea"] = tl;
+    </script>
+  
+</template>

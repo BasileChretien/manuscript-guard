@@ -1,397 +1,496 @@
-"""The README's videos, which `media/video/readme-media.mjs` makes: each is shown with a still for
-a reader who turns motion off, and is small enough for a front page. The first shows an agent
-session as the plugin's hooks and `check` see it: each line they say in it is what they print on
-the worked example. The tour of the stages shows the tool as it is: its stages are those of
-docs/features.yaml, its commands parse, and each line it shows of a file is a line of the worked
-example, of the README or of what a command writes."""
+"""The README's three films, made in `media/readme-films/` with HyperFrames: a question taken to
+a checked paper (`idea`), the audit page (`audit`) and a co-author's page (`coauthor`). GitHub
+plays each from the address the README gives it, beside the digest of the file uploaded there,
+and `films.mjs` records what each was rendered from, so that a film whose source changed is
+rendered again and uploaded again. What a film says of the tool is the tool's: the worked
+example's paper and numbers, the gates, the showcase report's counts, the audit page's words
+and the co-author page's questions. The rest is illustrated, which each film says at its end."""
 
 from __future__ import annotations
 
+import functools
+import hashlib
 import importlib.util
 import json
+import math
 import re
-import shlex
 import shutil
-import tempfile
+import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
 import yaml
+from test_docs import FILM
 
-from manuscript_guard.cli import build_parser, main
-from manuscript_guard.hooks import dispatch
+from manuscript_guard.cli import main
 
 REPO = Path(__file__).resolve().parents[1]
 README = REPO / "README.md"
-VIDEO = REPO / "media" / "video"
-SHOWN = REPO / "docs" / "img" / "video"
+FOLDER = REPO / "media" / "readme-films"
 EXAMPLE = REPO / "example"
-#: A front page loads every picture on it, so each video is held under a mebibyte, and the
-#: four together under two.
-MOST = 1024 * 1024
-MOST_IN_ALL = 2 * 1024 * 1024
-#: The README's column, as readme-media.mjs encodes them.
-WIDTH = 860
-#: The still of the first video is the picture tools/readme_figures.py draws of the same two runs
-#: of `check`; the others are a frame of their own video.
-STILLS = {"agent": ("docs/img/demo-dark.svg", "docs/img/demo-light.svg")}
-#: The commands of the tour that are not manuscript-guard's.
-OTHER_COMMANDS = {("pip", "install", "manuscript-guard"), ("cd", "my-paper")}
-
-needs_pandoc = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+SHOWCASE = REPO / "docs" / "showcase"
+#: The films, in the order index.html mounts them and the README shows them.
+NAMES = ["idea", "audit", "coauthor"]
+#: GitHub plays an attached video of up to 10 MB.
+MOST = 10 * 1024 * 1024
+#: What the record notes the films were made with, and by.
+TOOLS = ("hyperframes", "gsap")
+STEPS = ("render", "encode", "poster")
+#: An address GitHub gives a file uploaded to it.
+UPLOADED = re.compile(
+    r"https://github\.com/user-attachments/assets/"
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+)
+#: A scene host of index.html: the film's name, where it starts and how long it lasts.
+HOST = re.compile(
+    r'<div\s+id="(\w+)"\s+data-composition-id="\1"\s+data-composition-src="[^"]+"'
+    r'\s+data-start="([\d.]+)"\s+data-duration="([\d.]+)"'
+)
+#: What each film's end card says is shown as it is, and what is illustrated.
+FINE = {
+    "idea": "Scenes illustrated. The checks' findings are the worked example's.",
+    "audit": "The real audit page, on an invented paper.",
+    "coauthor": "The worked example's own page, made for Ada Example.",
+}
 
 
 def text_of(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def pictures() -> dict[str, str]:
-    """Each video the README shows, by its name, with the `<picture>` that shows it."""
-    found = {}
-    for block in re.findall(r"<picture>.*?</picture>", text_of(README), re.DOTALL):
-        shown = re.search(r'<img src="docs/img/video/([a-z]+)\.webp"', block)
-        if shown:
-            found[shown.group(1)] = block
-    return found
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def script() -> str:
-    return text_of(VIDEO / "readme-media.mjs")
-
-
-def videos() -> dict[str, str]:
-    """The videos readme-media.mjs makes, each with the line that says where it comes from."""
-    body = script().split("const VIDEOS = {", 1)[1].split("};", 1)[0]
-    return dict(re.findall(r"^\s+([a-z]+): (\{.*\}),$", body, re.MULTILINE))
-
-
-def webp(path: Path) -> tuple[int, int, bool]:
-    """A WebP file's width, height, and whether it is animated, from its first chunk."""
-    data = path.read_bytes()[:30]
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP", f"{path.name} is not a WebP file"
-    chunk = data[12:16]
-    if chunk == b"VP8X":
-        width = int.from_bytes(data[24:27], "little") + 1
-        height = int.from_bytes(data[27:30], "little") + 1
-        return width, height, bool(data[20] & 0x02)
-    if chunk == b"VP8 ":
-        assert data[23:26] == b"\x9d\x01\x2a", f"{path.name}: no key frame where VP8 puts one"
-        width = int.from_bytes(data[26:28], "little") & 0x3FFF
-        height = int.from_bytes(data[28:30], "little") & 0x3FFF
-        return width, height, False
-    assert chunk == b"VP8L" and data[20] == 0x2F, f"{path.name}: a WebP chunk this test cannot read"
-    bits = int.from_bytes(data[21:25], "little")
-    return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1, False
-
-
-def test_the_readme_shows_each_video_the_script_makes() -> None:
-    shown = sorted(pictures())
-    assert shown, "the README shows no video; the pattern no longer matches"
-    assert shown == sorted(videos())
-    on_disk = sorted(path.stem for path in SHOWN.glob("*.webp") if not path.stem.endswith("-still"))
-    assert on_disk == shown, "a video in docs/img/video/ is shown nowhere, or one is missing"
-
-
-def test_each_video_holds_still_for_a_reader_who_turns_motion_off() -> None:
-    """GitHub keeps a `<picture>`'s sources and plays an animated WebP: a reader who asked for
-    less motion gets the still the first source names, and nobody else does."""
-    for name, block in pictures().items():
-        stills = re.findall(
-            r'<source media="\(prefers-reduced-motion: reduce\)[^"]*" srcset="([^"]+)">', block
-        )
-        assert stills, f"{name}: no still for a reader who turns motion off"
-        expected = STILLS.get(name, (f"docs/img/video/{name}-still.webp",))
-        assert sorted(stills) == sorted(expected), (name, stills)
-        assert block.index("prefers-reduced-motion") < block.index("<img"), name
-        for still in stills:
-            assert (REPO / still).is_file(), still
-        assert re.search(r'<img [^>]*\salt="[^"]{40,}"', block), f"{name}: no alternative text"
-
-
-def test_each_video_is_animated_small_and_as_wide_as_the_column() -> None:
-    total = 0
-    for name in pictures():
-        path = SHOWN / f"{name}.webp"
-        width, height, animated = webp(path)
-        assert animated, f"{name}.webp does not move"
-        assert width == WIDTH, f"{name}.webp is {width} pixels wide"
-        size = path.stat().st_size
-        assert size < MOST, f"{name}.webp is {size} bytes: run readme-media.mjs, or cut it"
-        total += size
-        still = SHOWN / f"{name}-still.webp"
-        if name not in STILLS:
-            assert webp(still) == (width, height, False), f"{still.name} is not its video's frame"
-    assert total < MOST_IN_ALL, f"the videos come to {total} bytes"
-    assert f"const WIDTH = {WIDTH};" in script()
-
-
-# ------------------------------------------------------------------------- the agent's session
-
-
-def session() -> dict:
-    page = text_of(VIDEO / "readme-agent.html")
-    block = re.search(r'<script type="application/json" id="session">(.*?)</script>', page, re.S)
-    assert block, "readme-agent.html keeps its session elsewhere"
-    return json.loads(block.group(1))
-
-
-def demo():
-    spec = importlib.util.spec_from_file_location(
-        "readme_figures", REPO / "tools" / "readme_figures.py"
-    )
+def module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
 
 
-def test_the_first_video_runs_check_as_its_still_does() -> None:
-    """Its two runs of `check` are the demo's lines, which tests/test_docs.py holds to what
-    `check` prints: the failing run to the end of its finding, the passing run whole. The line
-    of the manuscript it shows is the one the finding quotes, typed and then bound."""
-    film, figures = session(), demo()
-    said = film["said"]
-    assert said["check-failing"] == [line for _kind, line in figures.CARD[:4]]
-    assert said["check-passing"] == [figures.CARD[0][1], *(line for _kind, line in figures.CLEAN)]
-    assert film["line"]["typed"] == figures.QUOTED
-    assert film["line"]["bound"] == figures.QUOTED.replace(figures.TYPED, figures.BINDING, 1)
-    shown = {entry["said"] for scene in film["scenes"] for entry in scene["entries"]
-             if "said" in entry}  # fmt: skip
-    assert shown == set(said), "a line the film keeps is not shown, or one it shows is not kept"
+def figures():
+    return module("readme_figures", REPO / "tools" / "readme_figures.py")
 
 
-@pytest.fixture
-def harness(project: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch) -> Path:
-    """The worked example as Claude Code runs the plugin's hooks on it: the project named, so
-    that a hook may put a call to the person; a folder of its own for temporary files, where
-    the end of a turn keeps what the files were; no sign of `claude -p`; and Zotero taken as not
-    running, as where the demo was captured."""
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path_factory.mktemp("temp")))
-    for name in ("CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
-    monkeypatch.setattr("manuscript_guard.gates.citations.available", lambda: False)
-    return project
+# --------------------------------------------------------------------------- the films' pages
+
+#: Elements that have no end tag.
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source",
+        "track", "wbr"}  # fmt: skip
 
 
-def hook(event: str, payload: dict, capsys) -> dict:
-    assert dispatch(event, payload) == 0
-    out = capsys.readouterr().out.strip()
-    assert out, f"the {event} hook said nothing"
-    return json.loads(out)
+class Node:
+    def __init__(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tag, self.attrs = tag, {name: value or "" for name, value in attrs}
+        self.children: list[Node | str] = []
+
+    def text(self, skip: frozenset[str] = frozenset()) -> str:
+        """What the element says, its white space collapsed, a line break as a space, and the
+        elements whose ids are in `skip` left out."""
+        parts = []
+        for child in self.children:
+            if isinstance(child, str):
+                parts.append(child)
+            elif child.tag == "br":
+                parts.append(" ")
+            elif child.attrs.get("id") not in skip:
+                parts.append(child.text(skip))
+        return " ".join("".join(parts).split())
+
+    def walk(self):
+        yield self
+        for child in self.children:
+            if isinstance(child, Node):
+                yield from child.walk()
 
 
-def events() -> dict[str, str]:
-    """The event of Claude Code each hook of the plugin is registered for, by its name."""
-    config = json.loads(text_of(REPO / "plugin" / "hooks" / "hooks.json"))
-    return {
-        hook["command"].split()[-1]: event
-        for event, groups in config["hooks"].items()
-        for group in groups
-        for hook in group["hooks"]
-    }
+class Tree(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root = Node("#root", [])
+        self.open = [self.root]
+
+    def handle_starttag(self, tag, attrs) -> None:
+        node = Node(tag, attrs)
+        self.open[-1].children.append(node)
+        if tag not in VOID:
+            self.open.append(node)
+
+    def handle_startendtag(self, tag, attrs) -> None:
+        self.open[-1].children.append(Node(tag, attrs))
+
+    def handle_endtag(self, tag) -> None:
+        for at in range(len(self.open) - 1, 0, -1):
+            if self.open[at].tag == tag:
+                del self.open[at:]
+                return
+
+    def handle_data(self, data) -> None:
+        if self.open[-1].tag not in ("script", "style"):
+            self.open[-1].children.append(data)
 
 
-def plain(text: str) -> str:
-    """A path as Linux and macOS print it, which the film shows."""
-    return text.replace("\\", "/")
+@functools.lru_cache
+def scene(name: str) -> Node:
+    tree = Tree()
+    tree.feed(text_of(FOLDER / "compositions" / f"{name}.html"))
+    return tree.root
 
 
-def test_each_hook_in_the_first_video_says_what_the_plugin_says(harness: Path, capsys) -> None:
-    """The session of the film, event by event: it starts, the agent types the number, tries to
-    edit a results file, ends its turn, binds the number, ends its turn again and runs
-    `approve`. Each hook says the film's words, and refuses or asks where the film says so."""
-    film = session()
-    said, line = film["said"], film["line"]
-    # Which hook says each line, and the decision it gives, as the film labels it.
-    labels = {}
-    manuscript = harness / "manuscript" / "main.md"
-    bound = manuscript.read_bytes()
-    assert line["bound"].encode() in bound, "the film's line is not the example's"
-    turn = {"session_id": "film", "cwd": str(harness)}
-
-    started = hook("session-start", {**turn, "hook_event_name": "SessionStart",
-                                     "source": "startup"}, capsys)  # fmt: skip
-    assert started["hookSpecificOutput"]["additionalContext"] == said["session-start"]
-    labels["session-start"] = ("hook", "session-start")
-
-    manuscript.write_bytes(bound.replace(line["bound"].encode(), line["typed"].encode(), 1))
-    edited = hook("after-edit", {**turn, "tool_name": "Edit",
-                                 "tool_input": {"file_path": str(manuscript)}}, capsys)  # fmt: skip
-    assert plain(edited["hookSpecificOutput"]["additionalContext"]) == said["after-edit"]
-    labels["after-edit"] = ("hook", "after-edit")
-
-    results = harness / "results" / "01_disproportionality.json"
-    refused = hook("guard-write", {**turn, "tool_name": "Edit",
-                                   "tool_input": {"file_path": str(results)}}, capsys)  # fmt: skip
-    assert refused["hookSpecificOutput"]["permissionDecision"] == "deny"
-    assert plain(refused["hookSpecificOutput"]["permissionDecisionReason"]) == said["guard-write"]
-    labels["guard-write"] = ("refused", "guard-write")
-
-    stopped = {**turn, "hook_event_name": "Stop", "stop_hook_active": False,
-               "transcript_path": str(harness.parent / "film.jsonl")}  # fmt: skip
-    assert hook("stop", stopped, capsys) == {"systemMessage": said["stop-failing"]}
-    manuscript.write_bytes(bound)
-    assert hook("stop", stopped, capsys) == {"systemMessage": said["stop-passing"]}
-    labels["stop-failing"] = labels["stop-passing"] = ("hook", "stop")
-
-    assert shlex.split(film["approve"])[:2] == ["manuscript-guard", "approve"]
-    build_parser().parse_args(shlex.split(film["approve"])[1:])
-    command = {**turn, "tool_name": "Bash", "tool_input": {"command": film["approve"]}}
-    asked = hook("guard-submission", command, capsys)
-    assert asked["hookSpecificOutput"]["permissionDecision"] == "ask"
-    assert asked["hookSpecificOutput"]["permissionDecisionReason"] == said["approve"]
-    labels["approve"] = ("asks", "guard-submission")
-
-    registered = events()
-    shown = [(entry["said"], entry["who"], entry.get("event"))
-             for scene in film["scenes"] for entry in scene["entries"]
-             if entry.get("said") in labels]  # fmt: skip
-    assert {said for said, _who, _event in shown} == set(labels)
-    for said_key, who, event in shown:
-        expected_who, name = labels[said_key]
-        assert (who, event) == (expected_who, registered[name]), f"the film labels {said_key}"
-
-
-# ----------------------------------------------------------------------- the tour of stages
-
-
-def stages() -> list[dict]:
-    page = text_of(VIDEO / "readme-plan.html")
-    block = re.search(r'<script type="application/json" id="stages">(.*?)</script>', page, re.S)
-    assert block, "readme-plan.html keeps its stages elsewhere"
-    return json.loads(block.group(1))
-
-
-def cards(source: str) -> list[dict]:
-    return [card for stage in stages() for card in stage["cards"] if card.get("from") == source]
-
-
-def test_the_tour_has_the_stages_of_the_feature_map_in_their_words() -> None:
-    """Each stage of a paper's own, named and said as docs/features.yaml says it: all but the
-    last, other people's papers, which the audit's video shows."""
-    features = yaml.safe_load(text_of(REPO / "docs" / "features.yaml"))
-    own = [stage for stage in features["stages"] if stage["id"] != "others"]
-    shown = [{key: stage[key] for key in ("id", "title", "says")} for stage in stages()]
-    assert shown == [{key: stage[key] for key in ("id", "title", "says")} for stage in own]
-
-
-def commands() -> list[str]:
-    """The tour's commands, a line ending in a backslash joined to the next, without the
-    prompt or the comment after it."""
-    found = []
-    for stage in stages():
-        for card in stage["cards"]:
-            if card["kind"] != "terminal":
-                continue
-            joined = "\n".join(card["lines"]).replace(" \\\n", " ")
-            for line in joined.splitlines():
-                assert line.startswith("$ "), f"a terminal line that is no command: {line}"
-                found.append(line[2:].split("  #", 1)[0].strip())
+def by_id(name: str, ident: str) -> Node:
+    (found,) = [node for node in scene(name).walk() if node.attrs.get("id") == ident]
     return found
 
 
-def test_each_command_of_the_tour_is_one_the_tool_takes() -> None:
-    said = commands()
-    assert len(said) > 10, said
-    parser = build_parser()
-    for command in said:
-        words = shlex.split(command)
-        if words[0] != "manuscript-guard":
-            assert tuple(words) in OTHER_COMMANDS, command
-            continue
-        try:
-            parser.parse_args(words[1:])
-        except SystemExit:
-            pytest.fail(f"manuscript-guard does not take: {command}")
+def by_class(name: str, kind: str) -> list[Node]:
+    return [node for node in scene(name).walk() if kind in node.attrs.get("class", "").split()]
 
 
-def test_the_files_init_writes_are_the_ones_the_tour_lists(tmp_path: Path, capsys) -> None:
-    (card,) = cards("init")
-    assert main(["init", str(tmp_path / "my-paper")]) == 0
-    capsys.readouterr()
-    for line in card["lines"]:
-        assert (tmp_path / "my-paper" / line).is_file(), f"init does not write {line}"
+def child(node: Node, tag: str) -> Node:
+    return next(each for each in node.children if isinstance(each, Node) and each.tag == tag)
 
 
-def test_each_line_the_tour_shows_of_a_file_is_in_that_file() -> None:
-    """Of the worked example's files, and of the README's emitter: a line, its indentation
-    aside, as the file has it."""
-    shown = [card for stage in stages() for card in stage["cards"]
-             if card["kind"] == "file" and card["from"].startswith("example/")]  # fmt: skip
-    readme = re.search(r"```python\n(.*?)```", text_of(README), re.DOTALL).group(1)
-    assert len(shown) >= 3
-    for card in shown:
-        text = text_of(REPO / card["from"])
-        for line in card["lines"]:
-            assert line.strip() in text, f"{card['from']} has no line {line.strip()!r}"
-    (emitter,) = cards("README.md")
-    for line in emitter["lines"]:
-        assert line in readme.splitlines(), f"the README's emitter has no line {line!r}"
+def script(name: str) -> str:
+    return "\n".join(re.findall(r"<script>(.*?)</script>", text_of(FOLDER / "compositions" /
+                                                                    f"{name}.html"), re.S))
 
 
-def test_the_sentence_the_tour_builds_prints_the_values_the_example_emits() -> None:
-    (card,) = cards("example/results/01_disproportionality.json")
-    emitted = json.loads(text_of(EXAMPLE / "results" / "01_disproportionality.json"))["values"]
-    page = text_of(VIDEO / "readme-plan.html")
-    values = page.split("const VALUES", 1)[1].split("};", 1)[0]
-    printed = dict(re.findall(r'"(results\.[\w.]+)": "([^"]+)"', values))
-    bound = {key for line in card["lines"]
-             for key in re.findall(r"\{\{(results\.[\w.]+)\}\}", line)}  # fmt: skip
-    assert bound and bound <= set(printed)
-    for key in bound:
-        assert printed[key] == emitted[key.removeprefix("results.")]["display"], key
+# ---------------------------------------------------------------------- the record and the README
 
 
-def test_the_tour_counts_the_features_and_the_readme_says_who_does_what_at_each_stage() -> None:
-    """Its end card counts the entries of docs/features.yaml, and the README's alternative
-    text for it says what each stage says of who does what."""
-    features = yaml.safe_load(text_of(REPO / "docs" / "features.yaml"))["features"]
-    page = text_of(VIDEO / "readme-plan.html")
-    assert f"all {len(features)} features" in page, "the tour's end card counts other features"
-    alt = re.search(r'\salt="([^"]*)"', pictures()["plan"]).group(1)
-    for stage in stages():
-        said = f"{stage['title']}: {stage['who'].replace(' · ', ', ')};"
-        assert said in alt, f"the README's text for the tour does not say: {said}"
+def sources(folder: Path) -> list[Path]:
+    """What films.mjs records the films as made from: the root composition, the style sheet and
+    every file under compositions/ and assets/."""
+    found = [folder / "index.html", folder / "films.css"]
+    for part in ("compositions", "assets"):
+        found += [path for path in (folder / part).rglob("*") if path.is_file()]
+    return found
 
 
-def test_the_groups_the_tour_shows_are_the_ones_check_ends_with() -> None:
-    from manuscript_guard.assurance import DIMENSIONS
+def stretches(folder: Path) -> dict[str, tuple[float, float]]:
+    """Each film's stretch of the timeline, as index.html mounts it."""
+    found = HOST.findall(text_of(folder / "index.html"))
+    return {name: (float(start), round(float(start) + float(length), 3))
+            for name, start, length in found}  # fmt: skip
 
-    (card,) = cards("dimensions")
-    rows = [[dimension.name, ", ".join(dimension.gates)] for dimension in DIMENSIONS]
-    assert card["rows"] == rows
+
+def unrendered(root: Path) -> list[str]:
+    """What differs from media/readme-films/rendered.json, which films.mjs writes as it renders
+    the films: each file they are made from whose digest is not the one recorded, each poster
+    that is not the one rendered, and the lists, versions, commands and stretches the record
+    no longer matches."""
+    folder = root / "media" / "readme-films"
+    stamped = json.loads(text_of(folder / "rendered.json"))
+    package = json.loads(text_of(folder / "package.json"))
+    made = {path.relative_to(root).as_posix(): sha256(path) for path in sources(folder)}
+    differ = []
+    if sorted(stamped["sources"]) != sorted(made):
+        differ.append("the files the films are made from")
+    differ += sorted(name for name in stamped["sources"].keys() & made.keys()
+                     if stamped["sources"][name] != made[name])  # fmt: skip
+    if stamped["tools"] != {tool: package["devDependencies"][tool] for tool in TOOLS}:
+        differ.append("the versions package.json pins")
+    if stamped["steps"] != {step: package["filmSteps"][step] for step in STEPS}:
+        differ.append("the commands package.json runs")
+    recorded = {name: (film["start"], film["end"]) for name, film in stamped["films"].items()}
+    if recorded != stretches(folder):
+        differ.append("the films index.html mounts")
+    for name, film in stamped["films"].items():
+        poster = root / film["poster"]
+        if not poster.is_file() or sha256(poster) != film["poster_sha256"]:
+            differ.append(film["poster"])
+        if film["bytes"] > MOST:
+            differ.append(f"{name}.mp4 is over 10 MB")
+    return differ
 
 
-def test_the_pages_the_tour_and_its_video_name_are_the_ones_the_checker_writes(
-    project: Path, capsys
+def record() -> dict:
+    return json.loads(text_of(FOLDER / "rendered.json"))
+
+
+def films_in_readme() -> list[tuple[str, str, str]]:
+    return FILM.findall(text_of(README))
+
+
+def caption(name: str) -> str:
+    """The paragraph under a film in the README, which says what it shows."""
+    after = text_of(README).split(f"<!-- film: {name}, ", 1)[1].split("\n\n", 2)[1]
+    return " ".join(after.split())
+
+
+def test_the_readme_plays_each_film_from_an_upload_of_the_render_on_record() -> None:
+    """A film rendered again is a new file with a new digest, and this fails until it is
+    uploaded and the README given its address and digest."""
+    shown = films_in_readme()
+    assert [name for name, _digest, _address in shown] == NAMES == list(stretches(FOLDER))
+    films = record()["films"]
+    for name, digest, address in shown:
+        assert digest == films[name]["mp4"], f"the README plays a {name} film not last rendered"
+        assert UPLOADED.fullmatch(address), f"{name} is not at an address GitHub gave an upload"
+    assert len({address for _name, _digest, address in shown}) == len(shown)
+
+
+def test_the_films_are_the_ones_rendered_from_the_folder_as_it_is() -> None:
+    """A change to a scene, a capture, the music or a font must be rendered before it is
+    committed, as the landing page's film must (tests/test_landing.py)."""
+    assert unrendered(REPO) == [], "render the films again: `npm run films` in media/readme-films"
+
+
+def copy(names: list[str], into: Path) -> None:
+    for name in names:
+        (into / name).parent.mkdir(parents=True, exist_ok=True)
+        (into / name).write_bytes((REPO / name).read_bytes())
+
+
+def test_a_film_changed_without_a_render_or_a_poster_changed_alone_is_caught(
+    tmp_path: Path,
 ) -> None:
-    (card,) = cards("authors")
+    stamped = record()
+    posters = [film["poster"] for film in stamped["films"].values()]
+    copy(["media/readme-films/rendered.json", "media/readme-films/package.json",
+          *stamped["sources"], *posters], tmp_path)  # fmt: skip
+    assert unrendered(tmp_path) == []
+    folder = tmp_path / "media" / "readme-films"
+    audit = folder / "compositions" / "audit.html"
+    audit.write_bytes(audit.read_bytes() + b"<!-- -->")
+    poster = tmp_path / posters[0]
+    poster.write_bytes(poster.read_bytes() + b"\0")
+    assert unrendered(tmp_path) == ["media/readme-films/compositions/audit.html", posters[0]]
+    (folder / "assets" / "new.svg").write_bytes(b"<svg/>")
+    assert "the files the films are made from" in unrendered(tmp_path)
+    package = json.loads(text_of(folder / "package.json"))
+    package["filmSteps"]["encode"] += " -crf 30"
+    (folder / "package.json").write_text(json.dumps(package), encoding="utf-8")
+    assert "the commands package.json runs" in unrendered(tmp_path)
+    index = folder / "index.html"
+    index.write_text(text_of(index).replace('data-start="34.5"', 'data-start="34.4"', 1),
+                     encoding="utf-8")  # fmt: skip
+    assert "the films index.html mounts" in unrendered(tmp_path)
+
+
+#: Stand-ins for the three steps, run by films.mjs in a copy of the folder: each does its step's
+#: work for the film it is given, `render`, `encode` or `poster`, and then, as a third word asks,
+#: fails, changes what films.mjs noted before it began, or writes a film too large to upload. A
+#: step named `nothing` writes nothing.
+STAND_INS = """import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const [step, film, then] = process.argv.slice(2);
+const made = (path) => readFileSync(path, "utf8");
+if (step === "render") {
+  mkdirSync("renders", { recursive: true });
+  writeFileSync(`renders/${film}-raw.mp4`, `raw ${film}`);
+}
+if (step === "encode") {
+  writeFileSync(`renders/${film}.mp4`, `film of ${made(`renders/${film}-raw.mp4`)}`);
+}
+if (step === "poster") {
+  writeFileSync(`../../docs/img/video/${film}.webp`, `still of ${made(`renders/${film}.mp4`)}`);
+}
+if (then === "fail") process.exit(3);
+if (then === "edit") writeFileSync("films.css", made("films.css") + "/* */");
+if (then === "upgrade") {
+  writeFileSync("node_modules/hyperframes/package.json", JSON.stringify({ version: "0.0.1" }));
+}
+if (then === "large") writeFileSync(`renders/${film}.mp4`, Buffer.alloc(10 * 1024 * 1024 + 1));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_films_mjs_records_only_films_it_made_from_what_it_noted(tmp_path: Path) -> None:
+    """`npm run films` runs films.mjs, which notes what the films are made from and with, runs
+    the steps for each film, and writes the record only when each step succeeded, each film
+    fits GitHub's limit and nothing it noted changed meanwhile."""
+    stamped = record()
+    copy(["media/readme-films/films.mjs", *stamped["sources"]], tmp_path)
+    folder = tmp_path / "media" / "readme-films"
+    (tmp_path / "docs" / "img" / "video").mkdir(parents=True)
+    (folder / "stand-ins.mjs").write_text(STAND_INS, encoding="utf-8")
+    rendered = folder / "rendered.json"
+
+    def refused(**then: str) -> str:
+        """Why films.mjs recorded nothing, as it says it; empty where it recorded the run."""
+        steps = {step: f"node stand-ins.mjs {step} {{film}} {then.get(step, '')}".rstrip()
+                 for step in STEPS}  # fmt: skip
+        steps |= {step: "node stand-ins.mjs nothing {film}"
+                  for step, what in then.items() if what == "nothing"}  # fmt: skip
+        package = {"devDependencies": stamped["tools"], "filmSteps": steps}
+        (folder / "package.json").write_text(json.dumps(package), encoding="utf-8")
+        copy(["media/readme-films/films.css"], tmp_path)
+        for tool, version in stamped["tools"].items():
+            (folder / "node_modules" / tool).mkdir(parents=True, exist_ok=True)
+            (folder / "node_modules" / tool / "package.json").write_text(
+                json.dumps({"name": tool, "version": version}), encoding="utf-8")
+        rendered.unlink(missing_ok=True)
+        done = subprocess.run(["node", "films.mjs"], cwd=folder, capture_output=True, text=True,
+                              timeout=120)  # fmt: skip
+        assert (done.returncode == 0) == rendered.is_file(), done.stderr
+        return "" if done.returncode == 0 else done.stderr
+
+    assert refused() == "", "a render whose steps all succeeded was not recorded"
+    assert unrendered(tmp_path) == []
+    assert list(json.loads(text_of(rendered))["films"]) == NAMES
+    # Each step does its work first, so that only the guard named can refuse the run.
+    assert "failed (3)" in refused(encode="fail"), "a record of a render one of whose steps failed"
+    assert "changed during the render" in refused(poster="edit"), "sources changed while it ran"
+    assert "changed during the render" in refused(poster="upgrade"), "HyperFrames changed"
+    assert "over GitHub's" in refused(encode="large"), "a film too large for GitHub to play"
+    # A step that succeeds and writes nothing, with what an earlier run wrote still on disk: the
+    # encode finds no render to read, and the record no film or poster.
+    for step, said in (("render", "failed"), ("encode", "not written"), ("poster", "not written")):
+        assert refused() == ""
+        assert said in refused(**{step: "nothing"}), f"a record of what an earlier {step} wrote"
+
+
+# ------------------------------------------------------------------- what the films say of the tool
+
+
+def front_matter(path: Path) -> dict:
+    return yaml.safe_load(text_of(path).split("---", 2)[1])
+
+
+def emitted() -> dict[str, str]:
+    values = json.loads(text_of(EXAMPLE / "results" / "01_disproportionality.json"))["values"]
+    return {f"results.{key}": value["display"] for key, value in values.items()}
+
+
+def test_the_hero_shows_the_worked_examples_paper_and_its_numbers() -> None:
+    """The page is the example's: its title, and its Results sentence with the values the
+    analysis emits. The number typed over the first is the one `check` fails in the README's
+    demo, which tests/test_docs.py holds."""
+    manuscript = EXAMPLE / "manuscript" / "main.md"
+    values, script_ = emitted(), figures()
+    assert by_class("idea", "ms-title")[0].text() == front_matter(manuscript)["title"]
+    source = " ".join(text_of(manuscript).split())
+    results = source.split("**Results.** ", 1)[1].split(" **Conclusions.**", 1)[0]
+    assert by_id("idea", "sentence").text(frozenset({"typed"})) == re.sub(
+        r"\{\{(results\.[\w.]+)\}\}", lambda bound: values[bound[1]], results)
+    assert by_id("idea", "typed").text() == script_.TYPED
+    assert script_.QUOTED.replace(script_.TYPED, script_.BINDING, 1) in text_of(manuscript)
+    assert by_id("idea", "bound").text() == values[script_.BINDING.strip("{}")]
+    assert by_class("idea", "ms-more")[0].text() in source
+
+
+def test_the_heros_forest_plot_puts_the_estimate_where_its_axis_says() -> None:
+    """The plot is drawn on a log axis whose ticks are labelled: the point and the ends of its
+    interval sit where that axis puts the values the analysis emits, and the label says them."""
+    values = emitted()
+    point, low, high = (values[f"results.ror.{key}"] for key in ("point", "ci_low", "ci_high"))
+    assert by_id("idea", "estimate").text() == f"{point} (95% CI {low} to {high})"
+    ticks = [(float(child(tick, "text").text()), float(child(tick, "line").attrs["x1"]))
+             for tick in by_class("idea", "tk")]  # fmt: skip
+    (one, at_one), (other, at_other) = ticks[0], ticks[-1]
+    per = (at_other - at_one) / math.log10(other / one)
+
+    def x(value: str) -> float:
+        return at_one + per * math.log10(float(value) / one)
+
+    for value, at in ticks:
+        assert abs(x(str(value)) - at) < 0.5, f"the tick {value} is off the axis"
+    ci = by_id("idea", "ci").attrs
+    assert abs(float(by_id("idea", "point").attrs["cx"]) - x(point)) < 0.5
+    assert abs(float(ci["x1"]) - x(low)) < 0.5 and abs(float(ci["x2"]) - x(high)) < 0.5
+    assert abs(float(by_id("idea", "ci-lo").attrs["x1"]) - x(low)) < 0.5
+    assert abs(float(by_id("idea", "ci-hi").attrs["x1"]) - x(high)) < 0.5
+
+
+def test_the_heros_checks_are_the_gates_and_the_readme_counts_them() -> None:
+    script_ = figures()
+    gates = sorted(script_.gate_names(), key=lambda gate: int(gate[1:]))
+    shown = [item.attrs["data-gate"] for item in scene("idea").walk() if "data-gate" in item.attrs]
+    assert shown == gates, "the hero's checks are not the gates, one each, in order"
+    said = {item.attrs["data-gate"]: item.text() for item in scene("idea").walk()
+            if "data-gate" in item.attrs}  # fmt: skip
+    (sealed,) = by_class("idea", "plan-sealed")
+    assert sealed.text() == said["G12"], "the plan's last line says more than G12 holds"
+    assert f"{script_.in_words(len(gates))} checks, made by code" in caption("idea")
+
+
+def bundle(page: Path) -> dict:
+    return json.loads(re.search(r"const BUNDLE = (\{.*?\});\n", text_of(page), re.S).group(1))
+
+
+@pytest.mark.paper_view
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
+def test_the_co_author_the_films_show_is_the_examples_page(project: Path, capsys) -> None:
+    """Ada Example's page as `checker build` writes it: the question it puts of a quoted
+    number, the facts beside it, the passage, how many items it holds, and the answers."""
     assert main(["checker", "build", str(project), "--all"]) == 0
     capsys.readouterr()
-    written = sorted(path.name for path in (project / "checks").glob("check-*.html"))
-    assert written == sorted(card["lines"])
-    address = re.search(r'<div class="address">([^<]+)</div>',
-                        text_of(VIDEO / "readme-coauthor.html")).group(1)  # fmt: skip
-    assert address in written
+    built = bundle(project / "checks" / "check-ada-example.html")
+    assert built["person"]["name"] == "Ada Example"
+    (group,) = [group for group in built["groups"] if group["id"] == "literature"]
+    (item,) = [item for item in built["items"] if item["group"] == "literature"
+               and ["Value as printed", "2.6"] in item["facts"]]  # fmt: skip
+    facts = dict(item["facts"])
+    paper = " ".join(re.sub(r"<[^>]+>", "", built["paper"]["html"]).split())
+    checker = text_of(REPO / "src" / "manuscript_guard" / "checking" / "checker.html")
+    answers = dict(re.findall(r'(\w+): "([^"]+)"', re.search(r"const SAID = \{(.*?)\};",
+                                                              checker).group(1)))  # fmt: skip
+    done = f"1 of {len(built['items'])} done"
+
+    for film, prefix in (("idea", "co"), ("coauthor", "cf")):
+        assert by_class(film, f"{prefix}-q")[0].text() == group["ask"], film
+        rows = by_class(film, f"{prefix}-row")
+        assert rows, film
+        for row in rows:
+            label = child(row, "span").text()
+            value = "".join(each for each in row.children if isinstance(each, str)).strip()
+            assert value == facts[label], f"{film}: {label}"
+        assert by_id(film, f"{prefix}-done").text() == done, film
+    assert "Ada Example" in by_class("idea", "co-who")[0].text()
+    assert by_class("idea", "co-passage")[0].text() in paper
+    assert by_id("idea", "co-yes").text() == answers["ok"]
+    assert [node.text() for node in by_class("idea", "co-btn")] == [
+        answers["ok"], answers["wrong"], answers["unsure"]]
+    assert "Save my answers" in text_of(project / "checks" / "check-ada-example.html")
+    # The number the co-author film selects, 3.84, is marked on the page as traced.
+    assert re.search(r'mg-traced" data-mark="[^"]+">3\.84<', built["paper"]["html"])
 
 
-@needs_pandoc
-def test_the_documents_the_tour_lists_are_the_ones_build_writes(project: Path, capsys) -> None:
-    (card,) = cards("build")
-    assert main(["build", "--offline", str(project)]) == 0
-    capsys.readouterr()
-    for name in card["lines"]:
-        assert (project / "build" / name).is_file(), f"build does not write build/{name}"
+def test_the_audit_film_says_what_the_showcase_report_says() -> None:
+    """Its counts are line 2 of the report the showcase keeps of the same paper and outputs,
+    and the README's words under it say them too."""
+    report = text_of(SHOWCASE / "reports" / "submitted-docx.txt").splitlines()[1]
+    read, found, rounded, missing = re.fullmatch(
+        r"(\d+) numbers read: \d+ set aside .*?, (\d+) found in the outputs, (\d+) found only "
+        r"as a rounding of a number there, (\d+) not found\.", report).groups()
+    shown = [by_id("audit", ident).text() for ident in ("au-n-read", "au-n1", "au-n2", "au-n3")]
+    assert shown == [read, found, rounded, missing]
+    counted = [re.search(r'"#au-n-read", \{ textContent: 0 \}, \{ textContent: (\d+)',
+                         script("audit")).group(1),
+               *re.findall(r'\["#au-row\d", (\d+)\]', script("audit"))]  # fmt: skip
+    assert counted == shown, "the counters run up to other numbers than the film shows"
+    assert (f"of {read} numbers read, {found} are found in the outputs, {rounded} only as a "
+            f"rounding and {missing} not found") in caption("audit")
 
 
-def test_the_audit_video_reads_the_invented_paper_and_its_outputs() -> None:
-    """capture.mjs chooses the showcase's paper and outputs on the audit page; each is there."""
-    capture = text_of(VIDEO / "capture.mjs")
+def test_the_audit_film_shows_the_showcases_paper_on_the_audit_page_in_its_words() -> None:
+    """capture.mjs chooses the showcase's paper and outputs on the audit page; each is there,
+    the title the film gives the paper is its own, and what the film says of the page is what
+    the page says of itself."""
+    capture = text_of(FOLDER / "capture.mjs")
     paper = re.search(r'const PAPER = "([^"]+)";', capture).group(1)
     outputs = re.findall(r'"([\w-]+\.csv)"', capture.split("const OUTPUTS", 1)[1].split("\n", 1)[0])
-    showcase = REPO / "docs" / "showcase"
-    assert (showcase / paper).is_file(), paper
+    assert (SHOWCASE / paper).is_file(), paper
     assert outputs
     for name in outputs:
-        assert (showcase / "results" / name).is_file(), name
+        assert (SHOWCASE / "results" / name).is_file(), name
+    title = front_matter(SHOWCASE / paper.replace(".docx", ".md"))["title"]
+    assert title.startswith(by_class("audit", "au-doc-title")[0].text())
+    page = " ".join(text_of(REPO / "web" / "index.html").split())
+    assert "Your paper is never uploaded." in page
+    assert by_id("audit", "au-t-page2").text() in page
+    assert "Your paper is never uploaded." in by_id("audit", "au-works").text()
+    assert "as Word comments" in page
+
+
+def test_each_film_ends_saying_what_is_real_and_where_to_begin() -> None:
+    """Each end card says what of it is shown as it is; the hero's says what to ask the
+    agent, in the words the README gives under Try it."""
+    for name, said in FINE.items():
+        (fine,) = by_class(name, "fine")
+        assert fine.text() == said, name
+    asked = by_id("idea", "cta").text().strip("“”\"")
+    assert f"\n> {asked}\n" in text_of(README), "the hero asks the agent in other words"

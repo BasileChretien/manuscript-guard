@@ -530,6 +530,25 @@ in. Both are under the SIL Open Font License 1.1, whose texts are beside them in
 The render also uses HyperFrames (Apache-2.0) and GSAP (its own no-charge licence), installed by
 `npm ci` and not kept in the repository.
 
+## The README's films
+
+Not in the package: the source of the README's films, `media/readme-films/`, keeps three
+typefaces as WOFF2 files, Latin only, and one piece of music. The typefaces are under the SIL
+Open Font License 1.1, whose texts, with each font's copyright line, are beside them in
+`media/readme-films/assets/fonts/`.
+
+| Typeface | By | Read from |
+|---|---|---|
+| Atkinson Hyperlegible | the Braille Institute of America | `@fontsource/atkinson-hyperlegible@5.3.0`, as the landing page's video keeps it |
+| Caveat | the Caveat Project Authors | `@fontsource/caveat@5.3.1` |
+| Source Serif 4 | Adobe | `@fontsource/source-serif-4@5.3.2` |
+
+The music is the opening of "Summer [Guitar Hip-Hop Beat]" by Seth_Makes_Sounds, which its
+Freesound page gives under Creative Commons 0; `media/readme-films/assets/music/CREDITS.md`
+names the page, how the excerpt was cut and the digests of both files. The sound effects are
+made from seeded noise by `media/readme-films/sfx.mjs`. The emblem is a copy of the project's,
+under CC BY 4.0 as `brand/LICENSE` says.
+
 ## poppler, which the audit page reads a PDF with
 
 Not in the package or the repository: the audit page (`web/`, docs/audit-page.md) serves

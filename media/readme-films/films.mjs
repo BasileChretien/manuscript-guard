@@ -27,7 +27,7 @@ const TOOLS = ["hyperframes", "gsap"];
 const MOST = 10 * 1024 * 1024;
 // The second of each film its poster is taken from: a frame that says the most, once every
 // counter and tick in it has landed.
-const POSTER_AT = { idea: 21.9, audit: 8.8, coauthor: 8.6 };
+const POSTER_AT = { idea: 81.2, audit: 45.6, coauthor: 8.6 };
 // The three steps, by their commands in package.json's `filmSteps`, with {film}, {start}, {end}
 // and {at} filled in for each film.
 const STEPS = ["render", "encode", "poster"];

@@ -19,16 +19,19 @@
 Your agent, Claude Code or Codex with the plugin, drafts the paper, runs the analysis and
 answers what is found. Seventeen gates decide whether the manuscript is clean: code that asks
 no model anything, the same offline and in CI. You make the calls only a person may make.
-No coding is needed: you bring the question, and the agent puts each decision to you in
-plain words.
+You write no code: your agent does, and you or someone you trust reads it. You bring the
+question, and the agent puts each decision to you in plain words.
 
 <!-- film: idea, sha256 7b68125d0fd91978467b90d89628315d8689966cd737e441f955b0c3a1817977 -->
 https://github.com/user-attachments/assets/1dd70576-cabc-45b6-a105-1fa35c1bc5df
 
-A question becomes a checked paper. You answer in plain words; your agent plans the study,
-runs the analysis and writes; a number typed by hand is caught and linked to its result;
-seventeen checks, made by code, pass; a co-author confirms a source; only you approve. The
-scenes are illustrated, and the checks' findings are the worked example's.
+A question becomes a checked paper in ten steps, each showing what you decide, what your
+agent does and what manuscript-guard brings. You answer in plain words; your agent plans the
+study, runs the analysis and writes; a number typed by hand is caught and linked to its result;
+you choose what to cite; seventeen checks, made by code, pass; a co-author confirms a source and
+edits in Word; you approve, which your agent cannot do for you. Any of it can be changed later:
+an answer, the plan, a sentence, a setting. The scenes are illustrated, and the checks' findings
+are the worked example's.
 
 [Audit a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
 [Start with an agent](#try-it) · [All 99 features](docs/features.md) ·
@@ -211,9 +214,14 @@ uvx manuscript-guard audit paper.docx
 <!-- film: audit, sha256 e8cdcdf30e5ed55d15e95a39320f6edaad0d378af366e54ec531de548513a00d -->
 https://github.com/user-attachments/assets/161672b3-0264-4a30-bb09-f44292a34ffb
 
-The audit page on the showcase's invented paper and its analysis tables: of 170 numbers read,
-56 are found in the outputs, 72 only as a rounding and 22 not found. Then the report, and each
-finding as a comment in Word. The paper is never uploaded.
+Three parts. First your own paper, on the audit page with the showcase's invented paper and
+its analysis tables: of 170 numbers read, 56 are found in the outputs, 72 only as a rounding and
+22 not found; then the report, each finding as a comment in Word, and a journal's own copy of
+the page. Then a paper a journal sent you: your agent will not open it and asks you first; you
+check it on the page with the journal's rules, look up its references, start your report, have
+it read on your own machine, and draft the editor's report and letter, still in progress; then
+the revision beside the first. Last, the reviews of your own paper: hidden text quoted, each
+change you claim checked, a marked-up copy. The paper is never uploaded.
 
 A paper a journal sent you to review or to handle is confidential, so no agent reads it: run
 the audit yourself ([for editors and reviewers](docs/refereeing.md)).

@@ -1,9 +1,18 @@
 <!--
-  The audit film (16.6 s): a paper written without manuscript-guard, checked on the audit page.
-  The page is the real one, filmed by capture.mjs in its light theme, run on the invented paper of
-  docs/showcase/ against its outputs. The three counts are the ones the showcase's committed
-  report gives (docs/showcase/reports/submitted-docx.txt), in its words; tests/test_videos.py
-  holds them to it. Ids carry "au-": every film shares one document.
+  The second film (103 s), for a paper written elsewhere, in three parts: your own paper, checked
+  on the audit page; a paper a journal sent you in confidence, which your agent will not open;
+  and the reviews of your own paper. In each, the bar along the bottom says what you decide, what
+  your agent does and what manuscript-guard brings; each of its manuscript-guard lines names, in
+  data-feature, the entries of docs/features.yaml that hold it, and a line whose feature is not
+  finished says so.
+
+  The page in part 1 is the real one, filmed by capture.mjs in its light theme, run on the
+  invented paper of docs/showcase/ against its outputs; its counts are the ones the showcase's
+  committed report gives (docs/showcase/reports/submitted-docx.txt), in its words. The findings
+  of part 2 are lines of that report, and the revision is the showcase's corrected version
+  beside its submitted one (docs/showcase/paper/). tests/test_videos.py holds each to its
+  source. The rest is illustrated, which the end card says. Ids carry "au-": every film shares
+  one document.
 -->
 <template id="audit-template">
   <style>
@@ -21,13 +30,30 @@
         <rect x="4" y="10.5" width="16" height="11" rx="2.5" fill="currentColor" />
         <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4" />
       </symbol>
+      <symbol id="au-tick" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="15" fill="#175f63" />
+        <path d="M9 16.5l4.6 4.6L23.5 11" fill="none" stroke="#f6f4ee" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+      <symbol id="au-cross" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="15" fill="#c9502f" />
+        <path d="M11 11l10 10M21 11L11 21" fill="none" stroke="#f6f4ee" stroke-width="3.2" stroke-linecap="round" />
+      </symbol>
+      <symbol id="au-crest" viewBox="-2 -1 60 30">
+        <g fill="none" stroke="#f6f4ee" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 1.5C5.5 1.5 4.5 3.5 4.5 7v4c0 2-1 3-3 3c2 0 3 1 3 3v4c0 3.5 1 5.5 5.5 5.5" />
+          <path d="M19 1.5C14.5 1.5 13.5 3.5 13.5 7v4c0 2-1 3-3 3c2 0 3 1 3 3v4c0 3.5 1 5.5 5.5 5.5" />
+          <path d="M37 1.5C41.5 1.5 42.5 3.5 42.5 7v4c0 2 1 3 3 3c-2 0-3 1-3 3v4c0 3.5-1 5.5-5.5 5.5" />
+          <path d="M46 1.5C50.5 1.5 51.5 3.5 51.5 7v4c0 2 1 3 3 3c-2 0-3 1-3 3v4c0 3.5-1 5.5-5.5 5.5" />
+        </g>
+        <circle cx="28" cy="14" r="3" fill="#e6c878" />
+      </symbol>
     </svg>
 
-    <div id="au-ground" class="clip paper-ground" data-start="0" data-duration="16.6" data-track-index="0"></div>
-    <div id="au-flood" class="clip flood" data-start="5.3" data-duration="4.1" data-track-index="1"></div>
+    <div id="au-ground" class="clip paper-ground" data-start="0" data-duration="103" data-track-index="0"></div>
+    <div id="au-flood" class="clip flood" data-start="7" data-duration="4.4" data-track-index="1"></div>
 
-    <!-- 0 HOOK: the question, whole at frame 0; the paper and its tables arrive. -->
-    <div id="au-hook" class="clip" data-start="0" data-duration="4.7" data-track-index="2" style="z-index: 5">
+    <!-- PART 1, YOUR OWN PAPER. 0 HOOK: the question, whole at frame 0; the paper and its tables arrive. -->
+    <div id="au-hook" class="clip" data-start="0" data-duration="3.2" data-track-index="2" style="z-index: 5">
       <p id="au-ask" class="hand au-ask">Already have a paper?</p>
       <svg id="au-pen" class="au-pen" viewBox="0 0 700 40" aria-hidden="true"><path d="M6 24 C 160 12, 330 30, 480 18 S 640 20, 692 12" /></svg>
       <div id="au-tables" class="au-tables">
@@ -42,7 +68,7 @@
     </div>
 
     <!-- 2.4 THE PAGE: the audit page, in a browser window. -->
-    <div id="au-page" class="clip" data-start="2.3" data-duration="3.45" data-track-index="3">
+    <div id="au-page" class="clip" data-start="2.35" data-duration="4.85" data-track-index="3">
       <div id="au-win" class="window">
         <div class="chrome"><b></b><b></b><b></b><span class="addr"><svg><use href="#au-lock" /></svg>Paper check-up</span></div>
         <div class="viewport">
@@ -52,10 +78,13 @@
           <span id="au-mark-ready" class="marker teal" style="left: 505px; top: 404px; width: 308px"></span>
         </div>
       </div>
+      <div id="au-drop" class="au-drop">
+        <p class="au-drop-title">Exemplamine and falls</p><i></i><i></i><i class="short"></i>
+      </div>
     </div>
 
-    <!-- 5.4 READ: the counts of the showcase's report, in its words. -->
-    <div id="au-read" class="clip" data-start="5.4" data-duration="3.75" data-track-index="4">
+    <!-- 7.1 READ: the counts of the showcase's report, in its words. -->
+    <div id="au-read" class="clip" data-start="7.1" data-duration="4.25" data-track-index="4">
       <p class="au-big"><span id="au-n-read">170</span></p>
       <p class="au-big-label">numbers read</p>
       <div class="au-rows">
@@ -65,34 +94,248 @@
       </div>
     </div>
 
-    <!-- 9.0 REPORT: the report's first page, a PDF to keep. -->
-    <div id="au-report" class="clip" data-start="9" data-duration="2.6" data-track-index="5">
+    <!-- 11.3 REPORT: the report's first page, a PDF to keep. -->
+    <div id="au-report" class="clip" data-start="11.3" data-duration="2.85" data-track-index="5">
       <div id="au-sheet" class="au-sheet"><img class="cap" src="assets/captures/audit-4.png" alt="" /></div>
     </div>
 
-    <!-- 11.5 WORD: the paper back, with each finding as a comment. -->
-    <div id="au-word" class="clip" data-start="11.45" data-duration="2" data-track-index="6">
+    <!-- 14.1 WORD: the paper back, with each finding as a comment. -->
+    <div id="au-word" class="clip" data-start="14.1" data-duration="2.85" data-track-index="6">
       <div id="au-crop" class="au-crop"><img class="cap" src="assets/captures/audit-3.png" alt="" /></div>
     </div>
 
-    <!-- 13.3 END -->
-    <div id="au-end" class="clip" data-start="13.3" data-duration="3.3" data-track-index="7">
-      <img id="au-emblem" class="emblem" src="assets/emblem.svg" alt="" />
-      <p id="au-wordmark" class="wordmark">manuscript-guard</p>
-      <p id="au-tagline" class="tagline">Audit a paper you already wrote.</p>
-      <p id="au-cta" class="hand cta au-cta">Free, in your browser.</p>
-      <p id="au-works" class="works">Nothing to install. Your paper is never uploaded.</p>
-      <p id="au-fine" class="fine">The real audit page, on an invented paper.</p>
+    <!-- 17.0 A JOURNAL'S OWN PAGE: the same page, as a journal can serve it (the journal is invented). -->
+    <div id="au-host" class="clip" data-start="16.975" data-duration="4.75" data-track-index="3">
+      <div id="au-jwin" class="window">
+        <div class="chrome"><b></b><b></b><b></b><span class="addr"><svg><use href="#au-lock" /></svg>demo-journal.example/check</span></div>
+        <div class="viewport">
+          <img class="cap au-jcap" src="assets/captures/audit-1.png" alt="" />
+          <div class="au-jband"><span class="au-jname">Demo Journal</span><span class="au-jsub">Check your paper before you submit</span></div>
+          <div id="au-jpick" class="au-jpick"><span>Which journal?</span><b>Demo Journal</b></div>
+        </div>
+      </div>
     </div>
 
-    <h2 id="au-t-page" class="clip title" data-start="2.6" data-duration="2.7" data-track-index="10"><span>Check</span> <span>it</span> <span>in</span> <span>your</span> <span>browser</span></h2>
-    <p id="au-t-page2" class="clip subtitle" data-start="3.0" data-duration="2.3" data-track-index="11">Your paper is never uploaded.</p>
-    <h2 id="au-t-read" class="clip title on-navy" data-start="5.6" data-duration="3.4" data-track-index="10"><span>Every</span> <span>number,</span> <span>against</span> <span>your</span> <span class="accent">results</span></h2>
-    <h2 id="au-t-report" class="clip title" data-start="9.2" data-duration="2.3" data-track-index="10"><span>A</span> <span>report</span> <span>you</span> <span>can</span> <span>keep</span></h2>
-    <h2 id="au-t-word" class="clip title" data-start="11.6" data-duration="1.8" data-track-index="10"><span>Each</span> <span>finding</span> <span>a</span> <span>comment</span> <span>in</span> <span>Word</span></h2>
+    <!-- PART 2, A PAPER A JOURNAL SENT YOU (21.8). The envelope; the agent stops. -->
+    <div id="au-conf" class="clip" data-start="21.825" data-duration="7.2" data-track-index="2">
+      <div id="au-env" class="page au-env">
+        <p class="au-env-k">Demo Journal</p>
+        <p class="au-env-t">A manuscript for your review</p>
+        <p id="au-env-seal" class="au-env-seal"><svg viewBox="0 0 24 24"><use href="#au-lock" /></svg>In confidence</p>
+      </div>
+      <div id="au-agent1" class="agent-dot au-agent1"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#au-crest" /></svg></div>
+      <div id="au-stopring" class="au-stopring"></div>
+      <div id="au-q1" class="qbox au-q1" data-hold>
+        <p class="qbox-who">Your agent</p>
+        <p class="qbox-q">It was sent to you in confidence, so I won't open it. Here are the steps.</p>
+      </div>
+    </div>
 
-    <div id="au-cur" class="clip cursor" data-start="11.8" data-duration="1.5" data-track-index="12"><svg viewBox="0 0 24 36"><use href="#au-arrow" /></svg></div>
+    <!-- 29.1 THE HOOK: an agent that tries anyway has to ask. -->
+    <div id="au-hookq" class="clip" data-start="29.1" data-duration="4.85" data-track-index="2">
+      <div id="au-ask2" class="page au-ask2">
+        <p class="au-ask2-k">Your agent asks</p>
+        <p class="au-ask2-t">Check a paper with a journal's rules?</p>
+        <p class="au-ask2-s">Sent in confidence? Run it yourself, or say yes if the paper is your own.</p>
+        <div class="au-ask2-b"><span id="au-yes2" class="au-btn">Yes</span><span id="au-no2" class="au-btn au-btn-no">No</span></div>
+      </div>
+      <p id="au-ok2" class="h-ok au-ok2"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#au-tick" /></svg>You run it yourself, on the page</p>
+    </div>
 
+    <!-- 34.0 THE JOURNAL'S RULES, typed once and sent as a link (the journal is invented). -->
+    <div id="au-rules" class="clip" data-start="33.95" data-duration="7.25" data-track-index="2">
+      <div id="au-form" class="page au-form">
+        <p class="au-form-h">For a journal</p>
+        <p class="au-form-r"><span class="k">Journal</span>Demo Journal</p>
+        <p class="au-form-r"><span class="k">Main text</span>3,500 words at most</p>
+        <p class="au-form-r"><span class="k">Abstract</span>250 words, structured</p>
+        <p class="au-form-r"><span class="k">Review</span>double-blind</p>
+        <p class="au-form-r"><span class="k">Authors</span><i class="au-box"></i><i class="au-box"></i></p>
+        <span id="au-copy" class="au-copy">Copy a link with these rules</span>
+      </div>
+      <div id="au-link" class="au-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" fill="none" stroke="#175f63" stroke-width="2.4" stroke-linecap="round" /></svg>A link to the page, with the rules</div>
+      <div id="au-eds" class="au-eds"><span>JE</span><span>MK</span><span>RS</span><p>The journal's editors</p></div>
+    </div>
+
+    <!-- 41.2 FINDINGS, on the beat's return: lines of the showcase's report, with their places. -->
+    <div id="au-find" class="clip" data-start="41.225" data-duration="9.7" data-track-index="2">
+      <div class="au-findings">
+      <div id="au-f1" class="page au-finding"><p class="au-finding-t">Results, paragraph 3: chi-squared(1) = 2.54 gives a P between 0.1106 and 0.1113, and the text says P = 0.011, on the other side of 0.05</p><p class="au-finding-q">χ²(1) = 2.54, P = 0.011</p></div>
+      <div id="au-f2" class="page au-finding"><p class="au-finding-t">Results, paragraph 3: risk ratio 1.35 (95% CI 1.18 to 1.98): on the log scale the interval's two arms differ by at least 89% of its half-width, where a ratio's interval has them equal</p><p class="au-finding-q">risk ratio was 1.35 (95% CI 1.18 to 1.98</p></div>
+      <div id="au-f3" class="page au-finding"><p class="au-finding-t">Results, paragraph 3: n (%) 94 of 663 (12.4%): 94 of 663 is 14.18%, not 12.4; 12.4% is 94 of 756 to 761</p><p class="au-finding-q">94 of 663 (12.4%)</p></div>
+      </div>
+    </div>
+
+    <!-- 50.9 REFERENCES, looked up only when the box is ticked. -->
+    <div id="au-refs" class="clip" data-start="50.925" data-duration="7.275" data-track-index="2">
+      <div id="au-tickrow" class="au-tickrow"><span id="au-tickbox" class="au-tickbox"><svg viewBox="0 0 32 32"><use href="#au-tick" /></svg></span>Look up the references</div>
+      <p id="au-sends" class="au-sends">Sends each reference's DOI, never a sentence of the paper.</p>
+      <div class="au-kinds">
+        <p id="au-k1" class="au-kind"><b class="foe">Retracted</b>A cited work the registries say was retracted</p>
+        <p id="au-k2" class="au-kind"><b class="brass">A note</b>A DOI that leads to a work with another title</p>
+        <p id="au-k3" class="au-kind"><b class="foe">Registered late</b>A trial registered after it started</p>
+      </div>
+    </div>
+
+    <!-- 58.2 YOUR REPORT, STARTED -->
+    <div id="au-draft" class="clip" data-start="58.2" data-duration="7.275" data-track-index="2">
+      <div id="au-rdoc" class="page au-rdoc" data-hold>
+        <p class="au-rdoc-h">Your report</p>
+        <p class="au-rdoc-first">Findings and their places only; the judgement is yours.</p>
+        <div class="au-rdoc-lines"><i></i><i></i><i class="short"></i><i></i><i class="short"></i></div>
+      </div>
+      <div id="au-bubble" class="au-bubble"><b>Comment</b>Results, paragraph 3: the P does not fit its statistic.</div>
+    </div>
+
+    <!-- 65.5 A SECOND READING, kept on your own machine. -->
+    <div id="au-panel" class="clip" data-start="65.475" data-duration="7.275" data-track-index="2">
+      <div class="au-readers">
+        <div id="au-r1" class="au-reader"><span class="au-face">You</span><p>You</p><i id="au-s1" class="au-seal"><svg viewBox="0 0 32 32"><use href="#au-tick" /></svg>Sealed</i></div>
+        <div id="au-r2" class="au-reader"><span class="au-face au-machine"></span><p>A model on your own machine</p><i id="au-s2" class="au-seal"><svg viewBox="0 0 32 32"><use href="#au-tick" /></svg>Sealed</i></div>
+        <div id="au-r3" class="au-reader"><span class="au-face au-machine"></span><p>Another, on your own machine</p><i id="au-s3" class="au-seal"><svg viewBox="0 0 32 32"><use href="#au-tick" /></svg>Sealed</i></div>
+      </div>
+      <p id="au-panel-out" class="h-ok au-panel-out"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#au-tick" /></svg>Your report drafted from the round, each work it cites checked</p>
+    </div>
+
+    <!-- 72.75 FOR THE EDITOR: the editor's report and the letter, both still in progress. -->
+    <div id="au-editor" class="clip" data-start="72.75" data-duration="4.85" data-track-index="2">
+      <div id="au-erep" class="page au-erep">
+        <p class="au-erep-h">Editor's report</p>
+        <p class="au-erep-p"><b>1</b>Look at before you decide</p>
+        <p class="au-erep-p"><b>2</b>Ask the authors</p>
+        <p class="au-erep-p"><b>3</b>For copyediting</p>
+        <p class="au-erep-p"><b>4</b>What the check read</p>
+      </div>
+      <div id="au-elet" class="page au-elet">
+        <p class="au-erep-h">Letter to the authors</p>
+        <p class="au-elet-d">Draft</p>
+        <div class="au-rdoc-lines"><i></i><i class="short"></i><i></i></div>
+      </div>
+      <p id="au-wip" class="au-wip">In progress</p>
+    </div>
+
+    <!-- 77.6 THE REVISION, beside the first: the showcase's corrected version and its submitted one. -->
+    <div id="au-rev" class="clip" data-start="77.6" data-duration="7.275" data-track-index="2">
+      <div id="au-v1" class="page au-v" data-hold><p class="au-v-h">First version</p><p id="au-v1-a" class="au-v-l">(χ²(1) = 2.54, P = <mark class="was">0.011</mark>)</p><p id="au-v1-b" class="au-v-l">94 of 663 (<mark class="was">12.4%</mark>)</p><p id="au-v1-c" class="au-v-l">crude risk ratio was <mark class="was">1.35</mark></p></div>
+      <div id="au-v2" class="page au-v"><p class="au-v-h">Revision</p><p id="au-v2-a" class="au-v-l">(χ²(1) = 2.54, P = <mark class="now">0.11</mark>)</p><p id="au-v2-b" class="au-v-l">94 of 663 (<mark class="now">14.2%</mark>)</p><p id="au-v2-c" class="au-v-l">crude risk ratio was <mark class="now">1.53</mark></p></div>
+      <div id="au-letter" class="au-letter"><b>The authors' letter</b>Each of its quotations looked for in both versions</div>
+    </div>
+
+    <!-- PART 3, THE REVIEWS OF YOUR OWN PAPER (84.9). -->
+    <div id="au-back" class="clip" data-start="84.875" data-duration="4.85" data-track-index="2">
+      <div id="au-dl" class="page au-dl">
+        <p class="au-dl-h">Decision: minor revision</p>
+        <div class="au-rdoc-lines"><i></i><i></i><i class="short"></i><i></i></div>
+        <div id="au-scan" class="au-scan"></div>
+      </div>
+      <div id="au-hidden" class="au-hidden"><b>Text hidden in the file</b>Quoted, for you to read first</div>
+    </div>
+
+    <div id="au-resp" class="clip" data-start="89.725" data-duration="4.85" data-track-index="2">
+      <div class="au-points">
+        <div id="au-p1" class="page au-point"><b>Reviewer 1, point 1</b><span>Answer drafted</span><span>Change claimed: Results, paragraph 3</span><em id="au-p1-ok"><svg viewBox="0 0 32 32"><use href="#au-tick" /></svg>Made</em></div>
+        <div id="au-p2" class="page au-point"><b>Reviewer 2, point 3</b><span>Answer drafted</span><span>Change claimed: Abstract</span><em id="au-p2-no" class="no"><svg viewBox="0 0 32 32"><use href="#au-cross" /></svg>Not in the revision</em></div>
+      </div>
+    </div>
+
+    <div id="au-marked" class="clip" data-start="94.575" data-duration="2.425" data-track-index="2">
+      <div id="au-mdoc" class="page au-mdoc">
+        <p class="au-v-h">Marked-up copy</p>
+        <p class="au-v-l">(χ²(1) = 2.54, P = <span class="h-del">0.011</span><span class="h-ins">0.11</span>)</p>
+        <p class="au-v-l">94 of 663 (<span class="h-del">12.4%</span><span class="h-ins">14.2%</span>)</p>
+      </div>
+    </div>
+
+    <!-- 97.0 END -->
+    <div id="au-end" class="clip" data-hold data-start="97" data-duration="6" data-track-index="7">
+      <img id="au-emblem" class="emblem" src="assets/emblem.svg" alt="" />
+      <p id="au-wordmark" class="wordmark">manuscript-guard</p>
+      <p id="au-tagline" class="tagline">For authors, referees and editors.</p>
+      <p id="au-cta" class="hand cta au-cta">Free, in your browser.</p>
+      <p id="au-works" class="works">Nothing to install. Your paper is never uploaded.</p>
+      <p id="au-fine" class="fine">The real audit page, on an invented paper. Other scenes illustrated.</p>
+    </div>
+
+    <!-- The three parts. -->
+    <p id="au-c1" class="clip h-chap" data-start="2.2" data-duration="19.4" data-track-index="12"><b>1</b>Your own paper</p>
+    <p id="au-c2" class="clip h-chap" data-start="21.825" data-duration="62.8" data-track-index="12"><b>2</b>A paper a journal sent you</p>
+    <p id="au-c3" class="clip h-chap" data-start="84.875" data-duration="11.9" data-track-index="12"><b>3</b>The reviews of your own paper</p>
+
+    <!-- The bar: what you decide, what your agent does, what manuscript-guard brings. -->
+    <div id="au-dock" class="clip h-dock" data-start="1.6" data-duration="95.4" data-track-index="14">
+      <div class="h-cell h-you">
+        <p class="h-lab">You decide</p>
+        <p id="au-y1" class="h-t">Drop in your paper, and the results it came from.</p>
+        <p id="au-y2" class="h-t">Check your paper before you submit it.</p>
+        <p id="au-y3" class="h-t">Check it yourself, on the page or in a terminal.</p>
+        <p id="au-y4" class="h-t">Say no, and run it yourself.</p>
+        <p id="au-y5" class="h-t">Type the journal's rules once, or open the link you were sent.</p>
+        <p id="au-y6" class="h-t">Weigh each finding. The judgement is yours.</p>
+        <p id="au-y7" class="h-t">Tick the box, or leave it.</p>
+        <p id="au-y8" class="h-t">Write what you think of the paper.</p>
+        <p id="au-y9" class="h-t">Choose the readers: you, or models on your own machine.</p>
+        <p id="au-y10" class="h-t">Decide, and choose what the letter asks.</p>
+        <p id="au-y11" class="h-t">Read what changed, beside the authors' letter.</p>
+        <p id="au-y12" class="h-t">Decide what to change, and what to answer.</p>
+        <p id="au-y13" class="h-t">Read each answer, and change it as you like.</p>
+      </div>
+      <div class="h-cell h-agent">
+        <p class="h-lab"><span class="h-dot"></span>Your agent</p>
+        <p id="au-a1" class="h-t">Not needed: the page runs in your browser.</p>
+        <p id="au-a2" class="h-t">Not needed here either.</p>
+        <p id="au-a3" class="h-t">Stops, and gives you the steps. It never opens the paper.</p>
+        <p id="au-a4" class="h-t">Has to ask you before it runs such a check.</p>
+        <p id="au-a5" class="h-t">Not involved: nothing of the paper reaches it.</p>
+        <p id="au-a6" class="h-t">Never sees them: the findings quote the paper.</p>
+        <p id="au-a7" class="h-t">Not involved.</p>
+        <p id="au-a8" class="h-t">Not involved.</p>
+        <p id="au-a9" class="h-t">Not a reader of a paper sent in confidence.</p>
+        <p id="au-a10" class="h-t">Not involved.</p>
+        <p id="au-a11" class="h-t">Not involved.</p>
+        <p id="au-a12" class="h-t">Reads the letter once it is screened.</p>
+        <p id="au-a13" class="h-t">Drafts each answer, point by point.</p>
+      </div>
+      <div class="h-cell h-mg">
+        <p class="h-lab"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#au-tick" /></svg>manuscript-guard</p>
+        <p id="au-m1" class="h-t" data-feature="audit-page">Checks each number against your results, with no model.</p>
+        <p id="au-m2" class="h-t" data-feature="audit-page-hosted">A journal can serve this page, its own rules built in.</p>
+        <p id="au-m3" class="h-t" data-feature="agent-skills">Its skill tells your agent to stop and give you the steps.</p>
+        <p id="au-m4" class="h-t" data-feature="agent-hooks">Its hook puts the question to you.</p>
+        <p id="au-m5" class="h-t" data-feature="audit-page">Holds the paper to the rules, and finds the authors' names where review is blind.</p>
+        <p id="au-m6" class="h-t" data-feature="audit">Each P against its statistic, each estimate against its interval.</p>
+        <p id="au-m7" class="h-t" data-feature="lookups audit-registration audit-doi-title">Asks the registries about each reference, and about the trial.</p>
+        <p id="au-m8" class="h-t" data-feature="referee-report">Writes each finding with its place: a report started, or Word comments.</p>
+        <p id="au-m9" class="h-t" data-feature="review-panel reviewers-report">Seals each reading, and checks the works your report cites.</p>
+        <p id="au-m10" class="h-t" data-feature="editor-report editor-letter">Sorts the findings for a decision, and drafts the letter. <span class="h-wip">In progress</span></p>
+        <p id="au-m11" class="h-t" data-feature="audit-page-compare compare">Sets the revision beside the first, with the authors' letter.</p>
+        <p id="au-m12" class="h-t" data-feature="screen">Quotes any text the file hides from its reader.</p>
+        <p id="au-m13" class="h-t" data-feature="reviewer-response marked-up">Checks each change an answer claims, and marks up the revision.</p>
+      </div>
+    </div>
+
+    <h2 id="au-t-page" class="clip title h-title" data-start="2.6" data-duration="4.4" data-track-index="10"><span>Check</span> <span>it</span> <span>in</span> <span>your</span> <span>browser</span></h2>
+    <p id="au-t-page2" class="clip subtitle h-sub" data-start="3.0" data-duration="4.0" data-track-index="11">Your paper is never uploaded.</p>
+    <h2 id="au-t-read" class="clip title h-title on-navy" data-start="7.3" data-duration="3.9" data-track-index="10"><span>Every</span> <span>number,</span> <span>against</span> <span>your</span> <span class="accent">results</span></h2>
+    <h2 id="au-t-report" class="clip title h-title" data-start="11.45" data-duration="2.55" data-track-index="10"><span>A</span> <span>report</span> <span>you</span> <span>can</span> <span>keep</span></h2>
+    <h2 id="au-t-word" class="clip title h-title" data-start="14.25" data-duration="2.6" data-track-index="10"><span>Each</span> <span>finding</span> <span>a</span> <span>comment</span> <span>in</span> <span>Word</span></h2>
+    <h2 id="au-t-host" class="clip title h-title" data-start="17.2" data-duration="4.4" data-track-index="10"><span>Or</span> <span>on</span> <span>a</span> <span>journal's</span> <span>own</span> <span>site</span></h2>
+    <h2 id="au-t-conf" class="clip title h-title" data-start="22.2" data-duration="6.7" data-track-index="10"><span>Your</span> <span class="accent">agent</span> <span>won't</span> <span>open</span> <span>it</span></h2>
+    <h2 id="au-t-hook" class="clip title h-title" data-start="29.3" data-duration="4.5" data-track-index="10"><span>Your</span> <span class="accent">agent</span> <span>has</span> <span>to</span> <span>ask</span> <span>you</span></h2>
+    <h2 id="au-t-rules" class="clip title h-title" data-start="34.15" data-duration="6.9" data-track-index="10"><span>The</span> <span>journal's</span> <span>rules,</span> <span>typed</span> <span>once</span></h2>
+    <h2 id="au-t-find" class="clip title h-title" data-start="41.45" data-duration="9.3" data-track-index="10"><span>Each</span> <span>finding,</span> <span>with</span> <span>its</span> <span class="accent">place</span></h2>
+    <h2 id="au-t-refs" class="clip title h-title" data-start="51.1" data-duration="6.9" data-track-index="10"><span>References,</span> <span>looked</span> <span>up</span> <span>if</span> <span>you</span> <span>ask</span></h2>
+    <h2 id="au-t-draft" class="clip title h-title" data-start="58.4" data-duration="6.9" data-track-index="10"><span>Your</span> <span>report,</span> <span>started</span></h2>
+    <h2 id="au-t-panel" class="clip title h-title" data-start="65.7" data-duration="6.85" data-track-index="10"><span>A</span> <span>second</span> <span>reading,</span> <span>on</span> <span>your</span> <span>machine</span></h2>
+    <h2 id="au-t-editor" class="clip title h-title" data-start="72.95" data-duration="4.45" data-track-index="10"><span>For</span> <span>the</span> <span>editor:</span> <span>a</span> <span>report</span> <span>and</span> <span>a</span> <span>letter</span></h2>
+    <h2 id="au-t-rev" class="clip title h-title" data-start="77.8" data-duration="6.85" data-track-index="10"><span>The</span> <span>revision,</span> <span>beside</span> <span>the</span> <span>first</span></h2>
+    <h2 id="au-t-back" class="clip title h-title" data-start="85.1" data-duration="4.45" data-track-index="10"><span>The</span> <span>reviews</span> <span>of</span> <span>your</span> <span>paper</span></h2>
+    <h2 id="au-t-resp" class="clip title h-title" data-start="89.95" data-duration="4.45" data-track-index="10"><span>Every</span> <span>change</span> <span>you</span> <span>claim,</span> <span class="accent">checked</span></h2>
+    <h2 id="au-t-marked" class="clip title h-title" data-start="94.75" data-duration="2.1" data-track-index="10"><span>And</span> <span>the</span> <span>marked-up</span> <span>copy</span></h2>
+
+    <div id="au-cur" class="clip cursor" data-start="14.5" data-duration="1.6" data-track-index="16"><svg viewBox="0 0 24 36"><use href="#au-arrow" /></svg></div>
+    <div id="au-cur2" class="clip cursor" data-start="30.2" data-duration="1.6" data-track-index="16"><svg viewBox="0 0 24 36"><use href="#au-arrow" /></svg></div>
+    <div id="au-cur3" class="clip cursor" data-start="36.6" data-duration="1.7" data-track-index="16"><svg viewBox="0 0 24 36"><use href="#au-arrow" /></svg></div>
+    <div id="au-cur4" class="clip cursor" data-start="51.3" data-duration="1.6" data-track-index="16"><svg viewBox="0 0 24 36"><use href="#au-arrow" /></svg></div>
   </div>
   <script>
       const tl = gsap.timeline({ paused: true });
@@ -105,67 +348,221 @@
           { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out", stagger: 0.07 }, at);
         tl.to(`#${id}`, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, until - 0.22);
       }
+      function line(id, at, until) {
+        tl.fromTo(`#${id}`, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.22 }, at);
+        tl.to(`#${id}`, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, until - 0.22);
+      }
+      function enter(targets, at, from = { y: 30 }) {
+        tl.fromTo(targets, { opacity: 0, filter: "blur(10px)", ...from },
+          { opacity: 1, filter: "blur(0px)", x: 0, y: 0, rotation: 0, scale: 1, duration: 0.5, ease: ARRIVE }, at);
+      }
+      function leave(targets, at) {
+        tl.to(targets, { opacity: 0, filter: "blur(10px)", duration: 0.28, ease: LEAVE }, at);
+      }
+      function press(cursor, from, to, at, travel, down) {
+        tl.fromTo(`#${cursor}`, { x: from[0], y: from[1] }, { x: to[0], y: to[1], duration: travel, ease: "power3.out" }, at);
+        tl.to(`#${cursor} svg`, { scale: 0.86, duration: 0.08, ease: "power2.in", transformOrigin: "10% 6%" }, down);
+        tl.to(`#${cursor} svg`, { scale: 1, duration: 0.16, ease: "power2.out" }, down + 0.08);
+      }
+      // A row of the bar: its three lines, each in turn.
+      function row(n, at, until) {
+        [`#au-y${n}`, `#au-a${n}`, `#au-m${n}`].forEach((id, i) => {
+          tl.fromTo(id, { opacity: 0, y: 14, filter: "blur(6px)" },
+            { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.4, ease: ARRIVE }, at + 0.35 + i * 0.35);
+          tl.to(id, { opacity: 0, filter: "blur(6px)", duration: 0.22, ease: LEAVE }, until - 0.3);
+        });
+      }
+      function part(id, at, until) {
+        tl.fromTo(`#${id}`, { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, at);
+        tl.to(`#${id}`, { opacity: 0, duration: 0.2 }, until - 0.25);
+      }
 
       // HOOK
       tl.set("#au-ask", { rotation: -2 }, 0);
       tl.set("#au-tables", { transformOrigin: "1530px 560px" }, 0);
       tl.fromTo("#au-pen path", { strokeDashoffset: 760 }, { strokeDashoffset: 0, duration: 0.5, ease: "power1.inOut" }, 0.3);
-      tl.fromTo("#au-doc", { opacity: 0, x: 220, rotation: 8 }, { opacity: 1, x: 0, rotation: 3, duration: 0.6, ease: ARRIVE }, 0.6);
+      tl.fromTo("#au-doc", { opacity: 0, x: 220, rotation: 8 }, { opacity: 1, x: 0, rotation: 3, duration: 0.6, ease: ARRIVE }, 0.5);
       tl.fromTo("#au-tables .au-table", { opacity: 0, x: 120, rotation: 0 },
-        { opacity: 1, x: (i) => 40 + i * 26, rotation: (i) => 6 + i * 3, duration: 0.5, ease: ARRIVE, stagger: 0.06 }, 0.85);
-      tl.fromTo("#au-doc-note", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "power1.inOut" }, 1.0);
-      // The question steps back; the paper waits to be dropped in.
-      tl.to(["#au-ask", "#au-pen", "#au-doc-note"], { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: LEAVE }, 2.2);
-      tl.to(["#au-doc", "#au-tables"], { x: 230, y: 400, scale: 0.42, duration: 0.6, ease: CAMERA }, 2.25);
+        { opacity: 1, x: (i) => 40 + i * 26, rotation: (i) => 6 + i * 3, duration: 0.5, ease: ARRIVE, stagger: 0.06 }, 0.7);
+      tl.fromTo("#au-doc-note", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "power1.inOut" }, 0.9);
+      tl.fromTo("#au-dock", { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.6, ease: ARRIVE }, 1.6);
+      tl.fromTo("#au-dock .h-lab", { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.2 }, 1.85);
+      leave(["#au-ask", "#au-pen", "#au-doc-note", "#au-doc", "#au-tables"], 2.25);
 
-      // THE PAGE arrives on the drums.
-      tl.fromTo("#au-win", { opacity: 0, y: 80, scale: 0.94, filter: "blur(10px)" },
-        { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 2.35);
-      // Its promise, marked as the subtitle says it.
-      tl.fromTo("#au-mark-lock", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power2.out" }, 3.05);
+      // PART 1. THE PAGE, a third smaller so the bar stays clear.
+      part("au-c1", 2.2, 21.6);
+      row(1, 2.425, 16.95);
+      tl.set("#au-win", { scale: 0.64, y: -30, transformOrigin: "50% 0%" }, 0);
+      tl.fromTo("#au-win", { opacity: 0, y: 40, scale: 0.6, filter: "blur(10px)" },
+        { opacity: 1, y: -30, scale: 0.64, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 2.425);
+      title("au-t-page", 2.6, 7.0);
+      line("au-t-page2", 3.0, 7.0);
+      tl.fromTo("#au-mark-lock", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power2.out" }, 3.4);
       // The paper drops in; the page says it is ready.
-      tl.to(["#au-doc", "#au-tables"], { x: -570, y: 450, scale: 0.16, opacity: 0, duration: 0.45, ease: "power2.in" }, 4.05);
-      tl.fromTo("#au-cap2", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 4.45);
-      tl.to("#au-mark-lock", { opacity: 0, duration: 0.15 }, 4.45);
-      tl.fromTo("#au-mark-ready", { scaleX: 0 }, { scaleX: 1, duration: 0.35, ease: "power2.out" }, 4.6);
+      tl.fromTo("#au-drop", { opacity: 0, x: 380, y: -160, rotation: 8 }, { opacity: 1, x: 0, y: 0, rotation: 3, duration: 0.5, ease: ARRIVE }, 4.1);
+      tl.to("#au-drop", { x: -300, y: 120, scale: 0.3, opacity: 0, duration: 0.45, ease: "power2.in" }, 4.8);
+      tl.fromTo("#au-cap2", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 5.2);
+      tl.to("#au-mark-lock", { opacity: 0, duration: 0.15 }, 5.2);
+      tl.fromTo("#au-mark-ready", { scaleX: 0 }, { scaleX: 1, duration: 0.35, ease: "power2.out" }, 5.35);
 
       // READ: through the window into navy; the counts run up.
-      tl.to("#au-win", { scale: 2.2, opacity: 0, filter: "blur(10px)", duration: 0.45, ease: LEAVE }, 5.25);
-      tl.fromTo("#au-flood", { clipPath: "circle(0% at 50% 55%)" }, { clipPath: "circle(150% at 50% 55%)", duration: 0.5, ease: "power3.in" }, 5.3);
-      tl.fromTo(".au-big, .au-big-label", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: ARRIVE, stagger: 0.1 }, 5.75);
-      tl.fromTo("#au-n-read", { textContent: 0 }, { textContent: 170, snap: { textContent: 1 }, duration: 0.9, ease: "power2.out" }, 5.75);
+      tl.to("#au-win", { scale: 1.5, opacity: 0, filter: "blur(10px)", duration: 0.45, ease: LEAVE }, 6.75);
+      tl.fromTo("#au-flood", { clipPath: "circle(0% at 50% 45%)" }, { clipPath: "circle(150% at 50% 45%)", duration: 0.5, ease: "power3.in" }, 7.0);
+      title("au-t-read", 7.3, 11.2);
+      tl.fromTo(".au-big, .au-big-label", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: ARRIVE, stagger: 0.1 }, 7.45);
+      tl.fromTo("#au-n-read", { textContent: 0 }, { textContent: 170, snap: { textContent: 1 }, duration: 0.9, ease: "power2.out" }, 7.45);
       [["#au-row1", 56], ["#au-row2", 72], ["#au-row3", 22]].forEach(([id, count], i) => {
-        tl.fromTo(id, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 6.55 + i * 0.45);
-        tl.fromTo(`${id} .au-n`, { textContent: 0 }, { textContent: count, snap: { textContent: 1 }, duration: 0.5, ease: "power2.out" }, 6.55 + i * 0.45);
+        tl.fromTo(id, { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 8.3 + i * 0.5);
+        tl.fromTo(`${id} .au-n`, { textContent: 0 }, { textContent: count, snap: { textContent: 1 }, duration: 0.5, ease: "power2.out" }, 8.3 + i * 0.5);
       });
-      tl.to("#au-read", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 8.85);
-      tl.to("#au-flood", { clipPath: "circle(0% at 50% 50%)", duration: 0.45, ease: CAMERA }, 8.9);
+      tl.to("#au-read", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 10.95);
+      tl.to("#au-flood", { clipPath: "circle(0% at 50% 50%)", duration: 0.45, ease: CAMERA }, 11.0);
 
-      // REPORT: the first page, tilted like a sheet on a desk, read from its top down.
-      tl.fromTo("#au-sheet", { opacity: 0, y: 120, rotation: -4, scale: 0.9 },
-        { opacity: 1, y: 0, rotation: -1.5, scale: 1, duration: 0.6, ease: ARRIVE }, 9.05);
-      tl.to("#au-sheet", { scale: 1.05, transformOrigin: "50% 70%", duration: 1.7, ease: "power1.inOut" }, 9.65);
-      tl.to("#au-sheet", { opacity: 0, filter: "blur(10px)", duration: 0.25, ease: LEAVE }, 11.35);
+      // REPORT: the first page, tilted like a sheet on a desk.
+      title("au-t-report", 11.45, 14.0);
+      tl.set("#au-sheet", { transformOrigin: "50% 0%" }, 0);
+      tl.fromTo("#au-sheet", { opacity: 0, y: 120, rotation: -4, scale: 0.6 },
+        { opacity: 1, y: 0, rotation: -1.5, scale: 0.64, duration: 0.6, ease: ARRIVE }, 11.35);
+      tl.to("#au-sheet", { scale: 0.67, duration: 2.0, ease: "power1.inOut" }, 11.95);
+      tl.to("#au-sheet", { opacity: 0, filter: "blur(10px)", duration: 0.25, ease: LEAVE }, 13.9);
 
       // WORD: the button that hands the paper back with its findings as comments.
-      tl.fromTo("#au-crop", { opacity: 0, y: 60, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: ARRIVE }, 11.5);
-      tl.fromTo("#au-cur", { x: 1500, y: 980 }, { x: 1066, y: 602, duration: 0.6, ease: "power3.out" }, 11.85);
-      tl.to("#au-cur svg", { scale: 0.86, duration: 0.08, ease: "power2.in", transformOrigin: "10% 6%" }, 12.5);
-      tl.to("#au-cur svg", { scale: 1, duration: 0.16, ease: "power2.out" }, 12.58);
-      tl.to("#au-crop", { opacity: 0, filter: "blur(10px)", duration: 0.25, ease: LEAVE }, 13.15);
+      title("au-t-word", 14.25, 16.85);
+      tl.fromTo("#au-crop", { opacity: 0, y: 60, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: ARRIVE }, 14.15);
+      press("au-cur", [1500, 980], [1066, 602], 14.55, 0.6, 15.25);
+      tl.to("#au-crop", { opacity: 0, filter: "blur(10px)", duration: 0.25, ease: LEAVE }, 16.7);
+
+      // A JOURNAL'S OWN PAGE
+      row(2, 16.975, 21.8);
+      title("au-t-host", 17.2, 21.6);
+      tl.set("#au-jwin", { scale: 0.64, y: -30, transformOrigin: "50% 0%" }, 0);
+      tl.fromTo("#au-jwin", { opacity: 0, y: 40, scale: 0.6, filter: "blur(10px)" },
+        { opacity: 1, y: -30, scale: 0.64, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 17.0);
+      tl.fromTo(".au-jband", { clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0% 0)", duration: 0.45, ease: "power2.out" }, 17.6);
+      tl.fromTo("#au-jpick", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: ARRIVE }, 18.2);
+      leave("#au-jwin", 21.3);
+
+      // PART 2. The envelope; the agent comes to it, and stops.
+      part("au-c2", 21.825, 84.6);
+      row(3, 21.825, 29.05);
+      title("au-t-conf", 22.2, 28.9);
+      enter("#au-env", 22.0, { x: 120, rotation: 4 });
+      tl.fromTo("#au-env-seal", { opacity: 0, scale: 1.6 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(2)" }, 22.8);
+      tl.fromTo("#au-agent1", { opacity: 0, x: -300 }, { opacity: 1, x: 0, duration: 0.9, ease: "power2.out" }, 22.9);
+      tl.fromTo("#au-stopring", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(2)" }, 23.8);
+      tl.to("#au-agent1", { x: -24, duration: 0.25, ease: "power2.out" }, 23.8);
+      tl.fromTo("#au-q1", { opacity: 0, scaleX: 0.08, filter: "blur(12px)" },
+        { opacity: 1, scaleX: 1, filter: "blur(0px)", duration: 0.42, ease: "power3.out" }, 24.2);
+      tl.fromTo("#au-q1 > *", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.08 }, 24.32);
+      leave(["#au-env", "#au-agent1", "#au-stopring", "#au-q1"], 28.7);
+
+      // THE HOOK: an agent that tries anyway has to ask; you say no.
+      row(4, 29.1, 33.9);
+      title("au-t-hook", 29.3, 33.8);
+      enter("#au-ask2", 29.2, { scale: 0.94 });
+      press("au-cur2", [1500, 1000], [1240, 606], 30.3, 0.7, 31.2);
+      tl.to("#au-no2", { scale: 0.95, duration: 0.08 }, 31.2);
+      tl.to("#au-no2", { scale: 1, backgroundColor: "#1b2b4b", color: "#f6f4ee", duration: 0.18 }, 31.28);
+      tl.fromTo("#au-ok2", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 31.7);
+      leave(["#au-ask2", "#au-ok2"], 33.6);
+
+      // THE JOURNAL'S RULES, typed once; the link goes to its editors.
+      row(5, 33.95, 41.15);
+      title("au-t-rules", 34.15, 41.05);
+      enter("#au-form", 34.1, { x: -60 });
+      tl.fromTo("#au-form .au-form-r", { clipPath: "inset(-20% 100% -20% 0)" },
+        { clipPath: "inset(-20% 0% -20% 0)", duration: 0.35, ease: "power1.inOut", stagger: 0.3 }, 34.5);
+      tl.fromTo("#au-copy", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.3 }, 36.2);
+      press("au-cur3", [1500, 1000], [520, 630], 36.6, 0.7, 37.5);
+      tl.to("#au-copy", { scale: 0.95, duration: 0.08 }, 37.5);
+      tl.to("#au-copy", { scale: 1, duration: 0.18 }, 37.58);
+      tl.fromTo("#au-link", { opacity: 0, x: -200, scale: 0.8 }, { opacity: 1, x: 0, scale: 1, duration: 0.6, ease: ARRIVE }, 37.7);
+      tl.fromTo("#au-eds > *", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.35, ease: ARRIVE, stagger: 0.12 }, 38.3);
+      leave(["#au-form", "#au-link", "#au-eds"], 40.8);
+
+      // FINDINGS, on the beat's return.
+      row(6, 41.225, 50.9);
+      title("au-t-find", 41.45, 50.75);
+      tl.fromTo(".au-finding", { opacity: 0, x: 80, filter: "blur(10px)" },
+        { opacity: 1, x: 0, filter: "blur(0px)", duration: 0.5, ease: ARRIVE, stagger: 0.605 }, 41.225);
+      tl.fromTo(".au-finding-q", { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.5, ease: "power2.out", stagger: 0.605 }, 41.8);
+      tl.fromTo(".au-findings", { scale: 1 }, { scale: 1.03, duration: 7.4, ease: "none" }, 43.2);
+      leave(".au-finding", 50.6);
+
+      // REFERENCES: the box ticked by hand; what the lookup can find.
+      row(7, 50.925, 58.2);
+      title("au-t-refs", 51.1, 58.0);
+      enter("#au-tickrow", 51.0, { x: -40 });
+      press("au-cur4", [1500, 1000], [318, 306], 51.35, 0.7, 52.2);
+      tl.fromTo("#au-tickbox svg", { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.25, ease: "back.out(2.4)" }, 52.25);
+      tl.fromTo("#au-sends", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.35 }, 52.7);
+      tl.fromTo(".au-kind", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.45, ease: ARRIVE, stagger: 0.605 }, 53.35);
+      leave(["#au-tickrow", "#au-sends", ".au-kind"], 57.9);
+
+      // YOUR REPORT, STARTED
+      row(8, 58.2, 65.45);
+      title("au-t-draft", 58.4, 65.3);
+      enter("#au-rdoc", 58.3, { y: 60, rotation: -2 });
+      tl.fromTo(".au-rdoc-first", { clipPath: "inset(-20% 100% -20% 0)" }, { clipPath: "inset(-20% 0% -20% 0)", duration: 0.8, ease: "power1.inOut" }, 59.0);
+      tl.fromTo("#au-rdoc .au-rdoc-lines i", { scaleX: 0, transformOrigin: "0 50%" }, { scaleX: 1, duration: 0.35, stagger: 0.15 }, 59.9);
+      tl.fromTo("#au-bubble", { opacity: 0, x: 40, scale: 0.9 }, { opacity: 1, x: 0, scale: 1, duration: 0.45, ease: "back.out(1.6)" }, 60.9);
+      leave(["#au-rdoc", "#au-bubble"], 65.1);
+
+      // A SECOND READING
+      row(9, 65.475, 72.7);
+      title("au-t-panel", 65.7, 72.55);
+      tl.fromTo(".au-reader", { opacity: 0, y: 40, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: ARRIVE, stagger: 0.3 }, 65.6);
+      tl.fromTo(".au-seal", { opacity: 0, scale: 1.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)", stagger: 0.4 }, 67.2);
+      tl.fromTo("#au-panel-out", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 68.9);
+      leave([".au-reader", "#au-panel-out"], 72.4);
+
+      // FOR THE EDITOR: both in progress.
+      row(10, 72.75, 77.6);
+      title("au-t-editor", 72.95, 77.4);
+      enter("#au-erep", 72.85, { x: -60 });
+      tl.fromTo("#au-erep .au-erep-p", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.3, ease: ARRIVE, stagger: 0.2 }, 73.3);
+      enter("#au-elet", 73.6, { x: 60 });
+      tl.fromTo("#au-wip", { opacity: 0, scale: 1.5, rotation: -8 }, { opacity: 1, scale: 1, rotation: -4, duration: 0.4, ease: "back.out(2)" }, 74.6);
+      leave(["#au-erep", "#au-elet", "#au-wip"], 77.3);
+
+      // THE REVISION, beside the first.
+      row(11, 77.6, 84.85);
+      title("au-t-rev", 77.8, 84.65);
+      enter("#au-v1", 77.65, { x: -60 });
+      enter("#au-v2", 77.95, { x: 60 });
+      tl.fromTo(".au-v mark.now", { backgroundSize: "0% 100%" }, { backgroundSize: "100% 100%", duration: 0.4, stagger: 0.35 }, 78.8);
+      tl.fromTo("#au-letter", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.45, ease: ARRIVE }, 80.3);
+      leave(["#au-v1", "#au-v2", "#au-letter"], 84.5);
+
+      // PART 3. The reviews come back; the letter is screened before your agent reads it.
+      part("au-c3", 84.875, 96.8);
+      row(12, 84.875, 89.7);
+      title("au-t-back", 85.1, 89.55);
+      enter("#au-dl", 85.0, { y: 50 });
+      tl.fromTo("#au-scan", { y: 0, opacity: 0 }, { y: 300, opacity: 1, duration: 1.1, ease: "power1.inOut" }, 85.7);
+      tl.to("#au-scan", { opacity: 0, duration: 0.2 }, 86.8);
+      tl.fromTo("#au-hidden", { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.45, ease: ARRIVE }, 86.9);
+      leave(["#au-dl", "#au-hidden"], 89.4);
+
+      row(13, 89.725, 97.0);
+      title("au-t-resp", 89.95, 94.4);
+      tl.fromTo(".au-point", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.45, ease: ARRIVE, stagger: 0.4 }, 89.85);
+      tl.fromTo("#au-p1-ok", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)" }, 91.0);
+      tl.fromTo("#au-p2-no", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)" }, 91.6);
+      leave(".au-point", 94.3);
+
+      title("au-t-marked", 94.75, 96.85);
+      enter("#au-mdoc", 94.6, { y: 40 });
+      tl.fromTo("#au-mdoc .h-ins", { clipPath: "inset(-20% 100% -20% 0)" }, { clipPath: "inset(-20% 0% -20% 0)", duration: 0.35, stagger: 0.3 }, 95.1);
+      leave("#au-mdoc", 96.7);
+      tl.to("#au-dock", { opacity: 0, y: 40, duration: 0.35, ease: LEAVE }, 96.6);
 
       // END
-      tl.fromTo("#au-emblem", { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.46, ease: "back.out(1.4)" }, 13.3);
-      tl.fromTo("#au-wordmark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "power2.out" }, 13.55);
-      tl.fromTo(["#au-tagline", "#au-cta"], { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, stagger: 0.15 }, 13.85);
-      tl.fromTo(["#au-works", "#au-fine"], { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.15 }, 14.1);
-
-      title("au-t-page", 2.6, 5.3);
-      tl.fromTo("#au-t-page2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 3.0);
-      tl.to("#au-t-page2", { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, 5.08);
-      title("au-t-read", 5.6, 9.0);
-      title("au-t-report", 9.2, 11.5);
-      title("au-t-word", 11.6, 13.4);
+      tl.fromTo("#au-emblem", { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.46, ease: "back.out(1.4)" }, 97.0);
+      tl.fromTo("#au-wordmark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "power2.out" }, 97.3);
+      tl.fromTo(["#au-tagline", "#au-cta"], { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, stagger: 0.15 }, 97.7);
+      tl.fromTo(["#au-works", "#au-fine"], { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.15 }, 98.0);
 
       window.__timelines["audit"] = tl;
   </script>

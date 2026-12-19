@@ -151,13 +151,11 @@ there. Some of these files hold personal data:
 - The records of what people decided: the name or ORCID identifier of an author who approves
   the manuscript or signs off a finding, of a person whose review is recorded, and of a
   co-author whose answers or Word comments are brought back.
-- The study's data, which may be about people, read where the author keeps them. Without
-  the vault, the agent can read them like any other file. With it, the operating system's
-  permissions keep them from the agent, which works on a synthetic copy; the vault commands
-  check that and say so, and only a process the person starts reads the real data. The
-  project then holds a profile of each file (each column's type, missing values, and levels
-  or centiles, with counts below the custodian's minimum held back), the synthetic copy drawn
-  from it, and what the analysis writes and a person releases.
+- The study's data, which may be about people, read where the author keeps them. The agent
+  can read them like any other file unless the operating system keeps it out, through
+  another account, a container or a volume that is not mounted: nothing in this plugin does.
+  `manuscript-guard vault check` says whether the session it runs in can read them, and
+  [the vault]({HOME}/blob/main/docs/vault.md) describes each setup.
 
 These files stay where the author keeps them. They leave the machine only as the author sends
 them: in a built document, a submission, a repository the author pushes to, or through the

@@ -298,18 +298,21 @@ def test_without_pygls_serve_says_which_command_installs_it(
 def test_a_code_made_where_no_gate_is_named_has_none(document: dict) -> None:
     """A code's gates are those the source names where the finding is made. `binding-in-table`
     is made in `tables.py`, which names no gate, and G2 hands it on: the document lists none.
-    `unclassified-number` is made under a `GATE` that `gates/numbers.py` imports."""
+    `unclassified-number` is made under a `GATE` that `gates/numbers.py` imports, and a design
+    round's seal is reported by the design review's gate."""
     gates = {code["code"]: code["gates"] for code in document["codes"]}
     assert gates["binding-in-table"] == []
     assert gates["unclassified-number"] == ["G2"]
+    assert gates["design-reading-altered"] == ["G12"]
 
 
 def test_a_code_an_audit_report_makes_as_its_own_item_is_not_listed(document: dict) -> None:
-    """The codes of `audit`'s and `compare`'s own report items, made as `Item(...)` and not
-    as findings, are not read: `abstract-conflict` is one."""
-    listed = {code["code"] for code in document["codes"]}
-    assert "abstract-conflict" not in listed
-    assert "question-number-only-in" in listed
+    """A code given directly to an item of `audit`'s or `compare`'s own report, `Item(...)`,
+    is not read: `abstract-conflict` is one. One handed to a helper that makes the item is,
+    with the item's gate."""
+    gates = {code["code"]: code["gates"] for code in document["codes"]}
+    assert "abstract-conflict" not in gates
+    assert gates["question-number-only-in"] == ["audit"]
 
 
 def test_the_codes_file_is_what_the_source_gives() -> None:

@@ -129,10 +129,10 @@ item in either list.
 ## Limits
 
 - `serve` describes the commands, and runs none of them yet.
-- A code's gates are listed only where the source names them where the finding is made: 668 of
+- A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.
-- The codes `audit` and `compare` make as items of their own reports, and not as findings, are
-  not listed.
+- A code `audit` or `compare` gives directly to an item of its own report, and not to a finding
+  or to a helper handed the code, is not listed.
 - No code has a text of help of its own. A finding carries its message and its hint, and the
   route names the skill that answers the code.
 - A path, a date or a duration is a string to a front end, which checks nothing of it before the

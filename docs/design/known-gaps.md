@@ -16974,12 +16974,13 @@ What papers converted from Word showed (see "What papers converted from Word sho
   says what it can do"). Accepted.
   - A code's gates are those the source names where the finding is made: the gate given to
     the call that makes it, as text or as a name bound to text in its module or imported from
-    another, or the gate of a helper of the same module that is handed the code. A code made
+    another, or the gate of a helper of the same module that is handed the code and makes a
+    finding or an item of `audit`'s report with it. A code made
     in a module that names no gate, and handed on by a gate, is listed with none:
     `binding-in-table`, made in `tables.py`, is one. Pinned by
     `tests/test_serve.py::test_a_code_made_where_no_gate_is_named_has_none`.
-  - The codes `audit` and `compare` make as items of their own reports, and not as findings,
-    are not listed: `abstract-conflict` is one. Pinned by
+  - A code `audit` or `compare` gives directly to an item of its own report, and not to a
+    finding or to a helper handed the code, is not listed: `abstract-conflict` is one. Pinned by
     `tests/test_serve.py::test_a_code_an_audit_report_makes_as_its_own_item_is_not_listed`.
   - No code has a text of help of its own: a finding carries its message and its hint, and
     the route names the skill that answers it. Accepted.

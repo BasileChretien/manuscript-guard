@@ -5,8 +5,9 @@
 The package has no list of its codes while it runs: each is a string where a finding is made.
 This reads the source instead, and writes what it finds, so that `manuscript-guard serve` can
 say which codes there are (`serve.capabilities`) without reading 300 files each time it starts,
-which takes half a minute. The file is never edited by hand. `tests/test_finding_codes.py`
-reads the source again and fails while the file differs, and its message names this command:
+which takes half a minute. The file is never edited by hand.
+`tests/test_serve.py::test_the_codes_file_is_what_the_source_gives` reads the source again and
+fails while the file differs, and its message names this command:
 run it after adding, renaming or removing a code, and commit what it writes.
 
 A code is each value given as a finding's `code`, by keyword or by position to a function whose
@@ -45,6 +46,10 @@ _PREFIX = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*-")
 GATE = re.compile(r"G\d+r?|[A-Z][A-Z0-9]*|audit")
 #: The functions that make a finding with the gate first and the code second.
 MAKERS = ("Finding", "Question")
+#: An item of `audit`'s or `compare`'s own report, by where it takes its gate and its code. A
+#: code given to one directly is not read (Known gaps); a helper that hands one its `code`
+#: makes its findings under the gate the item is given.
+ITEMS = {"Item": (1, 2)}
 
 
 @dataclass
@@ -187,6 +192,9 @@ def _helper_gates(
         names = {**module, **bindings(node, walk)}
         for inner in ast.walk(node):
             codes, gates = _code_and_gate(inner, walk)
+            at = ITEMS.get(called(inner) or "")
+            if at and isinstance(inner, ast.Call) and len(inner.args) > max(at):
+                gates, codes = [*gates, inner.args[at[0]]], [*codes, inner.args[at[1]]]
             if any(isinstance(c, ast.Name) and c.id == "code" for c in codes):
                 for gate in gates:
                     helpers.setdefault(node.name, set()).update(gate_strings(gate, names))
@@ -270,8 +278,11 @@ def read_source(src: Path = SRC) -> Walk:
     sealed = {node.value for node in ast.walk(seal) if isinstance(node, ast.Constant)
               and isinstance(node.value, str) and SHAPE.fullmatch(node.value)}  # fmt: skip
     walk.codes |= set(BINDS_AT) | {f"design-{code}" for code in sealed}
+    # A design round's seal is checked by the review gate and reported by the design review's,
+    # under its own `GATE` (`gates/design_review.py`).
+    design = gate_strings(ast.Name("GATE"), tops[src / "gates" / "design_review.py"])
     for code in sealed:
-        walk.gates.setdefault(f"design-{code}", set()).add("G11")
+        walk.gates.setdefault(f"design-{code}", set()).update(design)
     return walk
 
 

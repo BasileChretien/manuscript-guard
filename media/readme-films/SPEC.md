@@ -30,7 +30,7 @@ SHOTS:   (seconds; each chapter has a numbered tag, a title and a row of ten pro
              Code checks it."; the dock opens empty.
   7.0- 18.6  1 START. "You answer. Your agent asks." The agent asks which design fits; the
              cursor picks it. The read-back card "Before anything is written"; the person
-             strikes "Demo Journal" and writes "decide later"; "Yes, write it"; "Written as you
+             strikes "Demo Journal" and writes "Example Journal"; "Yes, write it"; "Written as you
              answered".
  18.6- 28.2  2 DATA. "Your data stay yours": the data locked in a folder the agent cannot open, a
              synthetic copy beside it; the smallest count to print, written in as 5; "A
@@ -45,13 +45,13 @@ SHOTS:   (seconds; each chapter has a numbered tag, a title and a row of ten pro
              hand. Not from the analysis.", then "Linked to its result."; "You reword it. The
              numbers hold.": "described" becomes "mentioned", "Only the wording changed".
  63.4- 75.4  6 CITE. "You choose what to cite": two proposed works ticked, "Source stored,
-             passage marked", "and more, from PubMed, Europe PMC and OpenAlex"; "Each one
-             looked up: none retracted".
+             passage marked", "and more, from PubMed, Europe PMC and OpenAlex".
  75.4- 85.2  7 CHECK. Seventeen checks count in; teal on the beat; "Checked by code, not by
              AI", "The same answer, every time. Offline, with no model."
  85.2- 96.6  8 CO-AUTHORS. "Co-authors confirm each source": Ada Example's page, "Matches",
-             "1 of 20 done"; her Word edits: the wording taken, a changed number refused.
- 96.6-108.4  9 CHANGE YOUR MIND. The journal setting changed back to "Demo Journal"; the agent
+             "1 of 20 done"; her Word edits, the reworded sentence included: the wording taken,
+             a changed number refused.
+ 96.6-108.4  9 CHANGE YOUR MIND. The journal changed from "Example Journal" to "Demo Journal"; the agent
              asks "Replace the journal? Its limits will apply."; "That setting changed. Every
              other kept."; "Your words. Your plan. Your settings. Your co-authors' edits.",
              "Change any of them, at any time. The same seventeen checks hold the new version."
@@ -79,13 +79,15 @@ BANNED:  as before: a terminal, a file path, a command or a {{binding}} on scree
   rewording that keeps the numbers: `reworded`.
 - The proposed works are the worked example's two fictional entries of
   `example/literature/references.bib`; proposing them: `search`; their sources and passages:
-  `sources-gathered`, `passages`; the lookup and a retraction flagged: `lookups`.
+  `sources-gathered`, `passages`; the lookup and a retraction flagged: `lookups`. The film shows
+  no lookup's result: the example's lookups hold a record for its one real DOI only.
 - Seventeen checks, "by code, not by AI": the gates G0 to G16, one tick each in order, held by
   `tests/test_videos.py`; no gate imports the part that calls a model.
 - Ada Example's question, facts and answers: the co-author page `checker build` writes, held by
   `tests/test_videos.py`; Word edits brought back: `word-roundtrip`.
 - One setting changed and every other kept: `settings`; the agent asking before it replaces the
-  journal: the plugin's hook asks before `set` replaces the journal.
+  journal: the plugin's hook asks before `set` replaces a declared journal with another
+  (`set_guard.py`), and lets a first journal through, so the film's first chapter declares one.
 - Approve: `approvals` records who approved and when, and an agent can give neither. The
   submission pack follows once the checks pass: `build` writes the manuscript and supplement,
   the submission-pack skill the covering letter.
@@ -122,7 +124,8 @@ with the same dock: "You decide", "Your agent", "manuscript-guard".
 ```
 
 What holds it: `docs/refereeing.md` for the stop, the hook (it asks, it does not block), the
-references lookup, the report draft's first line, the panel on one's own machine and the
+references lookup (it sends what identifies each reference and each trial number the paper names,
+never a sentence of it), the report draft's first line, the panel on one's own machine and the
 editor's report (command line only, `editor-report` partial, so the film says "In progress");
 `docs/audit-page.md` for the journal form, the link, the hosted page and the revision with the
 response letter. `tests/test_videos.py` holds the counts, the findings and their quotes to the

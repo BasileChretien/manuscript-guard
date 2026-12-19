@@ -169,7 +169,7 @@
     <!-- 50.9 REFERENCES, looked up only when the box is ticked. -->
     <div id="au-refs" class="clip" data-start="50.925" data-duration="7.275" data-track-index="2">
       <div id="au-tickrow" class="au-tickrow"><span id="au-tickbox" class="au-tickbox"><svg viewBox="0 0 32 32"><use href="#au-tick" /></svg></span>Look up the references</div>
-      <p id="au-sends" class="au-sends">Sends each reference's DOI, never a sentence of the paper.</p>
+      <p id="au-sends" class="au-sends">Sends what identifies each reference, and any trial's number. Never a sentence of the paper.</p>
       <div class="au-kinds">
         <p id="au-k1" class="au-kind"><b class="foe">Retracted</b>A cited work the registries say was retracted</p>
         <p id="au-k2" class="au-kind"><b class="brass">A note</b>A DOI that leads to a work with another title</p>
@@ -416,7 +416,7 @@
         tl.fromTo(`${id} .au-n`, { textContent: 0 }, { textContent: count, snap: { textContent: 1 }, duration: 0.5, ease: "power2.out" }, 8.3 + i * 0.5);
       });
       tl.to("#au-read", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 10.95);
-      tl.to("#au-flood", { clipPath: "circle(0% at 50% 50%)", duration: 0.45, ease: CAMERA }, 11.0);
+      tl.to("#au-flood", { clipPath: "circle(0% at 50% 50%)", duration: 0.45, ease: CAMERA }, 10.95);
 
       // REPORT: the first page, tilted like a sheet on a desk.
       title("au-t-report", 11.45, 14.0);
@@ -550,7 +550,7 @@
       tl.fromTo(".au-point", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.45, ease: ARRIVE, stagger: 0.4 }, 89.85);
       tl.fromTo("#au-p1-ok", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)" }, 91.0);
       tl.fromTo("#au-p2-no", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(2)" }, 91.6);
-      leave(".au-point", 94.3);
+      leave(".au-point", 94.29);
 
       title("au-t-marked", 94.75, 96.85);
       enter("#au-mdoc", 94.6, { y: 40 });

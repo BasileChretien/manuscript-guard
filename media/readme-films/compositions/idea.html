@@ -59,7 +59,7 @@
         <div id="h-rb" class="page h-rb">
           <p class="h-rb-head">Before anything is written</p>
           <p class="h-rb-line"><span class="k">Design</span>disproportionality analysis</p>
-          <p class="h-rb-line"><span class="k">Journal</span><span class="h-fix"><span id="h-rb-x" class="h-x">Demo Journal</span><span id="h-rb-new" class="h-above">decide later</span></span></p>
+          <p class="h-rb-line"><span class="k">Journal</span><span class="h-fix"><span id="h-rb-x" class="h-x">Demo Journal</span><span id="h-rb-new" class="h-above">Example Journal</span></span></p>
           <p class="h-rb-line"><span class="k">Authors</span>you and Ada Example</p>
           <p class="h-rb-line"><span class="k">Data</span>a database of drug reports</p>
           <span id="h-rb-yes" class="h-rb-yes">Yes, write it</span>
@@ -100,7 +100,7 @@
           <p id="pl1" class="plan-line"><span class="k">Question</span> example-drug and liver injury</p>
           <p id="pl2" class="plan-line"><span class="k">Outcome</span> <mark>liver injury</mark></p>
           <p id="pl3" class="plan-line"><span class="k">Method</span> reporting odds ratio</p>
-          <p id="pl4" class="plan-line plan-sealed"><svg class="tick" viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>The plan came before the results</p>
+          <p id="pl4" class="plan-line plan-sealed" data-feature="analysis-plan"><svg class="tick" viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>The plan came before the results</p>
         </div>
         <p id="h-later" class="h-later">Later…</p>
         <div id="h-dev" class="page h-dev">
@@ -172,7 +172,6 @@
           <div class="h-work"><span id="h-pick2" class="h-pick"><svg viewBox="0 0 32 32"><use href="#tick" /></svg></span><p class="h-work-t">Hepatic injury in a fictional national cohort, 2010–2019</p><p class="h-work-a">Fictional and Fictional, 2021</p><span id="h-st2" class="h-stored">Source stored, passage marked</span></div>
           <div id="h-more" class="h-work h-more">and more, from PubMed, Europe PMC and OpenAlex</div>
         </div>
-        <p id="h-looked" class="h-ok h-looked"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>Each one looked up: none retracted</p>
       </div>
 
       <!-- 7 CHECK (75.4): the seventeen gates, counted; the ground floods teal on the drop. -->
@@ -221,8 +220,8 @@
         </div>
         <div id="h-word" class="page h-word">
           <p class="h-word-h">Ada's edits, back from Word</p>
-          <p id="h-tc1" class="h-tc">Disproportionality is <span class="h-del">not incidence</span><span class="h-ins">not the same as incidence</span>.<span id="h-tc1-ok" class="h-ok"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>Wording taken</span></p>
-          <p id="h-tc2" class="h-tc">Of 4000 reports, <span class="h-del">77</span><span class="h-ins">78</span> described hepatic injury.<span id="h-tc2-no" class="h-ok h-no"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#cross" /></svg>A number changed: the paragraph is refused</span></p>
+          <p id="h-tc1" class="h-tc">Disproportionality is <span class="h-del">not incidence</span><span class="h-ins">not the same as incidence</span>…<span id="h-tc1-ok" class="h-ok"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>Wording taken</span></p>
+          <p id="h-tc2" class="h-tc">Of 4000 reports, <span class="h-del">77</span><span class="h-ins">78</span> mentioned hepatic injury…<span id="h-tc2-no" class="h-ok h-no"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#cross" /></svg>A number changed: the paragraph is refused</span></p>
         </div>
       </div>
 
@@ -231,7 +230,7 @@
         <div id="h-set" class="page h-set">
           <p class="h-rb-head">Your paper's settings</p>
           <p class="h-rb-line"><span class="k">Stage</span>drafting</p>
-          <p class="h-rb-line"><span class="k">Journal</span><span class="h-fix"><span id="h-set-x" class="h-x">decide later</span><span id="h-set-new" class="h-above">Demo Journal</span></span></p>
+          <p class="h-rb-line"><span class="k">Journal</span><span class="h-fix"><span id="h-set-x" class="h-x">Example Journal</span><span id="h-set-new" class="h-above">Demo Journal</span></span></p>
           <p class="h-rb-line"><span class="k">English</span>British</p>
         </div>
         <p id="h-e9" class="h-edit"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#pencil" /></svg>You changed it</p>
@@ -447,7 +446,7 @@
         tl.to(dot, { backgroundColor: "#175f63", scaleX: 2.2, duration: 0.3, ease: ARRIVE }, at);
         tl.to(dot, { scaleX: 1, backgroundColor: "#7fa9ab", duration: 0.3 }, until);
         tl.fromTo(`#c${n}`, { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, at + 0.05);
-        tl.to(`#c${n}`, { opacity: 0, duration: 0.2 }, until - 0.25);
+        tl.to(`#c${n}`, { opacity: 0, duration: 0.2 }, until - 0.3);
         [`#y${n}`, `#a${n}`, `#m${n}`].forEach((id, i) => {
           tl.fromTo(id, { opacity: 0, y: 14, filter: "blur(6px)" },
             { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.4, ease: ARRIVE }, at + 0.55 + i * 0.4);
@@ -613,9 +612,8 @@
       tl.to("#h-more", { opacity: 0.35, duration: 0.3 }, 67.3);
       tl.fromTo("#h-st1", { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 68.0);
       tl.fromTo("#h-st2", { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 68.4);
-      tl.fromTo("#h-looked", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 70.8);
       tl.fromTo("#h-works", { scale: 1 }, { scale: 1.025, transformOrigin: "0% 0%", duration: 6, ease: "none" }, 68.8);
-      leave(["#h-agent6", "#h-found", "#h-works", "#h-looked"], 74.9);
+      leave(["#h-agent6", "#h-found", "#h-works"], 74.9);
 
       // 7 CHECK: seventeen checks counted in on the build; teal on the drop.
       chapter(7, 75.4, 85.2);

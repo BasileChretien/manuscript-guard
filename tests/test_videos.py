@@ -153,6 +153,12 @@ def child(node: Node, tag: str) -> Node:
     return next(each for each in node.children if isinstance(each, Node) and each.tag == tag)
 
 
+def by_class_in(node: Node, kind: str) -> str:
+    """What the one element of class `kind` under `node` says."""
+    (found,) = [each.text() for each in node.walk() if kind in each.attrs.get("class", "").split()]
+    return found
+
+
 def script(name: str) -> str:
     return "\n".join(re.findall(r"<script>(.*?)</script>", text_of(FOLDER / "compositions" /
                                                                     f"{name}.html"), re.S))
@@ -400,23 +406,52 @@ def test_the_heros_forest_plot_puts_the_estimate_where_its_axis_says() -> None:
     assert abs(float(by_id("idea", "ci-hi").attrs["x1"]) - x(high)) < 0.5
 
 
+@functools.lru_cache
+def features() -> dict[str, dict]:
+    """The entries of docs/features.yaml, by id."""
+    return {entry["id"]: entry
+            for entry in yaml.safe_load(text_of(REPO / "docs" / "features.yaml"))["features"]}
+
+
 def test_the_heros_checks_are_the_gates_and_the_readme_counts_them() -> None:
+    """One tick for each gate, in order; the plan's last line names an entry G12 holds; the
+    README's caption counts the gates in words."""
     script_ = figures()
     gates = sorted(script_.gate_names(), key=lambda gate: int(gate[1:]))
     shown = [item.attrs["data-gate"] for item in scene("idea").walk() if "data-gate" in item.attrs]
     assert shown == gates, "the hero's checks are not the gates, one each, in order"
+    (sealed,) = by_class("idea", "plan-sealed")
+    assert any("G12" in features()[name].get("gates", [])
+               for name in sealed.attrs["data-feature"].split()), "no entry G12 holds"
     assert f"{script_.in_words(len(gates))} checks, made by code" in caption("idea")
+
+
+def test_the_works_the_hero_proposes_are_the_examples_references() -> None:
+    """The agent proposes the worked example's own invented references: each title, its
+    authors' family names and its year, as example/literature/references.bib gives them."""
+    bib = text_of(EXAMPLE / "literature" / "references.bib")
+    entries = []
+    for body in re.findall(r"@article\{[^,]+,(.*?)\n\}", bib, re.S):
+        field = dict(re.findall(r"^\s*(\w+)\s*=\s*\{(.*)\},?\s*$", body, re.M))
+        families = [name.split(",")[0].strip() for name in field["author"].split(" and ")]
+        entries.append((field["title"].replace("--", "–"),
+                        f"{' and '.join(families)}, {field.get('year') or field['date'][:4]}"))
+    works = [(child(work, "p").text(), by_class_in(work, "h-work-a"))
+             for work in by_class("idea", "h-work") if "h-more" not in work.attrs["class"]]
+    assert len(works) == 2
+    for work in works:
+        assert work in entries, work
 
 
 def test_each_line_of_what_manuscript_guard_brings_names_what_holds_it() -> None:
     """Under each scene a line says what manuscript-guard brings there, and names in
-    data-feature the entries of docs/features.yaml that promise it. A line that leans on an
-    entry still partial or planned says it is in progress, and only such a line says so."""
-    entries = {entry["id"]: entry["status"]
-               for entry in yaml.safe_load(text_of(REPO / "docs" / "features.yaml"))["features"]}
+    data-feature the entries of docs/features.yaml that promise it, as does the plan's last
+    line. A line that leans on an entry still partial or planned says it is in progress, and
+    only such a line says so."""
+    entries = {name: entry["status"] for name, entry in features().items()}
     lines = [(name, node) for name in ("idea", "audit") for node in scene(name).walk()
              if "data-feature" in node.attrs]  # fmt: skip
-    assert len(lines) == 23, "a scene lost the line under it, or gained one"
+    assert len(lines) == 24, "a scene lost the line under it, or gained one"
     for name, node in lines:
         named = node.attrs["data-feature"].split()
         assert named and set(named) <= entries.keys(), (name, named)

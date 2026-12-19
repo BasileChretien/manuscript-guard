@@ -2220,9 +2220,3 @@ body {
 #s-hook .note {
   top: 690px;
 }
-
-/* CITE: the lookup's answer, under the chosen works. */
-.h-looked {
-  left: 300px;
-  top: 716px;
-}

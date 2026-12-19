@@ -11,6 +11,10 @@ reads. `shutdown` and `exit` end the process as a language server's do: `exit` a
 `shutdown` ends it with 0, and without one with 1. pygls swallows the code `sys.exit` is given,
 so the server keeps it (`ended_with`), and the command returns it. The end of standard input
 ends the process with 0.
+
+`run` runs a command as a job (`jobs`): an async handler, so that pygls cancels it on
+`$/cancelRequest` and other requests are answered while it runs. `exit` and the end of standard
+input stop every job still running, as a cancel does, before the process ends.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ from pygls.server import JsonRPCServer
 #: The requests the server answers.
 CAPABILITIES = "capabilities"
 PARITY = "parity"
+RUN = "run"
 SHUTDOWN = "shutdown"
 EXIT = "exit"
 CANCEL = "$/cancelRequest"
@@ -67,11 +72,14 @@ class Server(JsonRPCServer):
         self.shut_down = False
         #: What the process ends with: 1 for an `exit` with no `shutdown` before it.
         self.ended_with = 0
+        #: The job running in each folder, by `jobs.folder_key`: its request's id, its command
+        #: and its folder.
+        self.busy: dict[str, dict[str, Any]] = {}
 
 
 def build() -> Server:
     """The server, with a handler for each request it answers."""
-    from manuscript_guard.serve import capabilities, parity
+    from manuscript_guard.serve import capabilities, jobs, parity
 
     server = Server()
 
@@ -86,6 +94,25 @@ def build() -> Server:
             return parity.compare(capabilities.document(), app_map)
         except parity.MapRefused as refused:
             raise JsonRpcInvalidParams(f"the map is refused: {refused}") from None
+
+    @server.feature(RUN)
+    async def _run(ls: Server, params: Any) -> dict[str, Any]:
+        job = jobs.asked(params)
+        key = jobs.folder_key(job.folder)
+        running = ls.busy.get(key)
+        if running is not None:
+            raise jobs.Refused(f"a job runs in {job.folder} already: {running['command']}",
+                               jobs.BUSY, running)  # fmt: skip
+        asking = ls.protocol.msg_id
+        ls.busy[key] = {"id": asking, "command": job.command, "folder": str(job.folder)}
+
+        def say(method: str, said: dict[str, Any]) -> None:
+            ls.protocol.notify(method, {"id": asking, **said})
+
+        try:
+            return await jobs.run(job, say)
+        finally:
+            ls.busy.pop(key, None)
 
     @server.feature(SHUTDOWN)
     def _shutdown(ls: Server, _params: Any) -> None:

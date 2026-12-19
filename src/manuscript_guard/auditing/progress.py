@@ -16,11 +16,20 @@ A comparison of two versions says its own steps, which share no key with an audi
 and `comments` (each held to the versions, where it is given); `cli.cmd_compare` then says
 `written` (the report). The two audits inside it say their steps too; the page, drawing a
 comparison's, passes over those.
+
+A command `serve` runs as a job (`streams.in_a_job`) writes each step on standard error as a
+line of its own, `MARK` and the step in JSON, which `serve` takes out of what the command
+printed and passes to the front end as the job's step. Only a line that
+starts with `MARK` and holds a step is taken; every other line is the command's own output.
 """
 
 from __future__ import annotations
 
+import json
+import sys
 from collections.abc import Callable
+
+from manuscript_guard.streams import in_a_job
 
 #: Told of each step as it starts: its key, how many of its items are done, and of how many
 #: (both 0 for a step not counted). None tells nothing. Set by the page (`web.view`).
@@ -32,10 +41,18 @@ STEPS = ("read", "numbers", "words", "lookup", "report")
 COMPARE_STEPS = ("versions", "differences", "before", "after", "letter", "comments", "written")
 
 
+#: What starts the line of a step written on standard error: the ASCII record separator.
+MARK = "\x1e"
+
+
 def step(key: str, done: int = 0, total: int = 0) -> None:
     """Say that step `key` has started, or with `total`, that `done` of its items are."""
     if STEP is not None:
         STEP(key, done, total)
+    elif in_a_job():
+        said = json.dumps({"step": key, "done": done, "total": total})
+        sys.stderr.write(f"{MARK}{said}\n")
+        sys.stderr.flush()
 
 
-__all__ = ["COMPARE_STEPS", "STEP", "STEPS", "step"]
+__all__ = ["COMPARE_STEPS", "MARK", "STEP", "STEPS", "step"]

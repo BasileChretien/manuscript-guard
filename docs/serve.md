@@ -9,8 +9,9 @@ engine's, so that a front end that has not caught up with an engine release fail
 The design is in DESIGN.md,
 ["The desktop app follows the engine, which says what it can do"](design/the-desktop-app-follows-the-engine-which-says-what-it-can-do.md).
 
-`serve` describes the commands and runs none of them yet. Running a command through it comes
-next.
+It also runs a command as a job, the command line the terminal would run, and passes on what
+the command prints as it comes ([A command run through `serve` is the command line the terminal
+runs](design/a-command-run-through-serve-is-the-command-line-the-terminal.md)).
 
 ## Starting it
 
@@ -34,12 +35,14 @@ it is.
 |---|---|---|
 | `capabilities` | none | the capabilities document, below |
 | `parity` | `{"map": <the front end's map>}` | `{"missing": [...], "unknown": [...]}`, below |
+| `run` | `{"command", "values", "folder", "limit"}` | when the command has ended, `{"exit", "line", "json"}`, below |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
 | `exit` (a notification) | none | the process ends: with 0 after `shutdown`, with 1 without |
 
 A request may leave `params` out. A request the server does not answer gets the error
 -32601, and a map of another shape the error -32602, whose message says where it differs.
-The end of standard input ends the process with 0.
+The end of standard input ends the process with 0. `exit` and the end of standard input stop
+every job still running first, as a cancel does.
 
 ## The capabilities document
 
@@ -91,9 +94,62 @@ the name the parser keeps it under (its `dest`). JSON Schema's own words say wha
   of the folder `serve` was started in.
 - `x-exclusive`, on the object: the arguments that cannot be given together.
 
-To run a command, a front end writes the command line from the values a person filled in, as
+`run` writes the command line from the values a person filled in, as
 `manuscript_guard.serve.arguments.command_line` does: the options first, each that takes one
 value as `--option=value`, then `--`, then the positionals.
+
+## Running a command: `run`
+
+```json
+{"command": "check", "values": {"json": true}, "folder": "/papers/my-paper", "limit": 3600}
+```
+
+- `command`: a command of the capabilities document.
+- `values`: the values of its arguments, keyed as its `arguments` key them, and checked against
+  that schema. Left out, none is given.
+- `folder`: the folder the command runs in, as a terminal's would be; left out, the folder
+  `serve` was started in. Relative paths among the values are read from it.
+- `limit`: the seconds the job may run, up to 604800 (seven days); left out, six hours.
+
+`serve` runs `<its own Python> -m manuscript_guard <the command line>` in that folder, with the
+command's standard input closed. Nobody is at a prompt, as under a script: a command that would
+ask the person, such as `review --run` before it sends a manuscript to a provider, refuses or
+takes no, and says which flag says yes. A front end asks the person on its own screen and gives
+the flag only on their yes.
+
+While it runs, `serve` sends two notifications, each with the request's `id`:
+
+- `job/output`, `{"id", "stream", "text"}`: what the command printed, `stream` being `stdout`
+  or `stderr`, a line at a time with its line break, as it comes. A line longer than 65,536
+  characters comes in pieces.
+- `job/step`, `{"id", "step", "done", "total"}`: a step the command says as it starts, with how
+  many of its items are done and of how many (both 0 for a step not counted). `audit` says
+  `read`, `numbers`, `words`, `lookup` and `report`. `compare` says `versions`, `differences`,
+  `before`, `after`, `letter`, `comments` and `written`, and within `before` and `after` the
+  steps of the audit each runs. No other command says any yet.
+
+When the command has ended, the answer is `{"exit", "line", "json"}`: its exit status, the
+command line it ran, after the program's name, and, where it was given `--json`, what it
+printed, parsed (`null` otherwise, or where it printed no JSON). A front end can show `line` as
+what the person would type at a terminal for the same result.
+
+The errors:
+
+| Code | When |
+|---|---|
+| -32602 | the request cannot be run: a command that is not one, values its schema refuses, a folder that is not one, a limit out of range. The message says which |
+| -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}` |
+| -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
+| -32800 | the job was cancelled |
+
+Only one job runs in a folder at a time: the engine has no file locks, and two commands in one
+project can write the same files. Jobs in different folders run side by side.
+
+`$/cancelRequest` with the request's `id` stops the command and every program it started, at
+once; the answer -32800 comes when they have ended. A file the command was writing may be left
+half written, as when a command at a terminal is killed. A job past its limit is stopped the
+same way. Programs a command left running when it ended on its own, such as a browser it
+opened, are left as a terminal leaves them.
 
 ## An app's map, and `parity`
 
@@ -129,7 +185,13 @@ item in either list.
 
 ## Limits
 
-- `serve` describes the commands, and runs none of them yet.
+- A `serve` that is killed, not ended by `exit` or the end of its input, leaves its jobs
+  running.
+- The rule of one job a folder knows the folder a job runs in, not the paths its values name.
+- On Windows, a program the command starts before it is put in its job object, as soon as it
+  has started, is not stopped with it. Elsewhere, a program started between the moment `ps`
+  lists the processes and the stop, or whose parent ended before it, is not.
+- Only `audit` and `compare` say steps.
 - A code's gates are listed only where the source names them where the finding is made: 691 of
   765 codes have one.
 - A code `audit` or `compare` gives directly to an item of its own report, and not to a finding

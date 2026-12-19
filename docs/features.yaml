@@ -936,15 +936,17 @@ features:
     says: >-
       Tells a front end, such as the desktop app, every command with its arguments, every
       gate, feature and finding code, so that it can offer each one the day the engine has
-      it; and holds the front end's map to that list, so that one which has not caught up
-      fails its test.
+      it; holds the front end's map to that list, so that one which has not caught up fails
+      its test; and runs a command as the terminal would, passing on what it prints and the
+      steps it says as they come, and stopping it whole when it is cancelled.
     status: partial
     commands: [serve]
-    tests: [tests/test_serve.py]
+    tests: [tests/test_serve.py, tests/test_serve_jobs.py]
     docs: docs/serve.md
     limits: >-
-      It describes the commands and runs none of them yet; a code's gates are listed only
-      where the source names them where the finding is made (Known gaps).
+      A code's gates are listed only where the source names them where the finding is made;
+      only audit and compare say steps; a serve that is killed leaves its jobs running (Known
+      gaps).
 
   - id: journal-rules
     stage: check

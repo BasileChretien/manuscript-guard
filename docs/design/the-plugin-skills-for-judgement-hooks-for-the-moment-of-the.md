@@ -194,7 +194,8 @@ all read the output that way. `streams.utf8_when_piped` makes standard output an
 at the start of both entry points when they are not a console, unless `PYTHONIOENCODING` or
 `PYTHONUTF8` is set to a value, whatever it is (`PYTHONUTF8=0` too; an empty one counts as
 unset, as it does to Python), or Python runs with `-X utf8`:
-the streams are then as Python opened them. Each keeps its own error handler, so standard
+the streams are then as Python opened them, except in a command `serve` runs as a job, whose
+pipes are made UTF-8 whatever those say (`streams.JOB`). Each keeps its own error handler, so standard
 error still writes a lone surrogate as `\udcxx`. A console is left as it
 is: on Windows Python writes to it as UTF-16, and elsewhere in the terminal's encoding. Where
 that encoding cannot take a character, `cli._survive_the_console` writes the line in ASCII,

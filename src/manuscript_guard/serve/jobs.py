@@ -1,0 +1,278 @@
+"""A command run through `serve` as a job: the command line the terminal would run, in a process
+of its own.
+
+`run` takes a command's name and the values a person filled in on its screen, writes the command
+line from them as `arguments.command_line` does, and runs `<serve's Python> -m manuscript_guard
+<line>` in the folder the request names (`interpreter`), in serve's own environment
+(`_environment`). One request is one job (Basile, 2026-12-19): the answer comes when the command
+ends, with its exit status, the line it ran and, where it was given `--json`, what it printed,
+parsed. As it runs, what it prints comes in `job/output` notifications, and the steps `audit`
+and `compare` say (`auditing.progress`) in `job/step` notifications, each naming the request by
+its `id`.
+
+Its standard input is closed: nobody is at a prompt, as under a script, so a command that would
+ask the person refuses or takes no, and names the flag that says yes. The front end asks the
+person on its own screen and gives the flag only on their yes (Basile, 2026-12-19).
+
+A job in a folder where another is running is refused with `BUSY`, naming the one that runs
+(Basile, 2026-12-19): the engine has no file locks, and two commands in one project can write
+the same files. Jobs in different folders run side by side.
+
+`$/cancelRequest` stops the command and every program it started at once, as `build.latex` stops
+LaTeX: a job object on Windows, a process group elsewhere, and there every process below the
+command as well (`process_tree`). The answer, once the
+command has ended, is JSON-RPC's error -32800. A job runs for `LIMIT` seconds unless the request
+gives its own `limit`; past it, it is stopped as a cancel stops it, and answered with `OVERRAN`.
+A command ended so may leave a file it was writing half written, as one stopped at the terminal
+does. Programs a command left running after it ended are left as the terminal leaves them.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import codecs
+import contextlib
+import json
+import os
+import signal
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from pygls.exceptions import JsonRpcException, JsonRpcInvalidParams
+
+from manuscript_guard import process_tree, streams
+from manuscript_guard.auditing import progress
+from manuscript_guard.serve import arguments
+
+#: The notification of what a job printed: `{"id", "stream", "text"}`, a line at a time.
+OUTPUT = "job/output"
+#: The notification of a step a job says: `{"id", "step", "done", "total"}`.
+STEP = "job/step"
+#: Seconds a job may run where the request gives no `limit`: no program the tool starts runs
+#: without one. A job past it is stopped.
+LIMIT = 6 * 3600
+#: The most a request may give, as `verify --timeout` allows a script: well inside the 49 days
+#: Windows can wait for a program.
+MOST = 7 * 24 * 3600
+#: The error a job in a folder where another runs is answered with.
+BUSY = -32001
+#: The error a job stopped at its limit is answered with.
+OVERRAN = -32002
+#: How much of a stream is read at once; a longer line is passed on in pieces this long.
+CHUNK = 1 << 16
+#: Seconds the output of a job that has ended is still read: a program it left running may hold
+#: its pipes open.
+DRAIN = 5.0
+
+
+class Refused(JsonRpcException):
+    """A job serve does not start, or stopped at its limit: its code is `BUSY` or `OVERRAN`."""
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A job as the request asks for it."""
+
+    command: str
+    line: list[str]
+    folder: Path
+    limit: float
+    json: bool
+
+
+def _schema(command: Any) -> dict[str, Any]:
+    from manuscript_guard.serve import capabilities
+
+    named = {one["name"]: one for one in capabilities.document()["commands"]}
+    if not isinstance(command, str) or command not in named:
+        raise JsonRpcInvalidParams(f"no command is named {command!r}")
+    return named[command]["arguments"]
+
+
+def _values(schema: dict[str, Any], values: Any) -> dict[str, Any]:
+    from jsonschema import Draft202012Validator
+
+    if values is None:
+        return {}
+    error = next(iter(Draft202012Validator(schema).iter_errors(values)), None)
+    if error is not None:
+        where = "/".join(str(part) for part in error.absolute_path) or "values"
+        raise JsonRpcInvalidParams(f"{where}: {error.message}")
+    return values
+
+
+def _folder(given: Any) -> Path:
+    if given is None:
+        return Path.cwd()
+    folder = Path(given) if isinstance(given, str) else None
+    if folder is None or not folder.is_dir():
+        raise JsonRpcInvalidParams(f"the folder {given!r} is not a folder")
+    return folder.resolve()
+
+
+def _limit(given: Any) -> float:
+    if given is None:
+        return LIMIT
+    if isinstance(given, bool) or not isinstance(given, (int, float)) or not 0 < given <= MOST:
+        raise JsonRpcInvalidParams(f"the limit {given!r} is no number of seconds up to {MOST}")
+    return float(given)
+
+
+def asked(params: Any) -> Asked:
+    """The job the request asks for, or `JsonRpcInvalidParams` saying what is wrong with it."""
+    if not isinstance(params, dict):
+        raise JsonRpcInvalidParams("run takes an object: {command, values, folder, limit}")
+    schema = _schema(params.get("command"))
+    values = _values(schema, params.get("values"))
+    line = arguments.command_line(params["command"], schema, values)
+    flag = next((dest for dest, prop in schema["properties"].items()
+                 if prop["x-argv"].get("option") == "--json"), None)  # fmt: skip
+    gives_json = flag is not None and values.get(flag) is True
+    return Asked(params["command"], line, _folder(params.get("folder")),
+                 _limit(params.get("limit")), gives_json)  # fmt: skip
+
+
+def interpreter() -> list[str]:
+    """What runs the command: serve's own Python, with `-P` from 3.11, so that `-m` does not put
+    the folder first on the module path and a project's `yaml.py` is not imported for PyYAML,
+    which the `manuscript-guard` script does not do either. It is an option of this
+    interpreter's, not `PYTHONSAFEPATH` in the environment, which every program the command
+    starts would inherit: a script `verify` runs would no longer find the module beside it."""
+    safe = ["-P"] if sys.version_info >= (3, 11) else []
+    return [sys.executable, *safe, "-m", "manuscript_guard"]
+
+
+def _environment() -> dict[str, str]:
+    # serve's own, as the terminal's would be, with `streams.JOB`: the command takes it out of
+    # its environment before it starts anything, then writes UTF-8 to its pipes and says its
+    # steps. Not PYTHONIOENCODING, which every program the command starts would inherit: an
+    # analysis that prints a character its own encoding lacks would pass `verify` here and fail
+    # it at the terminal (round 3 of #1192).
+    return {**os.environ, streams.JOB: "1"}
+
+
+async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:
+    windows = sys.platform == "win32"
+    child = await asyncio.create_subprocess_exec(
+        *interpreter(), *job.line,
+        cwd=job.folder, env=_environment(), stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
+        start_new_session=not windows,
+    )  # fmt: skip
+    group = None
+    if windows:
+        # A job object that ends nothing when it is closed: a program the command opened for
+        # the person, a browser, stays open once the command has ended.
+        group = process_tree.Job(kill_on_close=False)
+        group.take(child._transport.get_extra_info("subprocess"))  # type: ignore[attr-defined]
+    return child, group
+
+
+async def _stop(child: asyncio.subprocess.Process, group: process_tree.Job | None) -> None:
+    """Stop the command and every program it started, and wait until it has ended."""
+    if child.returncode is None:
+        if group is not None:
+            group.end(child._transport.get_extra_info("subprocess"))  # type: ignore[attr-defined]
+        else:
+            # Listed and stopped with no await between: a second cancel, from `exit` after a
+            # cancel, would otherwise end this stop before anything is stopped.
+            below = process_tree.descendants(child.pid)
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(child.pid, signal.SIGKILL)
+            for one in below:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.kill(one, signal.SIGKILL)
+    with contextlib.suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(child.wait(), 60)
+
+
+def _step(text: str) -> dict[str, Any] | None:
+    """The step a line of standard error holds, or None for a line of the command's own."""
+    if not text.startswith(progress.MARK):
+        return None
+    try:
+        said = json.loads(text[len(progress.MARK) :])
+    except ValueError:
+        return None
+    if not (isinstance(said, dict) and isinstance(said.get("step"), str)):
+        return None
+    return {"step": said["step"], "done": said.get("done", 0), "total": said.get("total", 0)}
+
+
+def _said(text: str, name: str, say, kept: list[str] | None) -> None:
+    step = _step(text.rstrip("\r\n")) if name == "stderr" else None
+    if step is not None:
+        say(STEP, step)
+        return
+    say(OUTPUT, {"stream": name, "text": text})
+    if kept is not None:
+        kept.append(text)
+
+
+async def _pass_on(stream: asyncio.StreamReader, name: str, say, kept: list[str] | None) -> None:
+    """Pass on what the command writes to `stream` as it comes, a line at a time, and a line
+    longer than `CHUNK` in pieces."""
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    held = ""
+    while True:
+        chunk = await stream.read(CHUNK)
+        held += decoder.decode(chunk, final=not chunk)
+        pieces = held.split("\n")
+        held = pieces.pop()
+        texts = [piece + "\n" for piece in pieces]
+        if held and (not chunk or len(held) >= CHUNK):
+            texts.append(held)
+            held = ""
+        for text in texts:
+            _said(text, name, say, kept)
+        if not chunk:
+            return
+
+
+async def _read_both(readers: list[asyncio.Task]) -> None:
+    """Wait for the readers, for `DRAIN` seconds at most once the command has ended."""
+    _done, left = await asyncio.wait(readers, timeout=DRAIN)
+    for reader in left:
+        reader.cancel()
+
+
+async def run(job: Asked, say) -> dict[str, Any]:
+    """Run `job`, passing on what it prints with `say(method, params)`, and answer when it has
+    ended. A cancel stops it, and so does its limit."""
+    child, group = await _start(job)
+    kept: list[str] | None = [] if job.json else None
+    assert child.stdout is not None and child.stderr is not None
+    readers = [
+        asyncio.ensure_future(_pass_on(child.stdout, "stdout", say, kept)),
+        asyncio.ensure_future(_pass_on(child.stderr, "stderr", say, None)),
+    ]
+    try:
+        try:
+            code = await asyncio.wait_for(child.wait(), job.limit)
+        except asyncio.TimeoutError:
+            await _stop(child, group)
+            await _read_both(readers)
+            said = f"{job.command} was stopped: it had not ended after {job.limit:g} s"
+            raise Refused(said, OVERRAN, {"line": job.line}) from None
+        await _read_both(readers)
+    except asyncio.CancelledError:
+        await _stop(child, group)
+        await _read_both(readers)
+        raise
+    finally:
+        if group is not None:
+            group.close()
+    printed = None
+    if kept is not None:
+        with contextlib.suppress(ValueError):
+            printed = json.loads("".join(kept))
+    return {"exit": code, "line": job.line, "json": printed}
+
+
+def folder_key(folder: Path) -> str:
+    """The folder as two jobs in it would both name it."""
+    return os.path.normcase(str(folder))

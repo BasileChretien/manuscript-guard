@@ -473,8 +473,12 @@ def test_the_build_records_only_a_film_it_made_from_what_it_noted(tmp_path: Path
     assert not build(encode="fail"), "a record of a build one of whose steps failed"
     assert not build(poster="edit"), "a record of a composition changed during its build"
     assert not build(poster="upgrade"), "a record of a HyperFrames changed during its build"
-    # A render that succeeds and writes nothing, with the last build's render still on disk.
+    # A step that succeeds and writes nothing, with what an earlier build wrote still on disk.
     assert not build(render="nothing"), "a record of a film encoded from an earlier render"
+    assert build()
+    assert not build(encode="nothing"), "a record of a film an earlier build encoded"
+    assert build()
+    assert not build(poster="nothing"), "a record of a still an earlier build cut"
 
 
 @each_page

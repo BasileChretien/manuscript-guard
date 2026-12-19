@@ -12,15 +12,16 @@
 // Usage: node build.mjs   (what `npm run build` runs)
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
 const FILM = ["web/landing/media/vord.mp4", "web/landing/media/vord-poster.png"];
-// What `render` writes and `encode` reads. An earlier build's is removed before the steps, so
-// that a render that writes nothing leaves encode nothing to encode.
+// What `render` writes and `encode` reads. It, the film and the still are removed before the
+// steps, whatever run left them, so that a step that succeeds and writes nothing leaves the next
+// step, and the record, nothing of an earlier run to take.
 const RAW = resolve(here, "renders/vord-raw.mp4");
 const TOOLS = ["hyperframes", "gsap"];
 const STEPS = ["render", "encode", "poster", "vtt"];
@@ -70,7 +71,7 @@ function made() {
 
 const noted = made();
 const scripts = JSON.parse(read(resolve(here, "package.json"))).scripts;
-rmSync(RAW, { force: true });
+for (const path of [RAW, ...FILM.map((name) => resolve(root, name))]) rmSync(path, { force: true });
 for (const step of STEPS) {
   console.log(`> ${step}: ${scripts[step]}`);
   const done = spawnSync(scripts[step], { cwd: here, shell: true, stdio: "inherit" });
@@ -79,6 +80,10 @@ for (const step of STEPS) {
     console.error(`${step} failed: nothing is recorded`);
     process.exit(done.status ?? 1);
   }
+}
+const unwritten = FILM.filter((name) => !existsSync(resolve(root, name)));
+if (unwritten.length > 0) {
+  throw new Error(`${unwritten.join(" and ")} not written: nothing is recorded`);
 }
 const now = made();
 if (JSON.stringify(now) !== JSON.stringify(noted)) {

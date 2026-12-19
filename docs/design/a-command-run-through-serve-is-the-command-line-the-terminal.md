@@ -68,15 +68,23 @@ written, as when a terminal's command is killed.
 unless the request gives its own `limit`, of up to seven days, the most `verify --timeout`
 takes. A job stopped at its limit is answered with an error that says so.
 
-**The steps on standard error.** A command run as a job has `MANUSCRIPT_GUARD_STEPS` set, and
+**The steps on standard error.** A command run as a job has `MANUSCRIPT_GUARD_JOB` set, and
 writes each step on standard error as a line of its own: the ASCII record separator, then the
 step in JSON. `serve` takes those lines out of what it passes on. **Rejected: a pipe of its own
 for the steps**, which on Windows means handing the child a handle by its number.
 
-**The environment.** `serve`'s own, as a terminal's would be, with the steps' variable added,
-and `PYTHONIOENCODING=utf-8`, since what the job prints is read as UTF-8: the command writes
-UTF-8 to a pipe of itself only where neither that variable nor `PYTHONUTF8` is set (round 2 of
-#1192). The job's Python is given `-P` from 3.11, so that `-m` does
+**The environment.** `serve`'s own, as a terminal's would be, with `MANUSCRIPT_GUARD_JOB` added.
+The command takes that variable out of its environment before it starts anything
+(`streams.utf8_when_piped`, the first thing it does), then writes UTF-8 to its pipes whatever
+`PYTHONIOENCODING` or `PYTHONUTF8` say, since `serve` reads what it prints as UTF-8, and says its
+steps. So the programs the command starts, an analysis `verify` runs among them, see the
+environment `serve` was started in, as at the terminal. **Rejected: `PYTHONIOENCODING=utf-8` in
+the job's environment** (round 3 of #1192): every program the command starts inherited it, and
+an analysis that printed a character its own encoding lacked passed `verify` through `serve` and
+failed it at the terminal. What the command's Python prints before then (a message of Python's
+own while it loads the tool), and what a program it starts writes straight into its output, are
+in their own encoding, as into a pipe at the terminal; `serve` reads a byte it cannot take as
+UTF-8 as the replacement character. The job's Python is given `-P` from 3.11, so that `-m` does
 not put the project's folder first on the module path, which the `manuscript-guard` script does
 not do. It is an option of that Python's, not `PYTHONSAFEPATH` in the environment, which every
 program the command starts would inherit: a script `verify` runs would no longer find the module

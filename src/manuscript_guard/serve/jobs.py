@@ -43,7 +43,7 @@ from typing import Any
 
 from pygls.exceptions import JsonRpcException, JsonRpcInvalidParams
 
-from manuscript_guard import process_tree
+from manuscript_guard import process_tree, streams
 from manuscript_guard.auditing import progress
 from manuscript_guard.serve import arguments
 
@@ -146,10 +146,12 @@ def interpreter() -> list[str]:
 
 
 def _environment() -> dict[str, str]:
-    # serve's own, as the terminal's would be, with the steps asked for, and PYTHONIOENCODING,
-    # since what the job prints is read as UTF-8: the command writes UTF-8 to a pipe of itself
-    # (`streams.utf8_when_piped`) only where neither it nor PYTHONUTF8 is set (round 2 of #1192).
-    return {**os.environ, "PYTHONIOENCODING": "utf-8", progress.VARIABLE: "1"}
+    # serve's own, as the terminal's would be, with `streams.JOB`: the command takes it out of
+    # its environment before it starts anything, then writes UTF-8 to its pipes and says its
+    # steps. Not PYTHONIOENCODING, which every program the command starts would inherit: an
+    # analysis that prints a character its own encoding lacks would pass `verify` here and fail
+    # it at the terminal (round 3 of #1192).
+    return {**os.environ, streams.JOB: "1"}
 
 
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:

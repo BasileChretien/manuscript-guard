@@ -17001,6 +17001,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the cancel, is not stopped, and where `ps` cannot be run only the group is. Accepted.
   - Only `audit` and `compare` say steps as they run; the other commands' come as their
     screens need them (Basile, 2026-12-19). Accepted.
+  - What a job's Python prints before the tool has started (a message of Python's own while it
+    loads it), and what a program the command starts writes straight into the command's output,
+    are in their own encoding, as into a pipe at the terminal: `serve` reads them as UTF-8, and
+    a byte it cannot read so arrives as the replacement character. Accepted.
 
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the

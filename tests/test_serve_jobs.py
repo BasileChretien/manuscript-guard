@@ -68,12 +68,16 @@ def console(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return script
 
 
-def terminal(line: list[str], folder: Path, console: Path) -> tuple[int, str, str]:
+def terminal(
+    line: list[str], folder: Path, console: Path, env: dict[str, str] | None = None
+) -> tuple[int, str, str]:
     """The command line run at the terminal, by the `manuscript-guard` script, in the
-    environment `serve` was started in (`Serve`): its exit status, and what it printed."""
+    environment `serve` was started in (`Serve`, given `env`): its exit status, and what it
+    printed."""
     done = subprocess.run(
         [sys.executable, str(console), *line], cwd=folder, capture_output=True,
-        stdin=subprocess.DEVNULL, timeout=600, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        stdin=subprocess.DEVNULL, timeout=600,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8", **(env or {})},
     )  # fmt: skip
     return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
 
@@ -195,6 +199,46 @@ def test_a_script_verify_runs_finds_the_module_beside_it_as_at_the_terminal(
     assert result["exit"] == terminal(result["line"], twin, console)[0] == 0
 
 
+#: Put in an analysis: it writes down the variables of Python's and of the tool's that it sees.
+SEEN = """import json as seen_json, os as seen_os
+with open({dump!r}, "a", encoding="utf-8") as seen:
+    seen.write(seen_json.dumps({{name: value for name, value in sorted(seen_os.environ.items())
+                                 if name.startswith(("PYTHON", "MANUSCRIPT_GUARD"))}}) + "\\n")
+"""
+
+
+def test_an_analysis_verify_runs_sees_the_environment_serve_was_started_in(
+    project: Path, tmp_path: Path, console: Path
+) -> None:
+    """What the job is given so that it writes UTF-8 and says its steps, it takes out of its
+    environment before it starts anything: an analysis `verify` runs sees the variables it would
+    see at the terminal, and nothing serve added. Given `PYTHONIOENCODING=utf-8`, an analysis
+    printing a character its own encoding lacks passed `verify` through `serve` and failed it at
+    the terminal (round 3 of #1192). `serve` is started as by a person who set no encoding."""
+    dump = tmp_path / "seen.jsonl"
+    script = project / "analysis" / "01_disproportionality.py"
+    code = script.read_text(encoding="utf-8")
+    future = "from __future__ import annotations\n"
+    assert code.count(future) == 1
+    script.write_text(code.replace(future, future + SEEN.format(dump=str(dump))), encoding="utf-8")
+    twin = tmp_path / "twin"
+    shutil.copytree(project, twin)
+    plain = {"PYTHONIOENCODING": ""}
+    server = Serve(plain)
+    try:
+        result, _out, _err = through_serve(
+            server, "verify", {"only": ["01_disproportionality"]}, project
+        )
+    finally:
+        server.end()
+    at_terminal = terminal(result["line"], twin, console, plain)[0]
+    served, there = (json.loads(line) for line in dump.read_text(encoding="utf-8").splitlines())
+    assert served == there
+    assert not served.get("PYTHONIOENCODING")
+    assert not [name for name in served if name.startswith("MANUSCRIPT_GUARD_JOB")]
+    assert result["exit"] == at_terminal == 0
+
+
 def test_a_job_s_input_is_closed_so_nobody_is_at_its_prompt(served: Serve, tmp_path: Path) -> None:
     """A job runs with its standard input closed, as under a script: a command that would ask
     the person refuses or takes no (Basile, 2026-12-19). `serve` itself, run as a job, reads its
@@ -203,16 +247,16 @@ def test_a_job_s_input_is_closed_so_nobody_is_at_its_prompt(served: Serve, tmp_p
     assert (result["exit"], out) == (0, "")
 
 
+@pytest.mark.parametrize("encoding", ["", "cp1252"], ids=["none-set", "cp1252"])
 def test_what_a_job_prints_is_read_as_written_whatever_encoding_serve_was_given(
-    tmp_path: Path,
+    tmp_path: Path, encoding: str
 ) -> None:
-    """`serve` reads what a job prints as UTF-8, and gives the job `PYTHONIOENCODING=utf-8`: a
-    command writes UTF-8 to a pipe of itself only where that variable and `PYTHONUTF8` are
-    unset. Started where a person set another encoding, an `é` the job prints still arrives as
-    `é` (round 2 of #1192)."""
+    """`serve` reads what a job prints as UTF-8, and a job writes UTF-8 to its pipes whatever
+    `PYTHONIOENCODING` says (`streams.JOB`). Started where a person set no encoding, or another
+    one, an `é` the job prints arrives as `é` (rounds 2 and 3 of #1192)."""
     folder = tmp_path / "café"
     folder.mkdir()
-    server = Serve({"PYTHONIOENCODING": "cp1252"})
+    server = Serve({"PYTHONIOENCODING": encoding})
     try:
         result, out, _err = through_serve(server, "next", {}, folder)
     finally:

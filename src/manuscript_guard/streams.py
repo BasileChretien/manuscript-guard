@@ -16,6 +16,20 @@ import sys
 #: but an empty one, is followed as Python reads it, and nothing here overrides it.
 _SAID_BY_THE_USER = ("PYTHONIOENCODING", "PYTHONUTF8")
 
+#: Set by `serve` for a command it runs as a job (`serve.jobs`). `serve` reads what the command
+#: prints as UTF-8, so the command then writes UTF-8 to a pipe whatever the two variables above
+#: say, and says its steps on standard error (`auditing.progress`). `utf8_when_piped`, the first
+#: thing either entry point does, takes it out of the environment: no program the command
+#: starts sees it, and an analysis `verify` runs sees the environment `serve` was started in,
+#: as it would at the terminal (round 3 of #1192).
+JOB = "MANUSCRIPT_GUARD_JOB"
+_job = False
+
+
+def in_a_job() -> bool:
+    """Whether `serve` runs this command as a job: `JOB` was set when it started."""
+    return _job
+
 
 def utf8_when_piped() -> None:
     """Write UTF-8 to a standard output or error that is a pipe or a file.
@@ -29,12 +43,15 @@ def utf8_when_piped() -> None:
     A console is left as Python opened it: on Windows Python writes to it as UTF-16 whatever
     the code page, and elsewhere it is in the terminal's own encoding. So is every stream when
     `PYTHONIOENCODING` or `PYTHONUTF8` is set to a value, whatever it is (an empty one counts
-    as unset, as it does to Python), or Python runs with `-X utf8`. A stream that cannot be
-    reconfigured (one a host or a test put in place) is left as it is.
+    as unset, as it does to Python), or Python runs with `-X utf8`; but not in a command `serve`
+    runs as a job (`JOB`), whose pipes are made UTF-8 whatever those say. A stream that cannot
+    be reconfigured (one a host or a test put in place) is left as it is.
     """
-    if any(os.environ.get(name) for name in _SAID_BY_THE_USER):
+    global _job
+    _job = bool(os.environ.pop(JOB, ""))
+    if not _job and any(os.environ.get(name) for name in _SAID_BY_THE_USER):
         return
-    if "utf8" in getattr(sys, "_xoptions", {}):
+    if not _job and "utf8" in getattr(sys, "_xoptions", {}):
         return
     for stream in (sys.stdout, sys.stderr):
         if stream is None:

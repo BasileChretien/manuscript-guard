@@ -16,17 +16,17 @@
     "media/readme-films/assets/fonts/OFL-source-serif-4.txt": "07f6d1b12554c2a4664540ae4d775ab9a94bdf74894d1aa69467cd049857ad91",
     "media/readme-films/assets/fonts/source-serif-4-latin-400-normal.woff2": "02194deb92d3975dd30e11a3824a1f1db32b48c93654e60560cb81ce8e7b5f95",
     "media/readme-films/assets/fonts/source-serif-4-latin-600-normal.woff2": "f2b7e1cf1d277b7608231868135648f8ad8e2b58d8e97ca088bee15dc357bee7",
-    "media/readme-films/assets/music/CREDITS.md": "5a3b04b0a83b6abf7d2e16a736f42fea1eeaaffbf6aa1dc18bb58a432e9dee25",
-    "media/readme-films/assets/music/summer-guitar-hip-hop-beat.mp3": "fff6cd0d30b53c511853e6d7ac51914cce0f4e2345122f7ca5dd039b1a8cccdc",
+    "media/readme-films/assets/music/CREDITS.md": "3847945047fcf57b92d1e0280ce5d48ef219905788b2d38ce8bd529f602bac87",
+    "media/readme-films/assets/music/summer-guitar-hip-hop-beat.mp3": "9e9371bb943020a83f86a06195df3b4c531b0b9fe8598ff5e42c28c1a96806aa",
     "media/readme-films/assets/sfx/click-a.wav": "e4688ce17c0f50d7706b40c329f50f6f440da80c00c512a1e9292ebe981ae6c2",
     "media/readme-films/assets/sfx/click-b.wav": "f7c0e315b1ca765f8a0df164b038e7fe1b983f0bba8096ec2fca635bf5a27452",
     "media/readme-films/assets/sfx/whoosh-a.wav": "5e62526ff50275de13f96054dc30ed982acd3d6d47a38dfd138b543638a2f3d9",
     "media/readme-films/assets/sfx/whoosh-b.wav": "54ee8dc02d704544790a9602628c0b360845d639ec26eb6bd92c791f2d7d7300",
-    "media/readme-films/compositions/audit.html": "221ef503945335a9c5fb7a87ba7b10df9ddec451931d44fdca1e5917da9297a4",
+    "media/readme-films/compositions/audit.html": "e2b6e2c567527182c26579d5afd30de065d6a472b20e210469a9ef4508a4e60f",
     "media/readme-films/compositions/coauthor.html": "d1948a2509bbc948bf021e905b91b4d7786f092074cc7ffe164efb0461d788e5",
-    "media/readme-films/compositions/idea.html": "8f74dadc3986b38c506d39e0a45117f1c2fa2e2f67fa5915caea2909bd13b160",
-    "media/readme-films/films.css": "c52576c4700082f6ba9f121230f793d25f81161a9085d3bdc174490dbcbf6e72",
-    "media/readme-films/index.html": "b6bef7f5071d84a939fafbb952195cecb2b89f503df0a9700db153806e63967c"
+    "media/readme-films/compositions/idea.html": "68257978c975a30ae7bc009a09a0cbcd2634f1e24542abfd33393f468920bae3",
+    "media/readme-films/films.css": "82c88a033ccb3e0e01473d0c61c05e4a1c267b34843d9292aaeb1cc44ca1aabc",
+    "media/readme-films/index.html": "4bb24f7c7d919cffa0470a1f33715e121a7ddf756a9da1b6212191f9b0e6d0aa"
   },
   "tools": {
     "hyperframes": "0.10.50",
@@ -34,36 +34,36 @@
   },
   "steps": {
     "render": "npx --no-install hyperframes render --quality standard --fps 30 --start {start} --end {end} -o renders/{film}-raw.mp4",
-    "encode": "ffmpeg -y -v error -i renders/{film}-raw.mp4 -c:v libx264 -preset slow -crf 22 -pix_fmt yuv420p -profile:v high -movflags +faststart -c:a aac -b:a 160k -map_metadata -1 renders/{film}.mp4",
+    "encode": "ffmpeg -y -v error -i renders/{film}-raw.mp4 -c:v libx264 -preset slow -crf 25 -pix_fmt yuv420p -profile:v high -movflags +faststart -c:a aac -b:a 128k -map_metadata -1 renders/{film}.mp4",
     "poster": "ffmpeg -y -v error -ss {at} -i renders/{film}.mp4 -frames:v 1 -vf scale=1280:-1 -c:v libwebp -quality 82 ../../docs/img/video/{film}.webp"
   },
   "films": {
     "idea": {
       "start": 0,
-      "end": 34.5,
-      "mp4": "7b68125d0fd91978467b90d89628315d8689966cd737e441f955b0c3a1817977",
-      "bytes": 5133033,
+      "end": 120.6,
+      "mp4": "7924dd5e5fec2c94755412109c4e092027ea81c16513dfae32077fc7f25f9a63",
+      "bytes": 9068982,
       "poster": "docs/img/video/idea.webp",
-      "poster_at": 21.9,
-      "poster_sha256": "fa956c1cda25d8e4f60cd3a500cc741b1f800bf897f9a00de0f4d2bd997c26a1"
+      "poster_at": 81.2,
+      "poster_sha256": "8384b6af7fa45b34c3abb5ae277ade4785273e6ab260231087676e0019e12eb5"
     },
     "audit": {
-      "start": 34.5,
-      "end": 51.1,
-      "mp4": "e8cdcdf30e5ed55d15e95a39320f6edaad0d378af366e54ec531de548513a00d",
-      "bytes": 3082741,
+      "start": 120.6,
+      "end": 223.6,
+      "mp4": "9dc5fcb5fdf6c01f2450fe70a1efbd82a467756bd158839e0e532bb1bc97d441",
+      "bytes": 8686333,
       "poster": "docs/img/video/audit.webp",
-      "poster_at": 8.8,
-      "poster_sha256": "262a3b8e1f7fe95811fcca0497160469a1dbffa619a3559160c6a3c541cabd4c"
+      "poster_at": 45.6,
+      "poster_sha256": "dc5324ade3f48907de5bfaf604904ab9901f29d04759c5a354a195ed30f74d93"
     },
     "coauthor": {
-      "start": 51.1,
-      "end": 65.6,
-      "mp4": "9f20c8a7735a11d7759a08e8308556808d3d6900591b408b1b1c4e60630cad17",
-      "bytes": 3129540,
+      "start": 223.6,
+      "end": 238.1,
+      "mp4": "6628580e1be7a3bc92c1f424b7e263d8c080c34f9052d7913f891cb468e0d913",
+      "bytes": 2200791,
       "poster": "docs/img/video/coauthor.webp",
       "poster_at": 8.6,
-      "poster_sha256": "32e3d1c9b5f5dd1c1fee89d619ec66afa776e3bfd02383a3ce2ee5707d66e3d0"
+      "poster_sha256": "7a7d4ad9625f0c29a0e97a5c452660cce0ca8c4c1356b575409f57a4ef4a6841"
     }
   }
 }

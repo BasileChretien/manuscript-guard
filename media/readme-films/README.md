@@ -3,17 +3,20 @@
 Three films, made with [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0).
 `index.html` mounts one scene per film from `compositions/`, one after the other:
 
-- `idea`, from 0 to 34.5 seconds: a question taken to a checked paper. The person answers in
-  plain words; the agent plans, runs the analysis and writes; a number typed by hand is caught;
-  the seventeen gates pass; a co-author confirms a source; the person approves.
-- `audit`, from 34.5 to 51.1 seconds: the audit page, run on the invented paper of
-  `docs/showcase/`.
-- `coauthor`, from 51.1 to 65.6 seconds: Ada Example's page of the worked example.
+- `idea`, from 0 to 120.6 seconds: a question taken to a checked paper in ten chapters, each
+  with what the person decides, what the agent does and what manuscript-guard brings, and the
+  person's edits along the way: an answer, the plan, a sentence, a co-author's Word text, a
+  setting.
+- `audit`, from 120.6 to 223.6 seconds, in three parts: the audit page on the invented paper of
+  `docs/showcase/`; a paper a journal sent you, which the agent does not open; the reviews of
+  your own paper.
+- `coauthor`, from 223.6 to 238.1 seconds: Ada Example's page of the worked example.
 
 What a film says of the tool is held by `tests/test_videos.py`: the worked example's title,
-sentence and numbers, the forest plot on its axis, one check for each gate, the counts of the
-report kept beside the invented paper, the audit page's words and the co-author page's
-question, facts and answers. The rest is illustrated, which each film's end card says.
+sentence and numbers, the forest plot on its axis, the works proposed, one check for each gate,
+the counts and findings of the report kept beside the invented paper, its two versions, the
+audit page's words, the co-author page's question, facts and answers, and the entries of
+`docs/features.yaml` each line of what manuscript-guard brings names. The rest is illustrated, which each film's end card says.
 `SPEC.md` gives the look and the shots, and `STORYLINES.md` the three storylines the author
 chose among.
 

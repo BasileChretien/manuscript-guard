@@ -50,7 +50,7 @@ HOST = re.compile(
 #: What each film's end card says is shown as it is, and what is illustrated.
 FINE = {
     "idea": "Scenes illustrated. The checks' findings are the worked example's.",
-    "audit": "The real audit page, on an invented paper.",
+    "audit": "The real audit page, on an invented paper. Other scenes illustrated.",
     "coauthor": "The worked example's own page, made for Ada Example.",
 }
 
@@ -151,6 +151,12 @@ def by_class(name: str, kind: str) -> list[Node]:
 
 def child(node: Node, tag: str) -> Node:
     return next(each for each in node.children if isinstance(each, Node) and each.tag == tag)
+
+
+def by_class_in(node: Node, kind: str) -> str:
+    """What the one element of class `kind` under `node` says."""
+    (found,) = [each.text() for each in node.walk() if kind in each.attrs.get("class", "").split()]
+    return found
 
 
 def script(name: str) -> str:
@@ -266,8 +272,13 @@ def test_a_film_changed_without_a_render_or_a_poster_changed_alone_is_caught(
     (folder / "package.json").write_text(json.dumps(package), encoding="utf-8")
     assert "the commands package.json runs" in unrendered(tmp_path)
     index = folder / "index.html"
-    index.write_text(text_of(index).replace('data-start="34.5"', 'data-start="34.4"', 1),
-                     encoding="utf-8")  # fmt: skip
+    mounted = text_of(index)
+    earlier = round(stamped["films"]["audit"]["start"] - 0.1, 3)
+    moved = re.sub(r'(data-composition-id="audit"\s+data-composition-src="[^"]+"\s+'
+                   r'data-start=")[\d.]+', lambda host: f"{host[1]}{earlier}", mounted,
+                   count=1)  # fmt: skip
+    assert moved != mounted
+    index.write_text(moved, encoding="utf-8")
     assert "the films index.html mounts" in unrendered(tmp_path)
 
 
@@ -357,14 +368,14 @@ def emitted() -> dict[str, str]:
 
 def test_the_hero_shows_the_worked_examples_paper_and_its_numbers() -> None:
     """The page is the example's: its title, and its Results sentence with the values the
-    analysis emits. The number typed over the first is the one `check` fails in the README's
-    demo, which tests/test_docs.py holds."""
+    analysis emits, before the person rewords it. The number typed over the first is the one
+    `check` fails in the README's demo, which tests/test_docs.py holds."""
     manuscript = EXAMPLE / "manuscript" / "main.md"
     values, script_ = emitted(), figures()
     assert by_class("idea", "ms-title")[0].text() == front_matter(manuscript)["title"]
     source = " ".join(text_of(manuscript).split())
     results = source.split("**Results.** ", 1)[1].split(" **Conclusions.**", 1)[0]
-    assert by_id("idea", "sentence").text(frozenset({"typed"})) == re.sub(
+    assert by_id("idea", "sentence").text(frozenset({"typed", "w-new"})) == re.sub(
         r"\{\{(results\.[\w.]+)\}\}", lambda bound: values[bound[1]], results)
     assert by_id("idea", "typed").text() == script_.TYPED
     assert script_.QUOTED.replace(script_.TYPED, script_.BINDING, 1) in text_of(manuscript)
@@ -395,16 +406,57 @@ def test_the_heros_forest_plot_puts_the_estimate_where_its_axis_says() -> None:
     assert abs(float(by_id("idea", "ci-hi").attrs["x1"]) - x(high)) < 0.5
 
 
+@functools.lru_cache
+def features() -> dict[str, dict]:
+    """The entries of docs/features.yaml, by id."""
+    return {entry["id"]: entry
+            for entry in yaml.safe_load(text_of(REPO / "docs" / "features.yaml"))["features"]}
+
+
 def test_the_heros_checks_are_the_gates_and_the_readme_counts_them() -> None:
+    """One tick for each gate, in order; the plan's last line names an entry G12 holds; the
+    README's caption counts the gates in words."""
     script_ = figures()
     gates = sorted(script_.gate_names(), key=lambda gate: int(gate[1:]))
     shown = [item.attrs["data-gate"] for item in scene("idea").walk() if "data-gate" in item.attrs]
     assert shown == gates, "the hero's checks are not the gates, one each, in order"
-    said = {item.attrs["data-gate"]: item.text() for item in scene("idea").walk()
-            if "data-gate" in item.attrs}  # fmt: skip
     (sealed,) = by_class("idea", "plan-sealed")
-    assert sealed.text() == said["G12"], "the plan's last line says more than G12 holds"
+    assert any("G12" in features()[name].get("gates", [])
+               for name in sealed.attrs["data-feature"].split()), "no entry G12 holds"
     assert f"{script_.in_words(len(gates))} checks, made by code" in caption("idea")
+
+
+def test_the_works_the_hero_proposes_are_the_examples_references() -> None:
+    """The agent proposes the worked example's own invented references: each title, its
+    authors' family names and its year, as example/literature/references.bib gives them."""
+    bib = text_of(EXAMPLE / "literature" / "references.bib")
+    entries = []
+    for body in re.findall(r"@article\{[^,]+,(.*?)\n\}", bib, re.S):
+        field = dict(re.findall(r"^\s*(\w+)\s*=\s*\{(.*)\},?\s*$", body, re.M))
+        families = [name.split(",")[0].strip() for name in field["author"].split(" and ")]
+        entries.append((field["title"].replace("--", "–"),
+                        f"{' and '.join(families)}, {field.get('year') or field['date'][:4]}"))
+    works = [(child(work, "p").text(), by_class_in(work, "h-work-a"))
+             for work in by_class("idea", "h-work") if "h-more" not in work.attrs["class"]]
+    assert len(works) == 2
+    for work in works:
+        assert work in entries, work
+
+
+def test_each_line_of_what_manuscript_guard_brings_names_what_holds_it() -> None:
+    """Under each scene a line says what manuscript-guard brings there, and names in
+    data-feature the entries of docs/features.yaml that promise it, as does the plan's last
+    line. A line that leans on an entry still partial or planned says it is in progress, and
+    only such a line says so."""
+    entries = {name: entry["status"] for name, entry in features().items()}
+    lines = [(name, node) for name in ("idea", "audit") for node in scene(name).walk()
+             if "data-feature" in node.attrs]  # fmt: skip
+    assert len(lines) == 24, "a scene lost the line under it, or gained one"
+    for name, node in lines:
+        named = node.attrs["data-feature"].split()
+        assert named and set(named) <= entries.keys(), (name, named)
+        unfinished = any(entries[each] != "works" for each in named)
+        assert unfinished == ("In progress" in node.text()), (name, node.text())
 
 
 def bundle(page: Path) -> dict:
@@ -494,3 +546,42 @@ def test_each_film_ends_saying_what_is_real_and_where_to_begin() -> None:
         assert fine.text() == said, name
     asked = by_id("idea", "cta").text().strip("“”\"")
     assert f"\n> {asked}\n" in text_of(README), "the hero asks the agent in other words"
+
+
+def test_the_audit_films_findings_are_the_showcase_reports_lines() -> None:
+    """Each finding the referee sees is a line of the report the showcase keeps of the paper,
+    and the quote under it is taken from the line the report prints under that one."""
+    report = [line.strip() for line in
+              text_of(SHOWCASE / "reports" / "submitted-docx.txt").splitlines()]  # fmt: skip
+    findings = by_class("audit", "au-finding")
+    assert len(findings) == 3
+    for finding in findings:
+        (said,) = [node.text() for node in finding.walk() if "au-finding-t" in
+                   node.attrs.get("class", "").split()]  # fmt: skip
+        (quoted,) = [node.text() for node in finding.walk() if "au-finding-q" in
+                     node.attrs.get("class", "").split()]  # fmt: skip
+        assert said in report, said
+        assert quoted in report[report.index(said) + 1], quoted
+
+
+def test_the_audit_films_revision_is_the_showcases_two_versions() -> None:
+    """The first version's lines are the submitted paper's, the revision's are the corrected
+    one's, and the marked-up copy is the one with its deletions, the other with its
+    insertions."""
+    submitted = " ".join(text_of(SHOWCASE / "paper" / "submitted.md").split())
+    corrected = " ".join(text_of(SHOWCASE / "paper" / "corrected.md").split())
+    for ident, paper in (("au-v1", submitted), ("au-v2", corrected)):
+        lines = [node for node in by_id("audit", ident).walk()
+                 if "au-v-l" in node.attrs.get("class", "").split()]  # fmt: skip
+        assert len(lines) == 3, ident
+        for line in lines:
+            assert line.text() in paper, (ident, line.text())
+    marked = [node for node in by_id("audit", "au-mdoc").walk() if node.tag == "p"
+              and node.attrs.get("class") != "au-v-h"]  # fmt: skip
+    assert marked
+    for line in marked:
+        kept, made = (" ".join("".join(
+            part if isinstance(part, str) else "" if left in part.attrs.get("class", "") else
+            part.text() for part in line.children).split()) for left in ("h-ins", "h-del"))
+        assert kept in submitted, kept
+        assert made in corrected, made

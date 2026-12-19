@@ -1,13 +1,17 @@
 <!--
-  The README's first film: a researcher's question, all the way to a checked paper.
+  The README's first film: a researcher's question, all the way to a checked paper, in ten
+  chapters. In each, the bar along the bottom says what the person decides, what their agent does
+  and what manuscript-guard brings; each of its manuscript-guard lines names, in data-feature, the
+  entries of docs/features.yaml that hold it.
 
   The person's words and the agent's are written for the film; the end card says so. What the
   film shows of the tool is what it does on the worked example in example/: the forest plot and
   its numbers are example/results/01_disproportionality.json and example/figures/forest.svg; the
-  sentence is the Results sentence of example/manuscript/main.md; the number typed by hand is the
-  one CARD in tools/readme_figures.py shows `check` failing on; the seventeen checks are the
-  gates G0 to G16; the co-author's page is captured from the worked example (capture.mjs).
-  tests/test_videos.py holds each of these to its source. SPEC.md has the shots.
+  sentence and the Conclusions are example/manuscript/main.md's; the number typed by hand is the
+  one CARD in tools/readme_figures.py shows `check` failing on; the seventeen checks are the gates
+  G0 to G16; the co-author's question is the worked example's page; the two works proposed are
+  the example's own, invented, references. tests/test_videos.py holds each of these to its
+  source. SPEC.md has the shots.
 -->
 <template>
   <style>
@@ -26,11 +30,12 @@
     >
       <div class="paper-ground" aria-hidden="true"></div>
 
-      <!-- The analysis world: navy, opened from the plan's Method line. -->
-      <div id="flood" class="clip flood" data-start="8.4" data-duration="3.9" data-track-index="1"></div>
+      <!-- The analysis world, navy, and the checks' world, teal. -->
+      <div id="flood" class="clip flood" data-start="40.2" data-duration="10.9" data-track-index="1"></div>
+      <div id="teal" class="clip flood teal-flood" data-start="77.4" data-duration="8" data-track-index="1"></div>
 
-      <!-- 0.0 HOOK: the question, in the person's hand. -->
-      <div id="s-hook" class="clip" data-start="0" data-duration="5.9" data-track-index="2">
+      <!-- 0 HOOK: the question, in the person's hand, and the three voices of the film. -->
+      <div id="s-hook" class="clip" data-start="0" data-duration="6.9" data-track-index="2">
         <div id="qcard" class="index-card">
           <div class="card-rule"></div>
           <p id="q1" class="hand q-line">Is example-drug linked</p>
@@ -38,33 +43,77 @@
           <svg id="q-pen" class="q-pen" viewBox="0 0 560 40" aria-hidden="true"><path d="M6 26 C 120 14, 260 30, 380 18 S 520 22, 552 12" /></svg>
         </div>
         <p id="qnote" class="hand note">I've never written code.</p>
+        <p id="hookline" class="h-hookline"><span>You decide.</span> <span class="h-a">Your agent does the work.</span> <span class="h-a">Code checks it.</span></p>
       </div>
 
-      <!-- 2.6 ASK: the agent asks one plain question. -->
-      <div id="s-ask" class="clip" data-start="2.6" data-duration="3.4" data-track-index="3">
-        <div id="agent" class="agent-dot"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#crest-mark" /></svg></div>
-        <div id="qbox" class="qbox">
+      <!-- 1 START (7.0) -->
+      <div id="s-start" class="clip" data-start="7" data-duration="11.6" data-track-index="2">
+        <div id="h-agent1" class="agent-dot"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#crest-mark" /></svg></div>
+        <div id="h-q1" class="qbox">
+          <p class="qbox-who">Your agent</p>
+          <p class="qbox-q">You described a study of drug reports. Which design fits it best?</p>
+          <div id="h-o1" class="opt"><span>Disproportionality analysis</span><span class="opt-tag">Recommended</span></div>
+          <div class="opt"><span>Case–control study</span></div>
+          <div class="opt"><span>Cohort study</span></div>
+        </div>
+        <div id="h-rb" class="page h-rb">
+          <p class="h-rb-head">Before anything is written</p>
+          <p class="h-rb-line"><span class="k">Design</span>disproportionality analysis</p>
+          <p class="h-rb-line"><span class="k">Journal</span><span class="h-fix"><span id="h-rb-x" class="h-x">Demo Journal</span><span id="h-rb-new" class="h-above">Example Journal</span></span></p>
+          <p class="h-rb-line"><span class="k">Authors</span>you and Ada Example</p>
+          <p class="h-rb-line"><span class="k">Data</span>a database of drug reports</p>
+          <span id="h-rb-yes" class="h-rb-yes">Yes, write it</span>
+        </div>
+        <p id="h-e1" class="h-edit" style="left: 1390px; top: 404px;"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#pencil" /></svg>You changed it</p>
+        <p id="h-ok1" class="h-ok" style="left: 652px; top: 730px;"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>Written as you answered</p>
+      </div>
+
+      <!-- 2 DATA (18.6) -->
+      <div id="s-data" class="clip" data-start="18.6" data-duration="9.6" data-track-index="2">
+        <div id="h-vault" class="page h-card">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="28" width="44" height="32" rx="6" fill="#1b2b4b" /><path id="h-shackle" d="M20 28 V18 a12 12 0 0 1 24 0 V28" fill="none" stroke="#1b2b4b" stroke-width="6" stroke-linecap="round" /></svg>
+          <p class="h-card-t">The data</p>
+          <p class="h-card-s">Kept in a folder your agent cannot open.</p>
+        </div>
+        <div id="h-synth" class="page h-card">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><rect x="8" y="12" width="48" height="40" rx="6" fill="none" stroke="#175f63" stroke-width="5" stroke-dasharray="7 6" /></svg>
+          <p class="h-card-t">A synthetic copy</p>
+          <p class="h-card-s">The same columns, made-up rows.</p>
+          <div id="h-bars" class="h-bars"><i style="width: 72%"></i><i style="width: 54%"></i><i style="width: 86%"></i></div>
+        </div>
+        <div id="h-agent2" class="agent-dot"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#crest-mark" /></svg></div>
+        <p id="h-count" class="h-count">Smallest count that may be printed:<span id="h-five" class="h-hand-5">5</span></p>
+        <p id="h-ok2" class="h-ok"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>A smaller count is held back</p>
+      </div>
+
+      <!-- 3 PLAN (28.2) -->
+      <div id="s-plan" class="clip" data-start="28.2" data-duration="12" data-track-index="2">
+        <div id="h-agent3" class="agent-dot"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#crest-mark" /></svg></div>
+        <div id="h-q2" class="qbox">
           <p class="qbox-who">Your agent</p>
           <p class="qbox-q">Which outcome should the study test first?</p>
           <div id="opt1" class="opt"><span>Liver injury</span><span class="opt-tag">Recommended</span></div>
           <div id="opt2" class="opt"><span>Any serious reaction</span></div>
         </div>
-      </div>
-
-      <!-- 5.4 PLAN: the answer becomes the analysis plan. -->
-      <div id="s-plan" class="clip" data-start="5.4" data-duration="3.4" data-track-index="4">
         <div id="plan" class="page plan">
           <p class="plan-head">Analysis plan</p>
           <p id="pl1" class="plan-line"><span class="k">Question</span> example-drug and liver injury</p>
           <p id="pl2" class="plan-line"><span class="k">Outcome</span> <mark>liver injury</mark></p>
           <p id="pl3" class="plan-line"><span class="k">Method</span> reporting odds ratio</p>
-          <p id="pl4" class="plan-line plan-sealed"><svg class="tick" viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>The plan came before the results</p>
+          <p id="pl4" class="plan-line plan-sealed" data-feature="analysis-plan"><svg class="tick" viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>The plan came before the results</p>
         </div>
+        <p id="h-later" class="h-later">Later…</p>
+        <div id="h-dev" class="page h-dev">
+          <p class="h-dev-h">Deviation</p>
+          <p id="h-dev-t" class="h-dev-t">A second outcome: any serious reaction</p>
+          <p id="h-dev-ok" class="h-ok"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>Declared in the paper</p>
+        </div>
+        <p id="h-e2" class="h-edit"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#pencil" /></svg>You changed it</p>
       </div>
 
-      <!-- 8.6 ANALYSE: the worked example's forest plot, drawn from its results. -->
-      <div id="s-plot" class="clip" data-start="8.6" data-duration="3.6" data-track-index="5">
-        <svg id="plot" class="plot" viewBox="0 0 1920 1080" aria-hidden="true">
+      <!-- 4 ANALYSE (40.2): the worked example's forest plot, drawn from its results. -->
+      <div id="s-plot" class="clip" data-start="40.2" data-duration="10.7" data-track-index="5">
+        <svg id="plot" class="plot" viewBox="0 110 1920 1080" aria-hidden="true">
           <line id="axis" x1="330" y1="760" x2="1650" y2="760" />
           <g id="ticks">
             <g class="tk"><line x1="330" y1="760" x2="330" y2="776" /><text x="330" y="820">0.5</text></g>
@@ -83,17 +132,21 @@
           <circle id="point" cx="1228.3" cy="520" r="17" />
           <text id="estimate" x="1103" y="462"><tspan id="est-point">3.84</tspan> (95% CI 2.89 to 5.12)</text>
         </svg>
+        <div id="h-res" class="h-res">
+          <p class="h-res-k">Result</p>
+          <p class="h-res-n"><span id="h-res-good">3.84</span><span id="h-res-bad">3.9</span></p>
+          <p class="h-res-s">Kept with the script and the data that made it.</p>
+          <p id="h-res-fail" class="h-res-fail">Edited by hand: the check fails.</p>
+        </div>
       </div>
 
-      <!-- 17.9 CHECK: the payoff. The ground floods teal; the page stays. -->
-      <div id="teal" class="clip flood teal-flood" data-start="19" data-duration="3.76" data-track-index="7"></div>
-      <!-- 11.6 WRITE onwards: the manuscript page, its sentence and the caught number. -->
-      <div id="s-page" class="clip" data-start="11.6" data-duration="11.3" data-track-index="8">
+      <!-- 5 WRITE (50.4) onwards: the manuscript page, its sentence and the caught number. -->
+      <div id="s-page" class="clip" data-start="50.4" data-duration="13" data-track-index="8">
         <div id="page-cam" class="page-cam">
           <div id="page" class="page manuscript">
             <p class="ms-title">Reporting of hepatic injury with example-drug: a disproportionality analysis of a synthetic spontaneous reporting database</p>
             <p class="ms-head">Results</p>
-            <p id="sentence" class="ms-body">Of <span id="typed" class="typed">4,000</span><span id="bound" class="bound">4000</span> reports, <span class="bound">77</span> described hepatic injury with example-drug. The reporting odds ratio was <span id="slot" class="bound slot">3.84</span> (95% CI <span class="bound">2.89</span> to <span class="bound">5.12</span>).</p>
+            <p id="sentence" class="ms-body">Of <span id="typed" class="typed">4,000</span><span id="bound" class="bound">4000</span> reports, <span class="bound">77</span> <span class="h-fix"><span id="w-old" class="h-x">described</span><span id="w-new" class="h-above">mentioned</span></span> hepatic injury with example-drug. The reporting odds ratio was <span id="slot" class="bound slot">3.84</span> (95% CI <span class="bound">2.89</span> to <span class="bound">5.12</span>).</p>
             <p class="ms-body ms-more">Reporting of hepatic injury is disproportionate for example-drug in these synthetic data. Disproportionality is not incidence and cannot establish risk.</p>
           </div>
         </div>
@@ -101,39 +154,55 @@
           <p id="catch-a" class="callout-text"><b>Typed by hand.</b><br />Not from the analysis.</p>
           <p id="catch-b" class="callout-text"><b>Linked to its result.</b></p>
         </div>
+        <p id="h-e5" class="h-edit"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#pencil" /></svg>You changed it</p>
+        <p id="h-ok5" class="h-ok h-ok5"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>Only the wording changed</p>
       </div>
 
-      <!-- The number that travels from the plot into the sentence. -->
-      <div id="fly" class="clip fly" data-start="11.55" data-duration="1.05" data-track-index="7">
+      <!-- The number that travels from the result into the sentence. -->
+      <div id="fly" class="clip fly" data-start="50.35" data-duration="1.15" data-track-index="7">
         <span id="fly-sans" class="fly-sans">3.84</span><span id="fly-serif" class="fly-serif">3.84</span>
       </div>
 
-      <!-- 18.0 CHECK: the seventeen gates, each in plain words. -->
-      <div id="s-checks" class="clip" data-start="19.1" data-duration="3.8" data-track-index="9">
-        <ol id="checks" class="checks">
-          <li data-gate="G0"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The manuscript can be read</li>
-          <li data-gate="G1"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Results are as the analysis wrote them</li>
-          <li data-gate="G2"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Every number comes from somewhere</li>
-          <li data-gate="G3"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Figures trace back to the results</li>
-          <li data-gate="G4"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The journal's limits are met</li>
-          <li data-gate="G5"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The reporting checklist is complete</li>
-          <li data-gate="G6"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>No AI leftovers or placeholders</li>
-          <li data-gate="G7"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Citations and quotes match their sources</li>
-          <li data-gate="G8"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>No result reported under two names</li>
-          <li data-gate="G9"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The Methods match the analysis</li>
-          <li data-gate="G10"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Every figure has been looked at</li>
-          <li data-gate="G11"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>A review panel's points are answered</li>
-          <li data-gate="G12"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>The plan came before the results</li>
-          <li data-gate="G13"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Every reviewer's point is answered</li>
-          <li data-gate="G14"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Abbreviations defined before use</li>
-          <li data-gate="G15"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Each model fits its variables</li>
-          <li data-gate="G16"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg>Variables match the data dictionary</li>
+      <!-- 6 CITE (63.4): the works the agent proposes are the example's own, invented. -->
+      <div id="s-cite" class="clip" data-start="63.4" data-duration="12" data-track-index="2">
+        <div id="h-agent6" class="agent-dot"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#crest-mark" /></svg></div>
+        <p id="h-found" class="h-found">Your agent proposes works the claim could cite. You choose.</p>
+        <div id="h-works" class="h-works">
+          <div class="h-work"><span id="h-pick1" class="h-pick"><svg viewBox="0 0 32 32"><use href="#tick" /></svg></span><p class="h-work-t">A disproportionality signal for a fictional drug class</p><p class="h-work-a">Fictional and Fictional, 2019</p><span id="h-st1" class="h-stored">Source stored, passage marked</span></div>
+          <div class="h-work"><span id="h-pick2" class="h-pick"><svg viewBox="0 0 32 32"><use href="#tick" /></svg></span><p class="h-work-t">Hepatic injury in a fictional national cohort, 2010–2019</p><p class="h-work-a">Fictional and Fictional, 2021</p><span id="h-st2" class="h-stored">Source stored, passage marked</span></div>
+          <div id="h-more" class="h-work h-more">and more, from PubMed, Europe PMC and OpenAlex</div>
+        </div>
+      </div>
+
+      <!-- 7 CHECK (75.4): the seventeen gates, counted; the ground floods teal on the drop. -->
+      <div id="s-check" class="clip" data-start="75.4" data-duration="9.8" data-track-index="9">
+        <p id="h-n17" class="h-n17">0</p>
+        <p id="h-n17-l" class="h-n17-l">checks</p>
+        <ol id="h-gates" class="h-gates">
+          <li data-gate="G0"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G1"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G2"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G3"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G4"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G5"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G6"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G7"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G8"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G9"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G10"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G11"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G12"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G13"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G14"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G15"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
+          <li data-gate="G16"><svg viewBox="0 0 32 32"><use href="#tick-light" /></svg></li>
         </ol>
       </div>
 
-      <!-- 21.6 CONFIRM: a co-author's question, as the co-author's page asks it (its own words and
-           buttons; the passage is the worked example's, its numbers as printed). -->
-      <div id="s-coauthor" class="clip" data-start="22.7" data-duration="3.7" data-track-index="10">
+      <!-- 8 CO-AUTHORS (85.2): a co-author's question, as the co-author's page asks it (its own
+           words and buttons; the passage is the worked example's, its numbers as printed), then
+           their edits in Word, brought back. -->
+      <div id="s-co" class="clip" data-start="85.2" data-duration="11.4" data-track-index="10">
         <div id="co-view" class="page co-view">
           <p class="co-who"><span class="co-avatar">AE</span>Ada Example, co-author</p>
           <p class="co-passage"><span class="co-quote">In a national cohort, the crude incidence was 14 per 100 000 person-years (Fictional and Fictional 2021), and a disproportionality signal has been reported for the drug class as a whole (ROR <mark>2.6</mark>) (Fictional and Fictional 2019).</span></p>
@@ -149,10 +218,38 @@
           <span class="co-btn co-unsure">Not sure</span>
           <span id="co-done" class="co-done"><svg viewBox="0 0 32 32"><use href="#tick" /></svg>1 of 20 done</span>
         </div>
+        <div id="h-word" class="page h-word">
+          <p class="h-word-h">Ada's edits, back from Word</p>
+          <p id="h-tc1" class="h-tc">Disproportionality is <span class="h-del">not incidence</span><span class="h-ins">not the same as incidence</span>…<span id="h-tc1-ok" class="h-ok"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>Wording taken</span></p>
+          <p id="h-tc2" class="h-tc">Of 4000 reports, <span class="h-del">77</span><span class="h-ins">78</span> mentioned hepatic injury…<span id="h-tc2-no" class="h-ok h-no"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#cross" /></svg>A number changed: the paragraph is refused</span></p>
+        </div>
       </div>
 
-      <!-- 24.9 APPROVE: the call only the person makes. -->
-      <div id="s-approve" class="clip" data-start="26" data-duration="4.1" data-track-index="10">
+      <!-- 9 CHANGE YOUR MIND (96.6) -->
+      <div id="s-change" class="clip" data-start="96.6" data-duration="11.8" data-track-index="2">
+        <div id="h-set" class="page h-set">
+          <p class="h-rb-head">Your paper's settings</p>
+          <p class="h-rb-line"><span class="k">Stage</span>drafting</p>
+          <p class="h-rb-line"><span class="k">Journal</span><span class="h-fix"><span id="h-set-x" class="h-x">Example Journal</span><span id="h-set-new" class="h-above">Demo Journal</span></span></p>
+          <p class="h-rb-line"><span class="k">English</span>British</p>
+        </div>
+        <p id="h-e9" class="h-edit"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#pencil" /></svg>You changed it</p>
+        <div id="h-agent9" class="agent-dot"><svg viewBox="-2 -1 60 30" aria-hidden="true"><use href="#crest-mark" /></svg></div>
+        <div id="h-q3" class="qbox">
+          <p class="qbox-who">Your agent</p>
+          <p class="qbox-q">Replace the journal? Its limits will apply.</p>
+          <div id="h-o3" class="opt"><span>Yes, replace it</span></div>
+          <div class="opt"><span>Not now</span></div>
+        </div>
+        <p id="h-ok9" class="h-ok"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>That setting changed. Every other kept.</p>
+        <div id="h-sum" class="h-sum">
+          <p class="h-sum-1"><span>Your words.</span> <span>Your plan.</span> <span>Your settings.</span> <span>Your co-authors' edits.</span></p>
+          <p id="h-sum-2" class="h-sum-2">Change any of them, at any time. The same seventeen checks hold the new version.</p>
+        </div>
+      </div>
+
+      <!-- 10 APPROVE (108.4): the call only the person makes. -->
+      <div id="s-approve" class="clip" data-start="108.4" data-duration="5.8" data-track-index="10">
         <div id="docs" class="docs">
           <div id="doc1" class="doc"><p class="doc-title">Covering letter</p><div class="doc-lines"></div></div>
           <div id="doc2" class="doc"><p class="doc-title doc-right">Supplement</p><div class="doc-lines"></div></div>
@@ -161,8 +258,8 @@
         <div id="approve" class="approve"><span id="approve-word">Approve</span></div>
       </div>
 
-      <!-- 28.4 END. -->
-      <div id="s-end" class="clip" data-start="29.5" data-duration="5" data-track-index="11">
+      <!-- END (114) -->
+      <div id="s-end" class="clip" data-hold data-start="114" data-duration="6.6" data-track-index="11">
         <img id="emblem" class="emblem" src="assets/emblem.svg" alt="" />
         <p id="wordmark" class="wordmark">manuscript-guard</p>
         <p id="tagline" class="tagline">Every number traceable to its source.</p>
@@ -172,22 +269,89 @@
         <p id="fine" class="fine">Scenes illustrated. The checks' findings are the worked example's.</p>
       </div>
 
+      <!-- Each chapter's tag, and the dots of the ten. -->
+      <p id="c1" class="clip h-chap" data-start="7" data-duration="11.5" data-track-index="12"><b>1</b>Start</p>
+      <p id="c2" class="clip h-chap" data-start="18.6" data-duration="9.5" data-track-index="12"><b>2</b>Data</p>
+      <p id="c3" class="clip h-chap" data-start="28.2" data-duration="11.9" data-track-index="12"><b>3</b>Plan</p>
+      <p id="c4" class="clip h-chap on-navy" data-start="40.2" data-duration="10.1" data-track-index="12"><b>4</b>Analyse</p>
+      <p id="c5" class="clip h-chap" data-start="50.4" data-duration="12.9" data-track-index="12"><b>5</b>Write</p>
+      <p id="c6" class="clip h-chap" data-start="63.4" data-duration="11.9" data-track-index="12"><b>6</b>Cite</p>
+      <p id="c7" class="clip h-chap" data-start="75.4" data-duration="9.7" data-track-index="12"><b>7</b>Check</p>
+      <p id="c8" class="clip h-chap" data-start="85.2" data-duration="11.3" data-track-index="12"><b>8</b>Co-authors</p>
+      <p id="c9" class="clip h-chap" data-start="96.6" data-duration="11.7" data-track-index="12"><b>9</b>Change your mind</p>
+      <p id="c10" class="clip h-chap" data-start="108.4" data-duration="5.7" data-track-index="12"><b>10</b>Approve</p>
+      <div id="prog" class="clip h-prog" data-start="7" data-duration="107.2" data-track-index="13" aria-hidden="true">
+        <i style="left: 0px"></i><i style="left: 24px"></i><i style="left: 48px"></i><i style="left: 72px"></i><i style="left: 96px"></i><i style="left: 120px"></i><i style="left: 144px"></i><i style="left: 168px"></i><i style="left: 192px"></i><i style="left: 216px"></i>
+      </div>
+
+      <!-- The bar: what you decide, what your agent does, what manuscript-guard brings. -->
+      <div id="dock" class="clip h-dock" data-start="5" data-duration="109.2" data-track-index="14">
+        <div class="h-cell h-you">
+          <p class="h-lab">You decide</p>
+          <p id="y1" class="h-t">Answer each question. Change any answer before you say yes.</p>
+          <p id="y2" class="h-t">Say where the data are, and the smallest count to print.</p>
+          <p id="y3" class="h-t">Choose the outcome. Approve the plan, or change it later.</p>
+          <p id="y4" class="h-t">Read the code, or have someone you trust read it.</p>
+          <p id="y5" class="h-t">Reword any sentence you like.</p>
+          <p id="y6" class="h-t">Choose the works you cite.</p>
+          <p id="y7" class="h-t">Read what fails, and why.</p>
+          <p id="y8" class="h-t">Send each co-author their page. Read their answers.</p>
+          <p id="y9" class="h-t">Change the journal, the stage, anything.</p>
+          <p id="y10" class="h-t">Approve. Only a person can.</p>
+        </div>
+        <div class="h-cell h-agent">
+          <p class="h-lab"><span class="h-dot"></span>Your agent</p>
+          <p id="a1" class="h-t">Asks one decision at a time, then reads them all back.</p>
+          <p id="a2" class="h-t">Writes its code on a synthetic copy of the data.</p>
+          <p id="a3" class="h-t">Drafts the plan, section by section.</p>
+          <p id="a4" class="h-t">Writes the analysis and runs it.</p>
+          <p id="a5" class="h-t">Drafts the text and ties each number to its result.</p>
+          <p id="a6" class="h-t">Proposes works, and stores each source with its passage.</p>
+          <p id="a7" class="h-t">Fixes what fails. It never decides that the paper passes.</p>
+          <p id="a8" class="h-t">Brings their edits in Word back into the paper.</p>
+          <p id="a9" class="h-t">Has to ask you before it replaces the journal.</p>
+          <p id="a10" class="h-t">Cannot approve for you. It has to ask.</p>
+        </div>
+        <div class="h-cell h-mg">
+          <p class="h-lab"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#tick" /></svg>manuscript-guard</p>
+          <p id="m1" class="h-t" data-feature="setup-conversation">Writes the project exactly as you answered.</p>
+          <p id="m2" class="h-t" data-feature="vault small-counts">Keeps the data from your agent. Holds small counts back.</p>
+          <p id="m3" class="h-t" data-feature="analysis-plan">The plan comes first. A later change must be declared.</p>
+          <p id="m4" class="h-t" data-feature="emit-results results-current">Keeps each result with what made it. One edited by hand fails.</p>
+          <p id="m5" class="h-t" data-feature="bindings reworded">A number typed by hand fails. An edit must keep the numbers.</p>
+          <p id="m6" class="h-t" data-feature="search sources-gathered passages lookups">Asks the registries, and flags a retracted work.</p>
+          <p id="m7" class="h-t" data-feature="check">Runs every check, offline, with no model.</p>
+          <p id="m8" class="h-t" data-feature="co-author-checks word-roundtrip">Takes their wording. Refuses a paragraph whose number changed.</p>
+          <p id="m9" class="h-t" data-feature="settings">Changes that one setting and keeps every other.</p>
+          <p id="m10" class="h-t" data-feature="approvals">Records who approved, and when.</p>
+        </div>
+      </div>
+
       <!-- Titles: each lands, holds still, and leaves. -->
-      <h2 id="t-ask" class="clip title" data-start="3" data-duration="2.8" data-track-index="12"><span>You</span> <span>answer</span> <span>in</span> <span>plain</span> <span>words</span></h2>
-      <h2 id="t-plan" class="clip title" data-start="5.9" data-duration="2.6" data-track-index="12"><span>Your</span> <span class="accent">agent</span> <span>plans</span> <span>it</span></h2>
-      <h2 id="t-analyse" class="clip title on-navy" data-start="9.1" data-duration="2.5" data-track-index="12"><span>runs</span> <span>the</span> <span>analysis</span></h2>
-      <h2 id="t-write" class="clip title" data-start="12.3" data-duration="2.2" data-track-index="12"><span>and</span> <span>writes</span> <span>the</span> <span>paper</span></h2>
-      <h2 id="t-catch" class="clip title" data-start="14.7" data-duration="4.4" data-track-index="12"><span>A</span> <span>slip</span> <span>is</span> <span>caught</span> <span>at</span> <span>once</span></h2>
-      <h2 id="t-check" class="clip title on-navy" data-start="19.4" data-duration="3.02" data-track-index="12"><span>Checked</span> <span>by</span> <span class="accent">code,</span> <span>not</span> <span>by</span> <span>AI</span></h2>
-      <p id="t-check2" class="clip subtitle on-teal" data-start="20.6" data-duration="1.82" data-track-index="13">The same answer, every time.</p>
-      <h2 id="t-confirm" class="clip title" data-start="23" data-duration="3.1" data-track-index="12"><span>Co-authors</span> <span>confirm</span> <span>each</span> <span>source</span></h2>
-      <h2 id="t-approve" class="clip title" data-start="26.3" data-duration="1.9" data-track-index="12"><span>Only</span> <span>you</span> <span>can</span> <span>approve</span></h2>
-      <h2 id="t-ready" class="clip title" data-start="28.3" data-duration="1.3" data-track-index="12"><span>Ready</span> <span>to</span> <span>submit</span></h2>
+      <h2 id="t1" class="clip title h-title" data-start="7.2" data-duration="11.2" data-track-index="15"><span>You</span> <span>answer.</span> <span>Your</span> <span class="accent">agent</span> <span>asks.</span></h2>
+      <h2 id="t2" class="clip title h-title" data-start="18.8" data-duration="9.2" data-track-index="15"><span>Your</span> <span>data</span> <span>stay</span> <span>yours</span></h2>
+      <h2 id="t3" class="clip title h-title" data-start="28.4" data-duration="11.5" data-track-index="15"><span>Your</span> <span>plan</span> <span>comes</span> <span>first</span></h2>
+      <h2 id="t4" class="clip title h-title on-navy" data-start="40.6" data-duration="9.6" data-track-index="15"><span>Your</span> <span class="accent">agent</span> <span>runs</span> <span>the</span> <span>analysis</span></h2>
+      <h2 id="t5a" class="clip title h-title" data-start="50.8" data-duration="2.1" data-track-index="15"><span>and</span> <span>writes</span> <span>the</span> <span>paper</span></h2>
+      <h2 id="t5b" class="clip title h-title" data-start="53" data-duration="4.5" data-track-index="15"><span>A</span> <span>slip</span> <span>is</span> <span>caught</span> <span>at</span> <span>once</span></h2>
+      <h2 id="t5c" class="clip title h-title" data-start="58.4" data-duration="4.6" data-track-index="15"><span>You</span> <span>reword</span> <span>it.</span> <span>The</span> <span class="accent">numbers</span> <span>hold.</span></h2>
+      <h2 id="t6" class="clip title h-title" data-start="63.6" data-duration="11.5" data-track-index="15"><span>You</span> <span>choose</span> <span>what</span> <span>to</span> <span>cite</span></h2>
+      <h2 id="t7" class="clip title h-title on-navy" data-start="77.8" data-duration="7.2" data-track-index="15"><span>Checked</span> <span>by</span> <span class="accent">code,</span> <span>not</span> <span>by</span> <span>AI</span></h2>
+      <p id="t7b" class="clip subtitle h-sub on-teal" data-start="78.9" data-duration="6.1" data-track-index="16">The same answer, every time. Offline, with no model.</p>
+      <h2 id="t8" class="clip title h-title" data-start="85.4" data-duration="11" data-track-index="15"><span>Co-authors</span> <span>confirm</span> <span>each</span> <span>source</span></h2>
+      <h2 id="t9" class="clip title h-title" data-start="96.8" data-duration="6.2" data-track-index="15"><span>Change</span> <span>your</span> <span>mind</span></h2>
+      <h2 id="t10" class="clip title h-title" data-start="108.6" data-duration="5.4" data-track-index="15"><span>Only</span> <span>you</span> <span>approve</span></h2>
+      <p id="t10b" class="clip subtitle h-sub" data-start="109.6" data-duration="4.4" data-track-index="16">The submission pack follows, once every check passes.</p>
 
       <!-- The person's hand on the mouse. -->
-      <div id="cur1" class="clip cursor" data-start="3.4" data-duration="1.6" data-track-index="14"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
-      <div id="cur2" class="clip cursor" data-start="23.8" data-duration="1.5" data-track-index="14"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
-      <div id="cur3" class="clip cursor" data-start="26.2" data-duration="1.3" data-track-index="14"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur1" class="clip cursor" data-start="8.7" data-duration="2.1" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur2" class="clip cursor" data-start="14.3" data-duration="1.9" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur3" class="clip cursor" data-start="29" data-duration="1.8" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur4" class="clip cursor" data-start="45.2" data-duration="1.6" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur5" class="clip cursor" data-start="64.8" data-duration="2.6" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur6" class="clip cursor" data-start="86.4" data-duration="1.8" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur7" class="clip cursor" data-start="99.3" data-duration="1.6" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
+      <div id="cur8" class="clip cursor" data-start="108.6" data-duration="1.3" data-track-index="17"><svg viewBox="0 0 24 36"><use href="#arrow" /></svg></div>
 
       <svg class="defs" aria-hidden="true">
         <defs>
@@ -207,6 +371,14 @@
             <circle cx="16" cy="16" r="15" fill="#f6f4ee" />
             <path d="M9 16.5l4.6 4.6L23.5 11" fill="none" stroke="#175f63" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
           </symbol>
+          <symbol id="cross" viewBox="0 0 32 32">
+            <circle cx="16" cy="16" r="15" fill="#c9502f" />
+            <path d="M11 11l10 10M21 11L11 21" fill="none" stroke="#f6f4ee" stroke-width="3.2" stroke-linecap="round" />
+          </symbol>
+          <symbol id="pencil" viewBox="0 0 32 32">
+            <path d="M6 24.5V27h2.5L23 12.5 20.5 10 6 24.5z" fill="#1b2b4b" />
+            <path d="M22 8.5l2.5-2.5 2.5 2.5-2.5 2.5z" fill="#1b2b4b" />
+          </symbol>
           <symbol id="arrow" viewBox="0 0 24 36">
             <path d="M2 2 L2 29 L8.6 22.8 L13 33 L17.6 31 L13.2 21 L22 21 Z" fill="#1d2840" stroke="#fffdf8" stroke-width="2" stroke-linejoin="round" />
           </symbol>
@@ -220,17 +392,7 @@
       const CAMERA = "power2.inOut";
       const LEAVE = "power3.in";
 
-      // Where an element sits on the stage, from layout alone: what its transforms do not move.
-      function spot(el) {
-        let x = 0, y = 0, node = el;
-        while (node && node.dataset.compositionId !== "idea") {
-          x += node.offsetLeft;
-          y += node.offsetTop;
-          node = node.offsetParent;
-        }
-        return { x, y, w: el.offsetWidth, h: el.offsetHeight };
-      }
-      // Where an element is drawn now, on the stage's own scale (for the plot's SVG text).
+      // Where an element is drawn now, on the stage's own scale.
       function seen(id) {
         const stage = document.querySelector('[data-composition-id="idea"]').getBoundingClientRect();
         const box = document.getElementById(id).getBoundingClientRect();
@@ -239,149 +401,301 @@
       }
       // A title's words blur in 70 ms apart, hold still, and blur out together.
       function title(id, at, until) {
-        const words = `#${id} span`;
-        tl.fromTo(words, { opacity: 0, filter: "blur(8px)" },
+        tl.fromTo(`#${id} span`, { opacity: 0, filter: "blur(8px)" },
           { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out", stagger: 0.07 }, at);
         tl.to(`#${id}`, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, until - 0.22);
       }
-      function cursorTo(id, from, to, at, travel, click) {
+      function line(id, at, until) {
+        tl.fromTo(`#${id}`, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.22 }, at);
+        tl.to(`#${id}`, { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, until - 0.22);
+      }
+      function enter(targets, at, from = { y: 30 }) {
+        tl.fromTo(targets, { opacity: 0, filter: "blur(10px)", ...from },
+          { opacity: 1, filter: "blur(0px)", x: 0, y: 0, scale: 1, duration: 0.5, ease: ARRIVE }, at);
+      }
+      function leave(targets, at) {
+        tl.to(targets, { opacity: 0, filter: "blur(10px)", duration: 0.28, ease: LEAVE }, at);
+      }
+      function write(target, at, duration = 0.5) {
+        tl.fromTo(target, { clipPath: "inset(-20% 100% -20% 0)" }, { clipPath: "inset(-20% 0% -20% 0)", duration, ease: "power1.inOut" }, at);
+      }
+      function pop(target, at) {
+        tl.fromTo(target, { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(2)" }, at);
+      }
+      function click(target, at) {
+        tl.to(target, { scale: 0.95, duration: 0.08 }, at);
+        tl.to(target, { scale: 1, duration: 0.18, ease: "power2.out" }, at + 0.08);
+      }
+      // An edit: the old words struck through, the new ones written above in the person's hand.
+      function edit(old, fresh, badge, at) {
+        tl.fromTo(old, { backgroundSize: "0% 4px" }, { backgroundSize: "100% 4px", duration: 0.3, ease: "power2.out" }, at);
+        tl.to(old, { color: "#8b93a3", duration: 0.3 }, at);
+        tl.set(fresh, { display: "inline-block" }, at + 0.3);
+        write(fresh, at + 0.3, 0.6);
+        pop(badge, at + 0.8);
+      }
+      function cursorTo(id, from, to, at, travel, press) {
         tl.fromTo(`#${id}`, { x: from[0], y: from[1] },
           { x: to[0], y: to[1], duration: travel, ease: "power3.out" }, at);
-        tl.to(`#${id} svg`, { scale: 0.86, duration: 0.08, ease: "power2.in", transformOrigin: "10% 6%" }, click);
-        tl.to(`#${id} svg`, { scale: 1, duration: 0.16, ease: "power2.out" }, click + 0.08);
+        tl.to(`#${id} svg`, { scale: 0.86, duration: 0.08, ease: "power2.in", transformOrigin: "10% 6%" }, press);
+        tl.to(`#${id} svg`, { scale: 1, duration: 0.16, ease: "power2.out" }, press + 0.08);
+      }
+      // A chapter: its dot, its tag, and the bar's three lines, each in turn.
+      function chapter(n, at, until) {
+        const dot = `#prog i:nth-child(${n})`;
+        tl.to(dot, { backgroundColor: "#175f63", scaleX: 2.2, duration: 0.3, ease: ARRIVE }, at);
+        tl.to(dot, { scaleX: 1, backgroundColor: "#7fa9ab", duration: 0.3 }, until);
+        tl.fromTo(`#c${n}`, { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, at + 0.05);
+        tl.to(`#c${n}`, { opacity: 0, duration: 0.2 }, until - 0.3);
+        [`#y${n}`, `#a${n}`, `#m${n}`].forEach((id, i) => {
+          tl.fromTo(id, { opacity: 0, y: 14, filter: "blur(6px)" },
+            { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.4, ease: ARRIVE }, at + 0.55 + i * 0.4);
+          tl.to(id, { opacity: 0, filter: "blur(6px)", duration: 0.22, ease: LEAVE }, until - 0.3);
+        });
       }
 
       // HOOK
       tl.set("#qcard", { rotation: -1.5 }, 0);
+      tl.set("#docs", { scale: 0.86, transformOrigin: "50% 100%" }, 0);
       tl.fromTo("#q-pen path", { strokeDashoffset: 620 }, { strokeDashoffset: 0, duration: 0.55, ease: "power1.inOut" }, 0.35);
       tl.fromTo("#qnote", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.7, ease: "power1.inOut" }, 1.0);
-      // The card becomes the person's message, top left.
-      tl.to("#qnote", { opacity: 0, filter: "blur(6px)", duration: 0.2, ease: LEAVE }, 2.6);
-      tl.to("#qcard", { x: 500, y: -96, scale: 0.44, rotation: -1, duration: 0.6, ease: CAMERA }, 2.6);
-      tl.to("#qcard", { filter: "blur(4px)", duration: 0.3, ease: "power2.in", yoyo: true, repeat: 1 }, 2.6);
-      tl.to("#qcard", { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: LEAVE }, 5.5);
+      tl.to("#qnote", { opacity: 0, filter: "blur(6px)", duration: 0.25, ease: LEAVE }, 3.0);
+      tl.fromTo("#hookline span", { opacity: 0, y: 18, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: ARRIVE, stagger: 0.5 }, 3.3);
+      tl.fromTo("#dock", { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.6, ease: ARRIVE }, 5.1);
+      tl.fromTo("#dock .h-lab", { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.25 }, 5.4);
+      leave(["#qcard", "#hookline"], 6.45);
 
-      // ASK
-      tl.fromTo("#agent", { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.5)" }, 2.9);
-      tl.fromTo("#qbox", { opacity: 0, scaleX: 0.08, filter: "blur(12px)" },
-        { opacity: 1, scaleX: 1, filter: "blur(0px)", duration: 0.42, ease: "power3.out" }, 3.1);
-      tl.fromTo("#qbox > *", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.07 }, 3.22);
-      cursorTo("cur1", [1500, 1000], [700, 640], 3.4, 0.8, 4.4);
-      tl.to("#opt1", { backgroundColor: "#e3efee", borderColor: "#175f63", duration: 0.15 }, 4.45);
-      tl.to(["#agent", "#opt2", "#qbox .qbox-who", "#qbox .qbox-q"], { opacity: 0, filter: "blur(6px)", duration: 0.22, ease: LEAVE }, 5.3);
-      tl.to("#qbox", { backgroundColor: "rgba(255,253,248,0)", boxShadow: "0 0 0 rgba(0,0,0,0)", duration: 0.2 }, 5.3);
+      // 1 START
+      chapter(1, 7.0, 18.6);
+      title("t1", 7.2, 18.4);
+      pop("#h-agent1", 7.3);
+      tl.fromTo("#h-q1", { opacity: 0, scaleX: 0.08, filter: "blur(12px)" },
+        { opacity: 1, scaleX: 1, filter: "blur(0px)", duration: 0.42, ease: "power3.out" }, 7.5);
+      tl.fromTo("#h-q1 > *", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.08 }, 7.62);
+      cursorTo("cur1", [1500, 1000], [640, 498], 8.8, 0.8, 9.8);
+      tl.to("#h-o1", { backgroundColor: "#e3efee", borderColor: "#175f63", duration: 0.15 }, 9.85);
+      leave(["#h-q1", "#h-agent1"], 10.75);
+      enter("#h-rb", 11.0, { scale: 0.94 });
+      tl.fromTo("#h-rb .h-rb-line", { clipPath: "inset(-20% 100% -20% 0)" },
+        { clipPath: "inset(-20% 0% -20% 0)", duration: 0.35, ease: "power1.inOut", stagger: 0.3 }, 11.3);
+      tl.set("#h-rb-new", { clipPath: "inset(-20% 100% -20% 0)" }, 0);
+      tl.fromTo("#h-rb-yes", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.3 }, 12.6);
+      edit("#h-rb-x", "#h-rb-new", "#h-e1", 13.1);
+      cursorTo("cur2", [1400, 1000], [700, 640], 14.4, 0.8, 15.4);
+      click("#h-rb-yes", 15.4);
+      tl.fromTo("#h-ok1", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 15.8);
+      leave(["#h-rb", "#h-e1", "#h-ok1"], 18.15);
 
-      // PLAN: the chosen answer widens into the page.
-      tl.fromTo("#plan", { x: -494, y: 356, scaleX: 1.01, scaleY: 0.135, opacity: 0 },
-        { x: 0, y: 0, scaleX: 1, scaleY: 1, opacity: 1, duration: 0.6, ease: "power3.out" }, 5.4);
-      tl.to("#opt1", { opacity: 0, filter: "blur(6px)", duration: 0.18 }, 5.52);
-      tl.fromTo("#plan .plan-head", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 5.6);
-      ["#pl1", "#pl2", "#pl3", "#pl4"].forEach((id, i) => {
-        tl.fromTo(id, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "power1.inOut" }, 5.75 + i * 0.4);
-      });
-      // ANALYSE: through the Method line into navy.
-      tl.to("#plan", { scale: 2.4, transformOrigin: "17% 43%", opacity: 0, filter: "blur(10px)", duration: 0.5, ease: LEAVE }, 8.3);
-      tl.fromTo("#flood", { clipPath: "circle(0% at 51% 48%)" }, { clipPath: "circle(150% at 51% 48%)", duration: 0.55, ease: "power3.in" }, 8.4);
-      tl.fromTo("#axis", { attr: { x2: 330 } }, { attr: { x2: 1650 }, duration: 0.45, ease: "power2.out" }, 8.95);
-      tl.fromTo("#ticks .tk", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.05 }, 9.1);
-      tl.fromTo("#axis-title", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25 }, 9.25);
-      tl.fromTo("#null-line", { attr: { y1: 760 } }, { attr: { y1: 370 }, duration: 0.35, ease: "power2.out" }, 9.3);
-      tl.fromTo(["#null-label", "#row-label"], { opacity: 0 }, { opacity: 1, duration: 0.25, stagger: 0.1 }, 9.45);
-      tl.fromTo("#point", { attr: { r: 0 } }, { attr: { r: 17 }, duration: 0.45, ease: "back.out(2)" }, 9.55);
-      tl.fromTo("#ci", { attr: { x1: 1228.3, x2: 1228.3 } }, { attr: { x1: 1103, x2: 1355 }, duration: 0.5, ease: ARRIVE }, 9.7);
-      tl.fromTo(["#ci-lo", "#ci-hi"], { opacity: 0 }, { opacity: 1, duration: 0.15 }, 10.1);
-      tl.fromTo("#estimate", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power1.inOut" }, 10.1);
-      // WRITE: 3.84 carries across; the ground floods back to paper.
-      tl.set("#est-point", { opacity: 0 }, 11.55);
-      tl.to(["#axis", "#ticks", "#axis-title", "#null-line", "#null-label", "#row-label", "#ci", "#ci-lo", "#ci-hi", "#point", "#estimate"],
-        { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 11.55);
-      tl.to("#flood", { clipPath: "circle(0% at 64% 42%)", duration: 0.5, ease: CAMERA }, 11.65);
+      // 2 DATA
+      chapter(2, 18.6, 28.2);
+      title("t2", 18.8, 28.0);
+      enter("#h-vault", 18.9);
+      tl.fromTo("#h-shackle", { y: -8 }, { y: 0, duration: 0.25, ease: "back.out(3)" }, 19.4);
+      enter("#h-synth", 19.8);
+      pop("#h-agent2", 20.3);
+      tl.fromTo("#h-bars i", { scaleX: 0, transformOrigin: "0 50%" }, { scaleX: 1, duration: 0.45, ease: "power2.out", stagger: 0.25 }, 21.0);
+      enter("#h-count", 22.7);
+      tl.fromTo("#h-five", { clipPath: "inset(-30% 100% -30% 0)" }, { clipPath: "inset(-30% 0% -30% 0)", duration: 0.35 }, 23.4);
+      tl.fromTo("#h-ok2", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 24.3);
+      leave(["#h-vault", "#h-synth", "#h-agent2", "#h-count", "#h-ok2"], 27.75);
+
+      // 3 PLAN
+      chapter(3, 28.2, 40.2);
+      title("t3", 28.4, 39.9);
+      pop("#h-agent3", 28.5);
+      tl.fromTo("#h-q2", { opacity: 0, scaleX: 0.08, filter: "blur(12px)" },
+        { opacity: 1, scaleX: 1, filter: "blur(0px)", duration: 0.42, ease: "power3.out" }, 28.7);
+      tl.fromTo("#h-q2 > *", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.07 }, 28.82);
+      cursorTo("cur3", [1500, 1000], [700, 496], 29.1, 0.8, 30.1);
+      tl.to("#opt1", { backgroundColor: "#e3efee", borderColor: "#175f63", duration: 0.15 }, 30.15);
+      tl.to(["#h-agent3", "#opt2", "#h-q2 .qbox-who", "#h-q2 .qbox-q"], { opacity: 0, filter: "blur(6px)", duration: 0.22, ease: LEAVE }, 30.8);
+      tl.to("#h-q2", { backgroundColor: "rgba(255,253,248,0)", boxShadow: "0 0 0 rgba(0,0,0,0)", duration: 0.2 }, 30.8);
+      // The chosen answer widens into the plan.
+      tl.fromTo("#plan", { x: -488, y: 225, scaleX: 1.01, scaleY: 0.16, opacity: 0 },
+        { x: 0, y: 0, scaleX: 1, scaleY: 1, opacity: 1, duration: 0.6, ease: "power3.out" }, 30.9);
+      tl.to("#opt1", { opacity: 0, filter: "blur(6px)", duration: 0.18 }, 31.02);
+      tl.fromTo("#plan .plan-head", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 31.1);
+      ["#pl1", "#pl2", "#pl3", "#pl4"].forEach((id, i) => write(id, 31.25 + i * 0.4, 0.45));
+      tl.to("#plan", { x: -560, scale: 0.8, duration: 0.6, ease: CAMERA }, 33.8);
+      tl.fromTo("#h-later", { clipPath: "inset(-30% 100% -30% 0)" }, { clipPath: "inset(-30% 0% -30% 0)", duration: 0.4 }, 34.3);
+      enter("#h-dev", 34.7, { x: 40 });
+      write("#h-dev-t", 35.1, 0.7);
+      pop("#h-e2", 35.7);
+      tl.fromTo("#h-dev-ok", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 36.6);
+      leave(["#plan", "#h-later", "#h-dev", "#h-e2"], 39.7);
+
+      // 4 ANALYSE: into navy, the plot, then its result, kept.
+      chapter(4, 40.2, 50.4);
+      title("t4", 40.6, 49.9);
+      tl.fromTo("#flood", { clipPath: "circle(0% at 50% 48%)" }, { clipPath: "circle(150% at 50% 48%)", duration: 0.55, ease: "power3.in" }, 40.25);
+      tl.fromTo("#axis", { attr: { x2: 330 } }, { attr: { x2: 1650 }, duration: 0.45, ease: "power2.out" }, 40.85);
+      tl.fromTo("#ticks .tk", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.05 }, 41.0);
+      tl.fromTo("#axis-title", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25 }, 41.15);
+      tl.fromTo("#null-line", { attr: { y1: 760 } }, { attr: { y1: 370 }, duration: 0.35, ease: "power2.out" }, 41.2);
+      tl.fromTo(["#null-label", "#row-label"], { opacity: 0 }, { opacity: 1, duration: 0.25, stagger: 0.1 }, 41.35);
+      tl.fromTo("#point", { attr: { r: 0 } }, { attr: { r: 17 }, duration: 0.45, ease: "back.out(2)" }, 41.45);
+      tl.fromTo("#ci", { attr: { x1: 1228.3, x2: 1228.3 } }, { attr: { x1: 1103, x2: 1355 }, duration: 0.5, ease: ARRIVE }, 41.6);
+      tl.fromTo(["#ci-lo", "#ci-hi"], { opacity: 0 }, { opacity: 1, duration: 0.15 }, 42.0);
+      tl.fromTo("#estimate", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power1.inOut" }, 42.0);
+      tl.to("#plot", { scale: 0.6, x: 40, y: 40, transformOrigin: "0px 360px", duration: 0.7, ease: CAMERA }, 43.8);
+      enter("#h-res", 44.2, { x: 50 });
+      cursorTo("cur4", [1700, 1000], [1250, 420], 45.3, 0.6, 46.0);
+      tl.to("#h-res-good", { opacity: 0, duration: 0.12 }, 46.05);
+      tl.to("#h-res-bad", { opacity: 1, duration: 0.12 }, 46.05);
+      tl.fromTo("#h-res-fail", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3 }, 46.35);
+      tl.to("#h-res-bad", { opacity: 0, duration: 0.15 }, 48.3);
+      tl.to("#h-res-good", { opacity: 1, duration: 0.15 }, 48.3);
+      tl.to("#h-res-fail", { opacity: 0, duration: 0.2 }, 48.3);
+      tl.to("#plot", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 49.6);
+
+      // 5 WRITE: 3.84 carries across; the ground floods back to paper.
+      chapter(5, 50.4, 63.4);
+      title("t5a", 50.8, 52.9);
+      tl.set("#page-cam", { scale: 0.84, x: 90, transformOrigin: "960px 236px" }, 0);
+      tl.set("#w-new", { clipPath: "inset(-20% 100% -20% 0)" }, 0);
+      tl.set("#h-res-good", { opacity: 0 }, 50.4);
+      tl.to("#h-res", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 50.4);
+      tl.to("#flood", { clipPath: "circle(0% at 64% 42%)", duration: 0.5, ease: CAMERA }, 50.5);
       tl.fromTo("#page", { opacity: 0, scale: 0.94, filter: "blur(10px)" },
-        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 11.75);
-      tl.fromTo("#fly", { x: () => seen("est-point").x, y: () => seen("est-point").y, scale: 1 }, {
-        x: () => spot(document.getElementById("slot")).x,
-        y: () => spot(document.getElementById("slot")).y,
-        scale: 34 / 44, duration: 0.7, ease: CAMERA, immediateRender: false,
-      }, 11.55);
-      tl.to("#fly", { filter: "blur(6px)", duration: 0.35, ease: "power2.in", yoyo: true, repeat: 1 }, 11.55);
-      tl.fromTo("#fly-serif", { opacity: 0 }, { opacity: 1, duration: 0.25 }, 11.85);
-      tl.fromTo("#fly-sans", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 11.85);
-      tl.fromTo("#slot", { opacity: 0 }, { opacity: 1, duration: 0.08 }, 12.25);
-      tl.to("#fly", { opacity: 0, duration: 0.08 }, 12.3);
-      tl.fromTo("#slot", { backgroundSize: "100% 0px" }, { backgroundSize: "100% 4px", duration: 0.3 }, 12.35);
-
+        { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 50.6);
+      tl.fromTo("#fly", { x: () => seen("h-res-good").x, y: () => seen("h-res-good").y + 18, scale: 96 / 44 }, {
+        x: () => seen("slot").x,
+        y: () => seen("slot").y,
+        scale: (36 * 0.84) / 44, duration: 0.75, ease: CAMERA, immediateRender: false,
+      }, 50.4);
+      tl.to("#fly", { filter: "blur(6px)", duration: 0.35, ease: "power2.in", yoyo: true, repeat: 1 }, 50.4);
+      tl.fromTo("#fly-serif", { opacity: 0 }, { opacity: 1, duration: 0.25 }, 50.75);
+      tl.fromTo("#fly-sans", { opacity: 1 }, { opacity: 0, duration: 0.25 }, 50.75);
+      tl.fromTo("#slot", { opacity: 0 }, { opacity: 1, duration: 0.08 }, 51.15);
+      tl.to("#fly", { opacity: 0, duration: 0.08 }, 51.2);
+      tl.fromTo("#slot", { backgroundSize: "100% 0px" }, { backgroundSize: "100% 4px", duration: 0.3 }, 51.25);
       // CATCH: push in on the number typed by hand.
-      tl.to("#page-cam", { scale: 1.55, x: 40, y: 110, transformOrigin: "720px 505px", duration: 0.6, ease: CAMERA }, 14.5);
-      tl.to("#typed", { color: "#c9502f", duration: 0.25 }, 14.85);
-      tl.fromTo("#typed", { backgroundSize: "0% 6px" }, { backgroundSize: "100% 6px", duration: 0.3, ease: "power2.out" }, 14.85);
-      tl.to(["#page .ms-more", "#page .ms-title", "#page .ms-head"], { opacity: 0.18, duration: 0.3 }, 14.85);
-      tl.to(["#page .ms-more", "#page .ms-title", "#page .ms-head"], { opacity: 1, duration: 0.3 }, 18.9);
-      tl.fromTo("#catch", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: ARRIVE }, 15.05);
-      tl.fromTo("#catch-a", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 15.15);
+      title("t5b", 53.0, 57.5);
+      tl.to("#page-cam", { scale: 1.3, x: -150, y: -200, duration: 0.6, ease: CAMERA }, 52.9);
+      tl.to("#typed", { color: "#c9502f", duration: 0.25 }, 53.35);
+      tl.fromTo("#typed", { backgroundSize: "0% 6px" }, { backgroundSize: "100% 6px", duration: 0.3, ease: "power2.out" }, 53.35);
+      tl.to(["#page .ms-more", "#page .ms-title", "#page .ms-head"], { opacity: 0, duration: 0.3 }, 53.35);
+      tl.fromTo("#catch", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: ARRIVE }, 53.55);
+      tl.fromTo("#catch-a", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 53.65);
       // The agent links it to its result: the typed 4,000 gives way to the bound 4000.
-      tl.to("#typed", { opacity: 0, filter: "blur(4px)", duration: 0.18 }, 17);
-      tl.set("#typed", { display: "none" }, 17.18);
-      tl.set("#bound", { display: "inline" }, 17.18);
-      tl.fromTo("#bound", { opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 17.18);
-      tl.to("#catch", { borderLeftColor: "#175f63", duration: 0.2 }, 17.1);
-      tl.to("#catch-a", { opacity: 0, filter: "blur(6px)", duration: 0.15 }, 17.1);
-      tl.fromTo("#catch-b", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 17.25);
-      tl.to("#catch", { opacity: 0, y: 16, duration: 0.25, ease: LEAVE }, 18.85);
+      tl.to("#typed", { opacity: 0, filter: "blur(4px)", duration: 0.18 }, 55.5);
+      tl.set("#typed", { display: "none" }, 55.68);
+      tl.set("#bound", { display: "inline" }, 55.68);
+      tl.fromTo("#bound", { opacity: 0, filter: "blur(4px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 55.68);
+      tl.to("#catch", { borderLeftColor: "#175f63", duration: 0.2 }, 55.6);
+      tl.to("#catch-a", { opacity: 0, filter: "blur(6px)", duration: 0.15 }, 55.6);
+      tl.fromTo("#catch-b", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 55.75);
+      tl.to("#catch", { opacity: 0, y: 16, duration: 0.25, ease: LEAVE }, 57.2);
+      tl.to(["#page .ms-title", "#page .ms-head"], { opacity: 1, duration: 0.3 }, 57.3);
+      tl.to("#page .ms-more", { opacity: 0, duration: 0.3 }, 57.3);
+      // REWORD: the person's own words; only the wording changed.
+      title("t5c", 58.4, 63.0);
+      tl.to("#page-cam", { scale: 1.12, x: -40, y: -110, duration: 0.6, ease: CAMERA }, 57.3);
+      edit("#w-old", "#w-new", "#h-e5", 58.6);
+      tl.fromTo("#h-ok5", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 60.2);
+      leave(["#page-cam", "#h-e5", "#h-ok5"], 62.95);
 
-      // CHECK: the page steps aside for the seventeen checks.
-      tl.to("#page-cam", { scale: 0.66, x: -444, y: 85, duration: 0.6, ease: CAMERA }, 18.95);
-      tl.fromTo("#teal", { clipPath: "circle(0% at 30% 62%)" }, { clipPath: "circle(150% at 30% 62%)", duration: 0.6, ease: "power3.in" }, 19);
-      tl.to("#teal", { clipPath: "circle(0% at 50% 46%)", duration: 0.36, ease: "power2.in" }, 22.38);
-      tl.fromTo("#checks li", { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.3, ease: ARRIVE, stagger: 0.06 }, 19.4);
-      tl.fromTo("#checks li svg", { scale: 0 }, { scale: 1, duration: 0.3, ease: "back.out(2.2)", stagger: 0.06 }, 19.55);
-      tl.to(["#page-cam", "#checks"], { opacity: 0, filter: "blur(10px)", duration: 0.22, ease: LEAVE }, 22.2);
+      // 6 CITE: the agent proposes; the person chooses.
+      chapter(6, 63.4, 75.4);
+      title("t6", 63.6, 75.0);
+      pop("#h-agent6", 63.7);
+      tl.fromTo("#h-found", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 63.9);
+      tl.fromTo("#h-works .h-work", { opacity: 0, y: 30, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: ARRIVE, stagger: 0.15 }, 64.1);
+      cursorTo("cur5", [1700, 1000], [352, 386], 64.9, 0.7, 65.8);
+      tl.to("#h-pick1 svg", { opacity: 1, duration: 0.12 }, 65.85);
+      tl.to("#cur5", { y: 532, duration: 0.45, ease: "power2.inOut" }, 66.2);
+      tl.to("#cur5 svg", { scale: 0.86, duration: 0.08, ease: "power2.in", transformOrigin: "10% 6%" }, 66.75);
+      tl.to("#cur5 svg", { scale: 1, duration: 0.16, ease: "power2.out" }, 66.83);
+      tl.to("#h-pick2 svg", { opacity: 1, duration: 0.12 }, 66.8);
+      tl.to("#h-more", { opacity: 0.35, duration: 0.3 }, 67.3);
+      tl.fromTo("#h-st1", { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 68.0);
+      tl.fromTo("#h-st2", { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 68.4);
+      tl.fromTo("#h-works", { scale: 1 }, { scale: 1.025, transformOrigin: "0% 0%", duration: 6, ease: "none" }, 68.8);
+      leave(["#h-agent6", "#h-found", "#h-works"], 74.9);
 
-      // CONFIRM: the page becomes the co-author's view; the cursor answers "Matches".
-      tl.fromTo("#co-view", { opacity: 0, x: -120, scale: 0.9, filter: "blur(10px)" },
-        { opacity: 1, x: 0, scale: 1, filter: "blur(0px)", duration: 0.55, ease: ARRIVE }, 22.66);
-      tl.fromTo("#co-ask", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.5, ease: ARRIVE }, 23.05);
-      tl.fromTo(".co-quote", { backgroundSize: "0% 3px" }, { backgroundSize: "100% 3px", duration: 0.6, ease: "power1.inOut" }, 23.2);
-      tl.fromTo("#co-bar .co-btn", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.35, ease: ARRIVE, stagger: 0.06 }, 23.5);
-      cursorTo("cur2", [700, 1150], [292, 838], 23.8, 0.7, 24.6);
-      tl.to("#co-yes", { scale: 0.95, duration: 0.08 }, 24.6);
-      tl.to("#co-yes", { scale: 1, duration: 0.18, ease: "power2.out" }, 24.68);
-      tl.fromTo("#co-done", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 24.75);
-      tl.to(["#co-view", "#co-ask", "#co-bar"], { opacity: 0, filter: "blur(10px)", duration: 0.28, ease: LEAVE }, 26.05);
+      // 7 CHECK: seventeen checks counted in on the build; teal on the drop.
+      chapter(7, 75.4, 85.2);
+      tl.fromTo(["#h-n17", "#h-n17-l"], { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4, ease: ARRIVE }, 75.6);
+      tl.fromTo("#h-gates li", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.3, ease: ARRIVE, stagger: 0.03 }, 75.7);
+      tl.to("#h-gates li svg", { opacity: 1, duration: 0.12, stagger: 0.1 }, 75.95);
+      tl.fromTo("#h-gates li svg", { scale: 0.4 }, { scale: 1, duration: 0.25, ease: "back.out(2.4)", stagger: 0.1 }, 75.95);
+      tl.fromTo("#h-n17", { innerText: 0 }, { innerText: 17, snap: { innerText: 1 }, duration: 1.7, ease: "none" }, 75.95);
+      tl.fromTo("#teal", { clipPath: "circle(0% at 30% 45%)" }, { clipPath: "circle(150% at 30% 45%)", duration: 0.5, ease: "power3.in" }, 77.4);
+      tl.to(["#h-n17"], { color: "#f6f4ee", duration: 0.3 }, 77.6);
+      tl.to("#c7", { color: "#d4e8e6", duration: 0.3 }, 77.5);
+      tl.to("#c7 b", { backgroundColor: "#f6f4ee", color: "#175f63", duration: 0.3 }, 77.5);
+      tl.to("#prog i:nth-child(7)", { backgroundColor: "#f6f4ee", duration: 0.3 }, 77.5);
+      tl.to(["#h-n17-l"], { color: "#d4e8e6", duration: 0.3 }, 77.6);
+      tl.to("#h-gates li", { borderColor: "rgba(246,244,238,0)", duration: 0.3 }, 77.6);
+      title("t7", 77.8, 85.0);
+      line("t7b", 78.9, 85.0);
+      tl.fromTo("#h-gates", { scale: 1 }, { scale: 1.04, duration: 5.5, ease: "none" }, 79.3);
+      leave(["#h-n17", "#h-n17-l", "#h-gates"], 84.85);
+      tl.to("#teal", { clipPath: "circle(0% at 50% 46%)", duration: 0.36, ease: "power2.in" }, 85.0);
 
-      // APPROVE
-      tl.fromTo("#approve", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.6)" }, 26.1);
-      cursorTo("cur3", [1400, 900], [1010, 596], 26.2, 0.6, 26.9);
-      tl.to("#approve", { scale: 0.95, duration: 0.08 }, 26.9);
-      tl.to("#approve", { scale: 1, duration: 0.18, ease: "power2.out" }, 26.98);
+      // 8 CO-AUTHORS: the co-author answers "Matches"; their Word edits come back.
+      chapter(8, 85.2, 96.6);
+      title("t8", 85.4, 96.4);
+      enter("#co-view", 85.4, { x: -120, scale: 0.9 });
+      enter("#co-ask", 85.8, { x: 60 });
+      tl.fromTo(".co-quote", { backgroundSize: "0% 3px" }, { backgroundSize: "100% 3px", duration: 0.6, ease: "power1.inOut" }, 86.0);
+      tl.fromTo("#co-bar .co-btn", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.35, ease: ARRIVE, stagger: 0.06 }, 86.3);
+      cursorTo("cur6", [700, 1100], [292, 728], 86.5, 0.7, 87.4);
+      click("#co-yes", 87.4);
+      tl.fromTo("#co-done", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 87.55);
+      leave(["#co-view", "#co-ask", "#co-bar"], 90.8);
+      enter("#h-word", 91.1, { scale: 0.94 });
+      tl.fromTo("#h-tc1 .h-ins", { clipPath: "inset(-20% 100% -20% 0)" }, { clipPath: "inset(-20% 0% -20% 0)", duration: 0.5 }, 91.6);
+      tl.fromTo("#h-tc1-ok", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 92.3);
+      tl.fromTo("#h-tc2 .h-ins", { clipPath: "inset(-20% 100% -20% 0)" }, { clipPath: "inset(-20% 0% -20% 0)", duration: 0.3 }, 92.9);
+      tl.fromTo("#h-tc2-no", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 93.5);
+      leave("#h-word", 96.15);
+
+      // 9 CHANGE YOUR MIND: one setting; the agent asks; then everything that can change.
+      chapter(9, 96.6, 108.4);
+      title("t9", 96.8, 103.0);
+      enter("#h-set", 96.9, { scale: 0.94 });
+      tl.set("#h-set-new", { clipPath: "inset(-20% 100% -20% 0)" }, 0);
+      edit("#h-set-x", "#h-set-new", "#h-e9", 97.6);
+      pop("#h-agent9", 98.6);
+      tl.fromTo("#h-q3", { opacity: 0, scaleX: 0.08, filter: "blur(12px)" },
+        { opacity: 1, scaleX: 1, filter: "blur(0px)", duration: 0.42, ease: "power3.out" }, 98.75);
+      tl.fromTo("#h-q3 > *", { opacity: 0 }, { opacity: 1, duration: 0.2, stagger: 0.07 }, 98.87);
+      cursorTo("cur7", [1700, 1000], [1310, 566], 99.4, 0.6, 100.3);
+      tl.to("#h-o3", { backgroundColor: "#e3efee", borderColor: "#175f63", duration: 0.15 }, 100.35);
+      leave(["#h-q3", "#h-agent9"], 101.0);
+      tl.fromTo("#h-ok9", { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.35, ease: ARRIVE }, 101.1);
+      leave(["#h-set", "#h-e9", "#h-ok9"], 103.0);
+      tl.fromTo("#h-sum .h-sum-1 span", { opacity: 0, y: 24, filter: "blur(8px)" },
+        { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.45, ease: ARRIVE, stagger: 0.3 }, 103.3);
+      tl.fromTo("#h-sum-2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.4 }, 104.3);
+      leave("#h-sum", 108.0);
+
+      // 10 APPROVE
+      chapter(10, 108.4, 114.2);
+      title("t10", 108.6, 114.0);
+      line("t10b", 109.6, 114.0);
+      tl.fromTo("#approve", { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.6)" }, 108.6);
+      cursorTo("cur8", [1400, 900], [1010, 596], 108.7, 0.6, 109.4);
+      click("#approve", 109.4);
+      tl.to("#approve", { opacity: 0, scale: 0.8, filter: "blur(6px)", duration: 0.3, ease: LEAVE }, 109.75);
       tl.fromTo("#docs .doc", { opacity: 0, y: 60, rotation: 0 }, {
         opacity: 1, y: 0, rotation: (i) => [-8, 7, -1][i], x: (i) => [-310, 310, 0][i],
         duration: 0.6, ease: ARRIVE, stagger: 0.12,
-      }, 27.5);
-      tl.to("#approve", { y: 300, duration: 0.5, ease: CAMERA }, 27.4);
-      // END: the button's circle becomes the emblem's shield.
-      tl.to("#docs", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 29.4);
-      tl.to("#approve-word", { opacity: 0, duration: 0.15 }, 29.4);
-      tl.to("#approve", { x: -450, y: -110, scale: 0.5, duration: 0.45, ease: CAMERA }, 29.45);
-      tl.to("#approve", { opacity: 0, filter: "blur(6px)", duration: 0.2 }, 29.7);
-      tl.fromTo("#emblem", { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.46, ease: "back.out(1.4)" }, 29.55);
-      tl.fromTo("#wordmark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power2.out" }, 30.1);
-      tl.fromTo("#tagline", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25 }, 30.55);
-      tl.fromTo(["#cta-lead", "#cta"], { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, stagger: 0.15 }, 31);
-      tl.fromTo(["#works", "#fine"], { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.2 }, 31.3);
+      }, 109.9);
+      tl.to("#dock", { opacity: 0, y: 40, duration: 0.35, ease: LEAVE }, 113.8);
+      tl.to("#docs", { opacity: 0, filter: "blur(10px)", duration: 0.3, ease: LEAVE }, 113.8);
 
-      title("t-ask", 3, 5.8);
-      title("t-plan", 5.9, 8.5);
-      title("t-analyse", 9.1, 11.6);
-      title("t-write", 12.3, 14.5);
-      title("t-catch", 14.7, 19.1);
-      title("t-check", 19.4, 22.42);
-      tl.fromTo("#t-check2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2 }, 20.6);
-      tl.to("#t-check2", { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: LEAVE }, 22.2);
-      title("t-confirm", 23, 26.1);
-      title("t-approve", 26.3, 28.2);
-      title("t-ready", 28.3, 29.6);
+      // END
+      tl.fromTo("#emblem", { opacity: 0, scale: 0.55 }, { opacity: 1, scale: 1, duration: 0.46, ease: "back.out(1.4)" }, 114.05);
+      tl.fromTo("#wordmark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "power2.out" }, 114.6);
+      tl.fromTo("#tagline", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25 }, 115.05);
+      tl.fromTo(["#cta-lead", "#cta"], { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, stagger: 0.15 }, 115.5);
+      tl.fromTo(["#works", "#fine"], { opacity: 0 }, { opacity: 1, duration: 0.3, stagger: 0.2 }, 115.8);
 
       window.__timelines["idea"] = tl;
     </script>
-  
+
 </template>

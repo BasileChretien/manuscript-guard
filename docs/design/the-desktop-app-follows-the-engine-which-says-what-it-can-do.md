@@ -175,7 +175,9 @@ among the positionals.
 A test draws command lines from the parser as it is at the head, with
 `sample_command_lines` of `tests/test_cli.py`: for each command, its shortest line, then that
 line with each option or optional positional added, in every spelling and with every value of
-a fixed list. For each line of a command the document lists, it parses the line, writes the
+a fixed list. The sampler gives an option of a type of its own a value of that type: today it
+gives `verify --timeout` the `x` it gives any text, which `_seconds` refuses, and no test had
+parsed that line. For each line of a command the document lists, it parses the line, writes the
 values back into a command line by what the document says of each argument, and parses that
 to the same values. A command or an option added later is drawn the same day. The 218 lines
 `tests/test_cli.py` recorded at 40dcb675 hold 38 commands as they were then, and would not

@@ -107,6 +107,36 @@ figure review, a value attested), and in words what no gate decides, such as whe
 design supports the conclusion. There is no score: a single number would be read as "the
 paper is right", which no part of this says.
 
+## Two findings, as `check` prints them
+
+This is the finding for a number typed into the text, on the worked example, after one binding
+in the abstract was replaced by the number it stood for. The line that opens the output and
+what follows the finding are left out:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/check-dark.svg">
+  <img src="img/check-light.svg" width="860"
+       alt="manuscript-guard check prints: FAIL G2 manuscript/main.md:11:17, '4,000' is not bound to any source, with the line it is on and a hint to bind it with a results or literature key.">
+</picture>
+
+And for a results file, after one value in it was changed by hand. `...` stands for a line
+left out, and other findings follow from the same edit:
+
+```text
+  [FAIL] G1 results/01_disproportionality.json
+         01_disproportionality.json has been modified since the analysis wrote it
+         ...
+         hint: results are machine-written; change the analysis and re-run it rather than editing this file
+```
+
+`check` knows that a results file is out of date from digests: of the script that wrote it,
+and of the inputs that script declared. It does not follow imports, so a change in a helper
+module fails the run only where the script lists that module among its `inputs`. Left
+unlisted, a source file under `analysis/` that is newer than the results gets a warning, and
+the run passes. `manuscript-guard verify` asks the other question. It runs the analysis again
+into a scratch copy and compares every value, which takes as long as the analysis does, and is
+what catches a result that changed while its file did not.
+
 ## Not every gate on the first day
 
 You do not have to satisfy every gate on the first day. Each finding declares the stage at

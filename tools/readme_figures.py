@@ -1,4 +1,4 @@
-"""Draw the three pictures the README shows, each for a light and a dark page.
+"""Draw the three pictures of the README and the gates page, each for a light and a dark page.
 
     python tools/readme_figures.py            # writes docs/img/*.svg
 

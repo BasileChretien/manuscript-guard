@@ -4,7 +4,8 @@ This page is for someone new to keeping a study in code: a PhD student, a clinic
 first paper, anyone who has written papers in Word and typed the numbers in by hand. It says
 what you need, who decides what, what to do in your first hour, and what you still check
 yourself. If you have kept an analysis in code before, the README's
-[Quick start](../README.md#quick-start) may be all you need.
+[Try it](../README.md#try-it) and [the worked example](#2-the-worked-example) below may be all
+you need.
 
 ## What you need
 
@@ -42,13 +43,16 @@ so is reading what the agent wrote before you rely on it.
 
 ## Who decides what
 
-The README's [who does what](../README.md#who-does-what) puts it in one table: an agent
-drafts and runs, the gates decide from the project's records and ask no model anything, and a
-person makes the calls only a person may make. What matters on the first day is where the
-gates stop. A gate can say that a number is the one the analysis wrote, or that a quote is in
-the stored source. It cannot say that the analysis was the right one, or that the source
-supports the sentence. Those are judgements for people, and the tool records who made them
-and when.
+| Who | What |
+|---|---|
+| An agent, through the skills | drafts the analysis plan, writes and runs the analysis, binds the numbers, drafts the prose, fixes what `check` finds |
+| The gates | decide from the records, offline and in CI, and ask no model anything |
+| A person | answers the findings only a person may close, among them: an attestation that a value was read in its source, a judgement that a passage supports its sentence, an answer to a co-author's comment or to a major finding of a review; approves the manuscript (`approve`); signs off what is theirs to close (`sign`); answers a co-author's page of things to confirm (`checker`); is asked before the manuscript is sent to a model provider (`review --run`) and before a deposit is published (`deposit --publish`) |
+
+What matters on the first day is where the gates stop. A gate can say that a number is the
+one the analysis wrote, or that a quote is in the stored source. It cannot say that the
+analysis was the right one, or that the source supports the sentence. Those are judgements for
+people, and the tool records who made them and when.
 
 ## Your first hour
 

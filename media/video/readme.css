@@ -1,0 +1,212 @@
+/* What the README's three videos share with the landing page's film (index.html): its fonts,
+   its colours, its captions and its fade at the loop's seam; and a browser window that shows a
+   real page, captured by capture.mjs. */
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("fonts/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  src: url("fonts/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+}
+:root {
+  --ground: #0f1728;
+  --paper: #e9e6dc;
+  --teal: #1f7479;
+  --teal-soft: #5fb3a9;
+  --brass: #e6c878;
+  --steel: #c3ccd7;
+  --edge: #0a1120;
+  --line: #28344d;
+  --text: #f3f1ea;
+  --term-box: #161b22;
+  --term-line: #3d444d;
+  --term-text: #f0f6fc;
+  --term-soft: #9198a1;
+  --term-fail: #f85149;
+  --term-ok: #3fb950;
+  --sans: "Atkinson Hyperlegible", sans-serif;
+  --mono: "JetBrains Mono", monospace;
+}
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+html,
+body {
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  background: var(--ground);
+}
+#root {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+  background: var(--ground);
+  font-family: var(--sans);
+  color: var(--text);
+}
+.scene {
+  position: absolute;
+  inset: 0;
+}
+
+/* The browser window: a bar with its address, and a viewport that shows a captured page,
+   1280 by 720 CSS pixels, at four fifths of its size. */
+.win {
+  position: absolute;
+  left: 128px;
+  top: 14px;
+  width: 1024px;
+  height: 610px;
+  border: 1px solid var(--term-line);
+  border-radius: 12px;
+  background: var(--term-box);
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+.win .bar {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--term-line);
+}
+.win .dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--term-line);
+}
+.win .address {
+  margin-left: 18px;
+  flex: 1;
+  height: 22px;
+  line-height: 22px;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: #0d1117;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--term-soft);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.win .view {
+  position: absolute;
+  left: 0;
+  top: 34px;
+  width: 1280px;
+  height: 720px;
+  transform: scale(0.8);
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+/* The camera: what it holds moves and zooms as one, the page and the pointer on it. */
+#cam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1280px;
+  height: 720px;
+  transform-origin: 0 0;
+}
+#cam .frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1280px;
+  height: 720px;
+  opacity: 0;
+}
+/* The pointer's tip is the point it is moved to. */
+#pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+#pointer svg {
+  position: absolute;
+  left: -3px;
+  top: -2px;
+  width: 26px;
+  height: 26px;
+}
+#ring {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border: 3px solid var(--brass);
+  border-radius: 50%;
+  opacity: 0;
+}
+.spot {
+  position: absolute;
+  border: 3px solid var(--brass);
+  border-radius: 8px;
+  opacity: 0;
+}
+
+/* Captions: one cue at a time, under the window. */
+.cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  display: flex;
+  justify-content: center;
+  padding: 0 60px;
+}
+.cap span {
+  display: block;
+  max-width: 1160px;
+  padding: 8px 24px 10px;
+  border-radius: 10px;
+  background: rgba(5, 9, 18, 0.88);
+  font-family: var(--sans);
+  font-size: 31px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: center;
+  text-wrap: balance;
+}
+.cap .nb {
+  display: inline;
+  padding: 0;
+  background: none;
+  white-space: nowrap;
+}
+.cap code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+  color: var(--brass);
+}
+#fader {
+  position: absolute;
+  inset: 0;
+  background: var(--ground);
+  opacity: 1;
+  pointer-events: none;
+}

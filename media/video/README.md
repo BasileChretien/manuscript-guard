@@ -29,19 +29,24 @@ It needs Node 22 or later, FFmpeg on `PATH` and a Chrome that HyperFrames can fi
 cd media/video
 npm ci
 npm run check    # lint, runtime errors, layout, contrast
-npm run build    # render, encode, poster, captions, record
+npm run build    # render, encode, poster, captions, and their record
 ```
 
-`build` runs five steps, which can be run one at a time:
+`build` runs four steps, which can be run one at a time:
 
 - `render` writes `renders/vord-raw.mp4` (`hyperframes render --quality high --fps 30`).
 - `encode` writes `web/landing/media/vord.mp4` from it with FFmpeg: H.264, yuv420p, no audio
   track, `+faststart`.
 - `poster` writes `web/landing/media/vord-poster.png`, the frame at 24 seconds.
 - `vtt` writes `web/landing/media/vord.en.vtt`.
-- `stamp` writes `rendered.json`: the digest of `index.html` and of each file it loads, the
-  HyperFrames and GSAP installed, the three commands above, and the digest of the film and its
-  still. It refuses when a source is newer than the render, or the film older.
+
+Before them, `node stamp.mjs --begin` notes what the film is made from and with: the digest of
+`index.html` and of each file it loads from this folder (by `src`, `href` or `url()`), the
+HyperFrames and GSAP installed in `node_modules/`, and the `render`, `encode` and `poster`
+commands. After them, `node stamp.mjs` writes that note into `rendered.json` with the digest of
+the film and its still. It refuses unless the render, the film and the still were made after
+the note, in that order, from what the note names, and it is never run on its own: each record
+is of a film its own build made.
 
 `tests/test_landing.py` holds the committed film and still to `rendered.json`, and
 `rendered.json` to the composition as it is, so a change to `index.html` (a line of `check`,

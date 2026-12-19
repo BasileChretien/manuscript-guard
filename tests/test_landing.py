@@ -15,6 +15,8 @@ import importlib.util
 import json
 import posixpath
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -307,6 +309,9 @@ def test_the_videos_terminal_prints_what_check_prints() -> None:
 #: commands that make it.
 STAMPED_TOOLS = ("hyperframes", "gsap")
 STAMPED_STEPS = ("render", "encode", "poster")
+#: A file the composition loads: by src= or href=, or by url() in a style, quoted or not, as
+#: stamp.mjs reads it.
+LOADS = r"""(?:\b(?:src|href)\s*=\s*["']?|\burl\(\s*["']?)([^"'()\s>]+)"""
 
 
 def sha256(path: Path) -> str:
@@ -321,8 +326,8 @@ def unrendered(root: Path) -> list[str]:
     stamped = json.loads((folder / "rendered.json").read_text(encoding="utf-8"))
     composed = (folder / "index.html").read_text(encoding="utf-8")
     package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
-    loaded = {name for name in re.findall(r'(?:\bsrc="|\burl\(")([^"]+)"', composed)
-              if not name.startswith("node_modules/")}  # fmt: skip
+    loaded = {name for name in re.findall(LOADS, composed)
+              if not re.match(r"node_modules/|#|data:", name)}  # fmt: skip
     opening, whole = video(root / "web" / "landing" / "index.html")
     shown = (re.search(r'\sposter="([^"]+)"', opening).group(1),
              re.search(r'<source\b[^>]*\ssrc="([^"]+)"', whole).group(1))  # fmt: skip
@@ -366,8 +371,67 @@ def test_a_composition_changed_without_a_render_or_a_film_changed_alone_is_caugh
     film = tmp_path / "web" / "landing" / "media" / "vord.mp4"
     film.write_bytes(film.read_bytes() + b"\0")
     assert unrendered(tmp_path) == ["media/video/index.html", "web/landing/media/vord.mp4"]
-    composition.write_bytes(before.replace('src="assets/', 'src="assets/new-', 1).encode("utf-8"))
-    assert "the files the composition loads" in unrendered(tmp_path)
+    for loads in (before.replace('src="assets/', 'src="assets/new-', 1),
+                  before + "<style>p { background: url('assets/x.svg') }</style>"):  # fmt: skip
+        composition.write_bytes(loads.encode("utf-8"))
+        assert "the files the composition loads" in unrendered(tmp_path)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_stamp_records_only_a_film_made_by_the_build_it_saw_begin(tmp_path: Path) -> None:
+    """`npm run build` begins with `stamp.mjs --begin` and ends with `stamp.mjs`, which writes
+    the record only when the render, the film and the still were made after that beginning,
+    from the sources, versions and commands noted there. Run on its own after a pin, a command
+    or the film changed, it would record a film it never saw made, and refuses instead."""
+    stamped = json.loads((ROOT / "media" / "video" / "rendered.json").read_text(encoding="utf-8"))
+    for name in ("media/video/stamp.mjs", "media/video/package.json", "web/landing/index.html",
+                 *stamped["sources"], *stamped["film"]):  # fmt: skip
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes((ROOT / name).read_bytes())
+    folder = tmp_path / "media" / "video"
+
+    def install(versions: dict[str, str]) -> None:
+        for tool, version in versions.items():
+            (folder / "node_modules" / tool).mkdir(parents=True, exist_ok=True)
+            (folder / "node_modules" / tool / "package.json").write_text(
+                json.dumps({"name": tool, "version": version}), encoding="utf-8")
+
+    def stamp(*args: str) -> bool:
+        done = subprocess.run(["node", "stamp.mjs", *args], cwd=folder, capture_output=True,
+                              text=True, timeout=60)  # fmt: skip
+        return done.returncode == 0
+
+    def build() -> None:
+        """What render, encode and poster leave behind, in their order."""
+        (folder / "renders").mkdir(exist_ok=True)
+        (folder / "renders" / "vord-raw.mp4").write_bytes(b"raw")
+        for name in stamped["film"]:
+            (tmp_path / name).write_bytes((tmp_path / name).read_bytes())
+
+    install(stamped["tools"])
+    assert not stamp(), "a record written though no build began"
+    assert stamp("--begin")
+    build()
+    assert stamp(), "a build that began and ended was not recorded"
+    assert unrendered(tmp_path) == []
+    assert not stamp(), "a second record of the same build"
+    package = folder / "package.json"
+    before = package.read_bytes()
+    after = before.replace(b"-crf 18", b"-crf 20", 1)
+    assert after != before, "the encode command no longer says -crf 18"
+    for change in (lambda: package.write_bytes(after),
+                   lambda: install({"hyperframes": "0.0.1"}),
+                   lambda: (folder / "index.html").write_bytes(b"<!-- changed -->")):  # fmt: skip
+        assert stamp("--begin")
+        build()
+        change()
+        assert not stamp(), "a record of a build whose sources or tools changed before it ended"
+        package.write_bytes(before)
+        install(stamped["tools"])
+        (folder / "index.html").write_bytes((ROOT / "media" / "video" / "index.html").read_bytes())
+    assert stamp("--begin")
+    (folder / "renders" / "vord-raw.mp4").write_bytes(b"raw")
+    assert not stamp(), "a record of a film older than its render"
 
 
 @each_page

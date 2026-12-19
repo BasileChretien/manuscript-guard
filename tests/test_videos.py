@@ -181,6 +181,17 @@ def hook(event: str, payload: dict, capsys) -> dict:
     return json.loads(out)
 
 
+def events() -> dict[str, str]:
+    """The event of Claude Code each hook of the plugin is registered for, by its name."""
+    config = json.loads(text_of(REPO / "plugin" / "hooks" / "hooks.json"))
+    return {
+        hook["command"].split()[-1]: event
+        for event, groups in config["hooks"].items()
+        for group in groups
+        for hook in group["hooks"]
+    }
+
+
 def plain(text: str) -> str:
     """A path as Linux and macOS print it, which the film shows."""
     return text.replace("\\", "/")
@@ -192,6 +203,8 @@ def test_each_hook_in_the_first_video_says_what_the_plugin_says(harness: Path, c
     `approve`. Each hook says the film's words, and refuses or asks where the film says so."""
     film = session()
     said, line = film["said"], film["line"]
+    # Which hook says each line, and the decision it gives, as the film labels it.
+    labels = {}
     manuscript = harness / "manuscript" / "main.md"
     bound = manuscript.read_bytes()
     assert line["bound"].encode() in bound, "the film's line is not the example's"
@@ -200,23 +213,27 @@ def test_each_hook_in_the_first_video_says_what_the_plugin_says(harness: Path, c
     started = hook("session-start", {**turn, "hook_event_name": "SessionStart",
                                      "source": "startup"}, capsys)  # fmt: skip
     assert started["hookSpecificOutput"]["additionalContext"] == said["session-start"]
+    labels["session-start"] = ("hook", "session-start")
 
     manuscript.write_bytes(bound.replace(line["bound"].encode(), line["typed"].encode(), 1))
     edited = hook("after-edit", {**turn, "tool_name": "Edit",
                                  "tool_input": {"file_path": str(manuscript)}}, capsys)  # fmt: skip
     assert plain(edited["hookSpecificOutput"]["additionalContext"]) == said["after-edit"]
+    labels["after-edit"] = ("hook", "after-edit")
 
     results = harness / "results" / "01_disproportionality.json"
     refused = hook("guard-write", {**turn, "tool_name": "Edit",
                                    "tool_input": {"file_path": str(results)}}, capsys)  # fmt: skip
     assert refused["hookSpecificOutput"]["permissionDecision"] == "deny"
     assert plain(refused["hookSpecificOutput"]["permissionDecisionReason"]) == said["guard-write"]
+    labels["guard-write"] = ("refused", "guard-write")
 
     stopped = {**turn, "hook_event_name": "Stop", "stop_hook_active": False,
                "transcript_path": str(harness.parent / "film.jsonl")}  # fmt: skip
     assert hook("stop", stopped, capsys) == {"systemMessage": said["stop-failing"]}
     manuscript.write_bytes(bound)
     assert hook("stop", stopped, capsys) == {"systemMessage": said["stop-passing"]}
+    labels["stop-failing"] = labels["stop-passing"] = ("hook", "stop")
 
     assert shlex.split(film["approve"])[:2] == ["manuscript-guard", "approve"]
     build_parser().parse_args(shlex.split(film["approve"])[1:])
@@ -224,6 +241,13 @@ def test_each_hook_in_the_first_video_says_what_the_plugin_says(harness: Path, c
     asked = hook("guard-submission", command, capsys)
     assert asked["hookSpecificOutput"]["permissionDecision"] == "ask"
     assert asked["hookSpecificOutput"]["permissionDecisionReason"] == said["approve"]
+    labels["approve"] = ("asks", "guard-submission")
+
+    registered = events()
+    shown = {entry["said"]: (entry["who"], entry.get("event"))
+             for scene in film["scenes"] for entry in scene["entries"]
+             if entry.get("said") in labels}  # fmt: skip
+    assert shown == {key: (who, registered[name]) for key, (who, name) in labels.items()}
 
 
 # ----------------------------------------------------------------------- the tour of stages
@@ -314,6 +338,18 @@ def test_the_sentence_the_tour_builds_prints_the_values_the_example_emits() -> N
     assert bound and bound <= set(printed)
     for key in bound:
         assert printed[key] == emitted[key.removeprefix("results.")]["display"], key
+
+
+def test_the_tour_counts_the_features_and_the_readme_says_who_does_what_at_each_stage() -> None:
+    """Its end card counts the entries of docs/features.yaml, and the README's alternative
+    text for it says what each stage says of who does what."""
+    features = yaml.safe_load(text_of(REPO / "docs" / "features.yaml"))["features"]
+    page = text_of(VIDEO / "readme-plan.html")
+    assert f"all {len(features)} features" in page, "the tour's end card counts other features"
+    alt = re.search(r'\salt="([^"]*)"', pictures()["plan"]).group(1)
+    for stage in stages():
+        said = f"{stage['title']}: {stage['who'].replace(' · ', ', ')};"
+        assert said in alt, f"the README's text for the tour does not say: {said}"
 
 
 def test_the_groups_the_tour_shows_are_the_ones_check_ends_with() -> None:

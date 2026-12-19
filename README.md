@@ -23,7 +23,7 @@ no model anything, the same offline and in CI. You make the calls only a person 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/img/demo-dark.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/demo-light.svg">
-  <img src="docs/img/video/agent.webp" width="860" alt="An agent session on the worked example, beside line 11 of manuscript/main.md. The session-start hook gives the paper's stage, 0 failing and 16 warnings. Asked to write the Results sentence, the agent types 4,000 where {{results.cohort.n_reports}} was, and the after-edit hook names it as a number bound to nothing. The agent tries to edit results/01_disproportionality.json, and the hook refuses: results are machine-written. manuscript-guard check prints stage: drafting (writing the manuscript against results that exist), then [FAIL] G2 manuscript/main.md:11:17 '4,000' is not bound to any source. The agent binds the number to {{results.cohort.n_reports}}, and check prints stage: drafting (writing the manuscript against results that exist); numerical provenance, checked: G2, G3, G7, G8: 0 failing, 1 warning; and its last line, 0 failing, 16 warnings. Last, the agent runs manuscript-guard approve, and the hook puts it to you, since only the author approving can say so. The hook and check lines are the tool's; what the person and the agent say is written for the film.">
+  <img src="docs/img/video/agent.webp" width="860" alt="A Claude Code session with the plugin, on the worked example, beside line 11 of manuscript/main.md. The session-start hook gives the paper's stage, 0 failing and 16 warnings. Asked to write the Results sentence, the agent types 4,000 where {{results.cohort.n_reports}} was, and the after-edit hook names it as a number bound to nothing. The agent tries to edit results/01_disproportionality.json, and the hook refuses: results are machine-written. manuscript-guard check prints stage: drafting (writing the manuscript against results that exist), then [FAIL] G2 manuscript/main.md:11:17 '4,000' is not bound to any source. The agent binds the number to {{results.cohort.n_reports}}, and check prints stage: drafting (writing the manuscript against results that exist); numerical provenance, checked: G2, G3, G7, G8: 0 failing, 1 warning; and its last line, 0 failing, 16 warnings. Last, the agent runs manuscript-guard approve, and the hook puts it to you, since only the author approving can say so. The hook and check lines are the tool's; what the person and the agent say is written for the film.">
 </picture>
 
 [Audit a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
@@ -36,10 +36,11 @@ fit its test statistic and degrees of freedom ([Nuijten et al.,
 2016](https://doi.org/10.3758/s13428-015-0664-2)), and in medicine 16.9% of quotations cite a
 reference that does not support the claim ([Baethge and Jergas, 46 studies,
 2025](https://doi.org/10.1186/s41073-025-00173-z)). statcheck and the GRIM test of means find
-such slips once a paper is out, and the arithmetic check here runs tests of their kind. A paper written with
-manuscript-guard binds each number to the result it reports and each quoted value to the
-passage it came from, so `check` fails the slip as it is made. It is alpha: [Status](#status)
-says what it rests on.
+such slips once a paper is out, and the arithmetic check here runs tests of their kind. A paper
+written with manuscript-guard binds each number to the result it reports and each quoted value
+to the passage it came from, so `check` fails a number that drifts from either as it is made.
+Whether a cited work supports the sentence around it is put to a co-author ([the part no gate
+can check](#the-part-no-gate-can-check)). It is alpha: [Status](#status) says what it rests on.
 
 ## Try it
 
@@ -59,15 +60,16 @@ The agent puts each decision to you and writes the project from your answers
 | When | What happens |
 |---|---|
 | A session starts | One line: the stage, how many findings fail and warn, and what to do next. |
-| The agent is about to write a file | An edit of `results/` or `build/` is refused, since the analysis writes them. An edit that names who attested a value, or an author's approval, is put to you. |
+| The agent is about to write a file | An edit of the results the analysis wrote, or of `build/`, is refused: the tool writes them. An edit that names who attested a value, or an author's approval, is put to you. |
 | The agent has written a file | The numbers just saved that are bound to nothing are named, while it is still in the paragraph. |
 | The agent runs a command | A command that would submit runs the submission check first, and is blocked if it fails. `approve`, `sign` and `review --run --yes` are put to you. |
 | A turn ends | The first line again, if the turn changed the paper. It blocks nothing. |
 
 The hooks call `manuscript-guard-hook`, so the package has to be on the `PATH` the agent tool
-sees. Codex takes the same plugin ([agent tools](docs/agent-tools.md)). Unattended, the same
-`check` runs on each push ([GitHub Actions](docs/github-actions.md)), and under `claude -p`,
-with nobody to answer, a call that would be put to you is refused.
+sees. Codex takes the same plugin, but cannot yet ask you: there, a call that would be put to
+you is refused, and you run it yourself ([agent tools](docs/agent-tools.md#codex)). So is such
+a call under `claude -p`, with nobody to answer. Unattended, the same `check` runs on each push
+([GitHub Actions](docs/github-actions.md)).
 
 **Without an agent.** Every step is a command:
 
@@ -92,7 +94,7 @@ see [Other people's papers](#other-peoples-papers).
 | Your agent | Drafts, runs the analysis, binds the numbers, looks up the sources and answers the findings, with the plugin's skills to guide it. |
 | The hooks | Catch a mistake as it is made, and put to you what is yours to decide. |
 | The gates | Decide whether the manuscript is clean, from the project's records: code, offline and in CI, with no model asked. |
-| You | Make the four decisions no agent may take: approving the manuscript (`approve`), signing off a finding (`sign`), naming who attested a value read in a source, and sending the manuscript to model providers for review (`review --run --yes`). |
+| You | Make the calls no agent may make, among them approving the manuscript (`approve`), signing off a finding (`sign`), naming who attested a value read in a source, and sending the manuscript to model providers for review (`review --run --yes`). |
 
 A number in a paper comes from your results, from the literature, or from a convention of
 writing. In the manuscript source, a number from your results is a binding:
@@ -189,12 +191,13 @@ hold it.
 
 ## Other people's papers
 
-It runs on your computer, asks no model, and uploads nothing. `audit` reads a paper written
-any other way, a Word file, a PDF, Markdown or LaTeX: its numbers against each other and
-against the analysis outputs you give it, its Abstract against its Results, its words and its
-references. What it reports is for you to look at, not a verdict, and [how often a warning is
-wrong](docs/false-alarms.md) is measured. [The audit page](https://basilechretien.github.io/manuscript-guard/audit/)
-runs it in a web browser ([how](docs/audit-page.md)). At a terminal, with
+It runs on your computer, asks no model, and never uploads the paper. `audit` reads a paper
+written any other way, a Word file, a PDF, Markdown or LaTeX: its numbers against each other
+and against the analysis outputs you give it, its Abstract against its Results, its words and
+its references. What it reports is for you to look at, not a verdict, and [how often a warning
+is wrong](docs/false-alarms.md) is measured.
+[The audit page](https://basilechretien.github.io/manuscript-guard/audit/) runs it in a web
+browser ([how](docs/audit-page.md)). At a terminal, with
 [uv](https://docs.astral.sh/uv/) and nothing else installed:
 
 ```bash

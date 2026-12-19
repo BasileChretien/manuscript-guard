@@ -6,7 +6,8 @@ gate, every feature and every finding code. A front end draws a screen for any c
 that description, so a command added to the engine can be used in the front end the day the
 front end bundles that engine. And it holds the front end's own list of what it shows to the
 engine's, so that a front end that has not caught up with an engine release fails its test.
-The design is in DESIGN.md, "The desktop app follows the engine, which says what it can do".
+The design is in DESIGN.md,
+["The desktop app follows the engine, which says what it can do"](design/the-desktop-app-follows-the-engine-which-says-what-it-can-do.md).
 
 `serve` describes the commands and runs none of them yet. Running a command through it comes
 next.

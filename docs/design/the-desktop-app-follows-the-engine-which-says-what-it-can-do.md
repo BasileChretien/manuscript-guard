@@ -145,7 +145,9 @@ by hand.
 - **`groups`**: the six groups, in order.
 - **`gates`**: the gates `docs/gates.md` lists, read as `tests/test_docs.py` reads them (each
   gate module's `GATE`), with the words `gates.GATES` gives them. G0, which
-  `gates/formats.py` declares, has no words there, and stage 1 adds them.
+  `gates/formats.py` declares, has no words there, and takes them from the first line of that
+  module's docstring: G0 stays out of `gates.GATES`, whose length the audit's PDFs print as the
+  number of gates.
 - **`features`** and **`work_stages`**: the entries and the stages of `docs/features.yaml`,
   as written.
 - **`paper_stages`**: the stages a paper moves through (`policy.STAGES`), with what each means
@@ -203,8 +205,11 @@ text. **Chosen** (Basile, 2026-12-19): the walk moves into `tools/finding_codes.
 writes `src/manuscript_guard/data/finding_codes.json`; `tests/test_guide.py` imports the walk
 from there; and a test walks the source again and compares the file byte for byte, as the other
 derived files are held. The walk records codes and nothing else today. It is extended to note
-the gate a finding is made under, where the call that makes it names the gate as written text.
-A gate held in a name or worked out as the code runs is not noted. A pull request that adds a
+the gate a finding is made under, where the call that makes it names the gate: as written text,
+as a name bound to text in its module or imported from another module of the package, or through
+a helper of the same module that is handed the code. A gate worked out as the code runs is not
+noted. As built, 691 of 765 codes have a gate; following the imports found two codes the walk
+had missed, the audit's questions `question-number-only-in` and `question-background-unsourced`. A pull request that adds a
 code then runs that command, and the test's message names it, as `python tools/feature_map.py`
 is named for a feature.
 
@@ -286,6 +291,8 @@ would wait for a repository that does not exist yet.
 ### Limits, for Known gaps with the code
 
 - A code's gates are listed only where the source names them where the finding is made.
+- A code `audit` or `compare` gives directly to an item of its own report, and not to a finding
+  or to a helper handed the code, is not listed.
 - No code has help text of its own.
 - In stage 1 `serve` describes the commands and runs none of them. That is E2.
 - A path, a date or a duration is a string to the screen, which checks nothing about it

@@ -1,13 +1,13 @@
-// The README's four videos, as animated WebP pictures with a still for each, in docs/img/video/.
+// The README's four videos, as animated WebP pictures in docs/img/video/, each with a still for a
+// reader who turns motion off.
 //
 //   node readme-media.mjs                 all four
 //   node readme-media.mjs plan audit      some of them
 //
-// "catch" is the first scenes of the landing page's film (web/landing/media/vord.mp4), cut where
-// the binding goes back and check passes; its still is the drawn picture of the same moment,
-// docs/img/demo-*.svg, which tools/readme_figures.py draws. The other three are the compositions
-// readme-<name>.html, rendered here; "audit" and "coauthor" need the frames capture.mjs takes
-// (see README.md). FFmpeg comes from PATH, or from FFMPEG.
+// Each is the composition readme-<name>.html, rendered here. "agent" has no still of its own: the
+// README shows the drawn picture of its last two scenes, docs/img/demo-*.svg, which
+// tools/readme_figures.py draws. "audit" and "coauthor" need the frames capture.mjs takes (see
+// README.md). FFmpeg comes from PATH, or from FFMPEG.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -23,14 +23,14 @@ const FFMPEG = process.env.FFMPEG || "ffmpeg";
 const WIDTH = 860;
 const FPS = 15;
 const QUALITY = 70;
-const GROUND = "0x0f1728";
 
-// Each video: where it comes from, and the second its still is taken at.
+// Each video: its composition, the second its still is taken at, and whether it shows pages
+// capture.mjs filmed.
 const VIDEOS = {
-  catch: { film: "../../web/landing/media/vord.mp4", until: 20.8 },
-  plan: { composition: "readme-plan.html", still: 27.6 },
-  audit: { composition: "readme-audit.html", still: 11.0, captured: true },
-  coauthor: { composition: "readme-coauthor.html", still: 5.6, captured: true },
+  agent: { composition: "readme-agent.html" },
+  plan: { composition: "readme-plan.html", still: 11.8 },
+  audit: { composition: "readme-audit.html", still: 8.5, captured: true },
+  coauthor: { composition: "readme-coauthor.html", still: 3.0, captured: true },
 };
 
 function run(command, args) {
@@ -39,17 +39,10 @@ function run(command, args) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
 }
 
-function webp(input, output, { until } = {}) {
-  const filters = [`fps=${FPS}`, `scale=${WIDTH}:-2:flags=lanczos`];
-  const head = [];
-  if (until) {
-    head.push("-t", String(until));
-    // Fade to the ground at the cut, as the film fades at its own seam, so the loop does not jump.
-    filters.push(`fade=t=out:st=${(until - 0.4).toFixed(2)}:d=0.4:color=${GROUND}`);
-  }
+function webp(input, output) {
   run(FFMPEG, [
-    "-y", "-v", "error", ...head, "-i", input, "-an", "-map_metadata", "-1",
-    "-vf", filters.join(","), "-c:v", "libwebp_anim", "-lossless", "0",
+    "-y", "-v", "error", "-i", input, "-an", "-map_metadata", "-1",
+    "-vf", `fps=${FPS},scale=${WIDTH}:-2:flags=lanczos`, "-c:v", "libwebp_anim", "-lossless", "0",
     "-quality", String(QUALITY), "-compression_level", "6", "-loop", "0", output,
   ]);
 }
@@ -65,17 +58,13 @@ function make(name) {
   const video = VIDEOS[name];
   if (!video) throw new Error(`no video called ${name}: ${Object.keys(VIDEOS).join(", ")}`);
   const picture = join(OUT, `${name}.webp`);
-  if (video.film) {
-    webp(resolve(HERE, video.film), picture, { until: video.until });
-  } else {
-    if (video.captured && !existsSync(join(HERE, "captures", "points.js"))) {
-      throw new Error(`${name} shows captured pages: run capture.mjs first (README.md says how)`);
-    }
-    const rendered = join(RENDERS, `readme-${name}.mp4`);
-    run(process.execPath, ["cli.mjs", "render", "-c", video.composition, "--fps", String(FPS), "-o", rendered]);
-    webp(rendered, picture);
-    still(rendered, video.still, join(OUT, `${name}-still.webp`));
+  if (video.captured && !existsSync(join(HERE, "captures", "points.js"))) {
+    throw new Error(`${name} shows captured pages: run capture.mjs first (README.md says how)`);
   }
+  const rendered = join(RENDERS, `readme-${name}.mp4`);
+  run(process.execPath, ["cli.mjs", "render", "-c", video.composition, "--fps", String(FPS), "-o", rendered]);
+  webp(rendered, picture);
+  if (video.still !== undefined) still(rendered, video.still, join(OUT, `${name}-still.webp`));
   const size = (statSync(picture).size / 1024).toFixed(0);
   process.stdout.write(`wrote ${picture} (${size} KB)\n`);
 }

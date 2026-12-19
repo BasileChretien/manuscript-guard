@@ -218,6 +218,24 @@ def test_the_page_and_the_pictures_are_the_ones_the_script_draws(tool) -> None:
         )
 
 
+def test_the_readme_shows_the_map_and_counts_its_entries_as_it_does(source: dict, tool) -> None:
+    """The README shows the whole map, with the picture's own words, and counts its entries
+    in a sentence and in its row of links: a count written there and not drawn goes stale
+    at the next entry."""
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
+    shown = re.search(r'<img src="docs/img/features-light\.svg"[^>]*\salt="([^"]*)"', readme)
+    assert shown, "the README does not show the feature map"
+    assert shown.group(1) == tool.alt_text(source)
+    assert 'srcset="docs/img/features-dark.svg"' in readme
+    found = tool.counts(source)
+    entries = len(source["features"])
+    said = (f"{entries} features, of which {found['works']} {tool._work(found['works'])}, "
+            f"{found['partial']} {tool._work(found['partial'])} in part and "
+            f"{found['planned']} are planned")  # fmt: skip
+    assert said in " ".join(readme.split()), f"the README does not say: {said}"
+    assert f"[All {entries} features](docs/features.md)" in readme
+
+
 # ------------------------------------------------------- the checks catch what they claim
 
 

@@ -36,7 +36,7 @@
       .stage .side {
         position: absolute;
         left: 86px;
-        top: 200px;
+        top: 150px;
         width: 350px;
       }
       .stage .count {
@@ -57,12 +57,22 @@
         line-height: 1.3;
         color: var(--steel);
       }
+      /* Who does the work of the stage, and who decides. */
+      .stage .who {
+        margin-top: 26px;
+        padding-top: 14px;
+        border-top: 2px solid var(--line);
+        font-size: 25px;
+        line-height: 1.3;
+        font-weight: 700;
+        color: var(--brass);
+      }
       /* What the stage runs and what it writes, on the right. */
       .stage .cards {
         position: absolute;
-        left: 470px;
+        left: 452px;
         top: 96px;
-        width: 724px;
+        width: 790px;
         height: 610px;
         display: flex;
         flex-direction: column;
@@ -82,8 +92,8 @@
       .card .body {
         padding: 14px 22px 18px;
         font-family: var(--mono);
-        font-size: 21px;
-        line-height: 1.55;
+        font-size: 23px;
+        line-height: 1.5;
         white-space: pre;
       }
       .card.terminal {
@@ -189,6 +199,7 @@
       [
         {
           "id": "start",
+          "who": "the agent asks · you answer",
           "title": "Start",
           "says": "Set up a paper project, and find out what to do next.",
           "cards": [
@@ -210,6 +221,7 @@
         },
         {
           "id": "plan",
+          "who": "the agent drafts · you decide",
           "title": "Plan",
           "says": "Decide the study before its data are analysed.",
           "cards": [
@@ -229,6 +241,7 @@
         },
         {
           "id": "analyse",
+          "who": "the agent writes and runs · the emitter records",
           "title": "Analyse",
           "says": "Run the analysis so that each result is kept with what made it.",
           "cards": [
@@ -245,6 +258,7 @@
         },
         {
           "id": "write",
+          "who": "the agent drafts · numbers bound, not typed",
           "title": "Write",
           "says": "Write the paper with every number tied to its source.",
           "cards": [
@@ -262,6 +276,7 @@
         },
         {
           "id": "cite",
+          "who": "the agent quotes · the gates read the source",
           "title": "Cite",
           "says": "Cite the literature, and keep each citation true to its source.",
           "cards": [
@@ -280,6 +295,7 @@
         },
         {
           "id": "check",
+          "who": "code decides · no model asked",
           "title": "Check",
           "says": "Hold the paper to the journal, the guideline and its own records.",
           "cards": [
@@ -300,6 +316,7 @@
         },
         {
           "id": "review",
+          "who": "people read · you approve",
           "title": "Review",
           "says": "Have the paper read by co-authors, a panel and the people who sign.",
           "cards": [
@@ -316,6 +333,7 @@
         },
         {
           "id": "submit",
+          "who": "the agent assembles · you send",
           "title": "Submit",
           "says": "Send the paper, answer the reviewers, and publish what it rests on.",
           "cards": [
@@ -338,25 +356,25 @@
       id="root"
       data-composition-id="main"
       data-start="0"
-      data-duration="40"
+      data-duration="27"
       data-width="1280"
       data-height="720"
     >
-      <section id="tour" class="scene clip" data-start="0" data-duration="37.4" data-track-index="1">
+      <section id="tour" class="scene clip" data-start="0" data-duration="24.5" data-track-index="1">
         <div id="rail"></div>
         <div id="board"></div>
       </section>
 
-      <section id="endcard" class="scene clip" data-start="37.2" data-duration="2.8" data-track-index="2">
+      <section id="endcard" class="scene clip" data-start="24.3" data-duration="2.7" data-track-index="2">
         <div class="stack">
           <img src="assets/emblem-dark.svg" alt="" />
           <h1>manuscript-guard</h1>
           <div class="tagline">Every number traceable to its source.</div>
-          <div class="url">docs/features.md: every feature, by stage</div>
+          <div class="url">docs/features.md: all 99 features, by stage</div>
         </div>
       </section>
 
-      <div id="fader" class="clip" data-start="0" data-duration="40" data-track-index="3"></div>
+      <div id="fader" class="clip" data-start="0" data-duration="27" data-track-index="3"></div>
     </div>
 
     <script>
@@ -366,8 +384,8 @@
           "results.cohort.n_reports": "4000",
           "results.case.n_cases": "77",
         };
-        const START = 0.5;
-        const EACH = 4.6;
+        const START = 0.4;
+        const EACH = 3.0;
 
         const escape = (text) =>
           text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -406,7 +424,8 @@
           (stage, i) =>
             `<div class="stage" id="stage-${stage.id}">` +
             `<div class="side"><div class="count">${i + 1} of ${STAGES.length}</div>` +
-            `<h2>${escape(stage.title)}</h2><div class="says">${escape(stage.says)}</div></div>` +
+            `<h2>${escape(stage.title)}</h2><div class="says">${escape(stage.says)}</div>` +
+            `<div class="who">${escape(stage.who)}</div></div>` +
             `<div class="cards">${stage.cards.map(card).join("")}</div></div>`
         ).join("");
 
@@ -433,19 +452,19 @@
           document.querySelectorAll(`${root} .card`).forEach((element) => {
             tl.fromTo(element, { opacity: 0 }, { opacity: 1, duration: 0.15, ease: "none" }, at);
             const lines = element.querySelectorAll(".line");
-            const step = Math.min(0.3, 1.1 / lines.length);
+            const step = Math.min(0.12, 0.6 / lines.length);
             lines.forEach((line, n) => {
-              tl.fromTo(line, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none" }, at + 0.25 + step * n);
+              tl.set(line, { opacity: 1 }, at + 0.15 + step * n);
             });
-            at += 0.35 + step * lines.length + 0.2;
+            at += 0.2 + step * lines.length + 0.1;
           });
           // And goes at the cut to the next one.
           tl.set(root, { opacity: 0 }, t0 + EACH);
         });
 
-        tl.set("#rail", { opacity: 0 }, 37.3);
-        tl.set("#endcard", { opacity: 1 }, 37.3);
-        tl.to("#fader", { opacity: 1, duration: 0.35, ease: "sine.inOut" }, 39.6);
+        tl.set("#rail", { opacity: 0 }, 24.4);
+        tl.set("#endcard", { opacity: 1 }, 24.4);
+        tl.to("#fader", { opacity: 1, duration: 0.35, ease: "sine.inOut" }, 26.6);
 
         window.__timelines["main"] = tl;
       })();

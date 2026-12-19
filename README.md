@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/brand/banner-dark.svg">
-    <img src="docs/img/brand/banner-light.svg" width="860" alt="Vord before a manuscript, blocking each mistake in turn with the gate that catches it, while a co-author reads.">
+    <img src="docs/img/brand/banner-light.svg" width="640" alt="Vord before a manuscript, blocking each mistake in turn with the gate that catches it, while a co-author reads.">
   </picture>
 </p>
 
@@ -9,49 +9,132 @@
 
 [![PyPI](https://img.shields.io/pypi/v/manuscript-guard)](https://pypi.org/project/manuscript-guard/)
 [![CI](https://github.com/BasileChretien/manuscript-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/BasileChretien/manuscript-guard/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](pyproject.toml)
+[![Claude Code plugin](https://img.shields.io/badge/Claude%20Code-plugin-d97757)](docs/agent-tools.md)
+[![Codex plugin](https://img.shields.io/badge/Codex-plugin-412991)](docs/agent-tools.md#codex)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange)](#status)
 
 **Every number traceable to its source.**
 
-manuscript-guard keeps a scientific paper tied to the analysis that produced it, the sources it
-cites and the plan it was written to, from before the analysis to the deposit after its
-publication. An
-agent such as Claude Code or Codex can do much of the work, and a person makes the calls. The
-checks are code that asks no model anything and runs offline and in CI. They record the
-scientific judgements made; they do not make them.
+Your agent, Claude Code or Codex with the plugin, drafts the paper, runs the analysis and
+answers what is found. Seventeen gates decide whether the manuscript is clean: code that asks
+no model anything, the same offline and in CI. You make the calls only a person may make.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/img/demo-dark.svg">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/demo-light.svg">
-  <img src="docs/img/video/catch.webp" width="860" alt="Vord beside a manuscript page whose numbers are bound values. In an editor, 4,000 is typed over {{results.cohort.n_reports}}, and manuscript-guard check prints [FAIL] G2 manuscript/main.md:11:17, '4,000' is not bound to any source. The author puts the binding back on line 11, and check runs again: stage: drafting (writing the manuscript against results that exist); numerical provenance, checked: G2, G3, G7, G8: 0 failing, 1 warning; and its last line, 0 failing, 16 warnings.">
+  <img src="docs/img/video/agent.webp" width="860" alt="An agent session on the worked example, beside line 11 of manuscript/main.md. The session-start hook gives the paper's stage, 0 failing and 16 warnings. Asked to write the Results sentence, the agent types 4,000 where {{results.cohort.n_reports}} was, and the after-edit hook names it as a number bound to nothing. The agent tries to edit results/01_disproportionality.json, and the hook refuses: results are machine-written. manuscript-guard check prints stage: drafting (writing the manuscript against results that exist), then [FAIL] G2 manuscript/main.md:11:17 '4,000' is not bound to any source. The agent binds the number to {{results.cohort.n_reports}}, and check prints stage: drafting (writing the manuscript against results that exist); numerical provenance, checked: G2, G3, G7, G8: 0 failing, 1 warning; and its last line, 0 failing, 16 warnings. Last, the agent runs manuscript-guard approve, and the hook puts it to you, since only the author approving can say so. The hook and check lines are the tool's; what the person and the agent say is written for the film.">
 </picture>
 
-[Check a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
-[Start a paper](docs/getting-started.md) · [An invented paper, audited](docs/showcase.md) ·
-[Every feature](docs/features.md) · [For supervisors and groups](docs/teams.md)
+[Audit a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
+[Start with an agent](#try-it) · [All 99 features](docs/features.md) ·
+[An invented paper, audited](docs/showcase.md) · [For supervisors and groups](docs/teams.md)
 
-## What it does
+Published papers carry the slips it is built to stop. In eight psychology journals from 1985
+to 2013, half the papers that used significance tests had at least one P value that did not
+fit its test statistic and degrees of freedom ([Nuijten et al.,
+2016](https://doi.org/10.3758/s13428-015-0664-2)), and in medicine 16.9% of quotations cite a
+reference that does not support the claim ([Baethge and Jergas, 46 studies,
+2025](https://doi.org/10.1186/s41073-025-00173-z)). statcheck and the GRIM test of means find
+such slips once a paper is out, and the arithmetic check here runs tests of their kind. A paper written with
+manuscript-guard binds each number to the result it reports and each quoted value to the
+passage it came from, so `check` fails the slip as it is made. It is alpha: [Status](#status)
+says what it rests on.
 
-It has a part for each stage of a paper. [Features](docs/features.md) lists every one, with
-the commands that do it and the tests that hold it.
+## Try it
 
-| Stage | What it does |
+**With your agent.** Install the package and the plugin, then say what you want:
+
+```bash
+pip install manuscript-guard
+claude plugin marketplace add BasileChretien/manuscript-guard
+claude plugin install manuscript-guard@manuscript-guard
+```
+
+> Start a paper with manuscript-guard.
+
+The agent puts each decision to you and writes the project from your answers
+([setup](docs/setup.md)). From then on the plugin's hooks run on their own:
+
+| When | What happens |
 |---|---|
-| Start | a project from one command, or from the authors' answers to an agent ([setup](docs/setup.md)); `next` says what to do now; `doctor` says what to install; the check on each push ([GitHub Actions](docs/github-actions.md)) |
-| Plan | the analysis plan, frozen when the first results are written; the dataset chosen and its dictionary; the registration; the methods of similar studies; a review of the design |
-| Analyse | results from Python or R, each kept with the script and inputs that made it ([harvest](docs/harvest.md) takes in the rest); `verify` runs it all again; models held to their variables; small counts held back; the data kept from the agent ([vault](docs/vault.md)) |
-| Write | every number bound to a result or to a quoted source; tables and figures placed by key; Markdown built to Word, or [LaTeX](docs/latex.md); the Methods read against the code; AI phrasing, spelling and notation |
-| Cite | live Zotero citations; each DOI and PMID asked of the registries, retractions among the answers; a stored copy of each cited work; the passage that supports each claim; whether a cited work is still the one to cite |
-| Check | seventeen gates in one `check`, and their findings in the editor ([editor](docs/editor.md)); the journal's rules quoted from its page ([journal profiles](docs/journal-profiles.md)); the reporting checklist ([guidelines](docs/guidelines.md)); the declarations; the arithmetic |
-| Review | a page for each co-author of what no gate can check; their Word edits and comments brought back ([co-authors](docs/co-authors.md)); a review panel of people or models ([review panel](docs/review-panel.md)); approvals and sign-offs |
-| Submit | the submission pack; replies to the reviewers held to the revision; the marked-up copy; the publisher's proof; the code and results deposited ([deposit](docs/deposit.md)); posts held to the paper ([communicate](docs/communicate.md)) |
-| Other people's papers | `audit` of a paper written some other way, a PDF among them ([audit](docs/audit.md)); `compare` of two versions; a referee's or an editor's report ([refereeing](docs/refereeing.md)); the audit page on a journal's site ([hosting](docs/hosting-the-audit-page.md)) |
+| A session starts | One line: the stage, how many findings fail and warn, and what to do next. |
+| The agent is about to write a file | An edit of `results/` or `build/` is refused, since the analysis writes them. An edit that names who attested a value, or an author's approval, is put to you. |
+| The agent has written a file | The numbers just saved that are bound to nothing are named, while it is still in the paragraph. |
+| The agent runs a command | A command that would submit runs the submission check first, and is blocked if it fails. `approve`, `sign` and `review --run --yes` are put to you. |
+| A turn ends | The first line again, if the turn changed the paper. It blocks nothing. |
+
+The hooks call `manuscript-guard-hook`, so the package has to be on the `PATH` the agent tool
+sees. Codex takes the same plugin ([agent tools](docs/agent-tools.md)). Unattended, the same
+`check` runs on each push ([GitHub Actions](docs/github-actions.md)), and under `claude -p`,
+with nobody to answer, a call that would be put to you is refused.
+
+**Without an agent.** Every step is a command:
+
+```bash
+pip install manuscript-guard
+manuscript-guard init my-paper
+cd my-paper
+manuscript-guard next
+```
+
+`next` says what to do now, with the command to run. [Getting started](docs/getting-started.md)
+is the first hour, with the worked example in [`example/`](example/), a synthetic study that
+exercises every gate but G13.
+
+**A paper you already have.** The audit reads a paper written any other way, yours included:
+see [Other people's papers](#other-peoples-papers).
+
+## How it works
+
+| Who | Does what |
+|---|---|
+| Your agent | Drafts, runs the analysis, binds the numbers, looks up the sources and answers the findings, with the plugin's skills to guide it. |
+| The hooks | Catch a mistake as it is made, and put to you what is yours to decide. |
+| The gates | Decide whether the manuscript is clean, from the project's records: code, offline and in CI, with no model asked. |
+| You | Make the four decisions no agent may take: approving the manuscript (`approve`), signing off a finding (`sign`), naming who attested a value read in a source, and sending the manuscript to model providers for review (`review --run --yes`). |
+
+A number in a paper comes from your results, from the literature, or from a convention of
+writing. In the manuscript source, a number from your results is a binding:
+
+```markdown
+The database contained {{results.cohort.n_reports}} reports, of which
+{{results.cohort.n_drug_reports}} named example-drug. The reporting odds ratio was
+{{results.ror.point}} (95% CI {{results.ror.ci_low}} to {{results.ror.ci_high}}).
+```
+
+The analysis publishes its values through an emitter, for Python or R, which records the
+script and the inputs they came from:
+
+```python
+from manuscript_guard.emit import Emitter
+
+em = Emitter(__file__, inputs=["data/reports.csv"])
+em.value("cohort.n_reports", 4000)
+em.value("ror.point", 3.4211, digits=2)
+em.write()
+```
+
+A value from a paper, `{{lit.background.class_ror}}`, is bound to a ledger entry that holds
+the sentence it was quoted from and the stored copy of the source. Tables and figures are
+placed by key. In LaTeX the binding is `\mg{results.cohort.n_reports}`.
+
+What that guarantees: a number bound in the paper is the value the analysis wrote, and `check`
+fails if the script or an input it declared has changed since. A value quoted from a paper
+stands in its quote, and the quote in the stored copy of its source. In the source a bare
+number is a defect unless it is a convention (a 95% confidence interval) or a pointer
+(Table 1). Change the analysis, run it again and rebuild, and every bound number in the paper
+and its supplement follows.
+
+```bash
+manuscript-guard next      # what to do now, with the command to run
+manuscript-guard check     # every gate, against the source
+manuscript-guard build     # the .docx, with live Zotero citations
+```
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/video/plan-still.webp">
-  <img src="docs/img/video/plan.webp" width="860" alt="Eight stages on the worked example. Start: init and next, and the files init writes. Plan: the headings of design/plan.md, and the record of its freezing by the first results. Analyse: the emitter in Python, and verify. Write: a sentence with two bindings, built as Of 4000 reports, 77 described. Cite: lookup and sync-sources, and a ledger entry with the sentence it was quoted from. Check: check, and the eight groups it sorts the gates into. Review: a page for each co-author, review and approve. Submit: build, submit and deposit.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/loop-dark.svg">
+  <img src="docs/img/loop-light.svg" width="860" alt="The analysis writes results; the manuscript binds to them and to a literature ledger; check runs seventeen gates against the journal's rules and a reporting checklist; build writes the .docx; import brings a co-author's Word edits back to the manuscript.">
 </picture>
 
 > **What it rests on so far.** It is alpha.
@@ -70,13 +153,49 @@ the commands that do it and the tests that hold it.
 >
 > [Status](#status) has the rest.
 
-## Try it
+## Everything it does
 
-**Audit a paper you have.** `audit` reads a paper written some other way: its numbers against
-each other and against the analysis outputs you give it, its Abstract against its Results, its
-words and its references. [The audit page](https://basilechretien.github.io/manuscript-guard/audit/)
-runs it in a web browser, and the paper is not uploaded ([how](docs/audit-page.md)). At a
-terminal, with [uv](https://docs.astral.sh/uv/) and nothing else installed:
+The toolkit is built to cover each stage of a paper, from the plan to the deposit, and other
+people's papers beside them: 99 features, of which 89 work, 8 work in part and 2 are planned.
+[Features](docs/features.md) gives each one with the commands that do it and the tests that
+hold it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/features-dark.svg">
+  <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 8 work in part and 2 are planned.">
+</picture>
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/video/plan-still.webp">
+  <img src="docs/img/video/plan.webp" width="860" alt="Eight stages on the worked example, each saying who does what. Start: the agent asks, you answer; init and next, and the files init writes. Plan: the agent drafts, you decide; the headings of design/plan.md, and the record of its freezing by the first results. Analyse: the agent writes and runs, the emitter records; the emitter in Python, and verify. Write: the agent drafts, numbers bound, not typed; a sentence with two bindings, built as Of 4000 reports, 77 described. Cite: the agent quotes, the gates read the source; lookup and sync-sources, and a ledger entry with the sentence it was quoted from. Check: code decides, no model asked; check, and the eight groups it sorts the gates into. Review: people read, you approve; a page for each co-author, review and approve. Submit: the agent assembles, you send; build, submit and deposit.">
+</picture>
+
+<details>
+<summary>Each stage in a sentence</summary>
+
+| Stage | What it does |
+|---|---|
+| Start | a project from one command, or from the authors' answers to an agent ([setup](docs/setup.md)); `next` says what to do now; `doctor` says what to install; the check on each push ([GitHub Actions](docs/github-actions.md)) |
+| Plan | the analysis plan, frozen when the first results are written; the dataset chosen and its dictionary; the registration; the methods of similar studies; a review of the design |
+| Analyse | results from Python or R, each kept with the script and inputs that made it ([harvest](docs/harvest.md) takes in the rest); `verify` runs it all again; models held to their variables; small counts held back; the data kept from the agent ([vault](docs/vault.md)) |
+| Write | every number bound to a result or to a quoted source; tables and figures placed by key; Markdown built to Word, or [LaTeX](docs/latex.md); the Methods read against the code; AI phrasing, spelling and notation |
+| Cite | live Zotero citations; each DOI and PMID asked of the registries, retractions among the answers; a stored copy of each cited work; the passage that supports each claim; whether a cited work is still the one to cite |
+| Check | seventeen gates in one `check`, and their findings in the editor ([editor](docs/editor.md)); the journal's rules quoted from its page ([journal profiles](docs/journal-profiles.md)); the reporting checklist ([guidelines](docs/guidelines.md)); the declarations; the arithmetic |
+| Review | a page for each co-author of what no gate can check; their Word edits and comments brought back ([co-authors](docs/co-authors.md)); a review panel of people or models ([review panel](docs/review-panel.md)); approvals and sign-offs |
+| Submit | the submission pack; replies to the reviewers held to the revision; the marked-up copy; the publisher's proof; the code and results deposited ([deposit](docs/deposit.md)); posts held to the paper ([communicate](docs/communicate.md)) |
+| Other people's papers | `audit` of a paper written some other way, a PDF among them ([audit](docs/audit.md)); `compare` of two versions; a referee's or an editor's report ([refereeing](docs/refereeing.md)); the audit page on a journal's site ([hosting](docs/hosting-the-audit-page.md)) |
+
+</details>
+
+## Other people's papers
+
+It runs on your computer, asks no model, and uploads nothing. `audit` reads a paper written
+any other way, a Word file, a PDF, Markdown or LaTeX: its numbers against each other and
+against the analysis outputs you give it, its Abstract against its Results, its words and its
+references. What it reports is for you to look at, not a verdict, and [how often a warning is
+wrong](docs/false-alarms.md) is measured. [The audit page](https://basilechretien.github.io/manuscript-guard/audit/)
+runs it in a web browser ([how](docs/audit-page.md)). At a terminal, with
+[uv](https://docs.astral.sh/uv/) and nothing else installed:
 
 ```bash
 uvx manuscript-guard audit paper.docx
@@ -84,69 +203,11 @@ uvx manuscript-guard audit paper.docx
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/video/audit-still.webp">
-  <img src="docs/img/video/audit.webp" width="860" alt="The audit page in a browser. It says the paper is never uploaded. An invented paper, submitted.docx, is chosen with its six results files. The report says what each check found, and its first page lists the checks with the count of each. The paper can be downloaded with its findings as Word comments.">
+  <img src="docs/img/video/audit.webp" width="860" alt="The audit page in a browser. It says the paper is never uploaded. An invented paper, submitted.docx, is chosen with its analysis outputs. The report says what each check found, and its first page lists the checks with the count of each: numbers against the outputs, arithmetic, the Abstract against the Results. The paper can be downloaded with its findings as Word comments.">
 </picture>
 
-**Start a paper.**
-
-```bash
-pip install manuscript-guard
-manuscript-guard init my-paper
-cd my-paper
-manuscript-guard next
-```
-
-`next` says what to do now, with the command to run. [Getting started](docs/getting-started.md)
-is the first hour, with the worked example in [`example/`](example/), a synthetic study that
-exercises every gate but G13.
-
-**With an agent.** With the plugin ([agent tools](#agent-tools)), say that you want to start a
-paper with manuscript-guard: the agent asks you each decision and writes the project from your
-answers ([setup](docs/setup.md)).
-
-## How it works
-
-A number in a paper comes from your results, from the literature, or from a convention of
-writing. In the manuscript source, a number from your results is a binding:
-
-```markdown
-The database contained {{results.cohort.n_reports}} reports, of which
-{{results.cohort.n_drug_reports}} named example-drug. The reporting odds ratio was
-{{results.ror.point}} (95% CI {{results.ror.ci_low}} to {{results.ror.ci_high}}).
-```
-
-A value from a paper, `{{lit.background.class_ror}}`, is bound to a ledger entry that holds
-the sentence it was quoted from and the stored copy of the source. Tables and figures are
-placed by key. In LaTeX the binding is `\mg{results.cohort.n_reports}`.
-
-The analysis publishes its values through an emitter, for Python or R, which records the
-script and the inputs they came from:
-
-```python
-from manuscript_guard.emit import Emitter
-
-em = Emitter(__file__, inputs=["data/reports.csv"])
-em.value("cohort.n_reports", 4000)
-em.value("ror.point", 3.4211, digits=2)
-em.write()
-```
-
-Then three commands do most of the work:
-
-```bash
-manuscript-guard next      # what to do now, with the command to run
-manuscript-guard check     # every gate, against the source
-manuscript-guard build     # the .docx, with live Zotero citations
-```
-
-In the source a bare number is a defect unless it is a convention (a 95% confidence interval)
-or a pointer (Table 1). Change the analysis, run it again and rebuild, and every bound number
-in the paper and its supplement follows.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/loop-dark.svg">
-  <img src="docs/img/loop-light.svg" width="860" alt="The analysis writes results; the manuscript binds to them and to a literature ledger; check runs seventeen gates against the journal's rules and a reporting checklist; build writes the .docx; import brings a co-author's Word edits back to the manuscript.">
-</picture>
+A paper a journal sent you to review or to handle is confidential, so no agent reads it: run
+the audit yourself ([for editors and reviewers](docs/refereeing.md)).
 
 ## What it catches
 
@@ -187,8 +248,11 @@ its maker saw ([working with co-authors](docs/co-authors.md)).
 ## What is checked
 
 Seventeen gates, each code that decides from the project's records, offline and in CI.
-`check` ends by grouping what they did by what it is about, and the same groups sort them
-here:
+[What is checked](docs/gates.md) has what each gate holds and what `check` prints, and
+[principles](docs/principles.md) what each guarantees and why it is built that way.
+
+<details>
+<summary>The gates, in the groups <code>check</code> ends by sorting them into</summary>
 
 | What it is about | Gates |
 |---|---|
@@ -202,13 +266,16 @@ here:
 | language and writing | G6, G14 |
 
 G7 is in two groups, and G0 is in none: it holds that the manuscript can be read at all.
-[What is checked](docs/gates.md) has what each gate holds and what `check` prints, and
-[principles](docs/principles.md) what each guarantees and why it is built that way.
+
+</details>
 
 ## Commands
 
 `manuscript-guard --help` leads with the five commands of every day, then names every command
 under its group, and [Commands](docs/commands.md) has each with what it does.
+
+<details>
+<summary>The six groups</summary>
 
 - **[Setup & Guide](docs/commands.md#setup--guide):** start a project (`init`, `setup`), say
   what to install (`doctor`) and what to do now (`next`), and change a setting (`set`).
@@ -224,10 +291,15 @@ under its group, and [Commands](docs/commands.md) has each with what it does.
   document (`build`), the submission pack (`submit`), the deposit (`package`, `deposit`), and
   posts held to the paper (`communicate`).
 
+</details>
+
 ## Agent tools
 
 The pip package is the whole guarantee. An agent tool adds skills for the steps that need
 judgement, and hooks that catch a mistake as it is made ([agent tools](docs/agent-tools.md)).
+
+<details>
+<summary>Which tools take the skills and the hooks</summary>
 
 ### The Claude Code plugin
 
@@ -247,6 +319,8 @@ skills alone, for Anthropic's plugin directory: install one or the other.
 | Claude Code, `manuscript-guard-skills` | plugin | none |
 | Codex | plugin | five, once you have trusted them |
 | Gemini CLI, Mistral Vibe, Kimi Code CLI | copy | none |
+
+</details>
 
 ## Install
 
@@ -280,6 +354,11 @@ see is under [Known gaps](docs/design/known-gaps.md).
 
 ## Documentation
 
+Each page under `docs/`, by what you came to do.
+
+<details>
+<summary>Every page</summary>
+
 - Writing a paper: [Getting started](docs/getting-started.md) · [Starting in conversation](docs/setup.md) ·
   [Installing](docs/install.md) · [What to do next](docs/next.md) · [Stages](docs/stages.md) ·
   [Commands](docs/commands.md) · [What is checked](docs/gates.md) · [Features](docs/features.md) ·
@@ -301,6 +380,8 @@ see is under [Known gaps](docs/design/known-gaps.md).
 - Helping: [Testers wanted](docs/testers.md) ([Japanese](docs/testers.ja.md),
   [Chinese](docs/testers.zh.md)) · [Supporting the project](docs/funding.md) ·
   [CONTRIBUTING.md](CONTRIBUTING.md)
+
+</details>
 
 ## Contributing
 

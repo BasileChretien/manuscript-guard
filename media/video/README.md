@@ -60,9 +60,11 @@ pixels wide at fifteen frames a second, with a still beside it for a reader who 
 off. `readme-media.mjs` makes them all (`npm run readme`, or `node readme-media.mjs plan` for
 one), and `tests/test_videos.py` holds what they show to the tool.
 
-- `catch` is the first two scenes of the landing page's film, cut from
-  `web/landing/media/vord.mp4` where the binding goes back and `check` passes. Its still is
-  `docs/img/demo-*.svg`, which `tools/readme_figures.py` draws.
+- `agent` is `readme-agent.html`: an agent session on the worked example, in which the
+  plugin's hooks and `check` say, word for word, what they print there. The JSON block at its
+  top keeps those lines, and the test runs the hooks to compare; what the person and the agent
+  say is written for the film, which says so at its end. Its still is `docs/img/demo-*.svg`,
+  which `tools/readme_figures.py` draws of the same two runs of `check`.
 - `plan` is `readme-plan.html`: the stages of `docs/features.yaml` but the last, each with
   commands of the tool and lines of the worked example's files, kept in the JSON block at its
   top.
@@ -99,7 +101,7 @@ cuts it is about three hundred kilobytes. The tour changes stage at a cut for th
 - `package.json` pins `hyperframes` at 0.8.190, `gsap` at 3.14.2 (GSAP's own no-charge
   licence) and `puppeteer-core` at 25.16.0, which `capture.mjs` drives Chrome with.
   `node_modules/`, `renders/`, `captures/` and `.hyperframes/` are not committed.
-- `readme-*.html`, `readme.css` and `readme-camera.js`: the README's three compositions, what
+- `readme-*.html`, `readme.css` and `readme-camera.js`: the README's four compositions, what
   they share, and the camera of the two that show captured pages.
 
 The code here (the compositions and the scripts) is under the MIT licence, which is

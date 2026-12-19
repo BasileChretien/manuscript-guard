@@ -422,9 +422,9 @@ def test_the_terminal_picture_says_what_check_says(project: Path, capsys) -> Non
     assert finding in printed, "check no longer prints the finding the picture shows"
 
 
-#: The alternative text the README gives its first video, which shows the demo's two scenes
-#: as the landing page's film draws them, and whose still is the demo.
-DEMO_ALT = re.compile(r'<img src="docs/img/video/catch\.webp"[^>]*?\salt="([^"]*)"')
+#: The alternative text the README gives its first video, an agent session whose two runs of
+#: `check` are the demo's (tests/test_videos.py holds them), and whose still is the demo.
+DEMO_ALT = re.compile(r'<img src="docs/img/video/agent\.webp"[^>]*?\salt="([^"]*)"')
 
 
 def test_the_demo_ends_with_what_check_says_once_the_number_is_bound(

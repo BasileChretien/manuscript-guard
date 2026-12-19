@@ -1,21 +1,25 @@
 """The README's videos, which `media/video/readme-media.mjs` makes: each is shown with a still for
-a reader who turns motion off, and is small enough for a front page. The tour of the stages
-shows the tool as it is: its stages are those of docs/features.yaml, its commands parse, and
-each line it shows of a file is a line of the worked example, of the README or of what a
-command writes."""
+a reader who turns motion off, and is small enough for a front page. The first shows an agent
+session as the plugin's hooks and `check` see it: each line they say in it is what they print on
+the worked example. The tour of the stages shows the tool as it is: its stages are those of
+docs/features.yaml, its commands parse, and each line it shows of a file is a line of the worked
+example, of the README or of what a command writes."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import shlex
 import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
 import yaml
 
 from manuscript_guard.cli import build_parser, main
+from manuscript_guard.hooks import dispatch
 
 REPO = Path(__file__).resolve().parents[1]
 README = REPO / "README.md"
@@ -28,9 +32,9 @@ MOST = 1024 * 1024
 MOST_IN_ALL = 2 * 1024 * 1024
 #: The README's column, as readme-media.mjs encodes them.
 WIDTH = 860
-#: The still of the first video is the picture tools/readme_figures.py draws of the same two
-#: scenes; the others are a frame of their own video.
-STILLS = {"catch": ("docs/img/demo-dark.svg", "docs/img/demo-light.svg")}
+#: The still of the first video is the picture tools/readme_figures.py draws of the same two runs
+#: of `check`; the others are a frame of their own video.
+STILLS = {"agent": ("docs/img/demo-dark.svg", "docs/img/demo-light.svg")}
 #: The commands of the tour that are not manuscript-guard's.
 OTHER_COMMANDS = {("pip", "install", "manuscript-guard"), ("cd", "my-paper")}
 
@@ -121,23 +125,105 @@ def test_each_video_is_animated_small_and_as_wide_as_the_column() -> None:
     assert f"const WIDTH = {WIDTH};" in script()
 
 
-def test_the_first_video_is_the_landing_film_cut_after_the_mistake_is_caught() -> None:
-    """It is the film's first two scenes: cut after the caption that binds the number again
-    has ended, and no later than the scene of the villains begins."""
-    catch = videos()["catch"]
-    film = re.search(r'film: "([^"]+)"', catch).group(1)
-    assert (VIDEO / film).resolve() == REPO / "web" / "landing" / "media" / "vord.mp4"
-    until = float(re.search(r"until: ([\d.]+)", catch).group(1))
-    composition = text_of(VIDEO / "index.html")
+# ------------------------------------------------------------------------- the agent's session
 
-    def clip(element: str) -> tuple[float, float]:
-        tag = re.search(rf'id="{element}"[^>]*data-start="([\d.]+)" data-duration="([\d.]+)"',
-                        composition)  # fmt: skip
-        start, duration = map(float, tag.groups())
-        return start, start + duration
 
-    assert clip("cap-05")[1] <= until <= clip("s3")[0]
-    assert "Bind it to the result" in composition.split('id="cap-05"', 1)[1].split("</div>", 1)[0]
+def session() -> dict:
+    page = text_of(VIDEO / "readme-agent.html")
+    block = re.search(r'<script type="application/json" id="session">(.*?)</script>', page, re.S)
+    assert block, "readme-agent.html keeps its session elsewhere"
+    return json.loads(block.group(1))
+
+
+def demo():
+    spec = importlib.util.spec_from_file_location(
+        "readme_figures", REPO / "tools" / "readme_figures.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_first_video_runs_check_as_its_still_does() -> None:
+    """Its two runs of `check` are the demo's lines, which tests/test_docs.py holds to what
+    `check` prints: the failing run to the end of its finding, the passing run whole. The line
+    of the manuscript it shows is the one the finding quotes, typed and then bound."""
+    film, figures = session(), demo()
+    said = film["said"]
+    assert said["check-failing"] == [line for _kind, line in figures.CARD[:4]]
+    assert said["check-passing"] == [figures.CARD[0][1], *(line for _kind, line in figures.CLEAN)]
+    assert film["line"]["typed"] == figures.QUOTED
+    assert film["line"]["bound"] == figures.QUOTED.replace(figures.TYPED, figures.BINDING, 1)
+    shown = {entry["said"] for scene in film["scenes"] for entry in scene["entries"]
+             if "said" in entry}  # fmt: skip
+    assert shown == set(said), "a line the film keeps is not shown, or one it shows is not kept"
+
+
+@pytest.fixture
+def harness(project: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch) -> Path:
+    """The worked example as Claude Code runs the plugin's hooks on it: the project named, so
+    that a hook may put a call to the person; a folder of its own for temporary files, where
+    the end of a turn keeps what the files were; no sign of `claude -p`; and Zotero taken as not
+    running, as where the demo was captured."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path_factory.mktemp("temp")))
+    for name in ("CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ATTENDED"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(project))
+    monkeypatch.setattr("manuscript_guard.gates.citations.available", lambda: False)
+    return project
+
+
+def hook(event: str, payload: dict, capsys) -> dict:
+    assert dispatch(event, payload) == 0
+    out = capsys.readouterr().out.strip()
+    assert out, f"the {event} hook said nothing"
+    return json.loads(out)
+
+
+def plain(text: str) -> str:
+    """A path as Linux and macOS print it, which the film shows."""
+    return text.replace("\\", "/")
+
+
+def test_each_hook_in_the_first_video_says_what_the_plugin_says(harness: Path, capsys) -> None:
+    """The session of the film, event by event: it starts, the agent types the number, tries to
+    edit a results file, ends its turn, binds the number, ends its turn again and runs
+    `approve`. Each hook says the film's words, and refuses or asks where the film says so."""
+    film = session()
+    said, line = film["said"], film["line"]
+    manuscript = harness / "manuscript" / "main.md"
+    bound = manuscript.read_bytes()
+    assert line["bound"].encode() in bound, "the film's line is not the example's"
+    turn = {"session_id": "film", "cwd": str(harness)}
+
+    started = hook("session-start", {**turn, "hook_event_name": "SessionStart",
+                                     "source": "startup"}, capsys)  # fmt: skip
+    assert started["hookSpecificOutput"]["additionalContext"] == said["session-start"]
+
+    manuscript.write_bytes(bound.replace(line["bound"].encode(), line["typed"].encode(), 1))
+    edited = hook("after-edit", {**turn, "tool_name": "Edit",
+                                 "tool_input": {"file_path": str(manuscript)}}, capsys)  # fmt: skip
+    assert plain(edited["hookSpecificOutput"]["additionalContext"]) == said["after-edit"]
+
+    results = harness / "results" / "01_disproportionality.json"
+    refused = hook("guard-write", {**turn, "tool_name": "Edit",
+                                   "tool_input": {"file_path": str(results)}}, capsys)  # fmt: skip
+    assert refused["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert plain(refused["hookSpecificOutput"]["permissionDecisionReason"]) == said["guard-write"]
+
+    stopped = {**turn, "hook_event_name": "Stop", "stop_hook_active": False,
+               "transcript_path": str(harness.parent / "film.jsonl")}  # fmt: skip
+    assert hook("stop", stopped, capsys) == {"systemMessage": said["stop-failing"]}
+    manuscript.write_bytes(bound)
+    assert hook("stop", stopped, capsys) == {"systemMessage": said["stop-passing"]}
+
+    assert shlex.split(film["approve"])[:2] == ["manuscript-guard", "approve"]
+    build_parser().parse_args(shlex.split(film["approve"])[1:])
+    command = {**turn, "tool_name": "Bash", "tool_input": {"command": film["approve"]}}
+    asked = hook("guard-submission", command, capsys)
+    assert asked["hookSpecificOutput"]["permissionDecision"] == "ask"
+    assert asked["hookSpecificOutput"]["permissionDecisionReason"] == said["approve"]
 
 
 # ----------------------------------------------------------------------- the tour of stages

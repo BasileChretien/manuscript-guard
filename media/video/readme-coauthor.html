@@ -16,11 +16,11 @@
       id="root"
       data-composition-id="main"
       data-start="0"
-      data-duration="15"
+      data-duration="11"
       data-width="1280"
       data-height="720"
     >
-      <section id="shots" class="scene clip" data-start="0" data-duration="15" data-track-index="1">
+      <section id="shots" class="scene clip" data-start="0" data-duration="11" data-track-index="1">
         <div class="win">
           <div class="bar"><div class="dot"></div><div class="dot"></div><div class="dot"></div>
             <div class="address">check-ada-example.html</div></div>
@@ -41,12 +41,11 @@
         </div>
       </section>
 
-      <div id="cap-01" class="cap clip" data-start="0.4" data-duration="3.5" data-track-index="2"><span>Each co-author gets one page: the paper, every number marked.</span></div>
-      <div id="cap-02" class="cap clip" data-start="3.9" data-duration="3.3" data-track-index="2"><span>Select a number to see what backs it.</span></div>
-      <div id="cap-03" class="cap clip" data-start="7.2" data-duration="4.0" data-track-index="2"><span>Each sentence that quotes a source is asked about, beside the passage.</span></div>
-      <div id="cap-04" class="cap clip" data-start="11.2" data-duration="3.5" data-track-index="2"><span>The answers go back to the author, with what each person saw.</span></div>
+      <div id="cap-01" class="cap clip" data-start="0.3" data-duration="3.3" data-track-index="2"><span>Each co-author gets a page: select a number to see what backs it.</span></div>
+      <div id="cap-02" class="cap clip" data-start="3.6" data-duration="3.8" data-track-index="2"><span>Each sentence that quotes a source is put to them, beside the passage.</span></div>
+      <div id="cap-03" class="cap clip" data-start="7.4" data-duration="3.3" data-track-index="2"><span>Their answers go back to the author, with what each person saw.</span></div>
 
-      <div id="fader" class="clip" data-start="0" data-duration="15" data-track-index="3"></div>
+      <div id="fader" class="clip" data-start="0" data-duration="11" data-track-index="3"></div>
     </div>
 
     <script>
@@ -54,39 +53,38 @@
       const tl = gsap.timeline({ paused: true });
       const P = window.POINTS.coauthor;
       const cam = window.camera;
-      cam.seam(tl, 15);
+      cam.seam(tl, 11);
       cam.captions(tl);
 
-      // The paper as the page opens on it, then its Abstract, every number marked.
+      // The Abstract, every number marked; a number selected, and the cut to what backs it.
       cam.show(tl, "#f1", 0);
-      cam.frame(tl, 1.0, { x: 192, y: 470, w: 740, h: 190 }, 1.45);
-      // A number selected, and the cut, with the next caption, to what backs it.
-      cam.pointerAt(tl, 2.1, 640, 470);
-      cam.point(tl, 2.2, P.number, 0.8);
-      cam.click(tl, 3.2);
-      cam.show(tl, "#f2", 3.25);
-      cam.frame(tl, 3.9, { x: 800, y: 281, w: 456, h: 330 }, 1.55);
-      cam.spot(tl, "#spot1", P.backs, 4.4, 6.9);
-      cam.hidePointer(tl, 6.7);
+      cam.frame(tl, 0, { x: 192, y: 470, w: 740, h: 190 }, 1.45);
+      cam.pointerAt(tl, 0.3, 640, 470);
+      cam.point(tl, 0.4, P.number, 0.8);
+      cam.click(tl, 1.4);
+      cam.show(tl, "#f2", 1.45);
+      cam.frame(tl, 1.6, { x: 800, y: 281, w: 456, h: 330 }, 1.55);
+      cam.spot(tl, "#spot1", P.backs, 1.9, 3.4);
+      cam.hidePointer(tl, 3.3);
 
       // A sentence that quotes a source: its question, with the passage.
-      cam.show(tl, "#f3", 7.2);
-      cam.frame(tl, 7.2, null, 1);
-      cam.pointerAt(tl, 7.4, 980, 560);
-      cam.point(tl, 7.5, P.sentence, 0.8, 0.3);
-      cam.click(tl, 8.5);
-      cam.show(tl, "#f4", 8.55);
-      cam.frame(tl, 9.0, { x: 560, y: 180, w: 700, h: 420 }, 1.45);
-      cam.spot(tl, "#spot2", P.question, 9.5, 11.0);
+      cam.show(tl, "#f3", 3.6);
+      cam.frame(tl, 3.6, null, 1);
+      cam.pointerAt(tl, 3.6, 980, 560);
+      cam.point(tl, 3.7, P.sentence, 0.7, 0.3);
+      cam.click(tl, 4.6);
+      cam.show(tl, "#f4", 4.65);
+      cam.frame(tl, 4.9, { x: 560, y: 180, w: 700, h: 420 }, 1.45);
+      cam.spot(tl, "#spot2", P.question, 5.2, 7.1);
 
       // Answered: it matches, and the page counts it.
-      cam.frame(tl, 11.2, null, 1);
-      cam.point(tl, 11.3, P.matches, 0.7);
-      cam.click(tl, 12.1);
-      cam.show(tl, "#f5", 12.15);
-      cam.hidePointer(tl, 12.3);
-      cam.frame(tl, 12.5, { x: 16, y: 20, w: 700, h: 80 }, 1.75);
-      cam.spot(tl, "#spot3", P.progress, 13.0, 14.5);
+      cam.frame(tl, 7.4, null, 1);
+      cam.point(tl, 7.5, P.matches, 0.6);
+      cam.click(tl, 8.2);
+      cam.show(tl, "#f5", 8.25);
+      cam.hidePointer(tl, 8.4);
+      cam.frame(tl, 8.6, { x: 16, y: 20, w: 700, h: 80 }, 1.75);
+      cam.spot(tl, "#spot3", P.progress, 8.9, 10.5);
 
       window.__timelines["main"] = tl;
     </script>

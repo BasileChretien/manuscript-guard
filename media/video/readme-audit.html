@@ -16,11 +16,11 @@
       id="root"
       data-composition-id="main"
       data-start="0"
-      data-duration="20"
+      data-duration="15.6"
       data-width="1280"
       data-height="720"
     >
-      <section id="shots" class="scene clip" data-start="0" data-duration="20" data-track-index="1">
+      <section id="shots" class="scene clip" data-start="0" data-duration="15.6" data-track-index="1">
         <div class="win">
           <div class="bar"><div class="dot"></div><div class="dot"></div><div class="dot"></div>
             <div class="address">basilechretien.github.io/manuscript-guard/audit/</div></div>
@@ -40,13 +40,12 @@
         </div>
       </section>
 
-      <div id="cap-01" class="cap clip" data-start="0.4" data-duration="4.1" data-track-index="2"><span>Check a paper written any other way, in your browser.</span></div>
-      <div id="cap-02" class="cap clip" data-start="4.6" data-duration="4.3" data-track-index="2"><span>Drop the paper, an invented one here, and its analysis outputs.</span></div>
-      <div id="cap-03" class="cap clip" data-start="9.0" data-duration="4.0" data-track-index="2"><span>The report says what each check found, and where.</span></div>
-      <div id="cap-04" class="cap clip" data-start="13.0" data-duration="3.7" data-track-index="2"><span>Numbers against the outputs, arithmetic, the Abstract, the references.</span></div>
-      <div id="cap-05" class="cap clip" data-start="16.7" data-duration="3.0" data-track-index="2"><span>Each finding can go back into the paper as a Word comment.</span></div>
-
-      <div id="fader" class="clip" data-start="0" data-duration="20" data-track-index="3"></div>
+      <div id="cap-01" class="cap clip" data-start="0.3" data-duration="3.0" data-track-index="2"><span>Audit a paper written any other way, in your browser. Nothing is uploaded.</span></div>
+      <div id="cap-02" class="cap clip" data-start="3.3" data-duration="3.3" data-track-index="2"><span>Drop in the paper and its analysis outputs.</span></div>
+      <div id="cap-03" class="cap clip" data-start="6.6" data-duration="3.0" data-track-index="2"><span>The report says what each check found, and where.</span></div>
+      <div id="cap-04" class="cap clip" data-start="9.6" data-duration="2.8" data-track-index="2"><span>Numbers against the outputs, arithmetic, the Abstract, the references.</span></div>
+      <div id="cap-05" class="cap clip" data-start="12.4" data-duration="2.9" data-track-index="2"><span>Each finding goes into the Word file as a comment to check.</span></div>
+      <div id="fader" class="clip" data-start="0" data-duration="15.6" data-track-index="3"></div>
     </div>
 
     <script>
@@ -54,39 +53,34 @@
       const tl = gsap.timeline({ paused: true });
       const P = window.POINTS.audit;
       const cam = window.camera;
-      cam.seam(tl, 20);
+      cam.seam(tl, 15.6);
       cam.captions(tl);
-
-      // The page as it opens, then its promise: the paper is never uploaded.
+      // Its promise first: the paper is never uploaded. Each cut falls with a new caption, so
+      // that one frame changes where two would.
       cam.show(tl, "#f1", 0);
-      cam.frame(tl, 1.5, P.promise, 1.6);
-      cam.spot(tl, "#spot1", P.promise, 2.0, 4.2);
-
-      // The paper chosen, with its outputs under "More options". Each cut falls with a new
-      // caption, so that one frame changes where two would.
-      cam.show(tl, "#f2", 4.6);
-      cam.frame(tl, 4.6, P.drop, 1.35);
-      cam.pointerAt(tl, 4.6, P.chosen.x + P.chosen.w * 0.5, P.drop.y + P.drop.h - 30);
-      cam.point(tl, 5.0, P.chosen, 0.9);
-      cam.click(tl, 6.1);
-      cam.spot(tl, "#spot2", P.chosen, 6.3, 8.6);
-      cam.hidePointer(tl, 8.5);
-
+      cam.frame(tl, 0, P.promise, 1.6);
+      cam.spot(tl, "#spot1", P.promise, 0.6, 3.0);
+      // The paper chosen, with its outputs under "More options".
+      cam.show(tl, "#f2", 3.3);
+      cam.frame(tl, 3.3, P.drop, 1.35);
+      cam.pointerAt(tl, 3.3, P.chosen.x + P.chosen.w * 0.5, P.drop.y + P.drop.h - 30);
+      cam.point(tl, 3.5, P.chosen, 0.8);
+      cam.click(tl, 4.5);
+      cam.spot(tl, "#spot2", P.chosen, 4.7, 6.3);
+      cam.hidePointer(tl, 6.2);
       // The report: what each check found, then its own first page, which the audit page shows
       // as a PDF (captured in a tab of its own).
-      cam.show(tl, "#f3", 9.0);
-      cam.frame(tl, 9.0, P.summary, 1.5);
-      cam.show(tl, "#f4", 13.0);
-      cam.frame(tl, 13.0, { x: 130, y: 420, w: 1017, h: 300 }, 1.12);
-
+      cam.show(tl, "#f3", 6.6);
+      cam.frame(tl, 6.6, P.summary, 1.5);
+      cam.show(tl, "#f4", 9.6);
+      cam.frame(tl, 9.6, { x: 130, y: 420, w: 1017, h: 300 }, 1.12);
       // Each finding as a comment in the paper's own Word file.
-      cam.hide(tl, "#f4", 16.7);
-      cam.frame(tl, 16.7, P.commented, 1.6);
-      cam.pointerAt(tl, 16.7, P.commented.x + P.commented.w * 0.5, P.commented.y + 160);
-      cam.point(tl, 16.9, P.commented, 0.7);
-      cam.spot(tl, "#spot3", P.commented, 17.6, 19.4);
-      cam.hidePointer(tl, 19.2);
-
+      cam.hide(tl, "#f4", 12.4);
+      cam.frame(tl, 12.4, P.commented, 1.6);
+      cam.pointerAt(tl, 12.4, P.commented.x + P.commented.w * 0.5, P.commented.y + 160);
+      cam.point(tl, 12.6, P.commented, 0.6);
+      cam.spot(tl, "#spot3", P.commented, 13.2, 14.9);
+      cam.hidePointer(tl, 14.8);
       window.__timelines["main"] = tl;
     </script>
   </body>

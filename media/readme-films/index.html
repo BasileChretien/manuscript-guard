@@ -1,0 +1,104 @@
+<!doctype html>
+<!--
+  The README's three films, one after another: idea (0-34.5 s), audit (34.5-51.1 s) and coauthor (51.1-65.6 s). Each is a scene
+  in compositions/, and films.mjs renders each one on its own from its time range. SPEC.md has
+  the shots, STORYLINES.md the storylines that were not built.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="node_modules/gsap/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="films.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #f6f4ee;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="65.6"
+      data-width="1920"
+      data-height="1080"
+      data-fps="30"
+    >
+      <div
+        id="idea"
+        data-composition-id="idea"
+        data-composition-src="compositions/idea.html"
+        data-start="0"
+        data-duration="34.5"
+        data-track-index="1"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <div
+        id="audit"
+        data-composition-id="audit"
+        data-composition-src="compositions/audit.html"
+        data-start="34.5"
+        data-duration="16.6"
+        data-track-index="2"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+      <div
+        id="coauthor"
+        data-composition-id="coauthor"
+        data-composition-src="compositions/coauthor.html"
+        data-start="51.1"
+        data-duration="14.5"
+        data-track-index="3"
+        data-track-kind="graphics"
+        data-width="1920"
+        data-height="1080"
+      ></div>
+
+      <!-- idea's sound. The drums enter 19.405 s into the track, as "Checked by code" lands
+           at 19.4 s; the quiet guitar before them is raised, and comes back down as the track
+           builds. Each effect's peak lands a frame after its picture. -->
+      <audio id="idea-music" class="clip" src="assets/music/summer-guitar-hip-hop-beat.mp3"
+        data-start="0" data-duration="34.5" data-media-start="0" data-track-index="20"
+        data-volume="2.2" data-fade-out="1.6"
+        data-automation='{"version":1,"lanes":[{"target":"volume","points":[{"t":0,"v":1},{"t":17.5,"v":1},{"t":19.1,"v":0.45}]}]}'></audio>
+      <audio id="idea-click-1" class="clip" src="assets/sfx/click-a.wav" data-start="4.433" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-whoosh-1" class="clip" src="assets/sfx/whoosh-a.wav" data-start="8.55" data-duration="0.55" data-track-index="22" data-volume="1"></audio>
+      <audio id="idea-whoosh-2" class="clip" src="assets/sfx/whoosh-b.wav" data-start="11.6" data-duration="0.5" data-track-index="22" data-volume="1"></audio>
+      <audio id="idea-click-2" class="clip" src="assets/sfx/click-b.wav" data-start="24.633" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-click-3" class="clip" src="assets/sfx/click-a.wav" data-start="26.933" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="idea-whoosh-3" class="clip" src="assets/sfx/whoosh-a.wav" data-start="29.3" data-duration="0.55" data-track-index="22" data-volume="0.8"></audio>
+
+      <!-- audit's sound: the bar before the drums, so they enter (19.405 s in the track) as the
+           audit page arrives, 2.4 s into the film. -->
+      <audio id="audit-music" class="clip" src="assets/music/summer-guitar-hip-hop-beat.mp3"
+        data-start="34.5" data-duration="16.6" data-media-start="17.005" data-track-index="20"
+        data-volume="1" data-fade-in="0.2" data-fade-out="1.2"></audio>
+      <audio id="audit-whoosh-1" class="clip" src="assets/sfx/whoosh-b.wav" data-start="39.95" data-duration="0.5" data-track-index="22" data-volume="0.9"></audio>
+      <audio id="audit-click-1" class="clip" src="assets/sfx/click-b.wav" data-start="47.033" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+
+      <!-- coauthor's sound: the last 14.5 s of the excerpt, in full voice, from a beat. -->
+      <audio id="coauthor-music" class="clip" src="assets/music/summer-guitar-hip-hop-beat.mp3"
+        data-start="51.1" data-duration="14.5" data-media-start="31.82" data-track-index="20"
+        data-volume="0.9" data-fade-in="0.3" data-fade-out="1.2"></audio>
+      <audio id="coauthor-click-1" class="clip" src="assets/sfx/click-a.wav" data-start="55.083" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="coauthor-click-2" class="clip" src="assets/sfx/click-b.wav" data-start="59.283" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="coauthor-click-3" class="clip" src="assets/sfx/click-a.wav" data-start="61.533" data-duration="0.06" data-track-index="21" data-volume="1"></audio>
+      <audio id="coauthor-whoosh-1" class="clip" src="assets/sfx/whoosh-a.wav" data-start="61.8" data-duration="0.55" data-track-index="22" data-volume="0.7"></audio>
+    </div>
+    <script>
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

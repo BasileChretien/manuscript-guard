@@ -19,12 +19,16 @@
 Your agent, Claude Code or Codex with the plugin, drafts the paper, runs the analysis and
 answers what is found. Seventeen gates decide whether the manuscript is clean: code that asks
 no model anything, the same offline and in CI. You make the calls only a person may make.
+No coding is needed: you bring the question, and the agent puts each decision to you in
+plain words.
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/img/demo-dark.svg">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/demo-light.svg">
-  <img src="docs/img/video/agent.webp" width="860" alt="A Claude Code session with the plugin, on the worked example, beside line 11 of manuscript/main.md. The session-start hook gives the paper's stage, 0 failing and 16 warnings. Asked to write the Results sentence, the agent types 4,000 where {{results.cohort.n_reports}} was, and the after-edit hook names it as a number bound to nothing. The agent tries to edit results/01_disproportionality.json, and the hook refuses: results are machine-written. manuscript-guard check prints stage: drafting (writing the manuscript against results that exist), then [FAIL] G2 manuscript/main.md:11:17 '4,000' is not bound to any source. The agent binds the number to {{results.cohort.n_reports}}, and check prints stage: drafting (writing the manuscript against results that exist); numerical provenance, checked: G2, G3, G7, G8: 0 failing, 1 warning; and its last line, 0 failing, 16 warnings. Last, the agent runs manuscript-guard approve, and the hook puts it to you, since only the author approving can say so. The hook and check lines are the tool's; what the person and the agent say is written for the film.">
-</picture>
+<!-- film: idea, sha256 7b68125d0fd91978467b90d89628315d8689966cd737e441f955b0c3a1817977 -->
+https://github.com/user-attachments/assets/1dd70576-cabc-45b6-a105-1fa35c1bc5df
+
+A question becomes a checked paper. You answer in plain words; your agent plans the study,
+runs the analysis and writes; a number typed by hand is caught and linked to its result;
+seventeen checks, made by code, pass; a co-author confirms a source; only you approve. The
+scenes are illustrated, and the checks' findings are the worked example's.
 
 [Audit a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
 [Start with an agent](#try-it) · [All 99 features](docs/features.md) ·
@@ -128,6 +132,11 @@ number is a defect unless it is a convention (a 95% confidence interval) or a po
 (Table 1). Change the analysis, run it again and rebuild, and every bound number in the paper
 and its supplement follows.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/demo-dark.svg">
+  <img src="docs/img/demo-light.svg" width="860" alt="Line 11 of the worked example's manuscript/main.md, with 4,000 typed where {{results.cohort.n_reports}} was. manuscript-guard check prints stage: drafting (writing the manuscript against results that exist), then [FAIL] G2 manuscript/main.md:11:17 '4,000' is not bound to any source. With the number bound again, check prints numerical provenance, checked: G2, G3, G7, G8: 0 failing, 1 warning, and its last line, 0 failing, 16 warnings.">
+</picture>
+
 ```bash
 manuscript-guard next      # what to do now, with the command to run
 manuscript-guard check     # every gate, against the source
@@ -167,11 +176,6 @@ hold it.
   <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 8 work in part and 2 are planned.">
 </picture>
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/video/plan-still.webp">
-  <img src="docs/img/video/plan.webp" width="860" alt="Eight stages on the worked example, each saying who does what. Start: the agent asks, you answer; init and next, and the files init writes. Plan: the agent drafts, you decide; the headings of design/plan.md, and the record of its freezing by the first results. Analyse: the agent writes and runs, the emitter records; the emitter in Python, and verify. Write: the agent drafts, numbers bound, not typed; a sentence with two bindings, built as Of 4000 reports, 77 described. Cite: the agent quotes, the gates read the source; lookup and sync-sources, and a ledger entry with the sentence it was quoted from. Check: code decides, no model asked; check, and the eight groups it sorts the gates into. Review: people read, you approve; a page for each co-author, review and approve. Submit: the agent assembles, you send; build, submit and deposit.">
-</picture>
-
 <details>
 <summary>Each stage in a sentence</summary>
 
@@ -204,10 +208,12 @@ browser ([how](docs/audit-page.md)). At a terminal, with
 uvx manuscript-guard audit paper.docx
 ```
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/video/audit-still.webp">
-  <img src="docs/img/video/audit.webp" width="860" alt="The audit page in a browser. It says the paper is never uploaded. An invented paper, submitted.docx, is chosen with its analysis outputs. The report says what each check found, and its first page lists the checks with the count of each: numbers against the outputs, arithmetic, the Abstract against the Results. The paper can be downloaded with its findings as Word comments.">
-</picture>
+<!-- film: audit, sha256 e8cdcdf30e5ed55d15e95a39320f6edaad0d378af366e54ec531de548513a00d -->
+https://github.com/user-attachments/assets/161672b3-0264-4a30-bb09-f44292a34ffb
+
+The audit page on the showcase's invented paper and its analysis tables: of 170 numbers read,
+56 are found in the outputs, 72 only as a rounding and 22 not found. Then the report, and each
+finding as a comment in Word. The paper is never uploaded.
 
 A paper a journal sent you to review or to handle is confidential, so no agent reads it: run
 the audit yourself ([for editors and reviewers](docs/refereeing.md)).
@@ -243,10 +249,12 @@ found it. `manuscript-guard checker build --all` writes each co-author one page,
 in a browser with nothing installed and sends nothing; each answer carries the digest of what
 its maker saw ([working with co-authors](docs/co-authors.md)).
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/video/coauthor-still.webp">
-  <img src="docs/img/video/coauthor.webp" width="860" alt="Ada Example's page for the worked example: the paper, every number marked. Selecting 3.84 shows that it is traced to results.ror.point. Selecting a sentence that quotes a source asks whether the quoted passage says this number, beside the passage, and the answer is counted.">
-</picture>
+<!-- film: coauthor, sha256 9f20c8a7735a11d7759a08e8308556808d3d6900591b408b1b1c4e60630cad17 -->
+https://github.com/user-attachments/assets/d005c7df-a5c2-4b62-8e9e-8d0cf34f5ad8
+
+Ada Example's page for the worked example. Selecting a number shows the result it is traced
+to; a sentence that quotes a source asks whether the passage says the number, and the answer is
+counted; the answers are saved and come back to you.
 
 ## What is checked
 

@@ -96,6 +96,14 @@ path = "README.md"
 # which stays relative. The README has neither, and tests/test_docs.py fails if a relative
 # target reaches the description.
 
+# A film: GitHub plays a user-attachments address that stands alone on its line, which PyPI
+# would show as a bare link. There it becomes the film's poster, linked to the film. The README
+# names the film in the comment above the address; this comes before the next pattern, which
+# points the poster at the repository.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '<!-- film: ([a-z]+), sha256 [0-9a-f]{64} -->\r?\n(https://github\.com/user-attachments/assets/[0-9a-f-]+)'
+replacement = '<a href="\2"><img src="docs/img/video/\1.webp" width="860" alt="A frame of the film. Select it to play the film on GitHub."></a>'
+
 # A picture: the file itself, which the page loads. One that already names a scheme
 # (`https:`, `data:`) is left alone.
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]

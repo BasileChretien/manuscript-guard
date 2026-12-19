@@ -22,8 +22,8 @@ no model anything, the same offline and in CI. You make the calls only a person 
 You write no code: your agent does, and you or someone you trust reads it. You bring the
 question, and the agent puts each decision to you in plain words.
 
-<!-- film: idea, sha256 500b8b5926628f898b65fe351ccc6d851125d376bbca5aaf721c2b0098566656 -->
-https://github.com/user-attachments/assets/8518b69d-709d-46ab-bad4-8c1def681c89
+<!-- film: idea, sha256 7924dd5e5fec2c94755412109c4e092027ea81c16513dfae32077fc7f25f9a63 -->
+https://github.com/user-attachments/assets/fd8e7fdb-fcc1-4978-9113-cc0d4c0e1850
 
 A question becomes a checked paper in ten steps, each showing what you decide, what your
 agent does and what manuscript-guard brings. You answer in plain words; your agent plans the
@@ -211,8 +211,8 @@ browser ([how](docs/audit-page.md)). At a terminal, with
 uvx manuscript-guard audit paper.docx
 ```
 
-<!-- film: audit, sha256 0ddb9dcf6b1767ff1feb447f1a0b335bb2bf9ae787bc017027314914fb73d92b -->
-https://github.com/user-attachments/assets/49dddaef-ea81-4962-957f-bbdde433567c
+<!-- film: audit, sha256 9dc5fcb5fdf6c01f2450fe70a1efbd82a467756bd158839e0e532bb1bc97d441 -->
+https://github.com/user-attachments/assets/6d4d809d-26cd-401a-b725-0fb0fa2cec37
 
 Three parts. First your own paper, on the audit page with the showcase's invented paper and
 its analysis tables: of 170 numbers read, 56 are found in the outputs, 72 only as a rounding and
@@ -257,8 +257,8 @@ found it. `manuscript-guard checker build --all` writes each co-author one page,
 in a browser with nothing installed and sends nothing; each answer carries the digest of what
 its maker saw ([working with co-authors](docs/co-authors.md)).
 
-<!-- film: coauthor, sha256 4859b7f1e0fc93d0e88e37eaac0a6f78ba7d488c71b293e038a0a6d76b6be5c6 -->
-https://github.com/user-attachments/assets/91e4731b-b55d-4095-a958-ddffc24e53db
+<!-- film: coauthor, sha256 6628580e1be7a3bc92c1f424b7e263d8c080c34f9052d7913f891cb468e0d913 -->
+https://github.com/user-attachments/assets/e2041528-4004-4ebb-b89c-2ab52de4a43f
 
 Ada Example's page for the worked example. Selecting a number shows the result it is traced
 to; a sentence that quotes a source asks whether the passage says the number, and the answer is

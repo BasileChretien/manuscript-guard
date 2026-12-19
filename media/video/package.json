@@ -9,7 +9,8 @@
     "encode": "ffmpeg -y -v error -i renders/vord-raw.mp4 -an -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level:v 4.0 -r 30 -movflags +faststart -map_metadata -1 ../../web/landing/media/vord.mp4",
     "poster": "ffmpeg -y -v error -ss 24 -i ../../web/landing/media/vord.mp4 -frames:v 1 -compression_level 9 ../../web/landing/media/vord-poster.png",
     "vtt": "node make-vtt.mjs",
-    "build": "npm run render && npm run encode && npm run poster && npm run vtt"
+    "stamp": "node stamp.mjs",
+    "build": "npm run render && npm run encode && npm run poster && npm run vtt && npm run stamp"
   },
   "devDependencies": {
     "gsap": "3.14.2",

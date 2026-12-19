@@ -9,6 +9,7 @@ CI's `web` job (`web/test/browser.mjs`).
 
 from __future__ import annotations
 
+import hashlib
 import html
 import importlib.util
 import json
@@ -300,6 +301,73 @@ def test_the_videos_terminal_prints_what_check_prints() -> None:
     shown = "".join({"value": figures.TYPED, "CASES": cases}.get(name, single or double)
                     for single, double, name in pieces)  # fmt: skip
     assert re.sub(r"<[^>]*>", "", shown) == figures.QUOTED
+
+
+#: What media/video/stamp.mjs records of package.json: the versions that render the film and the
+#: commands that make it.
+STAMPED_TOOLS = ("hyperframes", "gsap")
+STAMPED_STEPS = ("render", "encode", "poster")
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def unrendered(root: Path) -> list[str]:
+    """What differs from media/video/rendered.json, which stamp.mjs writes as the film is built:
+    each file the film is made from or made into whose digest is not the one recorded, and the
+    lists, versions and commands the record no longer matches."""
+    folder = root / "media" / "video"
+    stamped = json.loads((folder / "rendered.json").read_text(encoding="utf-8"))
+    composed = (folder / "index.html").read_text(encoding="utf-8")
+    package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+    loaded = {name for name in re.findall(r'(?:\bsrc="|\burl\(")([^"]+)"', composed)
+              if not name.startswith("node_modules/")}  # fmt: skip
+    opening, whole = video(root / "web" / "landing" / "index.html")
+    shown = (re.search(r'\sposter="([^"]+)"', opening).group(1),
+             re.search(r'<source\b[^>]*\ssrc="([^"]+)"', whole).group(1))  # fmt: skip
+    sources = sorted(f"media/video/{name}" for name in {"index.html", *loaded})
+    differ = []
+    if sorted(stamped["sources"]) != sources:
+        differ.append("the files the composition loads")
+    if sorted(stamped["film"]) != sorted(f"web/landing/{name}" for name in shown):
+        differ.append("the files the page shows")
+    differ += [name for name, recorded in {**stamped["sources"], **stamped["film"]}.items()
+               if not (root / name).is_file() or sha256(root / name) != recorded]  # fmt: skip
+    if stamped["tools"] != {name: package["devDependencies"][name] for name in STAMPED_TOOLS}:
+        differ.append("the versions package.json pins")
+    if stamped["steps"] != {name: package["scripts"][name] for name in STAMPED_STEPS}:
+        differ.append("the commands package.json runs")
+    return differ
+
+
+def test_the_film_is_the_one_rendered_from_the_composition_as_it_is() -> None:
+    """The test above holds the composition's terminal to what `check` prints, and this one
+    the film to the composition: a change to a line of `check`, a caption or a drawing must be
+    rendered before it is committed. The film rendered on 2026-11-07 ended on 13 warnings, and
+    every later change of that count reached the composition and never the film."""
+    assert unrendered(ROOT) == [], "render the film again: `npm run build` in media/video"
+
+
+def test_a_composition_changed_without_a_render_or_a_film_changed_alone_is_caught(
+    tmp_path: Path,
+) -> None:
+    stamped = json.loads((ROOT / "media" / "video" / "rendered.json").read_text(encoding="utf-8"))
+    for name in ("media/video/rendered.json", "media/video/package.json",
+                 "web/landing/index.html", *stamped["sources"], *stamped["film"]):  # fmt: skip
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes((ROOT / name).read_bytes())
+    assert unrendered(tmp_path) == []
+    composition = tmp_path / "media" / "video" / "index.html"
+    before = composition.read_text(encoding="utf-8")
+    after = before.replace('["ok", "0 failing, ', '["ok", "0 failing, 1', 1)
+    assert after != before, "the composition's last line of `check` is no longer where it was"
+    composition.write_bytes(after.encode("utf-8"))
+    film = tmp_path / "web" / "landing" / "media" / "vord.mp4"
+    film.write_bytes(film.read_bytes() + b"\0")
+    assert unrendered(tmp_path) == ["media/video/index.html", "web/landing/media/vord.mp4"]
+    composition.write_bytes(before.replace('src="assets/', 'src="assets/new-', 1).encode("utf-8"))
+    assert "the files the composition loads" in unrendered(tmp_path)
 
 
 @each_page

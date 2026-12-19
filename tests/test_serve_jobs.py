@@ -48,6 +48,11 @@ time.sleep(3600)
 """
 
 
+#: What the `manuscript-guard` script runs: it puts its own folder first on the module path, not
+#: the folder it runs in, and sets nothing in the environment.
+SCRIPT = "import sys\nfrom manuscript_guard.cli import main\nsys.exit(main())\n"
+
+
 @pytest.fixture(scope="module")
 def served():
     server = Serve()
@@ -55,12 +60,20 @@ def served():
     server.end()
 
 
-def terminal(line: list[str], folder: Path) -> tuple[int, str, str]:
-    """The command line run at the terminal: its exit status, and what it printed."""
+@pytest.fixture(scope="module")
+def console(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The `manuscript-guard` script, in a folder of its own."""
+    script = tmp_path_factory.mktemp("console") / "manuscript-guard.py"
+    script.write_text(SCRIPT, encoding="utf-8")
+    return script
+
+
+def terminal(line: list[str], folder: Path, console: Path) -> tuple[int, str, str]:
+    """The command line run at the terminal, by the `manuscript-guard` script, in the
+    environment `serve` was started in (`Serve`): its exit status, and what it printed."""
     done = subprocess.run(
-        [sys.executable, "-m", "manuscript_guard", *line], cwd=folder, capture_output=True,
-        stdin=subprocess.DEVNULL, timeout=600,
-        env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONSAFEPATH": "1"},
+        [sys.executable, str(console), *line], cwd=folder, capture_output=True,
+        stdin=subprocess.DEVNULL, timeout=600, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )  # fmt: skip
     return done.returncode, done.stdout.decode("utf-8"), done.stderr.decode("utf-8")
 
@@ -108,7 +121,7 @@ def stopped(beat: Path) -> bool:
 
 @needs_pandoc
 def test_a_whole_project_runs_through_serve_as_at_the_terminal(
-    served: Serve, project: Path, tmp_path: Path
+    served: Serve, project: Path, tmp_path: Path, console: Path
 ) -> None:
     """The stage is done when a client runs a whole project through `serve`: the example,
     checked, explained, built and asked what is next. Each job runs the command line written
@@ -126,7 +139,7 @@ def test_a_whole_project_runs_through_serve_as_at_the_terminal(
     for command, values, line in steps:
         result, out, err = through_serve(served, command, values, project)
         assert result["line"] == line
-        code, there_out, there_err = terminal(line, twin)
+        code, there_out, there_err = terminal(line, twin, console)
         assert result["exit"] == code, (line, err, there_err)
         assert _same(out, project) == _same(there_out, twin), line
         assert _same(err, project) == _same(there_err, twin), line
@@ -140,7 +153,7 @@ def test_a_whole_project_runs_through_serve_as_at_the_terminal(
 
 
 def test_a_job_says_the_steps_an_audit_says_and_the_terminal_shows_none(
-    served: Serve, tmp_path: Path
+    served: Serve, tmp_path: Path, console: Path
 ) -> None:
     """An audit's steps come as `job/step` notifications, in order, with the count of the
     references looked up; none of them is in what the job printed, nor in what the same line
@@ -156,9 +169,30 @@ def test_a_job_says_the_steps_an_audit_says_and_the_terminal_shows_none(
     assert ("lookup", 0, 1) in steps
     err = printed(served, asked, "stderr")
     assert progress.MARK not in err + printed(served, asked, "stdout")
-    _code, out, there_err = terminal(line, tmp_path)
+    _code, out, there_err = terminal(line, tmp_path, console)
     assert progress.MARK not in out + there_err
     assert err == there_err
+
+
+def test_a_script_verify_runs_finds_the_module_beside_it_as_at_the_terminal(
+    served: Serve, project: Path, tmp_path: Path, console: Path
+) -> None:
+    """The job's own Python is told not to put the folder first on the module path; the programs
+    the command starts are not told, so an analysis that imports the module beside it runs
+    under `verify` through `serve` as at the terminal (round 1 of #1192)."""
+    script = project / "analysis" / "01_disproportionality.py"
+    (project / "analysis" / "beside.py").write_text("WORD = 'found'\n", encoding="utf-8")
+    code = script.read_text(encoding="utf-8")
+    future = "from __future__ import annotations\n"
+    assert code.count(future) == 1
+    code = code.replace(future, f"{future}import beside  # noqa: F401\n")
+    script.write_text(code, encoding="utf-8")
+    twin = tmp_path / "twin"
+    shutil.copytree(project, twin)
+    result, out, err = through_serve(served, "verify", {"only": ["01_disproportionality"]}, project)
+    assert result["line"] == ["verify", "--only", "01_disproportionality"]
+    assert "ModuleNotFoundError" not in out + err
+    assert result["exit"] == terminal(result["line"], twin, console)[0] == 0
 
 
 def test_a_job_s_input_is_closed_so_nobody_is_at_its_prompt(served: Serve, tmp_path: Path) -> None:
@@ -216,6 +250,20 @@ def test_a_second_job_in_a_folder_is_refused_and_one_elsewhere_runs(
     assert through_serve(served, "next", {}, elsewhere)[0]["exit"] == 0
     served.cancel(first)
     assert served.answer(first)["error"]["code"] == -32800
+
+
+def test_a_cancel_then_exit_at_once_still_stop_every_program(project: Path, tmp_path: Path) -> None:
+    """A front end closing down cancels its job, then sends `shutdown` and `exit` at once. The
+    stop lists the processes below the command and stops them with no wait between, so the
+    second cancel `exit` gives the job does not end the stop before anything is stopped (round 1
+    of #1192)."""
+    server = Serve()
+    beat = endless(project, tmp_path)
+    asked = server.start("run", command="verify", folder=str(project))
+    server.until(lambda: beating(beat), "the analysis's program starting")
+    server.cancel(asked)
+    assert server.end() == 0
+    assert stopped(beat)
 
 
 def test_exit_stops_every_job_still_running(project: Path, tmp_path: Path) -> None:

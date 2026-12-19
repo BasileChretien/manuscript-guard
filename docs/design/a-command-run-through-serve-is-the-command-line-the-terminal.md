@@ -73,10 +73,12 @@ writes each step on standard error as a line of its own: the ASCII record separa
 step in JSON. `serve` takes those lines out of what it passes on. **Rejected: a pipe of its own
 for the steps**, which on Windows means handing the child a handle by its number.
 
-**The environment.** `PYTHONSAFEPATH`, so that `-m` does not put the project's folder first on
-the module path, which the `manuscript-guard` script does not do (as the language server's check
-runs set it); and `PYTHONIOENCODING=utf-8`, so that what the job prints is read as it was
-written.
+**The environment.** `serve`'s own, as a terminal's would be, with the steps' variable added;
+the command writes UTF-8 to a pipe. The job's Python is given `-P` from 3.11, so that `-m` does
+not put the project's folder first on the module path, which the `manuscript-guard` script does
+not do. It is an option of that Python's, not `PYTHONSAFEPATH` in the environment, which every
+program the command starts would inherit: a script `verify` runs would no longer find the module
+beside it (round 1 of #1192).
 
 ## The request
 

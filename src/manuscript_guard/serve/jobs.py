@@ -3,11 +3,11 @@ of its own.
 
 `run` takes a command's name and the values a person filled in on its screen, writes the command
 line from them as `arguments.command_line` does, and runs `<serve's Python> -m manuscript_guard
-<line>` in the folder the request names. One request is one job (Basile, 2026-12-19): the answer
-comes when the command ends, with its exit status, the line it ran and, where it was given
-`--json`, what it printed, parsed. As it runs, what it prints comes in `job/output`
-notifications, and the steps `audit` and `compare` say (`auditing.progress`) in `job/step`
-notifications, each naming the request by its `id`.
+<line>` in the folder the request names (`interpreter`), in serve's own environment. One
+request is one job (Basile, 2026-12-19): the answer comes when the command ends, with its exit
+status, the line it ran and, where it was given `--json`, what it printed, parsed. As it runs,
+what it prints comes in `job/output` notifications, and the steps `audit` and `compare` say
+(`auditing.progress`) in `job/step` notifications, each naming the request by its `id`.
 
 Its standard input is closed: nobody is at a prompt, as under a script, so a command that would
 ask the person refuses or takes no, and names the flag that says yes. The front end asks the
@@ -134,18 +134,26 @@ def asked(params: Any) -> Asked:
                  _limit(params.get("limit")), gives_json)  # fmt: skip
 
 
+def interpreter() -> list[str]:
+    """What runs the command: serve's own Python, with `-P` from 3.11, so that `-m` does not put
+    the folder first on the module path and a project's `yaml.py` is not imported for PyYAML,
+    which the `manuscript-guard` script does not do either. It is an option of this
+    interpreter's, not `PYTHONSAFEPATH` in the environment, which every program the command
+    starts would inherit: a script `verify` runs would no longer find the module beside it."""
+    safe = ["-P"] if sys.version_info >= (3, 11) else []
+    return [sys.executable, *safe, "-m", "manuscript_guard"]
+
+
 def _environment() -> dict[str, str]:
-    # PYTHONSAFEPATH: `-m` puts the folder first on the module path, and a project's `yaml.py`
-    # would be imported for PyYAML, which the `manuscript-guard` script does not do
-    # (editor.runs). PYTHONIOENCODING: what the job prints is read as UTF-8.
-    return {**os.environ, "PYTHONSAFEPATH": "1", "PYTHONIOENCODING": "utf-8",
-            progress.VARIABLE: "1"}  # fmt: skip
+    # serve's own, as the terminal's would be, with the steps asked for. The command writes
+    # UTF-8 to a pipe (`streams.utf8_when_piped`).
+    return {**os.environ, progress.VARIABLE: "1"}
 
 
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:
     windows = sys.platform == "win32"
     child = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "manuscript_guard", *job.line,
+        *interpreter(), *job.line,
         cwd=job.folder, env=_environment(), stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
@@ -166,7 +174,9 @@ async def _stop(child: asyncio.subprocess.Process, group: process_tree.Job | Non
         if group is not None:
             group.end(child._transport.get_extra_info("subprocess"))  # type: ignore[attr-defined]
         else:
-            below = await asyncio.to_thread(process_tree.descendants, child.pid)
+            # Listed and stopped with no await between: a second cancel, from `exit` after a
+            # cancel, would otherwise end this stop before anything is stopped.
+            below = process_tree.descendants(child.pid)
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(child.pid, signal.SIGKILL)
             for one in below:

@@ -44,13 +44,12 @@ Before the steps, `build.mjs` notes what the film is made from and with. That co
 `index.html` and of each file of this folder it loads (by `src`, `href`, `srcset`, `url()` or
 `@import`; an address with a scheme or a host is no file of the folder). It also covers the
 HyperFrames and GSAP installed in `node_modules/` and the `render`, `encode` and `poster` commands.
-Then it removes the render, the film and the still that any earlier run left, so that a step that
-succeeds without writing its output stops the build instead of passing on an old one. While it
-runs, and after a build that fails, `git status` shows the film and the still as deleted, until a
-build succeeds or `git checkout` puts them back. After the steps, it writes that note into
-`rendered.json` with the digest of the film and its still, but only when every step succeeded and
-nothing it noted has changed. A step run on its own records nothing, so each record is of a film
-its own build made.
+Then it removes the render, the film and the still that any earlier run left, so that a render, an
+encode or a poster that succeeds without writing its output stops the build instead of passing on
+an old one. If a build stops before the film or the still is written again, that file stays
+deleted; `git checkout` puts it back. After the steps, it writes that note into `rendered.json`
+with the digest of the film and its still, but only when every step succeeded and nothing it noted
+has changed. A step run on its own records nothing, so each record is of a film its own build made.
 
 `tests/test_landing.py` holds the committed film and still to `rendered.json`, and
 `rendered.json` to the composition as it is, so a change to `index.html` (a line of `check`,

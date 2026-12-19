@@ -1,0 +1,33 @@
+{
+  "sources": {
+    "media/video/assets/co-author-dark.svg": "a616d189a3c5e8509215f8b766a23f4f036404aa0f5cb34b895c44fe386f3608",
+    "media/video/assets/confirmation-bias-dark.svg": "67f4f5b67ba0b85ca9e4df95a547c42fc6d5db4e99eb0c0482bc63dda3e16c25",
+    "media/video/assets/data-leakage-dark.svg": "1a138e91c68aa65da7985202aef67ef67a882e45f10e813c9660c5b00a1a68e5",
+    "media/video/assets/emblem-dark.svg": "022e296eab5e55bffa62ce33b91eab727743aaf4a6cf85de1ab032ca1043fe61",
+    "media/video/assets/forger-dark.svg": "6bec8ab27f345717416139621928e54dca7a980549fd97fc4ddd2cc6025958b6",
+    "media/video/assets/ghost-citation-dark.svg": "2ccc8dc4bff09057f2bcf4057af4ace3c6016616272fc6f28d5349f7bc168d52",
+    "media/video/assets/impostor-doi-dark.svg": "bb01104bc7dd91deff7ddc1367f89351288ef5a721ed61a369470a2f5fc61eb8",
+    "media/video/assets/plan-rewriter-dark.svg": "eec48f111c2cdb60c4c0266fdcd7b778633857b935b29a5220c68d393babf2ca",
+    "media/video/assets/stale-methods-dark.svg": "a6abbc64998184ff1465c9ac449c5cbb03d0ef672c2e917da8035227639ec006",
+    "media/video/assets/stray-number-dark.svg": "d7e470bbe5c41d2efc636250426f40385de3ac021c04318ccd4c47262046a6df",
+    "media/video/assets/vord-dark.svg": "dbcb53df887f0385a9fc43b1a2350b3a9a8ca9889bdf5abce144e2cfce697503",
+    "media/video/fonts/atkinson-hyperlegible-latin-400-normal.woff2": "d64ba838ef5472bba248620ec4fd8b5aa7cf0db2908e0bb230600caf279ba7bc",
+    "media/video/fonts/atkinson-hyperlegible-latin-700-normal.woff2": "140e2bd25a7315c8a062508391426b0d8c3297400c947b8d847be28f73a199f0",
+    "media/video/fonts/jetbrains-mono-latin-400-normal.woff2": "14425ba9c695763c1547f48a206b7aa60350a33ae23de09f0407877f3fcd89eb",
+    "media/video/fonts/jetbrains-mono-latin-700-normal.woff2": "d0d4e818808f2a0ba39b2b09d1989366f63494e295f003c7ef436697378507e8",
+    "media/video/index.html": "167a8c13f66620d54c90b721c1ec6b257d27bf959b72f96344bde120249307ca"
+  },
+  "tools": {
+    "hyperframes": "0.8.190",
+    "gsap": "3.14.2"
+  },
+  "steps": {
+    "render": "node cli.mjs render --quality high --fps 30 --output renders/vord-raw.mp4",
+    "encode": "ffmpeg -y -v error -i renders/vord-raw.mp4 -an -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -profile:v high -level:v 4.0 -r 30 -movflags +faststart -map_metadata -1 ../../web/landing/media/vord.mp4",
+    "poster": "ffmpeg -y -v error -ss 24 -i ../../web/landing/media/vord.mp4 -frames:v 1 -compression_level 9 ../../web/landing/media/vord-poster.png"
+  },
+  "film": {
+    "web/landing/media/vord.mp4": "0ee052ed2859de2ac82f03e37d9087e57c5614e016d10d82611c5051de07c096",
+    "web/landing/media/vord-poster.png": "b1dc357d10aa827ee20439695c5c0c3c35b3ed3f085cd8ce5c355d64c15b4ab2"
+  }
+}

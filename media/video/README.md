@@ -29,16 +29,32 @@ It needs Node 22 or later, FFmpeg on `PATH` and a Chrome that HyperFrames can fi
 cd media/video
 npm ci
 npm run check    # lint, runtime errors, layout, contrast
-npm run build    # render, encode, poster, captions
+npm run build    # render, encode, poster, captions, and a record of the film
 ```
 
-`build` runs four steps, which can be run one at a time:
+`build` runs `build.mjs`, which runs four steps one after the other. Each can be run on its own:
 
 - `render` writes `renders/vord-raw.mp4` (`hyperframes render --quality high --fps 30`).
 - `encode` writes `web/landing/media/vord.mp4` from it with FFmpeg: H.264, yuv420p, no audio
   track, `+faststart`.
 - `poster` writes `web/landing/media/vord-poster.png`, the frame at 24 seconds.
 - `vtt` writes `web/landing/media/vord.en.vtt`.
+
+Before the steps, `build.mjs` notes what the film is made from and with. That covers the digest of
+`index.html` and of each file of this folder it loads (by `src`, `href`, `srcset`, `url()` or
+`@import`; an address with a scheme or a host is no file of the folder). It also covers the
+HyperFrames and GSAP installed in `node_modules/` and the `render`, `encode` and `poster` commands.
+Then it removes the render, the film and the still that any earlier run left, so that a render, an
+encode or a poster that succeeds without writing its output stops the build instead of passing on
+an old one. If a build stops before the film or the still is written again, that file stays
+deleted; `git checkout` puts it back. After the steps, it writes that note into `rendered.json`
+with the digest of the film and its still, but only when every step succeeded and nothing it noted
+has changed. A step run on its own records nothing, so each record is of a film its own build made.
+
+`tests/test_landing.py` holds the committed film and still to `rendered.json`, and
+`rendered.json` to the composition as it is, so a change to `index.html` (a line of `check`,
+a caption), to a drawing or to a font fails there until the film is rendered again. Commit
+the film, the still, the captions and `rendered.json` together.
 
 The HyperFrames CLI sends usage telemetry unless `HYPERFRAMES_NO_TELEMETRY=1` or `DO_NOT_TRACK=1`
 is set, and on most commands it checks the npm registry for a newer version unless
@@ -56,7 +72,8 @@ composition's fonts. A render on another machine can differ in those words' type
 ## What is in the folder
 
 - `assets/`: the dark-page drawings, copied unchanged from `docs/img/brand/` (CC BY 4.0, see
-  `brand/README.md`). Copy them again after `python tools/brand_assets.py` changes them.
+  `brand/README.md`). Copy them again after `python tools/brand_assets.py` changes them, and
+  render the film again.
 - `fonts/`: Atkinson Hyperlegible and JetBrains Mono, Latin, regular and bold, as WOFF2 files from
   the npm packages `@fontsource/atkinson-hyperlegible@5.3.0` and `@fontsource/jetbrains-mono@5.3.0`.
   Both are under the SIL Open Font License 1.1, whose text is beside them.

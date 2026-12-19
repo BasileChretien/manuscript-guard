@@ -60,7 +60,7 @@ The agent puts each decision to you and writes the project from your answers
 | When | What happens |
 |---|---|
 | A session starts | One line: the stage, how many findings fail and warn, and what to do next. |
-| The agent is about to write a file | An edit of the results the analysis wrote, or of `build/`, is refused: the tool writes them. An edit that names who attested a value, or an author's approval, is put to you. |
+| The agent is about to write a file | An edit of a file the tool generates, such as the values the emitter wrote to `results/` or anything in `build/`, is refused. An edit that names who attested a value, or an author's approval, is put to you. |
 | The agent has written a file | The numbers just saved that are bound to nothing are named, while it is still in the paragraph. |
 | The agent runs a command | A command that would submit runs the submission check first, and is blocked if it fails. `approve`, `sign` and `review --run --yes` are put to you. |
 | A turn ends | The first line again, if the turn changed the paper. It blocks nothing. |

@@ -244,10 +244,13 @@ def test_each_hook_in_the_first_video_says_what_the_plugin_says(harness: Path, c
     labels["approve"] = ("asks", "guard-submission")
 
     registered = events()
-    shown = {entry["said"]: (entry["who"], entry.get("event"))
+    shown = [(entry["said"], entry["who"], entry.get("event"))
              for scene in film["scenes"] for entry in scene["entries"]
-             if entry.get("said") in labels}  # fmt: skip
-    assert shown == {key: (who, registered[name]) for key, (who, name) in labels.items()}
+             if entry.get("said") in labels]  # fmt: skip
+    assert {said for said, _who, _event in shown} == set(labels)
+    for said_key, who, event in shown:
+        expected_who, name = labels[said_key]
+        assert (who, event) == (expected_who, registered[name]), f"the film labels {said_key}"
 
 
 # ----------------------------------------------------------------------- the tour of stages

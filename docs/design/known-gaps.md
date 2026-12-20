@@ -17133,6 +17133,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Text under no heading, before sections shorter than it and not called Methods, Results or
     Discussion, is read as a letter's body, though it may be an Introduction. Pinned by
     `tests/test_topics.py::test_an_opening_longer_than_the_sections_after_it_is_read_as_the_body`.
+  - In a review written in chapters, the one chapter that opens with a Background or holds an
+    Introduction is read as the paper's title, and its Background as the paper's opening, which
+    covers nothing. Pinned by
+    `tests/test_topics.py::test_the_one_chapter_with_an_opening_is_read_as_the_title`.
   - The write hook asks the author before an agent's edit leaves a topic out or takes one off
     the list. A change made by a command in the shell is not seen, as for every file the hook
     watches, nor a Codex patch that deletes the file. Pinned by

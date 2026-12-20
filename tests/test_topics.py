@@ -299,12 +299,24 @@ def test_a_paper_under_its_title_keeps_its_introduction_apart_with_a_second_top_
     assert said(root, "submission") == []
 
 
-@pytest.mark.parametrize("opening", ["Background", "Rationale and objectives"])
-@pytest.mark.parametrize("tail", ["# References", "# Appendix\n\nNothing more.",
-                                  "# Figure legends\n\nFigure 1. A forest."])  # fmt: skip
+@pytest.mark.parametrize("opening", [
+    "Background", "Rationale and objectives", "Introduction", "Highlights", "Key points",
+    "Plain language summary",
+])  # fmt: skip
+@pytest.mark.parametrize("tail", [
+    "# References", "# Appendix\n\nNothing more.", "# Figure legends\n\nFigure 1. A forest.",
+    # Round 2: any heading at the title's level, the back matter's and the body's.
+    "# Trial registration\n\nNCT0001.", "# Author information\n\nA. Author.",
+    "# Conclusion\n\nOmeprazole matters.", "# Conclusions\n\nNone.", "# Discussion\n\nNone.",
+    "# Limitations\n\nNone.", "# Future directions\n\nNone.", "# Twitter\n\n@a.",
+    "# Declarations\n\n## Funding\n\nNone.", "# Acknowledgements\n\nNone.\n\n# References",
+    "# Conclusion\n\nNone.\n\n# Appendix\n\n## Search strategy\n\nlithium[tiab].",
+])  # fmt: skip
 def test_background_under_the_title_is_the_introduction_whatever_stands_beside_the_title(
     root: Path, opening: str, tail: str
 ) -> None:
+    """The heading the opening section stands under first is the paper's title, whatever other
+    heading stands at its level (rounds 1 and 2 of #1212)."""
     write(root, "manuscript/main.md",
           f"# Medicines and the kidney\n\n## {opening}\n\nLithium is old.\n\n"
           f"## Findings\n\nNephritis followed omeprazole.\n\n{tail}\n")  # fmt: skip
@@ -344,6 +356,31 @@ def test_the_heading_that_holds_the_text_is_over_the_paper(root: Path) -> None:
             topics[0]["covered"].update(where="Main text"),
             lithium_covered(where)(topics)))  # fmt: skip
         assert said(root, "submission") == [("topic-not-where-said", "fail")], where
+
+
+def test_a_section_with_its_own_background_is_no_title(root: Path) -> None:
+    """A Background first under one heading of several is a section's own, where another heading
+    holds the paper's opening, or a part of the body holds it."""
+    for paper in (
+        "# Introduction\n\nOld.\n\n# Methods\n\n## Background\n\nLithium.\n\n## Data\n\nx.\n\n"
+        "# Findings\n\nOmeprazole.\n",
+        "# Abstract\n\nOld.\n\n# Results\n\n## Background\n\nLithium.\n\n## Rates\n\nx.\n\n"
+        "# Findings\n\nOmeprazole.\n",
+    ):
+        write(root, "manuscript/main.md", paper)
+        changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                      lithium_covered("Background")(topics)))  # fmt: skip
+        assert said(root, "submission") == [], paper
+
+
+def test_the_one_chapter_with_an_opening_is_read_as_the_title(root: Path) -> None:
+    """Known gaps: its Background covers nothing, though it is the chapter's own."""
+    write(root, "manuscript/main.md",
+          "# Lithium\n\n## Background\n\nLithium is old.\n\n## Toxicity\n\nNephritis.\n\n"
+          "# Statins\n\n## Toxicity\n\nOmeprazole.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Statins"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
 
 
 def test_a_chapter_is_not_the_paper_s_title(root: Path) -> None:
@@ -815,6 +852,11 @@ NUMBERS = (
     ("remedio herbal", "remedios herbales"), ("lombriz", "lombrices"),
     ("inhibidor de la bomba de protones", "inhibidores de la bomba de protones"),
     ("infecção renal", "infecções renais"), ("imagem", "imagens"),
+    # Words of four letters (round 2): French, Spanish and Portuguese, Latin.
+    ("anticoagulant oral", "anticoagulants oraux"), ("contraceptif oral", "contraceptifs oraux"),
+    ("anticoagulante oral", "anticoagulantes orales"),
+    ("contraceptivo oral", "contraceptivos orais"),
+    ("item", "itens"), ("apex", "apices"), ("iris", "irides"), ("edad", "edades"),
 )  # fmt: skip
 
 
@@ -859,6 +901,16 @@ def test_a_query_that_cuts_the_plural_short_names_the_topic(query: str, word: st
         ("the remedy was herbal", "herbal remedy"), ("proton and pump inhibitors",
                                                      "proton pump inhibitor"),
         ("remedied", "remedy"), ("diagnosed", "diagnoses"),
+        # A word of one letter is whole, wherever it stands in a term (round 2).
+        ("We classified hepatitis as drug induced.", "hepatitis A"),
+        ("influenza as a cause", "influenza A"), ("vitamin as a supplement", "vitamin A"),
+        ("la hepatitis es rara", "hepatitis E"), ("factor vs control", "factor V"),
+        ("bs cell", "B cell"), ("type as personality", "type A personality"),
+        ("factor xes", "factor X"),
+        # Four letters: a plural of the others is no word of these.
+        ("Silva da Costa", "data"), ("the scares", "scar"), ("Lem wrote", "lens"),
+        ("le taux", "tau"), ("plus or minus", "MINI"), ("thes", "this"),
+        ("celles qui", "cell"), ("les filles", "fill"),
     ],
 )  # fmt: skip
 def test_another_word_is_not_the_topic_s_in_the_other_number(text: str, word: str) -> None:
@@ -884,6 +936,8 @@ def test_another_word_is_not_the_topic_s(text: str, word: str) -> None:
         ("lithi* AND kidney", "lithium"),
         ("proton pump inhib$ and renal", "proton pump inhibitor"), ("(lithium)", "lithium"),
         ("neph* AND lithium", "lithium"), ("リチウム AND 腎", "リチウム"),
+        ("hepatitis A AND kidney", "hepatitis A"), ("(Hepatitis-A)", "hepatitis A"),
+        ("anticoagulants oraux", "anticoagulant oral"), ("B cells", "B cell"),
     ],
 )  # fmt: skip
 def test_a_query_names_a_topic_by_its_word_or_the_start_of_one(query: str, word: str) -> None:

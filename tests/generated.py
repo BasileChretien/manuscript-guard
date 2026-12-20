@@ -15501,7 +15501,8 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     shapes = (
         "\n\n".join(ordered) + "\n", under_a_title(ordered),
         under_a_title([one for one in ordered if not one.startswith("# Abstract\n")])
-        + f"\n# Appendix\n\n{plain()}.\n\n# References\n",
+        + f"\n# Conclusion\n\n{plain()}.\n\n# Trial registration\n\n{plain()}.\n\n"
+        f"# Appendix\n\n{plain()}.\n\n# References\n",
     )  # fmt: skip
     return shapes, ["Results", "Background", "Further drugs", *OPENS_LIKE_AN_OPENING]
 

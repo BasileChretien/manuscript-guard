@@ -9704,9 +9704,11 @@ def _topic_written_as(word: str) -> tuple[str, ...]:
     bare = "".join(one for one in unicodedata.normalize("NFD", word)
                    if not unicodedata.combining(one)) if word.isascii() or "é" in word else word
     first, _space, rest = word.partition(" ")
+    # A letter takes no "s": "hepatitis As" would be "hepatitis as".
+    grown = f"{word}s" if len(word.rpartition(" ")[2]) > 1 else word
     return (
         word.upper(), word.replace(" ", "\n"), word.replace(" ", "-"), f"**{word}**",
-        f"*{first}* {rest}".strip(), f"({word})", f"{word}s", bare,
+        f"*{first}* {rest}".strip(), f"({word})", grown, bare,
         unicodedata.normalize("NFD", word), f"{word}.", TOPIC_PLURALS.get(word, word),
     )  # fmt: skip
 
@@ -9736,7 +9738,8 @@ def test_a_topic_s_word_is_found_in_any_writing_and_never_inside_another_word(
             assert holds_it(f"x{word}x", word), word
             continue
         alone = names(folded(text), (word,))
-        glued = [f"x{word}", f"9{word}"] + ([f"{word}ase"] if word == "PPI" else [])
+        glued = [f"x{word}", f"9{word}"] + ([f"{word}ase"] if word == "PPI" else []) + (
+            [f"{word}s"] if word == "hepatitis A" else [])  # fmt: skip
         for one in glued:
             assert holds_it(one, word) is alone, (one, word)
 
@@ -38902,6 +38905,12 @@ def _a_title_is_an_opening_one_by_its_first_word(patch: pytest.MonkeyPatch) -> N
         name.match(announcing.plain(title)) is not None))
 
 
+def _the_heading_over_the_introduction_is_no_title(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "_opened", lambda sections, parents, tops, heads: [])
+
+
 def _a_heading_beside_the_title_hides_it(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
@@ -38985,6 +38994,23 @@ def _a_plural_is_found_only_where_it_adds_to_the_word(patch: pytest.MonkeyPatch)
     patch.setattr(topics, "other_number", lambda word: ())
 
 
+def _a_letter_takes_an_s(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    real = topics._either_number
+    patch.setattr(topics, "_pattern", topics._pattern.__wrapped__)
+    patch.setattr(topics, "_either_number", lambda word, grows: real(word, grows) if len(word) > 1
+                  else rf"{re.escape(word)}s?(?!{topics._LETTER})")  # fmt: skip
+
+
+def _a_word_of_four_letters_has_no_plural_of_its_own(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+    from manuscript_guard.text import plurals
+
+    patch.setattr(topics, "_pattern", topics._pattern.__wrapped__)
+    patch.setattr(plurals, "_FOUR_ENDINGS", ())
+
+
 def _only_the_last_word_of_a_term_has_a_plural(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.literature import topics
 
@@ -39034,6 +39060,8 @@ BROKEN = {
            ("a title is an opening one by its first word",
             _a_title_is_an_opening_one_by_its_first_word),
            ("a heading beside the title hides it", _a_heading_beside_the_title_hides_it),
+           ("the heading over the Introduction is no title",
+            _the_heading_over_the_introduction_is_no_title),
        )},
     **{case: (broken, test_the_text_under_no_heading_is_a_paper_s_body_or_its_opening)
        for case, broken in (
@@ -39054,6 +39082,9 @@ BROKEN = {
             _a_plural_is_found_only_where_it_adds_to_the_word),
            ("only the last word of a term has a plural",
             _only_the_last_word_of_a_term_has_a_plural),
+           ("a letter takes an s", _a_letter_takes_an_s),
+           ("a word of four letters has no plural of its own",
+            _a_word_of_four_letters_has_no_plural_of_its_own),
        )},
     **{case: (broken,
               test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short)

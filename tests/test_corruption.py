@@ -55064,7 +55064,10 @@ def test_a_topic_that_ended_on_nothing_is_caught(
     assert _topic_findings(project, stage) == [(code, severity)]
 
 
-@pytest.mark.parametrize("beside", ["# References", "# Appendix\n\nA form."])
+@pytest.mark.parametrize("beside", [
+    "# References", "# Appendix\n\nA form.", "# Conclusion\n\nBeware.",
+    "# Trial registration\n\nNCT0001.",
+])  # fmt: skip
 def test_a_topic_the_introduction_alone_names_is_caught_under_a_typed_title(
     project: Path, beside: str
 ) -> None:

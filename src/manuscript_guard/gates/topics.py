@@ -239,7 +239,8 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
     heading says that it holds the text, "Main text". A heading with no other under it is the
     title of a paper, where it is `typed` first, and not of a supplement, whose one table it may
     name. What has an Abstract or an Introduction under it announces nothing, though it is called
-    "Introduction to kidney injury"."""
+    "Introduction to kidney injury"; and the one heading whose first section announces is the
+    title, whatever stands beside it."""
     tops = [index for index, one in enumerate(sections)
             if parents[index] is None and one.title.strip()]  # fmt: skip
     abstracts = [top for top in tops if is_abstract(sections[top])]
@@ -247,6 +248,9 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
              if is_abstract(one) or is_called_introduction(one)}.difference(abstracts)  # fmt: skip
     if any(is_introduction(sections[top]) for top in tops if top not in heads):
         return None
+    opened = _opened(sections, parents, tops, heads)
+    if len(opened) == 1:
+        return opened[0]
     own = [top for top in tops if top in heads or not (
         announces(sections[top]) or stands_beside(sections[top]))]  # fmt: skip
     if abstracts:
@@ -262,6 +266,28 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
     holding = {parents[index] for index, one in enumerate(sections)
                if is_abstract(one) and parents[index] in tops}  # fmt: skip
     return holding.pop() if len(holding) == 1 else None
+
+
+def _opened(sections: list[Section], parents: list[int | None], tops: list[int],
+            heads: set[int | None]) -> list[int]:  # fmt: skip
+    """The headings at the top that hold the paper's Introduction or Abstract, or whose first
+    section announces the paper, a Background, the Highlights: such a heading is its title,
+    whatever else stands at its level, "Conclusion", "Trial registration" (rounds 1 and 2 of
+    #1212). Not one that announces, nor a part of the body, whose Background is its own."""
+    out = []
+    for top in tops:
+        heading = sections[top]
+        if announces(heading) or is_a_main_part(heading) or names_conclusion(heading.title):
+            continue
+        if top in heads:
+            out.append(top)
+            continue
+        first = next((index for index in range(top + 1, len(sections))
+                      if parents[index] == top and sections[index].title.strip()),
+                     None)  # fmt: skip
+        if first is not None and announces(sections[first]):
+            out.append(top)
+    return out
 
 
 def _front(sections: list[Section], parents: list[int | None], over: int | None,

@@ -97,8 +97,11 @@ paper it gets wrong either fails for a topic it covers or passes for one it drop
   to kidney injury" is the opening where no section of the body came before it.
 - An Introduction or an Abstract announces wherever it stands, a chapter's too. The others do as
   sections of the paper's own, under its typed title or under nothing.
-- The typed title is the one heading over the paper's sections. References, an appendix, tables and
-  a journal's statements may stand beside it and change nothing.
+- The typed title is the heading over the paper's opening: the one at the top that holds its
+  Introduction or its Abstract, or whose first section announces, a Background, the Highlights. A
+  Conclusion, a trial's registration or any other heading may stand beside it and change nothing.
+  Without such a heading, the title is the one heading over the paper's sections, references, an
+  appendix, tables and a journal's statements beside it.
 - **Text under no heading** is what a letter is made of, and `where` calls it `main text`, or
   `supplement` in a supplement. Where a paper's Methods, or sections longer than that text, come
   after it, it is the paper's Introduction without its heading, as some journals print one, and
@@ -132,8 +135,9 @@ name any finding, marked or not.
 - Nothing is guessed: every check rests on a word, a section or a finding somebody wrote down.
 - A topic's word is found in any case, with or without its accents, its hyphens read as spaces,
   over a line break and through emphasis, at the start of a word and with any ending: "antibiotic"
-  finds "antibiotics". One of four letters or fewer is found only whole, its plural aside, so that
-  "ART" is not in "article". In a script written without spaces it is found anywhere.
+  finds "antibiotics". One of four letters or fewer is found only whole, its plural aside, and a
+  letter only whole, so that "ART" is not in "article" nor "hepatitis A" in "hepatitis as". In a
+  script written without spaces it is found anywhere.
 - Each word of a term is found in either number, where the plural changes its letters too
   (`text/plurals.py`): "herbal remedies", "diagnoses", "inhibiteurs de la pompe à protons". The
   plurals are those of English, with its Latin and Greek ones, of French, and most of Spanish and

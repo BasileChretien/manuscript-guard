@@ -71,8 +71,8 @@ word for a topic, `check` says which topics a search in it cannot find
 
 A word is found in any case, with or without its accents, in either number and with any ending,
 so write the singular: `herbal remedy` finds "herbal remedies". One of four letters or fewer is
-found only whole or in the plural. Where a language changes a word in other ways, give each form
-the paper uses: `farmaco`, `farmaci`.
+found only whole or in the plural, and a letter only whole. Where a language changes a word in
+other ways, give each form the paper uses: `farmaco`, `farmaci`.
 
 ## 3. How each topic ends
 

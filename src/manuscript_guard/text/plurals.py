@@ -34,6 +34,12 @@ _LONG_ENDINGS = (
     ("ao", "oes"), ("ao", "aes"), ("em", "ens"),             # infecção, imagem
     ("al", "ais"), ("el", "eis"), ("ol", "ois"),             # renal, papel, lençol
 )  # fmt: skip
+#: Those of them a word of four letters has, two letters before the ending: "oral", "oraux";
+#: "item", "itens"; "apex", "apices". Not the others: "mini" has no singular "minus".
+_FOUR_ENDINGS = (
+    ("al", "aux"), ("al", "ais"), ("el", "eis"), ("em", "ens"), ("ex", "ices"), ("ix", "ices"),
+    ("is", "ides"),
+)  # fmt: skip
 #: Those no rule gives, as the end of a word too, "woman", "dormouse", and French's of three
 #: letters: a rule for them would make "taux", a rate, of the protein tau.
 _IRREGULAR = (
@@ -47,6 +53,9 @@ _IRREGULAR = (
 _HISSING = ("s", "x", "z", "ch", "sh")
 #: The same in Spanish and Portuguese, "inhibidores" and "renais" aside.
 _SOUNDED = ("l", "n", "r", "d")
+#: Those of them after which a word of four letters takes "es": "orales", "edades". Not "r":
+#: "scar" has no plural "scares"; nor a double "l": "cell" has none "celles", French's "those".
+_SOUNDED_SHORT = ("l", "d")
 #: Endings in "s" that are no plural's: "virus", "diagnosis", "abscess".
 _NOT_PLURAL = ("us", "is", "ss")
 #: A word this short may be a short form, "AIDS", whose last "s" is no plural's.
@@ -60,6 +69,10 @@ def other_number(word: str) -> tuple[str, ...]:
     forms = set(_swapped(word, _IRREGULAR, 0)) | set(_swapped(word, _ENDINGS, 1))
     if word.endswith(_HISSING):
         forms.add(word + "es")
+    if len(word) == _SHORT:
+        forms |= set(_swapped(word, _FOUR_ENDINGS, 2))
+        if word.endswith(_SOUNDED_SHORT) and not word.endswith("ll"):
+            forms.add(word + "es")
     if len(word) > _SHORT:
         forms |= set(_swapped(word, _LONG_ENDINGS, 2))
         if word.endswith("s") and not word.endswith(_NOT_PLURAL):

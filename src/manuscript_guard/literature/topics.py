@@ -10,10 +10,10 @@ topic's words that the gate makes of a section and of a query.
 words down: in any case, with or without its accents, its hyphens read as spaces, across a line
 break, through emphasis, and each word of it in either number and with any ending, so that
 "antibiotic" finds "antibiotics", "nephro" finds "nephrotoxic", and "herbal remedy" finds "herbal
-remedies". It is found only at the start of a word, and one of four letters or fewer only whole,
-its plural aside: "ICE" is not in "service", nor "ART" in "article", nor is "ACE inhibitor" in
-"acetylcholinesterase inhibitor". In a script written without spaces between words it is found
-anywhere.
+remedies". It is found only at the start of a word, one of four letters or fewer only whole,
+its plural aside, and a letter only whole: "ICE" is not in "service", nor "ART" in "article", nor
+"ACE inhibitor" in "acetylcholinesterase inhibitor", nor "hepatitis A" in "hepatitis as". In a
+script written without spaces between words it is found anywhere.
 """
 
 from __future__ import annotations
@@ -205,10 +205,13 @@ def _words(term: str) -> list[str]:
 
 def _either_number(word: str, grows: bool) -> str:
     """A pattern for `word` in either number: where it `grows`, with any ending too, and else
-    with an "s". A word in a script without spaces is as it stands."""
+    with an "s". A word in a script without spaces is as it stands, and a letter alone whole."""
     said = re.escape(word)
     if _OF_UNSPACED.search(word):
         return said
+    if len(word) == 1:
+        # A letter: "hepatitis A" is not in "hepatitis as", nor "factor V" in "factor vs".
+        return rf"{said}(?!{_LETTER})"
     others = "|".join(map(re.escape, other_number(word)))
     given = rf"{said}{_LETTER}*" if grows else rf"{said}s?(?!{_LETTER})"
     return rf"(?:{given}|(?:{others})(?!{_LETTER}))" if others else given

@@ -1110,7 +1110,10 @@ def _compare_parameters(
                 code="methods-parameter-absent",
                 severity=WARN,
                 message=say(
-                    "the Methods do not mention {name} = {expected}", name=name, expected=expected
+                    "the Methods do not mention {name} = {expected}",
+                    name=str(name),
+                    # As it was looked for above: `say` would put commas in a list typed there.
+                    expected=expected if isinstance(expected, (int, float)) else str(expected),
                 ),
                 path=lock_path(project),
                 hint="either the Methods, the main text's or the supplement's, should state "

@@ -666,11 +666,11 @@ def currency_facts(project: Project, citekey: str, fields: dict[str, str] | None
     said = []
     if any(n["type"] in UPDATING for n in crossref.get("updated_by", [])) \
             or _links(answers, "Update in"):  # fmt: skip
-        said.append(f"has a later version (looked up on {record['looked_up_on']})")
+        said.append(say("has a later version (looked up on {day})", day=record["looked_up_on"]))
     if published_as(answers):
-        published = ", ".join(f"doi:{d}" for d in published_as(answers))
-        said.append(f"is a preprint published since as {published} (looked up on "
-                    f"{record['looked_up_on']})")  # fmt: skip
+        said.append(say("is a preprint published since as {works} (looked up on {day})",
+                        works=[f"doi:{d}" for d in published_as(answers)],
+                        day=record["looked_up_on"]))  # fmt: skip
     return said
 
 

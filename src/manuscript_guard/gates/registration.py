@@ -59,6 +59,7 @@ from manuscript_guard.registrations import (
     record_path,
     refused,
 )
+from manuscript_guard.said import anded, say
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.reader import manuscript_files
 
@@ -199,7 +200,10 @@ def _undeclared(project: Project, paper: Path) -> Report:
     if named:
         findings.append(_finding(
             "registration-undeclared",
-            f"the manuscript gives {', '.join(named)}, and paper.yaml lists no registration",
+            say(
+                "the manuscript gives {named}, and paper.yaml lists no registration",
+                named=named,
+            ),
             WARN, paper,
             "if one is this study's registration, list it under `registration` in paper.yaml "
             "and run `manuscript-guard lookup --registrations`; if each is another study's, "
@@ -214,14 +218,18 @@ def _one(context: _Context, entry: Declared, paper: Path) -> Report:
         # Rounds 2 and 3 of #390: the reason is the one `identify` had, named registry or not.
         return Report((_finding(
             "registration-id-malformed",
-            f"registration {entry.written!r} in paper.yaml {refused(entry.named)}", FAIL, paper,
+            say(
+                "registration {written} in paper.yaml {refused}",
+                written=repr(entry.written),
+                refused=refused(entry.named),
+            ), FAIL, paper,
             _malformed_hint(entry.named),
         ),))  # fmt: skip
     report = Report()
     if not named_in(context.text, entry):
         report = report.with_findings(_finding(
             "registration-not-in-manuscript",
-            f"the manuscript does not give the registration {entry.id}", FAIL, paper,
+            say("the manuscript does not give the registration {id}", id=entry.id), FAIL, paper,
             "give the registry and the identifier where the journal asks for them, usually at "
             "the end of the abstract and in the Methods",
         ))  # fmt: skip
@@ -238,10 +246,12 @@ _SHAPES_SEEN = ("NCT04368728, EUPAS1000000417, ISRCTN17072692, osf.io/abcde, "
 
 def _malformed_hint(named: str | None) -> str:
     if not named:
-        return f"write it as the registry does, {_SHAPES_SEEN}; or name its registry under " \
-            "`registry:`"  # fmt: skip
+        return say(
+            "write it as the registry does, {shapes_seen}; or name its registry under `registry:`",
+            shapes_seen=_SHAPES_SEEN,
+        )  # fmt: skip
     if refused(named).startswith("is not written"):
-        return f"write it as the registry does: {_SHAPES_SEEN}"
+        return say("write it as the registry does: {shapes_seen}", shapes_seen=_SHAPES_SEEN)
     return "write the registry's identifier alone, on one line, not a link to its page"
 
 
@@ -257,28 +267,38 @@ def _record(project: Project, entry: Declared) -> tuple[dict[str, Any] | None, F
         if entry.registry in ASKED:
             how = "run `manuscript-guard lookup --registrations`"
         else:
-            how = (f"{name} is not asked: copy its record by hand into design/registrations/"
-                   f"{file_name(entry.id)}, with `source: by-hand`, who copied it and when")
+            how = say(
+                "{name} is not asked: copy its record by hand into design/registrations/"
+                "{file_name}, with `source: by-hand`, who copied it and when",
+                name=name,
+                file_name=file_name(entry.id),
+            )
         return failed("registration-not-looked-up",
-                      f"registration {entry.id} has no record of what {name} holds", how)
+                      say("registration {id} has no record of what {name} holds", id=entry.id,
+                          name=name), how)
     try:
         record = read_record(path)
     except ContractError as exc:
         return failed("registration-record-unreadable",
-                      f"{path.name} is not a registration record: {exc}",
+                      say("{file} is not a registration record: {why}",
+                          file=path.name, why=str(exc)),
                       "it is written by `lookup --registrations`; delete it and run that "
                       "again, or put a by-hand record right")
     if record["id"] != entry.id:
         return failed("registration-record-misfiled",
-                      f"{path.name} holds the record of {record['id']}, not {entry.id}", _AGAIN)
+                      say("{file} holds the record of {found}, not {id}", file=path.name,
+                          found=record["id"], id=entry.id), _AGAIN)
     if not digest_holds(record):
         return failed("registration-record-edited",
-                      f"the record of {entry.id} no longer says what {name} said",
-                      "what a registry said is not the author's to edit; " + _AGAIN)
+                      say("the record of {id} no longer says what {name} said", id=entry.id,
+                          name=name),
+                      "what a registry said is not the author's to edit; "
+                      "delete it and run `lookup --registrations` again")
     day = record.get("asked_on") or record.get("copied_on")
     if day and day > date.today().isoformat():
         return failed("registration-date-future",
-                      f"the record of {entry.id} is dated {day}, in the future", _AGAIN)
+                      say("the record of {id} is dated {day}, in the future",
+                          id=entry.id, day=day), _AGAIN)
     return record, None
 
 
@@ -287,22 +307,34 @@ def _held(context: _Context, entry: Declared, record: dict[str, Any]) -> Report:
     name = NAMES.get(entry.registry, entry.registry)
     if record["status"] == "absent":
         return Report((_finding(
-            "registration-unknown", f"{name} does not know {entry.id}: {record['why']}", FAIL,
+            "registration-unknown", say(
+                "{name} does not know {id}: {why}", name=name, id=entry.id, why=record["why"]
+            ), FAIL,
             path, "check the identifier against the registry's page; a registration that "
             "cannot be found registers nothing",
         ),))  # fmt: skip
     if record["status"] == "unresolvable":
         return Report((_finding(
             "registration-unanswered",
-            f"{name} did not answer for {entry.id} ({record['why']}): nothing is known of it",
+            say(
+                "{name} did not answer for {id} ({why}): nothing is known of it",
+                name=name,
+                id=entry.id,
+                why=record["why"],
+            ),
             WARN, path, "run `manuscript-guard lookup --registrations` again",
         ),))  # fmt: skip
     report = Report()
     if record.get("source") == "by-hand":
         report = report.with_findings(_finding(
             "registration-by-hand",
-            f"the record of {entry.id} was copied by hand by {record['copied_by']} on "
-            f"{record['copied_on']}: what it says is theirs, not the registry's", INFO, path,
+            say(
+                "the record of {id} was copied by hand by {copied_by} on "
+                "{copied_on}: what it says is theirs, not the registry's",
+                id=entry.id,
+                copied_by=record["copied_by"],
+                copied_on=record["copied_on"],
+            ), INFO, path,
             "a co-author can hold it to the registry's page",
         ))  # fmt: skip
     for check in (_withdrawn, _design, _timing, _outcomes):
@@ -314,8 +346,9 @@ def _withdrawn(context: _Context, entry: Declared, record: dict, path: Path) -> 
     if not record.get("withdrawn"):
         return Report()
     return Report((_finding(
-        "registration-withdrawn", f"{entry.id} is withdrawn: the registry no longer stands "
-        "behind it", context.late, path,
+        "registration-withdrawn", say(
+            "{id} is withdrawn: the registry no longer stands behind it", id=entry.id
+        ), context.late, path,
         "cite the registration that stands, or say in the manuscript why this one was withdrawn",
     ),))  # fmt: skip
 
@@ -337,8 +370,12 @@ def _design(context: _Context, entry: Declared, record: dict, path: Path) -> Rep
         return Report()
     return Report((_finding(
         "registration-design-differs",
-        f"paper.yaml names the study a {_label(kind)}, and {entry.id} registers an {said} "
-        "study",
+        say(
+            "paper.yaml names the study a {design}, and {id} registers an {registered} study",
+            design=_label(kind),
+            id=entry.id,
+            registered=said,
+        ),
         context.late, path, "check the identifier: it may be another study's; or correct "
         "`study_type`",
     ),))  # fmt: skip
@@ -356,9 +393,13 @@ def _timing(context: _Context, entry: Declared, record: dict, path: Path) -> Rep
     registered = dates["registered"]
     asked = record.get("asked_on") or record.get("copied_on") or ""
     late = [
-        f"{what} ({dates[key]})"
-        for key, what in (("study_start", "the study's start"),
-                          ("analysis_start", "the start of its data analysis"))  # fmt: skip
+        say(
+            "the study's start ({day})"
+            if key == "study_start"
+            else "the start of its data analysis ({day})",
+            day=dates[key],
+        )
+        for key in ("study_start", "analysis_start")
         # A date after the day the registry was asked is a plan, not a start.
         if dates.get(key) and dates[key][:10] <= asked and _after(registered, dates[key])
     ]
@@ -367,24 +408,45 @@ def _timing(context: _Context, entry: Declared, record: dict, path: Path) -> Rep
         if context.dry_run:
             noted = Report((_finding(
                 "registration-after-dry-run",
-                f"{entry.id} was registered on {registered}, after the first results "
-                f"({context.frozen}), which were written from synthetic inputs only: they are "
-                "not taken for the study's first results", INFO, path,
-                f"{FROZEN_PLAN.as_posix()} says so; the study's own start dates still apply",
+                say(
+                    "{id} was registered on {registered}, after the first results "
+                    "({frozen}), which were written from synthetic inputs only: they are "
+                    "not taken for the study's first results",
+                    id=entry.id,
+                    registered=registered,
+                    frozen=context.frozen,
+                ), INFO, path,
+                say(
+                    "{frozen_plan} says so; the study's own start dates still apply",
+                    frozen_plan=FROZEN_PLAN.as_posix(),
+                ),
             ),))  # fmt: skip
         else:
-            late.append(f"the first results ({context.frozen}, by {FROZEN_PLAN.as_posix()})")
+            late.append(
+                say(
+                    "the first results ({day}, by {frozen_plan})",
+                    day=context.frozen,
+                    frozen_plan=FROZEN_PLAN.as_posix(),
+                )
+            )
     if not late:
         return noted
-    said = f"{entry.id} was registered on {registered}, after {' and '.join(late)}"
+    said = say(
+        "{id} was registered on {registered}, after {late}",
+        id=entry.id,
+        registered=registered,
+        late=anded(late),
+    )
     if entry.retrospective and says_retrospective(context.text):
         return noted.with_findings(_finding("registration-retrospective",
-                                            said + ", as the paper says", INFO, path,
+                                            say("{said}, as the paper says", said=said),
+                                            INFO, path,
                                             entry.retrospective))  # fmt: skip
     if entry.retrospective:
         return noted.with_findings(_finding(
             "registration-retrospective-unsaid",
-            said + "; paper.yaml gives the reason and the manuscript does not say it",
+            say("{said}; paper.yaml gives the reason and the manuscript does not say it",
+                said=said),
             context.late, context.project.root / PAPER,
             "say in the manuscript, where it gives the identifier, that the study was "
             "registered retrospectively, and why",
@@ -451,7 +513,8 @@ def _outcomes(context: _Context, entry: Declared, record: dict, path: Path) -> R
     if not entry.outcomes_given:
         return Report((_finding(
             "registration-outcomes-undeclared",
-            f"paper.yaml quotes none of the outcomes {entry.id} registers", context.late, paper,
+            say("paper.yaml quotes none of the outcomes {id} registers", id=entry.id),
+            context.late, paper,
             "under the registration, list each registered outcome in the registry's words with "
             "its role and the planned result that reports it (`registered`, `role`, "
             "`reported_as`); one not reported has no `reported_as`",
@@ -471,8 +534,11 @@ def _outcomes(context: _Context, entry: Declared, record: dict, path: Path) -> R
     elif entry.outcomes:
         findings.append(_finding(
             "registration-roles-unchecked",
-            f"{entry.id} gives its outcomes as text, not as primary and secondary apart: the "
-            "role of each, and whether every registered outcome is quoted, is not checked",
+            say(
+                "{id} gives its outcomes as text, not as primary and secondary apart: the "
+                "role of each, and whether every registered outcome is quoted, is not checked",
+                id=entry.id,
+            ),
             INFO, path, "a co-author or the panel can hold the quotes to the registry's record",
         ))  # fmt: skip
     return Report(tuple(findings))
@@ -484,28 +550,36 @@ def _registered(context, entry, outcome: Outcome, pool, later, separated, path) 
     key = as_planned(outcome.reported_as) if outcome.reported_as else None
     if key is not None and design._named(context.deviations, key):
         return []
-    said = f"{entry.id}: the {outcome.role} outcome {_short(outcome.registered, 60)!r}"
+    said = say(
+        "{id}: the {role} outcome {short}",
+        id=entry.id,
+        role=outcome.role,
+        short=repr(_short(outcome.registered, 60)),
+    )
     found = [s for s in pool if quote and quote in fold(s["text"])]
     if not found:
         added = later is not None and any(quote in fold(s["text"]) for s in later)
         if added:
-            code, where = ("registration-outcome-added-later",
-                           "is in the registration only since it was updated")
+            code, message = ("registration-outcome-added-later",
+                             say("{outcome} is in the registration only since it was updated",
+                                 outcome=said))  # fmt: skip
         else:
-            code, where = ("registration-outcome-not-registered",
-                           "is not in the registry's record of its outcomes")
-        return [_finding(code, f"{said} {where}", context.late, path,
+            code, message = ("registration-outcome-not-registered",
+                             say("{outcome} is not in the registry's record of its outcomes",
+                                 outcome=said))  # fmt: skip
+        return [_finding(code, message, context.late, path,
                          "quote the registry's own words; an outcome reported and not "
                          "registered is named, with its key, under Deviations from the plan")]
     roles = {s.get("role") for s in found}
     demoted = outcome.role == "secondary" and roles == {"primary"}
     promoted = outcome.role == "primary" and "primary" not in roles
     if separated and (demoted or promoted):
-        other = "primary" if demoted else (
-            "other pre-specified" if roles == {"other"} else "secondary")  # fmt: skip
+        other = say("primary") if demoted else (
+            say("other pre-specified") if roles == {"other"} else say("secondary"))  # fmt: skip
         return [_finding(
             "registration-outcome-role-changed",
-            f"{said} is registered among the {other} outcomes", context.late, path,
+            say("{outcome} is registered among the {other} outcomes", outcome=said, other=other),
+            context.late, path,
             "report it in the role it was registered in, or name its key under Deviations from "
             "the plan with why the role changed",
         )]  # fmt: skip
@@ -516,13 +590,20 @@ def _reported(context: _Context, entry: Declared, outcome: Outcome, paper: Path)
     """Whether the result that reports it is planned and reported, or its absence said."""
     from manuscript_guard.policy import DESIGN
 
-    said = f"{entry.id}: the {outcome.role} outcome {_short(outcome.registered, 60)!r}"
+    said = say(
+        "{id}: the {role} outcome {short}",
+        id=entry.id,
+        role=outcome.role,
+        short=repr(_short(outcome.registered, 60)),
+    )
     if outcome.reported_as is None:
         if fold(outcome.registered) in fold(context.deviations):
             return []
         return [_finding(
-            "registration-outcome-dropped", f"{said} is not reported, and the plan's "
-            "Deviations section does not say so", context.late, design.plan_path(context.project),
+            "registration-outcome-dropped", say(
+                "{outcome} is not reported, and the plan's Deviations section does not say so",
+                outcome=said,
+            ), context.late, design.plan_path(context.project),
             "quote the registered outcome under Deviations from the plan with why it is not "
             "reported, or name the result that reports it under `reported_as`",
         )]  # fmt: skip
@@ -530,8 +611,12 @@ def _reported(context: _Context, entry: Declared, outcome: Outcome, paper: Path)
     if key is None or not _in_plan(context.planned, key):
         return [_finding(
             "registration-outcome-unplanned",
-            f"{said} is reported as {outcome.reported_as}, which the plan's Planned results do "
-            "not list", context.late, paper,
+            say(
+                "{outcome} is reported as {reported_as}, which the plan's Planned results do "
+                "not list",
+                outcome=said,
+                reported_as=outcome.reported_as,
+            ), context.late, paper,
             "name it as the plan lists it, `ror.point`, `results.dose` or `ror.*`, and list it "
             "under Planned results",
         )]  # fmt: skip
@@ -542,8 +627,10 @@ def _reported(context: _Context, entry: Declared, outcome: Outcome, paper: Path)
         return []
     return [_finding(
         "registration-outcome-unreported",
-        f"{said} is reported as {outcome.reported_as}, and the analysis "
-        + ("emits it with quoted=False" if quoted else "emits nothing under it"),
+        say("{outcome} is reported as {reported_as}, and the analysis emits it with quoted=False"
+            if quoted else
+            "{outcome} is reported as {reported_as}, and the analysis emits nothing under it",
+            outcome=said, reported_as=outcome.reported_as),
         context.late, paper, "report it, or name its key under Deviations from the plan",
     )]  # fmt: skip
 
@@ -557,8 +644,12 @@ def _unquoted(context: _Context, entry: Declared, held: list[dict], path: Path) 
     findings = [
         _finding(
             "registration-primary-unquoted",
-            f"{entry.id}'s {s['label'].lower()}, {_short(s['text'])!r}, is quoted by no "
-            "outcome in paper.yaml", context.late, path,
+            say(
+                "{id}'s {label}, {short}, is quoted by no outcome in paper.yaml",
+                id=entry.id,
+                label=s["label"].lower(),
+                short=repr(_short(s["text"])),
+            ), context.late, path,
             "quote it under the registration, with the result that reports it, or with none "
             "and the same words under Deviations from the plan",
         )
@@ -568,9 +659,9 @@ def _unquoted(context: _Context, entry: Declared, held: list[dict], path: Path) 
     if rest:
         findings.append(_finding(
             "registration-secondary-unquoted",
-            f"{len(rest)} of the outcomes {entry.id} registers besides its primary ones are "
-            f"quoted by no outcome in paper.yaml: {', '.join(rest[:5])}"
-            + (", …" if len(rest) > 5 else ""), WARN, path,
+            say("{count} of the outcomes {id} registers besides its primary ones are quoted by "
+                "no outcome in paper.yaml: {outcomes}", count=len(rest), id=entry.id,
+                outcomes=[*rest[:5], *(["…"] if len(rest) > 5 else [])]), WARN, path,
             "quote each one, reported or not; one reported elsewhere is still a registered "
             "outcome, and the reader is owed where",
         ))  # fmt: skip

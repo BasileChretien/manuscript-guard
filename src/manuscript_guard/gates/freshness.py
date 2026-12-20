@@ -36,6 +36,7 @@ from manuscript_guard.gates.harvested import check_harvested, input_at_site, rec
 from manuscript_guard.ledger_entries import entry_digests_of
 from manuscript_guard.paths import SOURCE_SUFFIXES, lockfiles
 from manuscript_guard.pointers import Pointer, pointer_at
+from manuscript_guard.said import say
 from manuscript_guard.vault import in_vault
 
 GATE = "G1"
@@ -54,17 +55,27 @@ def check_r_emitter(project: Project, results: Results) -> Report:
     by_r = [f for f in results.fragments if f.tool.get("name") == r_package.NAME]
     old = [f for f in by_r if r_package.older(f.tool.get("version"))]
     if old:
-        listed = ", ".join(f"{f.path.name} ({f.tool['version']})" for f in old[:5])
-        more = f" and {len(old) - 5} more" if len(old) > 5 else ""
+        listed = [f"{f.path.name} ({f.tool['version']})" for f in old[:5]]
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="r-emitter-older",
                 severity=WARN,
-                message=f"results written by an older R emitter than the one this "
-                f"manuscript-guard was released with ({r_package.shipped()}): {listed}{more}",
+                message=say(
+                    "results written by an older R emitter than the one this manuscript-guard "
+                    "was released with ({version}): {files} and {more} more"
+                    if len(old) > 5
+                    else "results written by an older R emitter than the one this "
+                    "manuscript-guard was released with ({version}): {files}",
+                    version=r_package.shipped(),
+                    files=listed,
+                    more=len(old) - 5,
+                ),
                 path=old[0].path if len(old) == 1 else project.path("results"),
-                hint=f"install it again in R, {r_package.INSTALL}, and run the scripts again",
+                hint=say(
+                    "install it again in R, {install}, and run the scripts again",
+                    install=r_package.INSTALL,
+                ),
             )
         )
     clause = r_package.older_copy(project.root)
@@ -77,7 +88,7 @@ def check_r_emitter(project: Project, results: Results) -> Report:
                 severity=WARN,
                 message=clause,
                 path=project.path("analysis"),
-                hint=f"install it again in R: {r_package.INSTALL}",
+                hint=say("install it again in R: {install}", install=r_package.INSTALL),
             )
         )
     return report
@@ -114,9 +125,12 @@ def check_freshness(project: Project, results: Results) -> Report:
                     Finding(
                         gate=GATE,
                         code="input-missing",
-                        message=f"input {declared['path']} no longer exists",
+                        message=say("input {path} no longer exists", path=declared['path']),
                         path=fragment.path,
-                        hint=f"restore it, or re-run {fragment.generated_by}",
+                        hint=say(
+                            "restore it, or re-run {generated_by}",
+                            generated_by=fragment.generated_by,
+                        ),
                     )
                 )
                 continue
@@ -134,13 +148,16 @@ def check_freshness(project: Project, results: Results) -> Report:
                     Finding(
                         gate=GATE,
                         code="input-changed",
-                        message=f"input {declared['path']} changed since these results "
-                        f"were written" + _dates(fragment, declared["path"]),
+                        message=_changed(fragment, declared["path"]),
                         path=fragment.path,
                         context=f"written {fragment.generated_at} by {fragment.generated_by}",
-                        hint=f"re-run {fragment.generated_by}"
-                        + (", with the date of the new extraction and its pin"
-                           if dataset_of(fragment, declared["path"]) else ""),
+                        hint=say(
+                            "re-run {generated_by}, with the date of the new extraction and its "
+                            "pin"
+                            if dataset_of(fragment, declared["path"])
+                            else "re-run {generated_by}",
+                            generated_by=fragment.generated_by,
+                        ),
                     )
                 )
 
@@ -157,8 +174,10 @@ def check_freshness(project: Project, results: Results) -> Report:
                 Finding(
                     gate=GATE,
                     code="script-missing",
-                    message=f"the script that produced these results is gone: "
-                    f"{fragment.generated_by}",
+                    message=say(
+                        "the script that produced these results is gone: {generated_by}",
+                        generated_by=fragment.generated_by,
+                    ),
                     path=fragment.path,
                     hint="results with no reproducible origin cannot back a claim",
                 )
@@ -188,10 +207,13 @@ def check_freshness(project: Project, results: Results) -> Report:
                     Finding(
                         gate=GATE,
                         code="script-newer",
-                        message=f"{fragment.generated_by} has changed since it wrote "
-                        f"{fragment.path.name}",
+                        message=say(
+                            "{generated_by} has changed since it wrote {file}",
+                            generated_by=fragment.generated_by,
+                            file=fragment.path.name,
+                        ),
                         path=script_path,
-                        hint=f"re-run {fragment.generated_by}",
+                        hint=say("re-run {generated_by}", generated_by=fragment.generated_by),
                     )
                 )
 
@@ -211,8 +233,10 @@ def check_freshness(project: Project, results: Results) -> Report:
                         gate=GATE,
                         code="analysis-newer",
                         severity=WARN,
-                        message=f"{_rel(path, project.root)} changed after the newest "
-                        f"results fragment",
+                        message=say(
+                            "{rel} changed after the newest results fragment",
+                            rel=_rel(path, project.root),
+                        ),
                         path=path,
                         hint="if any results depend on it, re-run them",
                     )
@@ -224,16 +248,19 @@ def check_freshness(project: Project, results: Results) -> Report:
     )
 
 
-def _dates(fragment, path: str) -> str:
-    """What a change to `path` makes stale beyond the results: the date of a dataset it is
-    one of the files of, which the Methods print as the date of the data they describe."""
+def _changed(fragment, path: str) -> str:
+    """That `path` changed, with what it makes stale beyond the results: the date of a dataset
+    it is one of the files of, which the Methods print as the date of the data they describe."""
     found = dataset_of(fragment, path)
     if found is None:
-        return ""
+        return say("input {path} changed since these results were written", path=path)
     name, record = found
-    return (
-        f", and dataset.{slug(name)}.extracted dates the data as they were "
-        f"({record.get('extracted')})"
+    return say(
+        "input {path} changed since these results were written, and dataset.{dataset}.extracted "
+        "dates the data as they were ({day})",
+        path=path,
+        dataset=slug(name),
+        day=record.get("extracted"),
     )
 
 
@@ -246,16 +273,20 @@ def _entries_read(declared: dict, path: Path, fragment) -> Report:
     for key, digest in declared["entries"].items():
         if now.get(key) == digest:
             continue
-        said = "is gone from" if key not in now else "changed in"
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="input-changed",
-                message=f"ledger entry {key} {said} {declared['path']} since these results "
-                "were written",
+                message=say(
+                    "ledger entry {key} is gone from {path} since these results were written"
+                    if key not in now
+                    else "ledger entry {key} changed in {path} since these results were written",
+                    key=key,
+                    path=declared["path"],
+                ),
                 path=fragment.path,
                 context=f"written {fragment.generated_at} by {fragment.generated_by}",
-                hint=f"re-run {fragment.generated_by}",
+                hint=say("re-run {generated_by}", generated_by=fragment.generated_by),
             )
         )
     return report
@@ -275,35 +306,56 @@ def _pointed(declared: dict, pointer: Pointer, fragment) -> Report:
         return Report((Finding(
             gate=GATE,
             code="input-changed",
-            message=f"input {name} is a {pointer.tool} pointer to other content than these "
-            "results were written from",
+            message=say(
+                "input {name} is a {tool} pointer to other content than these "
+                "results were written from",
+                name=name,
+                tool=pointer.tool,
+            ),
             path=fragment.path,
             context=f"written {fragment.generated_at} by {fragment.generated_by}",
-            hint=f"fetch it and re-run {fragment.generated_by}",
+            hint=say("fetch it and re-run {generated_by}", generated_by=fragment.generated_by),
         ),))  # fmt: skip
     if pointer.sha256 is not None and raw is not None:
         return Report((Finding(
             gate=GATE,
             code="input-by-pointer",
             severity=INFO,
-            message=f"input {name} is not fetched; its {pointer.tool} pointer names the "
-            "content these results were written from",
+            message=say(
+                "input {name} is not fetched; its {tool} pointer names the "
+                "content these results were written from",
+                name=name,
+                tool=pointer.tool,
+            ),
             path=fragment.path,
         ),))  # fmt: skip
     why = (
-        "these results were written before the emitter recorded the digest a pointer is "
-        "compared with" if raw is None
-        else f"the pointer names its content by {pointer.named_by}, not by its SHA-256"
+        say(
+            "these results were written before the emitter recorded the digest a pointer is "
+            "compared with"
+        ) if raw is None
+        else say(
+            "the pointer names its content by {named_by}, not by its SHA-256",
+            named_by=pointer.named_by,
+        )
     )  # fmt: skip
     return Report((Finding(
         gate=GATE,
         code="input-not-fetched",
         severity=WARN,
-        message=f"input {name} is not fetched, only its {pointer.tool} pointer, and whether it "
-        f"is what these results were written from is not known: {why}",
+        message=say(
+            "input {name} is not fetched, only its {tool} pointer, and whether it "
+            "is what these results were written from is not known: {why}",
+            name=name,
+            tool=pointer.tool,
+            why=why,
+        ),
         path=fragment.path,
-        hint=f"fetch it to check it, or re-run {fragment.generated_by} where it is fetched, so "
-        "that the results record the digest its pointer names",
+        hint=say(
+            "fetch it to check it, or re-run {generated_by} where it is fetched, so "
+            "that the results record the digest its pointer names",
+            generated_by=fragment.generated_by,
+        ),
     ),))  # fmt: skip
 
 
@@ -326,11 +378,14 @@ def _check_environment(project: Project, fragment) -> Report:
     }
     for name in sorted(set(recorded) | set(now)):
         if name not in now:
-            said = f"{name} pinned the packages these results were written with, and is gone"
+            said = say(
+                "{name} pinned the packages these results were written with, and is gone",
+                name=name,
+            )
         elif name not in recorded:
-            said = f"{name} was not there when these results were written"
+            said = say("{name} was not there when these results were written", name=name)
         elif not lockfile_digest_matches(now[name], recorded[name]):
-            said = f"{name} changed since these results were written"
+            said = say("{name} changed since these results were written", name=name)
         else:
             continue
         report = report.with_findings(
@@ -341,7 +396,10 @@ def _check_environment(project: Project, fragment) -> Report:
                 message=said,
                 path=fragment.path,
                 context=f"written {fragment.generated_at} by {fragment.generated_by}",
-                hint=f"re-run {fragment.generated_by} with the packages as they are pinned now",
+                hint=say(
+                    "re-run {generated_by} with the packages as they are pinned now",
+                    generated_by=fragment.generated_by,
+                ),
             )
         )
     return report
@@ -383,8 +441,11 @@ def _check_built_document(project: Project) -> Report:
                     gate=GATE,
                     code="document-unstamped",
                     severity=WARN,
-                    message=f"{document.name} carries no record of the source it was built "
-                    f"from, so nothing can tell whether it is current",
+                    message=say(
+                        "{name} carries no record of the source it was built "
+                        "from, so nothing can tell whether it is current",
+                        name=document.name,
+                    ),
                     path=document,
                     hint="rebuild with `manuscript-guard build`; a document older than this "
                     "check is not evidence of anything",
@@ -403,8 +464,10 @@ def _check_built_document(project: Project) -> Report:
             Finding(
                 gate=GATE,
                 code="document-stale",
-                message=f"{document.name} was built from a different manuscript than the one "
-                f"on disk",
+                message=say(
+                    "{name} was built from a different manuscript than the one on disk",
+                    name=document.name,
+                ),
                 path=document,
                 hint="rebuild with `manuscript-guard build`; this is the file a co-author "
                 "opens, and it currently disagrees with the source every gate just passed",
@@ -452,9 +515,12 @@ def _citations_not_live(document: Path) -> Report:
                 gate=GATE,
                 code="citations-not-live",
                 severity=INFO,
-                message=f"{document.name} was built --offline: its citations and reference "
-                "list are formatted text, not Zotero fields, so Word's Zotero plugin cannot "
-                "refresh, restyle or add to them",
+                message=say(
+                    "{name} was built --offline: its citations and reference "
+                    "list are formatted text, not Zotero fields, so Word's Zotero plugin cannot "
+                    "refresh, restyle or add to them",
+                    name=document.name,
+                ),
                 path=document,
                 hint="for Zotero fields, open Zotero with Better BibTeX and run `manuscript-guard "
                 "build` without --offline; the build says what stops a live one",
@@ -480,11 +546,18 @@ def _check_digest(path: Path) -> Report:
                     # Deferred to `analysis` by the stage policy, since at `design` there is
                     # no analysis to have written anything.
                     code="no-digest",
-                    message=f"{path.name} has no {DIGEST_SUFFIX} sidecar, so nothing shows an "
-                    f"analysis wrote it",
+                    message=say(
+                        "{file} has no {digest_suffix} sidecar, so nothing shows an "
+                        "analysis wrote it",
+                        file=path.name,
+                        digest_suffix=DIGEST_SUFFIX,
+                    ),
                     path=path,
-                    hint=f"re-run the analysis, which writes it through {HOW_TO_EMIT}; a "
-                    "fragment written by hand cannot be a result",
+                    hint=say(
+                        "re-run the analysis, which writes it through {how_to_emit}; a "
+                        "fragment written by hand cannot be a result",
+                        how_to_emit=HOW_TO_EMIT,
+                    ),
                 ),
             )
         )
@@ -496,7 +569,7 @@ def _check_digest(path: Path) -> Report:
             Finding(
                 gate=GATE,
                 code="results-edited",
-                message=f"{path.name} has been modified since the analysis wrote it",
+                message=say("{file} has been modified since the analysis wrote it", file=path.name),
                 path=path,
                 context=f"declared {declared[:12]}…, actual {actual[:12]}…",
                 hint="results are machine-written; change the analysis and re-run it "

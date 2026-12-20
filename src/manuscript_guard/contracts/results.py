@@ -29,6 +29,7 @@ from manuscript_guard.contracts.models import (
 )
 from manuscript_guard.contracts.values import RESULTS, DisplayError, Value, derive_display
 from manuscript_guard.findings import Finding, Report, merge_all
+from manuscript_guard.said import say
 
 FRAGMENT_GLOB = "*.json"
 
@@ -192,20 +193,35 @@ def _defined_twice(key: str, spec: dict, first: dict, kept: Value, path: Path) -
     versions only where the values differ, since the Methods can name only one."""
     if _is_software(key, first.get("role")) and _is_software(key, spec.get("role")):
         if spec.get("value") != first.get("value"):
-            said = (f"{key!r} is {_shown(first)} in {kept.source.name} and {_shown(spec)} in "
-                    f"{path.name}: two versions of one piece of software")  # fmt: skip
+            said = say(
+                "{key} is {first} in {first_file} and {other} in {other_file}: two versions of "
+                "one piece of software",
+                key=repr(key),
+                first=_shown(first),
+                first_file=kept.source.name,
+                other=_shown(spec),
+                other_file=path.name,
+            )
             hint = "run both scripts with one version, or record it from one script only"
         else:
             fields = sorted(name for name in {*first, *spec} if first.get(name) != spec.get(name))
-            said = (f"{key!r} is recorded as {_shown(first)!r} in {kept.source.name} and "
-                    f"{_shown(spec)!r} in {path.name}, differing in {', '.join(fields)}")
+            said = say(
+                "{key} is recorded as {first} in {first_file} and {other} in {other_file}, "
+                "differing in {fields}",
+                key=repr(key),
+                first=repr(_shown(first)),
+                first_file=kept.source.name,
+                other=repr(_shown(spec)),
+                other_file=path.name,
+                fields=fields,
+            )
             hint = "record it with software() in both scripts, or from one script only"
         return Finding(gate="G0", code="duplicate-key", message=said, path=path,
                        context=f"also recorded in {kept.source.name}", hint=hint)  # fmt: skip
     return Finding(
         gate="G0",
         code="duplicate-key",
-        message=f"results key {key!r} is defined twice",
+        message=say("results key {key} is defined twice", key=repr(key)),
         path=path,
         context=f"also defined in {kept.source.name}",
         hint="rename one, or have a single script own the key",
@@ -220,7 +236,9 @@ def load_results(results_dir: Path) -> tuple[Results, Report]:
                 Finding(
                     gate="G0",
                     code="no-results-dir",
-                    message=f"results directory not found: {results_dir}",
+                    message=say(
+                        "results directory not found: {results_dir}", results_dir=results_dir
+                    ),
                     path=results_dir,
                     hint="run the analysis, or set paths.results in paper.yaml",
                 ),
@@ -234,9 +252,11 @@ def load_results(results_dir: Path) -> tuple[Results, Report]:
                 Finding(
                     gate="G0",
                     code="no-results",
-                    message=f"no results fragments in {results_dir}",
+                    message=say("no results fragments in {results_dir}", results_dir=results_dir),
                     path=results_dir,
-                    hint=f"an analysis script writes one: {HOW_TO_EMIT}",
+                    hint=say(
+                        "an analysis script writes one: {how_to_emit}", how_to_emit=HOW_TO_EMIT
+                    ),
                 ),
             )
         )
@@ -341,7 +361,7 @@ def load_results(results_dir: Path) -> tuple[Results, Report]:
                             Finding(
                                 gate="G0",
                                 code="duplicate-table",
-                                message=f"table {key!r} is defined twice",
+                                message=say("table {key} is defined twice", key=repr(key)),
                                 path=path,
                                 context=f"also defined in {table_owner[key].name}",
                             ),
@@ -400,7 +420,7 @@ def _read_steps(document: dict, path: Path, steps: dict[str, Step]) -> Report:
                 Finding(
                     gate="G0",
                     code="duplicate-step",
-                    message=f"step {name!r} is marked by two scripts",
+                    message=say("step {name} is marked by two scripts", name=repr(name)),
                     path=path,
                     context=f"also marked by {steps[name].script}",
                     hint="give each step its own name: {{method.<name>}} points at one",
@@ -415,7 +435,11 @@ def _read_steps(document: dict, path: Path, steps: dict[str, Step]) -> Report:
                 Finding(
                     gate="G0",
                     code="step-file-outside",
-                    message=f"step {name!r} names {named}, which is not a file of the project",
+                    message=say(
+                        "step {name} names {named}, which is not a file of the project",
+                        name=repr(name),
+                        named=named,
+                    ),
                     path=path,
                     hint="a code step names a file by its path from the project's root; run "
                     "the analysis again rather than editing its results",
@@ -464,7 +488,9 @@ def _read_cards(
                 Finding(
                     gate="G0",
                     code="variable-declared-twice",
-                    message=f"variable {name!r} is declared differently by two scripts",
+                    message=say(
+                        "variable {name} is declared differently by two scripts", name=repr(name)
+                    ),
                     path=path,
                     context=f"also declared in {known.source.name}",
                     hint="declare it the same way in both, or in one",
@@ -478,7 +504,7 @@ def _read_cards(
                 Finding(
                     gate="G0",
                     code="duplicate-model",
-                    message=f"model {key!r} is recorded twice",
+                    message=say("model {key} is recorded twice", key=repr(key)),
                     path=path,
                     context=f"also recorded in {models[key].source.name}",
                 )
@@ -509,10 +535,13 @@ def _models_into(
                     Finding(
                         gate="G0",
                         code="duplicate-key",
-                        message=f"{value.key!r} is a value of model {model.key!r} and is also "
-                        f"emitted",
+                        message=say(
+                            "{key} is a value of model {model} and is also emitted",
+                            key=repr(value.key),
+                            model=repr(model.key),
+                        ),
                         path=model.source,
-                        hint=f"keys under model.{model.key}. are the model's own",
+                        hint=say("keys under model.{model}. are the model's own", model=model.key),
                     )
                 )
                 continue
@@ -523,7 +552,11 @@ def _models_into(
                 Finding(
                     gate="G0",
                     code="duplicate-table",
-                    message=f"table {key!r} is model {model.key!r}'s and is also emitted",
+                    message=say(
+                        "table {key} is model {model}'s and is also emitted",
+                        key=repr(key),
+                        model=repr(model.key),
+                    ),
                     path=model.source,
                 )
             )

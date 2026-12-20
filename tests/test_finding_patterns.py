@@ -1,0 +1,99 @@
+"""The list of every pattern of what a finding says (`data/finding_patterns.json`), derived
+from the source by `tools/finding_patterns.py`, and the count of what has no pattern yet."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from functools import cache
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = ROOT / "tools"
+
+
+@cache
+def _tool():
+    for name in ("finding_codes", "finding_patterns"):
+        if name not in sys.modules:
+            spec = importlib.util.spec_from_file_location(name, TOOLS / f"{name}.py")
+            sys.modules[name] = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(sys.modules[name])
+    return sys.modules["finding_patterns"]
+
+
+@cache
+def _read():
+    return _tool().Reader().all()
+
+
+def test_the_list_is_what_the_source_gives() -> None:
+    written = _tool().TARGET.read_text(encoding="utf-8")
+    assert written == _tool().render(_read()), (
+        "src/manuscript_guard/data/finding_patterns.json is stale: run python "
+        "tools/finding_patterns.py")  # fmt: skip
+
+
+def test_every_pattern_is_written_whole_and_given_its_values() -> None:
+    """`say` with a name it has no value for raises where a person runs the gate, so each call
+    is read here, the rarest too."""
+    assert _read().wrong == []
+
+
+def test_no_file_gains_a_message_without_a_pattern() -> None:
+    counts = _tool().counted(_read())
+    pinned = json.loads(_tool().LEFT.read_text(encoding="utf-8"))
+    more = {where: n for where, n in counts.items() if n > pinned.get(where, 0)}
+    assert not more, (
+        f"{more}: these files say more without a pattern than before. Write the message or "
+        "the hint with `say` (src/manuscript_guard/said.py); `python "
+        "tools/finding_patterns.py --left` names each place")
+    assert counts == pinned, (
+        "fewer are left than tests/data/findings_left.json says: run python "
+        "tools/finding_patterns.py, which lowers it")  # fmt: skip
+
+
+SOURCE = """
+from manuscript_guard.findings import Finding
+from manuscript_guard.said import say
+
+HINT = "bind {it}"
+
+
+def _helper(code, message, hint=None):
+    return Finding("G1", code, message, hint=hint)
+
+
+def check(n, name, odd):
+    said = say("{count} row" if n == 1 else "{count} rows", count=n)
+    _helper("a-b", said, HINT)
+    _helper("a-b", f"{name} is empty")
+    _helper("a-b", "no file", hint="put one there" if odd else None)
+    _helper("a-b", "the " + name)
+    _helper("a-b", say(CALL))
+"""
+
+
+@pytest.mark.parametrize(("call", "wrong"), [
+    ('"{name} is gone", name=name', None),
+    ('"{name} is gone"', "no value for ['name']"),
+    ('"{name!r} is gone", name=name', "a brace stands alone"),
+    ('"it is gone", name=name', "['name'] stands in no pattern"),
+    ('HINT', "put together"),
+])  # fmt: skip
+def test_the_source_is_read_for_patterns_and_for_what_has_none(tmp_path, call, wrong) -> None:
+    home = tmp_path / "manuscript_guard"
+    (home / "gates").mkdir(parents=True)
+    (home / "findings.py").write_text(
+        "class Finding:\n    gate: str\n    code: str\n    message: str\n    hint: str\n",
+        encoding="utf-8")  # fmt: skip
+    (home / "gates" / "one.py").write_text(SOURCE.replace("CALL", call), encoding="utf-8")
+    read = _tool().Reader(home).all()
+    assert {"{count} row", "{count} rows", "bind {{it}}", "no file", "put one there"} <= (
+        read.patterns)
+    assert {(where, part) for where, _line, part in read.left} == {("gates/one.py", "message")}
+    assert len(read.left) == 2, "the f-string and the text put together"
+    assert any(wrong in said for said in read.wrong) if wrong else read.wrong == []

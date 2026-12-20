@@ -151,6 +151,34 @@ half written, as when a command at a terminal is killed. A job past its limit is
 same way. Programs a command left running when it ended on its own, such as a browser it
 opened, are left as a terminal leaves them.
 
+## A finding in another language
+
+The engine speaks English. In `check --json`, a finding whose `message` or `hint` has values in it
+also says what each was made of:
+
+```json
+{
+  "message": "12 further unbound number(s) in main.md, not listed individually",
+  "said": {
+    "message": {
+      "pattern": "{count} further unbound number(s) in {file}, not listed individually",
+      "values": {"count": 12, "file": "main.md"}
+    }
+  }
+}
+```
+
+To say it in another language, look the pattern up among your translations and put each value in
+the place of its name. `{{` and `}}` in a pattern stand for one brace. A value is a number, a
+text to show as it is, a list of either, or an object with a `pattern` and `values` of its own,
+to translate in its turn. A text with no `said` has no values: its pattern is the text itself,
+each brace doubled. Show the English where you have no translation.
+
+Every pattern is in
+[`finding_patterns.json`](../src/manuscript_guard/data/finding_patterns.json), in the installed
+package too, so a front end's tests can say which it has not translated. A message not yet
+given a pattern is not in it ([Known gaps](design/known-gaps.md)).
+
 ## An app's map, and `parity`
 
 A front end keeps a map of what it shows. Its schema is

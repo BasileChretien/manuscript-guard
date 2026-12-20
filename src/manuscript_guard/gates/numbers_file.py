@@ -37,6 +37,7 @@ from manuscript_guard.gates.numbers_typed import (
 from manuscript_guard.gates.typed_citations import Works, works_by
 from manuscript_guard.keys import in_supplement, placed
 from manuscript_guard.roundtrip import splits_a_paragraph
+from manuscript_guard.said import say
 from manuscript_guard.text.tokens import find_atoms
 
 if TYPE_CHECKING:
@@ -136,12 +137,15 @@ def _malformed(read: _Read) -> Report:
             Finding(
                 gate=GATE,
                 code="malformed-placeholder",
-                message=f"{raw} is not a valid binding and will be printed literally",
+                message=say("{raw} is not a valid binding and will be printed literally", raw=raw),
                 path=read.path,
                 line=line,
-                hint=read.spell("the form is {{results.key}}, {{lit.key}}, {{table.key}}, "
-                                "{{figure.key}}, {{ref.table.key}}, {{num.table.key}}, "
-                                "{{method.step}} or {{statement.ai_use}}"),  # fmt: skip
+                hint=read.spell(say(
+                    "the form is {forms} or {last}",
+                    forms="{{results.key}}, {{lit.key}}, {{table.key}}, {{figure.key}}, "
+                    "{{ref.table.key}}, {{num.table.key}}, {{method.step}}",
+                    last="{{statement.ai_use}}",
+                )),  # fmt: skip
                 subject=raw, at=offset,
                 sentence=placed(read.text, offset, in_supplement(read.path)),
             )
@@ -178,13 +182,20 @@ def _bindings(reading: Reading, read: _Read) -> tuple[Report, frozenset[str]]:
                 Finding(
                     gate=GATE,
                     code="value-splits-paragraph",
-                    message=f"{placeholder.raw} prints {what} into its paragraph, where "
-                    f"it can break the paragraph in parts in Word",
+                    message=say(
+                        "{raw} prints {what} into its paragraph, where "
+                        "it can break the paragraph in parts in Word",
+                        raw=placeholder.raw,
+                        what=what,
+                    ),
                     path=path,
                     line=placeholder.line,
                     col=placeholder.col,
-                    hint="a value is printed inside a sentence; write what it holds in the "
-                    f"{path.suffix}, as a block of its own, and bind only the numbers in it",
+                    hint=say(
+                        "a value is printed inside a sentence; write what it holds in the "
+                        "{suffix}, as a block of its own, and bind only the numbers in it",
+                        suffix=path.suffix,
+                    ),
                     subject=placeholder.ref, at=placeholder.start,
                     sentence=placed(text, placeholder.start, in_supplement(path)),
                 )
@@ -249,17 +260,20 @@ def _unbound(reading: Reading, read: _Read, atom) -> Finding:
         gate=GATE,
         code="hand-authored-table" if in_table else "unclassified-number",
         message=(
-            f"{atom.text!r} in a hand-written table row"
+            say("{text} in a hand-written table row", text=repr(atom.text))
             if in_table
-            else f"{atom.text!r} is not bound to any source"
+            else say("{text} is not bound to any source", text=repr(atom.text))
         ),
         path=path,
         line=atom.line,
         col=atom.col,
         context=atom.line_text.strip()[:160],
         hint=read.spell(
-            "tables are generated from results; replace the table with "
-            "{{table.<key>}} and emit it from the analysis"
+            say(
+                "tables are generated from results; replace the table with {binding} and emit it "
+                "from the analysis",
+                binding="{{table.<key>}}",
+            )
             if in_table
             else _hint_for(atom, reading.works, latex=path.suffix == ".tex")
         ),
@@ -271,12 +285,17 @@ def _further(loose: int, path: Path) -> Finding:
     return Finding(
         gate=GATE,
         code="unclassified-number",
-        message=f"{loose - PER_FILE_CAP} further unbound number(s) in "
-        f"{path.name}, not listed individually",
+        message=say(
+            "{count} further unbound number(s) in {file}, not listed individually",
+            count=loose - PER_FILE_CAP,
+            file=path.name,
+        ),
         path=path,
-        hint="the first "
-        f"{PER_FILE_CAP} are above; a file in this state usually needs its "
-        "numbers bound in bulk rather than one finding at a time",
+        hint=say(
+            "the first {shown} are above; a file in this state usually needs its numbers bound "
+            "in bulk rather than one finding at a time",
+            shown=PER_FILE_CAP,
+        ),
         # One for the file, past the cap (`keys`).
         subject=f"further numbers in {path.name}", sentence="-",
     )
@@ -293,5 +312,5 @@ def _splits(value: Value) -> str | None:
     can start on the next line - a blank line, a fence, a `<div>` - ends the paragraph there.
     """
     if "\n" in value.display or "\r" in value.display:
-        return "a line break"
+        return say("a line break")
     return splits_a_paragraph(value.display)

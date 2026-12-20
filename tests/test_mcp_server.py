@@ -151,6 +151,27 @@ def test_the_command_says_what_it_needs(monkeypatch, capsys, tmp_path) -> None:
     assert "Every other command runs on it" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(("setting", "refused"), [
+    ("build: ../shared", ["build_document", "check", "gather_sources"]),
+    ("literature: ../shared", ["gather_sources"]),
+    ("data: ../shared", []),
+])  # fmt: skip
+def test_a_tool_that_would_write_outside_the_folder_is_refused(tmp_path, setting, refused) -> None:
+    """`paper.yaml` may put the build folder anywhere, and `check` keeps its cache there."""
+    (tmp_path / "paper").mkdir()
+    (tmp_path / "paper" / "paper.yaml").write_text(
+        f"schema: manuscript-guard/paper/1\ntitle: x\npaths:\n  {setting}\n",
+        encoding="utf-8")  # fmt: skip
+    folder, stopped = Folder(tmp_path / "paper"), []
+    for name in ("build_document", "check", "gather_sources"):
+        try:
+            values(TOOLS[name], folder, {})
+        except Outside as said:
+            assert "write in the paper's folder alone" in str(said)
+            stopped.append(name)
+    assert stopped == refused
+
+
 # --- through the protocol, with the SDK's own client --------------------------------------
 
 

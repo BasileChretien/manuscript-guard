@@ -36,7 +36,8 @@ folder in each call**, since an agent misled by a text it read could then point 
 folder of the computer. A folder inside a paper's is refused, since every command looks for
 `paper.yaml` upwards and would read and build the paper above. What the person has set up in the
 folder is read as at the terminal: a link met while a folder is walked, and a path `paper.yaml`
-gives outside it. No tool writes either.
+gives outside it. A tool that would write in such a place, a build folder `paper.yaml` puts
+elsewhere, is refused: the project may be one somebody else sent (round 2 of #1203).
 
 **No text read as an option.** A text opening with `-` is refused, and so is a file's name.
 `impact` hands its commit to git, where `--output=` writes a file, and `audit --against` takes

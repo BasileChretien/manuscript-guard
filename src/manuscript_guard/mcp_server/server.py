@@ -225,8 +225,8 @@ def _writing(tool, run) -> None:
             "Format the citations from references.bib, where Zotero is not running."))] = False,
     ) -> dict[str, Any]:  # fmt: skip
         """Build the paper's document in its build folder, with every binding filled in: a Word
-        document, or a PDF where the manuscript is LaTeX. From the internal review on it writes
-        the co-authors' checking page too. The first build that is not `offline` downloads the
+        document, or a PDF where the manuscript is LaTeX. It may write the co-authors' checking
+        pages in checks/ too, and says so. The first build that is not `offline` downloads the
         filter that asks Zotero for the citations. The gates run first, and where one fails
         nothing is built and the answer says why."""
         return await run("build_document", ctx, offline=offline)

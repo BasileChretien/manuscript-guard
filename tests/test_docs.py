@@ -1037,27 +1037,28 @@ def test_the_readmes_opening_names_the_tools_and_the_providers_there_are() -> No
     those that have none, and each provider `review --run` has built in, and no other."""
     from manuscript_guard.panel.providers import PRESETS
 
-    opening = text_of(README).split("<!-- film: ", 1)[0]
-    tools, models = (re.sub(r"\]\([^)]*\)", "]", " ".join(item.split())) for item in re.search(
-        r"^- \*\*Agent tools\.\*\*(.*?)^- \*\*Models that review\.\*\*(.*?)\n\n",
-        opening, re.DOTALL | re.MULTILINE).groups())  # fmt: skip
-    rows = re.findall(r"^\| ([^|]+) \| (?:plugin|copy) \| [^|]+ \| (five|none)\b", text_of(
-        DOCS / "agent-tools.md"), re.MULTILINE)  # fmt: skip
+    def named(words: str) -> list[str]:
+        return sorted(re.split(r", | and | or ", words))
+
+    opening = " ".join(text_of(README).split("<!-- film: ", 1)[0].split())
+    plugin, copied, reviewers, own = re.search(
+        r"\*\*Agent tools\.\*\* (.+?) install the skills as a plugin, with hooks .*? them\. "
+        r"(.+?) can take \[a copy of the skills\]\(\S+\), with no hooks\. .*? "
+        r"can be read by models from (.+?), or by one on your own computer with (\w+)\.",
+        opening,
+    ).groups()
+    rows = re.findall(r"^\| ([^|]+) \| (?:plugin|copy) \| [^|]+ \| (five|none)\b",
+                      text_of(DOCS / "agent-tools.md"), re.MULTILINE)  # fmt: skip
     # The skills on their own are a second plugin of Claude Code, which has the first.
-    hooks = {tool: given == "five" for tool, given in rows if "`" not in tool}
-    assert len(hooks) == 5
-    with_hooks, without = tools.split("is made.", 1)
-    for tool, given in hooks.items():
-        assert (tool in with_hooks, tool in without) == (given, not given), tool
-    assert "no hooks" in without
+    tools = [(tool, hooks) for tool, hooks in rows if "`" not in tool]
+    assert named(plugin) == sorted(tool for tool, hooks in tools if hooks == "five")
+    assert named(copied) == sorted(tool for tool, hooks in tools if hooks == "none")
     names = {"openai": "OpenAI", "anthropic": "Anthropic", "gemini": "Google (Gemini)",
              "mistral": "Mistral", "deepseek": "DeepSeek", "moonshot": "Moonshot (Kimi)",
              "kimi": "Moonshot (Kimi)", "moonshot-cn": "Moonshot (Kimi)",
              "openrouter": "OpenRouter", "ollama": "Ollama"}  # fmt: skip
     assert set(names) == set(PRESETS), "a provider was added or taken away: say so in the README"
-    listed = re.findall(r"OpenAI|Anthropic|Google \(Gemini\)|Mistral|DeepSeek|Moonshot \(Kimi\)|"
-                        r"OpenRouter|Ollama", models)  # fmt: skip
-    assert sorted(listed) == sorted(set(names.values()))
+    assert sorted([*named(reviewers), own]) == sorted(set(names.values()))
 
 
 def test_the_package_index_leads_to_the_site_and_to_the_list_of_pages() -> None:

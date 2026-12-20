@@ -11,11 +11,11 @@ abstract: >-
   results in R or Python, its cited sources, its figures, its reporting guideline and the
   journal's rules, so that every number is traceable to its source: an analysis, the
   literature, or a stated convention of scientific writing. The document is rebuilt from
-  the manuscript source every time, in Word or LaTeX. The skills run in Claude Code and
-  Codex, with hooks, and can be copied for Gemini CLI, Mistral Vibe and Kimi Code CLI,
-  without them; a review panel can be read by models of several providers. The authors
-  make the decisions. An audit reads a paper written any other way, for its authors, its
-  referees and its editors.
+  the manuscript source every time, in Word or LaTeX. The skills install as a plugin, with
+  hooks, in Claude Code and Codex, and can be copied for Gemini CLI, Mistral Vibe and Kimi
+  Code CLI, without hooks; a review panel can be read by models of several providers. The
+  authors make the decisions. An audit reads a paper written any other way, for its
+  authors, its referees and its editors.
 authors:
   - family-names: "Chrétien"
     given-names: "Basile"

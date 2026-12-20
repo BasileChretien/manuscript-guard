@@ -29,10 +29,11 @@ reporting checklist and journal rules, and decide whether it is clean. The analy
 Python, and the paper is built to Word or LaTeX; one written in LaTeX has [some commands
 fewer](docs/latex.md#not-yet-for-latex). It is alpha: [Status](#status) says what it rests on.
 
-- **Agent tools.** Claude Code and Codex take the skills, and hooks that catch a mistake as it
-  is made. Gemini CLI, Mistral Vibe and Kimi Code CLI can take [a copy of the
+- **Agent tools.** Claude Code and Codex install the skills as a plugin, with hooks that catch a
+  mistake as it is made, in Codex once you have trusted them. Gemini CLI, Mistral Vibe and Kimi
+  Code CLI can take [a copy of the
   skills](docs/agent-tools.md#gemini-cli-mistral-vibe-kimi-code-cli-and-other-agent-tools), with
-  no hooks; no skill has yet been used in a session of these three.
+  no hooks. So far, only under Claude Code have the skills been seen at work.
 - **Models that review.** [A review panel](docs/review-panel.md) can be read by models from
   OpenAI, Anthropic, Google (Gemini), Mistral, DeepSeek, Moonshot (Kimi) or OpenRouter, or by one
   on your own computer with Ollama. The command sends nothing without a yes.

@@ -49,8 +49,21 @@ def served(site: Path) -> dict[str, str]:
             for path in (site / BUILD.GUIDES_AT).rglob("index.html")}  # fmt: skip
 
 
-def words(markup: str) -> list[str]:
-    return html.unescape(re.sub(r"<[^>]*>", " ", markup)).split()
+WORD = re.compile(r"[^\W_]+")
+
+
+def shown(markup: str) -> list[str]:
+    """The words and the numbers a page shows, in order."""
+    return WORD.findall(html.unescape(re.sub(r"<[^>]*>", " ", markup)))
+
+
+def typed(text: str) -> list[str]:
+    """The words and the numbers a Markdown file types, in order, read here and not by pandoc,
+    so that one the build loses is missed: all but where a link leads, the language a listing
+    names and the number of a list's item, which a page does not show as text."""
+    text = re.sub(r"^```\w+$", "```", text, flags=re.MULTILINE)
+    text = re.sub(r"^ *\d+\. ", "", text, flags=re.MULTILINE)
+    return WORD.findall(re.sub(r"(?<=\])\([^\s)]+\)", " ", text))
 
 
 def ids(page: str) -> set[str]:
@@ -64,16 +77,16 @@ def test_each_guide_is_its_file_of_docs_whole(site: Path) -> None:
     the version."""
     package = (ROOT / "src" / "manuscript_guard" / "__init__.py").read_text(encoding="utf-8")
     version = re.search(r'^__version__ = "([^"]+)"', package, re.MULTILINE).group(1)
+    last = ["Back", "to", "the", "README"]
     pages = served(site)
     assert set(pages) == {BUILD.GUIDES_AT, *(f"{BUILD.GUIDES_AT}/{one}" for one in BUILD.GUIDES)}
     for name, guide in BUILD.GUIDES.items():
         page = pages[f"{BUILD.GUIDES_AT}/{name}"]
         heading = re.search(r"<h1\b.*?</h1>", page, re.DOTALL).group(0)
         article = re.search(r"<article>(.*)</article>", page, re.DOTALL).group(1)
-        whole = words(BUILD.as_html(guide.file))
-        last = ["Back", "to", "the", "README"]
-        assert words(heading + article) == (whole[:-4] if whole[-4:] == last else whole), name
-        foot = " ".join(words(page.split("<footer", 1)[1].split(">", 1)[1]))
+        whole = typed((DOCS / guide.file).read_text(encoding="utf-8"))
+        assert shown(heading + article) == (whole[:-4] if whole[-4:] == last else whole), name
+        foot = re.sub(r"<[^>]*>", "", page.split("<footer", 1)[1])
         assert f"docs/{guide.file} of the repository, as it stood at version {version}." in foot
 
 
@@ -168,7 +181,7 @@ def test_each_guide_lists_its_sections_and_the_list_names_each_guide(site: Path)
 @needs_pandoc
 def test_each_guide_says_what_it_is_to_a_search_engine(site: Path) -> None:
     """Its own address, and a title and a description no other page has, short enough to be
-    shown: Google cuts a title at about 60 characters and a description at about 160, so each
+    shown whole, as a title of about 60 characters and a description of about 160 are: each
     title's own words come before the tool's name."""
     said = set()
     for folder, page in served(site).items():
@@ -177,7 +190,7 @@ def test_each_guide_says_what_it_is_to_a_search_engine(site: Path) -> None:
         assert f'<meta property="og:url" content="{address}">' in page
         title = html.unescape(re.search(r"<title>(.*) \| manuscript-guard</title>", page).group(1))
         about = html.unescape(re.search(r'name="description" content="([^"]*)"', page).group(1))
-        assert len(title) <= 65 and 70 <= len(about) <= 190, (folder, len(title), len(about))
+        assert len(title) <= 60 and 70 <= len(about) <= 160, (folder, len(title), len(about))
         said |= {title, about}
     assert len(said) == 2 * (len(BUILD.GUIDES) + 1)
 

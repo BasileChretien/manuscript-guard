@@ -173,23 +173,23 @@ GUIDES = {
     "audit-a-paper": Guide(
         "audit.md", "Audit a scientific paper you already wrote",
         "Check a Word, PDF, Markdown or LaTeX paper on your own computer: its numbers against "
-        "your analysis outputs, its statistics, totals, abbreviations, statements and references."),
+        "your analysis outputs, its statistics, totals and references."),
     "refereeing": Guide(
         "refereeing.md", "Check a manuscript you are refereeing or editing",
         "For editors and reviewers: check a submitted manuscript on your own computer, with no "
-        "model and nothing sent unless you ask, compare its revision, and start your report."),
+        "model and nothing sent unless you ask, and compare its revision."),
     "editorial-office": Guide(
         "editorial-office.md", "Checking submitted manuscripts: for an editorial office",
-        "For a journal deciding whether its editors and reviewers may check a manuscript with "
-        "manuscript-guard: what it does, how to see that nothing is sent, where it falls short."),
+        "For a journal deciding whether its editors and reviewers may use manuscript-guard: what "
+        "it does, how to see that nothing is sent, where it falls short."),
     "reporting-guidelines": Guide(
-        "guidelines.md", "Reporting guidelines a study answers to, and how they are checked",
-        "CONSORT, STROBE, PRISMA and other checklists, ICMJE's recommendations, registration and "
-        "text recycling: where each is read from, what is checked and what is left to a reader."),
+        "guidelines.md", "Reporting guidelines for a study, and how they are checked",
+        "CONSORT, STROBE, PRISMA and other checklists, registration and text recycling: where "
+        "each is read from, what is checked and what is left to a reader."),
     "journal-rules": Guide(
         "journal-profiles.md", "Hold a paper to a journal's instructions for authors",
         "Word limits, boxes beside the abstract, a graphical abstract, what may be shared: each "
-        "rule is written down as data, with the words it was read from on the journal's own page."),
+        "rule is kept with the words it was read from on the journal's page."),
     "co-authors": Guide(
         "co-authors.md", "Work with co-authors in Word",
         "Send the paper as a Word file, bring your co-authors' edits and comments back into its "
@@ -298,8 +298,8 @@ def guides(site: Path) -> None:
                       f"</strong>\n  <span>{html.escape(guide.about)}</span></a></li>")  # fmt: skip
     pages[GUIDES_AT] = framed(
         GUIDES_AT, "Guides for authors, co-authors, editors and referees",
-        "How to write a paper with manuscript-guard, audit one already written, check one you "
-        "are refereeing, and hold a paper to reporting guidelines and a journal's rules.",
+        "How to write a paper with manuscript-guard, audit one already written, check one you are "
+        "refereeing, and hold one to reporting guidelines and journal rules.",
         "<h1>Guides</h1>\n<p>For someone writing a paper, working on one with others, or reading "
         'one for a journal.</p>\n<ul class="doors">\n' + "\n".join(listed) + "\n</ul>",
         f'The other pages are in <a href="{REPOSITORY}/tree/main/docs">docs/</a> of the '
@@ -692,7 +692,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--wheel", type=Path, help="the manuscript-guard wheel")
     parser.add_argument("--landing", action="store_true",
-                        help="build the landing page alone, with no audit page")  # fmt: skip
+                        help="build the landing page and the guides, which need pandoc, with "
+                             "no audit page")  # fmt: skip
     parser.add_argument("--host", type=Path,
                         help="a host folder (host.yaml, journals/): build the audit page alone, "
                              "with its journals and its name")  # fmt: skip

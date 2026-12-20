@@ -1,7 +1,7 @@
 # Auditing a paper you already wrote
 
-A paper that was not written with manuscript-guard has its numbers typed in by hand. One
-command checks it against the files its analysis saved:
+A paper that was not written with manuscript-guard usually has its numbers typed in by hand.
+One command checks it against the files its analysis saved:
 
 ```bash
 manuscript-guard audit manuscript.docx supplement1.docx \
@@ -10,7 +10,8 @@ manuscript-guard audit manuscript.docx supplement1.docx \
 ```
 
 With nothing to install, the [audit page](https://basilechretien.github.io/manuscript-guard/audit/)
-runs the same audit in a web browser, where the paper is read and not uploaded.
+audits the paper against those files in a web browser, where they are read and not uploaded.
+It reads no figures.
 
 ## What it reads
 
@@ -306,10 +307,11 @@ neither; it counts the Arithmetic's as `asked_p_adjusted`, `asked_p_one_sided` a
   paper is held to its n as before, and a sentence elsewhere that says the paper weights
   lets off no table.
 
-## What `--strict` counts
+## `--strict` and `--json`
 
-`--strict` also counts a paper, a figure or a stretch of one that could not be read, and an
-audit that read no number. Of the arithmetic it counts what is exact, and nothing that rests
+Beside what the table of [the report's sections](#what-the-report-holds) says, `--strict`
+counts a paper, a figure or a stretch of one that could not be read, and an audit that read
+no number. Of the arithmetic it counts what is exact, and nothing that rests
 on reading a sentence or rounding (the author, 2026-10-28). `--json` prints the report in the shape `check --json` gives,
 each finding with its section and whether `--strict` counts it; `ok` is what `--strict`
 would say. The report and `--json` name a file with forward slashes on every system,
@@ -746,7 +748,7 @@ reads its numbers as before: there a name is listed under `terms:` in paper.yaml
 
 ## Checks that need no outputs
 
-One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in
+Each t, F, chi-squared or z statistic with a P after it in
 its sentence is held to that P: the P the statistic gives is worked out over every value
 their printed digits allow, and a P that does not follow is listed apart, with whether it
 falls on the other side of 0.05. A one-sided, adjusted or exact test the sentence names,
@@ -1065,6 +1067,8 @@ whole-number mean in a row whose label names no mean is not read, and is said; a
 percentage whose label says only "%", "Body fat, %", is taken for a category. A variable
 with another floor, a score of 1 to 7, is held to 0 here; `check` holds a project's means to the floor its data
 dictionary gives.
+
+## A paper still being written
 
 For a paper still being written, bind the numbers instead — then a stale one is impossible
 rather than merely searched for.

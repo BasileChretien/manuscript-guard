@@ -89,6 +89,10 @@ def _cited(paper: Path, key: str) -> str:
     ({"key": "background.reported_incidence"}, "is in ledger.yaml already"),
     ({"key": "Not A Key"}, "does not match"),
     ({"value": "14", "display": "41"}, "but the value is 14"),
+    ({"value": "15%", "display": "14"}, "is printed as it is"),
+    ({"value": "2015-01", "display": "14"}, "is printed as it is"),
+    ({"citekey": COHORT.lower()}, "is stored"),
+    ({"citekey": f"{COHORT}.abstract"}, "is stored"),
 ])  # fmt: skip
 def test_a_value_g7_would_not_take_is_not_written(paper, capsys, change, why) -> None:
     before = (paper / LEDGER).read_bytes()
@@ -96,6 +100,23 @@ def test_a_value_g7_would_not_take_is_not_written(paper, capsys, change, why) ->
     said = capsys.readouterr().err
     assert "nothing was recorded" in said and why in said
     assert (paper / LEDGER).read_bytes() == before
+
+
+def test_a_key_that_names_the_abstract_s_file_is_no_work_s(paper, capsys) -> None:
+    stored = paper / "literature/sources"
+    shutil.copy(stored / f"{COHORT}.txt", stored / f"{COHORT}.abstract.txt")
+    assert _record(paper, "value", **{**VALUE, "citekey": f"{COHORT}.abstract"}) == 2
+    assert f"no copy of @{COHORT}.abstract is stored" in capsys.readouterr().err
+
+
+def test_a_date_may_be_printed_as_the_paper_prints_dates(paper) -> None:
+    (paper / f"literature/sources/{COHORT}.txt").write_text(
+        "The registry was closed to new entries on 1 January 2015 in all of the regions.",
+        encoding="utf-8")  # fmt: skip
+    given = {**VALUE, "value": "2015-01-01", "display": "1 January 2015",
+             "quote": "The registry was closed to new entries on 1 January 2015"}  # fmt: skip
+    assert _record(paper, "value", **given) == 0
+    assert _held(paper, LEDGER, "entries")[-1]["display"] == "1 January 2015"
 
 
 def test_a_passage_is_written_under_the_sentence_as_the_manuscript_has_it(paper) -> None:
@@ -110,7 +131,7 @@ def test_a_passage_is_written_under_the_sentence_as_the_manuscript_has_it(paper)
 
 
 @pytest.mark.parametrize(("change", "why"), [
-    ({"sentence": "No such sentence stands in this paper."}, "no sentence of the manuscript"),
+    ({"sentence": "No such sentence stands in this paper."}, "`manuscript-guard passages --json`"),
     ({"citekey": "fictionalClassSignal2019", "other": True}, "does not cite"),
     ({"passage": "The incidence rose in every region of the country."}, "is not in the stored"),
     ({"passage": "The crude incidence"}, "shows only that they are somewhere"),
@@ -126,6 +147,14 @@ def test_a_passage_g7_would_not_take_is_not_written(paper, capsys, change, why) 
     assert _record(paper, "passage", **given) == 2
     assert why in capsys.readouterr().err
     assert (paper / PASSAGES).read_bytes() == before
+
+
+def test_a_copy_beside_the_work_s_abstract_is_not_the_abstract(paper, capsys) -> None:
+    (paper / f"literature/sources/{COHORT}.abstract.txt").write_text("Short.", encoding="utf-8")
+    assert _record(paper, "value", **VALUE, abstract_only=True) == 2
+    assert f"stored apart, in {COHORT}.abstract.txt" in capsys.readouterr().err
+    assert _record(paper, "value", **VALUE) == 0
+    assert f"from sources/{COHORT}.txt (the full text)" in capsys.readouterr().out
 
 
 def test_the_same_passage_is_not_recorded_twice(paper, capsys) -> None:
@@ -174,7 +203,10 @@ def test_a_number_is_one_only_where_it_can_be_read_one_way(text, value) -> None:
 
 def test_the_first_entry_of_a_list_init_left_empty_and_of_no_file(tmp_path) -> None:
     for text in ("schema: manuscript-guard/ledger/1\n\n# A comment.\nentries: []\n",
-                 "schema: manuscript-guard/ledger/1\r\nentries: []", None):  # fmt: skip
+                 "schema: manuscript-guard/ledger/1\r\nentries: []",
+                 "schema: manuscript-guard/ledger/1\r\nentries: []\r\n",
+                 "schema: manuscript-guard/ledger/1\nentries: []  # none yet\n",
+                 None):  # fmt: skip
         path = tmp_path / "ledger.yaml"
         path.unlink(missing_ok=True)
         if text is not None:
@@ -209,11 +241,15 @@ def test_a_file_whose_list_is_not_at_its_end_is_left_as_it_was(tmp_path) -> None
     assert path.read_bytes() == text.encode()
 
 
-def test_an_abstract_is_said_to_be_one(paper) -> None:
+def test_an_abstract_is_said_to_be_one(paper, capsys) -> None:
     given = {**VALUE, "citekey": "fictionalClassSignal2019", "key": "signal.ror", "value": "2.6",
              "quote": "A signal was detected for the class as a whole (ROR 2.6, 95% CI 2.1-3.2).",
              "locator": "Abstract"}  # fmt: skip
-    assert _record(paper, "value", **given, abstract_only=True) == 0
+    # The ledger says of that copy already that it is the abstract alone.
+    assert _record(paper, "value", **given) == 0
+    assert _held(paper, LEDGER, "entries")[-1]["depth"] == "abstract-only"
+    assert "(the abstract alone)" in capsys.readouterr().out
+    assert _record(paper, "value", **VALUE, abstract_only=True) == 0
     assert _held(paper, LEDGER, "entries")[-1]["depth"] == "abstract-only"
     stored = paper / "literature/sources"
     (stored / "fictionalClassSignal2019.txt").rename(

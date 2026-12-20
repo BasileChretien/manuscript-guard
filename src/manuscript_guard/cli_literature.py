@@ -78,14 +78,16 @@ def cmd_record(args: argparse.Namespace) -> int:
     project, _ = load_project(args.path)
     entry = {**{name: given[name] for name in (*needed, *allowed) if name in given},
              "citekey": args.citekey, "locator": args.locator}  # fmt: skip
+    record = record_value if args.kind == "value" else record_passage
     try:
-        path, said = (record_value if args.kind == "value" else record_passage)(project, entry)
+        path, copy, said = record(project, entry)
     except NotRecorded as refused:
         print(f"manuscript-guard: nothing was recorded.\n{refused}", file=sys.stderr)
         return 2
     # `paths.literature` may put the file outside the project.
     inside = path.is_relative_to(project.root)
-    print(f"recorded in {(path.relative_to(project.root) if inside else path).as_posix()}")
+    print(f"recorded in {(path.relative_to(project.root) if inside else path).as_posix()}, "
+          f"from {copy}")  # fmt: skip
     if args.kind == "value":
         print(f"bind it in the manuscript as {{{{lit.{args.key}}}}}")
     for finding in said:
@@ -759,7 +761,9 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
         help="value: the stored copy is the work's abstract alone; one stored as "
         "<key>.abstract.txt is known for one",
     )  # fmt: skip
-    record.add_argument("--sentence", help="passage: the citing sentence, as the manuscript has it")
+    record.add_argument(
+        "--sentence", help="passage: the citing sentence, as `passages --json` gives it"
+    )  # fmt: skip
     record.add_argument(
         "--passage", help="passage: the words of the work that support it, copied; [...] marks "
         "words left out"

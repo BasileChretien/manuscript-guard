@@ -276,7 +276,8 @@ def _recording(tool, run) -> None:
         column: Annotated[str | None, Field(
             description="And the heading of the value's column.")] = None,
         abstract_only: Annotated[bool, Field(
-            description="The stored copy is the work's abstract alone.")] = False,
+            description="The stored copy is the work's abstract alone. Look: the answer says "
+            "which of the two was recorded.")] = False,
     ) -> dict[str, Any]:  # fmt: skip
         """Record a number taken from a cited work, with the quotation that states it, in
         literature/ledger.yaml. Nothing is written, and the answer says why, where the quotation
@@ -291,7 +292,7 @@ def _recording(tool, run) -> None:
     async def record_passage(
         ctx: Context,
         sentence: Annotated[str, Field(
-            description="The citing sentence, as the manuscript's file has it.")],
+            description="The citing sentence, as list_passages gives it.")],
         citekey: CiteKey,
         passage: Annotated[str, Field(description=(
             "The words of the stored copy that support the sentence, copied; [...] marks words "

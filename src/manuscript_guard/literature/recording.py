@@ -39,6 +39,7 @@ from manuscript_guard.contracts.literature import (
 )
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import DisplayError, Value, derive_display
+from manuscript_guard.dates import parse_iso, readings
 from manuscript_guard.findings import FAIL, INFO, Finding, Report
 from manuscript_guard.literature.passages import (
     PASSAGES_FILE,
@@ -65,7 +66,7 @@ _ORDER = ("key", "value", "display", "unit", "citekey", "depth", "source_file", 
 #: A number as YAML writes one. Anything else, a grouped number or "12 of 40", is kept as words.
 _NUMBER = re.compile(r"-?(?:0|[1-9]\d*)(\.\d+)?")
 #: An empty list, as `init` writes it, which no entry can be put after.
-_EMPTY = re.compile(r"(?m)^(entries|passages):[ \t]*\[[ \t]*\][ \t]*$")
+_EMPTY = re.compile(r"(?m)^(entries|passages):[ \t]*\[[ \t]*\](?=[ \t]*(?:#[^\r\n]*)?\r?$)")
 
 
 class NotRecorded(Exception):
@@ -81,11 +82,11 @@ def _held_to(report: Report) -> list[Finding]:
     return [f for f in report.findings if f.severity != INFO]
 
 
-def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, list[Finding]]:
+def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, str, list[Finding]]:
     """Add `entry` to the ledger: its `key`, its `value` as text, `citekey`, `locator` and
     `quote`, and the `display`, `unit`, `row` and `column` it has; `abstract_only` where the
     stored copy is an abstract its name does not show. Which copy holds the quotation is found
-    here and not taken from the caller."""
+    here and not taken from the caller, and is given back as the ledger has it, with its depth."""
     from manuscript_guard.gates.literature import check_literature_chain
 
     folder = project.path("literature")
@@ -97,15 +98,23 @@ def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, list[Fi
         held = literature.values[entry["key"]].source.name
         raise NotRecorded(f"{entry['key']} is in {held} already; correct it there, or give "
                           "another key")  # fmt: skip
-    source = _copy_holding(folder / "sources", entry["citekey"], entry["quote"])
+    files = _copies(folder / "sources", entry["citekey"])
+    source = _holding(files, entry["quote"])
+    source_file = source.relative_to(folder).as_posix()
     whole = {
         "display": entry["value"],
         **entry,
         "value": _number_or_words(entry["value"]),
-        "depth": ABSTRACT_ONLY if entry.get("abstract_only") or is_abstract(source)
-        else FULL_TEXT,
-        "source_file": source.relative_to(folder).as_posix(),
+        "depth": _depth(source, source_file, files, literature, entry.get("abstract_only")),
+        "source_file": source_file,
     }
+    words = isinstance(whole["value"], str) and whole["display"] != whole["value"]
+    if words and not (parse_iso(whole["value"]) and readings(whole["display"])):
+        # G7 holds the display alone to the quotation, and only a date's to its value.
+        raise NotRecorded(
+            f"{whole['value']!r} is not a number as --value takes one, 12.4, nor a date that "
+            f"{whole['display']!r} states, so it is printed as it is: give the number or the "
+            "date, or leave --display out")  # fmt: skip
     spec = {name: whole[name] for name in _ORDER if name in whole}
     _held_to(validate({"schema": "manuscript-guard/ledger/1", "entries": [spec]}, "ledger", path))
     try:
@@ -116,7 +125,22 @@ def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, list[Fi
                   source=path, unit=spec.get("unit"), quoted=True, detail=spec)  # fmt: skip
     said = _held_to(check_literature_chain(project, Literature({value.key: value}, folder, {})))
     _append(path, "ledger", "entries", spec)
-    return path, said
+    copy = "the abstract alone" if spec["depth"] == ABSTRACT_ONLY else "the full text"
+    return path, f"{source_file} ({copy})", said
+
+
+def _depth(source: Path, source_file: str, files: list[Path], literature: Literature,
+           abstract_only: object) -> str:  # fmt: skip
+    """Whether a copy is the abstract alone: by its name, as the caller says, or as the ledger
+    says of it already."""
+    apart = [one.name for one in files if is_abstract(one)]
+    if abstract_only and apart and not is_abstract(source):
+        raise NotRecorded(f"the quotation is in {source.name}, and the work's abstract is "
+                          f"stored apart, in {apart[0]}")  # fmt: skip
+    held = {(value.detail or {}).get("depth") for value in literature.values.values()
+            if (value.detail or {}).get("source_file") == source_file}  # fmt: skip
+    short = abstract_only or is_abstract(source) or ABSTRACT_ONLY in held
+    return ABSTRACT_ONLY if short else FULL_TEXT
 
 
 def _number_or_words(text: str) -> int | float | str:
@@ -126,15 +150,24 @@ def _number_or_words(text: str) -> int | float | str:
     return float(text) if number[1] else int(text)
 
 
-def _copy_holding(sources: Path, citekey: str, quote: str) -> Path:
-    """The stored copy of the work that holds the quotation, the full text before the abstract;
-    the first copy where none does, for the gate to say what stands in the way."""
-    files = stored_files(sources, citekey)
+def _copies(sources: Path, citekey: str) -> list[Path]:
+    """The stored copies of a work, the full text before the abstract. By the names the folder
+    has: where a disk does not tell `Smith` from `smith`, a key spelled so opens the file, and
+    would be written as no work's."""
+    names = {one.name for one in sources.iterdir()} if sources.is_dir() else set()
+    files = [one for one in stored_files(sources, citekey)
+             if one.name in names and not citekey.endswith(".abstract")]  # fmt: skip
     if not files:
         raise NotRecorded(
             f"no copy of @{citekey} is stored under {sources.parent.name}/{sources.name}/; "
             "`manuscript-guard sync-sources` copies it from Zotero, and a value a person read "
             "in a source nobody can store goes in attested.yaml, under their name")  # fmt: skip
+    return files
+
+
+def _holding(files: list[Path], quote: str) -> Path:
+    """The copy that holds the quotation; the first where none does, for the gate to say what
+    stands in the way."""
     for path in files:
         try:
             if quote_found(path, quote, read_unfolded(path)):
@@ -144,9 +177,10 @@ def _copy_holding(sources: Path, citekey: str, quote: str) -> Path:
     return files[0]
 
 
-def record_passage(project: Project, spec: dict[str, Any]) -> tuple[Path, list[Finding]]:
+def record_passage(project: Project, spec: dict[str, Any]) -> tuple[Path, str, list[Finding]]:
     """Add a passage: the citing `sentence`, the work's `citekey`, the `passage` and its
-    `locator`. The sentence is written as the manuscript has it."""
+    `locator`. The sentence is written as the manuscript has it, and the copies the passage was
+    looked for in are given back."""
     from manuscript_guard.checking.produce import cited_sentences
     from manuscript_guard.gates.passages import _findings, citing_documents
     from manuscript_guard.literature.away import away
@@ -163,8 +197,8 @@ def record_passage(project: Project, spec: dict[str, Any]) -> tuple[Path, list[F
     if citing is None:
         why = (f"the sentence does not cite @{key}; it cites "
                + ", ".join(f"@{one}" for one in same[0].keys) if same
-               else "no sentence of the manuscript that cites a work reads so; copy it from the "
-               "manuscript")  # fmt: skip
+               else "no sentence of the manuscript that cites a work reads so; copy it as "
+               "`manuscript-guard passages --json` gives it")  # fmt: skip
         raise NotRecorded(why)
     for held in before:
         if (held.citekey, statement_words(held.sentence), " ".join(held.passage.split())) == (
@@ -178,7 +212,7 @@ def record_passage(project: Project, spec: dict[str, Any]) -> tuple[Path, list[F
     found = survey(folder / "sources", sentences, (passage,), away(project).keys)
     said = _held_to(Report(tuple(_findings(found.passages[0], path))))
     _append(path, "passages", "passages", entry)
-    return path, said
+    return path, ", ".join(f"sources/{one}" for one in found.passages[0].looked_in), said
 
 
 def _append(path: Path, schema: str, name: str, spec: dict[str, Any]) -> None:

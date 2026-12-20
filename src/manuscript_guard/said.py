@@ -10,10 +10,10 @@ and is, wherever a string is used, the English it was before: what the commands 
 keys of the findings (`keys.SCHEME`), do not change.
 
 A pattern holds `{name}` for each value, and `{{` or `}}` for a brace, and nothing else: a
-front end fills it in with one replacement. A value is a number, a text as it is shown, a list
-of texts (said with commas), or a sentence of its own made by `say`, for words a translation
-has to change too: `kind=say("figure")`. Where the words change with a number, there is a
-pattern for each, since a language may not make a plural with a letter:
+front end fills it in with one replacement. A value is a number, a text as it is shown, a
+sentence of its own made by `say`, for words a translation has to change too
+(`kind=say("figure")`), or a list of these, said with commas. Where the words change with a
+number, there is a pattern for each, since a language may not make a plural with a letter:
 
     say("{count} row is empty" if count == 1 else "{count} rows are empty", count=count)
 

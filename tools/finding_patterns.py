@@ -141,6 +141,8 @@ class Reader:
         #: The function and the module each returned sentence is written in.
         self._homes: dict[ast.expr, tuple[ast.AST, Module]] = {}
         named = {finding_codes._module_of(m.path, src)[0]: m for m in self.modules}
+        if "manuscript_guard.said" in named:  # `anded` and `in_turn` are made beside `say`
+            named["manuscript_guard.said"].says = True
         for _ in range(3):  # a helper imported from a module that imports it
             for module in self.modules:
                 self._borrow(module, named)

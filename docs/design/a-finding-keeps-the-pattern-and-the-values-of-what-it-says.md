@@ -29,8 +29,8 @@ the count then shows.
 
 **A pattern is words and places.** `{name}` stands for a value and `{{` for a brace, with no
 format and no conversion in it, so a front end fills one in with a single replacement in any
-language. A value is a number, a text as it is shown, a list of texts, or a sentence of its own
-made by `say`, for words a translation has to change too: "its 95% interval". Words that change
+language. A value is a number, a text as it is shown, a sentence of its own made by `say`, for
+words a translation has to change too ("its 95% interval"), or a list of these. Words that change
 with a number are two patterns, "1 such file is" and "{count} such files are", since many
 languages do not make a plural with a letter.
 

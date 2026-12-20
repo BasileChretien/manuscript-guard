@@ -561,6 +561,16 @@ def test_each_page_gives_its_own_address_as_the_one_to_list(each: Path) -> None:
     assert meta(text, "og:url") == address(where(each))
 
 
+def test_the_english_page_alone_keeps_googles_verification_tag() -> None:
+    """Google reads it at the site's root and drops the site's registration once it is gone.
+    Not on the audit page, which other hosts serve as it is, nor in the guides' frame."""
+    tag = ('<meta name="google-site-verification" '
+           'content="uvUot8DjYMxU7lV5AUmnN7I-y_f_CqZRde4M9v-7wMI">')  # fmt: skip
+    assert page().split("<body>")[0].count(tag) == 1
+    for each in (*PAGES, WEB / "index.html", WEB / "guide.html"):
+        assert page(each).count("google-site-verification") == (each == PAGE), each
+
+
 @each_page
 def test_the_data_for_search_engines_says_what_the_page_says(each: Path) -> None:
     """The block of schema.org data names the software, its price and its licence, and says

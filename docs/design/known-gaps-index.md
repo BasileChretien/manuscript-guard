@@ -932,5 +932,6 @@ hand: run it after adding an entry, closing one or changing a title.
 - The language server shows `check`'s findings, and reads only G2's pass as the author types
 - The VS Code and Positron extension starts the server, and no test starts an editor
 - `serve` lists what the engine's source declares, and runs a command as the terminal would
+- An agent given manuscript-guard's tools over MCP is held by the tools alone.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag

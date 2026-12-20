@@ -34,7 +34,7 @@ an answer, the plan, a sentence, a setting. The scenes are illustrated, and the 
 are the worked example's.
 
 [Audit a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
-[Start with an agent](#try-it) · [All 99 features](docs/features.md) ·
+[Start with an agent](#try-it) · [All 100 features](docs/features.md) ·
 [An invented paper, audited](docs/showcase.md) · [For supervisors and groups](docs/teams.md)
 
 Published papers carry the slips it is built to stop. In eight psychology journals from 1985
@@ -170,13 +170,13 @@ manuscript-guard build     # the .docx, with live Zotero citations
 ## Everything it does
 
 The toolkit is built to cover each stage of a paper, from the plan to the deposit, and other
-people's papers beside them: 99 features, of which 89 work, 8 work in part and 2 are planned.
+people's papers beside them: 100 features, of which 89 work, 9 work in part and 2 are planned.
 [Features](docs/features.md) gives each one with the commands that do it and the tests that
 hold it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/features-dark.svg">
-  <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 8 work in part and 2 are planned.">
+  <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 9 work in part and 2 are planned.">
 </picture>
 
 <details>
@@ -386,7 +386,8 @@ Each page under `docs/`, by what you came to do.
   [Review panel](docs/review-panel.md) · [Deposit](docs/deposit.md) ·
   [Communicating the paper](docs/communicate.md) · [The vault](docs/vault.md) ·
   [Findings in the editor](docs/editor.md) · [GitHub Actions](docs/github-actions.md) ·
-  [Agent tools](docs/agent-tools.md) · [When the tool fails](docs/failures.md)
+  [Agent tools](docs/agent-tools.md) · [Tools for Claude Desktop](docs/mcp.md) ·
+  [When the tool fails](docs/failures.md)
 - Other people's papers: [The audit page](docs/audit-page.md) · [Auditing a paper](docs/audit.md) ·
   [For editors and reviewers](docs/refereeing.md) · [For an editorial office](docs/editorial-office.md) ·
   [Hosting the audit page](docs/hosting-the-audit-page.md) · [An invented paper, audited](docs/showcase.md) ·

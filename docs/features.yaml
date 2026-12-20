@@ -948,6 +948,21 @@ features:
       only audit and compare say steps; a serve that is killed leaves its jobs running (Known
       gaps).
 
+  - id: agent-tools
+    stage: check
+    title: Tools for Claude Desktop
+    says: >-
+      Gives an agent that speaks the Model Context Protocol, such as Claude Desktop, tools to
+      check a paper, say what to do next, trace its numbers, audit or compare papers, build its
+      document and gather its sources, in the one folder the person names.
+    status: partial
+    commands: [mcp]
+    tests: [tests/test_mcp_server.py]
+    docs: docs/mcp.md
+    limits: >-
+      No tool records a passage or a value from a source yet; it needs Python 3.11; an agent's
+      other tools are not held by it (Known gaps).
+
   - id: journal-rules
     stage: check
     title: The journal's rules

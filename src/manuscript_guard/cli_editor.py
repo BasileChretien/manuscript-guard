@@ -1,23 +1,32 @@
 """`manuscript-guard lsp`, `check`'s findings in an editor through the Language Server Protocol,
-and `manuscript-guard serve`, what the engine can do, told to a front end over JSON-RPC, and
-its commands run for it.
+`manuscript-guard serve`, what the engine can do, told to a front end over JSON-RPC, and its
+commands run for it, and `manuscript-guard mcp`, the commands an agent may run, as tools of the
+Model Context Protocol.
 
 Each server speaks over its standard input and output and nothing else, so once it starts,
 whatever else would print to standard output goes to standard error. pygls and lsprotocol are
-the `[editor]` extra, imported only here and only once a command runs; where they are missing,
-the command says which command installs them for the way this copy was installed.
+the `[editor]` extra and the protocol's SDK the `[mcp]` one, imported only here and only once a
+command runs; where they are missing, the command says which command installs them for the way
+this copy was installed.
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 #: The line of `lsp`'s refusal that holds the command that adds the extra.
 INSTALL_WITH = "install it with: "
 
 #: The extra the server needs, as pip names it.
 EXTRA = "manuscript-guard[editor]"
+#: The one the MCP server needs.
+MCP_EXTRA = "manuscript-guard[mcp]"
+#: What each extra adds, for a copy run from a source tree that was never installed.
+ADDS = {EXTRA: '"pygls>=2.1,<4"', MCP_EXTRA: '"mcp>=2.4,<3" "pygls>=2.1,<4"'}
+#: The oldest Python the protocol's SDK runs on.
+MCP_PYTHON = (3, 11)
 
 
 def add_lsp(sub: argparse._SubParsersAction) -> None:
@@ -57,25 +66,44 @@ def add_serve(sub: argparse._SubParsersAction) -> None:
     serve.set_defaults(func=cli.cmd_serve)
 
 
-def install_command() -> str:
-    """The command that gives this copy of manuscript-guard the editor extra, for the way it
-    was installed (`doctor.versions.own`)."""
+def add_mcp(sub: argparse._SubParsersAction) -> None:
+    from manuscript_guard import cli
+
+    mcp = sub.add_parser(
+        "mcp",
+        help="give an agent such as Claude Desktop the tools to read this paper, build its "
+        "document and gather its sources (an MCP server, which the agent's application starts)",
+        description="A Model Context Protocol server over standard input and output, for one "
+        "paper's folder. Its tools run manuscript-guard's own commands in that folder and "
+        "nowhere else; none approves, signs, sends, installs or changes a setting. docs/mcp.md "
+        "lists them and says how Claude Desktop starts the server. It needs Python 3.11 or "
+        "later and the mcp extra: pip install \"manuscript-guard[mcp]\".",
+    )
+    mcp.add_argument("path", nargs="?", type=Path, default=Path("."),
+                     help="the paper's folder, the only one the tools read and write")  # fmt: skip
+    mcp.set_defaults(func=cli.cmd_mcp)
+
+
+def install_command(extra: str = EXTRA) -> str:
+    """The command that gives this copy of manuscript-guard an extra, for the way it was
+    installed (`doctor.versions.own`)."""
     from manuscript_guard.doctor import versions
 
     mine = versions.own()
     python = f'"{mine.python}"'
     if mine.kind == versions.UV_TOOL:
-        return f'uv tool install "{EXTRA}"'
+        return f'uv tool install "{extra}"'
     if mine.kind == versions.UV_PIP:
-        return f'uv pip install --python {python} "{EXTRA}"'
+        return f'uv pip install --python {python} "{extra}"'
     if mine.kind == versions.PIPX:
-        return f'pipx install --force "{EXTRA}"'
+        return f'pipx install --force "{extra}"'
     if mine.kind == versions.EDITABLE:
-        return f'{python} -m pip install -e "{mine.checkout}[editor]"'
+        named = extra.removeprefix("manuscript-guard")
+        return f'{python} -m pip install -e "{mine.checkout}{named}"'
     if mine.kind == versions.SOURCE:
-        # Run from a source tree that was never installed: pygls goes beside it.
-        return f'{python} -m pip install "pygls>=2.1,<4"'
-    return f'{python} -m pip install "{EXTRA}"'
+        # Run from a source tree that was never installed: what the extra adds goes beside it.
+        return f"{python} -m pip install {ADDS[extra]}"
+    return f'{python} -m pip install "{extra}"'
 
 
 def _without_extra(command: str) -> bool:
@@ -115,3 +143,26 @@ def cmd_serve(args: argparse.Namespace) -> int:
     server = build()
     _speak(server)
     return server.ended_with
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    if sys.version_info < MCP_PYTHON:
+        mine = ".".join(map(str, sys.version_info[:2]))
+        print("manuscript-guard: `mcp` needs Python 3.11 or later, for the Model Context "
+              f"Protocol's SDK, and this copy runs on {mine}. Every other command runs on it.",
+              file=sys.stderr)  # fmt: skip
+        return 2
+    try:
+        import mcp  # noqa: F401
+        import pygls  # noqa: F401
+    except ImportError:
+        print("manuscript-guard: `mcp` needs the mcp extra (the Model Context Protocol's SDK), "
+              "which this copy of manuscript-guard does not have.", file=sys.stderr)  # fmt: skip
+        print(f"{INSTALL_WITH}{install_command(MCP_EXTRA)}", file=sys.stderr)
+        return 2
+    if not args.path.is_dir():
+        print(f"manuscript-guard: {args.path} is not a folder", file=sys.stderr)
+        return 2
+    from manuscript_guard.mcp_server.server import serve
+
+    return serve(args.path)

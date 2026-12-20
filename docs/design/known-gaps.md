@@ -17006,6 +17006,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
     are in their own encoding, as into a pipe at the terminal: `serve` reads them as UTF-8, and
     a byte it cannot read so arrives as the replacement character. Accepted.
 
+- **An agent given manuscript-guard's tools over MCP is held by the tools alone.**
+  `manuscript-guard mcp` gives an agent such as Claude Desktop a closed list of commands in one
+  folder, and the plugin's hooks do not run there. Accepted.
+  - Another tool the agent has, one that edits files or runs commands, can write an approval, a
+    result or a person's judgement, which the hooks would have refused or asked about. `check`
+    finds some of it afterwards. Accepted.
+  - What marks a tool as writing, or as asking the web, is a hint the agent's application may
+    ignore. Accepted.
+  - What a tool returns, the manuscript's sentences among it, goes to the model the application
+    uses. The person chooses both. Accepted.
+  - No tool records a passage or a value from a source: the engine has no command that does.
+    Pinned by `tests/test_mcp_server.py::test_the_tools_that_write`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

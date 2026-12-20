@@ -132,6 +132,9 @@ COMMANDS = {
     "lsp": Zero("the editor's messages, and the project of each document it is sent",
                 why="it is a server and waits on its input, so it is not run here; a file "
                 "in no project gets no diagnostics, and its log says so"),
+    "mcp": Zero("an agent's calls, each of them one of the commands listed here",
+                why="it is a server and waits on its input, so it is not run here; what a "
+                "command says of a folder with nothing to read is the tool's answer"),
     "serve": Zero("a front end's requests: what the engine can do, and its map",
                   why="it is a server and waits on its input, so it is not run here; it reads "
                   "no project, and a map of another shape is refused with an error"),
@@ -315,6 +318,8 @@ LATEX = {
     "hook": ("reads", ("hook", "session-start")),
     # Each save runs `check`, which reads it; the reading while typing reads Markdown only.
     "lsp": ("reads", ("lsp",)),
+    # Each of its tools runs a command of this table.
+    "mcp": ("reads", ("mcp", "{project}")),
     # It describes the engine and reads no project.
     "serve": ("no manuscript", ("serve",)),
     "impact": ("refuses", ("impact", "{project}/paper.yaml")),

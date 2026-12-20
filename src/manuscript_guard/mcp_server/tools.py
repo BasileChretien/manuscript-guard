@@ -1,0 +1,110 @@
+"""What an agent may run through `manuscript-guard mcp`, and the guards each call passes.
+
+Every tool is one command line of the engine's, written here with its fixed options, so an
+agent can do nothing here that the terminal cannot show. The list is closed: the tools read a
+paper, build its document and gather its sources (Basile, 2026-12-20, "Reading, plus safe
+writes"). The plugin's hooks, which put a person's decisions to the person, do not run in an
+MCP client, so no tool approves, signs, records a person's answer, sends the manuscript
+anywhere, installs a program, runs an analysis script or changes a setting, and no option that
+would is taken from the agent.
+
+Three guards hold every call:
+
+- **One folder.** The person names it when they start the server. A file an agent names is
+  inside it once its links are followed, or the call is refused (`Folder.inside`).
+- **No text read as an option.** A command may hand a text on to another program, `impact` the
+  commit to git, where one opening with `-` is an option: `--output=` would write a file.
+- **One command at a time.** The engine has no file locks, so a call waits for the one before.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+#: Seconds a tool's command may run. An agent's call is not a night's work: past it, the
+#: command is stopped and the agent told so.
+LIMIT = 1800
+
+
+class Outside(ValueError):
+    """A path that is not in the paper's folder."""
+
+
+@dataclass(frozen=True)
+class Folder:
+    """The paper's folder, the only one the tools read and write."""
+
+    root: Path
+
+    def inside(self, given: str) -> str:
+        """`given` as a path from the folder, or `Outside` where it, or what it links to,
+        stands elsewhere."""
+        root = self.root.resolve()
+        found = (root / given).resolve()
+        if not found.is_relative_to(root):
+            raise Outside(f"{given} is not in the paper's folder, {root}: this server reads "
+                          "that folder alone")  # fmt: skip
+        return found.relative_to(root).as_posix()
+
+
+@dataclass(frozen=True)
+class Tool:
+    """A command an agent may run: `fixed` are the options every call has."""
+
+    name: str
+    title: str
+    command: str
+    fixed: dict[str, Any]
+    #: The options a call may set, by their name in the command's schema.
+    takes: frozenset[str] = frozenset()
+    #: Of those, the ones that name files.
+    paths: frozenset[str] = frozenset()
+    #: Whether it writes files in the folder.
+    writes: bool = False
+    #: Whether it may ask something outside this computer.
+    asks_the_web: bool = False
+
+
+def _of(*names: str) -> frozenset[str]:
+    return frozenset(names)
+
+
+TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
+    Tool("check", "Check the paper", "check", {"json": True}, _of("stage")),
+    Tool("next_step", "What to do next", "next", {"json": True}, _of("stage")),
+    Tool("suggest_bindings", "Which typed numbers are published values", "bind", {}),
+    Tool("trace_numbers", "Where each printed number comes from", "trace", {"json": True}),
+    Tool("explain_file", "How each number of a file is read", "explain", {},
+         _of("file"), _of("file")),
+    Tool("impact", "What a changed file touches", "impact", {"json": True},
+         _of("files", "since"), _of("files")),
+    Tool("list_passages", "The passages recorded for cited works", "passages", {"json": True},
+         _of("missing")),
+    Tool("audit_paper", "Audit a paper written without manuscript-guard", "audit",
+         {"json": True}, _of("paper", "against", "english", "known"), _of("paper", "against")),
+    Tool("compare_versions", "Compare two versions of a paper", "compare", {"json": True},
+         _of("old", "new", "response"), _of("old", "new", "response")),
+    Tool("build_document", "Build the Word document", "build", {}, _of("offline"),
+         writes=True),
+    Tool("gather_sources", "Copy the cited works into the paper's folder", "sync-sources", {},
+         _of("no_fetch", "dry_run"), writes=True, asks_the_web=True),
+)}  # fmt: skip
+
+
+def values(tool: Tool, folder: Folder, given: dict[str, Any]) -> dict[str, Any]:
+    """The command's values for a call: the fixed ones, and those given of the ones it takes,
+    each path held to the folder. What is None was not given."""
+    said = {name: value for name, value in given.items() if value is not None}
+    refused = sorted(set(said) - tool.takes)
+    if refused:
+        raise ValueError(f"{tool.name} takes no {', '.join(refused)}")
+    for name, value in said.items():
+        texts = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+        if name in tool.paths:
+            held = [folder.inside(one) for one in texts]
+            said[name] = held[0] if isinstance(value, str) else held
+        elif any(one.startswith("-") for one in texts):
+            raise ValueError(f"{name} may not open with `-`")
+    return {**said, **tool.fixed}

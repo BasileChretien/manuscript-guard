@@ -216,6 +216,9 @@ manager's command and the updates, installs R's packages through R into your own
 and saves Better BibTeX's file from [its latest release](https://github.com/retorquere/zotero-better-bibtex/releases/latest)
 in your Downloads folder (your home folder where there is none), checked against the SHA-256
 GitHub gives for it (it says so where GitHub gives none) and beside any file already there.
+To install or update one thing and leave the rest, name it: `manuscript-guard doctor --install
+--only pandoc`, with `--only` given once for each. It takes what you name whether or not the
+project needs it. The keys are in `doctor --json`, under `plan.choices`.
 `--install` installs nothing without that yes, typed at its prompt: where no terminal is
 attached, or nothing answers, it refuses and leaves the commands for you. It cannot tell you from a program that types at a terminal, so an agent
 is not to answer it for you. On Windows, an installer may ask for an administrator's

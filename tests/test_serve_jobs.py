@@ -241,6 +241,18 @@ def test_an_analysis_verify_runs_sees_the_environment_serve_was_started_in(
     assert result["exit"] == at_terminal == 0
 
 
+def test_a_job_finds_a_program_installed_since_serve_started(tmp_path, monkeypatch) -> None:
+    """On Windows an installer adds its folder to the PATH of terminals opened after it, and
+    serve was started before: a job has the new folder after serve's own, and those serve has
+    already once."""
+    ours, new = str(tmp_path / "ours"), str(tmp_path / "Pandoc")
+    monkeypatch.setenv("PATH", os.pathsep.join([ours, str(tmp_path / "venv")]))
+    monkeypatch.setattr(jobs, "path_now", lambda: os.pathsep.join([ours + os.sep, new]))
+    assert jobs._environment()["PATH"].split(os.pathsep) == [ours, str(tmp_path / "venv"), new]
+    monkeypatch.setattr(jobs, "path_now", lambda: None)
+    assert jobs._environment()["PATH"] == os.environ["PATH"], "elsewhere PATH is serve's own"
+
+
 def test_a_job_s_input_is_closed_so_nobody_is_at_its_prompt(served: Serve, tmp_path: Path) -> None:
     """A job runs with its standard input closed, as under a script: a command that would ask
     the person refuses or takes no (Basile, 2026-12-19). `serve` itself, run as a job, reads its

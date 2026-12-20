@@ -24,8 +24,8 @@ guideline is followed.
 You write no code: your agent does, and you or someone you trust reads it. You bring the
 question, and the agent puts each decision to you in plain words. Seventeen gates, checks made
 by code that ask no model anything, decide whether the manuscript is clean. The analysis is in
-R or Python, and the paper is built to Word or LaTeX. It is alpha: [Status](#status) says what
-it rests on.
+R or Python, and the paper is built to Word or LaTeX; one written in LaTeX has [some commands
+fewer](docs/latex.md#not-yet-for-latex). It is alpha: [Status](#status) says what it rests on.
 
 <!-- film: idea, sha256 7924dd5e5fec2c94755412109c4e092027ea81c16513dfae32077fc7f25f9a63 -->
 https://github.com/user-attachments/assets/fd8e7fdb-fcc1-4978-9113-cc0d4c0e1850
@@ -50,16 +50,19 @@ manuscript-guard ties each number to its result and each quoted value to its pas
 
 | Step | You decide | Your agent | manuscript-guard |
 |---|---|---|---|
-| 1. Start | each answer, before anything is written | asks one question at a time, then reads your answers back | writes the project as you answered ([setup](docs/setup.md)) |
+| 1. Start | each answer, before anything is written | puts each decision to you as a question, then reads your answers back | writes the project as you answered ([setup](docs/setup.md)) |
 | 2. Data | where the data are kept, and the smallest count to print | can write its code on a synthetic copy | says whether your agent can open the data, and holds small counts back ([vault](docs/vault.md)) |
-| 3. Plan | the outcome, and when the plan is ready | drafts the analysis plan | says when a plan came after the results, and asks the paper to declare a later change |
+| 3. Plan | the outcome, and when the plan is ready | drafts the analysis plan | says when a plan came after the results, and asks the plan to declare a later change |
 | 4. Analyse | whether the code is right: you read it, or someone you trust does | writes the analysis in R or Python, and runs it | keeps each result with the script and data that made it; one edited by hand fails |
 | 5. Write | the wording of any sentence | drafts the text, and ties each number to its result | fails a number typed by hand, and checks that a rewording kept the numbers |
 | 6. Cite | the works you cite | proposes works, and stores each source with its passage | asks the registries about each DOI and PMID, and flags a retracted reference |
-| 7. Check | what to do about a finding | fixes what fails; it never decides that the paper passes | runs every check, offline, with no model, the reporting guideline (STROBE, CONSORT, PRISMA and others) and the journal's rules among them |
+| 7. Check | what to do about a finding | fixes what fails; it never decides that the paper passes | runs every check, offline, with no model: the journal's rules among them, and the reporting guideline (STROBE, CONSORT, PRISMA and others) once its checklist is fetched |
 | 8. Co-authors | what to do with their answers | brings their edits in Word back into the paper | writes each one a page of what only a person can confirm; refuses a paragraph whose number changed ([co-authors](docs/co-authors.md)) |
-| 9. Change your mind | anything: the journal, the stage, an answer | has to ask you before it replaces the journal | changes that one setting, and keeps every other |
-| 10. Approve | whether the paper is ready: only a person can | cannot approve for you; it has to ask | records who approved, and when; the submission pack follows once the checks pass |
+| 9. Change your mind | anything: the journal, the stage, an answer | makes the change; its command to replace the journal is put to you first | changes that one setting, and keeps every other |
+| 10. Approve | whether the paper is ready: only a person can | does not approve for you: its command to approve is put to you | records who approved, and when; the submission pack follows once the checks pass |
+
+The questions of steps 9 and 10 come from the plugin's hooks, which [not every agent
+tool](docs/agent-tools.md) runs.
 
 No early answer is final. Change the plan, a sentence, a setting or a co-author's edit when you
 like, and the same seventeen gates hold the new version.
@@ -76,10 +79,12 @@ claude plugin install manuscript-guard@manuscript-guard
 
 > Start a paper with manuscript-guard.
 
-From then on the plugin's hooks run on their own. They refuse an edit of a result the analysis
-wrote, name a number tied to nothing as soon as it is saved, stop a submission whose check
-fails, and put an approval to you. Codex takes the same plugin but cannot yet ask you: there,
-such a call is refused and you run it yourself ([agent tools](docs/agent-tools.md)).
+From then on the plugin's hooks run on their own, as long as the package is on the `PATH` your
+agent tool sees. They refuse an edit of a result the analysis wrote, name a number tied to
+nothing as soon as it is saved, stop a submission whose check fails, and put an approval to
+you. Codex takes the same plugin, runs its hooks once you have trusted them, and cannot yet ask
+you: there, such a call is refused and you run it yourself ([agent
+tools](docs/agent-tools.md#codex)).
 
 **Without an agent.** Every step is a command, and `next` says which comes now:
 
@@ -123,8 +128,9 @@ outputs, 72 only as a rounding and 22 not found. The other scenes are illustrate
   findings, and sets the revision beside the first version. The editor's report works in part
   ([editors and reviewers](docs/refereeing.md)).
 - **The reviews of your own paper.** `screen` quotes the text a letter hides from its reader
-  before your agent reads it. Your agent drafts each answer, `respond` holds each change an
-  answer claims to the revision, and `build --marked-up` writes the marked-up copy.
+  before your agent reads it. Your agent drafts each answer, `respond` fails one that says a
+  manuscript file was revised when it has not changed, and `build --marked-up` writes the
+  marked-up copy.
 
 ## The part no gate can check
 
@@ -242,7 +248,8 @@ Each stage of a paper, from the plan to the deposit, and other people's papers b
 - **[Checking & Audit](docs/commands.md#checking--audit):** every gate (`check`), its findings
   in the editor (`lsp`), a paper written some other way (`audit`), two versions (`compare`).
 - **[Analysis & Data](docs/commands.md#analysis--data):** run the analysis again (`verify`),
-  take in what a script writes (`harvest`), and keep the data from the agent (`vault`).
+  take in what a script writes (`harvest`), and say whether the agent can open the data
+  (`vault`).
 - **[Literature](docs/commands.md#literature):** ask the registries (`lookup`), propose works
   to cite (`search`), and copy the cited works from Zotero (`sync-sources`).
 - **[Co-Authors & Review](docs/commands.md#co-authors--review):** a review panel (`review`), a

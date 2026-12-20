@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from manuscript_guard import cli
+from manuscript_guard import cli, streams
 from manuscript_guard.cli import main
 from manuscript_guard.doctor import daily, probe
 from manuscript_guard.guide import reading
@@ -80,9 +80,9 @@ def test_a_ci_variable_that_says_no_leaves_it_on(tmp_path, ci) -> None:
 
 @pytest.mark.parametrize(("command", "args"), [
     ("doctor", Namespace()), ("hook", Namespace()), (None, Namespace()),
-    ("build", Namespace(offline=True)), ("init", Namespace()),
+    ("build", Namespace(offline=True)), ("init", Namespace()), ("serve", Namespace()),
 ])  # fmt: skip
-def test_doctor_a_hook_init_and_an_offline_command_do_not_start_it(tmp_path, command, args):
+def test_doctor_a_hook_init_serve_and_an_offline_command_do_not_start_it(tmp_path, command, args):
     popen = Popen()
     assert not daily.start(command, args, tmp_path, environ=_env(tmp_path), today=TODAY,
                            popen=popen)  # fmt: skip
@@ -99,6 +99,23 @@ def test_a_check_pre_commit_runs_does_not_start_it(tmp_path) -> None:
     assert not (tmp_path / "updates").exists(), "nothing is written for a run never started"
     assert daily.start("check", Namespace(), tmp_path, environ=_env(tmp_path), today=TODAY,
                        popen=popen), "the same command outside pre-commit starts it"
+
+
+@pytest.mark.parametrize("job", [True, False], ids=["serve's job", "the terminal"])
+def test_a_command_serve_runs_does_not_start_it(tmp_path, monkeypatch, job) -> None:
+    """The desktop app asks before it installs anything (Basile, 2026-12-17), so a command
+    `serve` runs for it starts no run; the same command at the terminal does."""
+    for name in (daily.OFF, daily.NO_NETWORK, daily.PRE_COMMIT, "CI", *daily.RUNNERS):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(daily.FOLDER, str(tmp_path / "updates"))
+    monkeypatch.setattr(streams, "_job", False)
+    if job:
+        monkeypatch.setenv(streams.JOB, "1")
+    started = []
+    monkeypatch.setattr(daily, "_spawn", lambda _popen, argv, _log: started.append(argv))
+    assert main(["stages"]) == 0
+    assert len(started) == (0 if job else 1)
+    assert (tmp_path / "updates").exists() is not job
 
 
 def test_the_first_command_of_the_day_starts_it_once_in_a_process_of_its_own(tmp_path):

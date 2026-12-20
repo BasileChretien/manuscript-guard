@@ -52,8 +52,8 @@ machine about the keys the manuscript cites, where Zotero is running.
 No check calls a model. The checks ask the Zotero on the author's machine about the keys the
 manuscript cites, where Zotero is running, and send nothing off the machine.
 
-Once a day, the first command other than `doctor`, `init` or a hook starts an update in the
-background: it updates what is out of date and installs what the project lacks, through the
+Once a day, the first command other than `doctor`, `init`, `serve` or a hook starts an update in
+the background: it updates what is out of date and installs what the project lacks, through the
 package managers and without asking, except what needs an administrator's rights.
 `MANUSCRIPT_GUARD_NO_UPDATES=1` turns it off, and it never runs on a CI runner or with
 `--offline`.

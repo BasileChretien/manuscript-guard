@@ -29,8 +29,8 @@ the count then shows.
 
 **A pattern is words and places.** `{name}` stands for a value and `{{` for a brace, with no
 format and no conversion in it, so a front end fills one in with a single replacement in any
-language. A value is a number, a text as it is shown, a list of texts, or a sentence of its own
-made by `say`, for words a translation has to change too: "its 95% interval". Words that change
+language. A value is a number, a text as it is shown, a sentence of its own made by `say`, for
+words a translation has to change too ("its 95% interval"), or a list of these. Words that change
 with a number are two patterns, "1 such file is" and "{count} such files are", since many
 languages do not make a plural with a letter.
 
@@ -69,6 +69,8 @@ before. The suite holds the printed text and the keys, as it did.
 ## The order of the work
 
 First the sentence, the list and the count, with the checks on numbers and results (G2, and G0 on
-the results files). Then the other gates, the audit's and compare's own items, which change a
-gate's message before they print it and give no `said` yet, and what is said of a paper's
-settings and records, until the count is empty.
+the results files). Second, G7's findings on the works cited. Where several things are wrong
+with one reference, `said.in_turn` joins them with a semicolon, each keeping its own pattern;
+`said.anded` puts "and" between names, identifiers or characters. Then the other gates, the
+audit's and compare's own items, which change a gate's message before they print it and give no
+`said` yet, and what is said of a paper's settings and records, until the count is empty.

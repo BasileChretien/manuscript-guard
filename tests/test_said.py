@@ -11,9 +11,10 @@ from pathlib import Path
 from manuscript_guard.auditing.report import Item
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.gates.lookups import _details
 from manuscript_guard.gates.numbers_file import _splits
 from manuscript_guard.policy import apply_stage
-from manuscript_guard.said import Said, filled, made_of, reworded, say
+from manuscript_guard.said import Said, anded, filled, in_turn, made_of, reworded, say
 from manuscript_guard.sent.keys import WITHHELD
 
 TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
@@ -56,6 +57,30 @@ def test_a_sentence_keeps_the_values_its_own_pattern_names() -> None:
 def test_a_sentence_with_no_values_says_nothing_more_of_itself() -> None:
     assert made_of(say("no file {{here}}")) is None
     assert "said" not in _finding(say("no file")).as_dict()
+
+
+def test_parts_joined_by_a_word_are_each_a_sentence_still() -> None:
+    parts = [say("volume {volume}", volume="3"), "doi:10.1/x", say("no identifier")]
+    assert anded(parts) == "volume 3 and doi:10.1/x and no identifier"
+    assert in_turn(parts) == "volume 3; doi:10.1/x; no identifier"
+    assert made_of(in_turn(parts[:2])) == {"pattern": "{first}; {rest}", "values": {
+        "first": {"pattern": "volume {volume}", "values": {"volume": "3"}},
+        "rest": "doi:10.1/x"}}  # fmt: skip
+    assert anded(parts[:1]) is parts[0] and anded([]) == in_turn([]) == ""
+
+
+def test_a_finding_on_a_cited_work_says_each_part_apart(tmp_path) -> None:
+    """Two things wrong with one reference: one message, as before, with a pattern for each."""
+    [found] = _details("key", {"volume": "3", "pages": "12-19"},
+                       {"volume": "4", "page": "21-28", "article_number": "e7"}, tmp_path)
+    assert found.message == ("@key: volume 3, registered 4; first page or number 12, "
+                             "registered 21 or e7")  # fmt: skip
+    said = found.as_dict()["said"]["message"]
+    assert said["pattern"] == "@{citekey}: {said}"
+    assert [said["values"]["said"]["values"][part]["pattern"] for part in ("first", "rest")] == [
+        "volume {cited}, registered {registered}",
+        "first page or number {cited}, registered {registered} or {number}",
+    ]
 
 
 def test_a_copy_keeps_what_the_sentence_was_made_of() -> None:

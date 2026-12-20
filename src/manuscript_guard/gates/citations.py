@@ -52,6 +52,7 @@ from manuscript_guard.gates.identifiers import check_identifiers
 from manuscript_guard.gates.lookups import check_lookups
 from manuscript_guard.gates.printed_entries import prints_every_entry
 from manuscript_guard.literature.written import written_keys
+from manuscript_guard.said import say
 from manuscript_guard.zotero import Lookup, ZoteroUnavailable, available, lookup
 from manuscript_guard.zotero.citations import cited_as
 
@@ -124,15 +125,21 @@ def check_citations(project: Project, literature: Literature) -> Report:
     checkable = online or bool(committed)
     if asked and not checkable:
         where = (
-            "references.bib is empty" if bib_path.exists() else "there is no references.bib"
+            say("references.bib is empty") if bib_path.exists() else say(
+                "there is no references.bib"
+            )
         )
-        zotero_state = "Zotero could not be read" if running else "Zotero is not running"
+        zotero_state = say("Zotero could not be read") if running else say("Zotero is not running")
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="no-reference-source",
                 severity=WARN,
-                message=f"{where} and {zotero_state}, so citations are unchecked",
+                message=say(
+                    "{bibliography} and {zotero}, so citations are unchecked",
+                    bibliography=where,
+                    zotero=zotero_state,
+                ),
                 path=bib_path,
                 hint="run `manuscript-guard sync-bib` with Zotero open",
             )
@@ -149,7 +156,10 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 gate=GATE,
                 code="toolkit-entry-missing",
                 severity=WARN,
-                message=f"@{software.KEY} is cited, and neither references.bib nor Zotero holds it",
+                message=say(
+                    "@{citekey} is cited, and neither references.bib nor Zotero holds it",
+                    citekey=software.KEY,
+                ),
                 path=use.path,
                 line=use.line,
                 hint="`manuscript-guard cite` prints the entry: add it to Zotero under that key "
@@ -168,13 +178,21 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 gate=GATE,
                 code="toolkit-entry-outdated",
                 severity=WARN,
-                message=f"references.bib cites manuscript-guard {held}, and the AI-use statement "
-                + (f"the build writes names {printed}, the version that runs" if added else
-                   f"of the values file names {printed}"),
+                message=say(
+                    "references.bib cites manuscript-guard {cited}, and the AI-use statement the "
+                    "build writes names {printed}, the version that runs"
+                    if added else
+                    "references.bib cites manuscript-guard {cited}, and the AI-use statement of "
+                    "the values file names {printed}",
+                    cited=held, printed=printed,
+                ),  # fmt: skip
                 path=bib_path,
                 hint="run `manuscript-guard sync-bib`, or put `manuscript-guard cite`'s entry in "
                 "the place of the one there (in Zotero too, where it holds one)"
-                + ("" if added else ", and run `manuscript-guard values`"),
+                if added else
+                "run `manuscript-guard sync-bib`, or put `manuscript-guard cite`'s entry in "
+                "the place of the one there (in Zotero too, where it holds one), and run "
+                "`manuscript-guard values`",
             )
         )
     weighed: set[str] = set()
@@ -206,7 +224,10 @@ def check_citations(project: Project, literature: Literature) -> Report:
                 Finding(
                     gate=GATE,
                     code="citation-unresolved",
-                    message=f"{cited_as(use.citekey, use.raw)} matches nothing in the library",
+                    message=say(
+                        "{citation} matches nothing in the library",
+                        citation=cited_as(use.citekey, use.raw),
+                    ),
                     path=use.path,
                     line=use.line,
                     hint=_nearest(use.citekey, known, use.raw) if use.citekey != software.KEY
@@ -223,9 +244,12 @@ def check_citations(project: Project, literature: Literature) -> Report:
             Finding(
                 gate=GATE,
                 code="citation-key-ambiguous",
-                message=f"{cited_as(citekey, raws[citekey])} is carried by "
-                f"{zotero.ambiguous[citekey]} items in Zotero, "
-                "so Better BibTeX cannot tell which one is cited and `sync-bib` will stop",
+                message=say(
+                    "{citation} is carried by {count} items in Zotero, "
+                    "so Better BibTeX cannot tell which one is cited and `sync-bib` will stop",
+                    citation=cited_as(citekey, raws[citekey]),
+                    count=zotero.ambiguous[citekey],
+                ),
                 hint="merge the duplicates in Zotero (Duplicate Items), or move the extra copy "
                 "to the trash, then run the check again",
             )
@@ -236,24 +260,31 @@ def check_citations(project: Project, literature: Literature) -> Report:
             Finding(
                 gate=GATE,
                 code="citation-key-unpinned",
-                message=f"{cited_as(citekey, raws[citekey])} is not pinned in Zotero",
-                hint=f"an unpinned key is regenerated from metadata and will change under "
-                "you. With Better BibTeX before 8, put the line `Citation Key: "
-                f"{citekey}` at the top of the item's Extra field, or update Better BibTeX: "
-                "from 8 it keeps every key in Zotero's own Citation Key field. From 8, a key "
-                "is taken as pinned where Better BibTeX's preferences can be read and its "
-                "setting that gives an item a new key when the item changes is off",
+                message=say(
+                    "{citation} is not pinned in Zotero", citation=cited_as(citekey, raws[citekey])
+                ),
+                hint=say(
+                    "an unpinned key is regenerated from metadata and will change under "
+                    "you. With Better BibTeX before 8, put the line `Citation Key: "
+                    "{citekey}` at the top of the item's Extra field, or update Better BibTeX: "
+                    "from 8 it keeps every key in Zotero's own Citation Key field. From 8, a key "
+                    "is taken as pinned where Better BibTeX's preferences can be read and its "
+                    "setting that gives an item a new key when the item changes is off",
+                    citekey=citekey,
+                ),
             )
         )
 
     if asked and not online:
-        reason = "Zotero could not be read" if running else "Zotero is not running"
+        reason = say("Zotero could not be read") if running else say("Zotero is not running")
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="pinning-unchecked",
                 severity=WARN,
-                message=f"{reason}, so citation keys were not checked for pinning",
+                message=say(
+                    "{reason}, so citation keys were not checked for pinning", reason=reason
+                ),
                 hint="run the check again with Zotero open before submitting",
             )
         )
@@ -306,11 +337,14 @@ def _uncited_hint(citekey: str, *, latex: bool) -> str:
     removal is by hand, since `sync_bib` would take every other such work with it."""
     cite = f"\\cite{{{citekey}}}" if latex else f"@{citekey}"
     return (
-        f'if the text does cite this work in words, as in "Smith (2020) showed", write that '
-        f"citation with its key, {cite}. If the work really is not cited, delete its entry "
-        "from references.bib by hand, and do not use `sync-bib` for this: when it writes the "
-        "file, it keeps only the entries a citation key points to, so it would also drop any "
-        "other work the text cites only in words"
+        say(
+            'if the text does cite this work in words, as in "Smith (2020) showed", write that '
+            "citation with its key, {cite}. If the work really is not cited, delete its entry "
+            "from references.bib by hand, and do not use `sync-bib` for this: when it writes the "
+            "file, it keeps only the entries a citation key points to, so it would also drop any "
+            "other work the text cites only in words",
+            cite=cite,
+        )
     )
 
 
@@ -345,25 +379,33 @@ def _uncited_entries(keys: list[str], held: int, path: Path, *, latex: bool) -> 
     per .bib"). Its key names the file, so that it is one finding however many entries it
     lists. A work the text cites in words is among them, which is what its hint says first."""
     count = len(keys)
-    some = (f"{count} of the {held} entries of {BIB_FILE} are" if count > 1
-            else f"1 of the {held} entries of {BIB_FILE} is" if held > 1
-            else f"The one entry of {BIB_FILE} is")  # fmt: skip
-    them = "none of them reaches" if count > 1 else "it does not reach"
-    listed = ", ".join(f"@{key}" for key in keys)
     cite = f"\\cite{{{keys[0]}}}" if latex else f"[@{keys[0]}]"
     return Finding(
         gate=GATE,
         code=UNCITED_ENTRIES,
         severity=INFO,
-        message=f"{some} cited nowhere, and the bibliography prints only the works cited, so "
-        f"{them} the paper: {listed}",
+        message=say(
+            "{count} of the {held} entries of {file} are cited nowhere, and the bibliography "
+            "prints only the works cited, so none of them reaches the paper: {works}"
+            if count > 1 else
+            "1 of the {held} entries of {file} is cited nowhere, and the bibliography prints "
+            "only the works cited, so it does not reach the paper: {works}"
+            if held > 1 else
+            "The one entry of {file} is cited nowhere, and the bibliography prints only the "
+            "works cited, so it does not reach the paper: {works}",
+            count=count, held=held, file=BIB_FILE, works=[f"@{key}" for key in keys],
+        ),  # fmt: skip
         path=path,
-        hint=f'if the text cites one of these works in words, as in "Smith (2020) showed", '
-        f"write that citation with its key, as in {cite}, or the work is not printed. "
-        f"Otherwise nothing reaches the paper. To tidy {BIB_FILE}, delete the entries by "
-        "hand, and do not use `sync-bib` for this: when it writes the file, it keeps only the "
-        "entries a citation key points to, so it would also drop any work the text cites only "
-        "in words",
+        hint=say(
+            'if the text cites one of these works in words, as in "Smith (2020) showed", '
+            "write that citation with its key, as in {cite}, or the work is not printed. "
+            "Otherwise nothing reaches the paper. To tidy {file}, delete the entries by "
+            "hand, and do not use `sync-bib` for this: when it writes the file, it keeps only the "
+            "entries a citation key points to, so it would also drop any work the text cites only "
+            "in words",
+            cite=cite,
+            file=BIB_FILE,
+        ),
         subject=BIB_FILE,
     )
 
@@ -373,10 +415,13 @@ def _typed_only_hint(citekey: str, *, latex: bool) -> str:
     `sync_bib`, which would still drop any other work the text cites only in words."""
     cite = f"\\cite{{{citekey}}}" if latex else f"[@{citekey}]"
     return (
-        f"to keep the entry, write the citation as {cite} and check that the work is in your "
-        "Zotero library. Do not run `sync-bib` until every work the text cites has its key, "
-        "this one and any other cited only in words: when it writes the file, it keeps only "
-        "the entries a citation key points to"
+        say(
+            "to keep the entry, write the citation as {cite} and check that the work is in your "
+            "Zotero library. Do not run `sync-bib` until every work the text cites has its key, "
+            "this one and any other cited only in words: when it writes the file, it keeps only "
+            "the entries a citation key points to",
+            cite=cite,
+        )
     )
 
 
@@ -392,7 +437,7 @@ def _uncited(citekey: str, path: Path, typed: str | None, *, any_key: bool,
         gate=GATE,
         code="reference-uncited",
         severity=WARN,
-        message=f"references.bib holds @{citekey}, which nothing cites",
+        message=say("references.bib holds @{citekey}, which nothing cites", citekey=citekey),
         path=path,
         hint=_uncited_hint(citekey, latex=latex),
     )
@@ -401,14 +446,22 @@ def _uncited(citekey: str, path: Path, typed: str | None, *, any_key: bool,
     return replace(
         nothing,
         severity=INFO,
-        message=f"references.bib holds @{citekey}, which the manuscript cites only as typed "
-        f'text ("{typed}"): no citation key points to it, so `sync-bib` would drop it from '
-        "the file"
+        message=say(
+            "references.bib holds @{citekey}, which the manuscript cites only as typed "
+            'text ("{typed}"): no citation key points to it, so `sync-bib` would drop it from '
+            "the file",
+            citekey=citekey,
+            typed=typed,
+        )
         if any_key
-        else f"references.bib holds @{citekey}, which the manuscript cites only as typed "
-        f'text ("{typed}"): no citation key points to it. The manuscript has no citation key '
-        "yet, so `sync-bib` stops and writes nothing; once it has one, `sync-bib` would drop "
-        "this entry",
+        else say(
+            "references.bib holds @{citekey}, which the manuscript cites only as typed "
+            'text ("{typed}"): no citation key points to it. The manuscript has no citation key '
+            "yet, so `sync-bib` stops and writes nothing; once it has one, `sync-bib` would drop "
+            "this entry",
+            citekey=citekey,
+            typed=typed,
+        ),
         hint=_typed_only_hint(citekey, latex=latex),
         keyed_on=nothing.message,
     )
@@ -446,7 +499,7 @@ def _sources_exist(project: Project, literature: Literature) -> Report:
                 Finding(
                     gate=GATE,
                     code="literature-source-missing",
-                    message=f"{key}: no stored source is named",
+                    message=say("{key}: no stored source is named", key=key),
                     path=value.source,
                     hint="name the file under literature/ that the quote was copied from, or "
                     "move the entry to attested.yaml and say who read it",
@@ -462,14 +515,20 @@ def _sources_exist(project: Project, literature: Literature) -> Report:
                     gate=GATE,
                     code="literature-source-not-here",
                     severity=INFO,
-                    message=f"{key}: {source} is not on this computer. literature/sources.yaml "
-                    "records it as stored, and the copies are kept out of git, so the quote "
-                    "was not checked against it here",
+                    message=say(
+                        "{key}: {source} is not on this computer. literature/sources.yaml "
+                        "records it as stored, and the copies are kept out of git, so the quote "
+                        "was not checked against it here",
+                        key=key,
+                        source=source,
+                    ),
                     path=value.source,
-                    hint="on the computer that holds the copies, `check` holds the quote to it; "
-                    + _back_here(kept.source_of(source))
-                    + ". A private repository that commits the copies sets "
-                    "`literature: {sources_in_git: true}` in paper.yaml",
+                    hint=say(
+                        "on the computer that holds the copies, `check` holds the quote to it; "
+                        "{how}. A private repository that commits the copies sets "
+                        "`literature: {{sources_in_git: true}}` in paper.yaml",
+                        how=_back_here(kept.source_of(source)),
+                    ),
                 )
             )
             continue
@@ -479,12 +538,15 @@ def _sources_exist(project: Project, literature: Literature) -> Report:
             Finding(
                 gate=GATE,
                 code="literature-source-missing",
-                message=f"{key}: the stored source {source} is gone",
+                message=say("{key}: the stored source {source} is gone", key=key, source=source),
                 path=value.source,
-                hint="restore the file, or move the entry to attested.yaml and say who read it. "
-                "A file you saved by hand is recorded by `manuscript-guard sync-sources`, and "
-                "a recorded copy git ignores is then a note where it is absent, as in CI"
-                + (_unread_record(project) if unread else ""),
+                hint=say(
+                    "restore the file, or move the entry to attested.yaml and say who read it. "
+                    "A file you saved by hand is recorded by `manuscript-guard sync-sources`, and "
+                    "a recorded copy git ignores is then a note where it is absent, as in CI"
+                    "{unread}",
+                    unread=_unread_record(project) if unread else "",
+                ),
             )
         )
     return report.with_counts(literature_sources_missing=missing,
@@ -499,15 +561,15 @@ def _back_here(taken_from: str | None) -> str:
     from manuscript_guard.literature.copies import FROM_AUTHOR, FROM_FOLDER, FROM_INBOX
 
     if taken_from == FROM_AUTHOR:
-        return ("it was saved there by hand, so get it from whoever saved it: "
-                "`sync-sources` puts no other copy in its name")  # fmt: skip
+        return say("it was saved there by hand, so get it from whoever saved it: "
+                   "`sync-sources` puts no other copy in its name")  # fmt: skip
     if taken_from == FROM_FOLDER:
-        return ("to have the copy here, run `manuscript-guard sync-sources --from <folder>` "
-                "with the folder of PDFs it was taken from")  # fmt: skip
+        return say("to have the copy here, run `manuscript-guard sync-sources --from <folder>` "
+                   "with the folder of PDFs it was taken from")  # fmt: skip
     if taken_from == FROM_INBOX:
-        return ("to have the copy here, run `manuscript-guard sync-sources --inbox <folder>` "
-                "with the folder its PDF was saved to")  # fmt: skip
-    return "to have the copy here, run `manuscript-guard sync-sources`"
+        return say("to have the copy here, run `manuscript-guard sync-sources --inbox <folder>` "
+                   "with the folder its PDF was saved to")  # fmt: skip
+    return say("to have the copy here, run `manuscript-guard sync-sources`")
 
 
 def _unread_record(project: Project) -> str:
@@ -516,11 +578,11 @@ def _unread_record(project: Project) -> str:
 
     newer = newer_record(project)
     if newer is not None:
-        return (f"; literature/sources.yaml was written by a newer version of manuscript-guard "
-                f"({newer}), which this one cannot read: upgrade it (pip install --upgrade "
-                "manuscript-guard)")  # fmt: skip
-    return ("; literature/sources.yaml is not a record `sync-sources` wrote, so it vouches "
-            "for no copy")  # fmt: skip
+        return say("; literature/sources.yaml was written by a newer version of "
+                   "manuscript-guard ({written_by}), which this one cannot read: upgrade it "
+                   "(pip install --upgrade manuscript-guard)", written_by=newer)  # fmt: skip
+    return say("; literature/sources.yaml is not a record `sync-sources` wrote, so it vouches "
+               "for no copy")  # fmt: skip
 
 
 def _nearest(citekey: str, known: frozenset[str], raw: str = "") -> str:
@@ -529,7 +591,7 @@ def _nearest(citekey: str, known: frozenset[str], raw: str = "") -> str:
 
     close = difflib.get_close_matches(citekey, known, n=3, cutoff=0.6)
     if close:
-        return "did you mean " + ", ".join(cited_as(c, raw) for c in close) + "?"
+        return say("did you mean {citations}?", citations=[cited_as(c, raw) for c in close])
     return "check the key exists and is pinned in Zotero"
 
 

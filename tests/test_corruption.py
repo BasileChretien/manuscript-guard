@@ -25784,7 +25784,8 @@ def test_an_entry_cited_only_as_typed_text_is_a_note_with_what_sync_bib_would_do
     assert was.keyed().from_context and found.key == was.key, (found.key, was.key)
     said = found.as_dict()
     assert said["key"] == was.as_dict()["key"] and said["key_from"] == "context", said
-    assert set(said) == set(was.as_dict()), said
+    # `said`: what the message and the hint were made of, so that they can be translated.
+    assert set(said) == {*was.as_dict(), "said"}, said
 
 
 @pytest.mark.parametrize(

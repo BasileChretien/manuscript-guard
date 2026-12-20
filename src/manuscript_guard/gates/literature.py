@@ -37,6 +37,7 @@ from manuscript_guard.literature.sources import (
     times_stated,
     words_beside,
 )
+from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import (
     as_mean,
     as_spread,
@@ -133,7 +134,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                     gate=GATE,
                     code="source-unreadable",
                     severity=WARN,
-                    message=f"{key}: {exc}",
+                    message=say("{key}: {why}", key=key, why=str(exc)),
                     path=value.source,
                     hint="the quote cannot be verified against a source nothing can read",
                 )
@@ -149,8 +150,11 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                 Finding(
                     gate=GATE,
                     code="quote-not-in-source",
-                    message=f"{key}: the recorded quote does not appear in {source_file}"
-                    + (f"; {why}" if why else ""),
+                    message=say(
+                        "{key}: the recorded quote does not appear in {file}; {why}" if why
+                        else "{key}: the recorded quote does not appear in {file}",
+                        key=key, file=source_file, why=why,
+                    ),  # fmt: skip
                     path=value.source,
                     context=quote[:140],
                     hint="copy the sentence from the source rather than retyping it; if the "
@@ -165,8 +169,12 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                 Finding(
                     gate=GATE,
                     code="value-not-in-quote",
-                    message=f"{key}: {value.display!r} does not appear in the quote that is "
-                    f"offered as evidence for it",
+                    message=say(
+                        "{key}: {display} does not appear in the quote that is "
+                        "offered as evidence for it",
+                        key=key,
+                        display=repr(value.display),
+                    ),
                     path=value.source,
                     context=quote[:140],
                     hint="quote the sentence that states the value, or record the value as "
@@ -199,8 +207,13 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                     gate=GATE,
                     code="quote-too-short",
                     severity=WARN,
-                    message=f"{key}: the quote holds {len(beside)} word(s) beside "
-                    f"{value.display!r}, which shows only that the value is in the source",
+                    message=say(
+                        "{key}: the quote holds {count} word(s) beside "
+                        "{display}, which shows only that the value is in the source",
+                        key=key,
+                        count=len(beside),
+                        display=repr(value.display),
+                    ),
                     path=value.source,
                     context=quote[:140],
                     hint="quote the sentence that says what the value is of: the measure, the "
@@ -215,7 +228,7 @@ def check_literature_chain(project: Project, literature: Literature) -> Report:
                     gate=GATE,
                     code="value-from-abstract",
                     severity=INFO,
-                    message=f"{key} comes from an abstract, not a full text",
+                    message=say("{key} comes from an abstract, not a full text", key=key),
                     path=value.source,
                     hint="fine to keep; worth knowing before it is quoted precisely in the "
                     "Discussion",
@@ -239,14 +252,19 @@ def _table_row(key: str, value, detail: dict, quote: str, text: str | None) -> R
     if row and not contains(quote, row):
         findings.append(Finding(
             gate=GATE, code="row-not-in-quote",
-            message=f"{key}: the row's label {row!r} is not in the quote",
+            message=say("{key}: the row's label {label} is not in the quote", key=key,
+                        label=repr(row)),
             path=value.source, context=quote[:140],
             hint="quote the row from its label, or record the label as the source prints it",
         ))  # fmt: skip
     if column and text is not None and not contains(text, column):
         findings.append(Finding(
             gate=GATE, code="column-not-in-source",
-            message=f"{key}: the column's heading {column!r} is not in the source",
+            message=say(
+                "{key}: the column's heading {heading} is not in the source",
+                key=key,
+                heading=repr(column),
+            ),
             path=value.source, context=column[:140],
             hint="copy the heading from the source, as its text gives it, rather than retyping it",
         ))  # fmt: skip
@@ -271,8 +289,13 @@ def _stated_once(key: str, value, detail: dict, quote: str) -> Report:
         return Report()
     return Report().with_findings(Finding(
         gate=GATE, code="value-twice-in-row", severity=WARN,
-        message=f"{key}: the row quoted states {value.display!r} {times} times, and which "
-        "column the value is from it does not show",
+        message=say(
+            "{key}: the row quoted states {display} {times} times, and which "
+            "column the value is from it does not show",
+            key=key,
+            display=repr(value.display),
+            times=times,
+        ),
         path=value.source, context=quote[:140],
         hint="say which column it is in `column:`, and check the value is the cell under it",
     ))  # fmt: skip
@@ -302,7 +325,11 @@ def _tests_in_quote(key: str, value, quote: str) -> Report:
                 gate=GATE,
                 code="quote-p-inconsistent",
                 severity=WARN,
-                message=f"{key}: in the source, {described(test, verdict)}",
+                message=say(
+                    "{key}: in the source, {said}",
+                    key=key,
+                    said=described(test, verdict),
+                ),
                 path=value.source,
                 context=quote[:140],
                 hint="the source may carry a misprint; read its tables before citing a value "
@@ -324,7 +351,7 @@ def _tests_in_quote(key: str, value, quote: str) -> Report:
                 gate=GATE,
                 code=code,
                 severity=WARN,
-                message=f"{key}: in the source, {message}",
+                message=say("{key}: in the source, {said}", key=key, said=message),
                 path=value.source,
                 context=quote[:140],
                 hint="the source may carry a misprint; read its tables before citing a value "
@@ -355,7 +382,11 @@ def _whole_number_mean(key: str, value, detail: dict) -> Report:
                 gate=GATE,
                 code="quote-mean-not-possible",
                 severity=WARN,
-                message=f"{key}: in the source, {described_mean(mean, n, items)}",
+                message=say(
+                    "{key}: in the source, {said}",
+                    key=key,
+                    said=described_mean(mean, n, items),
+                ),
                 path=value.source,
                 context=str(detail.get("quote", ""))[:140],
                 hint="the source may carry a misprint, or the mean may be of fewer people "
@@ -363,16 +394,17 @@ def _whole_number_mean(key: str, value, detail: dict) -> Report:
             ),
         ))  # fmt: skip
     if mean is None:
-        why = f"{value.display!r} is not printed as a decimal number"
+        why = say("{display} is not printed as a decimal number", display=repr(value.display))
         # The mean can be tested, written alone (round 1 of #331: the hint said there was
         # nothing to do).
         hint = "record the mean alone as the value's display, \"3.47\", to have it tested"
     else:
         shown = places(mean)
-        why = (
-            f"any mean printed to {shown} place{'' if shown == 1 else 's'} can be one of "
-            f"{n * items} whole numbers"
-        )
+        why = say(
+            "any mean printed to {places} place can be one of {n} whole numbers" if shown == 1
+            else "any mean printed to {places} places can be one of {n} whole numbers",
+            places=shown, n=n * items,
+        )  # fmt: skip
         hint = "nothing to do; the test has power only where some mean printed to those " \
             "places is no whole total over n, which needs fewer numbers than 10 to the power " \
             "of the places"  # fmt: skip
@@ -381,7 +413,11 @@ def _whole_number_mean(key: str, value, detail: dict) -> Report:
             gate=GATE,
             code="quote-mean-not-assessable",
             severity=INFO,
-            message=f"{key}: whether it can be a mean of whole numbers is not assessable: {why}",
+            message=say(
+                "{key}: whether it can be a mean of whole numbers is not assessable: {why}",
+                key=key,
+                why=why,
+            ),
             path=value.source,
             hint=hint,
         ),
@@ -444,16 +480,18 @@ def _spread_unread(sd: str | None, quote: str, detail: str) -> str | None:
     """Why an SD a detail gives cannot be held to anything: it is not printed as a decimal,
     or the quote does not print it, so it is not the source's; None where it can."""
     if sd is None:
-        return f"the SD {detail} gives is not printed as a decimal, \"1.20\" in quotes"
+        return say('the SD {detail} gives is not printed as a decimal, "1.20" in quotes',
+                   detail=detail)  # fmt: skip
     if not re.search(rf"(?<![\d.]){re.escape(sd)}(?![\d])", quote):
-        return f"the SD {detail} gives, {sd}, is not in the quote"
+        return say("the SD {detail} gives, {sd}, is not in the quote", detail=detail, sd=sd)
     return None
 
 
 def _quote_finding(key: str, value, quote: str, code: str, said: str) -> Report:
     return Report((
         Finding(
-            gate=GATE, code=code, severity=WARN, message=f"{key}: {said}", path=value.source,
+            gate=GATE, code=code, severity=WARN,
+            message=say("{key}: {said}", key=key, said=said), path=value.source,
             context=quote[:140],
             hint="the source may carry a misprint, or the mean may be of fewer people than "
             "its n (those with data); read its tables before citing it",
@@ -464,7 +502,8 @@ def _quote_finding(key: str, value, quote: str, code: str, said: str) -> Report:
 def _quote_note(key: str, value, code: str, said: str) -> Report:
     return Report((
         Finding(
-            gate=GATE, code=code, severity=INFO, message=f"{key}: {said}", path=value.source,
+            gate=GATE, code=code, severity=INFO,
+            message=say("{key}: {said}", key=key, said=said), path=value.source,
             hint="record the mean alone as the value's display, and the SD as the quote "
             "prints it, in quotes (sd: \"1.20\"), to have them tested",
         ),
@@ -485,8 +524,11 @@ def _check_attestation(key: str, value, detail: dict) -> Report:
             Finding(
                 gate=GATE,
                 code="attestation-unsigned",
-                message=f"{key}: nobody has signed this attestation in {value.source.name}: "
-                "attested_by is empty",
+                message=say(
+                    "{key}: nobody has signed this attestation in {file}: attested_by is empty",
+                    key=key,
+                    file=value.source.name,
+                ),
                 path=value.source,
                 hint="the person who read the source confirms the entry and writes their own "
                 "name in attested_by; a model may draft it, and name itself in entered_by, "
@@ -498,7 +540,11 @@ def _check_attestation(key: str, value, detail: dict) -> Report:
             Finding(
                 gate=GATE,
                 code="attestation-not-human",
-                message=f"{key}: {attester!r} cannot sign an attestation",
+                message=say(
+                    "{key}: {name} cannot sign an attestation",
+                    key=key,
+                    name=repr(attester),
+                ),
                 path=value.source,
                 hint="attested.yaml records that a person read a source the toolkit could "
                 "not retrieve, and takes responsibility for the value. A model may draft "
@@ -513,7 +559,7 @@ def _check_attestation(key: str, value, detail: dict) -> Report:
                 gate=GATE,
                 code="attestation-thin",
                 severity=WARN,
-                message=f"{key}: the attestation says very little",
+                message=say("{key}: the attestation says very little", key=key),
                 path=value.source,
                 context=statement[:120],
                 hint="say what was read and why it could not be stored, so a reader in two "

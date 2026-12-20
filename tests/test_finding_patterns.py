@@ -37,6 +37,12 @@ def test_the_list_is_what_the_source_gives() -> None:
         "tools/finding_patterns.py")  # fmt: skip
 
 
+def test_the_list_has_the_patterns_written_beside_say_itself() -> None:
+    """`said.py` imports no `say`: what joins two parts of a message is in the list all the same."""
+    assert {"{first} and {rest}", "{first}; {rest}"} <= set(
+        json.loads(_tool().TARGET.read_text(encoding="utf-8"))["patterns"])  # fmt: skip
+
+
 def test_every_pattern_is_written_whole_and_given_its_values() -> None:
     """`say` with a name it has no value for raises where a person runs the gate, so each call
     is read here, the rarest too."""

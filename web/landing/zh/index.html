@@ -4,15 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- What this page may do, enforced by the browser: show pictures, video and a style from
-     where it is served, and nothing else. It runs no script and sends no form.
+     where it is served, and nothing else. It runs no script and sends no form: the one script
+     element is a block of data for search engines, which a browser does not run.
      tests/test_landing.py holds the policy; web/test/browser.mjs loads the page under it. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
-<title>manuscript-guard：每个数字都可追溯到其来源</title>
-<meta name="description" content="manuscript-guard 将科学稿件与产生它的分析、它所引用的来源以及撰写时所依据的计划相核对，所用的检查是代码，而不是模型。">
+<title>manuscript-guard：用 AI 智能体撰写科学论文，由代码检查</title>
+<meta name="description" content="借助 AI 智能体撰写科学论文，从分析计划直到投稿。检查论文的数字、参考文献、方法、图、报告规范清单和期刊要求的，是代码，而不是 AI。">
+<link rel="canonical" href="https://basilechretien.github.io/manuscript-guard/zh/">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
-<meta property="og:title" content="manuscript-guard">
-<meta property="og:description" content="每个数字都可追溯到其来源。这些检查将科学稿件与其分析、来源和计划相核对。">
+<meta property="og:title" content="manuscript-guard：用 AI 智能体撰写科学论文，由代码检查">
+<meta property="og:description" content="借助 AI 智能体撰写科学论文，从分析计划直到投稿。负责检查的是代码，而不是 AI。">
 <meta property="og:url" content="https://basilechretien.github.io/manuscript-guard/zh/">
 <meta property="og:image" content="https://basilechretien.github.io/manuscript-guard/img/brand/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -22,9 +24,33 @@
 <link rel="icon" href="../img/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../img/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="stylesheet" href="../style.css">
-<link rel="alternate" hreflang="en" href="../">
-<link rel="alternate" hreflang="ja" href="../ja/">
-<link rel="alternate" hreflang="zh-Hans" href="./">
+<link rel="alternate" hreflang="en" href="https://basilechretien.github.io/manuscript-guard/">
+<link rel="alternate" hreflang="ja" href="https://basilechretien.github.io/manuscript-guard/ja/">
+<link rel="alternate" hreflang="zh-Hans" href="https://basilechretien.github.io/manuscript-guard/zh/">
+<link rel="alternate" hreflang="x-default" href="https://basilechretien.github.io/manuscript-guard/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "manuscript-guard",
+  "description": "借助 AI 智能体撰写科学论文，从分析计划直到投稿。检查论文的数字、参考文献、方法、图、报告规范清单和期刊要求的，是代码，而不是 AI。",
+  "url": "https://basilechretien.github.io/manuscript-guard/",
+  "image": "https://basilechretien.github.io/manuscript-guard/img/brand/social-preview.png",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareRequirements": "Python 3.10 or later",
+  "creativeWorkStatus": "Alpha",
+  "offers": {
+    "@type": "Offer",
+    "price": 0
+  },
+  "license": "https://github.com/BasileChretien/manuscript-guard/blob/main/LICENSE",
+  "sameAs": [
+    "https://github.com/BasileChretien/manuscript-guard",
+    "https://pypi.org/project/manuscript-guard/"
+  ]
+}
+</script>
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -54,10 +80,10 @@
         <source media="(prefers-color-scheme: dark)" srcset="../img/brand/banner-dark.svg">
         <img class="banner" src="../img/brand/banner-light.svg" width="860" height="240" alt="Vord 站在一份稿件前，用能发现每个错误的关卡依次将其挡下，同时一位合著者在阅读。">
       </picture>
-      <h1>每个数字都可追溯到其来源。</h1>
-      <p class="translated">本页是<a href="../" hreflang="en">英文页面</a>截至 2026 年 12 月 16 日的译文。两者不一致时，以英文页面为准。</p>
-      <p class="lede">manuscript-guard 将科学稿件与产生它的分析、它所引用的来源以及撰写时所依据的计划相核对。它的检查是代码，而不是模型：检查离线运行，可在您的电脑上或持续集成（CI）中运行，每次都给出相同的答案。</p>
-      <p class="for">面向撰写论文的研究人员，也面向阅读论文的合著者、导师、编辑和审稿人。</p>
+      <h1>用 AI 智能体撰写科学论文，由代码检查。</h1>
+      <p class="translated">本页是<a href="../" hreflang="en">英文页面</a>截至 2026 年 12 月 20 日的译文。两者不一致时，以英文页面为准。</p>
+      <p class="lede">manuscript-guard 可用于论文从分析计划到投稿的各个阶段：分析、正文、参考文献、图、报告规范清单、期刊要求、合著者的确认以及评审。它的检查是代码，而不是模型：检查离线运行，可在您的电脑上或持续集成（CI）中运行，每次都给出相同的答案。</p>
+      <p class="for">面向撰写论文的研究人员，也面向阅读论文的合著者、导师、编辑和审稿人。以其他方式撰写的 Word、PDF、Markdown 或 LaTeX 论文，也可以审核。</p>
       <ul class="doors">
         <li><a class="door primary" href="../audit/">
           <strong>在浏览器中检查论文</strong>
@@ -137,9 +163,9 @@
       <h2>关卡决定，智能体协助，人来判断</h2>
       <ul class="lanes">
         <li class="lane gates"><h3>关卡</h3>
-          <p>共 17 道关卡，每一道都是根据项目记录作出判定的代码，可离线运行，也可在 CI 中运行。没有任何关卡向模型提问；其中两道会读取一份已记录的评审，而这份评审可能由人撰写，也可能由模型撰写。</p></li>
+          <p>共 17 道关卡，每一道都是根据项目记录作出判定的代码，可离线运行，也可在 CI 中运行。没有任何关卡向模型提问；其中两道会读取一份已记录的评审，而这份评审可能由人撰写，也可能由模型撰写。通读稿件的评审小组可以使用 OpenAI、Anthropic、Google（Gemini）、Mistral、DeepSeek、Moonshot（Kimi）或 OpenRouter 的模型，也可以使用您电脑上由 Ollama 运行的模型。</p></li>
         <li class="lane agent"><h3>智能体（如果您使用）</h3>
-          <p>Claude Code、Codex 或其他智能体工具，借助每个步骤对应的技能，起草计划，编写并运行分析，绑定数字，起草文稿，并修复检查发现的问题。没有智能体，一切也都能运行。</p></li>
+          <p>Claude Code 或 Codex 借助每个步骤对应的技能，起草计划，编写并运行分析，绑定数字，起草文稿，并修复检查发现的问题。钩子（hook）会在错误发生时当场发现；在 Codex 中，需要您先信任这些钩子。Gemini CLI、Mistral Vibe 和 Kimi Code CLI 可以使用这些技能的副本，但没有钩子。到目前为止，只在 Claude Code 中见过这些技能和钩子实际运行。没有智能体，一切也都能运行。</p></li>
         <li class="lane person"><h3>人</h3>
           <p>批准稿件，对应由自己关闭的事项签字确认，并判断一段原文是否支持它所对应的句子。在稿件发送给模型提供方之前，会先征求您的同意。</p></li>
       </ul>

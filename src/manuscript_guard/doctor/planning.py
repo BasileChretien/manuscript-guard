@@ -273,6 +273,8 @@ class Plan:
     #: pixi's command that installs a copy of manuscript-guard from conda-forge, with pandoc
     #: and poppler, where one of them is missing and conda-forge has the package.
     conda_forge: tuple[str, ...] = ()
+    #: The keys the person picked (`--only`); empty where they picked none.
+    only: tuple[str, ...] = ()
 
     @property
     def line(self) -> str:
@@ -375,14 +377,18 @@ def conda_forge_helps(seen: dict[str, Seen], project: Project) -> bool:
 
 def plan(seen: dict[str, Seen], project: Project, system: str, which,
          versions: dict | None = None, *, install: bool = True,
-         conda_forge: bool = False) -> Plan:
+         conda_forge: bool = False, only: tuple[str, ...] = ()) -> Plan:
     """What `--install` would do on this system for what the project needs and lacks, and
     for each program `versions` says is out of date; with `install` False, the updates
     alone, as the daily update outside a project (`daily.run`). Where `conda_forge`, conda-forge
-    has manuscript-guard, and pixi's command is offered beside the rest where it helps."""
+    has manuscript-guard, and pixi's command is offered beside the rest where it helps.
+
+    With `only`, the keys the person picked, the plan is theirs alone, installed or updated,
+    and what they named is planned whether or not the project needs it."""
     from manuscript_guard.doctor.versions import OUTDATED, update_commands
 
-    needed = [piece for piece in PIECES if need(piece, project) == NEEDED]
+    needed = [piece for piece in PIECES
+              if (piece.key in only if only else need(piece, project) == NEEDED)]
     lacking = [piece for piece in needed if _lacking(seen[piece.key])] if install else []
     name, no_manager = manager(system, which)
     installed = [piece for piece in lacking if name and piece.manager_names(name)]
@@ -398,7 +404,8 @@ def plan(seen: dict[str, Seen], project: Project, system: str, which,
     packages = seen["r-packages"]
     missing_r = (packages.lacks if install and packages.state == MISSING and packages.lacks
                  and any(piece.key == "r-packages" for piece in needed) else ())  # fmt: skip
-    outdated = [version for version in (versions or {}).values() if version.state == OUTDATED]
+    outdated = [version for version in (versions or {}).values()
+                if version.state == OUTDATED and (not only or version.key in only)]
     old_r = tuple(name for version in outdated for name in version.r_names
                   if name not in missing_r)  # fmt: skip
     return Plan(
@@ -411,6 +418,7 @@ def plan(seen: dict[str, Seen], project: Project, system: str, which,
         update_commands(outdated),
         tuple(version.key for version in outdated if version.prefix or version.commands),
         PIXI_INSTALL if conda_forge and install and conda_forge_helps(seen, project) else (),
+        tuple(only),
     )
 
 

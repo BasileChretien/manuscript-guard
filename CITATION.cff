@@ -6,10 +6,16 @@ message: "If you use this software, please cite it as below."
 type: software
 title: "manuscript-guard"
 abstract: >-
-  A toolkit for writing scientific manuscripts in which every number is traceable to its
-  source: the results of the analysis, the literature, or a stated convention of scientific
-  writing. Deterministic checks read the manuscript source, and the document is rebuilt from
-  it every time.
+  A toolkit for writing a scientific paper with AI agents, from the analysis plan to the
+  submission. Checks made by code, with no language model, hold the paper to its plan, its
+  results in R or Python, its cited sources, its figures, its reporting guideline and the
+  journal's rules, so that every number is traceable to its source: an analysis, the
+  literature, or a stated convention of scientific writing. The document is rebuilt from
+  the manuscript source every time, in Word or LaTeX. The skills install as a plugin, with
+  hooks, in Claude Code and Codex, and can be copied for Gemini CLI, Mistral Vibe and Kimi
+  Code CLI, without hooks; a review panel can be read by models of several providers. The
+  authors make the decisions. An audit reads a paper written any other way, for its
+  authors, its referees and its editors.
 authors:
   - family-names: "Chrétien"
     given-names: "Basile"
@@ -28,4 +34,8 @@ keywords:
   - reproducible research
   - research integrity
   - manuscript
+  - research paper
+  - citations
   - reporting guidelines
+  - peer review
+  - AI agents

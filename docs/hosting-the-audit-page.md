@@ -136,6 +136,10 @@ rest is the project's page, and stays:
   distributes them: the page's links to their source and the licence files are how that is
   kept.
 
+- The card other sites draw of a link to your page: the project's title, words and picture,
+  since what draws a card reads the page without running it. The page gives search engines no
+  address as its own, so it never points them from yours to the project's.
+
 Your files go in as data. The page's code, `index.html`, `app.js`, `worker.js` and
 `style.css` among it, is byte for byte the code of the page built from the same release
 without a host, and CI holds that. So anyone can compare your page's `files.sha256` with the

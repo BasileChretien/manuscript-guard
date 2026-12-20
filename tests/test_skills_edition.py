@@ -442,7 +442,7 @@ def test_it_runs_in_this_repository_only_and_only_once_turned_on() -> None:
     jobs = _workflow()["jobs"]
     first = " ".join(jobs["which"]["if"].split())
     pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
-    here = re.search(r'^Homepage = "https://github\.com/([^"]+)"$', pyproject, re.MULTILINE)
+    here = re.search(r'^Source = "https://github\.com/([^"]+)"$', pyproject, re.MULTILINE)
     assert first.startswith(f"github.repository == '{here.group(1)}' "
                             "&& vars.MANUSCRIPT_GUARD_SKILLS_EDITION == 'true' && (")  # fmt: skip
     for condition in ("github.event.workflow_run.conclusion == 'success'",

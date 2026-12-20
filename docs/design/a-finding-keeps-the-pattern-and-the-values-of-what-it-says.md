@@ -76,6 +76,8 @@ the registration, earlier papers, the newest evidence, and the results against t
 Fourth, the review of the plan, of similar studies and of the manuscript, with the statistical
 models and the Methods against the code; `said.ored` puts "or" between names. Fifth, what a
 journal and a reporting guideline ask for (G4, G5), with the paper's declarations; a reason the
-journal's profile gives in its own words stays a text. Then the other gates, the audit's and
-compare's own items, which change a gate's message before they print it and give no `said` yet,
-and what is said of a paper's settings and records, until the count is empty.
+journal's profile gives in its own words stays a text. Sixth, the data: their sources, dictionary,
+quality, dates and custodian, and the data availability statement with the deposit's DOI. Then the
+other gates, the audit's and compare's own items, which change a gate's message before they print
+it and give no `said` yet, and what is said of a paper's settings and records, until the count is
+empty.

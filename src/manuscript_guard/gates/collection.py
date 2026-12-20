@@ -31,6 +31,7 @@ from manuscript_guard.contracts.dictionary import CODED, DICTIONARY, Dictionary,
 from manuscript_guard.findings import INFO, WARN, Finding, Report
 from manuscript_guard.gates.design import PLANNED, REQUIRED
 from manuscript_guard.gates.software import SOFTWARE_HEADING
+from manuscript_guard.said import say
 from manuscript_guard.text.blocks import find_headings
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import mask
@@ -175,15 +176,23 @@ def check_collection(
 
 def _undefined(plan: Path, one: Named, dictionary: Dictionary) -> Finding:
     like = [name for name in dictionary.names if name.casefold() == one.name.casefold()]
-    hint = (f"the dictionary has `{like[0]}`; write the name as it does" if like else
-            f"add an entry for `{one.name}` to {DICTIONARY.as_posix()}, with its definition, "
-            f"type and codes; where it is code and not a variable, write `{one.name}()` or "
-            "leave out the backticks")  # fmt: skip
+    hint = (say("the dictionary has `{like}`; write the name as it does", like=like[0]) if like else
+            say(
+                "add an entry for `{name}` to {dictionary}, with its definition, "
+                "type and codes; where it is code and not a variable, write `{name}()` or "
+                "leave out the backticks",
+                name=one.name,
+                dictionary=DICTIONARY.as_posix(),
+            ))  # fmt: skip
     return Finding(
         gate=GATE,
         code="plan-variable-undefined",
         severity=WARN,
-        message=f"the plan names `{one.name}`, which {DICTIONARY.as_posix()} does not define",
+        message=say(
+            "the plan names `{name}`, which {dictionary} does not define",
+            name=one.name,
+            dictionary=DICTIONARY.as_posix(),
+        ),
         path=plan,
         line=one.line,
         hint=hint,
@@ -195,14 +204,20 @@ def _unused(path: Path, variable: Variable) -> Finding:
         gate=GATE,
         code="dictionary-entry-unused",
         severity=WARN,
-        message=f"{variable.name} is in the dictionary and nothing needs it: the plan does not "
-        "name it, no variable the plan names is derived from it or asked by it, and no "
-        "reporting item asks for it",
+        message=say(
+            "{name} is in the dictionary and nothing needs it: the plan does not "
+            "name it, no variable the plan names is derived from it or asked by it, and no "
+            "reporting item asks for it",
+            name=variable.name,
+        ),
         path=path,
         line=variable.line,
-        hint=f"name `{variable.name}` in the plan where the analysis uses it, give the "
-        "reporting item that needs it (`reporting:`) or why it is collected (`reason:`), or "
-        "leave it out: data nobody needs are still data to collect and to protect",
+        hint=say(
+            "name `{name}` in the plan where the analysis uses it, give the "
+            "reporting item that needs it (`reporting:`) or why it is collected (`reason:`), or "
+            "leave it out: data nobody needs are still data to collect and to protect",
+            name=variable.name,
+        ),
     )
 
 
@@ -212,48 +227,59 @@ def _entries(dictionary: Dictionary) -> Report:
     variable derived in the end from itself."""
     findings = []
     for variable in dictionary.variables:
-        findings += [
-            Finding(gate=GATE, code=code, severity=WARN, message=said, path=dictionary.path,
-                    line=variable.line, hint=hint)
-            for code, said, hint in _gaps(variable, dictionary)
-        ]  # fmt: skip
+        findings += _gaps(variable, dictionary)
     for cycle in _cycles(dictionary):
         findings.append(
             Finding(
                 gate=GATE,
                 code="dictionary-derivation-cycle",
                 severity=WARN,
-                message="each is derived from the next: " + " from ".join([*cycle, cycle[0]]),
+                message=say("each is derived from the next: {cycle}",
+                            cycle=_in_chain([*cycle, cycle[0]])),
                 path=dictionary.path,
                 line=dictionary.variable(cycle[0]).line,
                 hint="a derived variable is computed from variables that are recorded; say "
                 "which of these is recorded, and leave derived_from out of its entry",
-            )
+            )  # fmt: skip
         )
     return Report(tuple(findings))
 
 
-def _gaps(variable: Variable, dictionary: Dictionary) -> list[tuple[str, str, str]]:
+def _in_chain(names: list[str]) -> str:
+    """The names with "from" between them, joined in halves as `said.anded` joins its own."""
+    if len(names) < 2:
+        return names[0]
+    half = len(names) // 2
+    return say("{first} from {rest}", first=_in_chain(names[:half]), rest=_in_chain(names[half:]))
+
+
+def _gaps(variable: Variable, dictionary: Dictionary) -> list[Finding]:
     name = variable.name
     found = []
+
+    def unsaid(code: str, message: str, hint: str) -> None:
+        found.append(Finding(gate=GATE, code=code, severity=WARN, message=message,
+                             path=dictionary.path, line=variable.line, hint=hint))  # fmt: skip
+
     if variable.type in CODED and not variable.values:
-        found.append(("dictionary-codes-undecided",
-                      f"{name} is {variable.type} and its codes are not given",
-                      "list them under values, or name a code_list: the form, the export and "
-                      "the data checks need them"))  # fmt: skip
+        unsaid("dictionary-codes-undecided",
+               say("{name} is {type} and its codes are not given", name=name, type=variable.type),
+               "list them under values, or name a code_list: the form, the export and "
+               "the data checks need them")  # fmt: skip
     if variable.derived_from and not variable.derivation:
-        found.append(("dictionary-derivation-unsaid",
-                      f"{name} names the variables it is derived from and not how",
-                      "say how under derivation, as the analysis will compute it"))  # fmt: skip
+        unsaid("dictionary-derivation-unsaid",
+               say("{name} names the variables it is derived from and not how", name=name),
+               "say how under derivation, as the analysis will compute it")  # fmt: skip
     if variable.derivation and not variable.derived_from:
-        found.append(("dictionary-derivation-unsaid",
-                      f"{name} says how it is derived and not from which variables",
-                      "name them under derived_from, so that each is collected"))  # fmt: skip
+        unsaid("dictionary-derivation-unsaid",
+               say("{name} says how it is derived and not from which variables", name=name),
+               "name them under derived_from, so that each is collected")  # fmt: skip
     for missing in (n for n in variable.derived_from if dictionary.variable(n) is None):
-        found.append(("dictionary-input-undefined",
-                      f"{name} is derived from {missing}, which the dictionary does not "
-                      "define, so nothing collects it",
-                      f"add an entry for {missing}, or correct derived_from"))  # fmt: skip
+        unsaid("dictionary-input-undefined",
+               say("{name} is derived from {missing}, which the dictionary does not define, so "
+                   "nothing collects it", name=name, missing=missing),
+               say("add an entry for {missing}, or correct derived_from",
+                   missing=missing))  # fmt: skip
     return found
 
 
@@ -296,16 +322,25 @@ def _reporting(dictionary: Dictionary, checklists: dict[str, set[str] | None]) -
             if known is None:
                 findings.append(Finding(
                     gate=GATE, code="dictionary-reporting-unchecked", severity=INFO,
-                    message=f"{variable.name} is said to be needed by {guideline}, of which "
-                    "the project holds no checklist, so its items were not looked for",
+                    message=say(
+                        "{name} is said to be needed by {guideline}, of which "
+                        "the project holds no checklist, so its items were not looked for",
+                        name=variable.name,
+                        guideline=guideline,
+                    ),
                     path=dictionary.path, line=variable.line,
                     hint="the reporting-checklist skill retrieves it"))  # fmt: skip
                 continue
             for item in (one for one in items if one not in known):
                 findings.append(Finding(
                     gate=GATE, code="dictionary-reporting-item-unknown", severity=WARN,
-                    message=f"{variable.name} is said to be needed by {guideline} item {item}, "
-                    f"which the {guideline} checklist does not have",
+                    message=say(
+                        "{name} is said to be needed by {guideline} item {item}, "
+                        "which the {guideline} checklist does not have",
+                        name=variable.name,
+                        guideline=guideline,
+                        item=item,
+                    ),
                     path=dictionary.path, line=variable.line,
                     hint="give the item as the checklist numbers it"))  # fmt: skip
     return Report(tuple(findings))

@@ -657,6 +657,26 @@ def test_a_column_of_one_value_per_row_is_warned_of(
     assert any("one value per row" in one for one in record["warnings"])
 
 
+def test_a_count_a_table_s_total_gives_away_is_warned_of_by_its_table_and_file(
+    project: Path, tmp_path: Path
+) -> None:
+    """The warning names the table and its file, and is kept in the release's record."""
+    from manuscript_guard.vault.release import Outbox, Reading, _read_fragments
+
+    results = tmp_path / "outbox" / "results"
+    shutil.copytree(project / "results", results)
+    path = results / "01_disproportionality.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    document["tables"] = {"sex": {"columns": ["", "Cases"], "rows": [
+        ["Women", "<5"], ["Men", "10"], ["Total", "13"]]}}  # fmt: skip
+    path.write_text(json.dumps(document), encoding="utf-8")
+    found = Reading()
+    _read_fragments(Outbox("r", results.parent, {}, [f"results/{path.name}"]), 5, found)
+    [said] = [one for one in found.warnings if "can only be" in one]
+    assert said.startswith(f"table.sex in results/{path.name}: <5 in row 'Women', column "
+                           "'Cases' can only be 3: ")  # fmt: skip
+
+
 @pytest.mark.parametrize("held", [False, True])
 def test_a_plan_released_where_the_project_held_results_says_it_came_late(
     paper: Path, vault: Path, terminal, held: bool

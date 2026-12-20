@@ -19984,6 +19984,9 @@ _READS_LATEX = (
     # It reads the cited keys through `citation_uses`, a LaTeX document's `\cite{}` as
     # pandoc's (#1051; Known gaps: no page is sent for a LaTeX manuscript yet).
     "check_gathered",
+    # The topics the paper means to cover, looked for in a LaTeX manuscript as it prints
+    # (tests/test_topics.py::test_a_latex_paper_is_read_as_it_prints).
+    "check_topics",
 )  # fmt: skip
 
 

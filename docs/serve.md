@@ -117,6 +117,10 @@ ask the person, such as `review --run` before it sends a manuscript to a provide
 takes no, and says which flag says yes. A front end asks the person on its own screen and gives
 the flag only on their yes.
 
+Neither `serve` nor a command it runs starts the [daily update](install.md), which installs and
+updates programs with no yes: a front end asks first. One that also starts `lsp` sets
+`MANUSCRIPT_GUARD_NO_UPDATES=1` for it.
+
 While it runs, `serve` sends two notifications, each with the request's `id`:
 
 - `job/output`, `{"id", "stream", "text"}`: what the command printed, `stream` being `stdout`

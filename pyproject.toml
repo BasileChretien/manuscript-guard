@@ -11,12 +11,17 @@ name = "manuscript-guard"
 # plugin's skills call this tool, and `pip install --upgrade` decides on this number, so a
 # plugin bump that leaves it behind ships skills to a tool that cannot be upgraded to match.
 version = "0.2.564"
-description = "Make every number in a scientific manuscript traceable to its source."
+description = "Write a scientific paper with AI agents, from the analysis plan to the submission, with checks made by code, not AI, of its numbers, references, methods, figures, reporting checklist and journal rules."
 dynamic = ["readme"]
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 authors = [{ name = "Basile Chrétien" }]
-keywords = ["reproducibility", "manuscript", "provenance", "zotero", "pandoc", "science"]
+keywords = [
+  "scientific writing", "scientific manuscript", "research paper", "reproducible research",
+  "reproducibility", "research integrity", "provenance", "citations", "reporting guidelines",
+  "peer review", "AI agents", "Claude Code", "Codex", "Gemini CLI", "Mistral Vibe", "Kimi", "DeepSeek",
+  "Zotero", "pandoc", "LaTeX",
+]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Science/Research",
@@ -74,7 +79,8 @@ mguard = "manuscript_guard.cli:main"
 manuscript-guard-hook = "manuscript_guard.hooks:main"
 
 [project.urls]
-Homepage = "https://github.com/BasileChretien/manuscript-guard"
+Homepage = "https://basilechretien.github.io/manuscript-guard/"
+Documentation = "https://github.com/BasileChretien/manuscript-guard#documentation"
 Source = "https://github.com/BasileChretien/manuscript-guard"
 Issues = "https://github.com/BasileChretien/manuscript-guard/issues"
 

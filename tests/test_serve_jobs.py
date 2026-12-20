@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -29,6 +30,7 @@ pytest.importorskip("pygls")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_serve import Serve  # noqa: E402
 
+from manuscript_guard import streams  # noqa: E402
 from manuscript_guard.auditing import progress  # noqa: E402
 from manuscript_guard.serve import jobs  # noqa: E402
 
@@ -263,6 +265,35 @@ def test_what_a_job_prints_is_read_as_written_whatever_encoding_serve_was_given(
         server.end()
     assert result["exit"] == 0
     assert "café" in out and "\ufffd" not in out
+
+
+#: A command that prints a line, then one of a program it starts, then waits to be told to go on.
+WAITS = """import subprocess, sys
+from manuscript_guard.streams import utf8_when_piped
+utf8_when_piped()
+print("the command's")
+subprocess.run([sys.executable, "-c", "print('a program it starts')"], stdin=subprocess.DEVNULL)
+sys.stdin.readline()
+"""
+
+
+def test_a_line_a_job_prints_goes_out_as_it_is_printed() -> None:
+    """Python keeps what it writes to a pipe until it has a block of it, so a job's lines came
+    when it ended, after those of every program it had started. In a job each goes out as it is
+    printed, in the order a terminal shows them."""
+    with subprocess.Popen(
+        [sys.executable, "-c", WAITS], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        env={**os.environ, streams.JOB: "1"},
+    ) as waiting:  # fmt: skip
+        came: list[str] = []
+        reads = threading.Thread(daemon=True, target=lambda: came.extend(
+            waiting.stdout.readline().decode("utf-8").strip() for _ in range(2)))  # fmt: skip
+        reads.start()
+        reads.join(60)
+        while_it_waits = list(came)
+        waiting.stdin.write(b"go on\n")
+        waiting.stdin.close()
+    assert while_it_waits == ["the command's", "a program it starts"]
 
 
 # ---------------------------------------------------------------- stopping a job

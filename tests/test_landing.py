@@ -582,7 +582,10 @@ def test_the_data_for_search_engines_says_what_the_page_says(each: Path) -> None
     assert "It is alpha." in page()
     assert said["license"] == f"{REPOSITORY}/blob/main/LICENSE"
     assert (ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
-    assert said["softwareRequirements"] in page()
+    least = re.search(r'^requires-python = ">=([0-9.]+)"$',
+                      (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.MULTILINE)
+    assert said["softwareRequirements"] == f"Python {least.group(1)} or later"
+    assert f"<p>With {said['softwareRequirements']}:</p>" in page()
     systems = {"ubuntu": "Linux", "windows": "Windows", "macos": "macOS"}
     ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     tested = re.search(r"^ +os: \[([^\]]+)\]$", ci, re.MULTILINE).group(1)
@@ -592,6 +595,58 @@ def test_the_data_for_search_engines_says_what_the_page_says(each: Path) -> None
     for listed in said["sameAs"]:
         assert f'href="{listed}"' in text, f"{listed} is not a link of the page"
     assert not {"aggregateRating", "review", "softwareVersion"} & set(said)
+
+
+def lane(each: Path, name: str) -> str:
+    """The words of one of a page's three lanes: the gates, an agent, a person."""
+    found = re.search(rf'<li class="lane {name}">.*?<p>(.*?)</p>', page(each), re.DOTALL)
+    return " ".join(html.unescape(found.group(1)).split())
+
+
+#: How the agent's lane starts to speak of hooks, and what it says of the tools without any,
+#: in each page's language.
+HOOKS = {".": ("Hooks catch", "with no hooks"), "ja": ("フック（hook）", "フックはありません"),
+         "zh": ("钩子（hook）", "没有钩子")}  # fmt: skip
+
+
+@each_page
+def test_each_page_names_the_agent_tools_and_the_providers_there_are(each: Path) -> None:
+    """The agent's lane names the tools of docs/agent-tools.md that have hooks, then speaks of
+    the hooks, then names the tools without, then says they have none; the gates' lane names
+    each provider `review --run` has built in."""
+    from manuscript_guard.panel.providers import PRESETS
+
+    rows = re.findall(r"^\| ([^|]+) \| (?:plugin|copy) \| [^|]+ \| (five|none)\b",
+                      (ROOT / "docs" / "agent-tools.md").read_text(encoding="utf-8"),
+                      re.MULTILINE)  # fmt: skip
+    # The skills on their own are a second plugin of Claude Code, which has the first.
+    hooks = {tool: given == "five" for tool, given in rows if "`" not in tool}
+    words = lane(each, "agent")
+    first = {tool: words.index(tool) for tool in hooks}
+    having = [first[tool] for tool in hooks if hooks[tool]]
+    lacking = [first[tool] for tool in hooks if not hooks[tool]]
+    some, none = (words.index(said) for said in HOOKS[where(each)])
+    assert max(having) < some < min(lacking) and max(lacking) < none
+    names = {"openai": "OpenAI", "anthropic": "Anthropic", "gemini": "Gemini",
+             "mistral": "Mistral", "deepseek": "DeepSeek", "moonshot": "Kimi", "kimi": "Kimi",
+             "moonshot-cn": "Kimi", "openrouter": "OpenRouter", "ollama": "Ollama"}  # fmt: skip
+    assert set(names) == set(PRESETS), "a provider was added or taken away: say so on the pages"
+    for name in names.values():
+        assert name in lane(each, "gates"), name
+
+
+def test_the_english_page_names_no_other_agent_tool_and_no_other_provider() -> None:
+    """Each whole list is compared, so that a tool or a provider there is not fails."""
+    plugin, copied = re.search(r"^(.+?), with a skill for each step, .* them\. (.+?) can take a "
+                               r"copy of the skills", lane(PAGE, "agent")).groups()  # fmt: skip
+    reviewers, own = re.search(r"read by models from (.+?), or by one on your own computer with "
+                               r"(\w+)\.$", lane(PAGE, "gates")).groups()  # fmt: skip
+    parts = r", | and | or "
+    assert re.split(parts, plugin) == ["Claude Code", "Codex"]
+    assert re.split(parts, copied) == ["Gemini CLI", "Mistral Vibe", "Kimi Code CLI"]
+    assert [*re.split(parts, reviewers), own] == [
+        "OpenAI", "Anthropic", "Google (Gemini)", "Mistral", "DeepSeek", "Moonshot (Kimi)",
+        "OpenRouter", "Ollama"]  # fmt: skip
 
 
 @pytest.mark.parametrize("audit", [False, True])

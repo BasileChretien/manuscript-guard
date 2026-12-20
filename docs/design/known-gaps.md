@@ -12012,8 +12012,8 @@ Open, recorded as each change landed:
 - **`doctor --install` installs what the project needs, and outside a project what every
   project needs.** That includes pandoc, since `init` starts a manuscript in Markdown. R,
   LaTeX, Quarto and git are listed outside a project with the command that adds each, for the
-  person to run, and are installed by `--install` only inside a project that uses them
-  (2026-12-11).
+  person to run, and are installed by `--install` only inside a project that uses them, or
+  where `--only` names them (2026-12-11, 2026-12-20).
   Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
 - **`next` names a missing program from a quick look.** It asks no program anything and
   Zotero only its ping, so R's packages are left to `doctor`, and so is Better BibTeX while

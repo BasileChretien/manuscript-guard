@@ -57,6 +57,8 @@ class Module:
     #: What each function it can call returns (`Reader._functions`), and the same by place in
     #: a returned tuple, as `finding_codes.bindings` reads them.
     functions: dict[str, list[tuple[ast.expr, ast.AST, Module]]] = field(default_factory=dict)
+    #: The package's modules by the name this one gives each: `lookups` for `gates/lookups.py`.
+    modules: dict[str, Module] = field(default_factory=dict)
     walk: Any = None
     #: Whether its `say` is the one of `manuscript_guard.said`, and no function of its own.
     says: bool = False
@@ -111,8 +113,10 @@ def _module(path: Path, codes) -> Module:
         names, more = _parameters(node), _keywords(node)
         every = {*names, *more}
         if "message" in every and ("code" in every or node.name in ALSO) and node.name not in NOT:
+            # A helper with `**rest` hands on a hint it does not name (`gates/related.py`).
+            rest = getattr(getattr(node, "args", None), "kwarg", None) is not None
             made.takes[node.name] = {part: names.index(part) if part in names else None
-                                     for part in PARTS if part in every}  # fmt: skip
+                                     for part in PARTS if part in every or rest}  # fmt: skip
         if not isinstance(node, ast.ClassDef):
             made.returns.setdefault(node.name, []).extend(
                 (one.value, node) for one in ast.walk(node)
@@ -137,6 +141,9 @@ class Reader:
         #: The function and the module each returned sentence is written in.
         self._homes: dict[ast.expr, tuple[ast.AST, Module]] = {}
         named = {finding_codes._module_of(m.path, src)[0]: m for m in self.modules}
+        for _ in range(3):  # a helper imported from a module that imports it
+            for module in self.modules:
+                self._borrow(module, named)
         for module in self.modules:
             module.functions = self._functions(module, named)
             for name, held in module.functions.items():
@@ -149,6 +156,32 @@ class Reader:
         self.tops = finding_codes._tops({m.path: m.tree for m in self.modules}, src,
                                         finding_codes.Walk())  # fmt: skip
         self.read = Read()
+
+    def _borrow(self, module: Module, named: dict[str, Module]) -> None:
+        """What a module takes from the package's others by name: a helper, a private one too,
+        with where it takes its message, and the modules themselves."""
+        where, package = self.codes._module_of(module.path, self.src)
+        for node in ast.walk(module.tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            source = self.codes._source_of(node, where, package)
+            for alias in node.names:
+                name = alias.asname or alias.name
+                if f"{source}.{alias.name}" in named:
+                    module.modules[name] = named[f"{source}.{alias.name}"]
+                elif source in named and alias.name in named[source].takes:
+                    module.takes.setdefault(name, named[source].takes[alias.name])
+
+    def _takes(self, call: ast.Call, module: Module) -> dict[str, int | None] | None:
+        """Where a call takes a finding's message and hint, or None where it takes none."""
+        if _is_replace(call, module):
+            return REPLACED
+        func, name = call.func, self.codes.called(call) or ""
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            home = module.modules.get(func.value.id)
+            if home is not None and name in home.takes:
+                return home.takes[name]
+        return module.takes.get(name) or self.takes.get(name)
 
     def _functions(self, module: Module, named: dict[str, Module]) -> dict:
         """Each function a call in the module can name, its own or one it imports from the
@@ -180,10 +213,7 @@ class Reader:
     def _call(self, call: ast.Call, scope: ast.AST, module: Module) -> None:
         if _is_say(call, module):
             self._say(call, module)
-        name = self.codes.called(call) or ""
-        takes = module.takes.get(name) or self.takes.get(name)
-        if _is_replace(call, module):
-            takes = REPLACED
+        takes = self._takes(call, module)
         if takes is None:
             return
         for part, at in takes.items():

@@ -47,8 +47,10 @@ from it, and a front end can tell what has no translation yet, and shows the Eng
 hints of each file have no pattern yet. A test fails where a file has more than it says, and the
 tool lowers a count and never raises one. A finding made new is so written with `say` from its
 first day. A finding made again with other words, by `dataclasses.replace`, is counted as a new
-one is, and what is put after a message, "[not due until drafting]", keeps its pattern as a value
-of the new one (round 1 of #1204).
+one is, and one given through a helper of another file as one given to `Finding`. What is put
+after a message, "[not due until drafting]", has the message as a value: with its own pattern
+where it was made by `say`, and otherwise as a text, which a front end looks up in the list as it
+does a whole message (rounds 1 and 2 of #1204).
 
 **A change in the values keeps the pattern.** A key or token in what a finding says is withheld,
 and a hint's binding is spelled `\mg{...}` for a LaTeX manuscript. `said.reworded` makes such a

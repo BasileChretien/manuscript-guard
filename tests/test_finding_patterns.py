@@ -89,6 +89,42 @@ def later(finding, name):
 """
 
 
+#: A helper of another module, called through the module and by its name, and one that hands on
+#: a hint it does not name.
+OTHER = """
+from manuscript_guard.findings import Finding
+from manuscript_guard.gates import one
+from manuscript_guard.gates.one import _helper as _h
+
+
+def _loose(code, message, **rest):
+    return Finding(gate="G1", code=code, message=message, **rest)
+
+
+def check(name):
+    one._helper("a-b", f"{name} is late", "send it")
+    _h("a-b", f"{name} is lost")
+    _loose("a-b", "it is torn", hint=f"mend {name}")
+    _loose("a-b", "it is torn", hint="mend it")
+"""
+
+
+def test_a_helper_of_another_file_and_one_that_hands_on_the_rest_are_read(tmp_path) -> None:
+    home = tmp_path / "manuscript_guard"
+    (home / "gates").mkdir(parents=True)
+    for where, text in {
+        "__init__.py": "", "gates/__init__.py": "",
+        "findings.py": "class Finding:\n    gate: str\n    code: str\n    message: str\n"
+                       "    hint: str\n",
+        "gates/one.py": SOURCE.replace("CALL", '"it is gone"'), "gates/two.py": OTHER,
+    }.items():  # fmt: skip
+        (home / where).write_text(text, encoding="utf-8")
+    read = _tool().Reader(home).all()
+    assert {"send it", "it is torn", "mend it"} <= read.patterns
+    assert sorted(part for where, _line, part in read.left if where == "gates/two.py") == [
+        "hint", "message", "message"]  # fmt: skip
+
+
 @pytest.mark.parametrize(("call", "wrong"), [
     ('"{name} is gone", name=name', None),
     ('"{name} is gone"', "no value for ['name']"),

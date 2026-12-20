@@ -174,8 +174,9 @@ also says what each was made of, where it has been given a pattern:
 
 To say it in another language, look the pattern up among your translations and put each value in
 the place of its name. `{{` and `}}` in a pattern stand for one brace. A value is a number, a
-text to show as it is, a list of either, or an object with a `pattern` and `values` of its own,
-to translate in its turn.
+text, a list of either, or an object with a `pattern` and `values` of its own, to translate in
+its turn. A text is shown as it is, unless it is a sentence of the list below: what a finding not
+due yet says is a value of "{said}  [not due until {due}]".
 
 Every pattern is in
 [`finding_patterns.json`](../src/manuscript_guard/data/finding_patterns.json), in the installed

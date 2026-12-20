@@ -38,8 +38,8 @@ from manuscript_guard.contracts.literature import (
     load_literature,
 )
 from manuscript_guard.contracts.project import Project
-from manuscript_guard.contracts.values import DisplayError, Value, derive_display
-from manuscript_guard.dates import parse_iso, readings
+from manuscript_guard.contracts.values import DisplayError, Value, derive_display, number_in
+from manuscript_guard.dates import parse_iso, readings, written
 from manuscript_guard.findings import FAIL, INFO, Finding, Report
 from manuscript_guard.literature.passages import (
     PASSAGES_FILE,
@@ -50,9 +50,11 @@ from manuscript_guard.literature.passages import (
 )
 from manuscript_guard.literature.sources import (
     UnreadableSource,
+    filed_name,
     is_abstract,
     quote_found,
     read_unfolded,
+    states_value,
     stored_files,
 )
 
@@ -99,6 +101,7 @@ def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, str, li
         raise NotRecorded(f"{entry['key']} is in {held} already; correct it there, or give "
                           "another key")  # fmt: skip
     files = _copies(folder / "sources", entry["citekey"])
+    _hold_key(project, entry["citekey"])
     source = _holding(files, entry["quote"])
     source_file = source.relative_to(folder).as_posix()
     whole = {
@@ -124,9 +127,42 @@ def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, str, li
     value = Value(key=spec["key"], value=spec["value"], display=display, origin=LITERATURE,
                   source=path, unit=spec.get("unit"), quoted=True, detail=spec)  # fmt: skip
     said = _held_to(check_literature_chain(project, Literature({value.key: value}, folder, {})))
+    if not _states(entry["quote"], entry["value"], spec):
+        raise NotRecorded(
+            f"the quotation does not state {entry['value']}: what it states is {display!r}, "
+            "which that value only rounds to or agrees with. Give the value as the quotation "
+            "has it")  # fmt: skip
     _append(path, "ledger", "entries", spec)
     copy = "the abstract alone" if spec["depth"] == ABSTRACT_ONLY else "the full text"
     return path, f"{source_file} ({copy})", said
+
+
+def _states(quote: str, value: str, spec: dict[str, Any]) -> bool:
+    """Whether the quotation states the value and not only its display, which is all G7 looks
+    for there: 14.3 is printed "14", and 0.0004 "<0.001", from a source that says no more. The
+    display is in the quotation, so a value it states whole is too."""
+    if states_value(quote, value):
+        return True
+    if not isinstance(spec["value"], str):
+        return number_in(spec["display"]) == spec["value"]
+    dated = parse_iso(value)
+    return dated is not None and (
+        dated in readings(spec["display"])
+        or any(states_value(quote, written(dated, english)) for english in (None, "en-US")))
+
+
+def _hold_key(project: Project, citekey: str) -> None:
+    """Refuse the name a copy is filed under, `smith_2020`, where it is the copy of a work the
+    paper knows by a key no file can be named by, `smith:2020`."""
+    from manuscript_guard.gates.citations import bib_keys
+    from manuscript_guard.gates.gathered import cited_keys
+
+    known = {*bib_keys(project), *cited_keys(project)}
+    if citekey in known:
+        return
+    for key in sorted(known):
+        if filed_name(key, ".txt") == filed_name(citekey, ".txt"):
+            raise NotRecorded(f"the copy filed as {citekey} is @{key}'s: give that key")
 
 
 def _depth(source: Path, source_file: str, files: list[Path], literature: Literature,

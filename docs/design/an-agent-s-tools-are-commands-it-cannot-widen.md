@@ -58,10 +58,12 @@ the quotation is in the stored copy, the value in the quotation, the passage in 
 sentence in the manuscript, citing the work. What G7 only warns of is recorded and said. The
 entry goes at the end of its file, whose text before it stays as it was. Who judged a passage,
 and a value a person read in a source nobody can store, are theirs to write: no option gives
-either. `record_value` and `record_passage` run it. What G7 takes as given is held here too: the
-citation key is one the folder has a copy under, spelled as the file is, a value in words is
-printed as it is, and a copy the ledger already calls an abstract is written as one; the answer
-names the copy and which of the two it is (round 1 of #1206).
+either. `record_value` and `record_passage` run it. What G7 takes as given is held here too. The
+citation key is one the folder has a copy under, spelled as the file is, and not the name a copy
+is filed under where the work's key is another. The quotation states the value itself, where G7
+looks for what is printed of it: a source that says 14 is no source of 14.3. A copy the ledger
+already calls an abstract is written as one, and for a value the answer names the copy and which
+of the two it is (rounds 1 and 2 of #1206).
 
 ## What verifies it
 

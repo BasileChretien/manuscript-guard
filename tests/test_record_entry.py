@@ -91,6 +91,8 @@ def _cited(paper: Path, key: str) -> str:
     ({"value": "14", "display": "41"}, "but the value is 14"),
     ({"value": "15%", "display": "14"}, "is printed as it is"),
     ({"value": "2015-01", "display": "14"}, "is printed as it is"),
+    ({"value": "14.3", "display": "14"}, "the quotation does not state 14.3"),
+    ({"value": "14.3", "display": "<100"}, "does not appear in the quote"),
     ({"citekey": COHORT.lower()}, "is stored"),
     ({"citekey": f"{COHORT}.abstract"}, "is stored"),
 ])  # fmt: skip
@@ -107,6 +109,42 @@ def test_a_key_that_names_the_abstract_s_file_is_no_work_s(paper, capsys) -> Non
     shutil.copy(stored / f"{COHORT}.txt", stored / f"{COHORT}.abstract.txt")
     assert _record(paper, "value", **{**VALUE, "citekey": f"{COHORT}.abstract"}) == 2
     assert f"no copy of @{COHORT}.abstract is stored" in capsys.readouterr().err
+
+
+def _with_text(paper, text: str) -> None:
+    (paper / f"literature/sources/{COHORT}.txt").write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(("text", "value", "display", "stated"), [
+    ("The risk was higher in the exposed group of the cohort (P <0.001).",
+     "0.0004", "<0.001", False),
+    ("The registry was closed to new entries in January 2015 in all of the regions.",
+     "2015-01-17", "January 2015", False),
+    ("The registry was closed to new entries on 17 January 2015 in all of the regions.",
+     "2015-01-17", "January 2015", True),
+    ("The registry held 41 200 reports of hepatic injury at the end of the study.",
+     "41200", "41,200", True),
+    ("The mean age at entry to the cohort was 54.0 years in both of the groups.",
+     "54", "54.0", True),
+])  # fmt: skip
+def test_a_value_the_quotation_only_rounds_is_not_recorded(
+        paper, text, value, display, stated) -> None:  # fmt: skip
+    _with_text(paper, text)
+    before = (paper / LEDGER).read_bytes()
+    given = {**VALUE, "value": value, "display": display, "quote": text}
+    assert _record(paper, "value", **given) == (0 if stated else 2)
+    assert ((paper / LEDGER).read_bytes() == before) is not stated
+
+
+def test_the_name_a_copy_is_filed_under_is_not_the_work_s_key(paper, capsys) -> None:
+    given = {"key": "readus.experts", "value": "34", "locator": "section 4",
+             "quote": "34 pharmacovigilance experts from academia, drug companies and "
+             "regulatory agencies reached a consensus"}  # fmt: skip
+    filed, key = "doi_10.3389_fphar.2024.1488725", "doi:10.3389/fphar.2024.1488725"
+    assert _record(paper, "value", **given, citekey=filed) == 2
+    assert f"is @{key}'s" in capsys.readouterr().err
+    assert _record(paper, "value", **given, citekey=key) == 0
+    assert _held(paper, LEDGER, "entries")[-1]["citekey"] == key
 
 
 def test_a_date_may_be_printed_as_the_paper_prints_dates(paper) -> None:

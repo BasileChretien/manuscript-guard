@@ -11,7 +11,8 @@
 The landing page (web/landing/) is static: its HTML, its style, and each picture it names as
 img/<path>, copied from docs/img/<path>, so that the drawings have one home. Each translation
 (`TRANSLATIONS`) is web/landing/<code>/index.html, served at <code>/, and names the same style,
-pictures and media one folder up.
+pictures and media one folder up. `sitemap.xml` at the root lists each page of the site for
+search engines, read from what the build wrote (`sitemap`).
 
 With `--host`, the audit page alone is built in `--out`, for a publisher or a society to
 serve on its own site (docs/hosting-the-audit-page.md): its journals' profiles, which the
@@ -45,6 +46,7 @@ import sys
 import urllib.request
 import zipfile
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 WEB = Path(__file__).resolve().parent
 PAGE = ("index.html", "style.css", "app.js", "compare.js", "rules.js", "worker.js", "probe.js",
@@ -83,6 +85,13 @@ OWN = re.compile(r'(?:src|poster)="(?:\.\./)?media/([^"\s]+)"')
 PICTURE = re.compile(
     rf'(?:src|srcset|href|poster|content)="(?:{re.escape(SITE)}|\.\./)?img/([^"\s]+)"'
 )
+
+
+SITEMAP = "sitemap.xml"
+#: The address a page gives as its own, and each page it gives as the same in another
+#: language: whole addresses, as a search engine asks for them.
+CANONICAL = re.compile(r'<link rel="canonical" href="([^"]+)">')
+ALTERNATE = re.compile(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">')
 
 
 def sha256(data: bytes) -> str:
@@ -134,6 +143,33 @@ def pictures(page: str) -> list[str]:
 def landing_pages() -> list[str]:
     """The landing page's pages as served: index.html, then each translation's."""
     return ["index.html", *(f"{code}/index.html" for code in TRANSLATIONS)]
+
+
+def sitemap(site: Path) -> str:
+    """The sitemap of the site built in `site`: each page there, an index.html, by the address
+    it is served at and with the alternates it gives. A page gives that address as its own, but
+    for the audit page, which gives none (web/index.html says why); one that does not stops the
+    build."""
+    urls = []
+    for path in sorted(site.rglob("index.html")):
+        folder = path.parent.relative_to(site).as_posix()
+        served = SITE if folder == "." else f"{SITE}{folder}/"
+        text = path.read_text(encoding="utf-8")
+        if CANONICAL.findall(text) != ([] if folder == AUDIT else [served]):
+            raise SystemExit(f"{path}: the page is served at {served}, and its canonical link "
+                             "says otherwise; the site is not whole")  # fmt: skip
+        links = "".join(f'    <xhtml:link rel="alternate" hreflang={quoteattr(language)} '
+                        f"href={quoteattr(address)}/>\n"
+                        for language, address in ALTERNATE.findall(text))  # fmt: skip
+        urls.append(f"  <url>\n    <loc>{served}</loc>\n{links}  </url>\n")
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+            'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + "".join(urls) + "</urlset>\n")
+
+
+def mapped(site: Path) -> None:
+    """Write the sitemap of the site built in `site`, once every page of it is there."""
+    (site / SITEMAP).write_text(sitemap(site), encoding="utf-8", newline="\n")
 
 
 def landing(out: Path) -> list[str]:
@@ -481,6 +517,8 @@ def build(wheel: Path, site: Path, cache: Path, host: dict | None = None) -> dic
     (out / "files.sha256").write_text(
         "".join(f"{sha256(p.read_bytes())}  {p.relative_to(out).as_posix()}\n" for p in listed),
         encoding="utf-8", newline="\n")  # fmt: skip
+    if host is None:
+        mapped(site)
     return manifest
 
 
@@ -503,6 +541,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.out.exists():
             shutil.rmtree(args.out)
         shown = landing(args.out)
+        mapped(args.out)
         print(f"built {args.out}: the landing page and {len(shown)} pictures, no audit page")
         return 0
     if args.wheel is None:

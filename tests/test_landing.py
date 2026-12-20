@@ -80,9 +80,9 @@ def test_each_link_of_the_landing_page_leads_somewhere_once_the_site_is_built(
     tmp_path: Path, each: Path
 ) -> None:
     """A relative address names a file of the built site, from the page's own folder, or the
-    audit page's folder; a fragment, an id of the page; a link into the repository, a file
-    there; and an address on the site itself, such as the social preview a card is drawn
-    from, a file built."""
+    audit page's folder, or a guide's; a fragment, an id of the page; a link into the
+    repository, a file there; and an address on the site itself, such as the social preview a
+    card is drawn from, a file built."""
     build = build_script()
     assert build.landing(tmp_path), "the landing page shows no picture"
     text = page(each)
@@ -121,6 +121,9 @@ def test_each_link_of_the_landing_page_leads_somewhere_once_the_site_is_built(
         assert not served.startswith(".."), f"{address} leaves the site"
         if served == build.AUDIT:
             assert (WEB / "index.html").is_file()  # the audit page, built in that folder
+        elif served == build.GUIDES_AT or posixpath.dirname(served) == build.GUIDES_AT:
+            # tests/test_guides.py builds them, with pandoc.
+            assert served == build.GUIDES_AT or posixpath.basename(served) in build.GUIDES
         elif address.endswith("/"):
             assert (tmp_path / served / "index.html").is_file(), f"{address}: no page there"
         else:
@@ -558,6 +561,16 @@ def test_each_page_gives_its_own_address_as_the_one_to_list(each: Path) -> None:
     assert meta(text, "og:url") == address(where(each))
 
 
+def test_the_english_page_alone_keeps_googles_verification_tag() -> None:
+    """Google reads it at the site's root and drops the site's registration once it is gone.
+    Not on the audit page, which other hosts serve as it is, nor in the guides' frame."""
+    tag = ('<meta name="google-site-verification" '
+           'content="uvUot8DjYMxU7lV5AUmnN7I-y_f_CqZRde4M9v-7wMI">')  # fmt: skip
+    assert page().split("<body>")[0].count(tag) == 1
+    for each in (*PAGES, WEB / "index.html", WEB / "guide.html"):
+        assert page(each).count("google-site-verification") == (each == PAGE), each
+
+
 @each_page
 def test_the_data_for_search_engines_says_what_the_page_says(each: Path) -> None:
     """The block of schema.org data names the software, its price and its licence, and says
@@ -663,14 +676,16 @@ def listed_in(sitemap: bytes) -> dict[str, dict[str, str]]:
         for url in ElementTree.fromstring(sitemap).findall("s:url", space)}  # fmt: skip
 
 
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not installed")
 def test_the_sitemap_lists_each_page_built_with_its_translations(tmp_path: Path) -> None:
     """It is read from the pages the build wrote, so that a page added to the site is listed
     with no second list to keep: those of the landing page, each with the alternates its own
-    head gives; the audit page once it is built; and another page there."""
+    head gives; the guides; the audit page once it is built; and another page there."""
     build = build_script()
     site = tmp_path / "site"
     assert build.main(["--landing", "--out", str(site)]) == 0
-    pages = {address(folder): alternates() for folder in LANGUAGES}
+    pages = {address(folder): alternates() for folder in LANGUAGES} | {
+        address(f"{build.GUIDES_AT}/{name}".rstrip("/")): {} for name in ("", *build.GUIDES)}
     assert listed_in((site / "sitemap.xml").read_bytes()) == pages
     (site / build.AUDIT).mkdir()
     shutil.copyfile(WEB / "index.html", site / build.AUDIT / "index.html")
@@ -762,13 +777,15 @@ def test_each_page_says_its_language_and_leads_to_the_others(each: Path) -> None
 
 def markup(text: str) -> dict[str, object]:
     """What a translation keeps of the English page: its ids, the classes of its elements in
-    order, the pictures and media it names, and its links to other sites."""
+    order, the pictures and media it names, its links to the guides and those to other
+    sites."""
     named = sorted(set(re.findall(r'(?:src|srcset|poster)="(?:\.\./)?([^"]+)"', text)))
     return {
         "ids": re.findall(r'\sid="([^"]+)"', text),
         "classes": [name for name in re.findall(r'\sclass="([^"]+)"', text)
                     if name not in {"langs", "translated"}],  # fmt: skip
         "pictures": [name for name in named if not re.search(r"vord\.[a-z-]+\.vtt$", name)],
+        "guides": re.findall(r'href="(?:\.\./)?(guides/[^"]*)"', text),
         "elsewhere": sorted(one for one in set(re.findall(r'href="(https://[^"]+)"', text))
                             if not one.startswith(build_script().SITE)),  # fmt: skip
     }

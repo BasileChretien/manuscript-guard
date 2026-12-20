@@ -1,13 +1,19 @@
 # Auditing a paper you already wrote
 
-For a manuscript that was never built this way — no bindings, every number a literal —
-there is one command:
+A paper that was not written with manuscript-guard usually has its numbers typed in by hand.
+One command checks it against the files its analysis saved:
 
 ```bash
 manuscript-guard audit manuscript.docx supplement1.docx \
     --against results/ analysis_output.csv \
     --figures figures/
 ```
+
+With nothing to install, the [audit page](https://basilechretien.github.io/manuscript-guard/audit/)
+audits the paper against those files in a web browser, where they are read and not uploaded.
+It reads no figures.
+
+## What it reads
 
 It reads a .docx, a Markdown or text file, and a LaTeX paper. A `.tex` named is read with
 the files it inputs, from its own folder, as `check` reads a project's `main.tex`: its
@@ -72,6 +78,8 @@ by the one `MANUSCRIPT_GUARD_POPPLER` names, and each word's place is asked of t
 where it reads one, else of the first poppler that does, so that a program that does not run
 here is passed over ([install](install.md)).
 
+## Copies of the report, and of the Word file
+
 `--pdf FILE.pdf` also writes the report as a PDF, every place and every section in it, as
 `--details` prints them: its sections and each kind of finding on the words are bookmarks,
 each check in its table a link to its section, each place with its message and its quote.
@@ -105,6 +113,8 @@ Before it keeps the copy it reads it with its own changes accepted and with its 
 rejected, any the document already had left as they stand, and writes none where either is
 not the paper as it should be. FILE must not exist yet, and may not be the file
 `--commented` writes.
+
+## What the report holds
 
 A place in a .docx is its heading and its paragraph under it, "Methods, paragraph 3", as a
 reader finds it in Word: a list's item is a paragraph, a table is one, and what stands before
@@ -151,7 +161,9 @@ section in full and every finding with its place, its context and its hint, as o
 `--journal`, `--authors`, `--design`, `--cited` and `--editor` are for an editor or a
 referee, reading a paper someone else wrote: [For editors and reviewers](refereeing.md).
 
-**Questions for the author.** Where no exact rule can decide, the audit asks. A question
+## Questions for the author
+
+Where no exact rule can decide, the audit asks. A question
 says what the audit saw, asks one question and names the answer that ends it. It is a
 finding of its own kind: at INFO, never counted by `--strict`, marked `"question": true` in
 `--json` (every other finding has `"question": false`). An answer
@@ -295,14 +307,19 @@ neither; it counts the Arithmetic's as `asked_p_adjusted`, `asked_p_one_sided` a
   paper is held to its n as before, and a sentence elsewhere that says the paper weights
   lets off no table.
 
-`--strict` also counts a paper, a figure or a stretch of one that could not be read, and an
-audit that read no number. Of the arithmetic it counts what is exact, and nothing that rests
+## `--strict` and `--json`
+
+Beside what the table of [the report's sections](#what-the-report-holds) says, `--strict`
+counts a paper, a figure or a stretch of one that could not be read, and an audit that read
+no number. Of the arithmetic it counts what is exact, and nothing that rests
 on reading a sentence or rounding (the author, 2026-10-28). `--json` prints the report in the shape `check --json` gives,
 each finding with its section and whether `--strict` counts it; `ok` is what `--strict`
 would say. The report and `--json` name a file with forward slashes on every system,
 `journals/examples.yaml` on Windows too, as the [audit page](audit-page.md) does.
 
-**Keys.** Each finding `check --json`, `audit --json` and `compare --json` print has a
+## The key of each finding
+
+Each finding `check --json`, `audit --json` and `compare --json` print has a
 `key`, `gate|code|subject|digest`, by which the findings of two runs can be paired. The
 subject is what the finding is about, as its gate names it: a number or a statistic as
 typed, its spaces, minus and point made one form; a short form and the part it is read in,
@@ -318,7 +335,9 @@ stand, `t(29)=2.05#1` and `#2`. A list has the key `G14|abbreviation-undefined|-
 finding whose code names no subject yet is keyed by its context and says `"key_from":
 "context"`. The text the commands print does not change.
 
-**The words.** G6 and G14 read a project's manuscript, so the paper is put into one made for
+## The writing
+
+G6 and G14 read a project's manuscript, so the paper is put into one made for
 it in a temporary folder and the two gates run as `check` runs them. A .docx goes through
 the conversion `init --from` makes, and each place is said as the document's heading and
 paragraph, which the converted text's lines are counted into; without pandoc a .docx is not
@@ -409,7 +428,9 @@ table's or a legend's words read as prose. Of the 81 such findings judged on rea
 from PDF papers and from LaTeX papers' own PDFs, 35 were right. From Word, LaTeX or Markdown
 it is still a warning.
 
-**The statements.** Whatever the journal, and with no `--journal`, the audit reads each
+## The statements
+
+Whatever the journal, and with no `--journal`, the audit reads each
 paper's statements as `check` finds them: under a heading of their kind, after a paragraph's
 label of it, and, under a Declarations heading, after a sentence that is only a statement's
 name ("Funding.", "Data availability."), which is how a run-in heading reads once a PDF has
@@ -417,12 +438,12 @@ lost its bold. It makes three notes, none counted by `--strict`:
 
 - `statement-placeholder`: a sentence of a statement that says its text is still to come ("to
   be added", "to be confirmed", "placeholder"); or a whole sentence, from its first word to
-  its stop, of one of two forms. One is "[The|Our] [<possessive> [kind]
-  disclosure|declaration | [kind] <what the statement is made of>]
-  [details|information|number|form|report] [(…)] [of|for|from <names>] is/are/remains
+  its stop, of one of two forms. One is "[The|Our] [\<possessive> [kind]
+  disclosure|declaration | [kind] \<what the statement is made of>]
+  [details|information|number|form|report] [(…)] [of|for|from \<names>] is/are/remains
   [still|currently] pending.": "The disclosures of AB, CD and EF are still pending.", "CD's disclosure is still pending.", "The approval number is
   pending.". After a possessive only a disclosure or a declaration is read, so "AB's funding
-  is pending." says nothing of the statement. The other is "[<what it is made of>]
+  is pending." says nothing of the statement. The other is "[\<what it is made of>]
   [details|information] to follow.": "To follow.", "Funding details to follow.". Or a
   statement that says only that it is to come. A "patent pending", or a patent or grant
   application that is pending, is a disclosure and says no such thing, even after a clause
@@ -445,7 +466,9 @@ lost its bold. It makes three notes, none counted by `--strict`:
 The main text and the supplement are each read as one document: a statement printed in both is
 printed once in each.
 
-**The tables and figures.** G2 holds a project's tables and figures to the order ICMJE asks
+## The tables and figures
+
+G2 holds a project's tables and figures to the order ICMJE asks
 for ("Number tables consecutively in the order of their first citation in the text"), and the
 audit holds a paper's the same way, in "Tables and figures (G2)", which `--strict` does not
 count. A project's are counted by the bindings that place them; a paper's are counted by their
@@ -483,7 +506,9 @@ display a block opening with its legend; one whose lines were not is said not ch
 finding is a warning until the corpus measures its code, and its severity then follows how
 often it was right.
 
-**The references.** The list cut from the text is counted: its entries, and the DOIs and
+## The references
+
+The list cut from the text is counted: its entries, and the DOIs and
 PMIDs typed in them, a PubMed link's number among the PMIDs. In a PDF a DOI that ends its line
 on a hyphen is joined with the next line's start, its hyphen kept. Where the entries carry their numbers, "1." or "[1]", each bracketed
 citation of numbers in the text, `[3]`, `[3, 5]` or `[3-5]`, is held to the list: a number
@@ -567,6 +592,8 @@ its absence is no word against it. A title of fewer than three searched
 words is not looked up. Without `--lookup` the entries are sorted and listed, and nothing is
 asked.
 
+## Looking up registrations and references
+
 With `--lookup`, each trial registration number the paper names outside its reference list
 (an NCT, ISRCTN, EU PAS or PROSPERO number) is found too (Basile, 2026-11-26), and each
 ClinicalTrials.gov and ISRCTN number looked up: they are sent the number and nothing else,
@@ -599,6 +626,8 @@ stderr, with what to do. What `--lookup-cache` holds is read all the same, and k
 report then says that only the cache was read, and each reference it did not hold says it was
 not asked. A registry that is down while the others answer is said at each reference, as
 before ([agent-tools.md](agent-tools.md#codex)).
+
+## How a number is found in the outputs
 
 It reads the .docx with **tracked changes accepted** and **table cells kept apart** (Word
 stores a row with no separator, so a naive read turns `39 | 20 | 26 | 16` into the single
@@ -671,6 +700,8 @@ such as "IL-4" or "interleukin-4". A Word 97-2003 document (.doc) is not read; s
 .docx first. A .doc in a folder you give is named in the report as passed over, and does not
 fail `--strict`.
 
+## What a match is worth
+
 **It also tells you how little that means.** The report ends with a measurement of the
 backing set you supplied:
 
@@ -715,7 +746,9 @@ One over a unit it does not list, "1/W", and over a capital alone, "1/H" (but "1
 are taken as names where you give them. A depth printed wrong, "top-500", is another token and still reported. `check`
 reads its numbers as before: there a name is listed under `terms:` in paper.yaml.
 
-One check needs no outputs. Each t, F, chi-squared or z statistic with a P after it in
+## Checks that need no outputs
+
+Each t, F, chi-squared or z statistic with a P after it in
 its sentence is held to that P: the P the statistic gives is worked out over every value
 their printed digits allow, and a P that does not follow is listed apart, with whether it
 falls on the other side of 0.05. A one-sided, adjusted or exact test the sentence names,
@@ -727,6 +760,8 @@ interval after it is held to it the same way: an estimate outside its own interv
 ratio whose interval is lopsided on the log scale, and an interval that excludes its null beside a P above one less its level, or
 includes it beside one below, are listed with them. A P in a sentence that names a test
 against a margin, "P<0.001 for noninferiority", is not held to its interval.
+
+### Counts and percentages
 
 A table's n (%) is held to the denominator the table names for it, the count's own
 ("12/40 (30.0)") or the "n = 1200" of its column's header: 300 of 1200 is 25.0%, and a table
@@ -753,7 +788,9 @@ is said twice. A range written with a slash is no share: after "grade", "stage",
 "type", "class", "level", "step", "line" or "cycle", "Grade 3/4 neutropenia (12%)", and
 any two numbers in a row up to 10, "3/4", so a real "3/4 (50%)" is not checked.
 
-**Totals.** A row labelled Total, Totals, All or Overall, in any case and with nothing after the
+### Totals
+
+A row labelled Total, Totals, All or Overall, in any case and with nothing after the
 word but an n ("Total (n = 1,200)"), an "n (%)", footnote marks and punctuation, totals the
 counts of the rows above it, back to the last row with no count in it, a characteristic's
 own label, or the last total row; a column so headed totals the counts of the columns before
@@ -777,7 +814,9 @@ counts prints each, and the n, rounded to a whole number, half a count off at mo
 they can add up to that much more than the n (three or four categories, two over; twenty,
 ten). A larger gap fails as before.
 
-**Small cells recoverable by subtraction.** A count printed "<5" because the data custodian
+### Small cells recoverable by subtraction
+
+A count printed "<5" because the data custodian
 forbids printing it is printed all the same where a total and the other counts beside it
 are: the total less the others is the count. Each line, a total and its counts, is read for
 the range each count held back can be, the total less the others' highest up to the total
@@ -793,7 +832,9 @@ declares of its results values.
 Each line is read on its own: a count that only a row and a column together give away is not
 found.
 
-**Flows.** A CONSORT or STROBE flow printed as a nested list is held to its arithmetic. A
+### Flows of participants
+
+A CONSORT or STROBE flow printed as a nested list is held to its arithmetic. A
 list is read as a flow where it has two levels or more and two items or more at the top,
 and every item at every level gives exactly one count, `n = 412` or `(n = 412)`:
 
@@ -831,7 +872,9 @@ a flow in prose, a text box, a drawing or a figure is not, and text boxes in a .
 give two counts or more are noted. The shape is all that is read, so a nested list of
 subgroups in that shape is read as a flow too.
 
-**Abstract against Results.** Each number of the Abstract that the conventions do not
+### Abstract against Results
+
+Each number of the Abstract that the conventions do not
 explain is looked for where the paper reports: every section but the Abstract, the Introduction and the sections that hold its material under
 another name ("Related work", "Literature review", "Theoretical framework",
 "Hypotheses"), the Discussion, a conclusion, a summary of the paper ("Author summary",
@@ -946,6 +989,8 @@ for the Results. Each file is placed by its own headings, so a paper split into 
 Discussion in a file of its own read as reported whole, as a supplement is; give the audit
 the paper in one file where it can be.
 
+### Means and standard deviations
+
 A mean of whole numbers, answers on a Likert-type scale or a count, is a whole total over
 its n, so not every mean can be printed for it: 28 answers average 3.46 or 3.50, never 3.47
 (the granularity test of Brown and Heathers, 2017). Nothing in a paper says its numbers are
@@ -1022,6 +1067,8 @@ whole-number mean in a row whose label names no mean is not read, and is said; a
 percentage whose label says only "%", "Body fat, %", is taken for a category. A variable
 with another floor, a score of 1 to 7, is held to 0 here; `check` holds a project's means to the floor its data
 dictionary gives.
+
+## A paper still being written
 
 For a paper still being written, bind the numbers instead — then a stale one is impossible
 rather than merely searched for.

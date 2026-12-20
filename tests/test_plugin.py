@@ -117,7 +117,7 @@ def test_the_agent_tools_page_lists_exactly_the_skills_that_ship():
     # #530: a skill was added and the word stayed). Neither states one now; this keeps one
     # that comes back true.
     readme = (REPO / "README.md").read_text(encoding="utf-8")
-    plugin = readme.split("### The Claude Code plugin", 1)[1].split("\n## ", 1)[0]
+    plugin = readme.split("\n## Agent tools\n", 1)[1].split("\n## ", 1)[0]
     counts = skill_counts(plugin + agents)
     assert all(count == len(skill_names()) for count in counts), counts
 

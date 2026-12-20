@@ -4,15 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- What this page may do, enforced by the browser: show pictures, video and a style from
-     where it is served, and nothing else. It runs no script and sends no form.
+     where it is served, and nothing else. It runs no script and sends no form: the one script
+     element is a block of data for search engines, which a browser does not run.
      tests/test_landing.py holds the policy; web/test/browser.mjs loads the page under it. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
-<title>manuscript-guard: every number traceable to its source</title>
-<meta name="description" content="manuscript-guard holds a scientific manuscript to the analysis that produced it, the sources it cites and the plan it was written to, with checks that are code, not a model.">
+<title>manuscript-guard: write a scientific paper with AI agents, checked by code</title>
+<meta name="description" content="Write a scientific paper with AI agents, from the analysis plan to the submission. Code, not AI, checks its numbers, references, methods, figures, reporting checklist and journal rules.">
+<link rel="canonical" href="https://basilechretien.github.io/manuscript-guard/">
+<!-- Google Search Console's google-site-verification meta goes here, in this page alone,
+     once the site is registered. -->
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
-<meta property="og:title" content="manuscript-guard">
-<meta property="og:description" content="Every number traceable to its source. Checks that hold a scientific manuscript to its analysis, its sources and its plan.">
+<meta property="og:title" content="manuscript-guard: write a scientific paper with AI agents, checked by code">
+<meta property="og:description" content="Write a scientific paper with AI agents, from the analysis plan to the submission. Code, not AI, checks it.">
 <meta property="og:url" content="https://basilechretien.github.io/manuscript-guard/">
 <meta property="og:image" content="https://basilechretien.github.io/manuscript-guard/img/brand/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -22,9 +26,33 @@
 <link rel="icon" href="img/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="img/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="stylesheet" href="style.css">
-<link rel="alternate" hreflang="en" href="./">
-<link rel="alternate" hreflang="ja" href="ja/">
-<link rel="alternate" hreflang="zh-Hans" href="zh/">
+<link rel="alternate" hreflang="en" href="https://basilechretien.github.io/manuscript-guard/">
+<link rel="alternate" hreflang="ja" href="https://basilechretien.github.io/manuscript-guard/ja/">
+<link rel="alternate" hreflang="zh-Hans" href="https://basilechretien.github.io/manuscript-guard/zh/">
+<link rel="alternate" hreflang="x-default" href="https://basilechretien.github.io/manuscript-guard/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "manuscript-guard",
+  "description": "Write a scientific paper with AI agents, from the analysis plan to the submission. Code, not AI, checks its numbers, references, methods, figures, reporting checklist and journal rules.",
+  "url": "https://basilechretien.github.io/manuscript-guard/",
+  "image": "https://basilechretien.github.io/manuscript-guard/img/brand/social-preview.png",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareRequirements": "Python 3.10 or later",
+  "creativeWorkStatus": "Alpha",
+  "offers": {
+    "@type": "Offer",
+    "price": 0
+  },
+  "license": "https://github.com/BasileChretien/manuscript-guard/blob/main/LICENSE",
+  "sameAs": [
+    "https://github.com/BasileChretien/manuscript-guard",
+    "https://pypi.org/project/manuscript-guard/"
+  ]
+}
+</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
@@ -54,13 +82,15 @@
         <source media="(prefers-color-scheme: dark)" srcset="img/brand/banner-dark.svg">
         <img class="banner" src="img/brand/banner-light.svg" width="860" height="240" alt="Vord before a manuscript, blocking each mistake in turn with the gate that catches it, while a co-author reads.">
       </picture>
-      <h1>Every number traceable to its source.</h1>
-      <p class="lede">manuscript-guard holds a scientific manuscript to the analysis that
-        produced it, the sources it cites and the plan it was written to. Its checks are code,
-        not a model: they run offline, on your computer or in continuous integration (CI),
-        and give the same answer each time.</p>
+      <h1>Write a scientific paper with AI agents. Code checks it.</h1>
+      <p class="lede">manuscript-guard takes a paper from its analysis plan to its submission: the
+        analysis, the text, the references, the figures, the reporting checklist, the
+        journal's rules, the co-authors and the review. Its checks are code, not a model:
+        they run offline, on your computer or in continuous integration (CI), and give the
+        same answer each time.</p>
       <p class="for">For researchers writing a paper, and for the co-authors, supervisors,
-        editors and referees who read one.</p>
+        editors and referees who read one. It also audits papers written any other way, in
+        Word, PDF, Markdown or LaTeX.</p>
       <ul class="doors">
         <li><a class="door primary" href="audit/">
           <strong>Check a paper in your browser</strong>
@@ -155,11 +185,16 @@
         <li class="lane gates"><h3>The gates</h3>
           <p>Seventeen gates, each code that decides from the project's records, offline and
             in CI. No gate asks a model anything; two of them read a recorded review, which a
-            person or a model may have written.</p></li>
+            person or a model may have written. A review panel can be read by models from
+            OpenAI, Anthropic, Google (Gemini), Mistral, DeepSeek, Moonshot (Kimi) or
+            OpenRouter, or by one on your own computer with Ollama.</p></li>
         <li class="lane agent"><h3>An agent, if you use one</h3>
-          <p>Claude Code, Codex or another agent tool, with a skill for each step, drafts the
-            plan, writes and runs the analysis, binds the numbers, drafts the prose and fixes
-            what the check finds. Everything runs without one.</p></li>
+          <p>Claude Code or Codex, with a skill for each step, drafts the plan, writes and
+            runs the analysis, binds the numbers, drafts the prose and fixes what the check
+            finds. Hooks catch a mistake as it is made, in Codex once you have trusted them.
+            Gemini CLI, Mistral Vibe and Kimi Code CLI can take a copy of the skills, with no
+            hooks. So far, only under Claude Code have the skills and hooks been seen at
+            work. Everything runs without an agent.</p></li>
         <li class="lane person"><h3>A person</h3>
           <p>Approves the manuscript, signs off what is theirs to close, and judges whether a
             passage supports its sentence. You are asked before the manuscript is sent to a

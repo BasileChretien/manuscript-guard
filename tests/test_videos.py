@@ -426,6 +426,24 @@ def test_the_heros_checks_are_the_gates_and_the_readme_counts_them() -> None:
     assert f"{script_.in_words(len(gates))} checks, made by code" in caption("idea")
 
 
+def test_the_readmes_steps_and_parts_are_the_chapters_of_the_films() -> None:
+    """The README's table has one row for each chapter of the hero, by its number and name and
+    in its order, and its three ways to use the audit are the parts of the audit film."""
+
+    def chapters(film: str) -> list[tuple[str, str]]:
+        return [(child(tag, "b").text(), "".join(
+            each for each in tag.children if isinstance(each, str)).strip())
+            for tag in by_class(film, "h-chap")]  # fmt: skip
+
+    readme = text_of(README)
+    table = readme.split("| Step | You decide | Your agent | manuscript-guard |\n", 1)[1]
+    rows = re.findall(r"^\| (\d+)\. ([^|]+?) \|", table.split("\n\n", 1)[0], re.MULTILINE)
+    assert rows == chapters("idea")
+    parts = readme.split("<!-- film: audit, ", 1)[1].split("\n## ", 1)[0]
+    assert re.findall(r"^- \*\*(.+?)\.\*\*", parts, re.MULTILINE) == [
+        name for _number, name in chapters("audit")]
+
+
 def test_the_works_the_hero_proposes_are_the_examples_references() -> None:
     """The agent proposes the worked example's own invented references: each title, its
     authors' family names and its year, as example/literature/references.bib gives them."""

@@ -1,0 +1,212 @@
+"""A value or a passage taken from a stored source, recorded only where G7 would take it.
+
+Both records were YAML written by hand: a value with its quotation in `literature/ledger.yaml`,
+and the passage that supports a citing sentence in `literature/passages.yaml`. `check` says
+afterwards what is wrong with one. An agent with no editor and no hooks, in Claude Desktop, needs
+the check before the writing (Basile, 2026-12-20: "Reading, plus safe writes"), and so does
+anybody's typing slip.
+
+So an entry is put through G7 alone before it is written, and it is refused where the gate would
+fail it or could not check it: the quotation is not in the stored copy, the value is not in the
+quotation, the passage is not in the work or is too short to say anything, or no copy that can be
+read is stored. A sentence has to be one of the manuscript's that cites the work. What the gate
+only warns of, a sentence that claims more than its passage, is recorded and said.
+
+**What a person says is never written here.** Whether a passage supports its sentence, with who
+judged it and when, and a value a person read in a source nobody can store (`attested.yaml`), are
+statements of theirs, and no argument gives them.
+
+An entry goes at the end of its file, whose text before it stays as it was, and the file is
+written only where it reads back as the entries before and this one.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from manuscript_guard.contracts._schema import _plain, read_structured, validate
+from manuscript_guard.contracts.literature import (
+    ABSTRACT_ONLY,
+    FULL_TEXT,
+    LEDGER_FILE,
+    LITERATURE,
+    Literature,
+    load_literature,
+)
+from manuscript_guard.contracts.project import Project
+from manuscript_guard.contracts.values import DisplayError, Value, derive_display
+from manuscript_guard.findings import FAIL, INFO, Finding, Report
+from manuscript_guard.literature.passages import (
+    PASSAGES_FILE,
+    Passage,
+    read_passages,
+    statement_words,
+    survey,
+)
+from manuscript_guard.literature.sources import (
+    UnreadableSource,
+    is_abstract,
+    quote_found,
+    read_unfolded,
+    stored_files,
+)
+
+#: The warnings that leave an entry unrecorded as a failure does: it was checked against
+#: nothing, or shows nothing.
+_NOT_ENOUGH = frozenset({"source-unreadable", "quote-too-short", "passage-unchecked",
+                         "passage-too-short", "passage-not-here"})  # fmt: skip
+#: The order an entry of the ledger is written in, as the scaffold and the skill show one.
+_ORDER = ("key", "value", "display", "unit", "citekey", "depth", "source_file", "locator",
+          "quote", "row", "column")  # fmt: skip
+#: A number as YAML writes one. Anything else, a grouped number or "12 of 40", is kept as words.
+_NUMBER = re.compile(r"-?(?:0|[1-9]\d*)(\.\d+)?")
+#: An empty list, as `init` writes it, which no entry can be put after.
+_EMPTY = re.compile(r"(?m)^(entries|passages):[ \t]*\[[ \t]*\][ \t]*$")
+
+
+class NotRecorded(Exception):
+    """Why an entry was not written."""
+
+
+def _held_to(report: Report) -> list[Finding]:
+    """What the gate says of the entry, for the person to read, or `NotRecorded`."""
+    stops = [f for f in report.findings if f.severity == FAIL or f.code in _NOT_ENOUGH]
+    if stops:
+        raise NotRecorded("\n".join(
+            f.message + (f"\n  {f.hint}" if f.hint else "") for f in stops))  # fmt: skip
+    return [f for f in report.findings if f.severity != INFO]
+
+
+def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, list[Finding]]:
+    """Add `entry` to the ledger: its `key`, its `value` as text, `citekey`, `locator` and
+    `quote`, and the `display`, `unit`, `row` and `column` it has; `abstract_only` where the
+    stored copy is an abstract its name does not show. Which copy holds the quotation is found
+    here and not taken from the caller."""
+    from manuscript_guard.gates.literature import check_literature_chain
+
+    folder = project.path("literature")
+    path = folder / LEDGER_FILE
+    literature, report = load_literature(folder)
+    if not report.ok:
+        raise NotRecorded(report.render(project.root))
+    if entry["key"] in literature.values:
+        held = literature.values[entry["key"]].source.name
+        raise NotRecorded(f"{entry['key']} is in {held} already; correct it there, or give "
+                          "another key")  # fmt: skip
+    source = _copy_holding(folder / "sources", entry["citekey"], entry["quote"])
+    whole = {
+        "display": entry["value"],
+        **entry,
+        "value": _number_or_words(entry["value"]),
+        "depth": ABSTRACT_ONLY if entry.get("abstract_only") or is_abstract(source)
+        else FULL_TEXT,
+        "source_file": source.relative_to(folder).as_posix(),
+    }
+    spec = {name: whole[name] for name in _ORDER if name in whole}
+    _held_to(validate({"schema": "manuscript-guard/ledger/1", "entries": [spec]}, "ledger", path))
+    try:
+        display = derive_display(spec["key"], spec["value"], spec.get("display"), None)
+    except DisplayError as exc:
+        raise NotRecorded(str(exc)) from None
+    value = Value(key=spec["key"], value=spec["value"], display=display, origin=LITERATURE,
+                  source=path, unit=spec.get("unit"), quoted=True, detail=spec)  # fmt: skip
+    said = _held_to(check_literature_chain(project, Literature({value.key: value}, folder, {})))
+    _append(path, "ledger", "entries", spec)
+    return path, said
+
+
+def _number_or_words(text: str) -> int | float | str:
+    number = _NUMBER.fullmatch(text)
+    if number is None:
+        return text
+    return float(text) if number[1] else int(text)
+
+
+def _copy_holding(sources: Path, citekey: str, quote: str) -> Path:
+    """The stored copy of the work that holds the quotation, the full text before the abstract;
+    the first copy where none does, for the gate to say what stands in the way."""
+    files = stored_files(sources, citekey)
+    if not files:
+        raise NotRecorded(
+            f"no copy of @{citekey} is stored under {sources.parent.name}/{sources.name}/; "
+            "`manuscript-guard sync-sources` copies it from Zotero, and a value a person read "
+            "in a source nobody can store goes in attested.yaml, under their name")  # fmt: skip
+    for path in files:
+        try:
+            if quote_found(path, quote, read_unfolded(path)):
+                return path
+        except UnreadableSource:
+            continue
+    return files[0]
+
+
+def record_passage(project: Project, spec: dict[str, Any]) -> tuple[Path, list[Finding]]:
+    """Add a passage: the citing `sentence`, the work's `citekey`, the `passage` and its
+    `locator`. The sentence is written as the manuscript has it."""
+    from manuscript_guard.checking.produce import cited_sentences
+    from manuscript_guard.gates.passages import _findings, citing_documents
+    from manuscript_guard.literature.away import away
+
+    folder = project.path("literature")
+    path = folder / PASSAGES_FILE
+    before, report = read_passages(folder)
+    if not report.ok:
+        raise NotRecorded(report.render(project.root))
+    sentences = cited_sentences(citing_documents(project))
+    wanted, key = statement_words(spec["sentence"]), spec["citekey"]
+    same = [one for one in sentences if statement_words(one.text) == wanted]
+    citing = next((one for one in same if key in one.keys), None)
+    if citing is None:
+        why = (f"the sentence does not cite @{key}; it cites "
+               + ", ".join(f"@{one}" for one in same[0].keys) if same
+               else "no sentence of the manuscript that cites a work reads so; copy it from the "
+               "manuscript")  # fmt: skip
+        raise NotRecorded(why)
+    for held in before:
+        if (held.citekey, statement_words(held.sentence), " ".join(held.passage.split())) == (
+                key, wanted, " ".join(spec["passage"].split())):  # fmt: skip
+            raise NotRecorded(f"{held.named} is recorded already")
+    entry = {**spec, "sentence": " ".join(citing.text.split())}
+    _held_to(validate({"schema": "manuscript-guard/passages/1", "passages": [entry]},
+                      "passages", path))  # fmt: skip
+    passage = Passage(number=len(before) + 1, sentence=entry["sentence"], citekey=key,
+                      passage=entry["passage"], locator=entry["locator"])  # fmt: skip
+    found = survey(folder / "sources", sentences, (passage,), away(project).keys)
+    said = _held_to(Report(tuple(_findings(found.passages[0], path))))
+    _append(path, "passages", "passages", entry)
+    return path, said
+
+
+def _append(path: Path, schema: str, name: str, spec: dict[str, Any]) -> None:
+    """Put `spec` at the end of the list `name`, the file's text before it kept as it was."""
+    held = path.read_bytes().decode("utf-8") if path.exists() else (
+        f"schema: manuscript-guard/{schema}/1\n\n{name}:\n")  # fmt: skip
+    before = ((read_structured(path) or {}).get(name) or []) if path.exists() else []
+    if not before:
+        held = _EMPTY.sub(rf"{name}:", held)
+    newline = "\r\n" if "\r\n" in held else "\n"
+    dumped = yaml.safe_dump([spec], sort_keys=False, allow_unicode=True, width=88)
+    # The list indented or not, whichever reads back as the entries before and this one
+    # (`harvest.config.append_entry`).
+    for indent in ("  ", ""):
+        block = "".join(f"{indent}{line}{newline}" for line in dumped.splitlines())
+        text = held + ("" if held.endswith("\n") else newline) + block
+        if _reads_as(text, name, [*before, spec]):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode("utf-8"))
+            return
+    raise NotRecorded(
+        f"{path.name} does not end in its list of {name}, so an entry added at its end would not "
+        "read as one of them; add it there by hand")  # fmt: skip
+
+
+def _reads_as(text: str, name: str, entries: list[dict[str, Any]]) -> bool:
+    try:
+        reread = _plain(yaml.safe_load(text))
+    except yaml.YAMLError:
+        return False
+    return isinstance(reread, dict) and reread.get(name) == entries

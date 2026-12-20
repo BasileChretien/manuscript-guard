@@ -815,12 +815,13 @@ features:
     title: Passages that support
     says: >-
       Records the passage of a cited work that supports a sentence, and warns where the
-      sentence claims more than the passage.
+      sentence claims more than the passage. `record` writes one, or a value with its
+      quotation, only where the stored copy holds it.
     status: works
-    commands: [passages]
+    commands: [passages, record]
     gates: [G7]
     skills: [literature-verify]
-    tests: [tests/test_passages.py]
+    tests: [tests/test_passages.py, tests/test_record_entry.py]
 
   - id: search
     stage: cite
@@ -954,14 +955,14 @@ features:
     says: >-
       Gives an agent that speaks the Model Context Protocol, such as Claude Desktop, tools to
       check a paper, say what to do next, trace its numbers, audit or compare papers, build its
-      document and gather its sources, in the one folder the person names.
+      document, gather its sources and record a value or a passage of one, in the one folder
+      the person names.
     status: partial
     commands: [mcp]
     tests: [tests/test_mcp_server.py]
     docs: docs/mcp.md
     limits: >-
-      No tool records a passage or a value from a source yet; it needs Python 3.11; an agent's
-      other tools are not held by it (Known gaps).
+      It needs Python 3.11; an agent's other tools are not held by it (Known gaps).
 
   - id: journal-rules
     stage: check

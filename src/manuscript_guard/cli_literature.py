@@ -1,9 +1,9 @@
 """The commands of the literature.
 
-`passages`, `references`, `cite`, `sync-bib`, `sync-sources`, `lookup` and `search`: what each
-does, and the arguments each takes. `cli.build_parser` calls the `add_...` functions where it
-added these subcommands itself, so they stand in the order they stood in. Each takes its
-command's function from `cli`, by name, as `build_parser` did.
+`passages`, `record`, `references`, `cite`, `sync-bib`, `sync-sources`, `lookup` and `search`:
+what each does, and the arguments each takes. `cli.build_parser` calls the `add_...` functions
+where it added these subcommands itself, so they stand in the order they stood in. Each takes
+its command's function from `cli`, by name, as `build_parser` did.
 
 Nothing here imports `cli` when it is loaded, since `cli` imports this module. What these
 commands use of `cli`, a function that stayed there or a name `cli` binds when it is first
@@ -47,6 +47,49 @@ def cmd_passages(args: argparse.Namespace) -> int:
     sources = project.path("literature") / "sources"
     listed = listing(found, project.root, sources, missing=args.missing, away=away(project))
     print(json.dumps(listed, indent=2, ensure_ascii=False) if args.json else rendered(listed))
+    return 0
+
+
+#: What each kind of entry is made of: those it must be given, then those it may be.
+_RECORDED = {
+    "value": (("key", "value", "quote"), ("display", "unit", "row", "column", "abstract_only")),
+    "passage": (("sentence", "passage"), ()),
+}
+
+
+def cmd_record(args: argparse.Namespace) -> int:
+    """Record a value with its quotation in ledger.yaml, or a passage in passages.yaml, once G7
+    takes it. Exit 2 where it does not, or the entry is not whole, with nothing written."""
+    from manuscript_guard.literature.recording import NotRecorded, record_passage, record_value
+
+    needed, allowed = _RECORDED[args.kind]
+    every = {name for both in _RECORDED.values() for names in both for name in names}
+    given = {name: getattr(args, name) for name in every
+             if getattr(args, name) not in (None, False)}  # fmt: skip
+    lacking = [name for name in needed if name not in given]
+    other = sorted(set(given) - {*needed, *allowed})
+    if lacking or other:
+        print(f"manuscript-guard record {args.kind}: "
+              + "; ".join([*(f"--{name} is needed" for name in lacking),
+                           *(f"--{name.replace('_', '-')} is not part of a {args.kind}"
+                             for name in other)]),
+              file=sys.stderr)  # fmt: skip
+        return 2
+    project, _ = load_project(args.path)
+    entry = {**{name: given[name] for name in (*needed, *allowed) if name in given},
+             "citekey": args.citekey, "locator": args.locator}  # fmt: skip
+    try:
+        path, said = (record_value if args.kind == "value" else record_passage)(project, entry)
+    except NotRecorded as refused:
+        print(f"manuscript-guard: nothing was recorded.\n{refused}", file=sys.stderr)
+        return 2
+    # `paths.literature` may put the file outside the project.
+    inside = path.is_relative_to(project.root)
+    print(f"recorded in {(path.relative_to(project.root) if inside else path).as_posix()}")
+    if args.kind == "value":
+        print(f"bind it in the manuscript as {{{{lit.{args.key}}}}}")
+    for finding in said:
+        print(f"note: {finding.message}" + (f"\n  {finding.hint}" if finding.hint else ""))
     return 0
 
 
@@ -666,7 +709,7 @@ def _lookup_resources(project, args: argparse.Namespace) -> int:
 
 
 def add_passages(sub: argparse._SubParsersAction) -> None:
-    """Add `passages` and `references`."""
+    """Add `passages`, `record` and `references`."""
     passages = sub.add_parser(
         "passages",
         help="list each cited statement with the passage of the cited work that supports it",
@@ -683,6 +726,45 @@ def add_passages(sub: argparse._SubParsersAction) -> None:
     )
     passages.add_argument("--json", action="store_true", help="the listing as JSON")
     passages.set_defaults(func=_cli().cmd_passages)
+
+    record = sub.add_parser(
+        "record",
+        help="record a value from a stored source with its quotation, or the passage that "
+        "supports a citing sentence, once G7 takes it",
+        description="Adds one entry to literature/ledger.yaml (`value`) or "
+        "literature/passages.yaml (`passage`), and writes nothing where G7 would fail it or "
+        "could not check it: the quotation or the passage has to be in the stored copy of the "
+        "work, the value in the quotation, and the sentence in the manuscript, citing the work. "
+        "Whether a passage supports its sentence is a person's judgement, and is never "
+        "recorded here.",
+    )
+    record.add_argument("kind", choices=list(_RECORDED), help="what to record")
+    record.add_argument("path", nargs="?", type=Path, default=Path.cwd())
+    record.add_argument("--citekey", required=True, help="the work's citation key")
+    record.add_argument(
+        "--locator", required=True, help="where in the work, such as 'Table 2, p. 415'"
+    )
+    record.add_argument("--key", help="value: its name, bound as {{lit.KEY}}")
+    record.add_argument("--value", help="value: the number, such as 12.4, or the words")
+    record.add_argument(
+        "--display", help="value: how it is printed, such as '41 200' for 41200; as --value has "
+        "it otherwise"
+    )  # fmt: skip
+    record.add_argument("--unit", help="value: its unit")
+    record.add_argument("--quote", help="value: the words of the source that state it, copied")
+    record.add_argument("--row", help="value: the row's label, where the quotation is a table row")
+    record.add_argument("--column", help="value: the heading of its column, for a table row")
+    record.add_argument(
+        "--abstract-only", action="store_true",
+        help="value: the stored copy is the work's abstract alone; one stored as "
+        "<key>.abstract.txt is known for one",
+    )  # fmt: skip
+    record.add_argument("--sentence", help="passage: the citing sentence, as the manuscript has it")
+    record.add_argument(
+        "--passage", help="passage: the words of the work that support it, copied; [...] marks "
+        "words left out"
+    )  # fmt: skip
+    record.set_defaults(func=_cli().cmd_record)
 
     references = sub.add_parser(
         "references",

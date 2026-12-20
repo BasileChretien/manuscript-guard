@@ -50,11 +50,15 @@ command that gives no report is the protocol's error, with what it said.
 **The web only when asked.** `gather_sources` copies from Zotero, on this computer. Looking for
 a work on the web sends its DOI or another identifier out, so it is an option, off by default.
 
-## What is left
-
-Recording a passage, or a value with its quotation, needs a command the engine does not have
-yet: both are written into their YAML files by hand or by an agent with an editor. That command
-comes next, with its checks, and its tools after it.
+**What is recorded is checked first.** A value with its quotation, and the passage that supports
+a sentence, were YAML written by hand, or by an agent with an editor, and `check` said afterwards
+what was wrong with one. `manuscript-guard record` puts the entry through G7 alone before it
+writes it (`literature/recording.py`), and refuses one the gate would fail or could not check:
+the quotation is in the stored copy, the value in the quotation, the passage in the work, and the
+sentence in the manuscript, citing the work. What G7 only warns of is recorded and said. The
+entry goes at the end of its file, whose text before it stays as it was. Who judged a passage,
+and a value a person read in a source nobody can store, are theirs to write: no option gives
+either. `record_value` and `record_passage` run it.
 
 ## What verifies it
 

@@ -1,0 +1,224 @@
+"""`manuscript-guard record`: an entry is written only where G7 would take it."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from manuscript_guard import cli
+from manuscript_guard.literature import recording
+
+EXAMPLE = Path(__file__).resolve().parent.parent / "example"
+LEDGER, PASSAGES = "literature/ledger.yaml", "literature/passages.yaml"
+COHORT = "fictionalHepaticCohort2021"
+QUOTE = "The crude incidence of drug-induced hepatic injury was 14 per 100 000 person-years."
+VALUE = {"key": "cohort.incidence", "value": "14", "citekey": COHORT, "quote": QUOTE,
+         "locator": "Results, paragraph 2"}  # fmt: skip
+
+
+@pytest.fixture
+def paper(tmp_path) -> Path:
+    folder = tmp_path / "paper"
+    shutil.copytree(EXAMPLE, folder, ignore=shutil.ignore_patterns("build", "__pycache__"))
+    return folder
+
+
+def _record(paper: Path, kind: str, **given) -> int:
+    flags = [part for name, value in given.items()
+             for part in ([f"--{name.replace('_', '-')}"] if value is True
+                          else [f"--{name.replace('_', '-')}={value}"])]  # fmt: skip
+    return cli.main(["record", kind, str(paper), *flags])
+
+
+def _held(paper: Path, name: str, listed: str) -> list[dict]:
+    return yaml.safe_load((paper / name).read_text(encoding="utf-8"))[listed]
+
+
+def _failures(paper: Path, capsys) -> str:
+    cli.main(["check", str(paper), "--json"])
+    said = json.loads(capsys.readouterr().out)
+    return "\n".join(f["code"] for f in said["findings"] if f["gate"] == "G7")
+
+
+def test_a_value_is_added_after_what_the_ledger_held(paper, capsys) -> None:
+    before = (paper / LEDGER).read_bytes()
+    assert _record(paper, "value", **VALUE, unit="per 100 000 person-years") == 0
+    assert "{{lit.cohort.incidence}}" in capsys.readouterr().out
+    assert (paper / LEDGER).read_bytes().startswith(before)
+    assert _held(paper, LEDGER, "entries")[-1] == {
+        "key": "cohort.incidence", "value": 14, "display": "14",
+        "unit": "per 100 000 person-years", "citekey": COHORT, "depth": "full-text",
+        "source_file": f"sources/{COHORT}.txt", "locator": "Results, paragraph 2",
+        "quote": QUOTE}  # fmt: skip
+
+
+def test_check_finds_nothing_new_in_what_was_recorded(paper, capsys) -> None:
+    before = _failures(paper, capsys)
+    assert _record(paper, "value", **VALUE) == 0
+    passage = {"sentence": _cited(paper, COHORT), "citekey": COHORT, "passage": QUOTE,
+               "locator": "Results"}  # fmt: skip
+    assert _record(paper, "passage", **passage) == 0
+    capsys.readouterr()
+    after = _failures(paper, capsys)
+    assert sorted(set(after.split()) - set(before.split())) == []
+
+
+def _cited(paper: Path, key: str) -> str:
+    """A sentence of the manuscript that cites `key` and has no passage of it yet."""
+    from manuscript_guard.checking.produce import cited_sentences
+    from manuscript_guard.contracts import load_project
+    from manuscript_guard.gates.passages import citing_documents
+    from manuscript_guard.literature.passages import statement_words
+
+    project, _ = load_project(paper)
+    held = {statement_words(one["sentence"]) for one in _held(paper, PASSAGES, "passages")}
+    return next(one.text for one in cited_sentences(citing_documents(project))
+                if key in one.keys and statement_words(one.text) not in held)  # fmt: skip
+
+
+@pytest.mark.parametrize(("change", "why"), [
+    ({"quote": "The incidence was 14 per 100 000 person-years in every region."},
+     "does not appear in"),
+    ({"value": "15"}, "does not appear in the quote"),
+    ({"quote": "14 per 100 000"}, "shows only that the value is in the source"),
+    ({"citekey": "nobody2020"}, "no copy of @nobody2020 is stored"),
+    ({"key": "background.reported_incidence"}, "is in ledger.yaml already"),
+    ({"key": "Not A Key"}, "does not match"),
+    ({"value": "14", "display": "41"}, "but the value is 14"),
+])  # fmt: skip
+def test_a_value_g7_would_not_take_is_not_written(paper, capsys, change, why) -> None:
+    before = (paper / LEDGER).read_bytes()
+    assert _record(paper, "value", **{**VALUE, **change}) == 2
+    said = capsys.readouterr().err
+    assert "nothing was recorded" in said and why in said
+    assert (paper / LEDGER).read_bytes() == before
+
+
+def test_a_passage_is_written_under_the_sentence_as_the_manuscript_has_it(paper) -> None:
+    sentence = _cited(paper, COHORT)
+    before = (paper / PASSAGES).read_bytes()
+    assert _record(paper, "passage", sentence=sentence.upper(), citekey=COHORT, passage=QUOTE,
+                   locator="Results") == 0  # fmt: skip
+    assert (paper / PASSAGES).read_bytes().startswith(before)
+    assert _held(paper, PASSAGES, "passages")[-1] == {
+        "sentence": " ".join(sentence.split()), "citekey": COHORT, "passage": QUOTE,
+        "locator": "Results"}  # fmt: skip
+
+
+@pytest.mark.parametrize(("change", "why"), [
+    ({"sentence": "No such sentence stands in this paper."}, "no sentence of the manuscript"),
+    ({"citekey": "fictionalClassSignal2019", "other": True}, "does not cite"),
+    ({"passage": "The incidence rose in every region of the country."}, "is not in the stored"),
+    ({"passage": "The crude incidence"}, "shows only that they are somewhere"),
+])  # fmt: skip
+def test_a_passage_g7_would_not_take_is_not_written(paper, capsys, change, why) -> None:
+    sentence = _cited(paper, COHORT)
+    if change.pop("other", False):
+        sentence = next(one["sentence"] for one in _held(paper, PASSAGES, "passages")
+                        if one["citekey"].startswith("doi:"))  # fmt: skip
+    before = (paper / PASSAGES).read_bytes()
+    given = {"sentence": sentence, "citekey": COHORT, "passage": QUOTE, "locator": "Results",
+             **change}  # fmt: skip
+    assert _record(paper, "passage", **given) == 2
+    assert why in capsys.readouterr().err
+    assert (paper / PASSAGES).read_bytes() == before
+
+
+def test_the_same_passage_is_not_recorded_twice(paper, capsys) -> None:
+    given = {"sentence": _cited(paper, COHORT), "citekey": COHORT, "passage": QUOTE,
+             "locator": "Results"}  # fmt: skip
+    assert _record(paper, "passage", **given) == 0
+    held = (paper / PASSAGES).read_bytes()
+    assert _record(paper, "passage", **given) == 2
+    assert "is recorded already" in capsys.readouterr().err
+    assert (paper / PASSAGES).read_bytes() == held
+
+
+def test_a_work_with_no_stored_copy_has_no_passage_recorded(paper, capsys) -> None:
+    given = {"sentence": _cited(paper, COHORT), "citekey": COHORT, "passage": QUOTE,
+             "locator": "Results"}  # fmt: skip
+    (paper / f"literature/sources/{COHORT}.txt").unlink()
+    assert _record(paper, "passage", **given) == 2
+    assert "could not be checked" in capsys.readouterr().err
+
+
+def test_what_a_person_says_is_no_part_of_an_entry() -> None:
+    """Who judged a passage, and how: no option gives either, and neither does attested.yaml."""
+    from manuscript_guard.serve import arguments
+
+    sub = next(a for a in cli.build_parser()._actions if a.dest == "command")
+    options = set(arguments.schema_of(sub.choices["record"])["properties"])
+    assert not options & {"support", "judged_by", "judged_on", "attested_by", "statement"}
+    assert "attested.yaml" in recording.__doc__
+
+
+def test_an_entry_that_is_not_whole_says_what_it_lacks(paper, capsys) -> None:
+    assert _record(paper, "value", citekey=COHORT, locator="p. 1", sentence="x") == 2
+    said = capsys.readouterr().err
+    assert "--key is needed; --value is needed; --quote is needed" in said
+    assert "--sentence is not part of a value" in said
+
+
+@pytest.mark.parametrize(("text", "value"), [
+    ("14", 14), ("14.0", 14.0), ("-0.5", -0.5), ("0.50", 0.5), ("41 200", "41 200"),
+    ("1,234", "1,234"), ("007", "007"), ("<0.001", "<0.001"), ("12 of 40", "12 of 40"),
+])  # fmt: skip
+def test_a_number_is_one_only_where_it_can_be_read_one_way(text, value) -> None:
+    read = recording._number_or_words(text)
+    assert (read, type(read)) == (value, type(value))
+
+
+def test_the_first_entry_of_a_list_init_left_empty_and_of_no_file(tmp_path) -> None:
+    for text in ("schema: manuscript-guard/ledger/1\n\n# A comment.\nentries: []\n",
+                 "schema: manuscript-guard/ledger/1\r\nentries: []", None):  # fmt: skip
+        path = tmp_path / "ledger.yaml"
+        path.unlink(missing_ok=True)
+        if text is not None:
+            path.write_bytes(text.encode())
+        recording._append(path, "ledger", "entries", {"key": "a.b", "quote": "x: 'y' # z"})
+        assert yaml.safe_load(path.read_bytes()) == {
+            "schema": "manuscript-guard/ledger/1",
+            "entries": [{"key": "a.b", "quote": "x: 'y' # z"}]}  # fmt: skip
+        if text is not None:
+            assert path.read_bytes().startswith(text.encode()[: text.index("[") - 1])
+            assert (b"\r\n- " in path.read_bytes() or b"\r\n  - " in path.read_bytes()) == (
+                "\r\n" in text)  # fmt: skip
+
+
+def test_the_literature_folder_may_stand_anywhere(paper, tmp_path, capsys) -> None:
+    shutil.move(paper / "literature", tmp_path / "shared")
+    settings = paper / "paper.yaml"
+    text = settings.read_text(encoding="utf-8")
+    assert "\npaths:\n" not in text
+    settings.write_text(f"{text}\npaths:\n  literature: {(tmp_path / 'shared').as_posix()}\n",
+                        encoding="utf-8")  # fmt: skip
+    assert _record(paper, "value", **VALUE) == 0
+    assert (tmp_path / "shared" / "ledger.yaml").as_posix() in capsys.readouterr().out
+
+
+def test_a_file_whose_list_is_not_at_its_end_is_left_as_it_was(tmp_path) -> None:
+    path = tmp_path / "ledger.yaml"
+    text = "entries:\n  - {key: a.b}\nschema: manuscript-guard/ledger/1\n"
+    path.write_bytes(text.encode())
+    with pytest.raises(recording.NotRecorded, match="add it there by hand"):
+        recording._append(path, "ledger", "entries", {"key": "c.d"})
+    assert path.read_bytes() == text.encode()
+
+
+def test_an_abstract_is_said_to_be_one(paper) -> None:
+    given = {**VALUE, "citekey": "fictionalClassSignal2019", "key": "signal.ror", "value": "2.6",
+             "quote": "A signal was detected for the class as a whole (ROR 2.6, 95% CI 2.1-3.2).",
+             "locator": "Abstract"}  # fmt: skip
+    assert _record(paper, "value", **given, abstract_only=True) == 0
+    assert _held(paper, LEDGER, "entries")[-1]["depth"] == "abstract-only"
+    stored = paper / "literature/sources"
+    (stored / "fictionalClassSignal2019.txt").rename(
+        stored / "fictionalClassSignal2019.abstract.txt")  # fmt: skip
+    assert _record(paper, "value", **{**given, "key": "signal.again"}) == 0
+    last = _held(paper, LEDGER, "entries")[-1]
+    assert (last["depth"], last["source_file"]) == (
+        "abstract-only", "sources/fictionalClassSignal2019.abstract.txt")  # fmt: skip

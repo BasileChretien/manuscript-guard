@@ -43,9 +43,10 @@ def test_no_tool_does_what_only_a_person_does() -> None:
 
 
 def test_the_tools_that_write() -> None:
-    """The document and the sources' copies, and nothing recorded yet (Known gaps)."""
+    """The document, the sources' copies, and what a source says, held to G7 first."""
     assert {name: tool.command for name, tool in TOOLS.items() if tool.writes} == {
-        "build_document": "build", "gather_sources": "sync-sources"}  # fmt: skip
+        "build_document": "build", "gather_sources": "sync-sources",
+        "record_value": "record", "record_passage": "record"}  # fmt: skip
     assert [name for name, tool in TOOLS.items() if tool.asks_the_web] == [
         "build_document", "gather_sources"]  # fmt: skip
 
@@ -115,6 +116,19 @@ def test_a_file_name_that_would_be_read_as_an_option_is_refused(tmp_path, name) 
             values(TOOLS["audit_paper"], Folder(tmp_path), given)
 
 
+def test_words_copied_from_a_paper_may_open_with_a_dash(tmp_path) -> None:
+    """Their command gives them to no other program, and each is written `--value=-0.5`."""
+    given = {"key": "a.b", "value": "-0.5", "quote": "- 0.5 points", "citekey": "a2020",
+             "locator": "p. 1"}  # fmt: skip
+    said = values(TOOLS["record_value"], Folder(tmp_path), given)
+    line = arguments.command_line("record", _schema("record"), said)
+    assert "--value=-0.5" in line and "--quote=- 0.5 points" in line
+    parsed = cli.build_parser().parse_args(line)
+    assert (parsed.kind, parsed.value, parsed.quote) == ("value", "-0.5", "- 0.5 points")
+    with pytest.raises(ValueError, match="may not open with"):
+        values(TOOLS["record_value"], Folder(tmp_path), {**given, "citekey": "--x"})
+
+
 def test_a_folder_inside_a_paper_is_not_served_as_one(tmp_path, capsys) -> None:
     """Every command looks for `paper.yaml` upwards, so the tools would read and build the
     paper above the folder that was named."""
@@ -153,7 +167,7 @@ def test_the_command_says_what_it_needs(monkeypatch, capsys, tmp_path) -> None:
 
 @pytest.mark.parametrize(("setting", "refused"), [
     ("build: ../shared", ["build_document", "check", "gather_sources"]),
-    ("literature: ../shared", ["gather_sources"]),
+    ("literature: ../shared", ["gather_sources", "record_value", "record_passage"]),
     ("data: ../shared", []),
 ])  # fmt: skip
 def test_a_tool_that_would_write_outside_the_folder_is_refused(tmp_path, setting, refused) -> None:
@@ -163,7 +177,7 @@ def test_a_tool_that_would_write_outside_the_folder_is_refused(tmp_path, setting
         f"schema: manuscript-guard/paper/1\ntitle: x\npaths:\n  {setting}\n",
         encoding="utf-8")  # fmt: skip
     folder, stopped = Folder(tmp_path / "paper"), []
-    for name in ("build_document", "check", "gather_sources"):
+    for name in ("build_document", "check", "gather_sources", "record_value", "record_passage"):
         try:
             values(TOOLS[name], folder, {})
         except Outside as said:
@@ -242,6 +256,24 @@ def test_the_reading_tools_answer_and_write_nothing(paper) -> None:
         assert said, f"{name}: {answer.content[0].text}"
         assert said["command"].startswith(f"manuscript-guard {TOOLS[name].command}")
         assert said.get("report") or said.get("text"), name
+
+
+def test_a_value_is_recorded_once_its_copy_holds_it(paper) -> None:
+    given = {"key": "cohort.incidence", "value": "14", "citekey": "fictionalHepaticCohort2021",
+             "locator": "Results, paragraph 2", "quote": "The crude incidence of drug-induced "
+             "hepatic injury was 14 per 100 000 person-years."}  # fmt: skip
+    ledger = paper / "literature" / "ledger.yaml"
+    before = ledger.read_bytes()
+
+    async def talk(client):
+        wrong = await client.call_tool("record_value", {**given, "value": "41"})
+        assert ledger.read_bytes() == before
+        return wrong, await client.call_tool("record_value", given)
+
+    wrong, right = _talk(paper, talk)
+    assert wrong.is_error and "nothing was recorded" in wrong.content[0].text
+    assert "{{lit.cohort.incidence}}" in json.loads(right.content[0].text)["text"]
+    assert ledger.read_bytes().startswith(before) and ledger.read_bytes() != before
 
 
 def test_a_refused_call_says_why_and_the_server_goes_on(paper) -> None:

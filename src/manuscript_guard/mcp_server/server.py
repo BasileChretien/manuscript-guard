@@ -116,7 +116,7 @@ def build(root: Path) -> MCPServer:
         )  # fmt: skip
         return function
 
-    for define in (_reading, _of_other_papers, _writing):
+    for define in (_reading, _of_other_papers, _writing, _recording):
         define(tool, run)
     return server
 
@@ -246,6 +246,65 @@ def _writing(tool, run) -> None:
         literature/sources/, and list the works with no copy. It writes over no file it did not
         write."""
         return await run("gather_sources", ctx, no_fetch=not from_the_web, dry_run=dry_run)
+
+
+CiteKey = Annotated[str, Field(description="The work's citation key, without the @.")]
+Locator = Annotated[str, Field(
+    description="Where in the work, precise enough to find it: 'Table 2, p. 415', not 'Results'."
+)]  # fmt: skip
+
+
+def _recording(tool, run) -> None:
+    @tool
+    async def record_value(
+        ctx: Context,
+        key: Annotated[str, Field(description=(
+            "The value's name, in lower case with dots, such as smith2020.prevalence: the "
+            "manuscript binds it as {{lit.smith2020.prevalence}}."))],
+        value: Annotated[str, Field(description="The number, such as 12.4, or the words.")],
+        citekey: CiteKey,
+        locator: Locator,
+        quote: Annotated[str, Field(description=(
+            "The words of the stored copy that state the value and say what it is of, copied "
+            "and never retyped or put together."))],
+        display: Annotated[str | None, Field(description=(
+            "How it is printed, such as '41 200' for 41200, where not as `value` has it."))]
+        = None,
+        unit: str | None = None,
+        row: Annotated[str | None, Field(
+            description="Where the quote is a table's row, the row's label.")] = None,
+        column: Annotated[str | None, Field(
+            description="And the heading of the value's column.")] = None,
+        abstract_only: Annotated[bool, Field(
+            description="The stored copy is the work's abstract alone.")] = False,
+    ) -> dict[str, Any]:  # fmt: skip
+        """Record a number taken from a cited work, with the quotation that states it, in
+        literature/ledger.yaml. Nothing is written, and the answer says why, where the quotation
+        is not in the stored copy of the work or does not state the value: gather_sources
+        stores the copies. A value a person read in a source nobody can store is theirs to
+        record."""
+        return await run("record_value", ctx, key=key, value=value, citekey=citekey,
+                         locator=locator, quote=quote, display=display, unit=unit, row=row,
+                         column=column, abstract_only=abstract_only)  # fmt: skip
+
+    @tool
+    async def record_passage(
+        ctx: Context,
+        sentence: Annotated[str, Field(
+            description="The citing sentence, as the manuscript's file has it.")],
+        citekey: CiteKey,
+        passage: Annotated[str, Field(description=(
+            "The words of the stored copy that support the sentence, copied; [...] marks words "
+            "left out."))],
+        locator: Locator,
+    ) -> dict[str, Any]:  # fmt: skip
+        """Record the passage of a cited work that supports a sentence citing it, in
+        literature/passages.yaml. Nothing is written, and the answer says why, where the passage
+        is not in the stored copy or the manuscript has no such sentence citing the work.
+        Whether it supports the sentence is judged by a person, not here. list_passages with
+        `missing` gives the sentences that have none."""
+        return await run("record_passage", ctx, sentence=sentence, citekey=citekey,
+                         passage=passage, locator=locator)  # fmt: skip
 
 
 def serve(root: Path) -> int:

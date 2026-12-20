@@ -90,6 +90,7 @@ from manuscript_guard.cli_literature import (  # noqa: F401
     cmd_cite,
     cmd_lookup,
     cmd_passages,
+    cmd_record,
     cmd_references,
     cmd_search,
     cmd_sync_bib,
@@ -1167,8 +1168,8 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Analysis & Data",
      ("verify", "harvest", "vault", "values", "trace", "models", "dictionary", "palettes",
       "related")),  # fmt: skip
-    ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "references",
-                    "cite")),  # fmt: skip
+    ("Literature", ("lookup", "search", "sync-bib", "sync-sources", "passages", "record",
+                    "references", "cite")),  # fmt: skip
     ("Co-Authors & Review", ("review", "checker", "import", "respond", "approve", "sign")),
     ("Build, Release & Communicate",
      ("render", "build", "submit", "package", "deposit", "proof", "communicate")),  # fmt: skip

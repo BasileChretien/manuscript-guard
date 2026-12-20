@@ -72,7 +72,8 @@ def add_mcp(sub: argparse._SubParsersAction) -> None:
     mcp = sub.add_parser(
         "mcp",
         help="give an agent such as Claude Desktop the tools to read this paper, build its "
-        "document and gather its sources (an MCP server, which the agent's application starts)",
+        "document, gather its sources and record what they say (an MCP server, which the "
+        "agent's application starts)",
         description="A Model Context Protocol server over standard input and output, for one "
         "paper's folder. Its tools run manuscript-guard's own commands in that folder and "
         "nowhere else; none approves, signs, sends, installs or changes a setting. docs/mcp.md "

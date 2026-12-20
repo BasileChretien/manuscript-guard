@@ -2,13 +2,14 @@
 
 Every tool is one command line of the engine's, written here with its fixed options, so an
 agent can do nothing here that the terminal cannot show. The list is closed: the tools read a
-paper, build its document and gather its sources (Basile, 2026-12-20, "Reading, plus safe
-writes"). The plugin's hooks, which put a person's decisions to the person, do not run in an
-MCP client, so no tool approves, signs, records a person's answer, sends the manuscript
-anywhere, installs a program, runs an analysis script or changes a setting, and no option that
-would is taken from the agent.
+paper, build its document, gather its sources and record what they say (Basile, 2026-12-20,
+"Reading, plus safe writes"). The plugin's hooks, which put a person's decisions to the person,
+do not run in an MCP client, so no tool approves, signs, records a person's answer, sends the
+manuscript anywhere, installs a program, runs an analysis script or changes a setting, and no
+option that would is taken from the agent.
 
-Three guards hold every call:
+Three guards hold every call, and what is recorded has one of its own, the gate it would be
+checked by (`literature/recording.py`):
 
 - **One folder.** The person names it when they start the server, and it is not part of a paper
   above it (`Folder.holds_its_paper`). A file an agent names is inside it once its links are
@@ -19,7 +20,8 @@ Three guards hold every call:
 - **No text read as an option.** One opening with `-` is refused, a file's name too. `audit`
   would take it for its next option after `--against`, whose `--lookup` sends the references
   out, and a command may hand a text on to another program, as `impact` gives git the commit:
-  `--output=` would write a file.
+  `--output=` would write a file. A text copied from a paper, which its command gives to no
+  other program, may open with one: "-0.5" (`Tool.copied`).
 - **One command at a time.** The engine has no file locks, so a call waits for the one before.
 """
 
@@ -30,7 +32,9 @@ from pathlib import Path
 from typing import Any
 
 from manuscript_guard.contracts import ContractError, load_project
+from manuscript_guard.contracts.literature import LEDGER_FILE
 from manuscript_guard.contracts.project import find_root
+from manuscript_guard.literature.passages import PASSAGES_FILE
 
 #: Seconds a tool's command may run. An agent's call is not a night's work: past it, the
 #: command is stopped and the agent told so.
@@ -67,9 +71,10 @@ class Folder:
             return  # No paper to write in, or one the command itself says it cannot read.
         for which in written:
             folder = project.path(which)
-            # Below each, the folder the commands write in: one of them may be a link by itself.
+            # Below each, what the commands write in: one of them may be a link by itself.
             places = {"build": (folder, folder / ".cache", project.root / "checks"),
-                      "literature": (folder, folder / "sources")}[which]  # fmt: skip
+                      "literature": (folder, folder / "sources", folder / LEDGER_FILE,
+                                     folder / PASSAGES_FILE)}[which]  # fmt: skip
             for place in places:
                 if not place.resolve().is_relative_to(self.root.resolve()):
                     raise Outside(f"{place} leads to {place.resolve()}: the tools write in the "
@@ -98,6 +103,8 @@ class Tool:
     takes: frozenset[str] = frozenset()
     #: Of those, the ones that name files.
     paths: frozenset[str] = frozenset()
+    #: And the ones that hold words or a number of a paper, which may open with `-`.
+    copied: frozenset[str] = frozenset()
     #: Whether it writes files in the folder.
     writes: bool = False
     #: The project's folders it writes in: every command that runs the gates keeps the last
@@ -132,6 +139,14 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
     Tool("gather_sources", "Copy the cited works into the paper's folder", "sync-sources", {},
          _of("no_fetch", "dry_run"), writes=True, written=("build", "literature"),
          asks_the_web=True),
+    Tool("record_value", "Record a value of a cited work", "record", {"kind": "value"},
+         _of("key", "value", "display", "unit", "citekey", "locator", "quote", "row", "column",
+             "abstract_only"),
+         copied=_of("value", "display", "unit", "locator", "quote", "row", "column"),
+         writes=True, written=("literature",)),
+    Tool("record_passage", "Record the passage that supports a sentence", "record",
+         {"kind": "passage"}, _of("sentence", "citekey", "passage", "locator"),
+         copied=_of("sentence", "passage", "locator"), writes=True, written=("literature",)),
 )}  # fmt: skip
 
 
@@ -149,6 +164,6 @@ def values(tool: Tool, folder: Folder, given: dict[str, Any]) -> dict[str, Any]:
         if name in tool.paths:
             texts = [folder.inside(one) for one in texts]
             said[name] = texts[0] if isinstance(value, str) else texts
-        if any(one.startswith("-") for one in texts):
+        if name not in tool.copied and any(one.startswith("-") for one in texts):
             raise ValueError(f"{name} may not open with `-`")
     return {**said, **tool.fixed}

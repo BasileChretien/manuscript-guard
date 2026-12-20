@@ -17023,8 +17023,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the terminal. Accepted.
   - What a tool returns, the manuscript's sentences among it, goes to the model the application
     uses. The person chooses both. Accepted.
-  - No tool records a passage or a value from a source: the engine has no command that does.
-    Pinned by `tests/test_mcp_server.py::test_the_tools_that_write`.
+  - `record_value` and `record_passage` hold what they write to the stored copy, and not the
+    copy to the work: a text filed under a citation key is taken for that work, as G7 takes it.
+    Accepted.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

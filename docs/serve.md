@@ -158,7 +158,7 @@ opened, are left as a terminal leaves them.
 ## A finding in another language
 
 The engine speaks English. In `check --json`, a finding whose `message` or `hint` has values in it
-also says what each was made of:
+also says what each was made of, where it has been given a pattern:
 
 ```json
 {
@@ -175,13 +175,14 @@ also says what each was made of:
 To say it in another language, look the pattern up among your translations and put each value in
 the place of its name. `{{` and `}}` in a pattern stand for one brace. A value is a number, a
 text to show as it is, a list of either, or an object with a `pattern` and `values` of its own,
-to translate in its turn. A text with no `said` has no values: its pattern is the text itself,
-each brace doubled. Show the English where you have no translation.
+to translate in its turn.
 
 Every pattern is in
 [`finding_patterns.json`](../src/manuscript_guard/data/finding_patterns.json), in the installed
-package too, so a front end's tests can say which it has not translated. A message not yet
-given a pattern is not in it ([Known gaps](design/known-gaps.md)).
+package too, so a front end's tests can say which it has not translated. A text with no `said` is
+its own pattern where it has no values: look it up with each brace doubled. Where it is not in
+the list, it has values and no pattern yet, as most messages have today
+([Known gaps](design/known-gaps.md)): show the English, as wherever you have no translation.
 
 ## An app's map, and `parity`
 

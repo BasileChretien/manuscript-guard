@@ -318,8 +318,8 @@ stand, `t(29)=2.05#1` and `#2`. A list has the key `G14|abbreviation-undefined|-
 finding whose code names no subject yet is keyed by its context and says `"key_from":
 "context"`. The text the commands print does not change.
 
-**What a message is made of.** Where a finding's message or hint has values in it, `check --json`
-gives them apart under `said`, with the pattern they stand in, for a front end in another
+**What a message is made of.** Where a finding's message or hint has values in it and has been
+given a pattern, `check --json` gives both apart under `said`, for a front end in another
 language ([serve.md](serve.md#a-finding-in-another-language)). `audit` and `compare` do not yet.
 
 **The words.** G6 and G14 read a project's manuscript, so the paper is put into one made for

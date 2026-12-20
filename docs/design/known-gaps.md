@@ -17011,6 +17011,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     What `audit --json` and `compare --json` print has no `said` at all. Pinned by
     `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern` and
     `tests/test_said.py::test_an_audit_gives_no_pattern_yet`.
+  - A value given with a pattern may itself hold English words, which a translation then shows
+    as they are: what breaks a paragraph ("display maths"), for instance. The count does not see
+    them (round 1 of #1204). Pinned by
+    `tests/test_said.py::test_some_values_are_words_of_the_english_yet`.
   - What a job's Python prints before the tool has started (a message of Python's own while it
     loads it), and what a program the command starts writes straight into the command's output,
     are in their own encoding, as into a pipe at the terminal: `serve` reads them as UTF-8, and

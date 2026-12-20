@@ -34,9 +34,10 @@ made by `say`, for words a translation has to change too: "its 95% interval". Wo
 with a number are two patterns, "1 such file is" and "{count} such files are", since many
 languages do not make a plural with a letter.
 
-**`check --json` gives them beside the text.** A finding with values has `said`, with the
-`pattern` and the `values` of its `message`, its `hint` or both. A text with no values has none: it is its own
-pattern, its braces doubled. The text stays where it was.
+**`check --json` gives them beside the text.** A finding made with `say` has `said`, with the
+`pattern` and the `values` of its `message`, its `hint` or both. A text with no values has none:
+it is its own pattern, its braces doubled. A text with values and no pattern yet has none either,
+and is not in the list below. The text stays where it was.
 
 **The list is derived.** `tools/finding_patterns.py` reads the source and writes every pattern to
 `data/finding_patterns.json`, as `tools/finding_codes.py` writes the codes. A translator works
@@ -45,7 +46,9 @@ from it, and a front end can tell what has no translation yet, and shows the Eng
 **What is left is counted by file.** `tests/data/findings_left.json` holds how many messages and
 hints of each file have no pattern yet. A test fails where a file has more than it says, and the
 tool lowers a count and never raises one. A finding made new is so written with `say` from its
-first day.
+first day. A finding made again with other words, by `dataclasses.replace`, is counted as a new
+one is, and what is put after a message, "[not due until drafting]", keeps its pattern as a value
+of the new one (round 1 of #1204).
 
 **A change in the values keeps the pattern.** A key or token in what a finding says is withheld,
 and a hint's binding is spelled `\mg{...}` for a LaTeX manuscript. `said.reworded` makes such a

@@ -6,9 +6,13 @@ from __future__ import annotations
 import copy
 import json
 import pickle
+from pathlib import Path
 
 from manuscript_guard.auditing.report import Item
-from manuscript_guard.findings import Finding
+from manuscript_guard.contracts.values import Value
+from manuscript_guard.findings import Finding, Report
+from manuscript_guard.gates.numbers_file import _splits
+from manuscript_guard.policy import apply_stage
 from manuscript_guard.said import Said, filled, made_of, reworded, say
 from manuscript_guard.sent.keys import WITHHELD
 
@@ -72,6 +76,27 @@ def test_json_gives_the_pattern_and_the_values_of_what_a_finding_says() -> None:
     assert made.pop("said") == {"message": {
         "pattern": "{count} rows of {file} are empty", "values": {"count": 3, "file": "t.csv"}}}
     assert json.dumps(made) == json.dumps(plain), "and nothing else of it changes, its key too"
+
+
+def test_a_finding_not_due_yet_keeps_the_pattern_of_what_it_says() -> None:
+    text = say("{text} is not bound to any source", text="'5'")
+    report = Report((Finding("G2", "unclassified-number", text),))
+    found = apply_stage(report, "design")[0].findings[0]
+    assert found.message == "'5' is not bound to any source  [not due until drafting]"
+    assert found.as_dict()["said"]["message"] == {
+        "pattern": "{said}  [not due until {due}]",
+        "values": {"said": made_of(text), "due": "drafting"}}  # fmt: skip
+
+
+def test_some_values_are_words_of_the_english_yet() -> None:
+    """A value's display maths is named by a text and not by a sentence of its own."""
+    assert made_of(_splits(_value("a\nb"))) is None
+    assert isinstance(_splits(_value("a\nb")), Said)
+    assert not isinstance(_splits(_value("$$x$$")), Said)
+
+
+def _value(display: str) -> Value:
+    return Value(key="a.b", value=display, display=display, origin="results", source=Path("a"))
 
 
 def test_an_audit_gives_no_pattern_yet() -> None:

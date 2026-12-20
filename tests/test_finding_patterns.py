@@ -57,6 +57,10 @@ def test_no_file_gains_a_message_without_a_pattern() -> None:
 
 
 SOURCE = """
+import dataclasses
+from dataclasses import replace
+from dataclasses import replace as _again
+
 from manuscript_guard.findings import Finding
 from manuscript_guard.said import say
 
@@ -74,6 +78,14 @@ def check(n, name, odd):
     _helper("a-b", "no file", hint="put one there" if odd else None)
     _helper("a-b", "the " + name)
     _helper("a-b", say(CALL))
+
+
+def later(finding, name):
+    first = replace(finding, message=f"{finding.message}, as {name} says")
+    _again(first, hint=f"ask {name}")
+    dataclasses.replace(first, hint="ask " + name, severity="info")
+    replace(first, message=say("{said}, again", said=first.message), hint="ask again")
+    return first.message.replace("a", "b")
 """
 
 
@@ -94,6 +106,8 @@ def test_the_source_is_read_for_patterns_and_for_what_has_none(tmp_path, call, w
     read = _tool().Reader(home).all()
     assert {"{count} row", "{count} rows", "bind {{it}}", "no file", "put one there"} <= (
         read.patterns)
-    assert {(where, part) for where, _line, part in read.left} == {("gates/one.py", "message")}
-    assert len(read.left) == 2, "the f-string and the text put together"
+    assert {"{said}, again", "ask again"} <= read.patterns
+    assert {where for where, _line, _part in read.left} == {"gates/one.py"}
+    assert sorted(part for _where, _line, part in read.left) == [
+        "hint", "hint", "message", "message", "message"], "each f-string, each text put together"
     assert any(wrong in said for said in read.wrong) if wrong else read.wrong == []

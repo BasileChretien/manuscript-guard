@@ -11,10 +11,11 @@ list and a front end can tell what has no translation yet. The file is never edi
 
 A message or a hint is what is given as one to `Finding` or `Question`, or to a class or a
 function that takes a `code` and a `message` (an item of the audit's report, a gate's own
-helper), read through a conditional, an `or`, a name bound in the function or the module, a
-dictionary's values and what a helper returns. One made any other way, as an f-string, has no
-pattern: it is counted in `tests/data/findings_left.json` by its file. This command lowers
-those counts and never raises one: a new message is written with `say`.
+helper), or what `dataclasses.replace` puts in the place of a finding's own, read through a
+conditional, an `or`, a name bound in the function or the module, a dictionary's values and
+what a helper returns. One made any other way, as an f-string, has no pattern: it is counted in
+`tests/data/findings_left.json` by its file. This command lowers those counts and never raises
+one: a new message is written with `say`.
 """
 
 from __future__ import annotations
@@ -38,6 +39,8 @@ PARTS = ("message", "hint")
 ALSO = frozenset({"_note", "_unresolved"})
 #: What hands back the sentence it is given with its values reworded alone (`said.reworded`).
 REWORDS = frozenset({"reworded", "spell"})
+#: What `dataclasses.replace` takes, by name alone: a finding made again with other words.
+REPLACED: dict[str, int | None] = {part: None for part in PARTS}
 #: The classes and functions that take a `code` and a `message` and say neither to a person.
 NOT = frozenset({"Keyed"})
 
@@ -57,6 +60,8 @@ class Module:
     walk: Any = None
     #: Whether its `say` is the one of `manuscript_guard.said`, and no function of its own.
     says: bool = False
+    #: The names it gives `dataclasses.replace`.
+    replaces: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -87,12 +92,19 @@ def _keywords(node: ast.AST) -> list[str]:
     return []
 
 
+def _imported(tree: ast.Module, home: str, name: str) -> frozenset[str]:
+    """The names a file gives `name` of the module `home`."""
+    return frozenset(
+        alias.asname or alias.name
+        for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == home
+        for alias in node.names if alias.name == name)  # fmt: skip
+
+
 def _module(path: Path, codes) -> Module:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     made = Module(path, tree, walk=codes.Walk())
-    made.says = any(isinstance(node, ast.ImportFrom) and node.module == "manuscript_guard.said"
-                    and any(alias.name == "say" and alias.asname is None for alias in node.names)
-                    for node in ast.walk(tree))  # fmt: skip
+    made.says = "say" in _imported(tree, "manuscript_guard.said", "say")
+    made.replaces = _imported(tree, "dataclasses", "replace")
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
@@ -170,6 +182,8 @@ class Reader:
             self._say(call, module)
         name = self.codes.called(call) or ""
         takes = module.takes.get(name) or self.takes.get(name)
+        if _is_replace(call, module):
+            takes = REPLACED
         if takes is None:
             return
         for part, at in takes.items():
@@ -267,6 +281,15 @@ class Reader:
             yield "left", ""
         for returned, function, home in held:
             yield from self._said(returned, function, home, depth + 1)
+
+
+def _is_replace(call: ast.Call, module: Module) -> bool:
+    """Whether a call is of `dataclasses.replace`, and not of a string's own `replace`."""
+    func = call.func
+    if isinstance(func, ast.Attribute):
+        return (func.attr == "replace" and isinstance(func.value, ast.Name)
+                and func.value.id == "dataclasses")  # fmt: skip
+    return isinstance(func, ast.Name) and func.id in module.replaces
 
 
 def _is_say(call: ast.Call, module: Module) -> bool:

@@ -43,6 +43,7 @@ from dataclasses import dataclass
 
 from manuscript_guard.gates.quotations import _ELIDED, _SIC, words_in
 from manuscript_guard.literature.sources import WORDS_BESIDE, _words_of, normalise
+from manuscript_guard.said import say
 
 #: The fewest words a quote holds, unless it is a heading's title: the fewest G7 wants beside
 #: a value for the quote to show what the value is of.
@@ -256,11 +257,13 @@ def short_said(findings: Iterable[Mapping[str, object]], ids: Iterable[str]) -> 
     """What `too_short` finds of the findings `ids`, as the seal and `check` say it: "1 too
     short (h6: 3 words, 4 needed)", or nothing where none is."""
     counts = {str(finding["id"]): too_short(finding) for finding in findings}
-    short = [f"{ident}: {counts[ident]} word{'' if counts[ident] == 1 else 's'}"
+    short = [say("{id}: {count} word" if counts[ident] == 1 else "{id}: {count} words",
+                 id=ident, count=counts[ident])
              for ident in ids if counts.get(ident) is not None]  # fmt: skip
     if not short:
         return ""
-    return f"{len(short)} too short ({', '.join(short)}, {QUOTE_WORDS} needed)"
+    return say("{count} too short ({short}, {needed} needed)", count=len(short), short=short,
+               needed=QUOTE_WORDS)  # fmt: skip
 
 
 def quoted(finding: Mapping[str, object]) -> bool:

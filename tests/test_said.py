@@ -14,7 +14,7 @@ from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.lookups import _details
 from manuscript_guard.gates.numbers_file import _splits
 from manuscript_guard.policy import apply_stage
-from manuscript_guard.said import Said, anded, filled, in_turn, made_of, reworded, say
+from manuscript_guard.said import Said, anded, filled, in_turn, made_of, ored, reworded, say
 from manuscript_guard.sent.keys import WITHHELD
 
 TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
@@ -62,17 +62,18 @@ def test_a_sentence_with_no_values_says_nothing_more_of_itself() -> None:
 def test_parts_joined_by_a_word_are_each_a_sentence_still() -> None:
     parts = [say("volume {volume}", volume="3"), "doi:10.1/x", say("no identifier")]
     assert anded(parts) == "volume 3 and doi:10.1/x and no identifier"
+    assert ored(parts) == "volume 3 or doi:10.1/x or no identifier"
     assert in_turn(parts) == "volume 3; doi:10.1/x; no identifier"
     assert made_of(in_turn(parts[:2])) == {"pattern": "{first}; {rest}", "values": {
         "first": {"pattern": "volume {volume}", "values": {"volume": "3"}},
         "rest": "doi:10.1/x"}}  # fmt: skip
-    assert anded(parts[:1]) is parts[0] and anded([]) == in_turn([]) == ""
+    assert anded(parts[:1]) is parts[0] and anded([]) == ored([]) == in_turn([]) == ""
 
 
 def test_hundreds_of_parts_are_written_as_json() -> None:
     """A few long readings of one entry can give as many quotes that are not found."""
     parts = [say("quote {n}", n=n) for n in range(2000)]
-    for joined, between in ((in_turn(parts), "; "), (anded(parts), " and ")):
+    for joined, between in ((in_turn(parts), "; "), (anded(parts), " and "), (ored(parts), " or ")):
         assert joined == between.join(parts)
         said = json.loads(json.dumps(_finding(joined).as_dict()))["said"]["message"]
         assert str(said).count("'quote {n}'") == 2000

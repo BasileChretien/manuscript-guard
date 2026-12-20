@@ -28,6 +28,7 @@ from manuscript_guard.contracts import ContractError
 from manuscript_guard.contracts._schema import read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 
 REVIEW = Path("design") / "methods_review.yaml"
@@ -109,7 +110,8 @@ class Method:
     @property
     def named(self) -> str:
         """How a finding names it: its study, its field, and where it is in the file."""
-        return f"@{self.citekey}, {self.what} (study {self.study}, method {self.number})"
+        return say("@{citekey}, {what} (study {study}, method {number})", citekey=self.citekey,
+                   what=self.what, study=self.study, number=self.number)  # fmt: skip
 
 
 @dataclass(frozen=True)

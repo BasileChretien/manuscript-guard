@@ -57,6 +57,7 @@ from manuscript_guard.digests import sha256_of
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.numbers import is_supplementary, source_files
 from manuscript_guard.paths import SOURCE_SUFFIXES
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.placeholders import parse, substitute
 from manuscript_guard.text.section_names import methods_sections
@@ -654,8 +655,10 @@ def check_methods(
                 gate=GATE,
                 code="methods-never-reconciled",
                 severity=WARN,
-                message=f"the Methods have never been read against the {len(current)} "
-                f"analysis file(s)",
+                message=say(
+                    "the Methods have never been read against the {count} analysis file(s)",
+                    count=len(current),
+                ),
                 path=lock_path(project),
                 hint="read the Methods against the code, then run "
                 "`manuscript-guard methods --reconcile`",
@@ -784,8 +787,10 @@ def _pairs(project: Project, results: Results, lock: dict | None) -> Report:
                 Finding(
                     gate=GATE,
                     code="method-claim-empty",
-                    message=f"{_anchors(claim.steps)} claims no text: nothing stands before it "
-                    f"in its paragraph",
+                    message=say(
+                        "{anchors} claims no text: nothing stands before it in its paragraph",
+                        anchors=_anchors(claim.steps),
+                    ),
                     hint="put the anchor at the end of the text that describes the step",
                     path=claim.path,
                     line=claim.anchor_line,
@@ -811,11 +816,16 @@ def _pairs(project: Project, results: Results, lock: dict | None) -> Report:
                 gate=GATE,
                 code="method-step-undescribed",
                 severity=WARN,
-                message=f"step {name!r} ran, and no text in the manuscript points at it",
+                message=say(
+                    "step {name} ran, and no text in the manuscript points at it", name=repr(name)
+                ),
                 path=project.root / step.script,
                 line=step.lines[0] if step.lines else None,
-                hint=f"end the Methods text that describes it with {{{{method.{name}}}}}, or "
-                "take the mark off the code",
+                hint=say(
+                    "end the Methods text that describes it with {{{{method.{name}}}}}, or "
+                    "take the mark off the code",
+                    name=name,
+                ),
             )
         )
     findings += _code_step_findings(project, results)
@@ -858,21 +868,37 @@ def _code_step_findings(project: Project, results: Results) -> list[Finding]:
             out.append(Finding(
                 gate=GATE,
                 code="method-code-missing",
-                message=f"step {name!r} names {step.function} in {step.script}, which is not "
-                f"there now",
-                hint=f"restore it as it was at {step.at}, or name the code that produced the "
-                "results in `code_step()` and run the script again",
+                message=say(
+                    "step {name} names {function} in {script}, which is not there now",
+                    name=repr(name),
+                    function=step.function,
+                    script=step.script,
+                ),
+                hint=say(
+                    "restore it as it was at {at}, or name the code that produced the "
+                    "results in `code_step()` and run the script again",
+                    at=step.at,
+                ),
                 **where,
             ))  # fmt: skip
         elif now["digest"] != step.digest:
             out.append(Finding(
                 gate=GATE,
                 code="method-code-changed",
-                message=f"{step.function} in {step.script} is no longer the code step {name!r} "
-                f"recorded from {step.at}, so the Methods would be shown beside code that did "
-                "not produce the results",
-                hint=f"bring the code back to {step.at}; if the results were made again with "
-                "the new code, name that commit in `code_step()` and run the script again",
+                message=say(
+                    "{function} in {script} is no longer the code step {name} "
+                    "recorded from {at}, so the Methods would be shown beside code that did "
+                    "not produce the results",
+                    function=step.function,
+                    script=step.script,
+                    name=repr(name),
+                    at=step.at,
+                ),
+                hint=say(
+                    "bring the code back to {at}; if the results were made again with "
+                    "the new code, name that commit in `code_step()` and run the script again",
+                    at=step.at,
+                ),
                 **where,
             ))  # fmt: skip
         if step.unchecked:
@@ -880,9 +906,17 @@ def _code_step_findings(project: Project, results: Results) -> list[Finding]:
                 gate=GATE,
                 code="method-code-unchecked",
                 severity=WARN,
-                message=f"step {name!r} was recorded without holding {step.function} to "
-                f"{step.at}: {step.unchecked}",
-                hint=f"run the script where the git repository that holds {step.script} is",
+                message=say(
+                    "step {name} was recorded without holding {function} to {at}: {unchecked}",
+                    name=repr(name),
+                    function=step.function,
+                    at=step.at,
+                    unchecked=step.unchecked,
+                ),
+                hint=say(
+                    "run the script where the git repository that holds {script} is",
+                    script=step.script,
+                ),
                 **where,
             ))  # fmt: skip
     return out
@@ -916,48 +950,64 @@ def _anchors(steps: tuple[str, ...]) -> str:
 
 def _pair_finding(pair: Pair, where: dict) -> Finding | None:
     step, claim = pair.step, pair.claim
-    reconcile_hint = (
-        f"read it against {pair.found.where if pair.found else ''}, then "
-        f"`manuscript-guard methods --reconcile {step}`"
+    code_at = pair.found.where if pair.found else ""
+    again = say(
+        "re-read it against {where}, then `manuscript-guard methods --reconcile {step}`",
+        where=code_at,
+        step=step,
     )
     if pair.standing == "unknown":
         return Finding(
             gate=GATE,
             code="method-step-unknown",
-            message=f"{{{{method.{step}}}}} names no step the analysis ran",
-            hint=f'mark the code with `with em.step("{step}"):` (R: `em$step("{step}", {{ ... '
-            "})`) and run it again; a step in a branch the run did not take is not recorded. "
-            f'For code an earlier pinned run executed, `em.code_step("{step}", <file>, '
-            "<function>, at=<commit>)`",
+            message=say("{{{{method.{step}}}}} names no step the analysis ran", step=step),
+            hint=say(
+                'mark the code with `with em.step("{step}"):` (R: `em$step("{step}", {{ ... '
+                "}})`) and run it again; a step in a branch the run did not take is not recorded. "
+                'For code an earlier pinned run executed, `em.code_step("{step}", <file>, '
+                "<function>, at=<commit>)`",
+                step=step,
+            ),
             **where,
         )
     if pair.standing == "unread":
         return Finding(
             gate=GATE,
             code="method-pair-unread",
-            message=f"the text pointing at step {step!r} has never been read against its code",
+            message=say(
+                "the text pointing at step {step} has never been read against its code",
+                step=repr(step),
+            ),
             context=_excerpt(claim.text),
-            hint=reconcile_hint,
+            hint=say(
+                "read it against {where}, then `manuscript-guard methods --reconcile {step}`",
+                where=code_at,
+                step=step,
+            ),
             **where,
         )
     if pair.standing == "code":
         return Finding(
             gate=GATE,
             code="method-step-changed",
-            message=f"step {step!r} changed after the text pointing at it was last read "
-            f"against it",
+            message=say(
+                "step {step} changed after the text pointing at it was last read against it",
+                step=repr(step),
+            ),
             context=_excerpt(claim.text),
-            hint="re-" + reconcile_hint,
+            hint=again,
             **where,
         )
     if pair.standing == "claim":
         return Finding(
             gate=GATE,
             code="method-claim-changed",
-            message=f"the text pointing at step {step!r} changed after it was last read "
-            f"against the code",
+            message=say(
+                "the text pointing at step {step} changed after it was last read against the code",
+                step=repr(step),
+            ),
             context=f"was: {_excerpt(pair.was or '')}",
-            hint="re-" + reconcile_hint,
+            hint=again,
             **where,
         )
     return None
@@ -1059,7 +1109,9 @@ def _compare_parameters(
                 gate=GATE,
                 code="methods-parameter-absent",
                 severity=WARN,
-                message=f"the Methods do not mention {name} = {expected}",
+                message=say(
+                    "the Methods do not mention {name} = {expected}", name=name, expected=expected
+                ),
                 path=lock_path(project),
                 hint="either the Methods, the main text's or the supplement's, should state "
                 "it, or it should not be in the lock",

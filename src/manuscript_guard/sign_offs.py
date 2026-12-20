@@ -160,7 +160,8 @@ def sign(project: Project, signable: Signable, person: Holder, note: str | None 
         "person": person.name,
         "signed_on": date.today().isoformat(),
         "signed_sha256": signable.digest,
-        "said": [finding.message for finding in signable.findings],
+        # Its text alone: YAML does not write a sentence that keeps its pattern (`said.Said`).
+        "said": [str(finding.message) for finding in signable.findings],
     }
     if person.orcid:
         record["orcid"] = str(person.orcid)

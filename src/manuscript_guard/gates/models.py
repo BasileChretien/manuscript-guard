@@ -32,7 +32,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.language import _hidden
 from manuscript_guard.gates.numbers import source_files
-from manuscript_guard.said import reworded
+from manuscript_guard.said import ored, reworded, say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 from manuscript_guard.text.blocks import Unprinted
 from manuscript_guard.text.reader import LATEX, bound_files, manuscript_format
@@ -155,7 +155,7 @@ def _finding(model: Model, code: str, message: str, hint: str, *, warn: bool = F
     return Finding(
         gate=GATE,
         code=code,
-        message=f"model {model.key!r}: {message}",
+        message=say("model {key}: {message}", key=repr(model.key), message=message),
         path=model.source,
         hint=hint,
         **({"severity": WARN} if warn else {}),
@@ -174,8 +174,12 @@ def _observed(name: str, variable: Variable) -> Report:
                 Finding(
                     gate=GATE,
                     code="variable-level-undeclared",
-                    message=f"variable {name!r} takes {', '.join(map(repr, extra))} in the "
-                    f"data, which its declared levels do not include",
+                    message=say(
+                        "variable {name} takes {levels} in the "
+                        "data, which its declared levels do not include",
+                        name=repr(name),
+                        levels=[repr(one) for one in extra],
+                    ),
                     path=variable.source,
                     hint="declare the level, or recode it before the model reads the data",
                 )
@@ -185,8 +189,12 @@ def _observed(name: str, variable: Variable) -> Report:
             Finding(
                 gate=GATE,
                 code="variable-not-binary",
-                message=f"variable {name!r} is declared binary and takes "
-                f"{observed['distinct']} distinct values in the data",
+                message=say(
+                    "variable {name} is declared binary and takes "
+                    "{distinct} distinct values in the data",
+                    name=repr(name),
+                    distinct=observed["distinct"],
+                ),
                 path=variable.source,
                 hint="declare the kind it is, or derive the binary variable the model means",
             )
@@ -217,13 +225,21 @@ def _unit(model: Model) -> list[Finding]:
     if clustered or model.engine.get("class") in GROUPED_FITS:
         return []
     column, units = model.unit["column"], model.unit["units"]
-    how = f"({model.covariance})" if model.covariance else "(no covariance type recorded)"
     return [
         _finding(
             model,
             "unit-rows-independent",
-            f"it was fitted on {model.n_used} rows of {units} {column} values, and its "
-            f"standard errors take each row as independent {how}",
+            say(
+                "it was fitted on {n_used} rows of {units} {column} values, and its standard "
+                "errors take each row as independent ({covariance})"
+                if model.covariance
+                else "it was fitted on {n_used} rows of {units} {column} values, and its "
+                "standard errors take each row as independent (no covariance type recorded)",
+                n_used=model.n_used,
+                units=units,
+                column=column,
+                covariance=model.covariance,
+            ),
             "fit standard errors clustered by the unit (in statsmodels, "
             ".fit(cov_type='cluster', cov_kwds={'groups': ...})), or a mixed model; and if "
             "each unit should have one row, find why the data hold more",
@@ -259,9 +275,14 @@ def _rows_compared(models: dict[str, Model]) -> list[Finding]:
                 _finding(
                     larger,
                     "models-on-different-rows",
-                    f"its terms include all of {smaller.key!r}'s, for the same outcome, and the "
-                    f"two were fitted on different rows ({larger.n_used} and {smaller.n_used} "
-                    f"used): the change between their estimates is partly the rows'",
+                    say(
+                        "its terms include all of {key}'s, for the same outcome, and the "
+                        "two were fitted on different rows ({n_used} and {n_smaller} "
+                        "used): the change between their estimates is partly the rows'",
+                        key=repr(smaller.key),
+                        n_used=larger.n_used,
+                        n_smaller=smaller.n_used,
+                    ),
                     "fit both on the rows the larger model uses (drop the rows missing a "
                     "covariate before fitting either), or say in the Methods why they differ",
                     warn=True,
@@ -307,8 +328,11 @@ def _poisson_of_binary(model: Model, engine, variables: dict[str, Variable]) -> 
         _finding(
             model,
             "poisson-binary-variance",
-            f"a Poisson regression of a binary outcome with {model.covariance} standard "
-            f"errors, which overstate the error of its risk ratio",
+            say(
+                "a Poisson regression of a binary outcome with {covariance} standard "
+                "errors, which overstate the error of its risk ratio",
+                covariance=model.covariance,
+            ),
             "fit it with a robust (sandwich) variance, in statsmodels .fit(cov_type='HC0'), "
             "or a log-binomial model; in R the card cannot see a variance computed beside the "
             "fit (sandwich::vcovHC), so this stays for a modified Poisson model, and the fit "
@@ -327,8 +351,10 @@ def _model(model: Model, variables: dict[str, Variable], referenced: set[str]) -
             _finding(
                 model,
                 "model-engine-unknown",
-                f"no entry in the toolkit's list of models describes this fit "
-                f"({', '.join(f'{k}={v}' for k, v in sorted(model.engine.items()))})",
+                say(
+                    "no entry in the toolkit's list of models describes this fit ({engine})",
+                    engine=[f"{k}={v}" for k, v in sorted(model.engine.items())],
+                ),
                 "its outcome cannot be checked against its kind; the list is "
                 "src/manuscript_guard/data/models.yaml",
                 warn=True,
@@ -341,7 +367,7 @@ def _model(model: Model, variables: dict[str, Variable], referenced: set[str]) -
             _finding(
                 model,
                 "model-variable-undeclared",
-                f"{name!r} is read by the model and never declared",
+                say("{name} is read by the model and never declared", name=repr(name)),
                 "declare it with variable(), with the kind it is meant to be: the kind is "
                 "what everything else here is checked against",
             )
@@ -378,8 +404,12 @@ def _model(model: Model, variables: dict[str, Variable], referenced: set[str]) -
                     _finding(
                         model,
                         "model-empty-level",
-                        f"no events at level {level!r} of {name!r}: its coefficient cannot be "
-                        f"estimated (separation)",
+                        say(
+                            "no events at level {level} of {name}: its coefficient cannot be "
+                            "estimated (separation)",
+                            level=repr(level),
+                            name=repr(name),
+                        ),
                         "merge the level with a neighbour, or say how the model handles it",
                     )
                 )
@@ -392,8 +422,13 @@ def _model(model: Model, variables: dict[str, Variable], referenced: set[str]) -
                 _finding(
                     model,
                     "model-few-events",
-                    f"{fewer} events for {model.parameters} coefficient(s), fewer than "
-                    f"{EVENTS_PER_PARAMETER} each",
+                    say(
+                        "{fewer} events for {parameters} coefficient(s), fewer than "
+                        "{needed} each",
+                        fewer=fewer,
+                        parameters=model.parameters,
+                        needed=EVENTS_PER_PARAMETER,
+                    ),
                     "the estimates may be unstable; fewer terms, or a penalised fit, and say so",
                     warn=True,
                 )
@@ -403,10 +438,17 @@ def _model(model: Model, variables: dict[str, Variable], referenced: set[str]) -
             _finding(
                 model,
                 "model-rows-dropped",
-                f"{model.n_dropped} of {model.n_input} rows were dropped, for missing values, "
-                f"and the manuscript never says how many",
-                f"bind {{{{results.model.{model.key}.n_dropped}}}} where the Methods or the "
-                f"Results say how missing data were handled",
+                say(
+                    "{n_dropped} of {n_input} rows were dropped, for missing values, "
+                    "and the manuscript never says how many",
+                    n_dropped=model.n_dropped,
+                    n_input=model.n_input,
+                ),
+                say(
+                    "bind {{{{results.model.{key}.n_dropped}}}} where the Methods or the "
+                    "Results say how missing data were handled",
+                    key=model.key,
+                ),
             )
         )
     return Report(tuple(findings))
@@ -433,8 +475,13 @@ def _outcome(model: Model, engine: Engine, variables: dict[str, Variable]) -> li
                 _finding(
                     model,
                     "model-outcome-kind",
-                    f"a {engine.kind} of grouped data, where {declared.label!r} holds the "
-                    f"events or the trials of each row; it is declared {declared.kind}",
+                    say(
+                        "a {kind} of grouped data, where {label} holds the "
+                        "events or the trials of each row; it is declared {declared}",
+                        kind=engine.kind,
+                        label=repr(declared.label),
+                        declared=declared.kind,
+                    ),
                     "declare it a count: in grouped data the binary outcome is each "
                     "trial's, not this column's",
                 )
@@ -444,9 +491,14 @@ def _outcome(model: Model, engine: Engine, variables: dict[str, Variable]) -> li
                 _finding(
                     model,
                     "model-outcome-kind",
-                    f"a {engine.kind} of {declared.label!r}, which is declared "
-                    f"{declared.kind}; a {engine.kind} is for a "
-                    f"{' or '.join(engine.outcome)} outcome",
+                    say(
+                        "a {kind} of {label}, which is declared {declared}; a {kind} is for "
+                        "a {outcome} outcome",
+                        kind=engine.kind,
+                        label=repr(declared.label),
+                        declared=declared.kind,
+                        outcome=ored(engine.outcome),
+                    ),
                     "fit a model for this kind of outcome, or declare the kind the outcome is",
                 )
             )
@@ -463,7 +515,11 @@ def _entered(model: Model, record: dict, variable: Variable) -> list[Finding]:
                 _finding(
                     model,
                     "model-number-as-categories",
-                    f"{label!r} is declared {kind} and entered as categories",
+                    say(
+                        "{label} is declared {kind} and entered as categories",
+                        label=repr(label),
+                        kind=kind,
+                    ),
                     "if the categories are meant, declare the cut points and say why",
                     warn=True,
                 )
@@ -475,8 +531,12 @@ def _entered(model: Model, record: dict, variable: Variable) -> list[Finding]:
                     _finding(
                         model,
                         "model-level-undeclared",
-                        f"{label!r} entered with level(s) {', '.join(map(repr, extra))}, which "
-                        f"it is not declared to have",
+                        say(
+                            "{label} entered with level(s) {levels}, which "
+                            "it is not declared to have",
+                            label=repr(label),
+                            levels=[repr(one) for one in extra],
+                        ),
                         "declare the level, or recode it before the fit",
                     )
                 )
@@ -486,8 +546,13 @@ def _entered(model: Model, record: dict, variable: Variable) -> list[Finding]:
                 _finding(
                     model,
                     "model-reference",
-                    f"{label!r} has reference {fitted!r} in the fit and {variable.reference!r} "
-                    f"in its declaration",
+                    say(
+                        "{label} has reference {fitted} in the fit and {reference} "
+                        "in its declaration",
+                        label=repr(label),
+                        fitted=repr(fitted),
+                        reference=repr(variable.reference),
+                    ),
                     "set the reference in the formula, e.g. C(x, Treatment('level')) or relevel()",
                 )
             )
@@ -497,8 +562,11 @@ def _entered(model: Model, record: dict, variable: Variable) -> list[Finding]:
             _finding(
                 model,
                 "model-categories-as-number",
-                f"{label!r} is declared categorical and entered as a number, as one slope "
-                f"across codes that have no order",
+                say(
+                    "{label} is declared categorical and entered as a number, as one slope "
+                    "across codes that have no order",
+                    label=repr(label),
+                ),
                 "enter it as categories: C(x) in a formula, or factor(x) in R",
             )
         ]
@@ -507,8 +575,11 @@ def _entered(model: Model, record: dict, variable: Variable) -> list[Finding]:
             _finding(
                 model,
                 "model-ordinal-as-trend",
-                f"{label!r} is ordinal and entered as a number: a linear trend across its "
-                f"levels, equally spaced",
+                say(
+                    "{label} is ordinal and entered as a number: a linear trend across its "
+                    "levels, equally spaced",
+                    label=repr(label),
+                ),
                 "if a trend is meant, the Methods should say so; otherwise enter it as categories",
                 warn=True,
             )
@@ -520,8 +591,12 @@ def _entered(model: Model, record: dict, variable: Variable) -> list[Finding]:
                 _finding(
                     model,
                     "model-binary-as-number",
-                    f"{label!r} is binary and entered as a number, and its values "
-                    f"({', '.join(map(repr, seen))}) are not 0 and 1",
+                    say(
+                        "{label} is binary and entered as a number, and its values "
+                        "({seen}) are not 0 and 1",
+                        label=repr(label),
+                        seen=[repr(one) for one in seen],
+                    ),
                     "enter it as categories, or code it 0 and 1",
                 )
             ]
@@ -668,17 +743,21 @@ def _names_in_methods(project: Project, models: dict[str, Model]) -> Report:
                 "col": start - (text.rfind("\n", 0, start) + 1) + 1,
             }
             if kind in fitted:
-                bindings = " or ".join(
-                    f"{{{{results.model.{key}.kind}}}}" for key in fitted[kind]
-                )
+                bindings = ored([f"{{{{results.model.{key}.kind}}}}" for key in fitted[kind]])
                 findings.append(
                     Finding(
                         gate=GATE,
                         code="typed-model-kind",
-                        message=f"the Methods type {kind!r}, the kind of a model the analysis "
-                        f"fitted, rather than bind it",
-                        hint=f"write {bindings}: a typed name stays behind when the model "
-                        "is changed",
+                        message=say(
+                            "the Methods type {kind}, the kind of a model the analysis "
+                            "fitted, rather than bind it",
+                            kind=repr(kind),
+                        ),
+                        hint=say(
+                            "write {bindings}: a typed name stays behind when the model "
+                            "is changed",
+                            bindings=bindings,
+                        ),
                         **where,
                     )
                 )
@@ -687,7 +766,9 @@ def _names_in_methods(project: Project, models: dict[str, Model]) -> Report:
                 Finding(
                     gate=GATE,
                     code="model-kind-unfitted",
-                    message=f"the Methods name a {kind}, and the analysis fitted none",
+                    message=say(
+                        "the Methods name a {kind}, and the analysis fitted none", kind=kind
+                    ),
                     severity=WARN,
                     hint="if the paper fitted it, record it with em.model(); if it names a model "
                     "the paper did not use, there is nothing to do",

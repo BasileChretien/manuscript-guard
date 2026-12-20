@@ -82,7 +82,7 @@ a dash may be a minus, but for a range's between two numbers; and "03/04/2015" i
 of April. A date is looked for in every form a display may take, so 17 January 2015 can be printed
 "2015" from "17 Jan 2015". A copy the ledger
 already calls an abstract is written as one, and for a value the answer names the copy and which
-of the two it is (rounds 1 to 6 of #1206).
+of the two it is (rounds 1 to 7 of #1206).
 
 ## What verifies it
 

@@ -489,6 +489,7 @@ def test_only_the_marks_listed_may_stand_right_beside_a_number() -> None:
     ("was 14.3.10-12 It did not", "14.3", False),
     ("In 2015, 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} people", "2015", False),
     ("in non-CAD 14.3% of them", "14.3", False),
+    ("weighed 60 \u5343\u514b in all", "60", False),
     ("from 10 % \N{EN DASH} 14 % of them", "14", False),
     ("was 5.7% \N{LESS-THAN OR EQUAL TO} HbA1c < 6.5%", "5.7", True),
 ])  # fmt: skip
@@ -536,6 +537,43 @@ def test_a_number_beside_another_mark(text, value, stated) -> None:
      "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} 15", "1.2", False),
     ("Rate 1.2\N{EN DASH}3.4 \N{MULTIPLICATION SIGN} "
      "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} 15", "3.4", False),
+    # Round 7.
+    ("Rate 1.2 to 3.4 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} "
+     "15", "1.2", False),
+    ("Rate 1.2 \N{EN DASH} 3.4 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} 15", "1.2", False),
+    ("Rate 1.2~3.4 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} "
+     "15", "1.2", False),
+    ("Rate 1.2 to 3.4 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} "
+     "15", "15", True),
+    ("Cells 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} (2.1\N{EN DASH}4.4) "
+     "15", "2.1", False),
+    ("Cells 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} (2.1\N{EN DASH}4.4) "
+     "15", "4.4", False),
+    ("Cells 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} (0.4) 15", "0.4", False),
+    ("Cells 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} (2.1\N{EN DASH}4.4) 15", "15", True),
+    ("Kd, M 3.2 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} 15", "3.2", False),
+    ("Kd, M 3.2 10^-9 15", "3.2", False),
+    ("Kd, M 3.2 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} 15", "15", True),
+    ("Kd, M 3.2* \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} "
+     "15", "3.2", False),
+    ("Kd, M 3.2\N{DAGGER} \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} "
+     "15", "3.2", False),
+    ("Cells 3.2 \N{PLUS-MINUS SIGN} 0.4* \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} "
+     "15", "3.2", False),
+    ("Cells 3.2/4.1 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} 15", "3.2", False),
+    ("Cells 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} \N{PLUS-MINUS SIGN} 0.4 "
+     "15", "15", True),
+    ("rs7903146 T 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} 1.37 "
+     "(1.31-1.43)", "1.37", True),
+    ("rs7903146 T 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} 1.37 "
+     "(1.31-1.43)", "1.31", True),
+    # Known gaps: a cell before a bracket that a power follows, or after a star, is refused.
+    ("Cells 14 (3.2 \N{PLUS-MINUS SIGN} 0.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} "
+     "15", "14", False),
+    ("Mean age 54.2* 10(12) 8(9)", "12", False),
+    ("Chloride 2.2* 101.5 8.1", "101.5", False),
+    ("Chloride 2.2* 105 98", "105", False),
 ])  # fmt: skip
 def test_a_cell_beside_another_of_a_table_s_row(row, value, stated) -> None:
     """A limit or a power of ten is of its own cell, and not of the one before or after it."""

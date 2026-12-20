@@ -93,10 +93,14 @@ _POWER = re.compile(rf"""(?:
 #: These words do not: the power of "3.2 (95% CI 2.1 to 4.4) x 10-9" is of all three.
 _JOINING = frozenset({"to", "and", "or", "ci", "sd", "se", "sem", "iqr", "range"})
 _PARTED = re.compile(rf"[=:{_LIMIT}]|\. ")
-#: In a table's row, the cell a power ends: "3.2", "3.2 (2.1-4.4)", "(3.2 +/- 0.4)", "1.2-3.4".
-_OF_ITS_CELL = re.compile(r"""-?[0-9][0-9.,]*%?
-    (?:(?:-|[ ]?(?:\N{PLUS-MINUS SIGN}|\+/-)[ ]?)-?[0-9][0-9.,]*%? | [ ]?[(\[][^()\[\]]*[)\]])*
-    [)\] ]*$""", re.VERBOSE)  # fmt: skip
+#: In a table's row, the cell a power ends, "3.2 (2.1-4.4)", "(3.2 +/- 0.4)", "1.2 to 3.4", and
+#: what its cell holds after it, the "(2.1-4.4)" of "3.2 x 10-9 (2.1-4.4)".
+_CELL_NUMBER = rf"-?[0-9][0-9.,]*%?[*{_NOTE}]*"
+_OF_ITS_CELL = re.compile(rf"""{_CELL_NUMBER}
+    (?:(?:-|[ ]-[ ]|[ ]to[ ]|[ ]?(?:[~/]|\N{{PLUS-MINUS SIGN}}|\+/-)[ ]?){_CELL_NUMBER}
+        | [ ]?[(\[][^()\[\]]*[)\]])*[)\] ]*$""", re.VERBOSE)  # fmt: skip
+_REST_OF_ITS_CELL = re.compile(rf"""(?:[ ]?(?:\N{{PLUS-MINUS SIGN}}|\+/-)[ ]?{_CELL_NUMBER}
+    | [ ]?[(\[][^()\[\]]*[)\]])*""", re.VERBOSE)  # fmt: skip
 
 
 def states_date(quote: str, display: str, dated: Dated) -> bool:
@@ -126,7 +130,7 @@ def _of_a_power(text: str, start: int, end: int, cells: bool) -> bool:
     "(3.2 ± 0.4) x 10-9". A unit's power, "platelets (x 10-9/L) 250", is not of what follows it."""
     for power in _POWER.finditer(text):
         before = text[: power.start()]
-        if cells and re.match(r"\.[0-9]+ ", power.group()):
+        if cells and re.match(r"\.[0-9]+ 10-", power.group()):
             continue  # "12.5 10-15", two cells
         if power.start() < end and power.end() > start:
             return True
@@ -139,7 +143,7 @@ def _of_a_power(text: str, start: int, end: int, cells: bool) -> bool:
             between = text[power.end() : start]
             if not re.search(r"[0-9)\]%] ?$", before) or re.match(r"[)\] ]*[,;]", between):
                 continue  # a unit's, or "P = 3.2 x 10-9, OR 1.23"
-            if cells and not re.match(r" ?(?:\N{PLUS-MINUS SIGN}|\+/-)", between):
+            if cells and start >= _REST_OF_ITS_CELL.match(text, power.end()).end():
                 continue  # the next cell
         between = re.sub(r"\([^()]*\)|\[[^][]*\]", "", between)
         words = re.findall(r"[^\W\d_]+", between)

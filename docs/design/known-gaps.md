@@ -17059,10 +17059,14 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - It refuses a number beside a mark it does not know, such as 14 of "~14%", which `--value "~14%"`
     records, and the end of a range whose units stand between, "5 mg – 14 mg", or "10 % – 14 %",
     since that dash may be a minus. Nor does it take the year of "May 10 2015" or of "In 2015,
-    3.2 × 10⁶ people", 14.3 before a range of references, "14.3.10-12", or after CAD, the disease,
-    which it reads as the currency. Those entries are written by hand. Pinned by
-    `tests/test_record_entry.py::test_the_value_is_the_number_or_the_date_the_quotation_states` and
-    `tests/test_record_entry.py::test_a_number_beside_another_mark`.
+    3.2 × 10⁶ people", 14.3 before a range of references, "14.3.10-12", or 14.3 of "non-CAD
+    14.3%", where it reads the disease as the currency, or 60 of "60 千克", kilograms, whose first
+    character is also a thousand. In a table's row it refuses 14 of "14 (3.2 ± 0.4) × 10⁶", which
+    may be one cell, and a cell that begins with 10 after one with a star, "2.2* 101.5", where the
+    star reads as a times sign. Those entries are written by hand. Pinned by
+    `tests/test_record_entry.py::test_the_value_is_the_number_or_the_date_the_quotation_states`,
+    `tests/test_record_entry.py::test_a_number_beside_another_mark` and
+    `tests/test_record_entry.py::test_a_cell_beside_another_of_a_table_s_row`.
   - A quotation that begins or ends inside a number, "0.5 points" of "−0.5 points", is found in the
     copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
     `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.

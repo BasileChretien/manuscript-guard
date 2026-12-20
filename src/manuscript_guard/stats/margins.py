@@ -64,6 +64,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from manuscript_guard.gates.custodian import _HELD_BACK, held_largest
+from manuscript_guard.said import say
 from manuscript_guard.stats import shares
 from manuscript_guard.text.tables import Table, TableCell
 
@@ -114,9 +115,19 @@ class Member:
     """A count of a line, and where it stands: "row 'Women', column 'Cases'"."""
 
     count: Count
-    name: str
+    #: Its name, or the row and the column of a table's cell, as they are said.
+    place: str | tuple[str, str]
     #: The row it is in, as printed.
     context: str = ""
+
+    @property
+    def name(self) -> str:
+        """Where it stands, in words: made when it is asked for, since a table has as many
+        cells as it likes and a finding names one."""
+        if isinstance(self.place, str):
+            return self.place
+        row, column = self.place
+        return say("row {row}, column {column}", row=row, column=column)
 
 
 @dataclass(frozen=True)
@@ -411,6 +422,11 @@ def table_lines(table: Table) -> list[Line]:
     return [*_row_totals(rows), *_column_totals(rows), *_header_lines(rows)]
 
 
+#: What a total row's other counts are called, one and several, and a total column's.
+_ABOVE = (say("row above it"), say("rows above it"))
+_BEFORE = (say("cell before it"), say("cells before it"))
+
+
 def _row_totals(rows: list[_Row]) -> Iterable[Line]:
     for at, row in enumerate(rows):
         if not row.total:
@@ -422,12 +438,12 @@ def _row_totals(rows: list[_Row]) -> Iterable[Line]:
                 continue
             name = _column(row, column)
             yield Line(
-                Member(total, f"row {row.label!r}, column {name}"),
-                tuple(Member(count, f"row {other.label!r}, column {name}", other.context)
-                      for other, count in zip(above, counts, strict=True)),  # fmt: skip
-                f"the {row.label!r} row, column {name},", "row above it", "rows above it",
-                True, row.context,
-            )
+                Member(total, (repr(row.label), name)),
+                tuple(Member(count, (repr(other.label), name), other.context)
+                      for other, count in zip(above, counts, strict=True)),
+                say("the {row} row, column {column},", row=repr(row.label), column=name),
+                *_ABOVE, True, row.context,
+            )  # fmt: skip
 
 
 def _run_above(rows: list[_Row], at: int) -> list[_Row]:
@@ -449,12 +465,13 @@ def _column_totals(rows: list[_Row]) -> Iterable[Line]:
             if total is None or total.held or len(counts) < 2 or None in counts:
                 continue
             yield Line(
-                Member(total, f"row {row.label!r}, column {_column(row, column)}"),
-                tuple(Member(count, f"row {row.label!r}, column {_column(row, c)}", row.context)
-                      for c, count in zip(between, counts, strict=True)),  # fmt: skip
-                f"the {_column(row, column)} column, row {row.label!r},", "cell before it",
-                "cells before it", True, row.context,
-            )
+                Member(total, (repr(row.label), _column(row, column))),
+                tuple(Member(count, (repr(row.label), _column(row, c)), row.context)
+                      for c, count in zip(between, counts, strict=True)),
+                say("the {column} column, row {row},", column=_column(row, column),
+                    row=repr(row.label)),
+                *_BEFORE, True, row.context,
+            )  # fmt: skip
 
 
 def _closed_by(row: _Row, before: int, column: int) -> list[int]:
@@ -480,12 +497,13 @@ def _header_lines(rows: list[_Row]) -> Iterable[Line]:
             group = " ".join(first.group.split())
             total = Count(n, n, f"n = {n}", first.counts[column].line)
             yield Line(
-                Member(total, f"column {name}"),
-                tuple(Member(count, f"row {row.label!r}, column {name}", row.context)
-                      for row, count in zip(members, counts, strict=True)),  # fmt: skip
-                f"the header of column {name}", f"category of {group!r}",
-                f"categories of {group!r}", False, first.context,
-            )
+                Member(total, say("column {column}", column=name)),
+                tuple(Member(count, (repr(row.label), name), row.context)
+                      for row, count in zip(members, counts, strict=True)),
+                say("the header of column {column}", column=name),
+                say("category of {group}", group=repr(group)),
+                say("categories of {group}", group=repr(group)), False, first.context,
+            )  # fmt: skip
 
 
 # ---------------------------------------------------------------------- the arithmetic
@@ -535,10 +553,15 @@ def said(found: Recovered) -> str:
     """How a count held back is given away."""
     line = found.line
     others = len(line.members) - 1
-    them = (f"the other {line.part} leaves" if others == 1
-            else f"the other {others} {line.parts} leave")  # fmt: skip
-    return (f"{found.member.count.printed} in {found.member.name} can only be {found.value}: "
-            f"{line.of} prints {line.total.count.printed}, and {them} {found.value} of it")
+    return say(
+        "{printed} in {name} can only be {value}: {of} prints {total}, and the other {part} "
+        "leaves {value} of it" if others == 1 else
+        "{printed} in {name} can only be {value}: {of} prints {total}, and the other {others} "
+        "{parts} leave {value} of it",
+        printed=found.member.count.printed, name=found.member.name, value=found.value,
+        of=line.of, total=line.total.count.printed, part=line.part, others=others,
+        parts=line.parts,
+    )  # fmt: skip
 
 
 def sums_off(table: Table) -> list[tuple[Line, str]]:

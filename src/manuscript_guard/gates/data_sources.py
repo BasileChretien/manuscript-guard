@@ -52,6 +52,7 @@ from manuscript_guard.gates.custodian import minimum_cell_count
 from manuscript_guard.gates.journal_quotes import _on_page
 from manuscript_guard.gates.literature import _MODEL_NAME
 from manuscript_guard.policy import INTERNAL_REVIEW, stage_index
+from manuscript_guard.said import in_turn, say
 
 GATE = "G12"
 STATEMENT_GATE = "G4"
@@ -108,7 +109,10 @@ def check_data_sources(project: Project, stage: str) -> Report:
             report = report.with_findings(
                 _warn(
                     "data-source-route-unknown",
-                    f"{source['name']} is chosen, and the record does not say how it is reached",
+                    say(
+                        "{name} is chosen, and the record does not say how it is reached",
+                        name=source["name"],
+                    ),
                     path,
                     "find its access page, and write `access: {route: ...}` with the claim and "
                     "quote that say it",
@@ -139,8 +143,11 @@ def check_statement_sources(project: Project) -> Report:
         Finding(
             STATEMENT_GATE,
             "data-statement-source-unnamed",
-            f"the Data availability statement does not name {source['name']}, which the "
-            f"record of data sources says the data come from",
+            say(
+                "the Data availability statement does not name {name}, which the "
+                "record of data sources says the data come from",
+                name=source["name"],
+            ),
             severity=WARN,
             path=path,
             hint="name the source and its custodian, and how it is reached, by one of the "
@@ -188,24 +195,31 @@ def _not_chosen(name: str, fragment: Fragment, document: dict[str, Any],
                 picked: list[str]) -> Finding:  # fmt: skip
     rejected = {entry["source"] for entry in (document["decision"].get("rejected") or [])}
     if name in rejected:
-        what = "; the record rejected it"
+        what = [say("the record rejected it")]
     elif name in candidates_by_id(document):
-        what = "; the record considered it and did not choose it"
+        what = [say("the record considered it and did not choose it")]
     else:
-        what = ""
+        what = []
     alike = [source for source in picked if slug(source) == slug(name)]
     if alike:
-        hint = (f"the record writes it {alike[0]!r}: give the dataset that name where "
-                f"{fragment.generated_by} declares it")  # fmt: skip
+        hint = say(
+            "the record writes it {alike}: give the dataset that name where {script} declares it",
+            alike=repr(alike[0]),
+            script=fragment.generated_by,
+        )
     else:
-        hint = (f"name the dataset by the id {RECORD.as_posix()} gives the source the analysis "
-                "read; if it read a source the record did not choose, record the choice under "
-                "`decision:`, with who made it and when")  # fmt: skip
+        hint = say(
+            "name the dataset by the id {record} gives the source the analysis "
+            "read; if it read a source the record did not choose, record the choice under "
+            "`decision:`, with who made it and when",
+            record=RECORD.as_posix(),
+        )
     return Finding(
         GATE,
         "dataset-not-chosen",
-        f"dataset {name!r}, which {fragment.path.name} declares, is not a source the record of "
-        f"data sources chose ({', '.join(picked)}){what}",
+        in_turn([say("dataset {name}, which {file} declares, is not a source the record of "
+                     "data sources chose ({picked})", name=repr(name), file=fragment.path.name,
+                     picked=picked), *what]),  # fmt: skip
         severity=WARN,
         path=fragment.path,
         context=f"written {fragment.generated_at} by {fragment.generated_by}",
@@ -252,32 +266,32 @@ def _holding_latex(folder, wanted: re.Pattern[str]):
     return folder / placed[0].path if placed is not None else folder / ENTRY
 
 
-#: What the statement said, as a finding says it, and what to do about it.
-_SAID = {
-    "on request": (
-        "had on request",
-        "say where anyone may download it, with its identifier; if the sentence is about "
-        "something else, the analysis files or the code, say what it is about",
-    ),
-    "publicly": (
-        "publicly available",
-        "say who decides access and how it is asked for; if the sentence is about other data, "
-        "a summary or the analysis files, say what it is about",
-    ),
+#: What the statement said, as a finding says it.
+_SAID = {"on request": say("had on request"), "publicly": say("publicly available")}
+#: And what to do about it.
+_REMEDY = {
+    "on request": "say where anyone may download it, with its identifier; if the sentence is "
+    "about something else, the analysis files or the code, say what it is about",
+    "publicly": "say who decides access and how it is asked for; if the sentence is about other "
+    "data, a summary or the analysis files, say what it is about",
 }
 
 
 def _route_finding(source: dict[str, Any], said: str, path, statement: str) -> Finding:
-    words, hint = _SAID[said]
     return Finding(
         STATEMENT_GATE,
         "data-statement-route-differs",
-        f"the Data availability statement says the data are {words}, and {source['name']} is "
-        f"reached by {route(source)}, as its record says",
+        say(
+            "the Data availability statement says the data are {words}, and {name} is "
+            "reached by {route}, as its record says",
+            words=_SAID[said],
+            name=source["name"],
+            route=route(source),
+        ),
         severity=WARN,
         path=path,
         context=" ".join(statement.split())[:160],
-        hint=hint,
+        hint=_REMEDY[said],
     )
 
 
@@ -289,8 +303,12 @@ def _ids(document: dict[str, Any], path) -> Report:
     findings = [
         _warn(
             "data-source-id-repeated",
-            f"{count} candidates have the id {source_id!r}; the decision, the ranking and the "
-            "history name a source by its id",
+            say(
+                "{count} candidates have the id {source_id}; the decision, the ranking and the "
+                "history name a source by its id",
+                count=count,
+                source_id=repr(source_id),
+            ),
             path,
             "give each candidate an id of its own",
         )
@@ -306,7 +324,10 @@ def _ids(document: dict[str, Any], path) -> Report:
     findings += [
         _warn(
             "data-source-unknown",
-            f"the record names {source_id!r}, which is none of its candidates",
+            say(
+                "the record names {source_id}, which is none of its candidates",
+                source_id=repr(source_id),
+            ),
             path,
             "add the source to `candidates:` with what is known of it, or correct the id",
         )
@@ -325,15 +346,19 @@ def _people(document: dict[str, Any], path) -> Report:
         said.append(("decision.decided_by", decision["decided_by"]))
     for candidate in document["candidates"]:
         source = candidate["id"]
-        said += [(f"{source}: a claim's stated_by", claim["stated_by"])
+        said += [(say("{source}: a claim's stated_by", source=source), claim["stated_by"])
                  for claim in candidate.get("claims") or [] if "stated_by" in claim]  # fmt: skip
-        said += [(f"{source}: a message's sent_by", sent["sent_by"])
+        said += [(say("{source}: a message's sent_by", source=source), sent["sent_by"])
                  for sent in candidate.get("messages") or [] if "sent_by" in sent]  # fmt: skip
     return Report(
         tuple(
             _warn(
                 "data-source-not-a-person",
-                f"{where} is {who!r}, which names a model or a program",
+                say(
+                    "{where} is {who}, which names a model or a program",
+                    where=where,
+                    who=repr(who),
+                ),
                 path,
                 "the author states the question, chooses the data and sends any message; an "
                 "agent proposes and drafts. Write the person's name",
@@ -361,11 +386,18 @@ def _unsourced(candidate: dict[str, Any], path) -> Report:
         (
             _warn(
                 "data-source-unsourced",
-                f"{candidate['name']}: no claim backs {', '.join(missing)}",
+                say(
+                    "{name}: no claim backs {missing}",
+                    name=candidate["name"],
+                    missing=missing,
+                ),
                 path,
-                "add a claim about each, with the page's words, the page stored as text in "
-                f"{PAGES.as_posix()}/, its URL and the date; or, said in a call or a letter, "
-                "who said it and when",
+                say(
+                    "add a claim about each, with the page's words, the page stored as text in "
+                    "{pages}/, its URL and the date; or, said in a call or a letter, "
+                    "who said it and when",
+                    pages=PAGES.as_posix(),
+                ),
             ),
         )
     )
@@ -387,8 +419,13 @@ def _quotes(project: Project, candidate: dict[str, Any], path) -> Report:
             findings.append(
                 _warn(
                     "data-source-quote-not-on-page",
-                    f"{candidate['name']}: the quote for {', '.join(_about(claim))} is not on "
-                    f'{page}: "{shown[:120]}"',
+                    say(
+                        '{name}: the quote for {about} is not on {page}: "{shown}"',
+                        name=candidate["name"],
+                        about=_about(claim),
+                        page=page,
+                        shown=shown[:120],
+                    ),
                     path,
                     "copy the words as the page writes them; if the page changed, store it again "
                     "and read the claim against it",
@@ -399,18 +436,24 @@ def _quotes(project: Project, candidate: dict[str, Any], path) -> Report:
 
 def _page_text(project: Project, page: str, candidate, path, findings: list[Finding]) -> str | None:
     stored = page_path(project, page)
-    if not stored.is_file():
-        reason = "is not stored"
-    else:
+    error = None
+    if stored.is_file():
         try:
             return read_text(stored)
         except ContractError as exc:  # `read_text` says what stopped it, an OSError among them
-            reason = f"cannot be read: {getattr(exc, 'reason', exc)}"
+            error = str(getattr(exc, "reason", exc))
     findings.append(
         _warn(
             "data-source-page-not-stored",
-            f"{candidate['name']}: the page {(PAGES / page).as_posix()} {reason}, so its "
-            "quotes are not checked",
+            say(
+                "{name}: the page {page} is not stored, so its quotes are not checked"
+                if error is None
+                else "{name}: the page {page} cannot be read: {error}, so its quotes are not "
+                "checked",
+                name=candidate["name"],
+                page=(PAGES / page).as_posix(),
+                error=error,
+            ),
             path,
             "save the page you read, as text, under that name",
         )
@@ -428,17 +471,27 @@ def _custodian(project: Project, picked: list[dict[str, Any]], path, stage: str)
     if minimums:
         least, source = max(minimums, key=lambda item: item[0])
         if declared is None or declared < least:
-            has = "declares none" if declared is None else f"declares {declared}"
             findings.append(
                 Finding(
                     GATE,
                     "custodian-rule-undeclared",
-                    f"{source['name']} allows no count below {least} to be published, as its "
-                    f"record says, and paper.yaml's custodian {has}",
+                    say(
+                        "{name} allows no count below {least} to be published, as its "
+                        "record says, and paper.yaml's custodian declares none"
+                        if declared is None
+                        else "{name} allows no count below {least} to be published, as its "
+                        "record says, and paper.yaml's custodian declares {declared}",
+                        name=source["name"],
+                        least=least,
+                        declared=declared,
+                    ),
                     severity=severity,
                     path=project.root / "paper.yaml",
-                    hint=f"write `custodian: {{minimum_cell_count: {least}}}` in paper.yaml, so "
-                    "that G2 fails a smaller count the manuscript binds",
+                    hint=say(
+                        "write `custodian: {{minimum_cell_count: {least}}}` in paper.yaml, so "
+                        "that G2 fails a smaller count the manuscript binds",
+                        least=least,
+                    ),
                 )
             )
     restricting = [s for s in picked if (s.get("terms") or {}).get("restricts_sending") is True]
@@ -449,9 +502,12 @@ def _custodian(project: Project, picked: list[dict[str, Any]], path, stage: str)
             Finding(
                 GATE,
                 "custodian-rule-undeclared",
-                f"{restricting[0]['name']} forbids sending its data or results drawn from them "
-                "where the custodian has not agreed, as its record says, and paper.yaml's "
-                "custodian does not say so",
+                say(
+                    "{name} forbids sending its data or results drawn from them "
+                    "where the custodian has not agreed, as its record says, and paper.yaml's "
+                    "custodian does not say so",
+                    name=restricting[0]["name"],
+                ),
                 severity=severity,
                 path=project.root / "paper.yaml",
                 hint="write `custodian: {restricts_sending: true}` in paper.yaml: `review --run` "
@@ -508,13 +564,19 @@ def _plan(project: Project, picked: list[dict[str, Any]]) -> Report:
             Finding(
                 GATE,
                 "plan-source-unnamed",
-                f"the plan's Population or Data source section does not name {source['name']}, "
-                "which the record of data sources chose",
+                say(
+                    "the plan's Population or Data source section does not name {name}, "
+                    "which the record of data sources chose",
+                    name=source["name"],
+                ),
                 severity=WARN,
                 path=plan,
-                hint="say in the plan which source, which version or extraction and which "
-                "period the analysis uses, by one of the names its entry in "
-                f"{RECORD.as_posix()} gives",
+                hint=say(
+                    "say in the plan which source, which version or extraction and which "
+                    "period the analysis uses, by one of the names its entry in "
+                    "{record} gives",
+                    record=RECORD.as_posix(),
+                ),
             )
             for source in picked
             if not any(named(body, source) for body in said)

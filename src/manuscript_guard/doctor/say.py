@@ -159,16 +159,20 @@ def _plan_lines(plan: Plan, seen: dict[str, Seen], project: Project) -> list[str
         out += [f"  - {command}" for _key, command in plan.fixes]
         out.append("")
     if not plan.empty:
-        out.append("Or run `manuscript-guard doctor --install`, which shows what it will do, "
-                   "asks you to type yes, then does it.")
+        picked = "".join(f" --only {key}" for key in plan.only)
+        out.append(f"Or run `manuscript-guard doctor --install{picked}`, which shows what it "
+                   "will do, asks you to type yes, then does it.")
     while out and not out[-1]:
         out.pop()
     return out
 
 
 def as_json(seen: dict[str, Seen], project: Project, plan: Plan,
-            versions: dict | None = None, daily: str | None = None) -> str:
-    """The same as `text`, for an agent, with what the last daily update did (`daily`)."""
+            versions: dict | None = None, daily: str | None = None,
+            choices: list[dict] | None = None, fingerprint: str | None = None) -> str:
+    """The same as `text`, for an agent or an app, with what the last daily update did
+    (`daily`), what a person can pick (`choosing.choices`) and what stands for the plan in
+    their yes (`choosing.fingerprint`)."""
     pieces = [{
         "key": piece.key, "name": piece.name, "need": need(piece, project), "when": piece.when,
         "state": seen[piece.key].state, "said": seen[piece.key].said,
@@ -199,6 +203,9 @@ def as_json(seen: dict[str, Seen], project: Project, plan: Plan,
             "update_lines": list(plan.update_lines),
             "updated": list(plan.updated),
             "conda_forge": " ".join(plan.conda_forge) or None,
+            "only": list(plan.only),
+            "choices": choices or [],
+            "fingerprint": fingerprint,
         },
         "versions": [{
             "key": version.key, "state": version.state, "said": version.said,

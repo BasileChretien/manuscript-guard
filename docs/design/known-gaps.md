@@ -11999,11 +11999,21 @@ Open, recorded as each change landed:
   Windows or Ctrl-C included, but a program that types at a terminal, as an agent tool with a
   pseudo-terminal can, could give the yes. `next` gives the step to the author and the docs
   tell an agent not to answer it; nothing stops one that does (2026-12-11). Accepted.
+  - Nor can it tell a front end's yes from a program's. `--agreed` is taken where the variable
+    `serve` sets for its jobs is set, and a program that sets it, or that speaks to `serve`, can
+    read a plan's fingerprint and give it back. serve.md says the yes is the person's
+    (2026-12-20). Accepted.
+  - The fingerprint a yes is tied to stands for the commands that run, not for the version a
+    package manager then fetches: one released between the plan and the yes is the one
+    installed, as it is when the person types the yes (2026-12-20). Accepted.
+  - On Linux, `sudo` asks for a password at a terminal, and a command `serve` runs has none, so
+    apt's commands fail there unless `sudo` asks for none: the person runs the line doctor
+    gives in a terminal (2026-12-20). Accepted.
 - **`doctor --install` installs what the project needs, and outside a project what every
   project needs.** That includes pandoc, since `init` starts a manuscript in Markdown. R,
   LaTeX, Quarto and git are listed outside a project with the command that adds each, for the
-  person to run, and are installed by `--install` only inside a project that uses them
-  (2026-12-11).
+  person to run, and are installed by `--install` only inside a project that uses them, or
+  where `--only` names them (2026-12-11, 2026-12-20).
   Pinned by `tests/test_doctor.py::test_one_winget_command_installs_every_missing_piece_needed`.
 - **`next` names a missing program from a quick look.** It asks no program anything and
   Zotero only its ping, so R's packages are left to `doctor`, and so is Better BibTeX while

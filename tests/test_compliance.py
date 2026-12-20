@@ -430,6 +430,25 @@ def test_a_structured_abstract_missing_a_heading_is_caught(project: Path) -> Non
     assert any("Objective" in f.message for f in report.failures)
 
 
+def test_a_list_typed_where_paper_yaml_takes_a_word_is_said_as_typed(project: Path) -> None:
+    """The schema refuses it and the gates still run: "paper.yaml says en-GB" of a paper that
+    the journal wants in en-GB would be no reason (round 1 of #1213)."""
+    from manuscript_guard.contracts.values import Value
+    from manuscript_guard.gates.data_dates import dates_in_english
+
+    edit_yaml(project / "paper.yaml", lambda d: d.update(english_variant=["en-GB"]))
+    [variant] = [f for f in journal_report(project).findings
+                 if f.code == "english-variant-mismatch"]  # fmt: skip
+    assert variant.message == "the journal wants en-GB, paper.yaml says ['en-GB']"
+    date = Value(key="dataset.reports.extracted", value="2024-03-01", display="March 1, 2024",
+                 origin="results", role="dataset")  # fmt: skip
+    [dated] = dates_in_english({"d": date}, ["en-US"]).findings
+    assert "paper.yaml declares ['en-US'], which prints '1 March 2024'" in dated.message
+    edit_yaml(project / "paper.yaml", lambda d: d.update(target_journal=["demo-journal"]))
+    [missing] = journal_report(project).findings
+    assert "writes profiles/journals/['demo-journal'].yaml; available: " in missing.hint
+
+
 def test_an_english_variant_clash_is_caught(project: Path) -> None:
     edit_yaml(project / JOURNAL, lambda d: d.update(english_variant="en-US"))
     assert "english-variant-mismatch" in codes(journal_report(project))

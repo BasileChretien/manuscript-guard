@@ -147,7 +147,9 @@ def _typed(placeholder, value: Value, path: Path, word: str) -> Finding:
 def dates_in_english(namespace: dict[str, Value], english: str | None) -> Report:
     """Each dataset date printed otherwise than the English the paper declares prints it. A
     paper that declares none prints day, month, year (Basile, 2026-10-23)."""
-    declares = say("declares {english}", english=english) if english else say("declares no English")
+    # `str`: a list typed there, which the schema refuses, is said as it was typed.
+    declares = (say("declares {english}", english=str(english)) if english
+                else say("declares no English"))  # fmt: skip
     report = Report()
     for value in namespace.values():
         is_date = value.role == "dataset" and value.key.rsplit(".", 1)[-1] in DATE_PARTS

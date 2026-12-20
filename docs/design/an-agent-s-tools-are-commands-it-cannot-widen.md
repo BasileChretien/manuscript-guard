@@ -1,0 +1,74 @@
+# An agent's tools are commands it cannot widen
+
+Part of stage E3 of the desktop app (DESIGN.md, "The desktop app follows the engine, which says
+what it can do"). Subscribers to Claude use their own Claude, in Claude Desktop or Claude Code,
+while the app shows the project. `manuscript-guard mcp` gives such an agent the engine's tools
+through the Model Context Protocol ([mcp.md](../mcp.md)).
+
+## Basile's answers of 2026-12-20
+
+**Reading, plus safe writes.** The tools read a paper, and may also build its document and
+record its sources and passages. The plugin's hooks do not run in Claude Desktop, so each write
+has its own guard. No tool approves, signs, sends, installs or submits. The recommendation had
+been to read only.
+
+**On the official SDK**, `mcp` 2.4 and later, as an optional extra, `[mcp]`. The protocol's
+revision of 2026-07-28 dropped the `initialize` handshake, so a server has to answer clients of
+both kinds, and the SDK does. **Rejected: a small server of our own**, which would be rewritten
+at each such revision. The cost is Python 3.11 for this one command, and about fifteen packages
+for those who use it.
+
+## What the build chose
+
+**A tool is a command line.** `mcp_server/tools.py` lists the tools, each with its command, its
+fixed options and the options a call may set. A call becomes the command line `serve` would
+write and runs as a job of `serve`'s does (`serve.jobs`): in a process of its own, with nobody
+at its prompt, stopped whole when the call is cancelled or the client leaves. So the tools add
+no second way of doing anything, and the answer names the command that ran.
+
+**A closed list, checked against the person's decisions.** `tests/test_mcp_server.py` holds the
+commands and options no tool may have. An option added to a command is not a tool's until it is
+written here.
+
+**One folder, named by the person.** The server is started for one paper. An agent gives no
+folder, and each file it names is inside that one once its links are followed. **Rejected: a
+folder in each call**, since an agent misled by a text it read could then point a tool at any
+folder of the computer. A folder inside a paper's is refused, since every command looks for
+`paper.yaml` upwards and would read and build the paper above. What the person has set up in the
+folder is read as at the terminal: a link met while a folder is walked, and a path `paper.yaml`
+gives outside it. A tool that would write in such a place, a build folder `paper.yaml` puts
+elsewhere, is refused: the project may be one somebody else sent (round 2 of #1203).
+
+**Each tool names the places it writes in**, and is refused for those alone (round 3 of #1203).
+Where all that stands in a place is the engine's to write over, the cache and the build folder,
+a link at any depth that leads out of the paper's folder refuses the tool: `check` clears the
+`.part` files of `build/.cache/texts`, and did so in the folder that one was linked to.
+Elsewhere only the file or folder written is looked at, so that a PDF kept outside and linked to
+in `literature/sources/` stops nothing: a copy is put in the link's place, never through it.
+**Rejected: refusing every link in the paper's folder**, which a person may have good reason for
+among their results and sources.
+
+**No text read as an option.** A text opening with `-` is refused, and so is a file's name.
+`impact` hands its commit to git, where `--output=` writes a file, and `audit --against` takes
+several values, so that `--lookup` among them would send the paper's references out (round 1 of
+#1203).
+
+**A failing check is an answer.** The tool's result holds the exit status and the report. A
+command that gives no report is the protocol's error, with what it said.
+
+**The web only when asked.** `gather_sources` copies from Zotero, on this computer. Looking for
+a work on the web sends its DOI or another identifier out, so it is an option, off by default.
+
+## What is left
+
+Recording a passage, or a value with its quotation, needs a command the engine does not have
+yet: both are written into their YAML files by hand or by an agent with an editor. That command
+comes next, with its checks, and its tools after it.
+
+## What verifies it
+
+`tests/test_mcp_server.py` starts the server as Claude Desktop does and speaks to it with the
+SDK's own client, as an old client and as a new one. The reading tools leave every file of the
+example as it was; a file outside the folder, a link out of it, a link out of a place a tool
+writes in, an option a tool does not take and a text opening with `-` are refused; a cancelled call stops its command; and three calls at
+once run one after the other.

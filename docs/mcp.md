@@ -1,0 +1,90 @@
+# manuscript-guard's tools in Claude Desktop and other agents
+
+`manuscript-guard mcp` gives an agent that speaks the Model Context Protocol (MCP), such as
+Claude Desktop, tools to read one paper, build its document and gather its sources. Each tool
+runs one of manuscript-guard's own commands in the paper's folder, so the agent sees what you
+would see at a terminal.
+
+In Claude Code, the plugin does more: it brings the skills and the hooks
+([agent-tools.md](agent-tools.md)). An MCP server has neither.
+
+## Setting it up
+
+It needs Python 3.11 or later. The server is started by the agent's application, not by you.
+For Claude Desktop, open Settings, Developer, Edit Config, and add the server with your paper's
+folder, written in full:
+
+```json
+{
+  "mcpServers": {
+    "manuscript-guard": {
+      "command": "uvx",
+      "args": ["--from", "manuscript-guard[mcp]", "manuscript-guard", "mcp", "/path/to/your/paper"]
+    }
+  }
+}
+```
+
+On Windows, write the folder with forward slashes, `C:/Users/you/paper`. Then quit Claude Desktop
+and start it again. [`uvx`](https://docs.astral.sh/uv/) comes with uv and fetches
+manuscript-guard the first time. If you installed manuscript-guard with pip, add the extra with
+`pip install "manuscript-guard[mcp]"` and give `manuscript-guard` as the command, with
+`["mcp", "/path/to/your/paper"]`. For a second paper, add a second server under another name.
+
+## The tools
+
+| Tool | What it does | The command it runs |
+|---|---|---|
+| `check` | runs every gate and gives the findings | `check --json` |
+| `next_step` | says what to do now | `next --json` |
+| `suggest_bindings` | lists the typed numbers bound to no source, with the binding to write where a published value equals one, and changes nothing | `bind` |
+| `trace_numbers` | says where each printed number comes from | `trace --json` |
+| `explain_file` | says how each number of a file is read | `explain` |
+| `impact` | says what a changed file touches | `impact --json` |
+| `list_passages` | lists the passages recorded for the cited works | `passages --json` |
+| `audit_paper` | checks a paper written without manuscript-guard | `audit --json` |
+| `compare_versions` | compares two versions of a paper | `compare --json` |
+| `build_document` | builds the Word document, or the PDF of a LaTeX manuscript, where every gate passes | `build` |
+| `gather_sources` | copies the cited works from your Zotero into `literature/sources/` | `sync-sources --no-fetch` |
+
+`build_document` and `gather_sources` write files. `check` and `next_step` keep a cache in the
+build folder, and the others change nothing. `gather_sources` looks on the web for the works Zotero has
+none of only where the agent sets `from_the_web`, and it is told to ask you first: their DOIs
+and other identifiers then go to OpenAlex, Europe PMC, arXiv, Crossref and the publishers, the
+copies they point to are downloaded, and the web address of an entry is asked, or the Wayback
+Machine for it. The first build that asks Zotero for the citations downloads the filter it does
+so with.
+
+## What it will not do
+
+- **It takes files of the folder you named alone.** A file an agent names anywhere else is
+  refused, one it names through a link in the folder too, and so is a folder inside a paper's.
+  To have a Word file audited, put it in the folder. What you have set up there is read as it is
+  at a terminal: a link that stands among your results, and a path your `paper.yaml` gives
+  outside the folder. Look for both in a project someone else sent you.
+- **It writes in that folder alone.** Where your `paper.yaml` puts the build folder elsewhere, or
+  it or something in it is a link out of your paper's folder, `build_document`, `check` and
+  `next_step` are refused, each for the part it writes in. `gather_sources` is refused where
+  `literature/sources/` or its record stands elsewhere, and not for a PDF there that is a link:
+  a copy takes the link's place and leaves the file it led to. The tools that change nothing
+  still run. Outside your paper's folder there are only temporary files, and the record
+  manuscript-guard keeps of an error of its own ([failures.md](failures.md)).
+- **What only you can do has no tool.** None approves or signs, records your answer or your
+  judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
+  or a question about it to anyone. The agent is told to give you the command to run yourself.
+- **A failing gate stops the build.** There is no tool that builds without the checks.
+
+Your application may ask you before each tool runs. The two that write are marked as writing.
+
+What a tool returns goes to the model your application uses, as everything in the conversation
+does: the findings quote your manuscript. Data held in a [vault](vault.md) is outside the folder
+and is not read.
+
+## Limits
+
+- One command runs at a time. A tool stops after 30 minutes.
+- Text in a source or in a paper may be written to mislead an agent. Screen a file that came
+  from someone else with `manuscript-guard screen` before an agent reads it.
+- The agent does not see the plugin's hooks. Another tool it has, one that edits files, can
+  write what the hooks would have refused, an approval in your name too. `check` finds some of
+  that afterwards, and not all of it.

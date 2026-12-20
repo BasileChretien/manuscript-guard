@@ -2,7 +2,8 @@
 
 This page is about the part that is optional: the skills and hooks an agent tool can load,
 how each tool installs and updates them, and what each one does and does not enforce. The
-skills are listed [below](#the-skills).
+skills are listed [below](#the-skills). Claude Desktop loads neither: it is given
+manuscript-guard's tools through an MCP server ([mcp.md](mcp.md)).
 
 ## The Claude Code plugin
 

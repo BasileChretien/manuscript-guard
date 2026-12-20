@@ -82,7 +82,7 @@ from manuscript_guard.cli_doctor import cmd_doctor  # noqa: F401
 
 # The parser takes these from this module by name (`cli_editor.add_lsp`, `add_serve`), so
 # they are imported here though nothing below names them.
-from manuscript_guard.cli_editor import cmd_lsp, cmd_serve  # noqa: F401
+from manuscript_guard.cli_editor import cmd_lsp, cmd_mcp, cmd_serve  # noqa: F401
 
 # The parser takes each of these from this module by name (`cli_literature`'s `add_...`), so
 # they are imported here though nothing below names them.
@@ -1150,6 +1150,7 @@ COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "check",
             "lsp",
             "serve",
+            "mcp",
             "audit",
             "screen",
             "compare",
@@ -1307,6 +1308,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     cli_editor.add_lsp(sub)
     cli_editor.add_serve(sub)
+    cli_editor.add_mcp(sub)
 
     cli_data.add_verify(sub)
 

@@ -46,7 +46,7 @@ are illustrated, and the checks' findings are the worked example's.
 
 [Start with an agent](#try-it) ·
 [Check a paper in your browser](https://basilechretien.github.io/manuscript-guard/audit/) ·
-[All 99 features](docs/features.md) · [An invented paper, audited](docs/showcase.md) ·
+[All 100 features](docs/features.md) · [An invented paper, audited](docs/showcase.md) ·
 [For supervisors and groups](docs/teams.md)
 
 **Why.** In eight psychology journals from 1985 to 2013, half the papers that used
@@ -238,12 +238,12 @@ and rebuild, and every bound number in the paper and its supplement follows.
 ## Everything it does
 
 Each stage of a paper, from the plan to the deposit, and other people's papers beside them:
-99 features, of which 89 work, 8 work in part and 2 are planned.
+100 features, of which 89 work, 9 work in part and 2 are planned.
 [Features](docs/features.md) gives each with its commands and the tests that hold it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/features-dark.svg">
-  <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 8 work in part and 2 are planned.">
+  <img src="docs/img/features-light.svg" width="860" alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 9 work in part and 2 are planned.">
 </picture>
 
 ## Commands
@@ -344,7 +344,8 @@ see is under [Known gaps](docs/design/known-gaps.md).
   [Review panel](docs/review-panel.md) · [Deposit](docs/deposit.md) ·
   [Communicating the paper](docs/communicate.md) · [The vault](docs/vault.md) ·
   [Findings in the editor](docs/editor.md) · [GitHub Actions](docs/github-actions.md) ·
-  [Agent tools](docs/agent-tools.md) · [When the tool fails](docs/failures.md)
+  [Agent tools](docs/agent-tools.md) · [Tools for Claude Desktop](docs/mcp.md) ·
+  [When the tool fails](docs/failures.md)
 - Other people's papers: [The audit page](docs/audit-page.md) · [Auditing a paper](docs/audit.md) ·
   [For editors and reviewers](docs/refereeing.md) · [For an editorial office](docs/editorial-office.md) ·
   [Hosting the audit page](docs/hosting-the-audit-page.md) · [An invented paper, audited](docs/showcase.md) ·

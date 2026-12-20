@@ -54,6 +54,7 @@ from manuscript_guard.gates.numbers import SUPPLEMENTARY, printed_order, source_
 from manuscript_guard.gates.pointers import _POINTER, TABLE, _kind
 from manuscript_guard.gates.quotations import words_in
 from manuscript_guard.literature.sources import normalise
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import blank_comments, without_front_matter
 from manuscript_guard.text.sections import split_sections
 
@@ -67,7 +68,7 @@ _CLOSING = " .:;,"
 #: What `where` says, case aside, of an item addressed in the paper's title.
 _TITLE_WHERE = frozenset({"title", "the title"})
 #: How a finding names the paper's title, where a quote is looked for or stands.
-TITLE_SHOWN = "the title in paper.yaml"
+TITLE_SHOWN = say("the title in paper.yaml")
 
 
 @dataclass(frozen=True)
@@ -105,8 +106,9 @@ class _Part:
             return self.named
         if self.caption is not None:
             kind, supplementary, number = self.caption
-            return f"the caption of {Caption(kind, supplementary, number, '').label}"
-        return repr(self.title) if self.title else "the text before the first heading"
+            return say("the caption of {display}",
+                       display=Caption(kind, supplementary, number, "").label)  # fmt: skip
+        return repr(self.title) if self.title else say("the text before the first heading")
 
 
 @dataclass(frozen=True)

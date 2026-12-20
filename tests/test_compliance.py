@@ -7,6 +7,7 @@ ship with this toolkit, because both change and both would be wrong silently.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -1165,6 +1166,19 @@ def test_pointing_at_a_section_that_does_not_exist_warns(project: Path) -> None:
     edit_yaml(project / CHECKLIST, lambda d: d["items"][0].update(where="Appendix Q"))
     report = reporting_report(project)
     assert any(f.code == "checklist-location-unknown" for f in report.warnings)
+
+
+@pytest.mark.parametrize(("text", "named"), [
+    ("#\n\nWords.\n", "none"), ("Words.\n", "none"), ("# Results\n\nWords.\n", "results"),
+])  # fmt: skip
+def test_the_headings_a_place_is_none_of_are_named(project: Path, text: str, named: str) -> None:
+    """A lone `#` is a heading with no title: alone, it names none (round 1 of #1210)."""
+    shutil.rmtree(project / "manuscript" / "supplementary", ignore_errors=True)
+    (project / "manuscript" / "main.md").write_text(text, encoding="utf-8")
+    edit_yaml(project / CHECKLIST, lambda d: d["items"][0].update(where="Appendix Q"))
+    hints = {f.hint for f in reporting_report(project).findings
+             if f.code == "checklist-location-unknown"}  # fmt: skip
+    assert hints == {f"headings: {named}"}
 
 
 # ------------------------------------------------ an answer quotes the sentence that gives it

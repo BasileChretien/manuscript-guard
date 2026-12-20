@@ -33,6 +33,7 @@ from typing import Any
 from manuscript_guard.contracts._schema import Unreadable, read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import anded, in_turn, say
 from manuscript_guard.text.boxes import (
     BoxRule,
     Found,
@@ -117,34 +118,42 @@ def held(entry: dict, box: Found, where: Path, severity: str) -> list[Finding]:
     count = len(box.items)
     least, most = entry.get("items_min"), entry.get("items_max")
     if (least is not None and count < least) or (most is not None and count > most):
-        wanted = _between(least, most)
-        found.append(_at("box-items", severity, f"{name} has {count} item(s); the journal asks "
-                         f"for {wanted}", where, box.line,
+        found.append(_at("box-items", severity,
+                         say("{name} has {count} item(s); the journal asks for {wanted}",
+                             name=name, count=count, wanted=_between(least, most)),
+                         where, box.line,
                          "an item is a line of the box's list, or, where it has none, a "
                          "paragraph"))  # fmt: skip
     chars, item_words = entry.get("item_max_chars"), entry.get("item_max_words")
     for number, item in enumerate(box.items, 1):
         over = []
         if chars is not None and len(item) > chars:
-            over.append(f"{len(item)} characters, limit {chars}")
+            over.append(say("{count} characters, limit {limit}", count=len(item), limit=chars))
         if item_words is not None and words(item) > item_words:
-            over.append(f"{words(item)} words, limit {item_words}")
+            over.append(say("{count} words, limit {limit}", count=words(item),
+                            limit=item_words))  # fmt: skip
         if over:
-            found.append(_at("box-item-long", severity, f"item {number} of {name} is "
-                             f"{' and '.join(over)}: \"{_short(item)}\"", where, box.line,
+            found.append(_at("box-item-long", severity,
+                             say('item {number} of {name} is {over}: "{item}"', number=number,
+                                 name=name, over=anded(over), item=_short(item)),
+                             where, box.line,
                              "counted as printed, spaces included and each binding as its "
                              "value's display"))  # fmt: skip
     limit = entry.get("max_words")
     if limit is not None and words(box.text) > limit:
-        found.append(_at("box-over-limit", severity, f"{name}: {words(box.text)} words, limit "
-                         f"{limit}", where, box.line,
-                         f"{words(box.text) - limit} words over"))  # fmt: skip
+        found.append(_at("box-over-limit", severity,
+                         say("{name}: {count} words, limit {limit}", name=name,
+                             count=words(box.text), limit=limit),
+                         where, box.line,
+                         say("{count} words over", count=words(box.text) - limit)))  # fmt: skip
     wanted_headings = [str(h) for h in entry.get("headings") or ()]
     missing = [h for h in wanted_headings if not carries(box.written, h)]
     if missing:
-        found.append(_at("box-headings-missing", severity, f"{name} is missing: "
-                         f"{', '.join(missing)}", where, box.line,
-                         "the journal specifies " + ", ".join(wanted_headings)))  # fmt: skip
+        found.append(_at("box-headings-missing", severity,
+                         say("{name} is missing: {missing}", name=name, missing=missing),
+                         where, box.line,
+                         say("the journal specifies {headings}",
+                             headings=wanted_headings)))  # fmt: skip
     return found
 
 
@@ -157,15 +166,19 @@ def carries(written: str, heading: str) -> bool:
 
 def _missing(entry: dict, rule: BoxRule, severity: str, path: Path, elsewhere: list[Path],
              project: Project) -> Finding:  # fmt: skip
-    asked = "requires" if entry.get("required") else "asks for"
-    hint = (f"write it under a heading `{entry['heading']}` names, or in LaTeX in "
-            f"\\begin{{{rule.environment}}}, in the main text")
+    hint = [say("write it under a heading `{heading}` names, or in LaTeX in "
+                "\\begin{{{environment}}}, in the main text",
+                heading=entry["heading"], environment=rule.environment)]  # fmt: skip
     if elsewhere:
-        shown = ", ".join(sorted({_where(p, project) for p in elsewhere}))
-        hint += f"; the one in {shown} is the supplement's, which a journal does not read as it"
+        files = sorted({_where(p, project) for p in elsewhere})
+        hint.append(say("the one in {files} is the supplement's, which a journal does not read "
+                        "as it", files=files))  # fmt: skip
     return Finding(gate=GATE, code="box-missing", severity=severity,
-                   message=f"the journal {asked} {_name(entry)}, and the main text has none",
-                   path=path, hint=hint)  # fmt: skip
+                   message=say("the journal requires {name}, and the main text has none"
+                               if entry.get("required") else
+                               "the journal asks for {name}, and the main text has none",
+                               name=_name(entry)),
+                   path=path, hint=in_turn(hint))  # fmt: skip
 
 
 def _graphical_abstract(project: Project, document: dict, path: Path) -> list[Finding]:
@@ -173,28 +186,34 @@ def _graphical_abstract(project: Project, document: dict, path: Path) -> list[Fi
     if not rules.get("required") or (project.root / GRAPHICAL_ABSTRACT).is_dir():
         return []
     return [Finding(gate=GATE, code="graphical-abstract-missing", severity=INFO,
-                    message="the journal requires a graphical abstract, and "
-                    f"{GRAPHICAL_ABSTRACT.as_posix()}/ does not exist",
+                    message=say(
+                        "the journal requires a graphical abstract, and "
+                        "{folder}/ does not exist",
+                        folder=GRAPHICAL_ABSTRACT.as_posix(),
+                    ),
                     path=path,
                     hint="make one there before submitting; nothing checks it yet")]  # fmt: skip
 
 
 def _invalid(entry: dict, path: Path) -> Finding:
     return Finding(gate=GATE, code="box-heading-invalid", severity=FAIL,
-                   message=f"the heading of box {entry.get('id')} is not a regular expression: "
-                   f"{entry.get('heading')!r}",
+                   message=say(
+                       "the heading of box {id} is not a regular expression: {heading}",
+                       id=entry.get("id"),
+                       heading=repr(entry.get("heading")),
+                   ),
                    path=path,
                    hint="write it as a Python regular expression, `^highlights$` say")  # fmt: skip
 
 
 def _name(entry: dict) -> str:
-    return f"the box {entry['id']}"
+    return say("the box {id}", id=entry["id"])
 
 
 def _between(least: int | None, most: int | None) -> str:
     if least is not None and most is not None:
-        return f"{least} to {most}"
-    return f"at least {least}" if most is None else f"at most {most}"
+        return say("{least} to {most}", least=least, most=most)
+    return say("at least {least}" if most is None else "at most {most}", least=least, most=most)
 
 
 def _short(text: str, width: int = 60) -> str:

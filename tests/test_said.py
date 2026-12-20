@@ -69,6 +69,15 @@ def test_parts_joined_by_a_word_are_each_a_sentence_still() -> None:
     assert anded(parts[:1]) is parts[0] and anded([]) == in_turn([]) == ""
 
 
+def test_hundreds_of_parts_are_written_as_json() -> None:
+    """A few long readings of one entry can give as many quotes that are not found."""
+    parts = [say("quote {n}", n=n) for n in range(2000)]
+    for joined, between in ((in_turn(parts), "; "), (anded(parts), " and ")):
+        assert joined == between.join(parts)
+        said = json.loads(json.dumps(_finding(joined).as_dict()))["said"]["message"]
+        assert str(said).count("'quote {n}'") == 2000
+
+
 def test_a_finding_on_a_cited_work_says_each_part_apart(tmp_path) -> None:
     """Two things wrong with one reference: one message, as before, with a pattern for each."""
     [found] = _details("key", {"volume": "3", "pages": "12-19"},

@@ -58,17 +58,23 @@ def say(pattern: str, /, **values: Any) -> Said:
 
 
 def anded(parts: Sequence[str]) -> str:
-    """The parts with "and" between them, each a place of its own for a translation's word."""
+    """The parts with "and" between them, each a place of its own for a translation's word.
+
+    Joined in halves, so that hundreds of parts nest a few levels deep and not hundreds: each
+    level is an object within an object in what `--json` writes."""
     if len(parts) < 2:
         return parts[0] if parts else ""
-    return say("{first} and {rest}", first=parts[0], rest=anded(parts[1:]))
+    half = len(parts) // 2
+    return say("{first} and {rest}", first=anded(parts[:half]), rest=anded(parts[half:]))
 
 
 def in_turn(parts: Sequence[str]) -> str:
-    """The parts with a semicolon between them, each kept as the sentence it is."""
+    """The parts with a semicolon between them, each kept as the sentence it is, joined in
+    halves as `anded` joins them."""
     if len(parts) < 2:
         return parts[0] if parts else ""
-    return say("{first}; {rest}", first=parts[0], rest=in_turn(parts[1:]))
+    half = len(parts) // 2
+    return say("{first}; {rest}", first=in_turn(parts[:half]), rest=in_turn(parts[half:]))
 
 
 def filled(pattern: str, values: dict[str, Any]) -> str:

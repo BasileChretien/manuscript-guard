@@ -496,10 +496,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      the paper.yaml that `init` scaffolds holds the commented `code_links` setting and what
-      it does (A2), six lines more above the settings a project appends, so a setting it
-      cannot parse is reported six lines further down, line 51 where it was line 45; every
-      other finding is the same. The entry it replaces, of HTA B6, is spent
+      a finding whose message or hint is made from a pattern and values gives both under
+      `said`, for a front end to say it in another language (E3; Basile, 2026-12-20). Every
+      other field of every finding is the same, its message, its hint and its key included.
+      The entry it replaces, of A2, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

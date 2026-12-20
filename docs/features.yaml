@@ -938,16 +938,18 @@ features:
       Tells a front end, such as the desktop app, every command with its arguments, every
       gate, feature and finding code, so that it can offer each one the day the engine has
       it; holds the front end's map to that list, so that one which has not caught up fails
-      its test; and runs a command as the terminal would, passing on what it prints and the
-      steps it says as they come, and stopping it whole when it is cancelled.
+      its test; runs a command as the terminal would, passing on what it prints and the
+      steps it says as they come, and stopping it whole when it is cancelled; and gives the
+      pattern and the values of what a finding says, for a translation.
     status: partial
     commands: [serve]
-    tests: [tests/test_serve.py, tests/test_serve_jobs.py]
+    tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_said.py,
+      tests/test_finding_patterns.py]
     docs: docs/serve.md
     limits: >-
       A code's gates are listed only where the source names them where the finding is made;
-      only audit and compare say steps; a serve that is killed leaves its jobs running (Known
-      gaps).
+      only audit and compare say steps; a serve that is killed leaves its jobs running; many
+      findings have no pattern yet (Known gaps).
 
   - id: journal-rules
     stage: check

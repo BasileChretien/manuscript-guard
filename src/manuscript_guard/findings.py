@@ -15,6 +15,7 @@ from pathlib import Path, PurePath
 
 from manuscript_guard.keys import Keyed, Notice, keyed_json, paths_of
 from manuscript_guard.keys import key as key_of
+from manuscript_guard.said import Said, made_of, reworded
 
 FAIL = "fail"
 WARN = "warn"
@@ -35,6 +36,8 @@ def _withheld(said: str | None) -> str | None:
     # Here, not at the top: the package `sent` makes findings, and imports this module.
     from manuscript_guard.sent.keys import withheld
 
+    if isinstance(said, Said):
+        return reworded(said, withheld)
     shown = withheld(said)
     if shown is said:
         return said
@@ -150,6 +153,9 @@ class Finding:
                if name not in ("subject", "sentence", "at", "keyed_on",
                                "withheld_subject")}  # fmt: skip
         out["path"] = None if self.path is None else str(self.path)
+        made = {name: made_of(out[name]) for name in ("message", "hint")}
+        if any(made.values()):
+            out["said"] = {name: what for name, what in made.items() if what}
         return keyed_json([self.keyed()], [out])[0]
 
 

@@ -16,11 +16,14 @@ from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.numbers_said import GATE, _nearest_hint, _statement_hint
 from manuscript_guard.keys import MAIN, digest
 from manuscript_guard.roundtrip import splits_a_paragraph
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.titles import BOUND_SETTINGS
 
 #: What a setting that takes a binding takes.
-_TAKES = "a title takes a value's binding, {{results.key}} or {{lit.key}}, and nothing else"
+_TAKES = say(
+    "a title takes a value's binding, {{{{results.key}}}} or {{{{lit.key}}}}, and nothing else"
+)
 
 
 def setting_bindings(project: Project, namespace: dict[str, Value]) -> tuple[Report, set[str]]:
@@ -56,14 +59,19 @@ def _judged(
     for raw, offset, _line in malformed:
         found.append(finding(
             "malformed-placeholder",
-            f"{raw} in paper.yaml `{key}` is not a valid binding and will be printed literally",
-            f"the form is {{{{results.key}}}} or {{{{lit.key}}}}; {_TAKES}", raw, offset,
+            say(
+                "{raw} in paper.yaml `{key}` is not a valid binding and will be printed literally",
+                raw=raw,
+                key=key,
+            ),
+            say("the form is {{{{results.key}}}} or {{{{lit.key}}}}; {takes}", takes=_TAKES),
+            raw, offset,
         ))  # fmt: skip
     for one in placeholders:
         if not (takes and one.is_value):
             found.append(finding(
                 "malformed-placeholder",
-                f"{one.raw} in paper.yaml `{key}` will be printed literally",
+                say("{raw} in paper.yaml `{key}` will be printed literally", raw=one.raw, key=key),
                 _TAKES if takes else "a keyword takes no binding: write the word itself",
                 one.ref, one.start,
             ))  # fmt: skip
@@ -73,7 +81,11 @@ def _judged(
         if value is None:
             found.append(finding(
                 "unresolved-binding",
-                f"{one.raw} in paper.yaml `{key}` refers to a key that does not exist",
+                say(
+                    "{raw} in paper.yaml `{key}` refers to a key that does not exist",
+                    raw=one.raw,
+                    key=key,
+                ),
                 _statement_hint(project, one.key) if one.namespace == statement.NAMESPACE
                 else _nearest_hint(one.ref, namespace),
                 one.ref, one.start,
@@ -81,8 +93,12 @@ def _judged(
         elif "\n" in value.display or "\r" in value.display or splits_a_paragraph(value.display):
             found.append(finding(
                 "value-splits-paragraph",
-                f"{one.raw} in paper.yaml `{key}` prints what cannot stand in a title, "
-                f"{value.display[:60]!r}",
+                say(
+                    "{raw} in paper.yaml `{key}` prints what cannot stand in a title, {display}",
+                    raw=one.raw,
+                    key=key,
+                    display=repr(value.display[:60]),
+                ),
                 "a title is one line of text; bind only a number or a short label in it",
                 one.ref, one.start,
             ))  # fmt: skip

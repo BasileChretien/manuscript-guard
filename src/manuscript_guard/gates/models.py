@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from dataclasses import asdict, replace
+from functools import partial
 from pathlib import Path
 
 from manuscript_guard.classify import is_methods
@@ -31,6 +32,7 @@ from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.language import _hidden
 from manuscript_guard.gates.numbers import source_files
+from manuscript_guard.said import reworded
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 from manuscript_guard.text.blocks import Unprinted
 from manuscript_guard.text.reader import LATEX, bound_files, manuscript_format
@@ -143,7 +145,8 @@ _HINTED = re.compile(r"\{\{([a-z]+\.[^{}\s]*)\}\}")
 def _spelt_for_latex(report: Report) -> Report:
     """Each hint's bindings as a LaTeX manuscript writes them, `\\mg{...}`, as G2 spells its
     own (round 2 of G15 in step 8)."""
-    findings = tuple(replace(f, hint=_HINTED.sub(r"\\mg{\1}", f.hint)) if f.hint else f
+    spelt = partial(_HINTED.sub, r"\\mg{\1}")
+    findings = tuple(replace(f, hint=reworded(f.hint, spelt)) if f.hint else f
                      for f in report.findings)  # fmt: skip
     return Report(findings, report.counts)
 

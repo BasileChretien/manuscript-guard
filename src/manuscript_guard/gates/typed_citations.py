@@ -45,6 +45,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from manuscript_guard.said import say
+
 if TYPE_CHECKING:
     from manuscript_guard.literature.names import Authors
 
@@ -305,30 +307,48 @@ def hint(typed: Typed, works: Works, *, latex: bool, otherwise: str) -> str:
         return ", ".join(cite(key) for key in keys[:-1]) + f" and {cite(keys[-1])}" \
             if len(keys) > 1 else cite(keys[0])
 
-    typed_as = f"if this is a citation typed as text, \"{typed.shown}\", "
     keys = keys_for(typed, works)
     if len(keys) == 1:
-        return (
-            f"{typed_as}references.bib holds a work by {typed.name} from {typed.year}: if it "
-            f"is the one meant, cite it with its key, {cite(keys[0])}, in place of the typed "
-            f"text. Otherwise, {otherwise}"
+        return say(
+            'if this is a citation typed as text, "{text}", references.bib holds a work by '
+            "{name} from {year}: if it is the one meant, cite it with its key, {cite}, in place "
+            "of the typed text. Otherwise, {otherwise}",
+            text=typed.shown,
+            name=typed.name,
+            year=typed.year,
+            cite=cite(keys[0]),
+            otherwise=otherwise,
         )
     if keys:
-        return (
-            f"{typed_as}references.bib holds {len(keys)} works by {typed.name} from "
-            f"{typed.year}, {listed(keys)}: if one of them is the work meant, cite it with its "
-            f"key in place of the typed text. Otherwise, {otherwise}"
+        return say(
+            'if this is a citation typed as text, "{text}", references.bib holds {count} works '
+            "by {name} from {year}, {cites}: if one of them is the work meant, cite it with its "
+            "key in place of the typed text. Otherwise, {otherwise}",
+            text=typed.shown,
+            count=len(keys),
+            name=typed.name,
+            year=typed.year,
+            cites=listed(keys),
+            otherwise=otherwise,
         )
     unread = works.unread.get(typed.year, [])
     if unread:
-        return (
-            f"{typed_as}cite the work with its key, {cite('key')}, in place of the typed text; "
-            f"the name of {listed(unread)}, from {typed.year}, holds TeX this check does not "
-            f"read, so look there before adding the work to references.bib. Otherwise, "
-            f"{otherwise}"
+        return say(
+            'if this is a citation typed as text, "{text}", cite the work with its key, {cite}, '
+            "in place of the typed text; the name of {cites}, from {year}, holds TeX this check "
+            "does not read, so look there before adding the work to references.bib. Otherwise, "
+            "{otherwise}",
+            text=typed.shown,
+            cite=cite("key"),
+            cites=listed(unread),
+            year=typed.year,
+            otherwise=otherwise,
         )
-    return (
-        f"{typed_as}cite it with its key from references.bib, {cite('key')}, in place of the "
-        f"typed text, adding the work there first if it is not yet in it (sync-bib reads it "
-        f"from Zotero). Otherwise, {otherwise}"
+    return say(
+        'if this is a citation typed as text, "{text}", cite it with its key from '
+        "references.bib, {cite}, in place of the typed text, adding the work there first if it "
+        "is not yet in it (sync-bib reads it from Zotero). Otherwise, {otherwise}",
+        text=typed.shown,
+        cite=cite("key"),
+        otherwise=otherwise,
     )

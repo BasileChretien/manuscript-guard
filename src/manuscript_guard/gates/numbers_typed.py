@@ -16,6 +16,7 @@ from manuscript_guard.classify import CONVENTION, STRUCTURAL, Classifier, Verdic
 from manuscript_guard.contracts.values import Value, number_in
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.numbers_said import GATE, _keyed
+from manuscript_guard.said import say
 
 # A figure in an atom, to its last digit: `P<0.05` is one atom, and `.05` has no nought.
 _FIGURE = re.compile(r"\d[\d.,]*|\.\d+")
@@ -127,24 +128,32 @@ def _typed_finding(value: Value, atom, path: Path, text: str) -> Finding:
     typed = atom.text
     if value.role == "software":
         code = "typed-software-version"
-        what = f"the version of {value.key.removeprefix('software.')} this analysis ran with"
+        what = say(
+            "the version of {key} this analysis ran with", key=value.key.removeprefix("software.")
+        )
     elif value.role == "dictionary":
         code = "typed-dictionary-release"
-        what = f"the release of {value.key.removeprefix('dictionary.')} the analysis coded with"
+        what = say(
+            "the release of {key} the analysis coded with",
+            key=value.key.removeprefix("dictionary."),
+        )
         typed = value.display
     else:
         code = "typed-parameter"
-        what = f"the analysis parameter {value.key}"
+        what = say("the analysis parameter {key}", key=value.key)
     return Finding(
         gate=GATE,
         code=code,
-        message=f"{typed!r} is {what}, typed rather than bound",
+        message=say("{typed} is {what}, typed rather than bound", typed=repr(typed), what=what),
         path=path,
         line=atom.line,
         col=atom.col,
         context=atom.line_text.strip()[:160],
-        hint=f"write {value.reference}: the analysis declares the value it ran with, and a "
-        "typed copy is what stays behind when the code changes",
+        hint=say(
+            "write {reference}: the analysis declares the value it ran with, and a "
+            "typed copy is what stays behind when the code changes",
+            reference=value.reference,
+        ),
         **_keyed(atom, text, path),
     )
 
@@ -158,8 +167,11 @@ def _undeclared_threshold(atom, path: Path, text: str) -> Finding:
         gate=GATE,
         code="threshold-undeclared",
         severity=WARN,
-        message=f"{atom.text!r} is a threshold typed in the Methods, and no parameter the "
-        f"analysis declares has this value",
+        message=say(
+            "{text} is a threshold typed in the Methods, and no parameter the "
+            "analysis declares has this value",
+            text=repr(atom.text),
+        ),
         path=path,
         line=atom.line,
         col=atom.col,
@@ -185,8 +197,11 @@ def _unread_parameters(namespace: dict[str, Value]) -> Report:
                 Finding(
                     gate=GATE,
                     code="parameter-unread",
-                    message=f"{value.key} is declared, and the analysis never reads the value "
-                    f"parameter() handed back",
+                    message=say(
+                        "{key} is declared, and the analysis never reads the value "
+                        "parameter() handed back",
+                        key=value.key,
+                    ),
                     path=value.source,
                     hint="use the returned value in the step it stands for, or remove the "
                     "parameter: the Methods would state a choice the code never applied",

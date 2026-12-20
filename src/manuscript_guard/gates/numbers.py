@@ -15,6 +15,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field as _field
+from functools import partial
 from pathlib import Path
 
 from manuscript_guard.classify import (
@@ -38,6 +39,7 @@ from manuscript_guard.gates.numbers_said import GATE, _how_to_declare
 from manuscript_guard.gates.numbers_settings import setting_bindings
 from manuscript_guard.gates.numbers_typed import _unread_parameters
 from manuscript_guard.keys import MAIN, NONE, digest, statistic
+from manuscript_guard.said import reworded, say
 from manuscript_guard.text.latex import views as latex_views
 from manuscript_guard.text.masking import (
     NUL,
@@ -105,21 +107,27 @@ def why_no_manuscript(project: Project) -> str | None:
     except ValueError:
         shown = str(folder)
     if not folder.exists():
-        return f"there is no manuscript folder: {shown} does not exist"
+        return say("there is no manuscript folder: {folder} does not exist", folder=shown)
     found = [path for path in folder.rglob("*") if path.is_file()]
-    said = (
-        f"{shown} holds no Markdown file the gates read: they read every {SOURCE_GLOB} in "
-        "it and its subfolders, except one whose name, or a folder's above it, starts "
-        "with '.' or '_'"
+    said = say(
+        "{folder} holds no Markdown file the gates read: they read every {glob} in it and its "
+        "subfolders, except one whose name, or a folder's above it, starts with '.' or '_'",
+        folder=shown,
+        glob=SOURCE_GLOB,
     )
     aside = sum(1 for path in found if path.match(SOURCE_GLOB))
-    if aside == 1:
-        said += "; 1 such file is set aside by its name"
-    elif aside:
-        said += f"; {aside} such files are set aside by their names"
+    if aside:
+        more = say(
+            "1 such file is set aside by its name"
+            if aside == 1
+            else "{count} such files are set aside by their names",
+            count=aside,
+        )
+        said = say("{first}; {then}", first=said, then=more)
     others = sorted({path.suffix.lower() for path in found if not path.match(SOURCE_GLOB)} - {""})
     if others:
-        said += f"; it holds {', '.join(others)} file(s), which are not read"
+        more = say("it holds {suffixes} file(s), which are not read", suffixes=others)
+        said = say("{first}; {then}", first=said, then=more)
     return said
 
 
@@ -203,9 +211,14 @@ def check_numbers(
                 gate=GATE,
                 code="project-exemption",
                 severity=WARN if share >= 0.25 else INFO,
-                message=f"{totals['project']} of {totals['atoms']} numbers were accepted by "
-                f"this project's own `conventions:` or `terms:`, not by the shipped rules — "
-                f"{listed}",
+                message=say(
+                    "{project} of {atoms} numbers were accepted by "
+                    "this project's own `conventions:` or `terms:`, not by the shipped rules — "
+                    "{listed}",
+                    project=totals["project"],
+                    atoms=totals["atoms"],
+                    listed=listed,
+                ),
                 hint="that is what those settings are for, but a large share means the gate "
                 "is mostly agreeing with the project about itself; worth a look in review",
             )
@@ -273,7 +286,7 @@ class _Read:
     #: Whether a heading or a list item may open with typed numbering, as in Markdown.
     blocks: bool = True
     #: A hint as it is written for this file's format.
-    spell: Callable[[str], str] = str
+    spell: Callable[[str], str] = lambda hint: hint
     #: Where a LaTeX file sets its pages, its definitions' bodies, in which a TeX length is
     #: layout (`classify.TEX_LENGTH`; 2026-10-23).
     layout: tuple[tuple[int, int], ...] = ()
@@ -350,7 +363,7 @@ def _latex_read(found: latex_views.File) -> _Read:
         in_table=lambda atom: atom.start in tables,
         code=lambda classifier: _listings(found.path, source, classifier),
         blocks=False,
-        spell=lambda hint: _HINTED_BINDING.sub(r"\\mg{\1}", hint),
+        spell=lambda hint: reworded(hint, partial(_HINTED_BINDING.sub, r"\\mg{\1}")),
         layout=source.reading.bodies,
     )  # fmt: skip
 
@@ -445,8 +458,12 @@ def _fenced_code(path: Path, text: str, classifier: Classifier, headings=()) -> 
                 Finding(
                     gate=GATE,
                     code="raw-block",
-                    message=f"a raw {fence.info.strip()} block at line {line} is written "
-                    f"straight into the built document, and nothing can read it",
+                    message=say(
+                        "a raw {info} block at line {line} is written "
+                        "straight into the built document, and nothing can read it",
+                        info=fence.info.strip(),
+                        line=line,
+                    ),
                     path=path,
                     line=line,
                     context=body.strip()[:160],
@@ -480,6 +497,24 @@ def _fenced_code(path: Path, text: str, classifier: Classifier, headings=()) -> 
 PAPER_PROSE = ("title", "short_title", "keywords")
 
 
+def _in_a_setting(atom, key: str) -> str:
+    """What to do about a number in `paper.yaml`'s `key`, which the build prints."""
+    said = (
+        say(
+            "bind it, {binding} as in the text, or reword it: the build writes this into the "
+            "document's front matter, where pandoc renders it",
+            binding="{{results.<key>}}",
+        )
+        if key in BOUND_SETTINGS
+        else say(
+            "reword the keyword: the build writes this into the document's front matter, where "
+            "pandoc renders it"
+        )
+    )
+    declare = _how_to_declare(atom)
+    return say("{declare}{otherwise}", declare=declare, otherwise=said) if declare else said
+
+
 def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
     """Numbers in the front matter the *build* generates, which no gate read.
 
@@ -506,14 +541,14 @@ def _paper_yaml_prose(project: Project, classifier: Classifier) -> Report:
                     Finding(
                         gate=GATE,
                         code="unclassified-number",
-                        message=f"{atom.text!r} in paper.yaml `{key}` is not bound to any source",
+                        message=say(
+                            "{text} in paper.yaml `{key}` is not bound to any source",
+                            text=repr(atom.text),
+                            key=key,
+                        ),
                         path=project.root / "paper.yaml",
                         context=text[:160],
-                        hint=_how_to_declare(atom)
-                        + ("bind it, {{results.<key>}} as in the text, or reword it: the "
-                           if key in BOUND_SETTINGS else "reword the keyword: the ")
-                        + "build writes this into the document's front matter, where pandoc "
-                        "renders it",
+                        hint=_in_a_setting(atom, key),
                         # The setting's value is its sentence (`keys`).
                         subject=statistic(atom.text), at=atom.start,
                         sentence=digest(MAIN, f"{key}: {text}"),
@@ -550,7 +585,10 @@ def abstract_in_header(path: Path, line: int, words: str, gate: str) -> Finding:
     return Finding(
         gate=gate,
         code="front-matter-abstract",
-        message=f"{path.name} has an abstract in its front matter, which the build does not print",
+        message=say(
+            "{file} has an abstract in its front matter, which the build does not print",
+            file=path.name,
+        ),
         path=path,
         line=line,
         context=words[:120],
@@ -587,8 +625,11 @@ def _prose_as_value(namespace: dict[str, Value], referenced: set[str]) -> Report
                 gate=GATE,
                 code="prose-as-value",
                 severity=WARN,
-                message=f"{{{{{ref}}}}} substitutes words rather than a number: "
-                f"{value.display[:60]!r}",
+                message=say(
+                    "{{{{{ref}}}}} substitutes words rather than a number: {display}",
+                    ref=ref,
+                    display=repr(value.display[:60]),
+                ),
                 path=value.source,
                 hint="prose belongs in the manuscript, where the writing gate reads it and a "
                 "reviewer sees it in context. If this is a name rather than a claim, emit it "
@@ -639,7 +680,7 @@ def _emitted_tables(results: Results, classifier: Classifier) -> Report:
                 Finding(
                     gate=GATE,
                     code=problem.code,
-                    message=f"{problem.where}: {problem.message}",
+                    message=say("{where}: {message}", where=problem.where, message=problem.message),
                     path=table.source,
                     hint=_BINDING_HINT if problem.code == "binding-in-table" else _TABLE_HINT,
                 )
@@ -670,11 +711,15 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
             Finding(
                 gate=GATE,
                 code="unquoted-result",
-                message=f"results key {key!r} is declared as quoted but nothing references it",
+                message=say(
+                    "results key {key} is declared as quoted but nothing references it",
+                    key=repr(key),
+                ),
                 path=value.source,
-                hint=(
-                    "reference it as {{results." + key + "}}, or mark it quoted=false in the "
-                    "analysis to declare it an intermediate"
+                hint=say(
+                    "reference it as {{{{results.{key}}}}}, or mark it quoted=false in the "
+                    "analysis to declare it an intermediate",
+                    key=key,
                 ),
             )
         )
@@ -686,12 +731,16 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
             Finding(
                 gate=GATE,
                 code="unplaced-table",
-                message=f"table {key!r} is emitted but no source file places it",
+                message=say("table {key} is emitted but no source file places it", key=repr(key)),
                 path=table.source,
-                hint="write {{table." + key + "}} where it belongs, or "
-                + ("give its entry of harvest.yaml `quoted: false`"
-                   if _harvested(results, table.source) else "emit it with quoted=False")
-                + " if it is working output",
+                hint=say(
+                    "write {{{{table.{key}}}}} where it belongs, or give its entry of "
+                    "harvest.yaml `quoted: false` if it is working output"
+                    if _harvested(results, table.source)
+                    else "write {{{{table.{key}}}}} where it belongs, or emit it with "
+                    "quoted=False if it is working output",
+                    key=key,
+                ),
             )
         )
 
@@ -704,7 +753,11 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
                 gate=GATE,
                 code="literature-read-by-analysis",
                 severity=INFO,
-                message=f"literature key {key!r} is quoted nowhere, and {read[key]} reads it",
+                message=say(
+                    "literature key {key} is quoted nowhere, and {read} reads it",
+                    key=repr(key),
+                    read=read[key],
+                ),
                 path=literature.values[key].source,
             )
         )
@@ -715,11 +768,14 @@ def _coverage(results: Results, literature: Literature, referenced: set[str]) ->
                 gate=GATE,
                 code="unused-literature",
                 severity=WARN,
-                message=f"literature key {key!r} is never quoted",
+                message=say("literature key {key} is never quoted", key=repr(key)),
                 path=value.source,
-                hint="remove the entry, or quote it; where the analysis reads it, read it with "
-                f'em.literature("{key}") in Python or em$literature("{key}") in R, which '
-                "counts it as in use",
+                hint=say(
+                    "remove the entry, or quote it; where the analysis reads it, read it with "
+                    'em.literature("{key}") in Python or em$literature("{key}") in R, which '
+                    "counts it as in use",
+                    key=key,
+                ),
             )
         )
 

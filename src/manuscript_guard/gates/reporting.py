@@ -633,7 +633,9 @@ def _check_completion(
                     ),
                     path=path,
                     hint=say(
-                        "headings: {headings}", headings=sorted(known_headings) or say("none")
+                        "headings: {headings}",
+                        # A lone `#` is a heading with no title, which names none.
+                        headings=sorted(known_headings) if any(known_headings) else say("none"),
                     ),
                 )
             )

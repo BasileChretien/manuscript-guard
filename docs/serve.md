@@ -117,6 +117,9 @@ ask the person, such as `review --run` before it sends a manuscript to a provide
 takes no, and says which flag says yes. A front end asks the person on its own screen and gives
 the flag only on their yes.
 
+The command has `serve`'s environment. On Windows its PATH also has, at the end, the folders that
+installers have added since `serve` started, so a program installed meanwhile is found.
+
 Neither `serve` nor a command it runs starts the [daily update](install.md), which installs and
 updates programs with no yes: a front end asks first. One that also starts `lsp` sets
 `MANUSCRIPT_GUARD_NO_UPDATES=1` for it.
@@ -154,6 +157,28 @@ once; the answer -32800 comes when they have ended. A file the command was writi
 half written, as when a command at a terminal is killed. A job past its limit is stopped the
 same way. Programs a command left running when it ended on its own, such as a browser it
 opened, are left as a terminal leaves them.
+
+## Asking before an install: `doctor`
+
+`doctor --install` asks for a yes typed at a terminal, which a job does not have. A front end
+asks the person itself, and gives their yes tied to the plan it showed them:
+
+1. Run `doctor` with `{"json": true}`. `plan.choices` lists what can be installed or updated
+   here, each with its `key`, its `name`, whether it is an `install` or an `update`, the
+   `actions` it takes alone, and whether the plan has it when nothing is picked (`in_plan`).
+   manuscript-guard itself is not among them: a front end brings its own engine.
+2. Let the person tick what they want, then run `doctor` with
+   `{"json": true, "only": ["pandoc", "poppler"]}`, the keys they ticked. Show them
+   `plan.commands`, `plan.updates`, `plan.r_code` and `plan.better_bibtex` of that answer: this
+   is all that will be run or fetched.
+3. On their yes, run `doctor` with
+   `{"install": true, "only": ["pandoc", "poppler"], "agreed": "<plan.fingerprint>"}`.
+
+doctor makes the plan anew, and where it is no longer the one the fingerprint stands for it
+installs nothing, exits 2 and says so: ask it again and show the new plan. The yes is the
+person's, so a front end's assistant is never to give it. `agreed` is taken only in a job: at a
+terminal the yes is typed. An installer may show a window of its own, as Windows' question about
+an administrator's rights.
 
 ## An app's map, and `parity`
 

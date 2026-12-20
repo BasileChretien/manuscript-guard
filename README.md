@@ -56,7 +56,7 @@ manuscript-guard ties each number to its result and each quoted value to its pas
 | 4. Analyse | whether the code is right: you read it, or someone you trust does | writes the analysis in R or Python, and runs it | keeps each result with the script and data that made it; one edited by hand fails |
 | 5. Write | the wording of any sentence | drafts the text, and ties each number to its result | fails a number typed by hand, and checks that a rewording kept the numbers |
 | 6. Cite | the works you cite | proposes works, and stores each source with its passage | asks the registries about each DOI and PMID, and flags a retracted reference |
-| 7. Check | what to do about a finding | fixes what fails; it never decides that the paper passes | runs every check, offline, with no model: the journal's rules among them, and the reporting guideline (STROBE, CONSORT, PRISMA and others) once its checklist is fetched |
+| 7. Check | what to do about a finding | fixes what fails; it never decides that the paper passes | runs every check, offline, with no model: the journal's rules among them, and the reporting guideline (STROBE, CONSORT, PRISMA and others) once its checklist is retrieved |
 | 8. Co-authors | what to do with their answers | brings their edits in Word back into the paper | writes each one a page of what only a person can confirm; refuses a paragraph whose number changed ([co-authors](docs/co-authors.md)) |
 | 9. Change your mind | anything: the journal, the stage, an answer | makes the change; its command to replace the journal is put to you first | changes that one setting, and keeps every other |
 | 10. Approve | whether the paper is ready: only a person can | does not approve for you: its command to approve is put to you | records who approved, and when; the submission pack follows once the checks pass |
@@ -128,7 +128,7 @@ outputs, 72 only as a rounding and 22 not found. The other scenes are illustrate
   findings, and sets the revision beside the first version. The editor's report works in part
   ([editors and reviewers](docs/refereeing.md)).
 - **The reviews of your own paper.** `screen` quotes the text a letter hides from its reader
-  before your agent reads it. Your agent drafts each answer, `respond` fails one that says a
+  before your agent reads it. Your agent drafts each answer, `respond` names one that says a
   manuscript file was revised when it has not changed, and `build --marked-up` writes the
   marked-up copy.
 

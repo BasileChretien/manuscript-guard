@@ -1,0 +1,74 @@
+# A finding keeps the pattern and the values of what it says
+
+Part of stage E3 of the desktop app (DESIGN.md, "The desktop app follows the engine, which says
+what it can do"). The app will speak Japanese, Simplified Chinese and French, and the engine
+speaks English. The stage is done when a finding can be translated without reading its message.
+
+## Basile's answer of 2026-12-20
+
+**A pattern and values.** A message with values in it is written as a pattern and the values by
+name, and the English is made from them:
+
+```python
+say("{count} further unbound number(s) in {file}, not listed individually",
+    count=loose - PER_FILE_CAP, file=path.name)
+```
+
+A translation is looked up by the pattern, and the values are put in it. What the commands print
+does not change, nor do the findings' keys (`keys.SCHEME`). The package is converted area by
+area, over several pull requests, with a test that counts what is left. **Rejected: one message
+for each finding code**, since many codes are said in several ways. **Rejected: translating the
+printed English**, which has the values in it already.
+
+## What the build chose
+
+**A string that remembers.** `say` returns a `Said` (`said.py`), a string with its `pattern` and
+its `values`. A gate, a hook, the language server and the audit's page use it as the text it was,
+so a site is converted alone. A sentence added to a `Said` with `+` is plain text again, which
+the count then shows.
+
+**A pattern is words and places.** `{name}` stands for a value and `{{` for a brace, with no
+format and no conversion in it, so a front end fills one in with a single replacement in any
+language. A value is a number, a text as it is shown, a list of texts, or a sentence of its own
+made by `say`, for words a translation has to change too: "its 95% interval". Words that change
+with a number are two patterns, "1 such file is" and "{count} such files are", since many
+languages do not make a plural with a letter.
+
+**`check --json` gives them beside the text.** A finding made with `say` has `said`, with the
+`pattern` and the `values` of its `message`, its `hint` or both. A text with no values has none:
+it is its own pattern, its braces doubled. A text with values and no pattern yet has none either,
+and is not in the list below. The text stays where it was.
+
+**The list is derived.** `tools/finding_patterns.py` reads the source and writes every pattern to
+`data/finding_patterns.json`, as `tools/finding_codes.py` writes the codes. A translator works
+from it, and a front end can tell what has no translation yet, and shows the English there.
+
+**What is left is counted by file.** `tests/data/findings_left.json` holds how many messages and
+hints of each file have no pattern yet. A test fails where a file has more than it says, and the
+tool lowers a count and never raises one. A finding made new is so written with `say` from its
+first day. A finding made again with other words, by `dataclasses.replace`, is counted as a new
+one is, and one given through a helper of another file as one given to `Finding`. What is put
+after a message, "[not due until drafting]", has the message as a value: with its own pattern
+where it was made by `say`, and otherwise as a text, which a front end looks up in the list as it
+does a whole message (rounds 1 and 2 of #1204).
+
+**A change in the values keeps the pattern.** A key or token in what a finding says is withheld,
+and a hint's binding is spelled `\mg{...}` for a LaTeX manuscript. `said.reworded` makes such a
+change in the values and checks that the text it gives is the text the change gives. Where they
+differ, as for a password that shows only in the whole sentence, the text is kept and the pattern
+and the values are dropped. So no value says what the text withholds.
+
+## What verifies it
+
+`tests/test_said.py`: the sentence is the English it was; a copy and a pickle keep it whole;
+`--json` gains `said` and changes nowhere else, the key included; a token is withheld from the
+values, nested and listed too. `tests/test_finding_patterns.py`: the list is what the source
+gives, each call of `say` is given the values its pattern names, and no file has more left than
+before. The suite holds the printed text and the keys, as it did.
+
+## The order of the work
+
+First the sentence, the list and the count, with the checks on numbers and results (G2, and G0 on
+the results files). Then the other gates, the audit's and compare's own items, which change a
+gate's message before they print it and give no `said` yet, and what is said of a paper's
+settings and records, until the count is empty.

@@ -18,6 +18,7 @@ from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.labels import sentence_stops
 from manuscript_guard.gates.numbers_said import GATE
 from manuscript_guard.keys import NONE, in_supplement, placed
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import blank_comments
 
 #: A sentence, for judging whether two bindings are quoted as one interval. Line breaks do
@@ -99,13 +100,17 @@ def _interval_order(placeholders, namespace: dict[str, Value], path: Path, text:
             high = seen.get(f"{estimate}@{level}:high")
             if low is None or high is None or low < high:
                 continue
-            named = f"the {level} interval" if level else "the interval"
+            named = say("the {level} interval", level=level) if level else say("the interval")
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="interval-reversed",
-                    message=f"{named} around {estimate} is quoted upper bound first, "
-                    f"so it will print backwards",
+                    message=say(
+                        "{named} around {estimate} is quoted upper bound first, "
+                        "so it will print backwards",
+                        named=named,
+                        estimate=estimate,
+                    ),
                     path=path,
                     line=text.count("\n", 0, high) + 1,
                     hint="write the lower bound first; both bindings resolve either way, "
@@ -189,13 +194,17 @@ def quoted_whole(files: list[tuple[Path, str, list]], namespace: dict[str, Value
     for (estimate, level), (path, line) in sorted(first.items()):
         if (estimate, level) in whole:
             continue
-        named = f"its {level} interval" if level else "its interval"
+        named = say("its {level} interval", level=level) if level else say("its interval")
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="interval-not-quoted-whole",
                 severity=WARN,
-                message=f"{estimate} is quoted, and no sentence quotes both bounds of {named}",
+                message=say(
+                    "{estimate} is quoted, and no sentence quotes both bounds of {named}",
+                    estimate=estimate,
+                    named=named,
+                ),
                 path=path,
                 line=line,
                 hint="quote the estimate with both bounds in one sentence at least once: "
@@ -215,14 +224,24 @@ def _alone(
     names is nothing the analysis emits, that (round 1 of #267: it was said to be quoted
     alone on every quote, whatever the sentence held)."""
     if missing:
-        said = (f"{value.namespace}.{value.key} names {', '.join(missing)} as what it belongs "
-                f"to, which nothing emits")  # fmt: skip
+        said = say(
+            "{key} names {missing} as what it belongs to, which nothing emits",
+            key=f"{value.namespace}.{value.key}",
+            missing=missing,
+        )
         hint = "name in `of` and `over` keys the analysis emits, or emit them"
     elif value.over:
-        said = f"the share {value.namespace}.{value.key} is quoted with neither of its counts"
+        said = say(
+            "the share {key} is quoted with neither of its counts",
+            key=f"{value.namespace}.{value.key}",
+        )
         hint = "quote the counts beside it, n/N (%), each bound"
     else:
-        said = f"{value.namespace}.{value.key} is quoted without {belongs[0]}, which it tests"
+        said = say(
+            "{key} is quoted without {tested}, which it tests",
+            key=f"{value.namespace}.{value.key}",
+            tested=belongs[0],
+        )
         hint = "quote the estimate in the same sentence, bound"
     return Finding(
         gate=GATE,
@@ -270,8 +289,11 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
                 Finding(
                     gate=GATE,
                     code="bound-dangling",
-                    message=f"{value.key!r} declares itself a bound of {value.bounds!r}, "
-                    f"which no source publishes",
+                    message=say(
+                        "{key} declares itself a bound of {bounds}, which no source publishes",
+                        key=repr(value.key),
+                        bounds=repr(value.bounds),
+                    ),
                     path=value.source,
                     hint="emit the estimate and its interval together with interval(), which "
                     "writes all three keys and cannot get this wrong",
@@ -282,13 +304,22 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
             continue
         ends = intervals.setdefault((target, value.level or ""), {})
         if value.bound in ends:
-            named = f" {value.level}" if value.level else ""
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="bound-duplicated",
-                    message=f"{ends[value.bound].key!r} and {value.key!r} both declare "
-                    f"themselves the{named} {value.bound} bound of {value.bounds!r}",
+                    message=say(
+                        "{first} and {second} both declare themselves the {level} {bound} bound "
+                        "of {bounds}"
+                        if value.level
+                        else "{first} and {second} both declare themselves the {bound} bound of "
+                        "{bounds}",
+                        first=repr(ends[value.bound].key),
+                        second=repr(value.key),
+                        level=value.level,
+                        bound=value.bound,
+                        bounds=repr(value.bounds),
+                    ),
                     path=value.source,
                     hint="one of the two is the other end; an interval has one of each. A "
                     "second interval on the same estimate needs its own `level=`",
@@ -299,8 +330,12 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
         ends[value.bound] = value
 
     for (target, level), ends in sorted(intervals.items()):
-        about = f"the {level} interval around" if level else "the interval around"
         point = namespace[target]
+        about = say(
+            "the {level} interval around {key}" if level else "the interval around {key}",
+            level=level,
+            key=repr(point.key),
+        )
         low, high = ends.get("low"), ends.get("high")
         declared = [v for v in (point, low, high) if v is not None]
         # A bound of something that is not a number cannot be compared, and saying nothing
@@ -316,8 +351,11 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
                 Finding(
                     gate=GATE,
                     code="bound-uncheckable",
-                    message=f"{about} {point.key!r} cannot be checked: "
-                    f"{', '.join(sorted(unusable))} is not a number",
+                    message=say(
+                        "{interval} cannot be checked: {unusable} is not a number",
+                        interval=about,
+                        unusable=sorted(unusable),
+                    ),
                     path=point.source,
                     hint="emit the estimate and its bounds as numbers with `digits=`; a value "
                     "already rendered as a string cannot be compared with anything",
@@ -330,8 +368,13 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
                 Finding(
                     gate=GATE,
                     code="interval-inverted",
-                    message=f"{about} {point.key!r} runs {low.display} to "
-                    f"{high.display}: its lower bound is above its upper bound",
+                    message=say(
+                        "{interval} runs {low} to {high}: its lower bound is above its upper "
+                        "bound",
+                        interval=about,
+                        low=low.display,
+                        high=high.display,
+                    ),
                     path=low.source or point.source,
                     hint="the two are swapped at the point they are computed; naming them "
                     "low and high in the analysis does not make them so",
@@ -339,7 +382,7 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
                 )
             )
             continue
-        for end, value in (("low", low), ("high", high)):
+        for end, value in ((say("low"), low), (say("high"), high)):
             if value is None:
                 continue
             outside = (
@@ -353,9 +396,18 @@ def _declared_intervals(namespace: dict[str, Value]) -> Report:
                 Finding(
                     gate=GATE,
                     code="estimate-outside-interval",
-                    message=f"{point.key} is {point.display}, outside "
-                    f"{'its ' + level if level else 'its own'} interval: the "
-                    f"{end} bound is {value.display}",
+                    message=say(
+                        "{key} is {estimate}, outside its {level} interval: the {end} bound is "
+                        "{bound}"
+                        if level
+                        else "{key} is {estimate}, outside its own interval: the {end} bound is "
+                        "{bound}",
+                        key=point.key,
+                        estimate=point.display,
+                        level=level,
+                        end=end,
+                        bound=value.display,
+                    ),
                     path=point.source,
                     hint="a reader checks this one by eye in the first sentence of the "
                     "Results; interval() refuses it, so this was written some other way",

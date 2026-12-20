@@ -63,3 +63,13 @@ README's. Its video (`media/video/`, rendered to `web/landing/media/`) plays mut
 with controls, and a rule of the style shows its still frame instead to a reader who asks for
 less motion. Tests hold its captions file to the captions the composition burns in, the words
 the page lists under it to that file, and its terminal to the lines of the README's demo.
+
+The site's guides, under `guides/`, are seven pages of `docs/` (Basile, 2026-12-20: "The main
+guides"), chosen for what an author, a co-author, an editor or a referee would search for. Each
+is made from its file when the site is built and none is written for the site, so a guide and
+its file never say two things, and there are no pages made only to be found. Its title and its
+description for a search engine are the only words of its own (`GUIDES`). HTML in the file, but
+for a drawing of `docs/img/` in the one form the build knows (`DRAWING`), stops the build, so
+that a page of `docs/` cannot put a script or a style on the site; the page's
+policy would refuse both. Since the site is built from a release, a guide is the one of the
+version a reader installs, and it names that version.

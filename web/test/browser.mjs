@@ -650,4 +650,31 @@ async function sitemapHeld() {
     if (!page || !page.ok) fail(`the sitemap lists ${address}, which the site does not serve`);
   }
   console.log(`sitemap: ${listed.length} pages, each served`);
+  await guidesHeld(listed.map((address) => address.slice(home.length)).filter((path) => path.startsWith("guides/")));
+}
+
+// The guides the sitemap lists, on a phone's width: each with its style, nothing refused by its
+// policy, no script, and nothing wider than the screen but what scrolls in a box of its own.
+async function guidesHeld(paths) {
+  if (paths.length < 2) fail("the sitemap lists no guide");
+  const guide = await browser.newPage();
+  await guide.setViewport({ width: 360, height: 800 });
+  await guide.evaluateOnNewDocument(() => {
+    window.refused = [];
+    document.addEventListener("securitypolicyviolation", (event) => window.refused.push(event.effectiveDirective));
+  });
+  for (const path of paths) {
+    await guide.goto(`${origin}/${path}`, { waitUntil: "load" });
+    const shown = await guide.evaluate(() => ({
+      styled: getComputedStyle(document.body).getPropertyValue("--ink").trim() !== "",
+      refused: window.refused,
+      scripts: document.scripts.length,
+      wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+    if (!shown.styled || shown.refused.length || shown.scripts || shown.wide > 0) {
+      fail(`${path}: ${JSON.stringify(shown)}`);
+    }
+  }
+  console.log(`guides: ${paths.length} pages opened`);
+  await guide.close();
 }

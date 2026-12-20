@@ -66,6 +66,9 @@ def guard_write(payload: dict) -> int:
     named += [
         said for path in paths if (said := _or_nothing(lambda file: _answers(file, payload), path))
     ]
+    named += [
+        said for path in paths if (said := _or_nothing(lambda file: _drops(file, payload), path))
+    ]
     named += [said for path in paths if (said := _or_nothing(_an_approval, path))]
     named += [
         said for path in paths if (said := _or_nothing(lambda file: _reserves(file, payload), path))
@@ -483,20 +486,8 @@ def _answers(path: Path, payload: dict) -> str | None:
     `by`, and cannot tell a person's name typed by an agent from the person's own, nor one
     taken away. So an edit after which those are not the ones the file held before, word for
     word, is put to the person, as an edit of a passage's judgement is (`_judges`)."""
-    if path.name != "currency.yaml":
-        return None
-    found = _relative_to_project(path)
-    if found is None:
-        return None
-    root, relative = found
-    from manuscript_guard.contracts import ContractError, load_paths
-
-    try:
-        project, _said = load_paths(root)
-        wanted = project.path("literature") / "currency.yaml"
-    except (ContractError, ValueError, OSError):
-        wanted = root / "literature" / "currency.yaml"
-    if path.resolve() != wanted.resolve():
+    relative = _in_literature(path, "currency.yaml")
+    if relative is None:
         return None
     before, after = _whole_texts(payload, path)
     if after is None:
@@ -519,6 +510,25 @@ def _answers(path: Path, payload: dict) -> str | None:
         f"({names}). That is the person's, and G7 cannot tell a name an agent typed from "
         f"theirs."
     )
+
+
+def _in_literature(path: Path, name: str) -> object:
+    """The project's own `literature/<name>`, as it is written from the project's folder, or
+    None where `path` is another file."""
+    if path.name != name:
+        return None
+    found = _relative_to_project(path)
+    if found is None:
+        return None
+    root, relative = found
+    from manuscript_guard.contracts import ContractError, load_paths
+
+    try:
+        project, _said = load_paths(root)
+        wanted = project.path("literature") / name
+    except (ContractError, ValueError, OSError):
+        wanted = root / "literature" / name
+    return relative if path.resolve() == wanted.resolve() else None
 
 
 #: A `by:` of literature/currency.yaml, in block or flow style, on a line that is not a
@@ -552,6 +562,85 @@ def _persons_said(text: str) -> Counter:
                 str(given.get("by")),
             )] += 1  # fmt: skip
     return said
+
+
+#: A topic left out, and a topic's id, as literature/topics.yaml writes the keys, in block or
+#: flow style, on a line that is not a comment.
+_LEFT_OUT = re.compile(r"""(?m)^(?![ \t]*#).*?(?<![\w-])["']?left_out["']?[ \t]*:""")
+_TOPIC_ID = re.compile(r"""(?m)^(?![ \t]*#).*?(?<![\w-])["']?id["']?[ \t]*:""")
+#: What a patch's line says of a topic left out: the key itself, or one under it.
+_LEAVING = re.compile(
+    r"""(?m)^(?![ \t]*#).*?(?<![\w-])["']?(?:left_out|why|by|decided_on)["']?[ \t]*:"""
+)
+
+
+def _drops(path: Path, payload: dict) -> str | None:
+    """Why an edit of the project's literature/topics.yaml is an author's to make, or None
+    where it leaves out no topic, and leaves each one left out as it was, with its reason.
+
+    What a paper leaves out is its authors' to decide (Basile, 2026-12-20). G7 refuses a model's
+    name under `left_out`, and cannot tell a name an agent typed from the author's word, nor see
+    a topic taken out of the list, which is one dropped with nothing recorded. An agent adds a
+    topic, and gives one its sections or its searches, without asking."""
+    relative = _in_literature(path, "topics.yaml")
+    if relative is None:
+        return None
+    before, after = _whole_texts(payload, path)
+    if after is None:
+        if not _patch_drops(before[0], before[1::2], before[2::2]):
+            return None
+        names = "a topic it touches"
+    else:
+        then, now = _topics_kept(before[0]), _topics_kept(after)
+        if then is None or now is None:
+            if not any(_LEFT_OUT.search(text) for text in (before[0], after)):
+                return None
+            names = "a topic of a text YAML cannot read"
+        else:
+            changed = [one for one in dict.fromkeys((*then, *now))
+                       if (one not in now) or then.get(one, ("", None))[1] != now[one][1]]
+            if not changed:
+                return None
+            names = ", ".join(repr((now.get(one) or then[one])[0]) for one in changed)
+    return (
+        f"{relative}: this edit leaves a topic out of the paper, changes why one was left out, or "
+        f"takes one off the list ({names}). What the paper leaves out is its authors' to decide, "
+        f"and G7 cannot tell a name an agent typed from theirs."
+    )
+
+
+def _patch_drops(text: str, removed: list[str], added: list[str]) -> bool:
+    """Whether the stretches a patch takes away and writes are of a topic left out, or take one
+    off the list. Read by their lines, since the file as the patch leaves it is not known: a
+    key of the decision, a topic's id taken away, or a line of a reason that runs over several.
+    Asked of every patch to a list that leaves a topic out, as of a judgement's file, the
+    question would come at each topic added, and Codex refuses what it cannot ask."""
+    if any(_LEAVING.search(one) for one in (*removed, *added)) or \
+            any(_TOPIC_ID.search(one) for one in removed):  # fmt: skip
+        return True
+    kept = _topics_kept(text)
+    if kept is None:
+        return _LEFT_OUT.search(text) is not None
+    reasons = [" ".join(str(said.get("why") or "").split())
+               for _name, said in kept.values() if isinstance(said, dict)]  # fmt: skip
+    lines = [" ".join(line.split()) for one in removed for line in one.splitlines()]
+    return any(line and line in reason for line in lines for reason in reasons)
+
+
+def _topics_kept(text: str) -> dict[str, tuple[str, object]] | None:
+    """Each topic of a topics.yaml text by its id, with its name and what is said of leaving it
+    out; None where YAML cannot read the text."""
+    import yaml
+
+    try:
+        document = yaml.safe_load(text)
+    except Exception:  # noqa: BLE001 - `2026-02-30` is a ValueError, not a YAML error
+        return None
+    topics = document.get("topics") if isinstance(document, dict) else None
+    return {
+        str(topic.get("id")): (str(topic.get("name") or topic.get("id")), topic.get("left_out"))
+        for topic in (topics if isinstance(topics, list) else []) if isinstance(topic, dict)
+    }  # fmt: skip
 
 
 def _whole_texts(payload: dict, path: Path) -> tuple[list[str], str | None]:

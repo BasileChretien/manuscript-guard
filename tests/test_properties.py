@@ -235,6 +235,7 @@ from generated import (
     text_languages,
     texts,
     title_pairs,
+    topic_papers,
     trace_places,
     typed,
     typed_reference_lists,
@@ -9688,6 +9689,96 @@ def test_a_statement_is_held_to_each_source_s_route_whatever_surrounds_it(
         excused = (f"No new data were drawn, and the ORA is {openly}. "
                    f"Data derived from the ORA are {ASKED_FOR[0]}.")  # fmt: skip
         assert ("ora", "on request") not in differs(excused), openly
+
+
+# ------------------------------------------------- the topics a paper means to cover
+
+
+def _topic_written_as(word: str) -> tuple[str, ...]:
+    """A topic's word as a paper may write it: in capitals, its words broken across a line or
+    joined by a hyphen, in emphasis in whole or in part, in brackets, with another ending, its
+    accents left out or written apart, and beside a sentence's stop."""
+    bare = "".join(one for one in unicodedata.normalize("NFD", word)
+                   if not unicodedata.combining(one)) if word.isascii() or "é" in word else word
+    first, _space, rest = word.partition(" ")
+    return (
+        word.upper(), word.replace(" ", "\n"), word.replace(" ", "-"), f"**{word}**",
+        f"*{first}* {rest}".strip(), f"({word})", f"{word}s", bare,
+        unicodedata.normalize("NFD", word), f"{word}.",
+    )  # fmt: skip
+
+
+@holds(100, _placed())
+def test_a_topic_s_word_is_found_in_any_writing_and_never_inside_another_word(
+    drawn: tuple[str, int],
+) -> None:
+    """Whatever the words around it. A word glued to the end of another is not the topic's, nor
+    is a short form that opens a longer one; in a script without spaces it is found anywhere."""
+    from readings import TOPIC_WORDS
+
+    from manuscript_guard.literature.topics import folded, names
+
+    text, at = drawn
+    pieces = text.split(" ")
+
+    def holds_it(written: str, word: str) -> bool:
+        return names(folded(" ".join(pieces[:at] + [written] + pieces[at:])), (word,))
+
+    for word in TOPIC_WORDS:
+        for written in _topic_written_as(word):
+            assert holds_it(written, word), (written, word)
+        if word == "リチウム":
+            assert holds_it(f"x{word}x", word), word
+            continue
+        alone = names(folded(text), (word,))
+        glued = [f"x{word}", f"9{word}"] + ([f"{word}ase"] if word == "PPI" else [])
+        for one in glued:
+            assert holds_it(one, word) is alone, (one, word)
+
+
+@holds(60, topic_papers())
+def test_a_topic_is_covered_where_the_paper_says_it_and_not_where_it_announces_it(
+    drawn: tuple[str, list[str]],
+) -> None:
+    """Named under every opening heading and in a subsection of each, the topic is covered by
+    none of them; under the Results it is, by each heading over the sentence; and a citation's
+    key, a comment, a binding or a link's destination names nothing."""
+    from generated import OPENING_HEADINGS, TOPIC_UNPRINTED
+
+    from manuscript_guard.gates.topics import places
+    from manuscript_guard.literature.topics import names
+
+    text, covering = drawn
+    read = {place.title: place for place in places(text, {}, {})}
+    for at, title in enumerate(OPENING_HEADINGS):
+        assert read[title].front and read[f"Part {at}"].front, title
+    for title in covering:
+        assert not read[title].front and names(read[title].text, ("lithium",)), title
+    for at, written in enumerate(TOPIC_UNPRINTED):
+        section = read[f"Section {at}"]
+        assert not section.front and not names(section.text, ("lithium",)), written
+
+
+@holds(60, texts())
+def test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short(text: str) -> None:
+    """Whatever else the query asks: PubMed's and Ovid's marks of truncation, after three
+    letters of the word or more; two, or the middle of another word, name no topic."""
+    from readings import TOPIC_WORDS
+
+    from manuscript_guard.literature.topics import query_names
+
+    other = re.sub(r"[*$]", " ", text)
+    for word in TOPIC_WORDS:
+        assert query_names(f"({word}[tiab]) AND kidney {other}", (word,)), word
+        alone = query_names(other, (word,))
+        for mark in "*$":
+            for size in range(3, len(word)):
+                assert query_names(f"{other} {word[:size]}{mark} AND kidney", (word,)), \
+                    (word, size)  # fmt: skip
+            # A word in a script without spaces stands inside another, cut short or not.
+            inside = [] if word == "リチウム" else [f"mono{word[:4]}{mark}"]
+            for short in (f"{word[:2]}{mark}", *inside):
+                assert query_names(f"{other} {short} AND kidney", (word,)) is alone, short
 
 
 # ------------------------------------------------------------- what the plan's deviations say
@@ -38756,7 +38847,124 @@ def _the_bound_holds_under_xpdf(patch: pytest.MonkeyPatch) -> None:
     patch.setattr(pdf, "_preferred", lambda found, family: real(found, "poppler"))
 
 
+def _an_introduction_covers_a_topic(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "announces", lambda section: section.is_abstract)
+
+
+def _an_introduction_s_subsection_covers_a_topic(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "_front", lambda sections, parents, over: [
+        topics.announces(one) for one in sections])
+
+
+def _background_anywhere_announces_the_paper(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._front
+    patch.setattr(topics, "_front", lambda sections, parents, over: [
+        front or topics.announces(one)
+        for front, one in zip(real(sections, parents, over), sections, strict=True)])
+
+
+def _a_citation_s_key_names_a_topic(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.zotero import citations
+
+    patch.setattr(citations, "bracketed", lambda text: iter(()))
+
+
+def _a_link_s_destination_names_a_topic(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "_DESTINATION", re.compile(r"(?!)"))
+
+
+def _a_section_holds_its_own_text_alone(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._parents
+    patch.setattr(topics, "_parents", lambda levels: [
+        parent if level == 1 else None
+        for level, parent in zip(levels, real(levels), strict=True)])
+
+
+def _a_topic_s_word_is_found_inside_another(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_pattern", lambda word: re.compile(re.escape(topics.folded(word))))
+
+
+def _a_short_form_opens_any_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    # The patterns are kept once made: unkept, so that the rule as broken is what makes them.
+    patch.setattr(topics, "_pattern", topics._pattern.__wrapped__)
+    patch.setattr(topics, "SHORT", 0)
+
+
+def _a_topic_s_word_is_found_only_as_it_is_spelt(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_pattern", topics._pattern.__wrapped__)
+    patch.setattr(topics, "_bare", lambda letter: letter)
+
+
+def _a_topic_s_word_does_not_run_over_a_line(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_pattern", topics._pattern.__wrapped__)
+    patch.setattr(topics, "_BETWEEN", re.compile(r" +"))
+
+
+def _a_truncated_word_names_nothing(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_cut_short", lambda stem, word: False)
+
+
+def _two_letters_cut_short_name_a_topic(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_STEM", 1)
+
+
+def _a_truncated_word_may_stand_inside_another(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_cut_short", lambda stem, word: any(
+        stem.endswith(word[:size]) for size in range(3, len(word) + 1)))
+
+
 BROKEN = {
+    **{case: (broken,
+              test_a_topic_is_covered_where_the_paper_says_it_and_not_where_it_announces_it)
+       for case, broken in (
+           ("an Introduction covers a topic", _an_introduction_covers_a_topic),
+           ("an Introduction's subsection covers a topic",
+            _an_introduction_s_subsection_covers_a_topic),
+           ("background anywhere announces the paper", _background_anywhere_announces_the_paper),
+           ("a citation's key names a topic", _a_citation_s_key_names_a_topic),
+           ("a link's destination names a topic", _a_link_s_destination_names_a_topic),
+           ("a section holds its own text alone", _a_section_holds_its_own_text_alone),
+       )},
+    **{case: (broken, test_a_topic_s_word_is_found_in_any_writing_and_never_inside_another_word)
+       for case, broken in (
+           ("a topic's word is found inside another", _a_topic_s_word_is_found_inside_another),
+           ("a short form opens any word", _a_short_form_opens_any_word),
+           ("a topic's word is found only as it is spelt",
+            _a_topic_s_word_is_found_only_as_it_is_spelt),
+           ("a topic's word does not run over a line", _a_topic_s_word_does_not_run_over_a_line),
+       )},
+    **{case: (broken,
+              test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short)
+       for case, broken in (
+           ("a truncated word names nothing", _a_truncated_word_names_nothing),
+           ("two letters cut short name a topic", _two_letters_cut_short_name_a_topic),
+           ("a truncated word may stand inside another",
+            _a_truncated_word_may_stand_inside_another),
+       )},
     "a run-in name opens a statement anywhere": (
         _a_run_in_name_opens_a_statement_anywhere,
         test_an_audited_paper_s_statements_are_noted_where_they_say_too_little_or_twice,

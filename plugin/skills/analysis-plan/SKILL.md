@@ -21,8 +21,8 @@ and a leak of held-out data fails from the analysis stage.
 
 ## Where it lives
 
-`design/plan.md`, in UTF-8. The path is fixed. A file saved in another encoding makes the
-gate crash, and a crashed gate fails the whole check. `manuscript-guard init` scaffolds
+`design/plan.md`, in UTF-8. The path is fixed. In another encoding the gate
+crashes, and a crashed gate fails the whole check. `manuscript-guard init` scaffolds
 the headings.
 
 The gate matches any heading at any level, ignoring case, against seven requirements:
@@ -37,8 +37,8 @@ The gate matches any heading at any level, ignoring case, against seven requirem
 | analysis | Analysis, Statistical analyses | Analyses, Methods |
 | deviations | Deviations from the plan, Changes to the plan, Protocol amendments | |
 
-The right-hand column is there because those headings look as though they should count and
-are reported missing. Rename the heading; do not argue with the pattern.
+The right-hand headings look as though they should count and are reported missing: rename
+them.
 
 Two things the gate gets wrong, so check them yourself:
 
@@ -56,10 +56,11 @@ Two things the gate gets wrong, so check them yourself:
 
 The test of a plan is whether a deviation from it would be recognisable. "Appropriate
 statistical methods will be used" cannot be deviated from, so it records nothing. For each
-section, write what a reader would need in order to say afterwards "that is not what they
-said they would do":
+section, write what a reader would need to say afterwards "that is not what they said they
+would do":
 
-- Research question: one question, stated as the quantity you will estimate.
+- Research question: one question, stated as the quantity you will estimate. A review lists its
+  topics before its first search (the [literature-topics](../literature-topics/SKILL.md) skill).
 - Design: the design, and why it answers this question rather than a neighbouring one.
 - Population and data source: who or what is included and excluded, over what period,
   from which version of which source. The [data-sources](../data-sources/SKILL.md) skill
@@ -76,8 +77,8 @@ said they would do":
   Psychology* 8:33267, 2022, sets out the ways a sample size is justified).
 - Sensitivity analyses: which ones, and which result would change your conclusion.
 
-Numbers in the plan are not checked. G2 reads only `manuscript/`, and the plan does not go
-in the submission pack.
+Numbers in the plan are not checked: G2 reads only `manuscript/`. The plan does not go in the
+submission pack.
 
 ## How others answered the question
 

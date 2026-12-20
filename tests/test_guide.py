@@ -864,6 +864,8 @@ def test_every_person_only_code_is_the_authors() -> None:
               "currency-change-unanswered", "currency-decision-not-human",
               "currency-reply-not-a-person",
               "similar-decision-not-human", "data-source-not-a-person",
+              # What a paper leaves out is its authors' to decide.
+              "topic-decision-not-human",
               "design-override-unsigned", "figures-not-seen", "journal-manual-unsigned",
               "approval-missing", "approval-stale", "source-exception-unsigned",
               # Round 2: a finding left as it stands records who decided (`overridden_by`).

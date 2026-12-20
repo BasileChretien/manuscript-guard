@@ -116,7 +116,9 @@ the built document; a binding is found either way. The seal looks for each quote
 files the reading carries the digests of and says which it did not find; `check` counts
 those findings apart, as unanchored, and notes the reading (`finding-unanchored`). If you
 are an agent reading the remit, you are a model reader and must quote; a person may leave a
-quote out. Never adjust a quote to make it found: an unanchored finding is filed and still
+quote out. A finding that the paper leaves out a subject it should cover names that subject in
+`missing:`, and the topic list then takes it in (the
+[literature-topics](../literature-topics/SKILL.md) skill). Never adjust a quote to make it found: an unanchored finding is filed and still
 answered, and a quote changed after the seal is `reading-altered`.
 
 The seal is a digest of what the reader wrote: the verdict, the summary, the rejection tests
@@ -152,8 +154,8 @@ If the manuscript is split across several files and this
 reviewer read only some of them, delete the other files' lines under `file_sha256`, so that a
 later edit elsewhere does not void their work. `manuscript-guard review --files` prints those
 lines, and `--digest` prints the digest of the whole manuscript, if you want to compare.
-List honestly: a round stays incomplete while some manuscript file is on nobody's list, so
-trimming the map moves work to another reviewer rather than making it disappear.
+A round stays incomplete while some manuscript file is on nobody's list, so trimming the map
+only moves the work to another reviewer.
 
 When a remit is read by more than one reader, a co-author and a model for instance, each
 reading is a record of its own. Add `--reading "<who>"` and the record is written beside the

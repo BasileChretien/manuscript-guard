@@ -17081,6 +17081,25 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Pinned by
     `tests/test_skills_edition.py::test_only_the_oldest_claude_code_checks_the_edition_without_its_privacy_link`.
 
+- **The topics a paper means to cover are followed by their words, and only those the list
+  holds** (`gates/topics.py`, `literature/topics.py`; "A topic the paper means to cover ends in
+  it, or in a recorded decision"). A topic nobody wrote down is said by nobody. Accepted.
+  - A topic counts as covered where one of its words stands, whatever the sentence says of it: a
+    longer word that opens like it, the same word for another thing, and "we did not look at
+    lithium" all count. Pinned by
+    `tests/test_topics.py::test_a_word_in_another_sense_covers_a_topic`.
+  - A reviewer's finding that the paper leaves a subject out is held where the reader marked it
+    in `missing`, and read for nothing where they did not, as every finding filed before the
+    field is. Its words alone would flag some fifty-eight findings in a thousand, nearly all of
+    them about something else. Pinned by
+    `tests/test_topics.py::test_a_finding_that_only_says_a_topic_is_missing_is_not_held`.
+  - A marked finding is answered by any topic that says it came from it, the one it names or
+    another. Pinned by
+    `tests/test_topics.py::test_a_topic_taken_in_from_a_finding_need_not_be_the_one_it_names`.
+  - The write hook asks the author before an agent's edit leaves a topic out or takes one off
+    the list. A change made by a command in the shell is not seen, as for every file the hook
+    watches. Accepted.
+
 Closed since, and why each mattered (an open gap goes above this line):
 
 The entries closed since are in [known-gaps-closed.md](known-gaps-closed.md).

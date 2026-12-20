@@ -935,3 +935,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - An agent given manuscript-guard's tools over MCP is held by the tools alone.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag
+- The topics a paper means to cover are followed by their words, and only those the list holds

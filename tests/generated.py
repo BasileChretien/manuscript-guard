@@ -64,6 +64,7 @@ from readings import (
     SHEET_NAMES,
     TAGS,
     TO_A_MODEL_SAID,
+    TOPIC_WORDS,
     column_letters,
 )
 
@@ -15450,6 +15451,44 @@ OPENLY_HAD = (
 )  # fmt: skip
 DENIALS = ("are not", "cannot be made", "aren't", "are no longer", "will never be")
 SOURCE_NAMES = ("Open Reports Archive", "ORA", "Example National Claims Database", "ENCD")
+
+
+#: The headings under which a paper only announces what it covers, each kind.
+OPENING_HEADINGS = (
+    "Abstract", "Introduction", "1. Background", "**Introduction**", "Highlights", "Keywords",
+    "Plain language summary", "Résumé", "References", "Funding", "Author contributions",
+)  # fmt: skip
+#: How a section can hold a topic's word and not print it: in a citation's key, in a bracket or
+#: not, in a comment, in a binding's name, and in where a link goes.
+TOPIC_UNPRINTED = (
+    "It was shown [@{word}2019; @other2020].", "As @{word}2019 showed.", "<!-- {word}? -->",
+    "There were {{{{results.{word}.n}}}} of them.", "See [the notes](https://example.org/{word}).",
+)  # fmt: skip
+
+
+@st.composite
+def topic_papers(draw: st.DrawFn) -> tuple[str, list[str]]:
+    """A paper that names lithium under each opening heading, and in each of them in a
+    subsection; under one section of its Results, in the last of its subsections; and under
+    another in each way that prints nothing. Its sections come in any order, under the paper's
+    title or not. With the headings that cover lithium, in no order."""
+
+    def plain() -> str:
+        return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+
+    def said() -> str:
+        return f"{plain()} lithium {plain()}."
+
+    parts = [f"# {title}\n\n{said()}\n\n## Part {at}\n\n{said()}"
+             for at, title in enumerate(OPENING_HEADINGS)]  # fmt: skip
+    parts.append(f"# Results\n\n{plain()}.\n\n## Background rates\n\n{plain()}.\n\n"
+                 f"### Further drugs\n\n{said()}")  # fmt: skip
+    parts += [f"# Section {at}\n\n{plain()}.\n\n{one.format(word='lithium')}"
+              for at, one in enumerate(TOPIC_UNPRINTED)]  # fmt: skip
+    text = "\n\n".join(draw(st.permutations(parts))) + "\n"
+    if draw(st.booleans()):
+        text = "# Lithium and the kidney\n\n" + re.sub(r"(?m)^#", "##", text)
+    return text, ["Results", "Background rates", "Further drugs"]
 
 
 #: A placeholder of each kind G6 reads, as it is typed and as the rule finds it; the words
@@ -31858,6 +31897,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "data sources statement": texts(
         ASKED_FOR + OPENLY_HAD + tuple(f"{d} {o}" for d in DENIALS[:2] for o in OPENLY_HAD[:2])
         + SOURCE_NAMES
+    ),
+    "topics": st.one_of(
+        topic_papers().map(lambda drawn: drawn[0]),
+        texts(TOPIC_WORDS + tuple(f"# {title}" for title in OPENING_HEADINGS)),
     ),
     "placeholders": texts(
         tuple(written for written, _found in PLACEHOLDERS + LOWERED)

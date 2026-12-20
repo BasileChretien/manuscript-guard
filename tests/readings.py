@@ -1603,6 +1603,35 @@ def _data_sources_statement() -> Reading:
     return read
 
 
+#: A word of each kind a topic is known by (`literature/topics.yaml`): several words, one, a
+#: short form found whole, one with a hyphen, one with an accent, one in a script with no
+#: spaces.
+TOPIC_WORDS = (
+    "proton pump inhibitor", "lithium", "PPI", "anti-inflammatory", "phytothérapie", "リチウム",
+)  # fmt: skip
+
+
+@reading("topics")
+def _topics() -> Reading:
+    from manuscript_guard.gates.topics import places
+    from manuscript_guard.literature.topics import folded, names, query_names
+
+    def read(text: str) -> dict[str, Any]:
+        """Each section of the text, whether it only announces the paper, and the topics it
+        names; and the topics the text names read as a search's query."""
+        return {
+            "sections": [
+                [place.title, place.front, [word for word in TOPIC_WORDS
+                                            if names(place.text, (word,))]]
+                for place in places(text, {}, {})
+            ],
+            "whole": [word for word in TOPIC_WORDS if names(folded(text), (word,))],
+            "query": [word for word in TOPIC_WORDS if query_names(text, (word,))],
+        }  # fmt: skip
+
+    return read
+
+
 def whole_namespace() -> dict[str, Any]:
     """Results that say what they belong to: two p values of one estimate, its interval, and
     two shares of one denominator."""

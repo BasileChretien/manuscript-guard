@@ -54975,3 +54975,114 @@ def test_a_copy_conda_or_pixi_installed_is_never_given_pip(tmp_path: Path, monke
     shutil.rmtree(environments["conda"] / "conda-meta")
     shown, ran = said_and_run(environments["conda"])
     assert pip_in(shown, ran), "with conda-meta gone, the copy is pip's, as doctor read it"
+
+
+# ----------------------------------------------------- the topics the paper means to cover, G7
+
+
+def _topics_kept(root: Path, *topics: dict) -> None:
+    given = {"schema": "manuscript-guard/topics/1", "languages": ["en"], "topics": [
+        {"id": f"topic-{at}", "from": [{"plan": "question 1"}], **topic}
+        for at, topic in enumerate(topics, 1)]}  # fmt: skip
+    (root / "literature" / "topics.yaml").write_text(yaml.safe_dump(given), encoding="utf-8")
+
+
+def _topic_findings(root: Path, stage: str) -> list[tuple[str, str]]:
+    from manuscript_guard.running import gate_run
+
+    report = gate_run(root, stage=stage)[0]
+    return [(one.code, one.severity) for one in report.findings if one.code.startswith("topic")]
+
+
+_LIVER = {"name": "hepatic injury", "terms": {"en": ["hepatic injury"]},
+          "covered": {"where": "Results"}}  # fmt: skip
+
+
+@pytest.mark.parametrize(("stage", "severity"), [("drafting", "warn"), ("submission", "fail")])
+@pytest.mark.parametrize("where", ["markdown", "latex", "supplement"])
+def test_a_topic_dropped_after_the_introduction_is_caught(
+    project: Path, where: str, stage: str, severity: str
+) -> None:
+    """The failure this list is for: a subject the Introduction announces, no section after it
+    names, and nobody decided to leave out, in a paper where every other check passes. In
+    LaTeX too, and where it is the supplement that announces it. Taken up in a later section,
+    it says nothing."""
+    announced = "We asked about contrast media."
+    if where == "latex":
+        entry = _as_latex(project)
+
+        def write(later: str) -> None:
+            entry.write_text(
+                "\\documentclass{article}\n\\begin{document}\n\\section{Introduction}\n"
+                f"{announced}\n\\section{{Results}}\nExample-drug and hepatic injury. {later}\n"
+                "\\end{document}\n", encoding="utf-8")  # fmt: skip
+    else:
+        path = main_md(project) if where == "markdown" else (
+            project / "manuscript" / "supplementary" / "S2_media.md")  # fmt: skip
+        before = path.read_text(encoding="utf-8") if path.exists() else ""
+
+        def write(later: str) -> None:
+            opening = "" if where == "markdown" else f"# Introduction\n\n{announced}\n\n"
+            path.write_text(f"{before}\n\n{opening}# Further exposures\n\nA note. {later}\n",
+                            encoding="utf-8")  # fmt: skip
+
+        if where == "markdown":
+            before = before.replace("# Introduction\n", f"# Introduction\n\n{announced}\n", 1)
+            assert announced in before
+    write("")
+    media = {"name": "contrast media", "terms": {"en": ["contrast media"]}}
+    _topics_kept(project, media)
+    assert _topic_findings(project, stage) == [("topic-open", severity)]
+    _topics_kept(project, {**media, "covered": {"where": "Introduction"}})
+    assert _topic_findings(project, stage) == [("topic-not-where-said", severity)]
+    heading = "Results" if where == "latex" else "Further exposures"
+    _topics_kept(project, {**media, "covered": {"where": heading}})
+    assert _topic_findings(project, stage) == [("topic-not-where-said", severity)]
+    write("Contrast media gave no signal.")
+    assert _topic_findings(project, stage) == []
+
+
+@pytest.mark.parametrize(("stage", "severity"), [("drafting", "warn"), ("submission", "fail")])
+@pytest.mark.parametrize(("ending", "code"), [
+    ({"nothing_found": {"searches": [{"source": "PubMed", "query": "example-drug AND liver",
+                                      "searched_on": "2026-03-01", "records": 0}]}},
+     "topic-not-searched"),
+    ({"left_out": {"why": "Noted; not edited.", "by": "Ada Example",
+                   "decided_on": "2026-03-01"}}, "topic-open"),
+    ({"left_out": {"why": "outside the question", "by": "Claude", "decided_on": "2026-03-01"}},
+     "topic-decision-not-human"),
+])  # fmt: skip
+def test_a_topic_that_ended_on_nothing_is_caught(
+    project: Path, ending: dict, code: str, stage: str, severity: str
+) -> None:
+    """Searched for with words that miss it, answered "Noted", or left out by a model."""
+    _topics_kept(project, {"name": "contrast media", "terms": {"en": ["contrast media"]},
+                           **ending})  # fmt: skip
+    assert _topic_findings(project, stage) == [(code, severity)]
+
+
+@pytest.mark.parametrize("kept", [False, True])
+def test_a_subject_a_reviewer_missed_is_caught_however_it_was_answered(
+    project: Path, kept: bool
+) -> None:
+    """A comment answered "Noted; not edited" is where a topic was lost: in a paper with a list
+    and in one with none."""
+    if kept:
+        _topics_kept(project, _LIVER)
+    assert _topic_findings(project, "submission") == []
+    path = sorted((project / "review").glob("round-*/*.yaml"))[0]
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["findings"].append({
+        "id": "late-01", "severity": "comment", "finding": "Contrast media are never mentioned.",
+        "missing": "contrast media", "resolution": "Noted; not edited."})  # fmt: skip
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert _topic_findings(project, "drafting") == [("topic-unlisted", "warn")]
+    assert _topic_findings(project, "submission") == [("topic-unlisted", "fail")]
+
+
+def test_a_review_with_no_list_of_topics_is_told(project: Path) -> None:
+    paper = project / "paper.yaml"
+    text = re.sub(r"(?m)^study_type:.*\n", "", paper.read_text(encoding="utf-8"))
+    paper.write_text(text + "\nstudy_type: systematic-review\n", encoding="utf-8")
+    assert _topic_findings(project, "drafting") == [("topics-not-kept", "warn")]
+    assert _topic_findings(project, "submission") == [("topics-not-kept", "warn")]

@@ -108,6 +108,7 @@ if TYPE_CHECKING:
     from manuscript_guard.gates.statements import check_statements
     from manuscript_guard.gates.summaries import check_summaries
     from manuscript_guard.gates.synthetic import check_synthetic_inputs
+    from manuscript_guard.gates.topics import check_topics
     from manuscript_guard.gates.vault import check_vault_results
 else:
     # Each gate is imported at its first call: `--version`, `--help` and the small commands
@@ -192,6 +193,7 @@ else:
             "manuscript_guard.gates.statements": ("check_statements",),
             "manuscript_guard.gates.summaries": ("check_summaries",),
             "manuscript_guard.gates.synthetic": ("check_synthetic_inputs",),
+            "manuscript_guard.gates.topics": ("check_topics",),
             "manuscript_guard.gates.vault": ("check_vault_results",),
         },
     )
@@ -287,6 +289,9 @@ def gate_run(
             ("G7", lambda: check_prose_quotations(project)),
             ("G7", lambda: check_passages(project, chosen)),
             ("G7", lambda: check_currency(project, chosen, literature)),
+            # Every topic the paper means to cover, and every one a reviewer says it leaves out,
+            # ended in the paper or in a recorded decision.
+            ("G7", lambda: check_topics(project, namespace, results, chosen)),
             ("G7", lambda: check_weak_sources(project)),
             ("G7", lambda: check_recycling(project, chosen)),
             # The RRIDs the manuscript types, held to what `lookup --resources` recorded.

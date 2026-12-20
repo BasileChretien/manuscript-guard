@@ -7,14 +7,14 @@ truncated object is not closed, a verdict outside the vocabulary is not mapped t
 one, and a missing field is not filled in. Each of those would be this tool writing part of
 the review, and a review nobody wrote must not be filed.
 
-One thing is read as what it plainly says. A finding's `where`, `ask`, `edits` and `quote`
-may be left out, and a model that leaves a key out often writes `null` for it. Null says what
-absence says, so the key is taken as absent (round 1 of #276: the prompt showing `ask` drew a
-null, and the whole reply was refused). No other key may be null. A reader of the manuscript
-is asked to quote every finding, and a finding that quotes nothing is still filed: it is
-counted unanchored when the reading is filed (`run.py`), and the reply is not refused for
-it. A quote that is not text, a list of two places say, is of the wrong type, and refuses
-the reply as any such key does (round 2 of #581).
+One thing is read as what it plainly says. A finding's `where`, `ask`, `missing`, `edits` and
+`quote` may be left out, and a model that leaves a key out often writes `null` for it. Null
+says what absence says, so the key is taken as absent (round 1 of #276: the prompt showing
+`ask` drew a null, and the whole reply was refused). No other key may be null. A reader of
+the manuscript is asked to quote every finding, and a finding that quotes nothing is still
+filed: it is counted unanchored when the reading is filed (`run.py`), and the reply is not
+refused for it. A quote that is not text, a list of two places say, is of the wrong type, and
+refuses the reply as any such key does (round 2 of #581).
 
 A design round reads the plan, and its readers are not offered edits: one that suggests
 them anyway is refused, since an edit is to the manuscript's words and there are none in
@@ -30,6 +30,7 @@ from functools import cache
 from jsonschema import Draft202012Validator
 
 from manuscript_guard.contracts._schema import load_schema
+from manuscript_guard.literature.topics import says_nothing
 
 SCHEMA = "review_reply"
 SHOWN_ERRORS = 5
@@ -124,7 +125,7 @@ def _checked(document: dict) -> dict:
 
 
 #: The keys of a finding a reply may write as null, meaning left out.
-_MAY_BE_NULL = ("where", "ask", "edits", "quote")
+_MAY_BE_NULL = ("where", "ask", "missing", "edits", "quote")
 
 
 def _left_out(key: str, value: object) -> bool:
@@ -132,6 +133,8 @@ def _left_out(key: str, value: object) -> bool:
     # with no wording to offer writes `[]` (round 1 of #367: the whole reading was refused).
     # A quote of nothing but white space quotes nothing, as null does: the finding is filed
     # unanchored (Basile, 2026-11-07), and a record holds no quote that is no words.
+    # A subject left out that is "none" or "n/a" is none, and the key is taken as absent: kept,
+    # it was a topic no list could end.
     return (
         key in _MAY_BE_NULL
         and value is None
@@ -140,6 +143,9 @@ def _left_out(key: str, value: object) -> bool:
         or key == "quote"
         and isinstance(value, str)
         and not value.strip()
+        or key == "missing"
+        and isinstance(value, str)
+        and says_nothing(value)
     )
 
 

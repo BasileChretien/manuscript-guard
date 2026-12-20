@@ -270,6 +270,15 @@ BINDS_AT = {
     # warns from drafting and fails at submission (D4.2; `gates/novelty.py` reads the stage).
     "novelty-unsearched": SUBMISSION,
     "novelty-search-stale": SUBMISSION,
+    # A topic the paper means to cover with no ending that holds is a note before drafting, a
+    # warning from it and a failure at submission; one a reviewer says the paper leaves out, on
+    # no topic's record, warns until then (Basile, 2026-12-20; `gates/topics.py` reads the
+    # stage).
+    "topic-open": SUBMISSION,
+    "topic-not-where-said": SUBMISSION,
+    "topic-not-searched": SUBMISSION,
+    "topic-decision-not-human": SUBMISSION,
+    "topic-unlisted": SUBMISSION,
     "journal-profile-missing": INTERNAL_REVIEW,
     # How many rows a model lost to missing values is for the finished draft to say.
     "model-rows-dropped": INTERNAL_REVIEW,

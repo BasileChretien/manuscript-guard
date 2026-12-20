@@ -2293,6 +2293,113 @@ def test_a_file_named_currency_elsewhere_holds_no_decision(in_claude_code: Path,
     assert run("guard-write", payload, capsys) is None
 
 
+#: literature/topics.yaml with a topic the paper covers, one left out and one open.
+_TOPICS = """schema: manuscript-guard/topics/1
+topics:
+- id: ppi
+  name: Proton pump inhibitors
+  terms: {en: [proton pump inhibitor]}
+  from: [{plan: Question 1}]
+  covered: {where: Results}
+- id: lithium
+  name: Lithium
+  terms: {en: [lithium]}
+  from: [{review: round-1/newcomer, finding: n4}]
+  left_out:
+    why: the paper is on acute injury, and lithium's is chronic
+    by: Ada Example
+    decided_on: 2026-12-02
+- id: herbal
+  name: Herbal remedies
+  terms: {en: [herbal]}
+  from: [{field: a textbook}]
+"""
+_LEAVES_HERBAL_OUT = (
+    "  from: [{field: a textbook}]\n  left_out: {why: too few reports, by: Ada Example, "
+    "decided_on: 2026-12-03}\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "asked"),
+    [
+        # A topic left out, why one was, who said so, and one taken back.
+        ("  from: [{field: a textbook}]\n", _LEAVES_HERBAL_OUT, "Herbal remedies"),
+        ("lithium's is chronic", "nobody asked", "Lithium"),
+        ("by: Ada Example", "by: Bo Example", "Lithium"),
+        (_TOPICS[_TOPICS.index("  left_out:"):_TOPICS.index("- id: herbal")], "", "Lithium"),
+        # One off the list, whatever it ended in.
+        (_TOPICS[_TOPICS.index("- id: herbal"):], "", "Herbal remedies"),
+        # What an agent does: a topic's words, where the paper covers it, a new topic.
+        ("terms: {en: [herbal]}", "terms: {en: [herbal, aristolochic acid]}", None),
+        ("where: Results", "where: [Results, Discussion]", None),
+        ("  from: [{field: a textbook}]\n", "  from: [{field: a textbook}]\n- id: media\n  name: "
+         "Contrast media\n  terms: {en: [contrast]}\n  from: [{plan: Question 2}]\n", None),
+    ],
+)  # fmt: skip
+def test_an_edit_that_leaves_a_topic_out_is_put_to_the_author(
+    in_claude_code: Path, old: str, new: str, asked: str | None, capsys
+) -> None:
+    """What the paper leaves out is its authors' to decide: an agent answered a reviewer's
+    finding "Noted; not edited", and the topic was gone."""
+    path = in_claude_code / "literature" / "topics.yaml"
+    path.write_text(_TOPICS, encoding="utf-8")
+    payload = _writes(in_claude_code, "Edit", file_path=str(path), old_string=old, new_string=new)
+    result = run("guard-write", payload, capsys)
+    assert decision(result) == ("ask" if asked else None)
+    if asked:
+        assert asked in reason(result) and "its authors' to decide" in reason(result)
+
+
+@pytest.mark.parametrize(
+    ("lines", "refused"),
+    [
+        (["-    why: the paper is on acute injury, and lithium's is chronic", "+    why: no"],
+         True),
+        (["-    by: Ada Example", "+    by: Bo Example"], True),
+        (["+  left_out: {why: too few reports, by: Bo Example, decided_on: 2026-12-03}"], True),
+        (["-- id: herbal", "-  name: Herbal remedies"], True),
+        # A reason over several lines, one of them rewritten.
+        (["-      and the paper is on the acute kind", "+      and nobody asked"], True),
+        (["-  terms: {en: [herbal]}", "+  terms: {en: [herbal, aristolochic acid]}"], False),
+        (["+- id: media", "+  name: Contrast media", "+  terms: {en: [contrast]}",
+          "+  from: [{plan: Question 2}]"], False),
+    ],
+)  # fmt: skip
+def test_a_patch_that_leaves_a_topic_out_is_refused_in_codex(
+    project: Path, lines: list[str], refused: bool, capsys
+) -> None:
+    """Codex cannot ask, so a patch is refused where it touches a decision, and not for adding a
+    topic to a list that has one."""
+    path = project / "literature" / "topics.yaml"
+    folded = "    why: >-\n      Its injury is chronic,\n      and the paper is on the acute kind\n"
+    path.write_text(_TOPICS.replace(
+        "    why: the paper is on acute injury, and lithium's is chronic\n", folded)
+        if "acute kind" in lines[0] else _TOPICS, encoding="utf-8")  # fmt: skip
+    patch = patch_of("*** Update File: literature/topics.yaml", "@@", *lines)
+    result = run("guard-write", codex_edit(project, patch), capsys)
+    assert decision(result) == ("deny" if refused else None)
+
+
+def test_a_list_of_topics_written_whole_is_asked_about_where_it_leaves_one_out(
+    in_claude_code: Path, capsys
+) -> None:
+    path = in_claude_code / "literature" / "topics.yaml"
+    whole = _writes(in_claude_code, file_path=str(path), content=_TOPICS)
+    assert "Lithium" in reason(run("guard-write", whole, capsys))
+    none_left_out = _TOPICS[:_TOPICS.index("- id: lithium")]
+    written = _writes(in_claude_code, file_path=str(path), content=none_left_out)
+    assert run("guard-write", written, capsys) is None
+    # A text YAML cannot read cannot be told from one that leaves a topic out.
+    path.write_text(_TOPICS, encoding="utf-8")
+    broken = _writes(in_claude_code, file_path=str(path), content=_TOPICS + "  from: [\n")
+    assert decision(run("guard-write", broken, capsys)) == "ask"
+    other = in_claude_code / "notes" / "topics.yaml"
+    other.parent.mkdir(exist_ok=True)
+    elsewhere = _writes(in_claude_code, file_path=str(other), content=_TOPICS)
+    assert run("guard-write", elsewhere, capsys) is None
+
+
 @pytest.mark.parametrize(
     "command",
     [

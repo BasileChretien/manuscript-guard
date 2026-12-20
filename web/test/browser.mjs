@@ -605,10 +605,15 @@ async function hostHeld(page, manifest) {
   }
 }
 
-// The landing page at /: its style and every picture it names loaded, and no other host asked.
+// The landing page at /: its style and every picture it names loaded, no other host asked, and
+// nothing of it refused by its own policy, the block of data for search engines included.
 async function landingHeld() {
   const front = await browser.newPage();
   const asked = [];
+  await front.evaluateOnNewDocument(() => {
+    window.refused = [];
+    document.addEventListener("securitypolicyviolation", (event) => window.refused.push(event.effectiveDirective));
+  });
   front.on("request", (request) => asked.push(request.url()));
   await front.goto(origin + "/", { waitUntil: "load" });
   const shown = await front.evaluate(() => ({
@@ -617,8 +622,12 @@ async function landingHeld() {
     pictures: document.images.length,
     broken: [...document.images].filter((image) => !image.complete || !image.naturalWidth)
       .map((image) => image.currentSrc || image.src),
+    refused: window.refused,
+    described: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)["@type"],
   }));
   if (!shown.styled) fail("the landing page loaded without its style");
+  if (shown.refused.length) fail(`the landing page's policy refused ${shown.refused.join(", ")}`);
+  if (shown.described !== "SoftwareApplication") fail(`the landing page's data describe ${shown.described}`);
   if (!shown.pictures) fail("the landing page shows no picture");
   if (shown.broken.length) fail(`the landing page did not load ${shown.broken.join(", ")}`);
   // Over the network only: Firefox loads a font of its own from a data: address.

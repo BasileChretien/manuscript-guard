@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- What this page may do, enforced by the browser: show pictures, video and a style from
-     where it is served, and nothing else. It runs no script and sends no form.
+     where it is served, and nothing else. It runs no script and sends no form: the one script
+     element is a block of data for search engines, which a browser does not run.
      tests/test_landing.py holds the policy; web/test/browser.mjs loads the page under it. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
 <title>manuscript-guard：すべての数値を出典までたどれるように</title>
 <meta name="description" content="manuscript-guardは、科学論文の原稿を、それを生み出した解析、引用している出典、執筆時に従った計画と照らし合わせます。照合を行うのはモデルではなくコードです。">
+<link rel="canonical" href="https://basilechretien.github.io/manuscript-guard/ja/">
 <meta name="color-scheme" content="light dark">
 <meta property="og:type" content="website">
 <meta property="og:title" content="manuscript-guard">
@@ -22,9 +24,33 @@
 <link rel="icon" href="../img/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="../img/brand/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="stylesheet" href="../style.css">
-<link rel="alternate" hreflang="en" href="../">
-<link rel="alternate" hreflang="ja" href="./">
-<link rel="alternate" hreflang="zh-Hans" href="../zh/">
+<link rel="alternate" hreflang="en" href="https://basilechretien.github.io/manuscript-guard/">
+<link rel="alternate" hreflang="ja" href="https://basilechretien.github.io/manuscript-guard/ja/">
+<link rel="alternate" hreflang="zh-Hans" href="https://basilechretien.github.io/manuscript-guard/zh/">
+<link rel="alternate" hreflang="x-default" href="https://basilechretien.github.io/manuscript-guard/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "manuscript-guard",
+  "description": "manuscript-guardは、科学論文の原稿を、それを生み出した解析、引用している出典、執筆時に従った計画と照らし合わせます。照合を行うのはモデルではなくコードです。",
+  "url": "https://basilechretien.github.io/manuscript-guard/",
+  "image": "https://basilechretien.github.io/manuscript-guard/img/brand/social-preview.png",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows, macOS, Linux",
+  "softwareRequirements": "Python 3.10 or later",
+  "creativeWorkStatus": "Alpha",
+  "offers": {
+    "@type": "Offer",
+    "price": 0
+  },
+  "license": "https://github.com/BasileChretien/manuscript-guard/blob/main/LICENSE",
+  "sameAs": [
+    "https://github.com/BasileChretien/manuscript-guard",
+    "https://pypi.org/project/manuscript-guard/"
+  ]
+}
+</script>
 </head>
 <body>
 <a class="skip" href="#main">本文へ移動</a>

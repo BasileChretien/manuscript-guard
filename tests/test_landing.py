@@ -59,9 +59,10 @@ def page(each: Path = PAGE) -> str:
 
 @each_page
 def test_the_landing_page_may_load_its_own_files_and_do_nothing_else(each: Path) -> None:
-    """It runs no script and sends nothing. A style written into the page, as an attribute or
-    an element, would be refused by its own policy and the page would show unstyled, so there
-    is none; and the policy comes before the first thing the page loads."""
+    """It runs no script and sends nothing: its one script element is a block of data, which a
+    browser never runs. A style written into the page, as an attribute or an element, would be
+    refused by its own policy and the page would show unstyled, so there is none; and the
+    policy comes before the first thing the page loads."""
     text = page(each)
     policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', text).group(1)
     rules = {rule.split()[0]: rule.split()[1:] for rule in policy.split(";") if rule.strip()}
@@ -70,7 +71,7 @@ def test_the_landing_page_may_load_its_own_files_and_do_nothing_else(each: Path)
         "media-src": ["'self'"], "base-uri": ["'none'"], "form-action": ["'none'"],
     }
     assert text.index("Content-Security-Policy") < text.index("<link")
-    assert "<script" not in text.lower()
+    assert re.findall(r"<script\b([^>]*)>", text, re.IGNORECASE) == [' type="application/ld+json"']
     assert not re.search(r"<style|\sstyle=", text, re.IGNORECASE)
 
 
@@ -540,6 +541,116 @@ def test_the_checks_of_the_site_open_the_audit_page_where_the_build_puts_it() ->
     assert f'const AUDIT = "/{build.AUDIT}/";' in browser
 
 
+# ------------------------------------------------------------------- what a search engine reads
+
+
+def meta(text: str, name: str) -> str:
+    """The content of the one meta element of that name or property."""
+    (found,) = re.findall(rf'<meta (?:name|property)="{re.escape(name)}" content="([^"]*)">', text)
+    return html.unescape(found)
+
+
+@each_page
+def test_each_page_gives_its_own_address_as_the_one_to_list(each: Path) -> None:
+    text = page(each)
+    assert build_script().CANONICAL.findall(text) == [address(where(each))]
+    assert meta(text, "og:url") == address(where(each))
+
+
+@each_page
+def test_the_data_for_search_engines_says_what_the_page_says(each: Path) -> None:
+    """The block of schema.org data names the software, its price and its licence, and says
+    it is alpha, as the page's Status does. It is one block on every page but for its
+    description, which is the page's own. It gives no rating and no review, of which there are
+    none, and no version, which would be a fifth place for the release number."""
+
+    def data(text: str) -> dict:
+        (block,) = re.findall(
+            r'<script type="application/ld\+json">\n(.*?)\n</script>', text, re.DOTALL)  # fmt: skip
+        return json.loads(block)
+
+    text, said = page(each), data(page(each))
+    assert said.pop("description") == meta(text, "description")
+    english = data(page())
+    del english["description"]
+    assert said == english
+    assert (said["@context"], said["@type"]) == ("https://schema.org", "SoftwareApplication")
+    assert (said["name"], said["url"]) == ("manuscript-guard", address("."))
+    assert said["image"] == meta(text, "og:image")
+    assert said["offers"] == {"@type": "Offer", "price": 0}
+    assert said["creativeWorkStatus"] == "Alpha"
+    assert "It is alpha." in page()
+    assert said["license"] == f"{REPOSITORY}/blob/main/LICENSE"
+    assert (ROOT / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    assert said["softwareRequirements"] in page()
+    systems = {"ubuntu": "Linux", "windows": "Windows", "macos": "macOS"}
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    tested = re.search(r"^ +os: \[([^\]]+)\]$", ci, re.MULTILINE).group(1)
+    assert set(said["operatingSystem"].split(", ")) == {
+        systems[runner.strip().removesuffix("-latest")] for runner in tested.split(",")
+    }
+    for listed in said["sameAs"]:
+        assert f'href="{listed}"' in text, f"{listed} is not a link of the page"
+    assert not {"aggregateRating", "review", "softwareVersion"} & set(said)
+
+
+@pytest.mark.parametrize("audit", [False, True])
+def test_the_sitemap_lists_each_page_built_with_its_translations(
+    tmp_path: Path, audit: bool
+) -> None:
+    """Each address is of a page the build puts there, the audit page only where it is built;
+    each page of the landing page is listed with the alternates its own head gives."""
+    from xml.etree import ElementTree
+
+    build = build_script()
+    build.landing(tmp_path, audit=audit)
+    space = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9",
+             "x": "http://www.w3.org/1999/xhtml"}  # fmt: skip
+    root = ElementTree.fromstring((tmp_path / "sitemap.xml").read_bytes())
+    listed = {
+        url.find("s:loc", space).text: {
+            link.get("hreflang"): link.get("href") for link in url.findall("x:link", space)}
+        for url in root.findall("s:url", space)}  # fmt: skip
+    pages = {address(folder): alternates() for folder in LANGUAGES}
+    assert listed == pages | ({address(build.AUDIT): {}} if audit else {})
+    for one in pages:
+        served = one.removeprefix(build.SITE) + "index.html"
+        assert (tmp_path / served).is_file(), f"{one} is not in the built site"
+
+
+def test_a_page_that_gives_no_address_of_its_own_stops_the_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The sitemap is read from the pages, so a page without its address would be left out of
+    it without a word."""
+    build = build_script()
+    landing = tmp_path / "landing"
+    shutil.copytree(LANDING, landing)
+    changed = landing / "ja" / "index.html"
+    changed.write_text(build.CANONICAL.sub("", page(changed)), encoding="utf-8")
+    monkeypatch.setattr(build, "LANDING", landing)
+    monkeypatch.setattr(build, "MEDIA", landing / "media")
+    with pytest.raises(SystemExit, match="web/landing/ja/index.html gives no address"):
+        build.landing(tmp_path / "site")
+    assert not (tmp_path / "site").exists(), "the build stopped after copying"
+
+
+def test_a_link_to_the_audit_page_is_drawn_as_a_card_that_says_what_the_page_says() -> None:
+    """Its title and words are the page's, and its picture is the landing page's social
+    preview, with the same words. The page gives no address as its own: the file is served
+    byte for byte by each journal that hosts the page, where an address on this site would
+    send a search engine, or the reader of a shared link, away from the journal's page."""
+    text = (WEB / "index.html").read_text(encoding="utf-8")
+    assert meta(text, "og:title") == html.unescape(
+        re.search(r"<title>([^<]+)</title>", text).group(1))  # fmt: skip
+    assert meta(text, "og:description") == meta(text, "description")
+    for name in ("og:type", "og:image", "og:image:width", "og:image:height", "og:image:alt",
+                 "twitter:card"):  # fmt: skip
+        assert meta(text, name) == meta(page(), name), name
+    assert not build_script().CANONICAL.search(text)
+    assert 'property="og:url"' not in text
+
+
 # --------------------------------------------------------------------------- translations
 
 
@@ -552,18 +663,27 @@ def test_each_translation_is_one_the_site_builds() -> None:
     assert set(build.TRANSLATIONS) | {"."} == set(LANGUAGES)
 
 
+def address(folder: str) -> str:
+    """The whole address a page of the landing page is served at, by its folder."""
+    return build_script().SITE + ("" if folder == "." else f"{folder}/")
+
+
+def alternates() -> dict[str, str]:
+    """What each page gives as its alternates: every page by its language, and the English
+    one for a reader whose language is none of them."""
+    return {language: address(folder) for folder, language in LANGUAGES.items()} | {
+        "x-default": address(".")}  # fmt: skip
+
+
 @each_page
 def test_each_page_says_its_language_and_leads_to_the_others(each: Path) -> None:
-    """The page declares its language, names every page as an alternate in its language,
-    and its switch shows its own language as plain text and the others as links."""
+    """The page declares its language, names every page as an alternate in its language by its
+    whole address, which a search engine asks for (Google leaves a relative one unread), and
+    its switch shows its own language as plain text and the others as links."""
     text = page(each)
     own = LANGUAGES[where(each)]
     assert re.search(rf'<html lang="{own}">', text), f"{where(each)} does not say it is {own}"
-    alternate = r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">'
-    alternates = dict(re.findall(alternate, text))
-    assert set(alternates) == set(LANGUAGES.values())
-    for folder, language in LANGUAGES.items():
-        assert posixpath.normpath(posixpath.join(where(each), alternates[language])) == folder
+    assert dict(build_script().ALTERNATE.findall(text)) == alternates()
     switch = re.search(r'<span class="langs">(.*?)</span>\s*</nav>', text, re.DOTALL).group(1)
     assert re.search(rf'<span lang="{own}" aria-current="page">', switch)
     linked = re.findall(r'<a href="[^"]+" hreflang="([^"]+)" lang="([^"]+)">', switch)
@@ -581,7 +701,8 @@ def markup(text: str) -> dict[str, object]:
         "classes": [name for name in re.findall(r'\sclass="([^"]+)"', text)
                     if name not in {"langs", "translated"}],  # fmt: skip
         "pictures": [name for name in named if not re.search(r"vord\.[a-z-]+\.vtt$", name)],
-        "elsewhere": sorted(set(re.findall(r'href="(https://[^"]+)"', text))),
+        "elsewhere": sorted(one for one in set(re.findall(r'href="(https://[^"]+)"', text))
+                            if not one.startswith(build_script().SITE)),  # fmt: skip
     }
 
 

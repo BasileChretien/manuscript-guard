@@ -4,8 +4,8 @@ a process of its own and does not wait for it (`start`).
 That process (`run`) updates what is out of date and installs what the project lacks, with no
 yes; outside a project it installs nothing. Basile chose this on 2026-12-12, in place of the
 typed yes of 2026-12-11. It never starts on a CI runner (`on_a_runner`), under `--offline`,
-from `doctor`, `init`, a hook or pre-commit, where no request may leave
-the machine (`MANUSCRIPT_GUARD_NO_NETWORK`, as in the test suite), or where
+from `doctor`, `init`, a hook or pre-commit, from `serve` or a command it runs, where no
+request may leave the machine (`MANUSCRIPT_GUARD_NO_NETWORK`, as in the test suite), or where
 `MANUSCRIPT_GUARD_NO_UPDATES` is set. It takes nothing that asks for an administrator's
 rights: apt's sudo is not run, and winget is held to installers for the user alone. Nor does
 it run pip in a conda environment (Basile, 2026-12-17): a copy conda or pixi installed is
@@ -32,6 +32,7 @@ from datetime import date
 from pathlib import Path, PureWindowsPath
 
 from manuscript_guard.digest_cache import in_ci
+from manuscript_guard.streams import in_a_job
 
 OFF = "MANUSCRIPT_GUARD_NO_UPDATES"
 #: Where its files go, in place of the user's own state folder.
@@ -43,8 +44,10 @@ LOCK_AGE = 6 * 3600
 #: The commands that never start it: `doctor` is the person's own way to the same updates,
 #: a hook runs in every agent's session under a time limit, and `init` makes the project the
 #: run reads, which a run started beside it could find with no `paper.yaml` yet, or half
-#: written (round 1 of the review of #1070): the next command starts it.
-NOT_FROM = frozenset({"doctor", "hook", "init"})
+#: written (round 1 of the review of #1070): the next command starts it. `serve` is started by
+#: the desktop app, which asks before it installs anything and is updated as a whole (Basile,
+#: 2026-12-17); nor does a command `serve` runs start it (`streams.in_a_job`).
+NOT_FROM = frozenset({"doctor", "hook", "init", "serve"})
 #: What a CI runner that sets no `CI` sets in its place: Azure Pipelines, Jenkins, AWS
 #: CodeBuild, TeamCity and Bamboo (round 1 of the review of #1070).
 RUNNERS = ("TF_BUILD", "JENKINS_URL", "CODEBUILD_BUILD_ID", "TEAMCITY_VERSION", "bamboo_planKey")
@@ -101,9 +104,11 @@ def _write(path: Path, data: dict) -> None:
 
 
 def due(command: str | None, args: object, here: Path | None, today: date) -> bool:
-    """Whether `command` starts today's run: not from `doctor` or a hook, not offline, and
-    not where it ran today already."""
+    """Whether `command` starts today's run: not from one of `NOT_FROM`, not as a job of
+    `serve`'s, not offline, and not where it ran today already."""
     if here is None or not command or command in NOT_FROM or getattr(args, "offline", False):
+        return False
+    if in_a_job():
         return False
     return _read(here / LAST).get("date") != today.isoformat()
 

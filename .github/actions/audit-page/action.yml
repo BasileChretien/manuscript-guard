@@ -1,8 +1,9 @@
 name: Build and check the audit page
 description: >-
-  Builds the site into _site from the checkout: the landing page (web/landing/) at its root
-  and the in-browser audit page (web/) in _site/audit, and holds the audit page to the command
-  line (web/test/check.py), which also opens the landing page. CI's `web` job and the Pages workflow both run this, so
+  Builds the site into _site from the checkout: the landing page (web/landing/) at its root,
+  the guides (pages of docs/) in _site/guides and the in-browser audit page (web/) in
+  _site/audit, and holds the audit page to the command line (web/test/check.py), which also
+  opens the landing page and the guides. CI's `web` job and the Pages workflow both run this, so
   the page served is a page CI has checked, built the same way. It also builds the page a
   journal's host would, with web/test/host's invented journals (web/build.py --host), outside
   _site, and holds it to the command line too: that page is checked and never deployed.

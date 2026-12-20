@@ -465,11 +465,83 @@ def test_only_the_marks_listed_may_stand_right_beside_a_number() -> None:
     ("a ~14% rise", "~14%", True),
     # Known gap: a power of ten that words part from the number it multiplies.
     ("3.2 in cases and 4.1 in controls \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX}", "3.2", True),
+    # Round 6.
+    ("(P = 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}, OR 1.23, "
+     "95% CI 1.12\N{EN DASH}1.35)", "1.23", True),
+    ("(P = 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}, OR 1.23, "
+     "95% CI 1.12\N{EN DASH}1.35)", "1.12", True),
+    ("P = 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} and OR "
+     "1.23", "1.23", True),
+    ("At P < 5 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT EIGHT}, 14 "
+     "loci", "14", True),
+    ("was 3.2 +/- 0.4 x 10(6) per litre", "3.2", False),
+    ("was 3.2 +/- 0.4 x 10(6) per litre", "0.4", False),
+    ("was 3.2 +/- 0.4 x 10(6) per litre", "10", False),
+    ("was 3.2 +/- 0.4 x 10(6) per litre", "6", False),
+    ("was 3.2 x 10(-9) in all", "3.2", False),
+    ("was 3.2 x 10(-9) in all", "10", False),
+    ("was 3.2 x 10(-9) in all", "9", False),
+    ("\u5171\u7eb3\u5165 14 \u4e07\u4f8b", "14", False),
+    ("1 \u4e07 2000 \u4f8b", "1", False),
+    ("1 \u4e07 2000 \u4f8b", "2000", False),
+    # Known gaps: numbers that stand by themselves and are refused, and a limit that is taken.
+    ("began on May 10 2015 in all", "2015", False),
+    ("was 14.3.10-12 It did not", "14.3", False),
+    ("In 2015, 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} people", "2015", False),
+    ("in non-CAD 14.3% of them", "14.3", False),
+    ("from 10 % \N{EN DASH} 14 % of them", "14", False),
+    ("was 5.7% \N{LESS-THAN OR EQUAL TO} HbA1c < 6.5%", "5.7", True),
 ])  # fmt: skip
 def test_a_number_beside_another_mark(text, value, stated) -> None:
     from manuscript_guard.literature.stated import states_number
 
     assert states_number(text, [value], cells=False) is stated
+
+
+@pytest.mark.parametrize(("row", "value", "stated"), [
+    ("Mean age, years 54.2 51.1 <0.001", "54.2", True),
+    ("Mean age, years 54.2 51.1 <0.001", "51.1", True),
+    ("Mean age, years 54.2 51.1 < 0.001", "51.1", True),
+    ("Mean age, years 54.2 51.1 <0.001", "0.001", False),
+    ("rs7903146 T 1.37 (1.31-1.43) 3.2 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "1.37", True),
+    ("rs7903146 T 1.37 (1.31-1.43) 3.2 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "1.31", True),
+    ("rs7903146 T 1.37 (1.31-1.43) 3.2 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "1.43", True),
+    ("rs7903146 T 1.37 (1.31-1.43) 3.2 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "3.2", False),
+    ("rs7903146 T 1.37 (1.31-1.43) 3.2 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "10", False),
+    ("Age, years 54.2 \N{PLUS-MINUS SIGN} 12.1 51.1 \N{PLUS-MINUS SIGN} 11.8 3.2 "
+     "\N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "12.1", True),
+    ("Age, years 54.2 \N{PLUS-MINUS SIGN} 12.1 51.1 \N{PLUS-MINUS SIGN} 11.8 3.2 "
+     "\N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "11.8", True),
+    ("Age, median and range 12.5 10-15 13.1 11-16", "12.5", True),
+    ("Age, median and range 12.5 10-15 13.1 11-16", "10", True),
+    ("Age, median and range 12.5 10-15 13.1 11-16", "13.1", True),
+    ("Age, median and range 12.5 10-15 13.1 11-16", "16", True),
+    ("Cells 14 3.2 (2.1-4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} 15", "14", True),
+    ("Cells 14 3.2 (2.1-4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} 15", "15", True),
+    ("Cells 14 3.2 (2.1-4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} 15", "3.2", False),
+    ("Cells 14 3.2 (2.1-4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} 15", "2.1", False),
+    ("Cells 14 3.2 (2.1-4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} 15", "4.4", False),
+    ("Cells (3.2 \N{PLUS-MINUS SIGN} 0.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} "
+     "15", "3.2", False),
+    ("Cells (3.2 \N{PLUS-MINUS SIGN} 0.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} "
+     "15", "0.4", False),
+    ("Cells 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} \N{PLUS-MINUS SIGN} 0.4 "
+     "15", "0.4", False),
+    ("Rate 1.2\N{EN DASH}3.4 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} 15", "1.2", False),
+    ("Rate 1.2\N{EN DASH}3.4 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} 15", "3.4", False),
+])  # fmt: skip
+def test_a_cell_beside_another_of_a_table_s_row(row, value, stated) -> None:
+    """A limit or a power of ten is of its own cell, and not of the one before or after it."""
+    from manuscript_guard.literature.stated import states_number
+
+    assert states_number(row, [value], cells=True) is stated
 
 
 def test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given(paper) -> None:

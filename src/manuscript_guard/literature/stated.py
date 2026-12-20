@@ -6,7 +6,7 @@ none of which states 14. An entry `record` writes is held to more (`literature/r
 
 **What may stand beside a number is listed, and everything else is refused.** The first rule listed
 what may not, and each review found forms nobody had thought of: a power of ten set apart, a
-currency sign between a minus and its number, MEDLINE's "< or = 0.05" (rounds 3 to 5 of #1206). A
+currency sign between a minus and its number, MEDLINE's "< or = 0.05" (rounds 3 to 6 of #1206). A
 form missing here costs a refusal, and the person can write that entry by hand; one missing there
 recorded a wrong number.
 """
@@ -77,7 +77,8 @@ _AFTER = re.compile(rf"""
 _AFTER_DECIMALS = re.compile(r",[0-9]|\.[0-9]{1,2}(?:[,-][0-9]{1,3})*(?: |$)")
 
 _SUPERSCRIPT = r"\u00b2\u00b3\u00b9\u2070\u2074-\u207b"
-#: A times sign, ten and its exponent, whose superscript may be lost: "x 10-9", "x 10 -9", "x 106".
+#: A times sign, ten and its exponent, whose superscript may be lost: "x 10-9", "x 10 -9", "x 106",
+#: MEDLINE's "x 10(6)".
 #: The sign may be a stop or a middle dot, "3.2.10-9", or be lost, "3.2 10-9". The Lancet's
 #: "0.105", with its middle dot, is no power.
 _POWER = re.compile(rf"""(?:
@@ -85,12 +86,17 @@ _POWER = re.compile(rf"""(?:
         |[ ]\u00b7)[ ]?
   | \.[0-9]+[.\u00b7] | [.\u00b7](?=10[ ]?[{_SUPERSCRIPT}^])
   | \.[0-9]+[ ](?=10[ ]?[-{_SUPERSCRIPT}^])
-)10(?:[ ]?(?:\^|\*\*)[ ]?[-+({{]*[0-9]+ | [ ]?[{_SUPERSCRIPT}]+ | [ ]?[-+][0-9]+
+)10(?:\([-+]?[0-9]{{1,2}}\) | [ ]?(?:\^|\*\*)[ ]?[-+({{]*[0-9]+
+    | [ ]?[{_SUPERSCRIPT}]+ | [ ]?[-+][0-9]+
     | [ ]?[1-9][0-9]?(?![0-9]))""", re.VERBOSE)  # fmt: skip
 #: What parts a number from a power further on, or from one before it: "OR 1.23, P = 3.2 x 10-9".
 #: These words do not: the power of "3.2 (95% CI 2.1 to 4.4) x 10-9" is of all three.
 _JOINING = frozenset({"to", "and", "or", "ci", "sd", "se", "sem", "iqr", "range"})
 _PARTED = re.compile(rf"[=:{_LIMIT}]|\. ")
+#: In a table's row, the cell a power ends: "3.2", "3.2 (2.1-4.4)", "(3.2 +/- 0.4)", "1.2-3.4".
+_OF_ITS_CELL = re.compile(r"""-?[0-9][0-9.,]*%?
+    (?:(?:-|[ ]?(?:\N{PLUS-MINUS SIGN}|\+/-)[ ]?)-?[0-9][0-9.,]*%? | [ ]?[(\[][^()\[\]]*[)\]])*
+    [)\] ]*$""", re.VERBOSE)  # fmt: skip
 
 
 def states_date(quote: str, display: str, dated: Dated) -> bool:
@@ -119,20 +125,27 @@ def _of_a_power(text: str, start: int, end: int, cells: bool) -> bool:
     """Whether `text[start:end]` is in a power of ten, or is a number one multiplies: each of
     "(3.2 ± 0.4) x 10-9". A unit's power, "platelets (x 10-9/L) 250", is not of what follows it."""
     for power in _POWER.finditer(text):
+        before = text[: power.start()]
+        if cells and re.match(r"\.[0-9]+ ", power.group()):
+            continue  # "12.5 10-15", two cells
+        if power.start() < end and power.end() > start:
+            return True
         if power.start() >= end:
             between = text[end : power.start()]
-        elif power.end() > start:
-            return True
-        elif re.search(r"[0-9)\]%] ?$", text[: power.start()]):
-            between = text[power.end() : start]
+            own = _OF_ITS_CELL.search(before) if cells else None
+            if cells and (own is None or start < own.start()):
+                continue  # another cell
         else:
-            continue
-        if cells and re.fullmatch(r"(?: -?[0-9.,%]+)+ ?", between):
-            continue  # the next cell
+            between = text[power.end() : start]
+            if not re.search(r"[0-9)\]%] ?$", before) or re.match(r"[)\] ]*[,;]", between):
+                continue  # a unit's, or "P = 3.2 x 10-9, OR 1.23"
+            if cells and not re.match(r" ?(?:\N{PLUS-MINUS SIGN}|\+/-)", between):
+                continue  # the next cell
         between = re.sub(r"\([^()]*\)|\[[^][]*\]", "", between)
         words = re.findall(r"[^\W\d_]+", between)
-        if not _PARTED.search(between) and all(word.lower() in _JOINING for word in words):
-            return True
+        if not _PARTED.search(between) and all(
+                word.lower() in _JOINING and word != "OR" for word in words):  # fmt: skip
+            return True  # an odds ratio is no "or"
     return False
 
 
@@ -146,7 +159,8 @@ def _with_zeros(form: str) -> str:
 def _by_itself(before: str, stated: str, after: str, cells: bool) -> bool:
     if _numeral(before[-1:]) or _numeral(after.lstrip()[:1]):
         return False
-    if stated[0].isdigit() and before[-1:] in tuple(_TENS) or after[:1] in tuple(_TENS):
+    if after.lstrip()[:1] in tuple(_TENS) or (
+            stated[0].isdigit() and before.rstrip()[-1:] in tuple(_TENS)):  # fmt: skip
         return False
     return (stated[0].isalpha() or stated[0] in _LIMIT or _may_follow(before, stated, cells)) and (
         not stated[-1].isdigit() or _may_precede(stated, after, cells))  # fmt: skip
@@ -180,4 +194,6 @@ def _may_precede(stated: str, after: str, cells: bool) -> bool:
         return False  # the start of "41 200"
     if not cells and stated == "10" and re.match(r" [-+]?[0-9]", after):
         return False  # the ten of "10 -9"
+    if cells and re.match(rf" [{_LIMIT}]=? ?[0-9.]", after):
+        return True  # the next cell, "<0.001"
     return bool(_AFTER.match(after) or "." in stated and _AFTER_DECIMALS.match(after))

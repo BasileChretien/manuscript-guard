@@ -17050,15 +17050,17 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - `manuscript-guard record` has no option for a quotation that gives its years in the Japanese
     calendar, and adds nothing after a list whose items stand further in than two spaces: write
     those by hand. Accepted.
-  - It takes a limit in words, "less than 0.001", for the number; a number whose power of ten
-    stands words away, the 3.2 of "3.2 in cases and 4.1 in controls × 10⁶"; and, in a table's row,
-    41 of "41 200", two cells there. Pinned by
+  - It takes a limit in words, "less than 0.001", or after a percentage, "5.7% ≤ HbA1c", for the
+    number; a number whose power of ten stands words away, the 3.2 of "3.2 in cases and 4.1 in
+    controls × 10⁶"; and, in a table's row, 41 of "41 200", two cells there. Pinned by
     `tests/test_record_entry.py::test_the_value_is_the_number_or_the_date_the_quotation_states`,
     `tests/test_record_entry.py::test_a_number_beside_another_mark` and
     `tests/test_record_entry.py::test_the_cells_of_a_table_s_row_are_numbers_apart`.
   - It refuses a number beside a mark it does not know, such as 14 of "~14%", which `--value "~14%"`
-    records, and the end of a range whose units stand between, "5 mg – 14 mg", since that dash may
-    be a minus. Pinned by
+    records, and the end of a range whose units stand between, "5 mg – 14 mg", or "10 % – 14 %",
+    since that dash may be a minus. Nor does it take the year of "May 10 2015" or of "In 2015,
+    3.2 × 10⁶ people", 14.3 before a range of references, "14.3.10-12", or after CAD, the disease,
+    which it reads as the currency. Those entries are written by hand. Pinned by
     `tests/test_record_entry.py::test_the_value_is_the_number_or_the_date_the_quotation_states` and
     `tests/test_record_entry.py::test_a_number_beside_another_mark`.
   - A quotation that begins or ends inside a number, "0.5 points" of "−0.5 points", is found in the

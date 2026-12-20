@@ -17050,6 +17050,12 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - `manuscript-guard record` has no option for a quotation that gives its years in the Japanese
     calendar, and adds nothing after a list whose items stand further in than two spaces: write
     those by hand. Accepted.
+  - It takes a limit in words, "less than 0.001", for the number, and refuses the end of a range
+    whose units stand between, "5 mg – 14 mg", since that dash may be a minus. Pinned by
+    `tests/test_record_entry.py::test_the_value_is_the_number_or_the_date_the_quotation_states`.
+  - A quotation that begins or ends inside a number, "0.5 points" of "−0.5 points", is found in the
+    copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
+    `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

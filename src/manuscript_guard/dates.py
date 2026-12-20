@@ -169,6 +169,15 @@ def readings(text: str) -> tuple[Dated, ...]:
     return tuple(dict.fromkeys(dated for dated in read if dated is not None))
 
 
+def dates_in(text: str) -> tuple[Dated, ...]:
+    """Every date that stands in a running text, in the forms `readings` reads alone and "the
+    17th of January 2015". A day in words is given as its month too, the "Jan 2015" of it."""
+    plain = re.sub(r"(?<=[0-9a-z]) of (?=[A-Za-z]{3,9}\b)", " ", " ".join(text.split()))
+    found = (one.group() for pattern in (_ISO, _FIGURES, *(form for _, form in _WRITTEN))
+             for one in re.finditer(rf"(?<![0-9]){pattern.pattern}(?![0-9])", plain))  # fmt: skip
+    return tuple(dict.fromkeys(dated for one in found for dated in readings(one)))
+
+
 def read_written(text: str) -> Dated | None:
     """The date a display writes, or None where it is no date or not one date alone: the
     first of `readings`, where there is one."""

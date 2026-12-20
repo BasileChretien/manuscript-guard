@@ -71,9 +71,13 @@ and a value a person read in a source nobody can store, are theirs to write: no 
 either. `record_value` and `record_passage` run it. What G7 takes as given is held here too. The
 citation key is one the folder has a copy under, spelled as the file is, and not the name a copy
 is filed under where the work's key is another. The quotation states the value itself, where G7
-looks for what is printed of it: a source that says 14 is no source of 14.3. A copy the ledger
+looks for what is printed of it: a source that says 14 is no source of 14.3, and one that says
+14.3, −14 or <14 is no source of 14. What can be read two ways is refused: "14 200" is one number
+or two, and a dash with a space each side may be a minus, but for a range's between two numbers. G7
+itself still takes these in a ledger written by hand. A date is looked for in every form a display
+may take, so 17 January 2015 can be printed "2015" from "17 Jan 2015". A copy the ledger
 already calls an abstract is written as one, and for a value the answer names the copy and which
-of the two it is (rounds 1 and 2 of #1206).
+of the two it is (rounds 1 to 3 of #1206).
 
 ## What verifies it
 

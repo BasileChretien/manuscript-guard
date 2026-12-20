@@ -136,6 +136,101 @@ def test_a_value_the_quotation_only_rounds_is_not_recorded(
     assert ((paper / LEDGER).read_bytes() == before) is not stated
 
 
+CRUDE = "The crude incidence of hepatic injury was {} per 100 000 person-years."
+MEAN = "The mean difference between the two groups was {} points at one year."
+CLOSED = "The registry was closed to new entries {} in all of the regions."
+RISK = "The risk was higher in the exposed group of the cohort (P {})."
+
+
+@pytest.mark.parametrize(("text", "value", "display", "stated"), [
+    # Part of a longer number.
+    (CRUDE.format("14.3"), "14", None, False),
+    (CRUDE.format("14,3"), "14", None, False),
+    (CRUDE.format("14\N{MIDDLE DOT}3"), "14", None, False),
+    (CRUDE.format("14\N{MIDDLE DOT}3"), "3", None, False),
+    (CRUDE.format("14"), "100", None, False),
+    ("The registry held 1,041 reports of hepatic injury at the end.", "1", None, False),
+    ("The registry held 41 200 reports of hepatic injury at the end.", "41", None, False),
+    ("The registry held 41 200 reports of hepatic injury at the end.", "200", None, False),
+    ("The registry held 1,041,500 reports of hepatic injury at the end.", "1,041", None, False),
+    (RISK.format("= 3.2 \N{MULTIPLICATION SIGN} 10\N{MINUS SIGN}9"), "3.2", None, False),
+    (RISK.format("= 3.2e-9"), "3.2", None, False),
+    (RISK.format("<1.5"), "<1", None, False),
+    # A number without its sign, and a hyphen that is none.
+    (MEAN.format("\N{MINUS SIGN}0.5"), "0.5", None, False),
+    (MEAN.format("\N{EN DASH}0.5"), "0.5", None, False),
+    (MEAN.format("- 0.5"), "0.5", None, False),
+    (MEAN.format("\N{MINUS SIGN}1,041"), "1,041", None, False),
+    ("The mean difference (95% CI) between the groups was -2.1 to -0.5 points.", "0.5", None,
+     False),
+    ("\u5e73\u5747\u5dee\u306f-0.5\u70b9\u3067\u3001\u4e21\u7fa4\u306e\u9593\u306b"
+     "\u6709\u610f\u306a\u5dee\u306f\u8a8d\u3081\u3089\u308c\u306a\u304b\u3063\u305f\u3002",
+     "0.5", None, False),
+    ("The level of IL-6 in the serum rose in all of the patients.", "-6", None, False),
+    # A limit taken for the number.
+    (RISK.format("<0.001"), "0.001", None, False),
+    (RISK.format("\N{LESS-THAN OR EQUAL TO} 0.001"), "0.001", None, False),
+    # Two readings, so refused: the end of a range, or a number with its minus.
+    (CRUDE.format("5 mg \N{EN DASH} 14 mg"), "14", None, False),
+    # A limit in words is not read as one.
+    (RISK.format("less than 0.001"), "0.001", None, True),
+    # What the quotation states as it is.
+    ("The crude incidence of hepatic injury in the cohort was 14.", "14", None, True),
+    ("The crude incidence was 14, and it did not change over the years.", "14", None, True),
+    (CRUDE.format("14.0"), "14", None, True),
+    (CRUDE.format("14.30"), "14.3", "14", True),
+    (CRUDE.format("10-14"), "14", None, True),
+    (CRUDE.format("14 (2.1,3.2)"), "2.1", None, True),
+    (CRUDE.format("0.35**"), "0.35", None, True),
+    (CRUDE.format("10 \N{EN DASH} 14"), "14", None, True),
+    (CRUDE.format("10%\N{EN DASH}14%"), "14", None, True),
+    (CRUDE.format("41 (SD \N{PLUS-MINUS SIGN}14)"), "14", None, True),
+    (CRUDE.format("41 +/-14"), "14", None, True),
+    (MEAN.format("\N{MINUS SIGN}0.5"), "-0.5", None, True),
+    ("The mean difference (95% CI) between the groups was -2.1 to -0.5 points.", "-0.5", None,
+     True),
+    (RISK.format("<0.001"), "<0.001", None, True),
+    (RISK.format("= 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT FOUR}"),
+     "0.00032", "3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT FOUR}", True),
+    ("The registry held 1,041 reports of hepatic injury at the end.", "1041", None, True),
+    ("In 2015 200 patients of the registry had a hepatic injury.", "200", None, True),
+    ("The reports \N{EM DASH} 14 in all \N{EM DASH} were sent by the pharmacists.", "14", None,
+     True),
+    # A date in any form a display may take, printed less exactly.
+    (CLOSED.format("on 17 Jan 2015"), "2015-01-17", "Jan 2015", True),
+    (CLOSED.format("on January 17th, 2015"), "2015-01-17", "2015", True),
+    (CLOSED.format("on the 17th of January 2015"), "2015-01-17", "January 2015", True),
+    (CLOSED.format("(31-Dec-2014 to 17JAN2015)"), "2015-01-17", "2015", True),
+    (CLOSED.format("from 3\N{EN DASH}17 January 2015"), "2015-01-17", "January 2015", True),
+    (CLOSED.format("on 17 Jan 2015"), "2015-01-07", "Jan 2015", False),
+    (CLOSED.format("on 117 January 2015"), "2015-01-17", "January 2015", False),
+])  # fmt: skip
+def test_the_value_is_the_number_or_the_date_the_quotation_states(
+        paper, text, value, display, stated) -> None:  # fmt: skip
+    _with_text(paper, text)
+    before = (paper / LEDGER).read_bytes()
+    given = {**VALUE, "value": value, "quote": text} | ({"display": display} if display else {})
+    assert _record(paper, "value", **given) == (0 if stated else 2)
+    assert ((paper / LEDGER).read_bytes() == before) is not stated
+
+
+def test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given(paper) -> None:
+    """Known gap: G7 looks for the quotation's characters in the copy, and so does this."""
+    _with_text(paper, MEAN.format("\N{MINUS SIGN}0.5"))
+    quote = "0.5 points at one year"
+    assert _record(paper, "value", **{**VALUE, "value": "0.5", "quote": quote}) == 0
+
+
+def test_the_cells_of_a_table_s_row_are_numbers_apart(paper) -> None:
+    text = "Drug-induced hepatic injury, all grades 14 200 - 35"
+    _with_text(paper, f"Events Patients Deaths Cases\n{text}\n")
+    given = {**VALUE, "quote": text, "row": "Drug-induced hepatic injury, all grades"}
+    for key, value, column in (("a.events", "14", "Events"), ("a.patients", "200", "Patients"),
+                               ("a.cases", "35", "Cases")):  # fmt: skip
+        assert _record(paper, "value", **{**given, "key": key, "value": value},
+                       column=column) == 0  # fmt: skip
+
+
 def test_the_name_a_copy_is_filed_under_is_not_the_work_s_key(paper, capsys) -> None:
     given = {"key": "readus.experts", "value": "34", "locator": "section 4",
              "quote": "34 pharmacovigilance experts from academia, drug companies and "

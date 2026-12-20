@@ -45,6 +45,7 @@ from pygls.exceptions import JsonRpcException, JsonRpcInvalidParams
 
 from manuscript_guard import process_tree, streams
 from manuscript_guard.auditing import progress
+from manuscript_guard.doctor.daily import path_now
 from manuscript_guard.serve import arguments
 
 #: The notification of what a job printed: `{"id", "stream", "text"}`, a line at a time.
@@ -150,8 +151,22 @@ def _environment() -> dict[str, str]:
     # its environment before it starts anything, then writes UTF-8 to its pipes and says its
     # steps. Not PYTHONIOENCODING, which every program the command starts would inherit: an
     # analysis that prints a character its own encoding lacks would pass `verify` here and fail
-    # it at the terminal (round 3 of #1192).
-    return {**os.environ, streams.JOB: "1"}
+    # it at the terminal (round 3 of #1192). On Windows PATH has what an installer has added
+    # since serve started, at its end, as a terminal opened now would: an app that has just
+    # installed pandoc can build with it.
+    environment = {**os.environ, streams.JOB: "1"}
+    now = path_now()
+    if now is not None:
+        environment["PATH"] = _with(environment.get("PATH", ""), now)
+    return environment
+
+
+def _with(path: str, now: str) -> str:
+    """`path`, then each folder of `now` it does not have."""
+    has = {os.path.normcase(folder.rstrip("\\/")) for folder in path.split(os.pathsep)}
+    new = [folder for folder in now.split(os.pathsep)
+           if folder and os.path.normcase(folder.rstrip("\\/")) not in has]  # fmt: skip
+    return os.pathsep.join([*([path] if path else []), *new])
 
 
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:

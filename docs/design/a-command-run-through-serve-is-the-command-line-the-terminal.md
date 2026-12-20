@@ -84,7 +84,9 @@ The command takes that variable out of its environment before it starts anything
 (`streams.utf8_when_piped`, the first thing it does), then writes UTF-8 to its pipes whatever
 `PYTHONIOENCODING` or `PYTHONUTF8` say, since `serve` reads what it prints as UTF-8, and says its
 steps. So the programs the command starts, an analysis `verify` runs among them, see the
-environment `serve` was started in, as at the terminal. **Rejected: `PYTHONIOENCODING=utf-8` in
+environment `serve` was started in, as at the terminal (on Windows, its PATH has since E3 the
+folders of programs installed after that: DESIGN.md, "The app's yes to an install is tied to the
+plan the person saw"). **Rejected: `PYTHONIOENCODING=utf-8` in
 the job's environment** (round 3 of #1192): every program the command starts inherited it, and
 an analysis that printed a character its own encoding lacked passed `verify` through `serve` and
 failed it at the terminal. What the command's Python prints before then (a message of Python's

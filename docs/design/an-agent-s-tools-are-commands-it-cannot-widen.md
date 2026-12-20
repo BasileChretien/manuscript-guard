@@ -39,6 +39,15 @@ folder is read as at the terminal: a link met while a folder is walked, and a pa
 gives outside it. A tool that would write in such a place, a build folder `paper.yaml` puts
 elsewhere, is refused: the project may be one somebody else sent (round 2 of #1203).
 
+**Each tool names the places it writes in**, and is refused for those alone (round 3 of #1203).
+Where all that stands in a place is the engine's to write over, the cache and the build folder,
+a link at any depth that leads out of the paper's folder refuses the tool: `check` clears the
+`.part` files of `build/.cache/texts`, and did so in the folder that one was linked to.
+Elsewhere only the file or folder written is looked at, so that a PDF kept outside and linked to
+in `literature/sources/` stops nothing: a copy is put in the link's place, never through it.
+**Rejected: refusing every link in the paper's folder**, which a person may have good reason for
+among their results and sources.
+
 **No text read as an option.** A text opening with `-` is refused, and so is a file's name.
 `impact` hands its commit to git, where `--output=` writes a file, and `audit --against` takes
 several values, so that `--lookup` among them would send the paper's references out (round 1 of
@@ -60,6 +69,6 @@ comes next, with its checks, and its tools after it.
 
 `tests/test_mcp_server.py` starts the server as Claude Desktop does and speaks to it with the
 SDK's own client, as an old client and as a new one. The reading tools leave every file of the
-example as it was; a file outside the folder, a link out of it, an option a tool does not take
-and a text opening with `-` are refused; a cancelled call stops its command; and three calls at
+example as it was; a file outside the folder, a link out of it, a link out of a place a tool
+writes in, an option a tool does not take and a text opening with `-` are refused; a cancelled call stops its command; and three calls at
 once run one after the other.

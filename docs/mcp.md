@@ -47,8 +47,8 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 | `build_document` | builds the Word document, or the PDF of a LaTeX manuscript, where every gate passes | `build` |
 | `gather_sources` | copies the cited works from your Zotero into `literature/sources/` | `sync-sources --no-fetch` |
 
-`build_document` and `gather_sources` write files; the others change nothing but the last
-check's cache in the build folder. `gather_sources` looks on the web for the works Zotero has
+`build_document` and `gather_sources` write files. `check` and `next_step` keep a cache in the
+build folder, and the others change nothing. `gather_sources` looks on the web for the works Zotero has
 none of only where the agent sets `from_the_web`, and it is told to ask you first: their DOIs
 and other identifiers then go to OpenAlex, Europe PMC, arXiv, Crossref and the publishers, the
 copies they point to are downloaded, and the web address of an entry is asked, or the Wayback
@@ -63,7 +63,12 @@ so with.
   at a terminal: a link that stands among your results, and a path your `paper.yaml` gives
   outside the folder. Look for both in a project someone else sent you.
 - **It writes in that folder alone.** Where your `paper.yaml` puts the build folder elsewhere, or
-  it is a link out, the tools are refused, and `gather_sources` is where the literature folder is.
+  it or something in it is a link out of your paper's folder, `build_document`, `check` and
+  `next_step` are refused, each for the part it writes in. `gather_sources` is refused where
+  `literature/sources/` or its record stands elsewhere, and not for a PDF there that is a link:
+  a copy takes the link's place and leaves the file it led to. The tools that change nothing
+  still run. Outside your paper's folder there are only temporary files, and the record
+  manuscript-guard keeps of an error of its own ([failures.md](failures.md)).
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.

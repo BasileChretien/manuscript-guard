@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from lsp_client import link_folder
 
 from manuscript_guard import cli
 from manuscript_guard.mcp_server.tools import TOOLS, Folder, Outside, values
@@ -151,25 +152,117 @@ def test_the_command_says_what_it_needs(monkeypatch, capsys, tmp_path) -> None:
     assert "Every other command runs on it" in capsys.readouterr().err
 
 
+def _refused(paper: Path) -> list[str]:
+    """The tools a call of is refused for where they would write."""
+    stopped = []
+    for name, tool in TOOLS.items():
+        try:
+            values(tool, Folder(paper), {})
+        except Outside as said:
+            assert "write in the paper's folder alone" in str(said)
+            stopped.append(name)
+    return stopped
+
+
+#: The tools that keep the last check's cache, and nothing else.
+KEEPING = ["check", "next_step"]
+
+
 @pytest.mark.parametrize(("setting", "refused"), [
-    ("build: ../shared", ["build_document", "check", "gather_sources"]),
+    ("build: ../shared", [*KEEPING, "build_document"]),
     ("literature: ../shared", ["gather_sources"]),
     ("data: ../shared", []),
 ])  # fmt: skip
 def test_a_tool_that_would_write_outside_the_folder_is_refused(tmp_path, setting, refused) -> None:
-    """`paper.yaml` may put the build folder anywhere, and `check` keeps its cache there."""
+    """`paper.yaml` may put the build folder anywhere, and `check` keeps its cache there. A tool
+    that writes nothing there reads the paper as before (round 3 of #1203)."""
     (tmp_path / "paper").mkdir()
     (tmp_path / "paper" / "paper.yaml").write_text(
         f"schema: manuscript-guard/paper/1\ntitle: x\npaths:\n  {setting}\n",
         encoding="utf-8")  # fmt: skip
-    folder, stopped = Folder(tmp_path / "paper"), []
-    for name in ("build_document", "check", "gather_sources"):
-        try:
-            values(TOOLS[name], folder, {})
-        except Outside as said:
-            assert "write in the paper's folder alone" in str(said)
-            stopped.append(name)
-    assert stopped == refused
+    assert _refused(tmp_path / "paper") == refused
+
+
+def _paper_and_other(tmp_path) -> tuple[Path, Path]:
+    paper, other = tmp_path / "paper", tmp_path / "other"
+    paper.mkdir()
+    (paper / "paper.yaml").write_text("schema: manuscript-guard/paper/1\ntitle: x\n",
+                                      encoding="utf-8")  # fmt: skip
+    other.mkdir()
+    (other / "x.part").write_text("somebody's", encoding="utf-8")
+    return paper, other
+
+
+@pytest.mark.parametrize(("link", "refused"), [
+    ("build", [*KEEPING, "build_document"]),
+    ("build/.cache", [*KEEPING, "build_document"]),
+    ("build/.cache/texts", [*KEEPING, "build_document"]),
+    ("build/latex/main/figures", ["build_document"]),
+    ("checks", ["build_document"]),
+    ("literature/sources", ["gather_sources"]),
+    # Read, and never written in.
+    ("checks/answers", []),
+    ("literature/kept", []),
+    ("literature/sources/supplements", []),
+    ("results/shared", []),
+])  # fmt: skip
+def test_a_linked_folder_is_refused_where_a_tool_writes_in_it(tmp_path, link, refused) -> None:
+    """A run of `check` takes away the `.part` files of `build/.cache/texts`, and with that
+    folder a link, those of the folder it led to (round 3 of #1203)."""
+    paper, other = _paper_and_other(tmp_path)
+    (paper / link).parent.mkdir(parents=True, exist_ok=True)
+    link_folder(paper / link, other)
+    assert _refused(paper) == refused
+
+
+@pytest.mark.parametrize(("link", "refused"), [
+    ("build/.cache/last-check.json", [*KEEPING, "build_document"]),
+    ("build/manuscript.md", ["build_document"]),
+    ("checks/bundles.csv", ["build_document"]),
+    ("literature/sources.yaml", ["gather_sources"]),
+    # A copy is put in the place of a link, and never written through it.
+    ("literature/sources/smith2020.pdf", []),
+    ("literature/references.bib", []),
+    ("checks/items.json", []),
+])  # fmt: skip
+@pytest.mark.parametrize("there", [True, False])
+def test_a_linked_file_is_refused_where_a_tool_writes_it(tmp_path, link, refused, there) -> None:
+    """One whose file is not there yet too: writing to the link makes it."""
+    paper, other = _paper_and_other(tmp_path)
+    (paper / link).parent.mkdir(parents=True, exist_ok=True)
+    try:
+        (paper / link).symlink_to(other / ("x.part" if there else "new"))
+    except OSError:
+        pytest.skip("no links here")
+    assert _refused(paper) == refused
+
+
+def test_a_source_s_copy_takes_the_place_of_a_link(tmp_path) -> None:
+    """Why a PDF kept elsewhere and linked to does not stop `gather_sources`."""
+    from manuscript_guard.literature import copies
+
+    paper, other = _paper_and_other(tmp_path)
+    (tmp_path / "from_zotero.pdf").write_bytes(b"%PDF the copy")
+    link = paper / "smith2020.pdf"
+    try:
+        link.symlink_to(other / "x.part")
+    except OSError:
+        pytest.skip("no links here")
+    copies._write(tmp_path / "from_zotero.pdf", link)
+    assert link.read_bytes() == b"%PDF the copy" and not link.is_symlink()
+    assert (other / "x.part").read_text(encoding="utf-8") == "somebody's"
+
+
+def test_a_link_that_stays_in_the_folder_is_followed_once(tmp_path) -> None:
+    """To a folder a tool may write in, and out of it again from there."""
+    paper, other = _paper_and_other(tmp_path)
+    (paper / "build").mkdir()
+    (paper / "drafts").mkdir()
+    link_folder(paper / "build" / "again", paper / "build")
+    link_folder(paper / "build" / "drafts", paper / "drafts")
+    assert _refused(paper) == []
+    link_folder(paper / "drafts" / "far", other)
+    assert _refused(paper) == ["build_document"]
 
 
 # --- through the protocol, with the SDK's own client --------------------------------------
@@ -199,10 +292,9 @@ def _talk(folder: Path, talk, mode: str = "auto"):
 
 
 def _files(folder: Path) -> dict[str, str]:
-    """Every file of the folder by its digest, but for the last check's cache, which `check`
-    keeps under the build folder and reads back."""
+    """Every file of the folder by its digest."""
     return {path.relative_to(folder).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in folder.rglob("*") if path.is_file() and ".cache" not in path.parts}
+            for path in folder.rglob("*") if path.is_file()}  # fmt: skip
 
 
 @pytest.mark.parametrize("mode", ["legacy", "auto"])
@@ -224,19 +316,29 @@ def test_an_old_and_a_new_client_are_given_the_same_tools(paper, mode) -> None:
 
 
 def test_the_reading_tools_answer_and_write_nothing(paper) -> None:
+    """But for the cache `check` and `next_step` keep under the build folder and read back."""
     given = {"explain_file": {"file": "manuscript/main.md"},
              "audit_paper": {"paper": ["manuscript/main.md"], "against": ["results"]},
              "impact": {"files": ["analysis/01_disproportionality.py"]},
              "compare_versions": {"old": "manuscript/main.md",
                                   "new": "manuscript/main.md"}}  # fmt: skip
     reading = [name for name, tool in TOOLS.items() if not tool.writes]
+    assert [name for name in reading if TOOLS[name].written] == KEEPING
 
     async def talk(client):
-        return {name: await client.call_tool(name, given.get(name, {})) for name in reading}
+        async def each(names):
+            return {name: await client.call_tool(name, given.get(name, {})) for name in names}
+
+        answers = await each([name for name in reading if name not in KEEPING])
+        after = _files(paper)
+        return answers | await each(KEEPING), after
 
     before = _files(paper)
-    answers = _talk(paper, talk)
-    assert _files(paper) == before
+    answers, after = _talk(paper, talk)
+    assert after == before
+    kept = _files(paper)
+    assert {name: kept[name] for name in before} == before
+    assert all(name.startswith("build/.cache/") for name in set(kept) - set(before))
     for name, answer in answers.items():
         said = json.loads(answer.content[0].text) if not answer.is_error else {}
         assert said, f"{name}: {answer.content[0].text}"

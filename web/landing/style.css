@@ -311,6 +311,27 @@ main > section + section { border-top: 1px solid var(--line); }
 .foot p { margin: 0.3rem 0; }
 .foot a { margin-right: 1.25rem; }
 
+/* A guide (web/guide.html): a page of docs/, with its sections beside it where there is room. */
+.guide { padding-block: clamp(1.75rem, 4vw, 3rem) clamp(2.75rem, 7vw, 5rem); }
+.guide article { min-width: 0; max-width: 74ch; overflow-wrap: break-word; }
+.guide h1 { font-size: clamp(1.9rem, 4.4vw, 2.75rem); margin-bottom: 1.25rem; text-wrap: balance; }
+.guide article h2 { font-size: clamp(1.35rem, 2.8vw, 1.7rem); margin: 2.75rem 0 0.85rem; }
+.guide article h3 { margin: 2rem 0 0.6rem; }
+.guide li { margin-bottom: 0.4rem; }
+.guide table { display: block; width: fit-content; max-width: 100%; margin: 1.25rem 0; overflow-x: auto; border-collapse: collapse; font-size: 0.95rem; }
+.guide th, .guide td { min-width: 8ch; padding: 0.55rem 0.9rem 0.55rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
+.guide blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 1px solid var(--line); color: var(--muted); }
+.guide .doors { margin-top: 1.75rem; }
+.contents { margin-bottom: 2rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--line); font-size: 0.95rem; line-height: 1.4; }
+.contents p { margin: 0 0 0.5rem; font-weight: 600; }
+.contents ul { margin: 0; padding: 0; list-style: none; }
+.contents li { margin-bottom: 0.45rem; }
+@media (min-width: 960px) {
+  .guide:has(.contents) { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); column-gap: 3.25rem; }
+  .guide:has(.contents) > :not(.contents) { grid-column: 2; }
+  .contents { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 1.5rem; align-self: start; max-height: calc(100vh - 3rem); margin: 0; padding: 0; border: 0; overflow-y: auto; }
+}
+
 @media (max-width: 520px) {
   .ways { grid-template-columns: 1fr; }
 }

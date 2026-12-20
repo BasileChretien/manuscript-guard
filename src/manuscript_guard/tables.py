@@ -24,6 +24,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from manuscript_guard.said import say
+
 #: The heading chain claimed for table text. A table is not a Methods section and not a
 #: figure legend, so `methods_only` rules must not apply to what is written in one.
 TABLE_SECTION = ("Table",)
@@ -158,11 +160,15 @@ def problems_in(
                     where=where,
                     text=cell,
                     code="binding-in-table",
-                    message=f"{cell!r} holds the binding {binding.group(0)}, and bindings are "
-                    f"resolved in the manuscript's prose, never inside emitted content, so it "
-                    f"would print as typed. Emit the value it stands for and compose the text "
-                    f'with it, as cell("... {{}} ...", value), or move the sentence into the '
-                    f"prose",
+                    message=say(
+                        "{cell} holds the binding {binding}, and bindings are "
+                        "resolved in the manuscript's prose, never inside emitted content, so it "
+                        "would print as typed. Emit the value it stands for and compose the text "
+                        'with it, as cell("... {{}} ...", value), or move the sentence into the '
+                        "prose",
+                        cell=repr(cell),
+                        binding=binding.group(0),
+                    ),
                 )
             )
             continue
@@ -194,9 +200,13 @@ def problems_in(
                     where=where,
                     text=cell,
                     code="code-list-does-not-match",
-                    message=f"{cell!r} is recorded as a code list cell, but the fragment's "
-                    f"code list for this row is {expected!r}. A cell claiming to be a list "
-                    f"of codes must be that list",
+                    message=say(
+                        "{cell} is recorded as a code list cell, but the fragment's "
+                        "code list for this row is {expected}. A cell claiming to be a list "
+                        "of codes must be that list",
+                        cell=repr(cell),
+                        expected=repr(expected),
+                    ),
                 )
             )
             continue
@@ -213,10 +223,14 @@ def problems_in(
                         where=where,
                         text=cell,
                         code="composition-does-not-match",
-                        message=f"the fragment says {cell!r} was composed, but the template "
-                        f"and parts it records rebuild to {claimed!r}. A claim of "
-                        f"composition that does not describe the cell it is attached to is "
-                        f"not an exemption",
+                        message=say(
+                            "the fragment says {cell} was composed, but the template "
+                            "and parts it records rebuild to {claimed}. A claim of "
+                            "composition that does not describe the cell it is attached to is "
+                            "not an exemption",
+                            cell=repr(cell),
+                            claimed=repr(claimed),
+                        ),
                     )
                 )
                 continue
@@ -243,11 +257,14 @@ def problems_in(
                     where=where,
                     text=cell,
                     code="typed-composite-cell",
-                    message=f"{cell!r} carries several numbers that were typed rather than "
-                    f"composed. Each being an emitted value says nothing about which is "
-                    f"which — a point estimate and its bounds can be transposed and still "
-                    f'pass. Build it with a composed cell: cell("{{}} ({{}} to {{}})", '
-                    f"point, low, high)",
+                    message=say(
+                        "{cell} carries several numbers that were typed rather than "
+                        "composed. Each being an emitted value says nothing about which is "
+                        "which — a point estimate and its bounds can be transposed and still "
+                        'pass. Build it with a composed cell: cell("{{}} ({{}} to {{}})", '
+                        "point, low, high)",
+                        cell=repr(cell),
+                    ),
                 )
             )
             continue
@@ -266,9 +283,14 @@ def problems_in(
                     where=where,
                     text=cell,
                     code="unemitted-table-number",
-                    message=f"{atom.text!r} in {cell!r} is not a value this analysis "
-                    f"emitted. Build it with a composed cell so the emitter formats it, or "
-                    f"emit {atom.text} as a value of its own",
+                    message=say(
+                        "{text} in {cell} is not a value this analysis "
+                        "emitted. Build it with a composed cell so the emitter formats it, or "
+                        "emit {number} as a value of its own",
+                        text=repr(atom.text),
+                        cell=repr(cell),
+                        number=atom.text,
+                    ),
                 )
             )
     return found

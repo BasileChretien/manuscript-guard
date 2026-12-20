@@ -443,7 +443,7 @@ manuscript-guard compare paper-v1.docx paper-v2.docx --report-draft draft.md
 ```
 
 `--report-draft FILE.md` writes, besides the report, a Markdown file to start your own report
-from. Its first line is "Draft from manuscript-guard <version>: findings and their places only;
+from. Its first line is "Draft from manuscript-guard \<version>: findings and their places only;
 the judgement is yours." It holds no opinion: what was read (the files, their format, their
 headings, tables and reference entries, the options given) and what was not checked (the
 reporting checklist, the models, the results unless outputs or a package were given, figures

@@ -19,6 +19,7 @@ from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.numbers_said import GATE, _hint_for, unresolved
 from manuscript_guard.keys import placed, statistic
+from manuscript_guard.said import say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.tokens import find_atoms
@@ -74,7 +75,7 @@ def _reply_refs(project: Project, text: str, path: Path, where: str) -> Report:
                 Finding(
                     gate=GATE,
                     code=display.code,
-                    message=f"{where}: {display.why}",
+                    message=say("{where}: {why}", where=where, why=display.why),
                     path=path,
                     hint=display.hint,
                     subject=ref.ref, at=ref.start, sentence=placed(text, ref.start),
@@ -144,7 +145,11 @@ def reply_numbers(
             Finding(
                 gate=GATE,
                 code="malformed-placeholder",
-                message=f"{where}: {raw} is not a valid binding and will be printed literally",
+                message=say(
+                    "{where}: {raw} is not a valid binding and will be printed literally",
+                    where=where,
+                    raw=raw,
+                ),
                 path=path,
                 hint="the form is {{results.key}} or {{lit.key}}",
                 subject=raw, at=offset, sentence=placed(text, offset),
@@ -157,7 +162,7 @@ def reply_numbers(
                 Finding(
                     gate=GATE,
                     code="unresolved-binding",
-                    message=f"{where}: {said}",
+                    message=say("{where}: {said}", where=where, said=said),
                     path=path,
                     hint=hint,
                     subject=placeholder.ref, at=placeholder.start,
@@ -173,10 +178,13 @@ def reply_numbers(
             Finding(
                 gate=GATE,
                 code="reply-unbound-number",
-                message=f"{where}: {atom.text!r} is not bound to any source",
+                message=say(
+                    "{where}: {text} is not bound to any source", where=where, text=repr(atom.text)
+                ),
                 path=path,
                 context=atom.line_text.strip()[:160],
-                hint=_hint_for(atom) + " The letter fills a binding in as the paper does.",
+                hint=say("{bind} The letter fills a binding in as the paper does.",
+                         bind=_hint_for(atom)),  # fmt: skip
                 subject=statistic(atom.text), at=atom.start, sentence=placed(text, atom.start),
             )
         )

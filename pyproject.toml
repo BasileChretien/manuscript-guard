@@ -10,7 +10,7 @@ name = "manuscript-guard"
 # and as `manuscript_guard.__version__`; tests/test_version.py holds the four equal. The
 # plugin's skills call this tool, and `pip install --upgrade` decides on this number, so a
 # plugin bump that leaves it behind ships skills to a tool that cannot be upgraded to match.
-version = "0.2.564"
+version = "0.2.565"
 description = "Write a scientific paper with AI agents, from the analysis plan to the submission, with checks made by code, not AI, of its numbers, references, methods, figures, reporting checklist and journal rules."
 dynamic = ["readme"]
 requires-python = ">=3.10"

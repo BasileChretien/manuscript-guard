@@ -70,7 +70,7 @@ filter it does so with.
   it or something in it is a link out of your paper's folder, `build_document`, `check` and
   `next_step` are refused, each for the part it writes in. `gather_sources` is refused where
   `literature/sources/` or its record stands elsewhere, and not for a PDF there that is a link:
-  a copy takes the link's place and leaves the file it led to. `record_value` is refused where
+  it is kept as yours, and the file it leads to is never written. `record_value` is refused where
   `literature/ledger.yaml` stands elsewhere, and `record_passage` where `literature/passages.yaml`
   does. The tools that change nothing still run. Outside your paper's folder there are only
   temporary files, and the record manuscript-guard keeps of an error of its own

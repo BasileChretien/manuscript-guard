@@ -44,7 +44,8 @@ Where all that stands in a place is the engine's to write over, the cache and th
 a link at any depth that leads out of the paper's folder refuses the tool: `check` clears the
 `.part` files of `build/.cache/texts`, and did so in the folder that one was linked to.
 Elsewhere only the file or folder written is looked at, so that a PDF kept outside and linked to
-in `literature/sources/` stops nothing: a copy is put in the link's place, never through it.
+in `literature/sources/` stops nothing: it is kept as the author's own, and where the command
+does write under that name, its copy takes the link's place and is never written through it.
 **Rejected: refusing every link in the paper's folder**, which a person may have good reason for
 among their results and sources.
 

@@ -262,8 +262,17 @@ python web/test/check.py --site _site --docx <built example .docx> \
 The site's root is the project's landing page, `web/landing/`, and the audit page is in its
 folder `audit/`. The landing page runs no script and its policy lets it load only its own
 pictures, style and video. Its pictures are copied from `docs/img/` as it is built, so the
-drawings have one home. `python web/build.py --landing --out _site` builds it alone, with no
-wheel and nothing downloaded, to look at.
+drawings have one home. `python web/build.py --landing --out _site` builds it and the guides,
+with no wheel and nothing downloaded, to look at.
+
+Seven pages of `docs/` are also pages of the site, under `guides/`, for a reader a search brings
+who has never opened the repository (`GUIDES` in `web/build.py`). pandoc makes each from its
+file as the site is built, in the frame of `web/guide.html`, so change a guide in `docs/`. A
+link to another guide leads to its page and any other to the file on GitHub. A drawing of
+`docs/img/` written as [getting-started.md](getting-started.md) writes its own, a light and a
+dark file in one `<picture>`, is shown on the guide's page. Any other picture or HTML in one of
+the seven stops the build, a placeholder typed in angle brackets with it, which GitHub hides from
+its reader: put a backslash before the bracket. A guide says the version it was made from.
 
 For search engines, each page of the landing page gives its own address and its translations',
 and says in a block of [schema.org](https://schema.org/SoftwareApplication) data what the
@@ -303,7 +312,8 @@ tracked changes must track as many corrections as `--tracked` does, and the file
 makes of the journal's form must be the ones the command line was given. Then it opens the site in
 Chrome and in Firefox, served with no policy header as GitHub Pages serves it. The landing
 page must load its style and every picture it names, ask no other host, and have nothing
-refused by its own policy. The audit page
+refused by its own policy. Each guide must load its style, have nothing refused and no script,
+and fit a phone's width. The audit page
 must start, print the same reports, send nothing, and refuse every request *Test the rules*
 tries. CI's `web` job runs all of this, and `tests/test_web.py` holds the page's pandoc
 to CI's and its policy to the hosts `--lookup` asks.

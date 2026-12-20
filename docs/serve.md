@@ -180,6 +180,36 @@ person's, so a front end's assistant is never to give it. `agreed` is taken only
 terminal the yes is typed. An installer may show a window of its own, as Windows' question about
 an administrator's rights.
 
+## A finding in another language
+
+The engine speaks English. In `check --json`, a finding whose `message` or `hint` has values in it
+also says what each was made of, where it has been given a pattern:
+
+```json
+{
+  "message": "12 further unbound number(s) in main.md, not listed individually",
+  "said": {
+    "message": {
+      "pattern": "{count} further unbound number(s) in {file}, not listed individually",
+      "values": {"count": 12, "file": "main.md"}
+    }
+  }
+}
+```
+
+To say it in another language, look the pattern up among your translations and put each value in
+the place of its name. `{{` and `}}` in a pattern stand for one brace. A value is a number, a
+text, a list of either, or an object with a `pattern` and `values` of its own, to translate in
+its turn. A text is shown as it is, unless it is a sentence of the list below: what a finding not
+due yet says is a value of "{said}  [not due until {due}]".
+
+Every pattern is in
+[`finding_patterns.json`](../src/manuscript_guard/data/finding_patterns.json), in the installed
+package too, so a front end's tests can say which it has not translated. A text with no `said` is
+its own pattern where it has no values: look it up with each brace doubled. Where it is not in
+the list, it has values and no pattern yet, as most messages have today
+([Known gaps](design/known-gaps.md)): show the English, as wherever you have no translation.
+
 ## An app's map, and `parity`
 
 A front end keeps a map of what it shows. Its schema is

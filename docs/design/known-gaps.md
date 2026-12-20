@@ -17043,8 +17043,33 @@ What papers converted from Word showed (see "What papers converted from Word sho
     the terminal. Accepted.
   - What a tool returns, the manuscript's sentences among it, goes to the model the application
     uses. The person chooses both. Accepted.
-  - No tool records a passage or a value from a source: the engine has no command that does.
-    Pinned by `tests/test_mcp_server.py::test_the_tools_that_write`.
+  - `record_value` and `record_passage` hold what they write to the stored copy, and not the
+    copy to the work: a text filed under a citation key is taken for that work, as G7 takes it.
+    Nor can they tell an abstract stored under the work's own name from its full text: the one
+    who records says so, or a value recorded from it before. Accepted.
+  - `manuscript-guard record` has no option for a quotation that gives its years in the Japanese
+    calendar, and adds nothing after a list whose items stand further in than two spaces: write
+    those by hand. Accepted.
+  - It takes a limit in words, "less than 0.001", or after a percentage, "5.7% ≤ HbA1c", for the
+    number; a number whose power of ten stands words away, the 3.2 of "3.2 in cases and 4.1 in
+    controls × 10⁶"; and, in a table's row, 41 of "41 200", two cells there. Pinned by
+    `tests/test_record_entry.py::test_the_value_is_the_number_or_the_date_the_quotation_states`,
+    `tests/test_record_entry.py::test_a_number_beside_another_mark` and
+    `tests/test_record_entry.py::test_the_cells_of_a_table_s_row_are_numbers_apart`.
+  - It refuses a number beside a mark it does not know, such as 14 of "~14%", which `--value "~14%"`
+    records, and the end of a range whose units stand between, "5 mg – 14 mg", or "10 % – 14 %",
+    since that dash may be a minus. Nor does it take the year of "May 10 2015" or of "In 2015,
+    3.2 × 10⁶ people", 14.3 before a range of references, "14.3.10-12", or 14.3 of "non-CAD
+    14.3%", where it reads the disease as the currency, or 60 of "60 千克", kilograms, whose first
+    character is also a thousand. In a table's row it refuses 14 of "14 (3.2 ± 0.4) × 10⁶", which
+    may be one cell, and a cell that begins with 10 after one with a star, "2.2* 101.5", where the
+    star reads as a times sign. Those entries are written by hand. Pinned by
+    `tests/test_record_entry.py::test_the_value_is_the_number_or_the_date_the_quotation_states`,
+    `tests/test_record_entry.py::test_a_number_beside_another_mark` and
+    `tests/test_record_entry.py::test_a_cell_beside_another_of_a_table_s_row`.
+  - A quotation that begins or ends inside a number, "0.5 points" of "−0.5 points", is found in the
+    copy, as G7 finds it, and its number is taken as the quotation gives it. Pinned by
+    `tests/test_record_entry.py::test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given`.
 - **The template repository is written from the newest `v` tag** (`.github/workflows/template.yml`;
   CONTRIBUTING.md, "The template repository"). Where a run of publish.yml tagged, the
   template is written from the newest `v` tag, as pages.yml builds its page from it, and the

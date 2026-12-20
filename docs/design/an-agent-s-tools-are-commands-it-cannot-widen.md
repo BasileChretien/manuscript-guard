@@ -44,7 +44,8 @@ Where all that stands in a place is the engine's to write over, the cache and th
 a link at any depth that leads out of the paper's folder refuses the tool: `check` clears the
 `.part` files of `build/.cache/texts`, and did so in the folder that one was linked to.
 Elsewhere only the file or folder written is looked at, so that a PDF kept outside and linked to
-in `literature/sources/` stops nothing: a copy is put in the link's place, never through it.
+in `literature/sources/` stops nothing: it is kept as the author's own, and where the command
+does write under that name, its copy takes the link's place and is never written through it.
 **Rejected: refusing every link in the paper's folder**, which a person may have good reason for
 among their results and sources.
 
@@ -59,11 +60,29 @@ command that gives no report is the protocol's error, with what it said.
 **The web only when asked.** `gather_sources` copies from Zotero, on this computer. Looking for
 a work on the web sends its DOI or another identifier out, so it is an option, off by default.
 
-## What is left
-
-Recording a passage, or a value with its quotation, needs a command the engine does not have
-yet: both are written into their YAML files by hand or by an agent with an editor. That command
-comes next, with its checks, and its tools after it.
+**What is recorded is checked first.** A value with its quotation, and the passage that supports
+a sentence, were YAML written by hand, or by an agent with an editor, and `check` said afterwards
+what was wrong with one. `manuscript-guard record` puts the entry through G7 alone before it
+writes it (`literature/recording.py`), and refuses one the gate would fail or could not check:
+the quotation is in the stored copy, the value in the quotation, the passage in the work, and the
+sentence in the manuscript, citing the work. What G7 only warns of is recorded and said. The
+entry goes at the end of its file, whose text before it stays as it was. Who judged a passage,
+and a value a person read in a source nobody can store, are theirs to write: no option gives
+either. `record_value` and `record_passage` run it. What G7 takes as given is held here too. The
+citation key is one the folder has a copy under, spelled as the file is, and not the name a copy
+is filed under where the work's key is another. The quotation states the value itself, where G7
+looks for what is printed of it: a source that says 14 is no source of 14.3, and one that says
+14.3, −14 or <14 is no source of 14. `literature/stated.py` lists what may stand on each side of
+the number and refuses everything else, since a list of what may not stand there let a wrong number
+through for each form nobody had thought of. So a true value in an unusual form may be refused; the
+message says to write that entry by hand, where G7 takes it as before. What reads two ways is
+refused too: "14 200" is one number or two, but in a table's row, which `--row` or `--column` says;
+the power of "3.2 ± 0.4 × 10⁶" is of both its numbers, and neither is recorded without it;
+a dash may be a minus, but for a range's between two numbers; and "03/04/2015" is a day of March or
+of April. A date is looked for in every form a display may take, so 17 January 2015 can be printed
+"2015" from "17 Jan 2015". A copy the ledger
+already calls an abstract is written as one, and for a value the answer names the copy and which
+of the two it is (rounds 1 to 7 of #1206).
 
 ## What verifies it
 

@@ -496,10 +496,11 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      a finding whose message or hint is made from a pattern and values gives both under
-      `said`, for a front end to say it in another language (E3; Basile, 2026-12-20). Every
-      other field of every finding is the same, its message, its hint and its key included.
-      The entry it replaces, of A2, is spent
+      the findings on the works cited (G7) give under `said` the pattern and the values their
+      message and hint are made from, for a front end to say them in another language (E3;
+      Basile, 2026-12-20), as those on numbers and results do. Every other field of every
+      finding is the same, its message, its hint and its key included. The entry it replaces,
+      of the numbers and the results, is spent
   - reading: disclosures
     why: >-
       the hint of `funding-denied` says to write `["None"]` in the place of the entries

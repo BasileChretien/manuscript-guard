@@ -46,7 +46,8 @@ def test_the_tools_that_write() -> None:
     """The document and the sources' copies, and nothing recorded yet (Known gaps)."""
     assert {name: tool.command for name, tool in TOOLS.items() if tool.writes} == {
         "build_document": "build", "gather_sources": "sync-sources"}  # fmt: skip
-    assert [name for name, tool in TOOLS.items() if tool.asks_the_web] == ["gather_sources"]
+    assert [name for name, tool in TOOLS.items() if tool.asks_the_web] == [
+        "build_document", "gather_sources"]  # fmt: skip
 
 
 def test_each_tool_gives_options_its_command_has_and_names_those_that_are_paths() -> None:
@@ -104,6 +105,41 @@ def test_a_text_that_git_would_read_as_an_option_is_refused(tmp_path) -> None:
         values(TOOLS["audit_paper"], folder, {"paper": ["a.md"], "known": ["CHU", "--lookup"]})
 
 
+@pytest.mark.parametrize("name", ["--lookup", "./--lookup", "--report-draft=notes.md",
+                                  "--report-draft=/tmp/x.md", "results/../--lookup"])
+def test_a_file_name_that_would_be_read_as_an_option_is_refused(tmp_path, name) -> None:
+    """`--against` takes several values, so one that opens with `-` would be the next option:
+    `--lookup` sends the paper's references out, and `--report-draft` writes a file."""
+    for given in ({"paper": ["a.md"], "against": ["results", name]}, {"paper": [name]}):
+        with pytest.raises(ValueError, match="may not open with"):
+            values(TOOLS["audit_paper"], Folder(tmp_path), given)
+
+
+def test_a_folder_inside_a_paper_is_not_served_as_one(tmp_path, capsys) -> None:
+    """Every command looks for `paper.yaml` upwards, so the tools would read and build the
+    paper above the folder that was named."""
+    pytest.importorskip("mcp", reason="the mcp extra is not installed")
+    (tmp_path / "paper" / "manuscript").mkdir(parents=True)
+    inside = tmp_path / "paper" / "manuscript"
+    (tmp_path / "paper" / "paper.yaml").write_text("title: x\n", encoding="utf-8")
+    with pytest.raises(Outside):
+        Folder(inside).holds_its_paper()
+    assert cli.main(["mcp", str(inside)]) == 2
+    assert "is part of the paper in" in capsys.readouterr().err
+    Folder(tmp_path / "paper").holds_its_paper()
+    # With no paper.yaml anywhere, the folder is one to audit a paper in.
+    Folder(tmp_path).holds_its_paper()
+
+
+def test_a_call_is_refused_once_a_paper_stands_above_the_folder(tmp_path) -> None:
+    (tmp_path / "in").mkdir()
+    folder = Folder(tmp_path / "in")
+    assert values(TOOLS["check"], folder, {}) == {"json": True}
+    (tmp_path / "paper.yaml").write_text("title: x\n", encoding="utf-8")
+    with pytest.raises(Outside):
+        values(TOOLS["check"], folder, {})
+
+
 def test_the_command_says_what_it_needs(monkeypatch, capsys, tmp_path) -> None:
     monkeypatch.setitem(sys.modules, "mcp", None)
     if sys.version_info >= (3, 11):
@@ -132,7 +168,10 @@ def _talk(folder: Path, talk, mode: str = "auto"):
         server = mcp.StdioServerParameters(
             command=sys.executable, args=["-m", "manuscript_guard", "mcp", str(folder)],
             env=dict(os.environ), cwd=str(folder.parent))  # fmt: skip
-        async with mcp.Client(mcp.stdio_client(server), mode=mode) as client:
+        # Not its own default, the `sys.stderr` there was when `mcp` was first imported: under
+        # `capsys`, one with no file descriptor to give the server.
+        async with mcp.Client(mcp.stdio_client(server, errlog=sys.__stderr__),
+                              mode=mode) as client:  # fmt: skip
             return await talk(client)
 
     return asyncio.run(asyncio.wait_for(run(), 600))

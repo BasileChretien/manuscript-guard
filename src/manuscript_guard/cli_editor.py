@@ -163,6 +163,13 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     if not args.path.is_dir():
         print(f"manuscript-guard: {args.path} is not a folder", file=sys.stderr)
         return 2
+    from manuscript_guard.mcp_server.tools import Folder, Outside
+
+    try:
+        Folder(args.path).holds_its_paper()
+    except Outside as refused:
+        print(f"manuscript-guard: {refused}", file=sys.stderr)
+        return 2
     from manuscript_guard.mcp_server.server import serve
 
     return serve(args.path)

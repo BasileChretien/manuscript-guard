@@ -138,10 +138,10 @@ def _reading(tool, run) -> None:
 
     @tool
     async def suggest_bindings(ctx: Context) -> dict[str, Any]:
-        """Each number typed in the manuscript that equals a value the analysis or the
-        literature publishes, with the binding to write in its place, such as
-        {{results.cohort.n}}. It changes nothing: two values can print alike, so the sentence
-        decides which is meant."""
+        """Each number typed in the manuscript that is bound to no source, with the binding to
+        write in its place, such as {{results.cohort.n}}, where a value the analysis or the
+        literature publishes equals it, and what else could be done with it. It changes nothing:
+        two values can print alike, so the sentence decides which is meant."""
         return await run("suggest_bindings", ctx)
 
     @tool
@@ -224,17 +224,21 @@ def _writing(tool, run) -> None:
         offline: Annotated[bool, Field(description=(
             "Format the citations from references.bib, where Zotero is not running."))] = False,
     ) -> dict[str, Any]:  # fmt: skip
-        """Build the paper's Word document in its build folder, with every binding filled in.
-        The gates run first, and where one fails nothing is built and the answer says why."""
+        """Build the paper's document in its build folder, with every binding filled in: a Word
+        document, or a PDF where the manuscript is LaTeX. From the internal review on it writes
+        the co-authors' checking page too. The first build that is not `offline` downloads the
+        filter that asks Zotero for the citations. The gates run first, and where one fails
+        nothing is built and the answer says why."""
         return await run("build_document", ctx, offline=offline)
 
     @tool
     async def gather_sources(
         ctx: Context,
         from_the_web: Annotated[bool, Field(description=(
-            "Also look for the open copy of each work Zotero has none of. It asks OpenAlex, "
-            "PubMed Central, arXiv and the publisher by the work's DOI or title. Ask the "
-            "person first."))] = False,
+            "Also look on the web for each work Zotero has no copy of. It sends the work's DOI, "
+            "PMCID or arXiv identifier to OpenAlex, Europe PMC, arXiv, Crossref and the "
+            "publisher, downloads the copy they point to, and asks the web address its entry "
+            "gives, or the Wayback Machine for it. Ask the person first."))] = False,
         dry_run: Annotated[bool, Field(
             description="Say what would be copied, and copy nothing.")] = False,
     ) -> dict[str, Any]:  # fmt: skip

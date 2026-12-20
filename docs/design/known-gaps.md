@@ -17018,6 +17018,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     finds some of it afterwards. Accepted.
   - What marks a tool as writing, or as asking the web, is a hint the agent's application may
     ignore. Accepted.
+  - A file the agent names is held to the folder. What stands there is not: a link met while a
+    command walks a folder, and a path `paper.yaml` gives outside it, are followed as they are at
+    the terminal. Accepted.
   - What a tool returns, the manuscript's sentences among it, goes to the model the application
     uses. The person chooses both. Accepted.
   - No tool records a passage or a value from a source: the engine has no command that does.

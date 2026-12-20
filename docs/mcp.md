@@ -37,24 +37,29 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 |---|---|---|
 | `check` | runs every gate and gives the findings | `check --json` |
 | `next_step` | says what to do now | `next --json` |
-| `suggest_bindings` | finds the typed numbers that are published values, and changes nothing | `bind` |
+| `suggest_bindings` | lists the typed numbers bound to no source, with the binding to write where a published value equals one, and changes nothing | `bind` |
 | `trace_numbers` | says where each printed number comes from | `trace --json` |
 | `explain_file` | says how each number of a file is read | `explain` |
 | `impact` | says what a changed file touches | `impact --json` |
 | `list_passages` | lists the passages recorded for the cited works | `passages --json` |
 | `audit_paper` | checks a paper written without manuscript-guard | `audit --json` |
 | `compare_versions` | compares two versions of a paper | `compare --json` |
-| `build_document` | builds the Word document, where every gate passes | `build` |
+| `build_document` | builds the Word document, or the PDF of a LaTeX manuscript, where every gate passes | `build` |
 | `gather_sources` | copies the cited works from your Zotero into `literature/sources/` | `sync-sources --no-fetch` |
 
 `build_document` and `gather_sources` write files; the others change nothing but the last
-check's cache in the build folder. `gather_sources` asks the web for the works Zotero has none
-of only where the agent sets `from_the_web`, and it is told to ask you first.
+check's cache in the build folder. `gather_sources` looks on the web for the works Zotero has
+none of only where the agent sets `from_the_web`, and it is told to ask you first: their DOIs
+and other identifiers then go to OpenAlex, Europe PMC, arXiv, Crossref and the publishers. The
+first build that asks Zotero for the citations downloads the filter it does so with.
 
 ## What it will not do
 
-- **It stays in the folder you named.** A file anywhere else is refused, one reached through a
-  link in the folder too. To have a Word file audited, put it in the folder.
+- **It takes files of the folder you named alone.** A file an agent names anywhere else is
+  refused, one it names through a link in the folder too, and so is a folder inside a paper's.
+  To have a Word file audited, put it in the folder. What you have set up there is read as it is
+  at a terminal: a link that stands among your results, and a path your `paper.yaml` gives
+  outside the folder. Look for both in a project someone else sent you.
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.
@@ -72,4 +77,5 @@ and is not read.
 - Text in a source or in a paper may be written to mislead an agent. Screen a file that came
   from someone else with `manuscript-guard screen` before an agent reads it.
 - The agent does not see the plugin's hooks. Another tool it has, one that edits files, can
-  write what the hooks would have refused; `check` finds it afterwards.
+  write what the hooks would have refused, an approval in your name too. `check` finds some of
+  that afterwards, and not all of it.

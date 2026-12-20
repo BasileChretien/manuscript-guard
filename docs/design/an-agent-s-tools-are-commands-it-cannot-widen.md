@@ -33,16 +33,21 @@ written here.
 **One folder, named by the person.** The server is started for one paper. An agent gives no
 folder, and each file it names is inside that one once its links are followed. **Rejected: a
 folder in each call**, since an agent misled by a text it read could then point a tool at any
-folder of the computer.
+folder of the computer. A folder inside a paper's is refused, since every command looks for
+`paper.yaml` upwards and would read and build the paper above. What the person has set up in the
+folder is read as at the terminal: a link met while a folder is walked, and a path `paper.yaml`
+gives outside it. No tool writes either.
 
-**No text read as an option.** A text opening with `-` is refused. `impact` hands its commit to
-git, where `--output=` writes a file.
+**No text read as an option.** A text opening with `-` is refused, and so is a file's name.
+`impact` hands its commit to git, where `--output=` writes a file, and `audit --against` takes
+several values, so that `--lookup` among them would send the paper's references out (round 1 of
+#1203).
 
 **A failing check is an answer.** The tool's result holds the exit status and the report. A
 command that gives no report is the protocol's error, with what it said.
 
-**The web only when asked.** `gather_sources` copies from Zotero, on this computer. Looking a
-work up on the web sends its DOI or title out, so it is an option, off by default.
+**The web only when asked.** `gather_sources` copies from Zotero, on this computer. Looking for
+a work on the web sends its DOI or another identifier out, so it is an option, off by default.
 
 ## What is left
 

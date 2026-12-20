@@ -10,10 +10,15 @@ would is taken from the agent.
 
 Three guards hold every call:
 
-- **One folder.** The person names it when they start the server. A file an agent names is
-  inside it once its links are followed, or the call is refused (`Folder.inside`).
-- **No text read as an option.** A command may hand a text on to another program, `impact` the
-  commit to git, where one opening with `-` is an option: `--output=` would write a file.
+- **One folder.** The person names it when they start the server, and it is not part of a paper
+  above it (`Folder.holds_its_paper`). A file an agent names is inside it once its links are
+  followed, or the call is refused (`Folder.inside`). What stands in the folder is read as the
+  command reads it at the terminal: a link met while a folder is walked, and a path `paper.yaml`
+  gives outside it, are the person's own, and no tool writes either.
+- **No text read as an option.** One opening with `-` is refused, a file's name too. `audit`
+  would take it for its next option after `--against`, whose `--lookup` sends the references
+  out, and a command may hand a text on to another program, as `impact` gives git the commit:
+  `--output=` would write a file.
 - **One command at a time.** The engine has no file locks, so a call waits for the one before.
 """
 
@@ -22,6 +27,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from manuscript_guard.contracts import ContractError
+from manuscript_guard.contracts.project import find_root
 
 #: Seconds a tool's command may run. An agent's call is not a night's work: past it, the
 #: command is stopped and the agent told so.
@@ -38,14 +46,25 @@ class Folder:
 
     root: Path
 
+    def holds_its_paper(self) -> None:
+        """`Outside` where the folder is part of a paper above it: each command looks for
+        `paper.yaml` upwards, and would read and build that one. A folder of no paper is one to
+        audit a paper in."""
+        try:
+            found = find_root(self.root)
+        except ContractError:
+            return
+        if found != self.root.resolve():
+            raise Outside(f"{self.root} is part of the paper in {found}: name that folder")
+
     def inside(self, given: str) -> str:
         """`given` as a path from the folder, or `Outside` where it, or what it links to,
         stands elsewhere."""
         root = self.root.resolve()
         found = (root / given).resolve()
         if not found.is_relative_to(root):
-            raise Outside(f"{given} is not in the paper's folder, {root}: this server reads "
-                          "that folder alone")  # fmt: skip
+            raise Outside(f"{given} is not in the paper's folder, {root}: the tools take files "
+                          "of that folder alone")  # fmt: skip
         return found.relative_to(root).as_posix()
 
 
@@ -63,7 +82,8 @@ class Tool:
     paths: frozenset[str] = frozenset()
     #: Whether it writes files in the folder.
     writes: bool = False
-    #: Whether it may ask something outside this computer.
+    #: Whether it may ask something outside this computer: the first build that asks Zotero for
+    #: the citations downloads Better BibTeX's filter.
     asks_the_web: bool = False
 
 
@@ -87,7 +107,7 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
     Tool("compare_versions", "Compare two versions of a paper", "compare", {"json": True},
          _of("old", "new", "response"), _of("old", "new", "response")),
     Tool("build_document", "Build the Word document", "build", {}, _of("offline"),
-         writes=True),
+         writes=True, asks_the_web=True),
     Tool("gather_sources", "Copy the cited works into the paper's folder", "sync-sources", {},
          _of("no_fetch", "dry_run"), writes=True, asks_the_web=True),
 )}  # fmt: skip
@@ -96,6 +116,7 @@ TOOLS: dict[str, Tool] = {tool.name: tool for tool in (
 def values(tool: Tool, folder: Folder, given: dict[str, Any]) -> dict[str, Any]:
     """The command's values for a call: the fixed ones, and those given of the ones it takes,
     each path held to the folder. What is None was not given."""
+    folder.holds_its_paper()
     said = {name: value for name, value in given.items() if value is not None}
     refused = sorted(set(said) - tool.takes)
     if refused:
@@ -103,8 +124,8 @@ def values(tool: Tool, folder: Folder, given: dict[str, Any]) -> dict[str, Any]:
     for name, value in said.items():
         texts = [value] if isinstance(value, str) else value if isinstance(value, list) else []
         if name in tool.paths:
-            held = [folder.inside(one) for one in texts]
-            said[name] = held[0] if isinstance(value, str) else held
-        elif any(one.startswith("-") for one in texts):
+            texts = [folder.inside(one) for one in texts]
+            said[name] = texts[0] if isinstance(value, str) else texts
+        if any(one.startswith("-") for one in texts):
             raise ValueError(f"{name} may not open with `-`")
     return {**said, **tool.fixed}

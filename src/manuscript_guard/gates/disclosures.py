@@ -46,6 +46,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import AUTHORS_FILE, Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import in_turn, ored, say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.once import read_once
 
@@ -528,14 +529,17 @@ def _funding(authors: dict, found: list[Place], _whole_text: str, severity: str,
     if not entries:
         return
     stated = _of(found, FUNDING)
-    recorded = "; ".join(f"{_name(author)}: {entry}" for author, entry in entries)
+    recorded = in_turn([f"{_name(author)}: {entry}" for author, entry in entries])
     if not stated:
         yield _finding(
             FUNDING_NOT_STATED, INFO, path,
             "authors.yaml records funding, and the manuscript has no funding statement",
-            f"write a Funding section that gives each grant authors.yaml records ({recorded}); "
-            "a journal that collects funding on its form has it from the declarations "
-            "`submit` writes")  # fmt: skip
+            say(
+                "write a Funding section that gives each grant authors.yaml records ({recorded}); "
+                "a journal that collects funding on its form has it from the declarations "
+                "`submit` writes",
+                recorded=recorded,
+            ))  # fmt: skip
         return
     statement = "\n\n".join(place.text for place in stated)
     # "None" says none only where a funding heading or label opens it: under the
@@ -549,8 +553,11 @@ def _funding(authors: dict, found: list[Place], _whole_text: str, severity: str,
     if denial is not None:
         yield _finding(
             FUNDING_DENIED, severity, path,
-            "the funding statement says the work received no funding, and authors.yaml "
-            f"records funding: {recorded}",
+            say(
+                "the funding statement says the work received no funding, and authors.yaml "
+                "records funding: {recorded}",
+                recorded=recorded,
+            ),
             "name each grant in the funding statement as authors.yaml records it; if the "
             "work had no funding, the record is what is wrong: write [\"None\"] in the place "
             "of the entries under `funding` in authors.yaml", denial)  # fmt: skip
@@ -559,13 +566,20 @@ def _funding(authors: dict, found: list[Place], _whole_text: str, severity: str,
         if entry_named(statement, entry):
             continue
         missing = missing_identifiers(statement, entry)
-        given = ", ".join(missing) if missing else entry
         yield _finding(
             GRANT_MISSING, severity, path,
-            f"the funding statement does not give {given}, which authors.yaml records for "
-            f"{_name(author)} ({entry})",
-            f"write the grant in the funding statement as authors.yaml records it, \"{entry}\"; "
-            "if the record is wrong, correct it under `funding` in authors.yaml")  # fmt: skip
+            say(
+                "the funding statement does not give {given}, which authors.yaml records for "
+                "{name} ({entry})",
+                given=missing or entry,
+                name=_name(author),
+                entry=entry,
+            ),
+            say(
+                'write the grant in the funding statement as authors.yaml records it, "{entry}"; '
+                "if the record is wrong, correct it under `funding` in authors.yaml",
+                entry=entry,
+            ))  # fmt: skip
 
 
 def _interests(authors: dict, found: list[Place], _whole_text: str, severity: str,
@@ -578,31 +592,43 @@ def _interests(authors: dict, found: list[Place], _whole_text: str, severity: st
         if not recorded[id(author)]:
             yield _finding(
                 INTERESTS_UNFILLED, severity, path,
-                f"authors.yaml records no competing interests for {_name(author)}: an empty "
-                "field is not a declaration of none",
-                f"write what {_name(author)} declares under `competing_interests` in "
-                "authors.yaml, or \"None declared.\" where there is nothing")  # fmt: skip
+                say(
+                    "authors.yaml records no competing interests for {name}: an empty "
+                    "field is not a declaration of none",
+                    name=_name(author),
+                ),
+                say(
+                    "write what {name} declares under `competing_interests` in "
+                    'authors.yaml, or "None declared." where there is nothing',
+                    name=_name(author),
+                ))  # fmt: skip
     declared = [a for a in people
                 if recorded[id(a)] and not is_none_statement(recorded[id(a)])]  # fmt: skip
     if not declared:
         return
     stated = _of(found, INTERESTS)
-    listed = "; ".join(f"{_name(a)}: {recorded[id(a)]}" for a in declared)
+    listed = in_turn([f"{_name(a)}: {recorded[id(a)]}" for a in declared])
     if not stated:
         yield _finding(
             INTERESTS_NOT_STATED, INFO, path,
             "authors.yaml records competing interests, and the manuscript has no competing "
             "interests statement",
-            f"write a Competing interests section that names each author with what they "
-            f"declare ({listed})")  # fmt: skip
+            say(
+                "write a Competing interests section that names each author with what they "
+                "declare ({listed})",
+                listed=listed,
+            ))  # fmt: skip
         return
     collective = (_says_none(stated, _data()["none"])
                   or _saying(stated, _data()["collective_none"]))  # fmt: skip
     if collective is not None:
         yield _finding(
             INTERESTS_NONE_CONTRADICTED, severity, path,
-            "the competing interests statement says no author has an interest, and "
-            f"authors.yaml records interests: {listed}",
+            say(
+                "the competing interests statement says no author has an interest, and "
+                "authors.yaml records interests: {listed}",
+                listed=listed,
+            ),
             "name each of these authors in the statement with what they declare; if they "
             "have none, the record is what is wrong: write \"None declared.\" under "
             "`competing_interests` in authors.yaml", collective)  # fmt: skip
@@ -614,13 +640,17 @@ def _interests(authors: dict, found: list[Place], _whole_text: str, severity: st
         initials = _initials(author)
         yield _finding(
             INTERESTS_AUTHOR_MISSING, severity, path,
-            f"the competing interests statement does not name {_name(author)}, whose "
-            "interests authors.yaml records",
-            f"name {_field(author, 'family')}"
-            + (f" or {initials}" if initials else "")
-            + " in the statement with what authors.yaml records: "
-            f"\"{recorded[id(author)]}\"; if the record is wrong, correct "
-            "`competing_interests` in authors.yaml")  # fmt: skip
+            say(
+                "the competing interests statement does not name {name}, whose "
+                "interests authors.yaml records",
+                name=_name(author),
+            ),
+            say(
+                'name {author} in the statement with what authors.yaml records: "{interest}"; '
+                "if the record is wrong, correct `competing_interests` in authors.yaml",
+                author=ored([_field(author, "family"), *([initials] if initials else [])]),
+                interest=recorded[id(author)],
+            ))  # fmt: skip
 
 
 def _ethics(authors: dict, found: list[Place], whole_text: str, severity: str,
@@ -634,8 +664,11 @@ def _ethics(authors: dict, found: list[Place], whole_text: str, severity: str,
     if denial is not None:
         yield _finding(
             APPROVAL_DENIED, severity, path,
-            "the manuscript says no ethical approval was needed, and authors.yaml records "
-            f"the approval {approval}",
+            say(
+                "the manuscript says no ethical approval was needed, and authors.yaml records "
+                "the approval {approval}",
+                approval=approval,
+            ),
             "give the committee and the approval's reference in the Ethics statement or the "
             "Methods; if no approval was needed, the record is what is wrong: correct "
             "`roles.ethics_lead.approval` in authors.yaml", denial)  # fmt: skip
@@ -645,11 +678,17 @@ def _ethics(authors: dict, found: list[Place], whole_text: str, severity: str,
         return
     yield _finding(
         APPROVAL_MISSING, severity, path,
-        f"the manuscript does not give the ethics approval {approval}, which authors.yaml "
-        "records",
-        f"give the committee and the reference, \"{approval}\", in an Ethics section, the "
-        "Methods or the Declarations, as `roles.ethics_lead.approval` in authors.yaml "
-        "records it; if the record is wrong, correct it there")  # fmt: skip
+        say(
+            "the manuscript does not give the ethics approval {approval}, which authors.yaml "
+            "records",
+            approval=approval,
+        ),
+        say(
+            'give the committee and the reference, "{approval}", in an Ethics section, the '
+            "Methods or the Declarations, as `roles.ethics_lead.approval` in authors.yaml "
+            "records it; if the record is wrong, correct it there",
+            approval=approval,
+        ))  # fmt: skip
 
 
 def _contributions(authors: dict, found: list[Place], _whole_text: str, severity: str,
@@ -667,11 +706,18 @@ def _contributions(authors: dict, found: list[Place], _whole_text: str, severity
         initials = _initials(author)
         yield _finding(
             CREDIT_AUTHOR_MISSING, severity, path,
-            f"the author contributions statement does not name {_name(author)}, whose CRediT "
-            "roles authors.yaml records",
-            f"name them by family name or as {initials or 'their initials'}, with the roles "
-            f"authors.yaml records: {', '.join(roles)}; if the record is wrong, correct "
-            "`credit` in authors.yaml")  # fmt: skip
+            say(
+                "the author contributions statement does not name {name}, whose CRediT "
+                "roles authors.yaml records",
+                name=_name(author),
+            ),
+            say(
+                "name them by family name or as {initials}, with the roles "
+                "authors.yaml records: {roles}; if the record is wrong, correct "
+                "`credit` in authors.yaml",
+                initials=initials or say("their initials"),
+                roles=roles,
+            ))  # fmt: skip
     held: dict[str, list[str]] = {}
     for author, roles in credited:
         for role in roles:
@@ -681,10 +727,17 @@ def _contributions(authors: dict, found: list[Place], _whole_text: str, severity
             continue
         yield _finding(
             CREDIT_ROLE_MISSING, severity, path,
-            f"the author contributions statement does not give the CRediT role \"{role}\", "
-            f"which authors.yaml records for {', '.join(holders)}",
-            f"write the role in CRediT's words, \"{role}\", with who held it; if the record "
-            "is wrong, correct `credit` in authors.yaml")  # fmt: skip
+            say(
+                'the author contributions statement does not give the CRediT role "{role}", '
+                "which authors.yaml records for {holders}",
+                role=role,
+                holders=holders,
+            ),
+            say(
+                'write the role in CRediT\'s words, "{role}", with who held it; if the record '
+                "is wrong, correct `credit` in authors.yaml",
+                role=role,
+            ))  # fmt: skip
 
 
 # -------------------------------------------------------------------------------- check

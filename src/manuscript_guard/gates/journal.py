@@ -28,6 +28,7 @@ from manuscript_guard.gates.journal_latex import check_latex_profile
 from manuscript_guard.gates.journal_quotes import check_quotes, manual_signable
 from manuscript_guard.gates.numbers import printed_order, source_files
 from manuscript_guard.paths import SHIPPED_JOURNALS
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.sign_offs import settle
 from manuscript_guard.text.masking import without_front_matter
 from manuscript_guard.text.section_names import bare, methods_sections, names_abstract
@@ -243,10 +244,13 @@ def check_journal(project: Project, *, records: bool = True,
                 Finding(
                     gate=GATE,
                     code="journal-profile-missing",
-                    message=f"no profile for {slug!r}",
-                    hint="the journal-profile skill reads the journal's instructions and "
-                    f"writes profiles/journals/{slug}.yaml; available: "
-                    + (", ".join(available_profiles(project)) or "none"),
+                    message=say("no profile for {slug}", slug=repr(slug)),
+                    hint=say(
+                        "the journal-profile skill reads the journal's instructions and "
+                        "writes profiles/journals/{slug}.yaml; available: {available}",
+                        slug=slug,
+                        available=available_profiles(project) or say("none"),
+                    ),
                 ),
             )
         )
@@ -399,8 +403,12 @@ def _check_abstract_found(document: dict, text: str, path: Path) -> Report:
                 gate=GATE,
                 code="abstract-not-found",
                 severity=WARN,
-                message=f"no heading names the abstract (looked for {looked}), so its limit "
-                f"of {limit} words was not checked and its words were counted as main text",
+                message=say(
+                    "no heading names the abstract (looked for {looked}), so its limit "
+                    "of {limit} words was not checked and its words were counted as main text",
+                    looked=looked,
+                    limit=limit,
+                ),
                 path=path,
                 hint="put the abstract under a heading; where the journal calls it something "
                 'else, say so in the profile: `structure: {abstract_title: "Summary"}`',
@@ -424,7 +432,7 @@ def _check_freshness(document: dict, path: Path) -> Report:
             continue
         if date.today() - retrieved <= STALE_AFTER:
             continue
-        these = f"the {name} rules were" if name else "these guidelines were"
+        these = say("the {name} rules were", name=name) if name else say("these guidelines were")
         # The block's own page where it names one and no address (round 2 of #464: the hint
         # named the instructions' address).
         source = block.get("source_url") or (
@@ -435,22 +443,28 @@ def _check_freshness(document: dict, path: Path) -> Report:
                 gate=GATE,
                 code="journal-profile-stale",
                 severity=WARN,
-                message=f"{these} read on {retrieved.isoformat()}",
+                message=say(
+                    "{these} read on {retrieved}", these=these, retrieved=retrieved.isoformat()
+                ),
                 path=path,
-                hint=f"re-read {source} before submitting; journals change them without "
-                "announcement",
+                hint=say(
+                    "re-read {source} before submitting; journals change them without "
+                    "announcement",
+                    source=source,
+                ),
             )
         )
     return Report(tuple(findings))
 
 
+#: What each limit counts, and whether it counts words.
 _LIMIT_LABELS = {
-    "abstract_words": ("abstract", "words"),
-    "main_text_words": ("main text", "words"),
-    "total_words": ("abstract and main text", "words"),
-    "figures": ("figures", ""),
-    "tables": ("tables", ""),
-    "display_items": ("figures and tables", ""),
+    "abstract_words": (say("abstract"), True),
+    "main_text_words": (say("main text"), True),
+    "total_words": (say("abstract and main text"), True),
+    "figures": (say("figures"), False),
+    "tables": (say("tables"), False),
+    "display_items": (say("figures and tables"), False),
 }
 
 
@@ -467,23 +481,29 @@ def _check_limits(document: dict, counts, path: Path) -> Report:
     # What the main text's count left out, said with each count of it, so that an author
     # whose own count is larger can see why (Drug_Japan D40).
     said = left_out_said(counts.left_out)
-    leaving = f", leaving out {said}" if said else ""
+    leaving = say(", leaving out {said}", said=said) if said else ""
     report = Report()
     for key, limit in limits.items():
         if key not in actual:
             continue
         value = actual[key]
-        label, unit = _LIMIT_LABELS.get(key, (key, ""))
-        suffix = f" {unit}" if unit else ""
+        label, in_words = _LIMIT_LABELS.get(key, (key, False))
         after = leaving if key in ("main_text_words", "total_words") else ""
+        counted = say(
+            "{label}: {value} words, limit {limit}{after}" if in_words
+            else "{label}: {value}, limit {limit}{after}",
+            label=label, value=value, limit=limit, after=after,
+        )  # fmt: skip
         if value > limit:
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="over-journal-limit",
-                    message=f"{label}: {value}{suffix}, limit {limit}{after}",
+                    message=counted,
                     path=path,
-                    hint=f"{value - limit}{suffix} over",
+                    hint=say(
+                        "{count} words over" if in_words else "{count} over", count=value - limit
+                    ),
                 )
             )
         elif limit and value > limit * 0.95:
@@ -492,7 +512,7 @@ def _check_limits(document: dict, counts, path: Path) -> Report:
                     gate=GATE,
                     code="near-journal-limit",
                     severity=WARN,
-                    message=f"{label}: {value}{suffix}, limit {limit}{after}",
+                    message=counted,
                     path=path,
                     hint="little room left for a reviewer's requested additions",
                 )
@@ -504,14 +524,13 @@ def _check_limits(document: dict, counts, path: Path) -> Report:
 _SAID_WITH_A_CONSONANT = ("uni", "use", "usu", "uti", "eu", "one")
 
 
-def a_or_an(word: str) -> str:
-    """`word` after its indefinite article, by its first letter: "an acknowledgements", "an
+def takes_an(word: str) -> bool:
+    """Whether `word` is said after "an", by its first letter: "an acknowledgements", "an
     'Introduction'", "a funding". The message was built "a {id}" for every id, and printed
     "a acknowledgements statement" (Drug_Japan D3). A quotation mark before the word is
     looked through."""
     letters = word.lstrip("'\"‘“`([").lower()
-    vowel = letters[:1] in tuple("aeiou") and not letters.startswith(_SAID_WITH_A_CONSONANT)
-    return f"{'an' if vowel else 'a'} {word}"
+    return letters[:1] in tuple("aeiou") and not letters.startswith(_SAID_WITH_A_CONSONANT)
 
 
 def _present(required: str, sections, named: str | None) -> bool:
@@ -557,9 +576,13 @@ def _check_structure(document: dict, text: str, path: Path) -> Report:
                 Finding(
                     gate=GATE,
                     code="missing-required-section",
-                    message=f"the journal requires {a_or_an(repr(required))} section",
+                    message=say(
+                        "the journal requires an {required} section" if takes_an(repr(required))
+                        else "the journal requires a {required} section",
+                        required=repr(required),
+                    ),  # fmt: skip
                     path=path,
-                    hint="found: " + (", ".join(sorted(set(titles))) or "no headings"),
+                    hint=say("found: {titles}", titles=sorted(set(titles)) or say("no headings")),
                 )
             )
 
@@ -585,9 +608,11 @@ def _check_structure(document: dict, text: str, path: Path) -> Report:
                     Finding(
                         gate=GATE,
                         code="abstract-headings-missing",
-                        message=f"structured abstract is missing: {', '.join(missing)}",
+                        message=say(
+                            "structured abstract is missing: {missing}", missing=missing
+                        ),
                         path=path,
-                        hint="the journal specifies " + ", ".join(wanted),
+                        hint=say("the journal specifies {headings}", headings=list(wanted)),
                     )
                 )
     return report
@@ -611,20 +636,28 @@ def _check_statements(document: dict, text: str, path: Path, *,
     report = Report()
     for statement in document.get("required_statements", []):
         if not re.search(statement["pattern"], printed, re.IGNORECASE | re.MULTILINE):
+            id_ = statement["id"]
+            recorded = ai_use() if ai_use and statement.get("kind") == "ai_use" else ""
+            why = statement.get("why") or say(
+                "nothing matches {pattern}", pattern=repr(statement["pattern"])
+            )
             report = report.with_findings(
                 Finding(
                     gate=GATE,
                     code="missing-required-statement",
-                    message=f"the journal requires {a_or_an(statement['id'])} statement",
+                    message=say(
+                        "the journal requires an {id} statement" if takes_an(id_)
+                        else "the journal requires a {id} statement",
+                        id=id_,
+                    ),  # fmt: skip
                     path=path,
-                    hint=(statement.get("why") or f"nothing matches {statement['pattern']!r}")
-                    + (ai_use() if ai_use and statement.get("kind") == "ai_use" else ""),
+                    hint=in_turn([why, recorded]) if recorded else why,
                 )
             )
     return report
 
 
-_ENGLISH_NAMES = {"en-GB": "British English", "en-US": "American English"}
+_ENGLISH_NAMES = {"en-GB": say("British English"), "en-US": say("American English")}
 
 
 def _check_variant(document: dict, project: Project) -> Report:
@@ -642,10 +675,17 @@ def _check_variant(document: dict, project: Project) -> Report:
                     gate=GATE,
                     code="english-variant-undeclared",
                     severity=INFO,
-                    message=f"the journal asks for {_ENGLISH_NAMES.get(wanted, wanted)} "
-                    f"({wanted}), and paper.yaml declares no English",
-                    hint=f"declare english_variant: {wanted} in paper.yaml to be held to it; "
-                    "until then G14 holds the paper to the English its spellings show",
+                    message=say(
+                        "the journal asks for {english} "
+                        "({wanted}), and paper.yaml declares no English",
+                        english=_ENGLISH_NAMES.get(wanted, wanted),
+                        wanted=wanted,
+                    ),
+                    hint=say(
+                        "declare english_variant: {wanted} in paper.yaml to be held to it; "
+                        "until then G14 holds the paper to the English its spellings show",
+                        wanted=wanted,
+                    ),
                 ),
             )
         )
@@ -654,8 +694,15 @@ def _check_variant(document: dict, project: Project) -> Report:
             Finding(
                 gate=GATE,
                 code="english-variant-mismatch",
-                message=f"the journal wants {wanted}, paper.yaml says {project.english_variant}",
-                hint=f"set english_variant: {wanted} in paper.yaml and re-read the prose",
+                message=say(
+                    "the journal wants {wanted}, paper.yaml says {english_variant}",
+                    wanted=wanted,
+                    english_variant=project.english_variant,
+                ),
+                hint=say(
+                    "set english_variant: {wanted} in paper.yaml and re-read the prose",
+                    wanted=wanted,
+                ),
             ),
         )
     )

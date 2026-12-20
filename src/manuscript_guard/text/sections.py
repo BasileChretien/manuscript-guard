@@ -32,6 +32,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from manuscript_guard.classify import is_methods
+from manuscript_guard.said import say
 from manuscript_guard.text.attributes import strip_attributes
 from manuscript_guard.text.blocks import (
     _OLD_SCAN_SKIPPED,
@@ -814,15 +815,16 @@ def left_out_said(left_out: tuple[LeftOut, ...]) -> str:
     """What the count left out, as a finding says it: each box and the Keywords by their
     titles, the statements by their number, each with its words. "the Highlights (55), the
     Keywords (11) and 5 statements (180)"; "" where nothing was left out."""
-    parts = [f"the {plain(one.title)} ({one.words})" for one in left_out
-             if one.group != STATEMENTS]  # fmt: skip
+    parts = [say("the {title} ({words})", title=plain(one.title), words=one.words)
+             for one in left_out if one.group != STATEMENTS]  # fmt: skip
     statements = [one.words for one in left_out if one.group == STATEMENTS]
     if statements:
-        many = "s" if len(statements) != 1 else ""
-        parts.append(f"{len(statements)} statement{many} ({sum(statements)})")
+        parts.append(say(
+            "1 statement ({words})" if len(statements) == 1 else "{count} statements ({words})",
+            count=len(statements), words=sum(statements)))  # fmt: skip
     if len(parts) < 2:
-        return "".join(parts)
-    return ", ".join(parts[:-1]) + " and " + parts[-1]
+        return parts[0] if parts else ""
+    return say("{first} and {last}", first=parts[:-1], last=parts[-1])
 
 
 @dataclass(frozen=True)

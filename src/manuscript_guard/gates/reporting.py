@@ -28,6 +28,7 @@ from manuscript_guard.contracts.project import PAPER_FILE, Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.numbers import source_files
 from manuscript_guard.paths import SHIPPED_CHECKLISTS, recipes
+from manuscript_guard.said import anded, in_turn, ored, say
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.reader import LATEX, manuscript_format
 from manuscript_guard.text.sections import headings
@@ -68,15 +69,18 @@ def retrieval_advice(project: Project, name: str) -> str:
     """
     known = recipe_names(project)
     if name in known:
-        return (
-            f"`manuscript-guard fetch {name}` then `manuscript-guard transcribe {name}` "
+        return say(
+            "`manuscript-guard fetch {name}` then `manuscript-guard transcribe {name}` "
             "retrieve it from the guideline's own site and build it from that copy, and the "
-            "reporting-checklist skill walks through it"
+            "reporting-checklist skill walks through it",
+            name=name,
         )
-    return (
-        f"there is no recipe for {name} (recipes: {', '.join(known) or 'none'}), "
+    return say(
+        "there is no recipe for {name} (recipes: {recipes}), "
         "so `fetch` and `transcribe` cannot retrieve it; the reporting-checklist skill "
-        "explains how to write one"
+        "explains how to write one",
+        name=name,
+        recipes=known or say("none"),
     )
 
 
@@ -104,11 +108,19 @@ def _superseded(project: Project, wanted: list) -> Report:
                     gate=GATE,
                     code="guideline-superseded",
                     severity=WARN,
-                    message=f"{name} has been replaced by {replaced}, its authors say",
+                    message=say(
+                        "{name} has been replaced by {replaced}, its authors say",
+                        name=name,
+                        replaced=replaced,
+                    ),
                     path=project.root / PAPER_FILE,
-                    hint=f"name {replaced} in reporting_guideline unless the journal asks "
-                    f"for {name}: `manuscript-guard fetch {replaced}` and `transcribe` "
-                    "retrieve it",
+                    hint=say(
+                        "name {replaced} in reporting_guideline unless the journal asks "
+                        "for {name}: `manuscript-guard fetch {replaced}` and `transcribe` "
+                        "retrieve it",
+                        replaced=replaced,
+                        name=name,
+                    ),
                 )
             )
     return Report(tuple(findings))
@@ -261,11 +273,17 @@ def _claimed_in_prose(project: Project, declared: set[str]) -> Report:
                 gate=GATE,
                 code="guideline-claimed-not-declared",
                 severity=WARN,
-                message=f"the manuscript says it followed {name}, which is not in "
-                f"`reporting_guideline:`",
+                message=say(
+                    "the manuscript says it followed {name}, which is not in "
+                    "`reporting_guideline:`",
+                    name=name,
+                ),
                 path=path,
-                hint=f"declare {name} and complete its checklist, or drop the sentence; a "
-                f"reader will look for those items",
+                hint=say(
+                    "declare {name} and complete its checklist, or drop the sentence; a "
+                    "reader will look for those items",
+                    name=name,
+                ),
             )
         )
     return report
@@ -296,15 +314,19 @@ def _for_design(project: Project, declared: set[str], wanted: list | None = None
     if any(_counts_as(given, name, extensions(name)) for given in declared for name in counted):
         return Report()
     named = [str(name) for name in wanted] if wanted else sorted(declared)
-    said = ", ".join(sorted(named, key=str.upper)) if named else "none"
+    said = sorted(named, key=str.upper) or say("none")
     return Report(
         (
             Finding(
                 gate=GATE,
                 code="reporting-guideline-for-design",
                 severity=WARN,
-                message=f"a {types[design]['label']} is reported with "
-                f"{' or '.join(types[design]['guidelines'])}, and paper.yaml declares {said}",
+                message=say(
+                    "a {label} is reported with {guidelines}, and paper.yaml declares {said}",
+                    label=types[design]["label"],
+                    guidelines=ored(types[design]["guidelines"]),
+                    said=said,
+                ),
                 hint="add the guideline to reporting_guideline in paper.yaml, or say why "
                 "another one fits this design better; an extension of the guideline that "
                 "is not counted is one data/study_types.yaml does not name yet",
@@ -448,9 +470,14 @@ def check_reporting(
                 Finding(
                     gate=GATE,
                     code="checklist-not-retrieved",
-                    message=f"{name} is required but its item list has not been retrieved",
-                    hint=f"{retrieval_advice(project, name)}; available: "
-                    + (", ".join(available_checklists(project)) or "none"),
+                    message=say(
+                        "{name} is required but its item list has not been retrieved", name=name
+                    ),
+                    hint=say(
+                        "{advice}; available: {available}",
+                        advice=retrieval_advice(project, name),
+                        available=available_checklists(project) or say("none"),
+                    ),
                 )
             )
             continue
@@ -482,10 +509,17 @@ def _check_completion(
                     Finding(
                         gate=GATE,
                         code="checklist-not-started",
-                        message=f"{name} has {len(items)} items and none are answered",
+                        message=say(
+                            "{name} has {count} items and none are answered",
+                            name=name,
+                            count=len(items),
+                        ),
                         path=path,
-                        hint=f"run `manuscript-guard checklist {name}` to write the file, "
-                        f"then say where each item is addressed",
+                        hint=say(
+                            "run `manuscript-guard checklist {name}` to write the file, "
+                            "then say where each item is addressed",
+                            name=name,
+                        ),
                     ),
                 )
             ),
@@ -511,10 +545,12 @@ def _check_completion(
                 Finding(
                     gate=GATE,
                     code="checklist-item-missing",
-                    message=f"{label} is not in the completed checklist",
+                    message=say("{label} is not in the completed checklist", label=label),
                     path=path,
                     context=item["text"][:140],
-                    hint=f"re-run `manuscript-guard checklist {name}` to add new items",
+                    hint=say(
+                        "re-run `manuscript-guard checklist {name}` to add new items", name=name
+                    ),
                 )
             )
             continue
@@ -528,7 +564,7 @@ def _check_completion(
                 Finding(
                     gate=GATE,
                     code="checklist-item-unanswered",
-                    message=f"{label} is neither addressed nor excluded",
+                    message=say("{label} is neither addressed nor excluded", label=label),
                     path=path,
                     context=item["text"][:140],
                 )
@@ -541,7 +577,11 @@ def _check_completion(
                 Finding(
                     gate=GATE,
                     code="checklist-non-reason",
-                    message=f"{label}: {reason!r} is a tick, not a reason",
+                    message=say(
+                        "{label}: {reason} is a tick, not a reason",
+                        label=label,
+                        reason=repr(reason),
+                    ),
                     path=path,
                     hint="say why the item does not apply, e.g. 'no interventions were "
                     "assigned'; a reviewer reads this file",
@@ -559,8 +599,13 @@ def _check_completion(
                     gate=GATE,
                     code="checklist-location-unknown",
                     severity=_quote_severity(quoting.stage),
-                    message=f"{label} points at the title, and the manuscript sets "
-                    f"\\title in {len(titled)} places TeX reads: {'; '.join(titled)}",
+                    message=say(
+                        "{label} points at the title, and the manuscript sets "
+                        "\\title in {count} places TeX reads: {titled}",
+                        label=label,
+                        count=len(titled),
+                        titled=in_turn(titled),
+                    ),
                     path=path,
                     hint="keep one \\title, the one the paper prints: which of them it is "
                     "cannot be told from the source",
@@ -581,9 +626,15 @@ def _check_completion(
                     gate=GATE,
                     code="checklist-location-unknown",
                     severity=WARN,
-                    message=f"{label} points at {where!r}, which is not a heading",
+                    message=say(
+                        "{label} points at {where}, which is not a heading",
+                        label=label,
+                        where=repr(where),
+                    ),
                     path=path,
-                    hint="headings: " + (", ".join(sorted(known_headings)) or "none"),
+                    hint=say(
+                        "headings: {headings}", headings=sorted(known_headings) or say("none")
+                    ),
                 )
             )
 
@@ -598,7 +649,11 @@ def _check_completion(
                 gate=GATE,
                 code="checklist-item-unknown",
                 severity=WARN,
-                message=f"{name}: item {extra!r} is not in the published checklist",
+                message=say(
+                    "{name}: item {extra} is not in the published checklist",
+                    name=name,
+                    extra=repr(extra),
+                ),
                 path=path,
                 hint="the checklist may have been revised; re-retrieve it",
             )
@@ -659,27 +714,53 @@ def _quote_findings(label: str, entry: dict, where: str, quoting: _Quoting, path
     placed = quoting.manuscript.judged(quote, where)
     if placed is None:
         fewest, counted = checklist_quotes.QUOTE_WORDS, words(quote)
-        said = "quotes nothing there"
+        said = say("quotes nothing there")
         if quote:
-            said = (f"quotes {quote!r}, {counted} word{'' if counted == 1 else 's'}: fewer "
-                    f"than {fewest} are found in any paper")  # fmt: skip
+            said = say(
+                "quotes {quote}, 1 word: fewer than {fewest} are found in any paper"
+                if counted == 1
+                else "quotes {quote}, {count} words: fewer than {fewest} are found in any paper",
+                quote=repr(quote),
+                count=counted,
+                fewest=fewest,
+            )
         return [Finding(
             gate=GATE, code="checklist-quote-missing", severity=severity, path=path,
-            message=f"{label} says it is addressed under {where!r} and {said}",
-            hint=f"copy into `quote:` the sentence under {where!r} that addresses the item, "
-            f"or {fewest} words of it or more; a heading alone is satisfied by any manuscript",
+            message=say(
+                "{label} says it is addressed under {where} and {said}",
+                label=label,
+                where=repr(where),
+                said=said,
+            ),
+            hint=say(
+                "copy into `quote:` the sentence under {where} that addresses the item, "
+                "or {fewest} words of it or more; a heading alone is satisfied by any manuscript",
+                where=repr(where),
+                fewest=fewest,
+            ),
         )]  # fmt: skip
     if placed.under:
         return []
-    searched = (" or ".join(placed.searched) if placed.searched
-                else f"{where!r}, which names no heading and no caption")  # fmt: skip
-    message = f"{label}: the quote {_first_words(quote)!r} is not under {searched}"
+    searched = (ored(placed.searched) if placed.searched
+                else say("{where}, which names no heading and no caption",
+                         where=repr(where)))  # fmt: skip
+    message = say(
+        "{label}: the quote {quote} is not under {searched}; it stands under {elsewhere}"
+        if placed.elsewhere
+        else "{label}: the quote {quote} is not under {searched}",
+        label=label,
+        quote=repr(_first_words(quote)),
+        searched=searched,
+        elsewhere=anded(placed.elsewhere),
+    )
     if placed.elsewhere:
-        message += f"; it stands under {' and '.join(placed.elsewhere)}"
         # A section first; the title only where no section holds the quote (round 1 of #813).
-        at = "`Title`" if placed.in_title else placed.elsewhere[0]
-        hint = (f"point `where` at {at}, where the sentence is, or quote "
-                f"the sentence under {where!r} that addresses the item")  # fmt: skip
+        hint = say(
+            "point `where` at {at}, where the sentence is, or quote "
+            "the sentence under {where} that addresses the item",
+            at="`Title`" if placed.in_title else placed.elsewhere[0],
+            where=repr(where),
+        )
     else:
         hint = ("copy the sentence as the manuscript has it, its bindings as written or the "
                 "values the build prints, with `...` for words left out; where no sentence "

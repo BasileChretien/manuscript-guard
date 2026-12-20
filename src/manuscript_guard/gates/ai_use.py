@@ -29,6 +29,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError, read_structured, read_text, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.blocks import find_headings, scannable
 from manuscript_guard.text.model_names import named, names_of
 
@@ -448,10 +449,16 @@ def check_ai_use(project: Project, stage: str | None = None) -> Report:
         return report
     return report.with_findings(Finding(
         gate=GATE, code=NOT_STATED, severity=INFO,
-        message=f"the records show AI use the manuscript does not state: {_listed(missing)}",
-        hint="write a statement under a heading such as \"Use of AI\" that names each of "
-        f"them{_from(missing)}; the submission-pack skill drafts it from `manuscript-guard "
-        "review --ai-use`",
+        message=say(
+            "the records show AI use the manuscript does not state: {models}",
+            models=_listed(missing),
+        ),
+        hint=say(
+            'write a statement under a heading such as "Use of AI" that names each of '
+            "them ({sources}); the submission-pack skill drafts it from `manuscript-guard "
+            "review --ai-use`",
+            sources=_sources(missing),
+        ),
     ))  # fmt: skip
 
 
@@ -465,25 +472,26 @@ def _unnamed(must: list[Named], found: list[str], supplement: str, severity: str
     if not missing:
         return ()
     elsewhere = [item.shown for item in missing if supplement and _in_any(item, [supplement])]
-    hint = f"name each as the records spell it{_from(missing)}"
+    hint = [say("name each as the records spell it ({sources})", sources=_sources(missing))]
     if elsewhere:
-        hint += (f"; {', '.join(elsewhere)} named in the supplement, where the journal does "
-                 "not read its statements")  # fmt: skip
+        hint.append(say("{models} named in the supplement, where the journal does "
+                        "not read its statements", models=elsewhere))  # fmt: skip
     return (Finding(gate=GATE, code=UNNAMED, severity=severity, path=profile,
-                    message=f"the AI-use statement does not name {_listed(missing)}",
-                    hint=hint),)  # fmt: skip
+                    message=say(
+                        "the AI-use statement does not name {models}", models=_listed(missing)
+                    ),
+                    hint=in_turn(hint)),)  # fmt: skip
 
 
-def _listed(items: list[Named]) -> str:
-    return ", ".join(f"{item.shown} ({item.provider})" if item.provider else item.shown
-                     for item in items)  # fmt: skip
+def _listed(items: list[Named]) -> list[str]:
+    return [f"{item.shown} ({item.provider})" if item.provider else item.shown
+            for item in items]  # fmt: skip
 
 
-def _from(items: list[Named]) -> str:
-    said = "; ".join(f"{item.shown}: {item.sources[0]}"
-                     + (f" and {len(item.sources) - 1} more" if len(item.sources) > 1 else "")
-                     for item in items)  # fmt: skip
-    return f" ({said})"
+def _sources(items: list[Named]) -> str:
+    return in_turn([say("{model}: {source} and {count} more" if len(item.sources) > 1
+                        else "{model}: {source}", model=item.shown, source=item.sources[0],
+                        count=len(item.sources) - 1) for item in items])  # fmt: skip
 
 
 def statement_hint(project: Project) -> str:
@@ -491,8 +499,8 @@ def statement_hint(project: Project) -> str:
     must = wanted(project)
     if not must:
         return ""
-    return (f"; the records show {_listed(must)}, and `manuscript-guard review --ai-use` lists "
-            "what each did")  # fmt: skip
+    return say("the records show {models}, and `manuscript-guard review --ai-use` lists "
+               "what each did", models=_listed(must))  # fmt: skip
 
 
 # ----------------------------------------------------------------- review --ai-use

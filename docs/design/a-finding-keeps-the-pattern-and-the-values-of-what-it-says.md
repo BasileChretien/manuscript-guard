@@ -74,7 +74,8 @@ with one reference, `said.in_turn` joins them with a semicolon, each keeping its
 `said.anded` puts "and" between names, and between clauses such as "has a later version". Third,
 the registration, earlier papers, the newest evidence, and the results against their inputs.
 Fourth, the review of the plan, of similar studies and of the manuscript, with the statistical
-models and the Methods against the code; `said.ored` puts "or" between names. Then the other
-gates, the audit's and compare's own items, which change a gate's message before they print it
-and give no `said` yet, and what is said of a paper's settings and records, until the count is
-empty.
+models and the Methods against the code; `said.ored` puts "or" between names. Fifth, what a
+journal and a reporting guideline ask for (G4, G5), with the paper's declarations; a reason the
+journal's profile gives in its own words stays a text. Then the other gates, the audit's and
+compare's own items, which change a gate's message before they print it and give no `said` yet,
+and what is said of a paper's settings and records, until the count is empty.

@@ -215,16 +215,27 @@ def by_pandoc(given: bytes, file: str, *how: str) -> bytes:
     return made.stdout
 
 
+#: The one form of HTML a guide's file may hold: a drawing of docs/img, light and dark, as
+#: GitHub needs it written.
+DRAWING = re.compile(
+    r'<picture>\s*<source media="\(prefers-color-scheme: dark\)" '
+    r'srcset="img/(?P<dark>[\w/-]+\.svg)">\s*<img src="img/(?P<light>[\w/-]+\.svg)" '
+    r'width="(?P<width>\d+)" alt="(?P<alt>[^"<>]+)">\s*</picture>'
+)
+
+
 def as_html(file: str) -> str:
     """docs/<file> as HTML, by pandoc, which gives each heading the id GitHub gives it. A tag of
-    HTML in the file stops the build: no file can add markup to the site, and a placeholder
-    typed in angle brackets, which GitHub hides from its reader, is found."""
+    HTML in the file stops the build, but for a DRAWING: no file can add markup to the site, and
+    a placeholder typed in angle brackets, which GitHub hides from its reader, is found."""
     read = by_pandoc((DOCS / file).read_bytes(), file, "-f", "gfm", "-t", "json")
     tags = []
 
     def seen(node: dict) -> dict:
         if node.get("t") in ("RawInline", "RawBlock"):
-            tags.append(node["c"][1].strip())
+            tag = node["c"][1].strip()
+            if not DRAWING.fullmatch(tag):
+                tags.append(tag)
         return node
 
     json.loads(read, object_hook=seen)
@@ -262,6 +273,25 @@ def relinked(body: str, file: str) -> str:
     return re.sub(r'(?<=href=")[^"]*', leading, body)
 
 
+def drawn(body: str, file: str, site: Path) -> str:
+    """The HTML of docs/<file> with each DRAWING shown from the site's img/, where its two files
+    are copied. A picture in any other form stops the build, as does one that is not there."""
+    if "<img" in DRAWING.sub("", body):
+        raise SystemExit(f"docs/{file} shows a picture in a form web/build.py does not put on a "
+                         "guide's page (DRAWING is the one it does); the site is not whole")
+
+    def placed(drawing: re.Match) -> str:
+        for name in drawing.group("dark", "light"):
+            if not (IMAGES / name).is_file():
+                raise SystemExit(f"docs/{file} shows img/{name}, which is not there; the site "
+                                 "is not whole")  # fmt: skip
+            (site / "img" / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(IMAGES / name, site / "img" / name)
+        return drawing.group().replace('="img/', '="../../img/')
+
+    return DRAWING.sub(placed, body)
+
+
 def framed(folder: str, title: str, about: str, body: str, source: str) -> str:
     """A page of guides/ in its frame: its heading, its sections listed where it has any, then
     the rest of it."""
@@ -278,16 +308,13 @@ def framed(folder: str, title: str, about: str, body: str, source: str) -> str:
 
 
 def guides(site: Path) -> None:
-    """Put the guides in `site`, each in its folder of guides/, and the list of them there. A
-    picture stops the build: none of these files shows one, and no one copies it yet."""
+    """Put the guides in `site`, each in its folder of guides/, with the drawings they show, and
+    the list of them there."""
     version = VERSION.search(
         (WEB.parent / "src" / "manuscript_guard" / "__init__.py").read_text(encoding="utf-8"))
     listed, pages = [], {}
     for name, guide in GUIDES.items():
-        body = as_html(guide.file)
-        if "<img" in body:
-            raise SystemExit(f"docs/{guide.file} shows a picture, which web/build.py does not yet "
-                             "put on a guide's page; the site is not whole")  # fmt: skip
+        body = drawn(as_html(guide.file), guide.file, site)
         body = re.sub(r'<p><a href="\.\./README\.md">Back to the README</a></p>\s*$', "", body)
         body = relinked(body, guide.file)
         pages[f"{GUIDES_AT}/{name}"] = framed(

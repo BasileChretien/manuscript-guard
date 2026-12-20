@@ -268,10 +268,11 @@ with no wheel and nothing downloaded, to look at.
 Seven pages of `docs/` are also pages of the site, under `guides/`, for a reader a search brings
 who has never opened the repository (`GUIDES` in `web/build.py`). pandoc makes each from its
 file as the site is built, in the frame of `web/guide.html`, so change a guide in `docs/`. A
-link to another guide leads to its page and any other to the file on GitHub. HTML in one of the
-seven stops the build, a placeholder typed in angle brackets with it, which GitHub hides from its
-reader: put a backslash before the bracket. So does a picture, since no guide had one when this
-was written. A guide says the version it was made from.
+link to another guide leads to its page and any other to the file on GitHub. A drawing of
+`docs/img/` written as [getting-started.md](getting-started.md) writes its own, a light and a
+dark file in one `<picture>`, is shown on the guide's page. Any other picture or HTML in one of
+the seven stops the build, a placeholder typed in angle brackets with it, which GitHub hides from
+its reader: put a backslash before the bracket. A guide says the version it was made from.
 
 For search engines, each page of the landing page gives its own address and its translations',
 and says in a block of [schema.org](https://schema.org/SoftwareApplication) data what the

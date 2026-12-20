@@ -60,7 +60,9 @@ def shown(markup: str) -> list[str]:
 def typed(text: str) -> list[str]:
     """The words and the numbers a Markdown file types, in order, read here and not by pandoc,
     so that one the build loses is missed: all but where a link leads, the language a listing
-    names and the number of a list's item, which a page does not show as text."""
+    names, the number of a list's item and the words that stand for a drawing, which a page does
+    not show as text."""
+    text = re.sub(r"^<picture>.*?^</picture>", "", text, flags=re.MULTILINE | re.DOTALL)
     text = re.sub(r"^```\w+$", "```", text, flags=re.MULTILINE)
     text = re.sub(r"^ *\d+\. ", "", text, flags=re.MULTILINE)
     return WORD.findall(re.sub(r"(?<=\])\([^\s)]+\)", " ", text))
@@ -108,6 +110,26 @@ def test_a_guide_runs_nothing_and_loads_only_its_frames_files(site: Path) -> Non
 
 
 @needs_pandoc
+def test_a_drawing_in_a_guides_file_is_on_its_page(site: Path) -> None:
+    """Each drawing the file shows, light and dark, is served as docs/img has it, with the words
+    the file gives for a reader who cannot see it."""
+    seen = 0
+    for name, guide in BUILD.GUIDES.items():
+        file = (DOCS / guide.file).read_text(encoding="utf-8")
+        folder = f"{BUILD.GUIDES_AT}/{name}"
+        page = (site / folder / "index.html").read_text(encoding="utf-8")
+        article = re.search(r"<article>(.*)</article>", page, re.DOTALL).group(1)
+        named = re.findall(r'(?:src|srcset)="img/([^"]+)"', file)
+        assert re.findall(r'(?:src|srcset)="../../img/([^"]+)"', article) == named, name
+        assert re.findall(r'alt="([^"]+)"', article) == re.findall(r'alt="([^"]+)"', file), name
+        for one in named:
+            kept = (DOCS / "img" / one).read_bytes()
+            assert (site / folder / "../../img" / one).read_bytes() == kept, one
+        seen += len(named)
+    assert seen, "no drawing was read"
+
+
+@needs_pandoc
 def test_each_link_of_a_guide_leads_somewhere(site: Path) -> None:
     """One within the site, to a page built, at a heading it has; one into the repository, to
     what is there; and none to GitHub for a file that has its own page here, but the page's
@@ -143,11 +165,22 @@ def test_each_link_of_a_guide_leads_somewhere(site: Path) -> None:
     assert within > len(pages), "no link to a heading was read"
 
 
+#: A drawing as a guide's file writes it: the light file, and what else its tag says.
+PICTURE = (
+    '<picture>\n  <source media="(prefers-color-scheme: dark)" srcset="img/loop-dark.svg">\n'
+    '  <img src="{}" width="860" alt="A drawing."{}>\n</picture>'
+)
+
+
 @needs_pandoc
 @pytest.mark.parametrize(
     "typed, says",
     [("[a page](gone.md)", "links to gone.md, which is not there"),
      ("![a drawing](img/brand/banner-light.svg)", "shows a picture"),
+     (PICTURE.format("img/gone.svg", ""), "shows img/gone.svg, which is not there"),
+     (PICTURE.format("img/../../README.svg", ""), "holds HTML, <picture>"),
+     (PICTURE.format("https://example.org/a.svg", ""), "holds HTML, <picture>"),
+     (PICTURE.format("img/loop-light.svg", ' onload="x()"'), "holds HTML, <picture>"),
      ("from <names> here", "holds HTML, <names>,"),
      ("<script>alert(1)</script>", "holds HTML, <script>"),
      ("text\n\n<style>p{}</style>", "holds HTML, <style>")],
@@ -155,7 +188,8 @@ def test_each_link_of_a_guide_leads_somewhere(site: Path) -> None:
 def test_a_guide_that_would_be_served_broken_stops_the_build(
     tmp_path: Path, monkeypatch, typed: str, says: str
 ) -> None:
-    """A link to nothing, a picture no one copies, and HTML: a placeholder in angle brackets,
+    """A link to nothing, a picture no one copies, a drawing that is not there or not of
+    docs/img, and HTML: a placeholder in angle brackets,
     which GitHub hides from its reader, as much as a script. In code each is words."""
     (tmp_path / "one.md").write_text(f"# One\n\n{typed}\n", encoding="utf-8")
     monkeypatch.setattr(BUILD, "DOCS", tmp_path)

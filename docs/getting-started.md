@@ -54,6 +54,13 @@ one the analysis wrote, or that a quote is in the stored source. It cannot say t
 analysis was the right one, or that the source supports the sentence. Those are judgements for
 people, and the tool records who made them and when.
 
+The path a number takes, from the analysis to the document:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/loop-dark.svg">
+  <img src="img/loop-light.svg" width="860" alt="The analysis writes results; the manuscript binds to them and to a literature ledger; check runs seventeen gates against the journal's rules and a reporting checklist; build writes the .docx; import brings a co-author's Word edits back to the manuscript.">
+</picture>
+
 ## Your first hour
 
 ### 1. Your own paper

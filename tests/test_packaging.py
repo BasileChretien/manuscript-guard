@@ -453,7 +453,7 @@ def test_the_release_starts_after_ci_on_a_push_to_main_of_this_repository_and_no
     assert ci[True]["push"] == {"branches": ["main"]}, "every push to main is tested"
 
     pyproject = (REPO / "pyproject.toml").read_text(encoding="utf-8")
-    here = re.search(r'^Homepage = "https://github\.com/([^"]+)"$', pyproject, re.MULTILINE)
+    here = re.search(r'^Source = "https://github\.com/([^"]+)"$', pyproject, re.MULTILINE)
     first = workflow["jobs"]["decide"]
     assert f"github.repository == '{here.group(1)}'" in first["if"]
     assert "github.event.workflow_run.event == 'push'" in first["if"]

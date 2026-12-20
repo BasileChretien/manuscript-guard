@@ -7,9 +7,13 @@ type: software
 title: "manuscript-guard"
 abstract: >-
   A toolkit for writing scientific manuscripts in which every number is traceable to its
-  source: the results of the analysis, the literature, or a stated convention of scientific
-  writing. Deterministic checks read the manuscript source, and the document is rebuilt from
-  it every time.
+  source: the results of an analysis in R or Python, the literature, or a stated convention
+  of scientific writing. Deterministic checks, with no language model, hold the manuscript to
+  its results, its cited sources, its reporting guideline and the journal's rules, and the
+  document is rebuilt from the manuscript source every time, in Word or LaTeX. An AI agent,
+  Claude Code or Codex, can do the work through skills and hooks, and the authors make the
+  decisions. An audit reads a paper written any other way, for its authors, its referees and
+  its editors.
 authors:
   - family-names: "Chrétien"
     given-names: "Basile"
@@ -28,4 +32,8 @@ keywords:
   - reproducible research
   - research integrity
   - manuscript
+  - research paper
+  - citations
   - reporting guidelines
+  - peer review
+  - AI agents

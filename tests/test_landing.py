@@ -497,7 +497,8 @@ def test_each_villain_on_the_landing_page_is_named_with_the_gate_the_banner_give
 
 @each_page
 def test_the_status_on_the_landing_page_has_the_readmes_numbers(each: Path) -> None:
-    """Each number of the page's status is one the README's box of evidence gives, and a
+    """Each number of the page's status is one the README's Status gives in the two items
+    the page repeats, the real paper and the measured set, and a
     translation's status has each number the English one has. A number changed in the README
     and not here fails; a sentence changed around the same number does not, which a reader
     of the diff has to see."""
@@ -507,18 +508,18 @@ def test_the_status_on_the_landing_page_has_the_readmes_numbers(each: Path) -> N
 
     status = status_of(page(each))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    box = readme.split("> **What it rests on so far.**", 1)[1].split("[Status](#status)", 1)[0]
+    evidence = readme.split("\n## Status\n", 1)[1].split("\n- **`audit`**", 1)[0]
     numbers = re.findall(r"\d[\d,.]*\d|\d", re.sub(r"<[^>]+>", " ", status))
     assert numbers
     english = re.findall(r"\d[\d,.]*\d|\d", re.sub(r"<[^>]+>", " ", status_of(page())))
     assert sorted(numbers) == sorted(english), "the translation's numbers are not the page's"
     scope = "740 references of 16 published open-access pharmacology and epidemiology papers"
     flat = " ".join(re.sub(r"<[^>]+>", " ", status).split())
-    assert scope in " ".join(box.replace(">", " ").split()), scope
+    assert scope in " ".join(evidence.split()), scope
     assert each != PAGE or scope in flat, scope
     for number in numbers:
-        assert re.search(rf"(?<![\d,.]){re.escape(number)}(?![\d,]|\.\d)", box), (
-            f"the landing page's status says {number}; the README's box does not"
+        assert re.search(rf"(?<![\d,.]){re.escape(number)}(?![\d,]|\.\d)", evidence), (
+            f"the landing page's status says {number}; the README's Status does not"
         )
 
 

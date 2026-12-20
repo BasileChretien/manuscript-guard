@@ -27,6 +27,7 @@ DOCS = REPO / "docs"
 #: The tables the README sums up, each on a page of its own.
 COMMANDS = DOCS / "commands.md"
 GATES = DOCS / "gates.md"
+STARTED = DOCS / "getting-started.md"
 #: The security policy is read on GitHub beside the README, and its links are held the same way;
 #: so is the file an agent tool other than Claude Code reads first.
 PAGES = [README, REPO / "SECURITY.md", REPO / "AGENTS.md", *sorted(DOCS.glob("*.md"))]
@@ -353,7 +354,7 @@ def test_the_readme_describes_the_banner_as_the_character_sheet_does() -> None:
 
 
 def test_the_readmes_villains_are_named_with_the_gates_the_banner_gives_them() -> None:
-    """The row of drawings above "What it catches": each column's drawing, and under it its
+    """The row of drawings under "What is checked": each column's drawing, and under it its
     name and gate, are the banner's cast in its order."""
     lines = text_of(README).splitlines()
     (at,) = [n for n, line in enumerate(lines) if "docs/img/brand/stray-number-light.svg" in line]
@@ -377,12 +378,13 @@ def figures_script():
 
 
 #: The page that shows each picture the script draws, by the name it starts with, and the path
-#: the page gives it. The demo shows a typed number caught, where the README says how the
-#: toolkit works; the check moved to the gates page with the README's rewrite.
+#: the page gives it. The demo shows a typed number caught, where the README says how a number
+#: is tied to its source; the check moved to the gates page, and the loop to Getting started,
+#: whose place in the README its ten steps took.
 SHOWN_ON = {
     "check": (GATES, "img/"),
     "demo": (README, "docs/img/"),
-    "loop": (README, "docs/img/"),
+    "loop": (STARTED, "img/"),
 }
 
 
@@ -1028,6 +1030,48 @@ def test_the_zenodo_file_says_what_the_citation_file_says() -> None:
         {"identifier": citation["repository-code"], "relation": "isSupplementTo",
          "resource_type": "software", "scheme": "url"}
     ]  # fmt: skip
+
+
+def test_the_readmes_opening_names_the_tools_and_the_providers_there_are() -> None:
+    """The opening names the agent tools of docs/agent-tools.md, those with hooks apart from
+    those that have none, and each provider `review --run` has built in, and no other."""
+    from manuscript_guard.panel.providers import PRESETS
+
+    def named(words: str) -> list[str]:
+        return sorted(re.split(r", | and | or ", words))
+
+    opening = " ".join(text_of(README).split("<!-- film: ", 1)[0].split())
+    plugin, copied, reviewers, own = re.search(
+        r"\*\*Agent tools\.\*\* (.+?) install the skills as a plugin, with hooks .*? them\. "
+        r"(.+?) can take \[a copy of the skills\]\(\S+\), with no hooks\. .*? "
+        r"can be read by models from (.+?), or by one on your own computer with (\w+)\.",
+        opening,
+    ).groups()
+    rows = re.findall(r"^\| ([^|]+) \| (?:plugin|copy) \| [^|]+ \| (five|none)\b",
+                      text_of(DOCS / "agent-tools.md"), re.MULTILINE)  # fmt: skip
+    # The skills on their own are a second plugin of Claude Code, which has the first.
+    tools = [(tool, hooks) for tool, hooks in rows if "`" not in tool]
+    assert named(plugin) == sorted(tool for tool, hooks in tools if hooks == "five")
+    assert named(copied) == sorted(tool for tool, hooks in tools if hooks == "none")
+    names = {"openai": "OpenAI", "anthropic": "Anthropic", "gemini": "Google (Gemini)",
+             "mistral": "Mistral", "deepseek": "DeepSeek", "moonshot": "Moonshot (Kimi)",
+             "kimi": "Moonshot (Kimi)", "moonshot-cn": "Moonshot (Kimi)",
+             "openrouter": "OpenRouter", "ollama": "Ollama"}  # fmt: skip
+    assert set(names) == set(PRESETS), "a provider was added or taken away: say so in the README"
+    assert sorted([*named(reviewers), own]) == sorted(set(names.values()))
+
+
+def test_the_package_index_leads_to_the_site_and_to_the_list_of_pages() -> None:
+    """PyPI shows `[project.urls]` beside the package: its home page is the address the
+    landing page gives as its own, and its documentation a section the README has."""
+    text = text_of(REPO / "pyproject.toml")
+    table = text.split("\n[project.urls]\n", 1)[1].split("\n\n", 1)[0]
+    urls = dict(re.findall(r'^(\w+) = "([^"]+)"$', table, re.MULTILINE))
+    landing = text_of(REPO / "web" / "landing" / "index.html")
+    assert urls["Homepage"] == re.search(r'property="og:url" content="([^"]+)"', landing).group(1)
+    page, _, place = urls["Documentation"].partition("#")
+    assert page == urls["Source"]
+    assert place in anchors_of(README)
 
 
 def test_the_funding_file_leads_to_the_funding_page() -> None:

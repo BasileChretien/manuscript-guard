@@ -215,7 +215,7 @@ features:
     title: Analysis plan
     says: >-
       The plan is written before the analysis, and a change to it after the first results
-      is a deviation the paper has to declare; a plan kept only once results existed is
+      is a deviation the plan has to declare; a plan kept only once results existed is
       said to have come late.
     status: works
     gates: [G12]

@@ -1,8 +1,9 @@
-"""Draw the three pictures of the README and the gates page, each for a light and a dark page.
+"""Draw three pictures of the README and of two pages under docs/, for a light and a dark page.
 
     python tools/readme_figures.py            # writes docs/img/*.svg
 
-`loop` is the path a number takes from the analysis to the document. `check` is what the
+`loop` is the path a number takes from the analysis to the document, which Getting started
+shows. `check`, on the gates page, is what the
 command prints when a number has been typed into the manuscript by hand: `CARD` below holds
 that text as `manuscript-guard check` printed it on the worked example, and
 `tests/test_docs.py` runs the same edit and fails if the tool no longer says it. `demo` is

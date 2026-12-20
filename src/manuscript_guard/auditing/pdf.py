@@ -92,6 +92,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from manuscript_guard import pdf_program
+from manuscript_guard.said import say
 from manuscript_guard.text.section_names import (
     ABSTRACT_PARTS,
     SECTION_NAMES,
@@ -159,8 +160,14 @@ class Place:
 
     def said(self) -> str:
         """"page 3, line 12", and "(numbered 145)" where the PDF numbers the line."""
-        numbered = f" (numbered {self.printed})" if self.printed is not None else ""
-        return f"page {self.page}, line {self.line}{numbered}"
+        return say(
+            "page {page}, line {line}"
+            if self.printed is None
+            else "page {page}, line {line} (numbered {printed})",
+            page=self.page,
+            line=self.line,
+            printed=self.printed,
+        )
 
     def as_dict(self) -> dict:
         return {"page": self.page, "line": self.line, "printed_line": self.printed}
@@ -211,7 +218,7 @@ class PdfText:
     def said(self, line: int | None) -> str:
         """Where line `line` stands, in words; "line N" where it is not a line of the text."""
         place = self.place(line)
-        return place.said() if place is not None else f"line {line}"
+        return place.said() if place is not None else say("line {line}", line=line)
 
     def stretch(self, first: int, last: int) -> str:
         """Lines `first` to `last` of the text, in words: "page 5, line 3 to page 6, line 9"."""

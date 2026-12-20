@@ -21,8 +21,10 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from manuscript_guard.said import say
+
 #: What the lines before the first heading, and a document's notes, are said to be under.
-NO_HEADING = "before the first heading"
+NO_HEADING = say("before the first heading")
 NOTES = "the notes"
 #: A heading's title is cut to this many characters in a place.
 TITLE = 60
@@ -44,9 +46,14 @@ class Paragraph:
     def said(self) -> str:
         """"Methods, paragraph 3", "Results, paragraph 2 (a table)", "the heading Methods"."""
         if self.number == 0:
-            return f"the heading {self.section}"
-        kind = " (a table)" if self.table else ""
-        return f"{self.section or NO_HEADING}, paragraph {self.number}{kind}"
+            return say("the heading {heading}", heading=self.section)
+        return say(
+            "{heading}, paragraph {number} (a table)"
+            if self.table
+            else "{heading}, paragraph {number}",
+            heading=self.section or NO_HEADING,
+            number=self.number,
+        )
 
     def as_dict(self) -> dict:
         """As a finding of `audit --json` gives it, beside its line: under `heading`, since
@@ -69,7 +76,7 @@ class Paragraphs:
     def said(self, line: int | None) -> str:
         """Where line `line` stands, in words; "line N" where it is not a paragraph's."""
         place = self.place(line)
-        return place.said() if place is not None else f"line {line}"
+        return place.said() if place is not None else say("line {line}", line=line)
 
     def stretch(self, first: int, last: int) -> str:
         """Lines `first` to `last`, in words: "References, paragraphs 1-35", or from one

@@ -17018,9 +17018,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Many findings say their values in English only, with no pattern for a translation to be
     looked up by (DESIGN.md, "A finding keeps the pattern and the values of what it says"):
     `tests/data/findings_left.json` counts them by file, and a front end shows the English.
-    What `audit --json` and `compare --json` print has no `said` at all. Pinned by
-    `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern` and
-    `tests/test_said.py::test_an_audit_gives_no_pattern_yet`.
+    So it does for a gate's finding whose words `audit` changes, as one that names paper.yaml.
+    Pinned by `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern` and
+    `tests/test_said.py::test_a_gate_s_finding_keeps_its_pattern_in_an_audit`.
   - A value given with a pattern may itself hold English words, which a translation then shows
     as they are: what breaks a paragraph ("display maths"), for instance. The count does not see
     them (round 1 of #1204). Pinned by

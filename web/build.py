@@ -1,10 +1,11 @@
-"""Build the site: the landing page at its root, and the in-browser audit page under audit/.
+"""Build the site: the landing page at its root, the guides under guides/, and the in-browser
+audit page under audit/.
 
     cd web && npm ci && cd ..
     pip wheel . --no-deps --wheel-dir dist
     python web/build.py --wheel dist/manuscript_guard-<version>-py3-none-any.whl --out _site
 
-    python web/build.py --landing --out _site    # the landing page alone, to look at it
+    python web/build.py --landing --out _site    # the landing page and the guides, to look at
 
     python web/build.py --wheel <the wheel> --host <folder> --out check   # a journal's own
 
@@ -13,6 +14,10 @@ img/<path>, copied from docs/img/<path>, so that the drawings have one home. Eac
 (`TRANSLATIONS`) is web/landing/<code>/index.html, served at <code>/, and names the same style,
 pictures and media one folder up. `sitemap.xml` at the root lists each page of the site for
 search engines, read from what the build wrote (`sitemap`).
+
+Each guide (`GUIDES`) is a page of docs/, made into a page of the site by pandoc in the frame of
+web/guide.html (`guides`), so that its words have one home. Its links to another guide lead to
+that guide's page, and its links to any other file of the repository lead there.
 
 With `--host`, the audit page alone is built in `--out`, for a publisher or a society to
 serve on its own site (docs/hosting-the-audit-page.md): its journals' profiles, which the
@@ -37,8 +42,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import html
 import io
 import json
+import posixpath
 import re
 import shutil
 import subprocess
@@ -46,6 +53,8 @@ import sys
 import urllib.request
 import zipfile
 from pathlib import Path
+from string import Template
+from typing import NamedTuple
 from xml.sax.saxutils import quoteattr
 
 WEB = Path(__file__).resolve().parent
@@ -73,7 +82,8 @@ LANDING_PAGE = ("index.html", "style.css")
 TRANSLATIONS = ("ja", "zh")
 #: The folder of the site the audit page is built in.
 AUDIT = "audit"
-IMAGES = WEB.parent / "docs" / "img"
+DOCS = WEB.parent / "docs"
+IMAGES = DOCS / "img"
 #: Where the site is served. The landing page names its social preview there, since a card
 #: is drawn by a site that reads the page, from an address it can fetch alone.
 SITE = "https://basilechretien.github.io/manuscript-guard/"
@@ -143,6 +153,187 @@ def pictures(page: str) -> list[str]:
 def landing_pages() -> list[str]:
     """The landing page's pages as served: index.html, then each translation's."""
     return ["index.html", *(f"{code}/index.html" for code in TRANSLATIONS)]
+
+
+class Guide(NamedTuple):
+    """A page of docs/ the site serves: its file there, and its title and what it is about, as
+    a search engine shows them and as the list of the guides does."""
+
+    file: str
+    title: str
+    about: str
+
+
+#: The guides, in the order the list gives them, each by the folder of guides/ it is served in.
+GUIDES = {
+    "getting-started": Guide(
+        "getting-started.md", "Getting started: your first paper kept in code",
+        "For someone new to keeping a study in code: what you need, who decides what, your first "
+        "hour, and what you still check yourself."),
+    "audit-a-paper": Guide(
+        "audit.md", "Audit a scientific paper you already wrote",
+        "Check a Word, PDF, Markdown or LaTeX paper on your own computer: its numbers against "
+        "your analysis outputs, its statistics, totals and references."),
+    "refereeing": Guide(
+        "refereeing.md", "Check a manuscript you are refereeing or editing",
+        "For editors and reviewers: check a submitted manuscript on your own computer, with no "
+        "model and nothing sent unless you ask, and compare its revision."),
+    "editorial-office": Guide(
+        "editorial-office.md", "Checking submitted manuscripts: for an editorial office",
+        "For a journal deciding whether its editors and reviewers may use manuscript-guard: what "
+        "it does, how to see that nothing is sent, where it falls short."),
+    "reporting-guidelines": Guide(
+        "guidelines.md", "Reporting guidelines for a study, and how they are checked",
+        "CONSORT, STROBE, PRISMA and other checklists, registration and text recycling: where "
+        "each is read from, what is checked and what is left to a reader."),
+    "journal-rules": Guide(
+        "journal-profiles.md", "Hold a paper to a journal's instructions for authors",
+        "Word limits, boxes beside the abstract, a graphical abstract, what may be shared: each "
+        "rule is kept with the words it was read from on the journal's page."),
+    "co-authors": Guide(
+        "co-authors.md", "Work with co-authors in Word",
+        "Send the paper as a Word file, bring your co-authors' edits and comments back into its "
+        "source, and ask each whether a sentence says what its source says."),
+}  # fmt: skip
+#: The folder of the site the guides are in, and the frame of each.
+GUIDES_AT = "guides"
+FRAME = WEB / "guide.html"
+REPOSITORY = "https://github.com/BasileChretien/manuscript-guard"
+VERSION = re.compile(r'^__version__ = "([^"]+)"$', re.MULTILINE)
+
+
+def by_pandoc(given: bytes, file: str, *how: str) -> bytes:
+    """What pandoc makes of `given`, which is docs/<file> or comes of it."""
+    pandoc = shutil.which("pandoc")
+    if pandoc is None:
+        raise SystemExit("pandoc is not on PATH, and the guides are made with it "
+                         "(docs/install.md); the site is not whole")  # fmt: skip
+    made = subprocess.run([pandoc, *how], input=given, capture_output=True, check=False)
+    if made.returncode:
+        said = made.stderr.decode(errors="replace")
+        raise SystemExit(f"pandoc could not read docs/{file}: {said}")
+    return made.stdout
+
+
+#: The one form of HTML a guide's file may hold: a drawing of docs/img, light and dark, as
+#: GitHub needs it written.
+DRAWING = re.compile(
+    r'<picture>\s*<source media="\(prefers-color-scheme: dark\)" '
+    r'srcset="img/(?P<dark>[\w/-]+\.svg)">\s*<img src="img/(?P<light>[\w/-]+\.svg)" '
+    r'width="(?P<width>\d+)" alt="(?P<alt>[^"<>]+)">\s*</picture>'
+)
+
+
+def as_html(file: str) -> str:
+    """docs/<file> as HTML, by pandoc, which gives each heading the id GitHub gives it. A tag of
+    HTML in the file stops the build, but for a DRAWING: no file can add markup to the site, and
+    a placeholder typed in angle brackets, which GitHub hides from its reader, is found."""
+    read = by_pandoc((DOCS / file).read_bytes(), file, "-f", "gfm", "-t", "json")
+    tags = []
+
+    def seen(node: dict) -> dict:
+        if node.get("t") in ("RawInline", "RawBlock"):
+            tag = node["c"][1].strip()
+            if not DRAWING.fullmatch(tag):
+                tags.append(tag)
+        return node
+
+    json.loads(read, object_hook=seen)
+    if tags:
+        raise SystemExit(f"docs/{file} holds HTML, {tags[0]}, which a guide's page does not take: "
+                         "write it in Markdown, or put a backslash before its bracket; the site "
+                         "is not whole")  # fmt: skip
+    return by_pandoc(read, file, "-f", "json", "-t", "html5", "--wrap=none", "--eol=lf",
+                     "--no-highlight").decode("utf-8")  # fmt: skip
+
+
+def led(address: str, file: str) -> str:
+    """Where a link of docs/<file> leads from the guide's page: to the page of another guide,
+    or to the file of the repository it names, on GitHub. One that names no file stops the
+    build."""
+    if re.match(r"[a-z][a-z0-9+.-]*:|#", address, re.IGNORECASE):
+        return address
+    path, mark, part = address.partition("#")
+    named = posixpath.normpath(posixpath.join("docs", path))
+    for folder, guide in GUIDES.items():
+        if named == f"docs/{guide.file}":
+            return f"../{folder}/{mark}{part}"
+    if not (WEB.parent / named).exists():
+        raise SystemExit(f"docs/{file} links to {address}, which is not there; the site is "
+                         "not whole")  # fmt: skip
+    kind = "tree" if (WEB.parent / named).is_dir() else "blob"
+    return f"{REPOSITORY}/{kind}/main/{named}{mark}{part}"
+
+
+def relinked(body: str, file: str) -> str:
+    """The HTML of docs/<file> with each of its links led where the site leads it (`led`)."""
+    def leading(link: re.Match) -> str:
+        return html.escape(led(html.unescape(link.group()), file))
+
+    return re.sub(r'(?<=href=")[^"]*', leading, body)
+
+
+def drawn(body: str, file: str, site: Path) -> str:
+    """The HTML of docs/<file> with each DRAWING shown from the site's img/, where its two files
+    are copied. A picture in any other form stops the build, as does one that is not there."""
+    if "<img" in DRAWING.sub("", body):
+        raise SystemExit(f"docs/{file} shows a picture in a form web/build.py does not put on a "
+                         "guide's page (DRAWING is the one it does); the site is not whole")
+
+    def placed(drawing: re.Match) -> str:
+        for name in drawing.group("dark", "light"):
+            if not (IMAGES / name).is_file():
+                raise SystemExit(f"docs/{file} shows img/{name}, which is not there; the site "
+                                 "is not whole")  # fmt: skip
+            (site / "img" / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(IMAGES / name, site / "img" / name)
+        return drawing.group().replace('="img/', '="../../img/')
+
+    return DRAWING.sub(placed, body)
+
+
+def framed(folder: str, title: str, about: str, body: str, source: str) -> str:
+    """A page of guides/ in its frame: its heading, its sections listed where it has any, then
+    the rest of it."""
+    heading, body = re.match(r"\s*(<h1\b.*?</h1>)(.*)", body, re.DOTALL).groups()
+    sections = re.findall(r'<h2 id="([^"]+)">(.*?)</h2>', body, re.DOTALL)
+    items = "\n".join(f'    <li><a href="#{one}">{re.sub(r"</?a[^>]*>", "", words)}</a></li>'
+                      for one, words in sections)  # fmt: skip
+    contents = ('<nav class="contents" aria-label="On this page">\n  <p>On this page</p>\n'
+                f"  <ul>\n{items}\n  </ul>\n</nav>") if sections else ""  # fmt: skip
+    return Template(FRAME.read_text(encoding="utf-8")).substitute(
+        title=html.escape(title), description=html.escape(about), address=f"{SITE}{folder}/",
+        site=SITE, root="../" * (folder.count("/") + 1), heading=heading, contents=contents,
+        body=body.strip(), source=source)  # fmt: skip
+
+
+def guides(site: Path) -> None:
+    """Put the guides in `site`, each in its folder of guides/, with the drawings they show, and
+    the list of them there."""
+    version = VERSION.search(
+        (WEB.parent / "src" / "manuscript_guard" / "__init__.py").read_text(encoding="utf-8"))
+    listed, pages = [], {}
+    for name, guide in GUIDES.items():
+        body = drawn(as_html(guide.file), guide.file, site)
+        body = re.sub(r'<p><a href="\.\./README\.md">Back to the README</a></p>\s*$', "", body)
+        body = relinked(body, guide.file)
+        pages[f"{GUIDES_AT}/{name}"] = framed(
+            f"{GUIDES_AT}/{name}", guide.title, guide.about, body,
+            f'This guide is <a href="{REPOSITORY}/blob/main/docs/{guide.file}">docs/{guide.file}'
+            f"</a> of the repository, as it stood at version {version.group(1)}.")  # fmt: skip
+        listed.append(f'<li><a class="door" href="{name}/"><strong>{html.escape(guide.title)}'
+                      f"</strong>\n  <span>{html.escape(guide.about)}</span></a></li>")  # fmt: skip
+    pages[GUIDES_AT] = framed(
+        GUIDES_AT, "Guides for authors, co-authors, editors and referees",
+        "How to write a paper with manuscript-guard, audit one already written, check one you are "
+        "refereeing, and hold one to reporting guidelines and journal rules.",
+        "<h1>Guides</h1>\n<p>For someone writing a paper, working on one with others, or reading "
+        'one for a journal.</p>\n<ul class="doors">\n' + "\n".join(listed) + "\n</ul>",
+        f'The other pages are in <a href="{REPOSITORY}/tree/main/docs">docs/</a> of the '
+        "repository.")  # fmt: skip
+    for folder, text in pages.items():
+        (site / folder).mkdir(parents=True, exist_ok=True)
+        (site / folder / "index.html").write_text(text, encoding="utf-8", newline="\n")
 
 
 def sitemap(site: Path) -> str:
@@ -419,12 +610,14 @@ def hosted(host: dict, out: Path) -> dict:
 
 
 def build(wheel: Path, site: Path, cache: Path, host: dict | None = None) -> dict:
-    """Build the landing page in `site` and the audit page in its folder AUDIT; or for a
-    host (`read_host`), the audit page alone, in `site` itself, with the host's files."""
+    """Build the landing page and the guides in `site` and the audit page in its folder
+    AUDIT; or for a host (`read_host`), the audit page alone, in `site` itself, with the
+    host's files."""
     if site.exists():
         shutil.rmtree(site)
     if host is None:
         landing(site)
+        guides(site)
     out = site / AUDIT if host is None else site
     pins = json.loads((WEB / "pins.json").read_text(encoding="utf-8"))
     modules = WEB / "node_modules"
@@ -526,7 +719,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--wheel", type=Path, help="the manuscript-guard wheel")
     parser.add_argument("--landing", action="store_true",
-                        help="build the landing page alone, with no audit page")  # fmt: skip
+                        help="build the landing page and the guides, which need pandoc, with "
+                             "no audit page")  # fmt: skip
     parser.add_argument("--host", type=Path,
                         help="a host folder (host.yaml, journals/): build the audit page alone, "
                              "with its journals and its name")  # fmt: skip
@@ -541,8 +735,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.out.exists():
             shutil.rmtree(args.out)
         shown = landing(args.out)
+        guides(args.out)
         mapped(args.out)
-        print(f"built {args.out}: the landing page and {len(shown)} pictures, no audit page")
+        print(f"built {args.out}: the landing page, {len(shown)} pictures and {len(GUIDES)} "
+              "guides, no audit page")  # fmt: skip
         return 0
     if args.wheel is None:
         parser.error("--wheel is required, unless --landing")

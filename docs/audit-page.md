@@ -265,6 +265,12 @@ pictures, style and video. Its pictures are copied from `docs/img/` as it is bui
 drawings have one home. `python web/build.py --landing --out _site` builds it alone, with no
 wheel and nothing downloaded, to look at.
 
+For search engines, each page of the landing page gives its own address and its translations',
+and says in a block of [schema.org](https://schema.org/SoftwareApplication) data what the
+software is, that it is free and that it is alpha. Once the site is whole, the build writes
+`sitemap.xml` from the pages it finds there, the audit page among them. The audit page itself
+gives no address: a journal that hosts it serves the same file, at its own.
+
 `web/build.py` puts every file the page loads into `_site/audit/`, from one origin, so that the
 policy names no other host: Pyodide from npm (held by `package-lock.json`), the packages
 `audit` imports (each held to the SHA-256 Pyodide's lock file gives), pandoc.wasm (held to
@@ -296,7 +302,8 @@ each browser, the page's copy with
 tracked changes must track as many corrections as `--tracked` does, and the files the page
 makes of the journal's form must be the ones the command line was given. Then it opens the site in
 Chrome and in Firefox, served with no policy header as GitHub Pages serves it. The landing
-page must load its style and every picture it names and ask no other host. The audit page
+page must load its style and every picture it names, ask no other host, and have nothing
+refused by its own policy. The audit page
 must start, print the same reports, send nothing, and refuse every request *Test the rules*
 tries. CI's `web` job runs all of this, and `tests/test_web.py` holds the page's pandoc
 to CI's and its policy to the hosts `--lookup` asks.

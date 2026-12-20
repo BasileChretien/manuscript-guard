@@ -49,15 +49,15 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 | `record_value` | records a number of a cited work with the quotation that states it, in `literature/ledger.yaml` | `record value` |
 | `record_passage` | records the passage that supports a citing sentence, in `literature/passages.yaml` | `record passage` |
 
-The last four write files; the others change nothing but the last check's cache in the build
-folder. `record_value` and `record_passage` write nothing where the quotation or the passage is
-not in the stored copy of the work. They cannot say that a passage supports its sentence: you
-judge that, in the co-author checker. `gather_sources` looks on the web for the works Zotero has
-none of only where the agent sets `from_the_web`, and it is told to ask you first: their DOIs
-and other identifiers then go to OpenAlex, Europe PMC, arXiv, Crossref and the publishers, the
-copies they point to are downloaded, and the web address of an entry is asked, or the Wayback
-Machine for it. The first build that asks Zotero for the citations downloads the filter it does
-so with.
+The last four write files. `check` and `next_step` keep a cache in the build folder, and the
+others change nothing. `record_value` and `record_passage` write nothing where the quotation or
+the passage is not in the stored copy of the work. They cannot say that a passage supports its
+sentence: you judge that, in the co-author checker. `gather_sources` looks on the web for the
+works Zotero has none of only where the agent sets `from_the_web`, and it is told to ask you
+first: their DOIs and other identifiers then go to OpenAlex, Europe PMC, arXiv, Crossref and the
+publishers, the copies they point to are downloaded, and the web address of an entry is asked,
+or the Wayback Machine for it. The first build that asks Zotero for the citations downloads the
+filter it does so with.
 
 ## What it will not do
 
@@ -67,8 +67,14 @@ so with.
   at a terminal: a link that stands among your results, and a path your `paper.yaml` gives
   outside the folder. Look for both in a project someone else sent you.
 - **It writes in that folder alone.** Where your `paper.yaml` puts the build folder elsewhere, or
-  it is a link out, the tools are refused, and so are `gather_sources` and the two that record
-  where the literature folder is.
+  it or something in it is a link out of your paper's folder, `build_document`, `check` and
+  `next_step` are refused, each for the part it writes in. `gather_sources` is refused where
+  `literature/sources/` or its record stands elsewhere, and not for a PDF there that is a link:
+  a copy takes the link's place and leaves the file it led to. `record_value` is refused where
+  `literature/ledger.yaml` stands elsewhere, and `record_passage` where `literature/passages.yaml`
+  does. The tools that change nothing still run. Outside your paper's folder there are only
+  temporary files, and the record manuscript-guard keeps of an error of its own
+  ([failures.md](failures.md)).
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.

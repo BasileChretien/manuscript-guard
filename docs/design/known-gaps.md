@@ -17009,6 +17009,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Elsewhere, a cancel stops the job's process group and each process `ps` lists below the
     command: a program started between that list and the stop, or whose parent ended before
     the cancel, is not stopped, and where `ps` cannot be run only the group is. Accepted.
+  - Neither `serve` nor a command it runs starts the daily update, but a program such a command
+    starts sees `serve`'s environment and not that it is under a job: an analysis `verify`
+    runs that itself runs a manuscript-guard command may start it, as at the terminal.
+    Accepted.
   - Only `audit` and `compare` say steps as they run; the other commands' come as their
     screens need them (Basile, 2026-12-19). Accepted.
   - What a job's Python prints before the tool has started (a message of Python's own while it

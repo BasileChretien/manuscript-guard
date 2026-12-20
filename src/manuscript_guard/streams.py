@@ -46,6 +46,9 @@ def utf8_when_piped() -> None:
     as unset, as it does to Python), or Python runs with `-X utf8`; but not in a command `serve`
     runs as a job (`JOB`), whose pipes are made UTF-8 whatever those say. A stream that cannot
     be reconfigured (one a host or a test put in place) is left as it is.
+
+    In a job each line also goes out as it is printed. Python writes to a pipe in blocks, so a
+    front end saw a command's lines when it ended, after those of every program it had started.
     """
     global _job
     _job = bool(os.environ.pop(JOB, ""))
@@ -61,6 +64,9 @@ def utf8_when_piped() -> None:
                 continue
         except (AttributeError, ValueError):  # no isatty, or closed
             continue
+        if _job:
+            with contextlib.suppress(AttributeError, ValueError, OSError):
+                stream.reconfigure(line_buffering=True)
         encoding = getattr(stream, "encoding", None) or "utf-8"
         with contextlib.suppress(LookupError):
             if codecs.lookup(encoding).name == "utf-8":

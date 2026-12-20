@@ -120,6 +120,10 @@ the flag only on their yes.
 The command has `serve`'s environment. On Windows its PATH also has, at the end, the folders that
 installers have added since `serve` started, so a program installed meanwhile is found.
 
+Neither `serve` nor a command it runs starts the [daily update](install.md), which installs and
+updates programs with no yes: a front end asks first. One that also starts `lsp` sets
+`MANUSCRIPT_GUARD_NO_UPDATES=1` for it.
+
 While it runs, `serve` sends two notifications, each with the request's `id`:
 
 - `job/output`, `{"id", "stream", "text"}`: what the command printed, `stream` being `stdout`

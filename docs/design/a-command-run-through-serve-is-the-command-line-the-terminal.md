@@ -73,6 +73,12 @@ writes each step on standard error as a line of its own: the ASCII record separa
 step in JSON. `serve` takes those lines out of what it passes on. **Rejected: a pipe of its own
 for the steps**, which on Windows means handing the child a handle by its number.
 
+**No daily update.** At a terminal the first command of the day starts the daily update, which
+installs and updates programs with no yes (Basile, 2026-12-12). The app asks before it installs
+anything, and the engine in it arrives with the app's own release (Basile, 2026-12-17), so
+neither `serve` nor a command it runs starts one (`daily.NOT_FROM`, `streams.in_a_job`). Until
+2026-12-20 `serve` did, as it started.
+
 **The environment.** `serve`'s own, as a terminal's would be, with `MANUSCRIPT_GUARD_JOB` added.
 The command takes that variable out of its environment before it starts anything
 (`streams.utf8_when_piped`, the first thing it does), then writes UTF-8 to its pipes whatever

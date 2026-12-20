@@ -261,7 +261,7 @@ on macOS, and `$XDG_STATE_HOME` or `~/.local/state` elsewhere.
 It never starts on a CI runner, where `CI` is set to anything but `0`, `false`, `no` or `off`,
 or where Azure Pipelines' `TF_BUILD`, Jenkins' `JENKINS_URL`, AWS CodeBuild's
 `CODEBUILD_BUILD_ID`, TeamCity's `TEAMCITY_VERSION` or Bamboo's `bamboo_planKey` is set. Nor
-does it start under `--offline`, from a hook, from [pre-commit](github-actions.md#before-each-commit-with-pre-commit), or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
+does it start under `--offline`, from a hook, from [pre-commit](github-actions.md#before-each-commit-with-pre-commit), from [`serve`](serve.md) or a command it runs, or where `MANUSCRIPT_GUARD_NO_NETWORK` is set. To turn it off, set `MANUSCRIPT_GUARD_NO_UPDATES=1`.
 
 On Windows R is often there but not found: CRAN's installer adds nothing to PATH. doctor
 finds it where it is and gives the `setx` line that names it, `MANUSCRIPT_GUARD_RSCRIPT`; a

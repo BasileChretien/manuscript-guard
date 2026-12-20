@@ -16,6 +16,9 @@ SHA-256 held to the one that description gives, and saved to the Downloads folde
 folder where there is none, beside any file already there; Zotero's Plugins window is the
 person's to drop it on.
 
+Where the desktop app asks, through `serve`, there is no terminal, and the yes comes tied to the
+plan the person was shown (`choosing`): `install` is then told it is `agreed`.
+
 The updates run after the installs, with the same limit. An update can say it failed when it
 did not: on Windows, uv could not copy a program's launcher that a running session held open,
 though the package beneath it was updated and the launcher was the same file. So where one
@@ -176,16 +179,17 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
             terminal: Callable[[], bool] = lambda: sys.stdin.isatty(),
             run: Callable = subprocess.run, find_rscript: Callable[[], str | None],
             transport=None, out: Callable = print, err: Callable | None = None,
-            recheck: Callable[[], dict] | None = None) -> int:
+            recheck: Callable[[], dict] | None = None, agreed: bool = False) -> int:
     """Carry out `plan` after the person's yes: 0 where everything it ran worked, 1 where
     something failed or the person said no, 2 where there is no terminal to ask at or nothing
     answers the question. `recheck` says again which programs are out of date
-    (`versions.check`), for an update that says it failed."""
+    (`versions.check`), for an update that says it failed. `agreed`: they have said yes to
+    this plan in the app, so nothing is asked."""
     err = err or (lambda text: print(text, file=sys.stderr))
     if plan.empty:
         out("Nothing for doctor to install here: what is left is said above, a step each.")
         return 0
-    if not terminal():
+    if not agreed and not terminal():
         err("manuscript-guard doctor: --install asks you to type yes, at a terminal, and "
             "none is attached here; run it yourself in a terminal, or run the commands above")
         return 2
@@ -193,7 +197,8 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
     for line in actions(plan):
         out(f"  - {line}")
     try:
-        answer = ask("Type yes to go on, anything else to stop: ").strip().lower()
+        answer = "yes" if agreed else ask(
+            "Type yes to go on, anything else to stop: ").strip().lower()
     except (EOFError, KeyboardInterrupt):
         out("")
         out("Nothing was installed: no answer came. Run it yourself in a terminal, or run the "
@@ -232,6 +237,7 @@ def install(plan: Plan, *, home: Path, ask: Callable[[str], str] = input,
             out(f"Better BibTeX could not be fetched ({exc}); "
                 f"{BY_KEY['better-bibtex'].by_hand[0][1]} Its page: {BETTER_BIBTEX_RELEASES}")
             worked = False
-    out("Open a new terminal and run `manuscript-guard doctor` to see what is left: a program "
+    out("Ask doctor again to see what is left." if agreed else
+        "Open a new terminal and run `manuscript-guard doctor` to see what is left: a program "
         "just installed is on the PATH of a new terminal, not of this one.")
     return 0 if worked else 1

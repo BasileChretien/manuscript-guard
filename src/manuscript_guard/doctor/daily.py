@@ -274,7 +274,7 @@ def run(root: Path, *, machine=None, here: Path | None = None, runner: Callable 
     return report
 
 
-def _path_now() -> str | None:
+def path_now() -> str | None:
     """On Windows, PATH as a process started now would have it, the system's and then the
     user's, which an installer may have just changed; None elsewhere, where PATH is the
     shell's to set and an install puts its program on the one there is."""
@@ -296,8 +296,8 @@ def _path_now() -> str | None:
 
 
 def _fresh(machine):
-    """`machine` with `which` reading PATH as it is now (`_path_now`)."""
-    path = _path_now()
+    """`machine` with `which` reading PATH as it is now (`path_now`)."""
+    path = path_now()
     if path is None:
         return machine
     return replace(machine, which=lambda name: shutil.which(name, path=path))

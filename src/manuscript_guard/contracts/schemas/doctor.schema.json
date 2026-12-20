@@ -72,7 +72,27 @@
         "updated": {"type": "array", "items": {"type": "string"},
                     "description": "The keys of what the updates update: a piece's, manuscript-guard, or plugin."},
         "conda_forge": {"type": ["string", "null"],
-                        "description": "pixi's command that installs a copy of manuscript-guard of its own from conda-forge, with pandoc and poppler: given where either is needed and missing and conda-forge has the package, else null."}
+                        "description": "pixi's command that installs a copy of manuscript-guard of its own from conda-forge, with pandoc and poppler: given where either is needed and missing and conda-forge has the package, else null."},
+        "only": {"type": "array", "items": {"type": "string"},
+                 "description": "The keys --only named, whose plan this is; empty where it named none."},
+        "choices": {
+          "type": "array",
+          "description": "Each piece, the plugin and manuscript-guard itself that --install can install or update here, for a person to pick from: its key is what --only takes. A command serve runs leaves manuscript-guard itself out.",
+          "items": {
+            "type": "object",
+            "required": ["key", "name", "does", "in_plan", "actions"],
+            "additionalProperties": false,
+            "properties": {
+              "key": {"type": "string"},
+              "name": {"type": "string"},
+              "does": {"enum": ["install", "update"]},
+              "in_plan": {"type": "boolean", "description": "Whether --install takes it where --only names nothing."},
+              "actions": {"type": "array", "items": {"type": "string"}, "description": "What --install would do for it alone, a line each."}
+            }
+          }
+        },
+        "fingerprint": {"type": ["string", "null"], "pattern": "^[0-9a-f]{16}$",
+                        "description": "Stands for all that --install would run or fetch for this plan; null where that is nothing. A front end gives it to --agreed on the person's yes."}
       }
     },
     "daily_update": {"type": ["string", "null"],

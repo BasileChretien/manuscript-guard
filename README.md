@@ -14,18 +14,28 @@
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 [![Status: alpha](https://img.shields.io/badge/status-alpha-orange)](#status)
 
-**Every number traceable to its source.**
+**Write a scientific paper with AI agents, from the analysis plan to the submission. Code, not
+AI, checks it.**
 
-manuscript-guard is free, open-source software for researchers who write a scientific
-manuscript with an AI agent such as Claude Code or Codex, and want to check that each number
-matches the analysis, that each reference exists and is not retracted, and that the reporting
-guideline is followed.
+manuscript-guard is free, open-source software for researchers. It takes a paper through its
+plan, analysis, text, references, figures, reporting checklist, journal rules, co-authors,
+review and submission. It also audits papers written any other way, in Word, PDF, Markdown or
+LaTeX, for their authors, referees and editors.
 
 You write no code: your agent does, and you or someone you trust reads it. You bring the
 question, and the agent puts each decision to you in plain words. Seventeen gates, checks made
-by code that ask no model anything, decide whether the manuscript is clean. The analysis is in
-R or Python, and the paper is built to Word or LaTeX; one written in LaTeX has [some commands
+by code that ask no model anything, hold the paper's numbers, references, methods, figures,
+reporting checklist and journal rules, and decide whether it is clean. The analysis is in R or
+Python, and the paper is built to Word or LaTeX; one written in LaTeX has [some commands
 fewer](docs/latex.md#not-yet-for-latex). It is alpha: [Status](#status) says what it rests on.
+
+- **Agent tools.** Claude Code and Codex take the skills, and hooks that catch a mistake as it
+  is made. Gemini CLI, Mistral Vibe and Kimi Code CLI can take [a copy of the
+  skills](docs/agent-tools.md#gemini-cli-mistral-vibe-kimi-code-cli-and-other-agent-tools), with
+  no hooks; no skill has yet been used in a session of these three.
+- **Models that review.** [A review panel](docs/review-panel.md) can be read by models from
+  OpenAI, Anthropic, Google (Gemini), Mistral, DeepSeek, Moonshot (Kimi) or OpenRouter, or by one
+  on your own computer with Ollama. The command sends nothing without a yes.
 
 <!-- film: idea, sha256 7924dd5e5fec2c94755412109c4e092027ea81c16513dfae32077fc7f25f9a63 -->
 https://github.com/user-attachments/assets/fd8e7fdb-fcc1-4978-9113-cc0d4c0e1850

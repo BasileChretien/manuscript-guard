@@ -1,7 +1,7 @@
 {
   "upload_type": "software",
   "title": "manuscript-guard",
-  "description": "A toolkit for writing scientific manuscripts in which every number is traceable to its source: the results of an analysis in R or Python, the literature, or a stated convention of scientific writing. Deterministic checks, with no language model, hold the manuscript to its results, its cited sources, its reporting guideline and the journal's rules, and the document is rebuilt from the manuscript source every time, in Word or LaTeX. An AI agent, Claude Code or Codex, can do the work through skills and hooks, and the authors make the decisions. An audit reads a paper written any other way, for its authors, its referees and its editors.",
+  "description": "A toolkit for writing a scientific paper with AI agents, from the analysis plan to the submission. Checks made by code, with no language model, hold the paper to its plan, its results in R or Python, its cited sources, its figures, its reporting guideline and the journal's rules, so that every number is traceable to its source: an analysis, the literature, or a stated convention of scientific writing. The document is rebuilt from the manuscript source every time, in Word or LaTeX. The skills run in Claude Code and Codex, with hooks, and can be copied for Gemini CLI, Mistral Vibe and Kimi Code CLI, without them; a review panel can be read by models of several providers. The authors make the decisions. An audit reads a paper written any other way, for its authors, its referees and its editors.",
   "creators": [
     {
       "name": "Chrétien, Basile",

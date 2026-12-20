@@ -24,7 +24,7 @@ read from the source, so a pattern is written where `say` is called and never pu
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import PurePath
 from typing import Any
 
@@ -55,6 +55,20 @@ def say(pattern: str, /, **values: Any) -> Said:
     named = {found[1] for found in PLACE.finditer(pattern)}
     own = {name: value for name, value in values.items() if name in named}
     return Said(filled(pattern, own), pattern, own)
+
+
+def anded(parts: Sequence[str]) -> str:
+    """The parts with "and" between them, each a place of its own for a translation's word."""
+    if len(parts) < 2:
+        return parts[0] if parts else ""
+    return say("{first} and {rest}", first=parts[0], rest=anded(parts[1:]))
+
+
+def in_turn(parts: Sequence[str]) -> str:
+    """The parts with a semicolon between them, each kept as the sentence it is."""
+    if len(parts) < 2:
+        return parts[0] if parts else ""
+    return say("{first}; {rest}", first=parts[0], rest=in_turn(parts[1:]))
 
 
 def filled(pattern: str, values: dict[str, Any]) -> str:
@@ -118,4 +132,4 @@ def _changed(value: Any, change: Callable[[str], str]) -> Any:
     return value
 
 
-__all__ = ["PLACE", "Said", "filled", "made_of", "reworded", "say"]
+__all__ = ["PLACE", "Said", "anded", "filled", "in_turn", "made_of", "reworded", "say"]

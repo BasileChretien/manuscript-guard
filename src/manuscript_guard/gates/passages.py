@@ -58,6 +58,7 @@ from manuscript_guard.literature.passages import (
     survey,
 )
 from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, stage_index
+from manuscript_guard.said import say
 from manuscript_guard.text.reader import LATEX, manuscript_format
 
 GATE = "G7"
@@ -73,11 +74,11 @@ CLAIM_CODES = {
 }
 #: How each way is said, of the sentence against the passage.
 _CLAIM_LEADS = {
-    claims.STRONGER: "the sentence claims more than the passage does",
-    claims.NEGATION: "the sentence may say the opposite of what the passage says",
-    claims.MOVED: "how strongly the sentence claims differs from the passage, and which way "
-    "cannot be told",
-}
+    claims.STRONGER: say("the sentence claims more than the passage does"),
+    claims.NEGATION: say("the sentence may say the opposite of what the passage says"),
+    claims.MOVED: say("how strongly the sentence claims differs from the passage, and which way "
+                      "cannot be told"),
+}  # fmt: skip
 
 
 def survey_of(project: Project) -> tuple[Survey, Report]:
@@ -150,13 +151,19 @@ def check_passages(project: Project, stage: str = DRAFTING) -> Report:
                 gate=GATE,
                 code="statements-without-passage",
                 severity=WARN if due else INFO,
-                message="cited statements with no passage of a work they cite: "
-                f"{missing} of {len(statements)}",
+                message=say(
+                    "cited statements with no passage of a work they cite: {missing} of {count}",
+                    missing=missing,
+                    count=len(statements),
+                ),
                 path=path,
-                hint="`manuscript-guard passages --missing` lists them; record in "
-                f"literature/{PASSAGES_FILE} the words of the cited work that support each, "
-                "copied from its stored source. A citation of software, or of where a method "
-                "comes from, needs none",
+                hint=say(
+                    "`manuscript-guard passages --missing` lists them; record in "
+                    "literature/{file} the words of the cited work that support each, "
+                    "copied from its stored source. A citation of software, or of where a method "
+                    "comes from, needs none",
+                    file=PASSAGES_FILE,
+                ),
             )
         )
     checked = found.passages
@@ -192,10 +199,13 @@ def _findings(checked: Checked, path: Path) -> list[Finding]:
         found.append(Finding(
             gate=GATE,
             code="passage-not-in-source",
-            message=f"{passage.named}: the passage is not in the stored source of "
-            f"@{passage.citekey}"
-            + (f" ({', '.join(checked.looked_in)})" if checked.looked_in else "")
-            + (f"; {checked.why}" if checked.why else ""),
+            message=say(
+                "{passage}: the passage is not in the stored source of @{citekey}{files}; {why}"
+                if checked.why else
+                "{passage}: the passage is not in the stored source of @{citekey}{files}",
+                passage=passage.named, citekey=passage.citekey, why=checked.why,
+                files=f" ({', '.join(checked.looked_in)})" if checked.looked_in else "",
+            ),
             path=path,
             context=context,
             hint="copy the words from the stored source rather than retyping them, marking "
@@ -206,10 +216,15 @@ def _findings(checked: Checked, path: Path) -> list[Finding]:
             gate=GATE,
             code="passage-not-here",
             severity=INFO,
-            message=f"{passage.named}: the passage was not checked here: a copy of "
-            f"@{passage.citekey} is recorded in literature/sources.yaml, kept out of git, and "
-            "is not on this computer"
-            + (f" (looked in {', '.join(checked.looked_in)})" if checked.looked_in else ""),
+            message=say(
+                "{passage}: the passage was not checked here: a copy of @{citekey} is recorded "
+                "in literature/sources.yaml, kept out of git, and is not on this computer "
+                "(looked in {files})"
+                if checked.looked_in else
+                "{passage}: the passage was not checked here: a copy of @{citekey} is recorded "
+                "in literature/sources.yaml, kept out of git, and is not on this computer",
+                passage=passage.named, citekey=passage.citekey, files=checked.looked_in,
+            ),
             path=path,
             context=context,
             hint="on the computer that holds the copies, `check` holds the passage to it",
@@ -219,11 +234,16 @@ def _findings(checked: Checked, path: Path) -> list[Finding]:
             gate=GATE,
             code="passage-unchecked",
             severity=WARN,
-            message=f"{passage.named}: the passage could not be checked: "
-            + (f"no full text of @{passage.citekey} is stored: {checked.why}, which does "
-               "not hold it" if checked.found == NO_SOURCE and checked.why
-               else f"no stored source of @{passage.citekey}" if checked.found == NO_SOURCE
-               else f"{checked.found} ({checked.why})"),
+            message=say(
+                "{passage}: the passage could not be checked: no full text of @{citekey} is "
+                "stored: {why}, which does not hold it"
+                if checked.found == NO_SOURCE and checked.why else
+                "{passage}: the passage could not be checked: no stored source of @{citekey}"
+                if checked.found == NO_SOURCE else
+                "{passage}: the passage could not be checked: {state} ({why})",
+                passage=passage.named, citekey=passage.citekey, state=checked.found,
+                why=checked.why,
+            ),
             path=path,
             context=context,
             hint="store the work under literature/sources/, named by its citation key "
@@ -234,8 +254,12 @@ def _findings(checked: Checked, path: Path) -> list[Finding]:
             gate=GATE,
             code="passage-too-short",
             severity=WARN,
-            message=f"{passage.named}: the passage holds {passage_words(passage.passage)} "
-            "word(s), which shows only that they are somewhere in the work",
+            message=say(
+                "{passage}: the passage holds {count} "
+                "word(s), which shows only that they are somewhere in the work",
+                passage=passage.named,
+                count=passage_words(passage.passage),
+            ),
             path=path,
             context=context,
             hint="copy the sentence of the work that says what the citing sentence says",
@@ -272,7 +296,12 @@ def _claim_finding(passage: Passage, sentence: CitedSentence, moved: Finding) ->
         gate=GATE,
         code=CLAIM_CODES[moved.code],
         severity=WARN,
-        message=f"{passage.named}: {_CLAIM_LEADS[moved.code]}: {parts}",
+        message=say(
+            "{passage}: {lead}: {moved}",
+            passage=passage.named,
+            lead=_CLAIM_LEADS[moved.code],
+            moved=parts,
+        ),
         path=sentence.path,
         line=sentence.line,
         context=" ".join(sentence.text.split())[:140],
@@ -295,8 +324,11 @@ def _judged(checked: Checked, path: Path) -> list[Finding]:
         found.append(Finding(
             gate=GATE,
             code="judgement-not-human",
-            message=f"{passage.named}: {passage.judged_by!r} cannot judge whether a passage "
-            "supports a sentence",
+            message=say(
+                "{passage}: {name} cannot judge whether a passage supports a sentence",
+                passage=passage.named,
+                name=repr(passage.judged_by),
+            ),
             path=path,
             hint="an agent may draft the passage; a named person reads it against the "
             "sentence and records the judgement",
@@ -308,8 +340,13 @@ def _judged(checked: Checked, path: Path) -> list[Finding]:
         found.append(Finding(
             gate=GATE,
             code="passage-does-not-support",
-            message=f"{passage.named}: {passage.judged_by} judged on {passage.judged_on} that "
-            "the passage does not support the sentence",
+            message=say(
+                "{passage}: {name} judged on {date} that "
+                "the passage does not support the sentence",
+                passage=passage.named,
+                name=passage.judged_by,
+                date=passage.judged_on,
+            ),
             path=path,
             context=" ".join(passage.sentence.split())[:140],
             hint="reword the sentence to say what the work says, find the passage that "
@@ -320,8 +357,13 @@ def _judged(checked: Checked, path: Path) -> list[Finding]:
             gate=GATE,
             code="passage-partly-supports",
             severity=WARN,
-            message=f"{passage.named}: {passage.judged_by} judged on {passage.judged_on} that "
-            "the passage supports the sentence in part",
+            message=say(
+                "{passage}: {name} judged on {date} that "
+                "the passage supports the sentence in part",
+                passage=passage.named,
+                name=passage.judged_by,
+                date=passage.judged_on,
+            ),
             path=path,
             context=" ".join(passage.sentence.split())[:140],
             hint="say in the sentence only what the work says, or cite the work that says the "
@@ -335,23 +377,37 @@ def _stale(checked: Checked, path: Path) -> Finding:
     its work."""
     passage = checked.passage
     if checked.stale == UNCITED:
-        why = f"its sentence no longer cites @{passage.citekey}"
+        why = say("its sentence no longer cites @{citekey}", citekey=passage.citekey)
     elif checked.stale == CHANGED and checked.near is not None:
         shown = " ".join(checked.near.text.split())
         shown = shown if len(shown) <= 120 else shown[:117] + "..."
-        where = f"{checked.near.path.name}, paragraph at line {checked.near.line}"
-        why = f"its sentence was reworded; it may now read {shown!r} ({where})"
+        why = say(
+            "its sentence was reworded; it may now read {sentence} ({file}, paragraph at line "
+            "{line})",
+            sentence=repr(shown), file=checked.near.path.name, line=checked.near.line,
+        )  # fmt: skip
     else:
-        why = f"no sentence of the manuscript citing @{passage.citekey} reads so"
+        why = say(
+            "no sentence of the manuscript citing @{citekey} reads so", citekey=passage.citekey
+        )
     judged = (
-        f"; {passage.judged_by}'s judgement ({passage.support}) was of the old words"
+        say(
+            "; {name}'s judgement ({support}) was of the old words",
+            name=passage.judged_by,
+            support=passage.support,
+        )
         if passage.support is not None else ""
     )  # fmt: skip
     return Finding(
         gate=GATE,
         code="passage-stale",
         severity=INFO,
-        message=f"{passage.named} belongs to no sentence: {why}{judged}",
+        message=say(
+            "{passage} belongs to no sentence: {why}{judged}",
+            passage=passage.named,
+            why=why,
+            judged=judged,
+        ),
         path=path,
         hint="write the sentence as the manuscript now has it, and read the passage against "
         "it again; or remove the entry",

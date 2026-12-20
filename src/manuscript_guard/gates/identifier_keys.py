@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from manuscript_guard.findings import Finding
 from manuscript_guard.gates.identifiers import _ARXIV, _DOI, _PMID, isbn_valid
+from manuscript_guard.said import anded, in_turn, say
 from manuscript_guard.zotero.citations import cited_as
 
 GATE = "G7"
@@ -40,10 +41,10 @@ _STOPS = ".,;:"
 #: holds `<` and `>`.
 UNREADABLE = frozenset('%#~\\{},"<>')
 _WHAT_IS_WRONG = {
-    "doi": 'has not the shape of a DOI, "10.", a registrant\'s number, "/" and a suffix',
-    "pmid": "is not a number",
-    "arxiv": 'has neither of its forms, "2101.01234" or "hep-th/9901001"',
-    "isbn": "is not an ISBN-10 or ISBN-13 whose check digit adds up",
+    "doi": say('has not the shape of a DOI, "10.", a registrant\'s number, "/" and a suffix'),
+    "pmid": say("is not a number"),
+    "arxiv": say('has neither of its forms, "2101.01234" or "hep-th/9901001"'),
+    "isbn": say("is not an ISBN-10 or ISBN-13 whose check digit adds up"),
 }
 
 
@@ -151,11 +152,18 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
         return Finding(
             gate=GATE,
             code="identifier-key-cut",
-            message=f"{cited_as(use.citekey, use.raw)} is cut short: pandoc ends a key at "
-            f"\"{use.glued.lstrip('.:')[:1]}\", and prints the rest of the DOI as text",
+            message=say(
+                "{citation} is cut short: pandoc ends a key at "
+                '"{character}", and prints the rest of the DOI as text',
+                citation=cited_as(use.citekey, use.raw),
+                character=use.glued.lstrip(".:")[:1],
+            ),
             path=use.path,
             line=use.line,
-            hint=f"cite it in braces, @{{{whole}}}, which pandoc reads to the closing brace",
+            hint=say(
+                "cite it in braces, @{{{citekey}}}, which pandoc reads to the closing brace",
+                citekey=whole,
+            ),
         )
     key = identifier_key(use.citekey)
     if key is None or use.citekey in known or (wrong := malformed(key)) is None:
@@ -163,16 +171,24 @@ def key_finding(use, known: frozenset[str] | set[str]) -> Finding | None:
     return Finding(
         gate=GATE,
         code="identifier-key-malformed",
-        message=f"{cited_as(use.citekey, use.raw)} is cited by its {_NAMES[key.kind]}, and "
-        f"\"{key.identifier}\" {wrong}",
+        message=say(
+            '{citation} is cited by its {kind}, and "{identifier}" {wrong}',
+            citation=cited_as(use.citekey, use.raw),
+            kind=_NAMES[key.kind],
+            identifier=key.identifier,
+            wrong=wrong,
+        ),
         path=use.path,
         line=use.line,
-        hint=f"write the {_NAMES[key.kind]} as the registry gives it, or cite the work under "
-        "a key of references.bib",
+        hint=say(
+            "write the {kind} as the registry gives it, or cite the work under "
+            "a key of references.bib",
+            kind=_NAMES[key.kind],
+        ),
     )
 
 
-_NAMES = {"doi": "DOI", "pmid": "PMID", "arxiv": "arXiv identifier", "isbn": "ISBN"}
+_NAMES = {"doi": "DOI", "pmid": "PMID", "arxiv": say("arXiv identifier"), "isbn": "ISBN"}
 
 
 def cut_doi(whole: str) -> str:
@@ -192,22 +208,31 @@ def _unreadable_finding(use, whole: str | None) -> Finding | None:
     key = identifier_key(whole or use.citekey)
     if key is None or malformed(key) is not None or not (held := unreadable(key)):
         return None
-    named = " and ".join(f'"{each}"' for each in held)
     cited = cited_as(whole) if whole is not None else cited_as(use.citekey, use.raw)
     # A LaTeX paper's build compiles its references.bib with BibTeX or biber, not pandoc.
-    then = (", so no entry is written under it" if use.path.suffix == ".tex"
-            else ", and the build would read none of the file")  # fmt: skip
+    then = (say("so no entry is written under it") if use.path.suffix == ".tex"
+            else say("and the build would read none of the file"))  # fmt: skip
     return Finding(
         gate=GATE,
         code="identifier-key-unreadable",
-        message=f"{cited} is cited by its {_NAMES[key.kind]}, which holds {named}: pandoc "
-        "cannot read a key holding " + ("it" if len(held) == 1 else "them") + " in "
-        "references.bib" + then,
+        message=say(
+            "{citation} is cited by its {kind}, which holds {characters}: pandoc cannot read a "
+            "key holding it in references.bib, {then}"
+            if len(held) == 1 else
+            "{citation} is cited by its {kind}, which holds {characters}: pandoc cannot read a "
+            "key holding them in references.bib, {then}",
+            citation=cited, kind=_NAMES[key.kind], characters=_quoted(held), then=then,
+        ),  # fmt: skip
         path=use.path,
         line=use.line,
         hint="cite the work under a key of your own: its key in Zotero, or an entry you write "
         "in references.bib under another key",
     )
+
+
+def _quoted(characters: str) -> str:
+    """Each character in quotation marks, with "and" between them."""
+    return anded([f'"{each}"' for each in characters])
 
 
 #: What biber cannot read in a key, beside what pandoc cannot (`UNREADABLE`, which holds its
@@ -336,14 +361,18 @@ def latex_finding(use) -> Finding | None:
     held = "".join(dict.fromkeys(each for each in key.identifier if each in BIBER_UNREADABLE))
     if not held:
         return None
-    named = " and ".join(f'"{each}"' for each in held)
     return Finding(
         gate=GATE,
         code="identifier-key-latex",
-        message=f"{cited_as(use.citekey, use.raw)} is cited by its {_NAMES[key.kind]}, which "
-        f"holds {named}: biber cannot read a key holding "
-        + ("it" if len(held) == 1 else "them") + " in references.bib, so the LaTeX build "
-        "cites nothing under it",
+        message=say(
+            "{citation} is cited by its {kind}, which holds {characters}: biber cannot read a "
+            "key holding it in references.bib, so the LaTeX build cites nothing under it"
+            if len(held) == 1 else
+            "{citation} is cited by its {kind}, which holds {characters}: biber cannot read a "
+            "key holding them in references.bib, so the LaTeX build cites nothing under it",
+            citation=cited_as(use.citekey, use.raw), kind=_NAMES[key.kind],
+            characters=_quoted(held),
+        ),  # fmt: skip
         path=use.path,
         line=use.line,
         hint="cite the work under a key of your own: its key in Zotero, or an entry you write "
@@ -366,17 +395,18 @@ def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding
     name, shown = _NAMES[key.kind], cited_as(use.citekey, use.raw)
     if not record_path(project, use.citekey).exists():
         return Finding(gate=GATE, code="identifier-key-not-looked-up",
-                       message=f"{shown} is cited by its {name}, which was never looked up, so "
-                       "it has no entry",
+                       message=say("{citation} is cited by its {kind}, which was never looked "
+                                   "up, so it has no entry", citation=shown, kind=name),
                        path=use.path, line=use.line,
-                       hint="run `manuscript-guard lookup`: it asks the registries for the "
-                       f"{name} and writes the work's entry into references.bib")  # fmt: skip
+                       hint=say("run `manuscript-guard lookup`: it asks the registries for the "
+                                "{kind} and writes the work's entry into references.bib",
+                                kind=name))  # fmt: skip
     record = written.record_of(project, use.citekey)
     if record is None:
         return Finding(gate=GATE, code="identifier-key-not-looked-up",
-                       message=f"{shown} is cited by its {name}, and its record in "
-                       "literature/lookups is not as `lookup` wrote it for this key, so it has "
-                       "no entry",
+                       message=say("{citation} is cited by its {kind}, and its record in "
+                                   "literature/lookups is not as `lookup` wrote it for this key, "
+                                   "so it has no entry", citation=shown, kind=name),
                        path=use.path, line=use.line,
                        hint="run `manuscript-guard lookup --again`, which writes the record "
                        "again")  # fmt: skip
@@ -384,8 +414,8 @@ def unwritten_finding(project, use, known: frozenset[str] | set[str]) -> Finding
     if not isinstance(entry, written.Unwritten):
         return None
     return Finding(gate=GATE, code="identifier-key-unwritten",
-                   message=f"{shown} is cited by its {name}, and no entry can be written for "
-                   f"it: {entry.why}",
+                   message=say("{citation} is cited by its {kind}, and no entry can be written "
+                               "for it: {why}", citation=shown, kind=name, why=entry.why),
                    path=use.path, line=use.line,
                    hint="run `manuscript-guard lookup`, which asks again" if entry.again
                    else "cite the work under a key of references.bib, with its entry from "
@@ -406,8 +436,9 @@ def isbn_finding(project, use) -> Finding | None:
     if why is None:
         return None
     return Finding(gate=GATE, code="isbn-unconfirmed",
-                   message=f"{cited_as(use.citekey, use.raw)} is cited by its ISBN, and its "
-                   f"entry rests on one catalogue's word: {why}",
+                   message=say("{citation} is cited by its ISBN, and its entry rests on one "
+                               "catalogue's word: {why}",
+                               citation=cited_as(use.citekey, use.raw), why=why),
                    path=use.path, line=use.line,
                    hint="hold the entry against the book's title page. Where it is another "
                    "book, or another edition, correct the ISBN; where the catalogue is wrong, "
@@ -425,22 +456,26 @@ def entries_finding(project, cited: Iterable[str]) -> Finding | None:
     try:
         now = written.current(project).replace("\r\n", "\n")
     except written.Broken as exc:
-        return Finding(gate=GATE, code="identifier-entries-stale", message=f"{exc}", path=path,
+        return Finding(gate=GATE, code="identifier-entries-stale",
+                       message=str(exc), path=path,
                        hint="put the two lines back as `lookup` wrote them, or remove both, "
                        "and run `manuscript-guard lookup`")  # fmt: skip
     wanted = written.expected(project, cited)
     if now == wanted:
         return None
     have, want = _by_key(now), _by_key(wanted)
-    said = [f"{what} {', '.join(f'@{key}' for key in keys)}" for what, keys in (
-        ("no longer cited:", sorted(set(have) - set(want))),
-        ("not written yet:", sorted(set(want) - set(have))),
-        ("not as its record writes it:", sorted(k for k in set(have) & set(want)
-                                                if have[k] != want[k])),
-    ) if keys]  # fmt: skip
+    gone, new = sorted(set(have) - set(want)), sorted(set(want) - set(have))
+    other = sorted(k for k in set(have) & set(want) if have[k] != want[k])
+    said = [
+        *([say("no longer cited: {works}", works=[f"@{k}" for k in gone])] if gone else []),
+        *([say("not written yet: {works}", works=[f"@{k}" for k in new])] if new else []),
+        *([say("not as its record writes it: {works}", works=[f"@{k}" for k in other])]
+          if other else []),
+    ]  # fmt: skip
     return Finding(gate=GATE, code="identifier-entries-stale",
-                   message="the entries `lookup` writes into references.bib are not what the "
-                   "records in literature/lookups write: " + "; ".join(said or ["edited"]),
+                   message=say("the entries `lookup` writes into references.bib are not what "
+                               "the records in literature/lookups write: {said}",
+                               said=in_turn(said or [say("edited")])),
                    path=path,
                    hint="run `manuscript-guard lookup`, which writes them again and asks the "
                    "registries only for a key with no current record; an entry of your own goes "

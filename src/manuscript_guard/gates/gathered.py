@@ -46,6 +46,7 @@ from manuscript_guard.literature.exceptions import (
     needs_a_copy,
     read_exceptions,
 )
+from manuscript_guard.said import say
 
 GATE = "G7"
 #: Where `sync-sources` files an excerpt, for a hint.
@@ -205,23 +206,32 @@ def check_gathered(project: Project, literature: Literature, stage: str | None) 
     path = project.path("literature") / FILE
     report = found.report
     if found.wanted:
-        listed = ", ".join(f"@{key} ({state})" for key, state in found.wanted.items())
+        listed = [f"@{key} ({state})" for key, state in found.wanted.items()]
         report = report.with_findings(Finding(
             gate=GATE, code="source-not-gathered", severity=severity, path=bib,
-            message=f"{len(found.wanted)} cited work(s) have neither a stored copy nor an "
-                    f"exception: {listed}",
-            hint="store each with `manuscript-guard sync-sources`: it takes Zotero's copy, the "
-                 "open copy and the PDF the DOI gives, and the literature-verify skill gets a "
-                 "paywalled one through your own browser; a book's cited pages, scanned, are "
-                 "saved as literature/sources/<key>.pdf. Where the document cannot be had, write "
-                 f"why in literature/{FILE}, with what stands in for it, and sign it. The "
-                 "co-authors' checker pages are not written until each is one or the other",
+            message=say(
+                "{count} cited work(s) have neither a stored copy nor an exception: {works}",
+                count=len(found.wanted),
+                works=listed,
+            ),
+            hint=say(
+                "store each with `manuscript-guard sync-sources`: it takes Zotero's copy, the "
+                "open copy and the PDF the DOI gives, and the literature-verify skill gets a "
+                "paywalled one through your own browser; a book's cited pages, scanned, are "
+                "saved as literature/sources/<key>.pdf. Where the document cannot be had, write "
+                "why in literature/{file}, with what stands in for it, and sign it. The "
+                "co-authors' checker pages are not written until each is one or the other",
+                file=FILE,
+            ),
         ))  # fmt: skip
     for key, entry in found.unsigned.items():
-        who = (f"{entry.by!r} cannot sign it" if entry.by else "by is empty")
         report = report.with_findings(Finding(
             gate=GATE, code="source-exception-unsigned", severity=severity, path=path,
-            subject=key, message=f"@{key}: nobody has signed its exception: {who}",
+            subject=key, message=say(
+                "@{citekey}: nobody has signed its exception: {name} cannot sign it" if entry.by
+                else "@{citekey}: nobody has signed its exception: by is empty",
+                citekey=key, name=repr(entry.by),
+            ),
             hint="the person who says the document cannot be had confirms the entry and "
                  "writes their own name in `by`; a model may draft it, and name itself in "
                  "entered_by, but may not sign it. Until then the work counts as not gathered",
@@ -229,25 +239,36 @@ def check_gathered(project: Project, literature: Literature, stage: str | None) 
     for key, why in found.no_stand_in.items():
         report = report.with_findings(Finding(
             gate=GATE, code="source-exception-stand-in-missing", severity=severity, path=path,
-            subject=key, message=f"@{key}: the exception does not count, since {why}",
-            hint="store what stands in, or say in `instead` what does: abstract, secondary "
-                 f"(with `secondary: <key>`), excerpt (with `file: {EXCERPT_NAME}`) or nothing",
+            subject=key, message=say(
+                "@{citekey}: the exception does not count, since {why}", citekey=key, why=why
+            ),
+            hint=say(
+                "store what stands in, or say in `instead` what does: abstract, secondary "
+                "(with `secondary: <key>`), excerpt (with `file: {name}`) or nothing",
+                name=EXCERPT_NAME,
+            ),
         ))  # fmt: skip
     if found.moot:
         report = report.with_findings(Finding(
             gate=GATE, code="source-exception-stored", severity=INFO, path=path,
-            message=f"{len(found.moot)} work(s) with an exception now have a full copy stored, "
-                    "which the co-authors' pages show: "
-                    + ", ".join(f"@{key}" for key in found.moot),
-            hint=f"take their entries out of literature/{FILE}",
+            message=say(
+                "{count} work(s) with an exception now have a full copy stored, which the "
+                "co-authors' pages show: {works}",
+                count=len(found.moot), works=[f"@{key}" for key in found.moot],
+            ),
+            hint=say("take their entries out of literature/{file}", file=FILE),
         ))  # fmt: skip
     if found.uncited:
         report = report.with_findings(Finding(
             gate=GATE, code="source-exception-uncited", severity=WARN, path=path,
-            message=f"{len(found.uncited)} exception(s) are for a work the manuscript does not "
-                    "cite, or one that needs no copy (an @software or @dataset entry): "
-                    + ", ".join(f"@{key}" for key in found.uncited),
-            hint=f"take them out of literature/{FILE}, or put right the key they give",
+            message=say(
+                "{count} exception(s) are for a work the manuscript does not cite, or one that "
+                "needs no copy (an @software or @dataset entry): {works}",
+                count=len(found.uncited), works=[f"@{key}" for key in found.uncited],
+            ),
+            hint=say(
+                "take them out of literature/{file}, or put right the key they give", file=FILE
+            ),
         ))  # fmt: skip
     return report.with_counts(
         sources_cited=len(found.cited), sources_stored=len(found.stored),

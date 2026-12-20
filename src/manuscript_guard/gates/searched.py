@@ -54,6 +54,7 @@ from manuscript_guard.findings import FAIL, INFO, Finding
 from manuscript_guard.gates import authors, lookups
 from manuscript_guard.literature import names
 from manuscript_guard.literature.names import Authors, Name
+from manuscript_guard.said import anded, say
 
 #: The kinds of entry G7 says no registry has: a journal article.
 JUDGED_KINDS = frozenset({"article"})
@@ -127,11 +128,11 @@ def unsearchable(fields: dict[str, str]) -> str:
     """Why a reference with no identifier cannot be searched for, or "" where it can."""
     title = fields.get("title", "")
     if not title.strip():
-        return "it has no title to search for"
+        return say("it has no title to search for")
     if lookups.title_words(title) is None:
-        return "its title is mostly in another script than Latin"
+        return say("its title is mostly in another script than Latin")
     if len(search_words(title)) < MIN_SEARCH_WORDS:
-        return "its title has too few words to search for"
+        return say("its title has too few words to search for")
     return ""
 
 
@@ -406,21 +407,31 @@ def _cited_copy(fields: dict[str, str], lead: list[Work]) -> list[Work] | None:
 
 
 def _found(citekey, fields, cited, lead: list[Work], path, excuse) -> list[Finding]:
-    by = joined([w.source for w in lead])
-    verb = "has" if " and " not in by else "have"
+    by = authors.joined([w.source for w in lead])
+    one = len({w.source for w in lead}) == 1
     copy = _cited_copy(fields, lead)
     if copy is None:
         found = [lookups._finding(
             "reference-found",
-            f"@{citekey} has no DOI and no PMID; {by} {verb} several works of this title, "
-            f"year and first author ({_named(lead) or 'no identifier'}), and the cited "
-            "journal does not say which is cited",
+            say(
+                "@{citekey} has no DOI and no PMID; {registries} has several works of this "
+                "title, year and first author ({identifiers}), and the cited journal does not "
+                "say which is cited"
+                if one else
+                "@{citekey} has no DOI and no PMID; {registries} have several works of this "
+                "title, year and first author ({identifiers}), and the cited journal does not "
+                "say which is cited",
+                citekey=citekey,
+                registries=by,
+                identifiers=_named(lead) or say("no identifier"),
+            ),
             path,
             "give the entry the identifier of the copy it cites, from the journal it names",
             INFO,
         )]  # fmt: skip
         lists = [(w.source, w.people) for w in lead]
-        about = f"the works of this title ({_named(lead) or 'no identifier'})"
+        about = say("the works of this title ({identifiers})",
+                    identifiers=_named(lead) or say("no identifier"))  # fmt: skip
         return found + authors.judged(citekey, cited, lists, path, about)
     # An article and its own conference abstract can share title, year and first author:
     # PubMed's article, then a journal article, is the one whose identifiers are offered.
@@ -431,12 +442,20 @@ def _found(citekey, fields, cited, lead: list[Work], path, excuse) -> list[Findi
                         ("PMID", next((w.pmid for w in lead if w.pmid), None))):  # fmt: skip
         if value:
             offered.append(f"{kind} {value}")
-    by = joined([w.source for w in lead])
-    shown = " and ".join(offered) if offered else "no identifier"
+    by = authors.joined([w.source for w in lead])
+    one = len({w.source for w in lead}) == 1
     found = [lookups._finding(
         "reference-found",
-        f"@{citekey} has no DOI and no PMID; {by} {'has' if ' and ' not in by else 'have'} "
-        f"the work cited, with {shown}",
+        say(
+            "@{citekey} has no DOI and no PMID; {registries} has the work cited, with "
+            "{identifiers}"
+            if one else
+            "@{citekey} has no DOI and no PMID; {registries} have the work cited, with "
+            "{identifiers}",
+            citekey=citekey,
+            registries=by,
+            identifiers=anded(offered) if offered else say("no identifier"),
+        ),
         path,
         "add it to the entry in Zotero, then `manuscript-guard sync-bib` and `manuscript-guard "
         "lookup`: G7 then checks the reference by its identifier" if offered else
@@ -462,17 +481,12 @@ def _named(found: list[Work]) -> str:
     return ", ".join(dict.fromkeys([*pmids, *dois]))
 
 
-def joined(words: list[str]) -> str:
-    """"PubMed", "PubMed and Crossref", "PubMed, Crossref and OpenAlex"."""
-    words = list(dict.fromkeys(words))
-    return ", ".join(words[:-1]) + " and " + words[-1] if len(words) > 1 else "".join(words)
-
-
 def _by_others(citekey, title, cited, dated: list[Work], path) -> list[Finding]:
     """A work of the cited title and year whose first author is another person."""
     lists = [(w.source, w.people) for w in dated]
     firm = [w for w in dated if w.source != "OpenAlex"]
-    about = f"the work of this title ({_named(dated) or 'no identifier'})"
+    about = say("the work of this title ({identifiers})",
+                identifiers=_named(dated) or say("no identifier"))  # fmt: skip
     return authors.judged(citekey, cited, lists, path, about, may_fail=bool(firm))
 
 
@@ -480,18 +494,21 @@ def _open(fields: dict[str, str], record: dict[str, Any], year: int | None) -> s
     """Why "no registry has it" cannot be said, or "" where it can."""
     kind = fields.get("type", "").lower()
     if kind not in JUDGED_KINDS:
-        return f"a {kind or 'reference'} entry, which may be real and in no registry"
+        return say("a {type} entry, which may be real and in no registry" if kind
+                   else "a reference entry, which may be real and in no registry",
+                   type=kind)  # fmt: skip
     looked = date.fromisoformat(record["looked_up_on"]).year
     if year is not None and year < FIRST_JUDGED_YEAR:
-        return f"of {year}, before MEDLINE begins in {FIRST_JUDGED_YEAR}"
+        return say("of {year}, before MEDLINE begins in {first}", year=year,
+                   first=FIRST_JUDGED_YEAR)  # fmt: skip
     if year is not None and year > looked:
-        return f"of {year}, after it was looked up"
+        return say("of {year}, after it was looked up", year=year)
     answers = record["sources"]
     asked = [n for n in ("pubmed_search", "crossref_search") if n in answers]
     if len(asked) < 2:
-        return "PubMed and Crossref were not both asked"
+        return say("PubMed and Crossref were not both asked")
     if any(a.get("status") == "unresolvable" for n, a in answers.items() if n in SOURCES):
-        return "a registry did not answer"
+        return say("a registry did not answer")
     return ""
 
 
@@ -500,20 +517,34 @@ def _not_found(citekey, title, record, usable: list[Work], titled: list[Work], p
     near = ""
     if titled:
         work = titled[0]
-        near = (f"; {work.source} has a work of this title of "
-                f"{', '.join(map(str, sorted(set(work.years)))) or 'no year'} ({work.named})")
+        near = say(
+            "; {registry} has a work of this title of {years} ({work})" if work.years
+            else "; {registry} has a work of this title of no year ({work})",
+            registry=work.source, years=sorted(set(work.years)), work=work.named,
+        )  # fmt: skip
     elif usable:
         work = max(usable, key=lambda w: held(title, w))
-        near = (f"; the nearest, {work.named or work.source} {work.title!r}, is "
-                f"{held(title, work):.0%} alike")
+        near = say(
+            "; the nearest, {work} {title}, is {share} alike",
+            work=work.named or work.source, title=repr(work.title),
+            share=format(held(title, work), ".0%"),
+        )  # fmt: skip
     return lookups._finding(
         "reference-not-found",
-        f"@{citekey}: no registry has a work of this title and year: "
-        f"{joined(asked)} were searched and answered{near}",
+        say(
+            "@{citekey}: no registry has a work of this title and year: "
+            "{registries} were searched and answered{near}",
+            citekey=citekey,
+            registries=authors.joined(asked),
+            near=near,
+        ),
         path,
-        "check that the work exists and that the title and year are written as published; a "
-        "real work no registry indexes is said so under `lookup.not_indexed` in paper.yaml "
-        f"({citekey}: <why>)",
+        say(
+            "check that the work exists and that the title and year are written as published; a "
+            "real work no registry indexes is said so under `lookup.not_indexed` in paper.yaml "
+            "({citekey}: <why>)",
+            citekey=citekey,
+        ),
         FAIL,
     )
 

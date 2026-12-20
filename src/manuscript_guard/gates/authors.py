@@ -34,6 +34,7 @@ from pathlib import Path
 from manuscript_guard.findings import WARN, Finding
 from manuscript_guard.gates import lookups
 from manuscript_guard.literature.names import INITIALS, SUFFIXES, Authors, Name
+from manuscript_guard.said import in_turn, say
 
 #: Words a family name may start with that say nothing of whose it is.
 PARTICLES = frozenset({
@@ -182,16 +183,21 @@ def compare(
 
 def shown(families: Sequence[str], most: int = 6) -> str:
     """A list of family names as a message gives it."""
-    names = ", ".join(families[:most])
-    return names + (f" and {len(families) - most} more" if len(families) > most else "")
+    if len(families) <= most:
+        return ", ".join(families)
+    return say("{names} and {count} more", names=list(families[:most]),
+               count=len(families) - most)  # fmt: skip
 
 
 _HINT = "correct the authors in Zotero, then `manuscript-guard sync-bib`"
 
 
-def _joined(words: list[str]) -> str:
+def joined(words: Sequence[str]) -> str:
+    """"PubMed", "PubMed and Crossref", "PubMed, Crossref and OpenAlex"."""
     words = list(dict.fromkeys(words))
-    return ", ".join(words[:-1]) + " and " + words[-1] if len(words) > 1 else "".join(words)
+    if len(words) < 2:
+        return "".join(words)
+    return say("{names} and {last}", names=words[:-1], last=words[-1])
 
 
 def judged(
@@ -210,31 +216,49 @@ def judged(
                    [source == "PubMed" for source, _names in lists])  # fmt: skip
     if not said.compared:
         return []
-    keeping = _joined([source for source, names in lists if _people(names)])
+    keeping = joined([source for source, names in lists if _people(names)])
     if said.disjoint:
         mine = shown([p.family for p in _people(cited.names)])
-        message = (
-            f"@{citekey}: none of the cited authors ({mine}) is among those {keeping} list "
-            f"for {about}: {shown(said.listed)}"
-        )
+        message = say(
+            "@{citekey}: none of the cited authors ({cited}) is among those {registries} list "
+            "for {work}: {listed}",
+            citekey=citekey, cited=mine, registries=keeping, work=about,
+            listed=shown(said.listed),
+        )  # fmt: skip
         if may_fail:
             return [lookups._finding("reference-authors-disjoint", message, path,
                                      "the entry names other people than the work it "
-                                     "describes: " + _HINT)]  # fmt: skip
+                                     "describes: correct the authors in Zotero, then "
+                                     "`manuscript-guard sync-bib`")]  # fmt: skip
         return [lookups._finding("reference-authors-differ", message, path, _HINT, WARN)]
     parts = []
     if not said.first:
-        parts.append(
-            f"the cited first author, {_people(cited.names)[0].family}, is not first on the "
-            f"list {keeping} keep for {about}, which begins with {said.listed[0]}"
-        )
+        parts.append(say(
+            "the cited first author, {cited}, is not first on the list {registries} keep for "
+            "{work}, which begins with {listed}",
+            cited=_people(cited.names)[0].family, registries=keeping, work=about,
+            listed=said.listed[0],
+        ))  # fmt: skip
     if said.missing:
-        verb = "is" if len(said.missing) == 1 else "are"
-        parts.append(f"{shown(said.missing)} {verb} on no list of its authors")
+        parts.append(say(
+            "{name} is on no list of its authors" if len(said.missing) == 1
+            else "{names} are on no list of its authors",
+            name=said.missing[0], names=shown(said.missing),
+        ))  # fmt: skip
     if not parts:
         return []
-    message = f"@{citekey}: " + "; ".join(parts)
+    message = say("@{citekey}: {said}", citekey=citekey, said=in_turn(parts))
     return [lookups._finding("reference-authors-differ", message, path, _HINT, WARN)]
 
 
-__all__ = ["LETTERS", "PARTICLES", "Compared", "compare", "judged", "name_words", "same", "shown"]
+__all__ = [
+    "LETTERS",
+    "PARTICLES",
+    "Compared",
+    "compare",
+    "joined",
+    "judged",
+    "name_words",
+    "same",
+    "shown",
+]

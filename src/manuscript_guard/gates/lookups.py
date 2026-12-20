@@ -43,6 +43,7 @@ from manuscript_guard.literature import names
 from manuscript_guard.literature.bibfile import read_entries
 from manuscript_guard.literature.lookups import answers_digest, record_path
 from manuscript_guard.literature.written import ARXIV_DOI, binding
+from manuscript_guard.said import anded, in_turn, say
 
 GATE = "G7"
 BIB_FILE = "references.bib"
@@ -245,12 +246,20 @@ def _read(project: Project, citekey: str) -> tuple[dict[str, Any] | None, Report
     if not report.ok:
         return None, report
     if document["citekey"] != citekey:
-        message = f"the record for @{citekey} is the record of @{document['citekey']}"
+        message = say(
+            "the record for @{citekey} is the record of @{other}",
+            citekey=citekey,
+            other=document["citekey"],
+        )
         return None, Report((_finding("lookup-record-misfiled", message, path, _REDO),))
     try:
         date.fromisoformat(document["looked_up_on"])
     except ValueError:
-        message = f"@{citekey}: the lookup date {document['looked_up_on']!r} is no date"
+        message = say(
+            "@{citekey}: the lookup date {date} is no date",
+            citekey=citekey,
+            date=repr(document["looked_up_on"]),
+        )
         return None, Report((_finding("lookup-record-unreadable", message, path, _REDO),))
     return document, Report()
 
@@ -258,7 +267,7 @@ def _read(project: Project, citekey: str) -> tuple[dict[str, Any] | None, Report
 _REDO = "run `manuscript-guard lookup --again` to write the record again"
 #: Answers read for a work's types and links only, never for what is known of it, by the
 #: words a message names them with.
-_SIDE_ANSWERS = {"pubmed_by_doi": "PubMed by the DOI"}  # as `lookup` names it (run.py)
+_SIDE_ANSWERS = {"pubmed_by_doi": say("PubMed by the DOI")}  # as `lookup` names it (run.py)
 
 
 def check_lookups(project: Project, cited: list[str], literature: Any = None) -> Report:
@@ -292,7 +301,7 @@ def check_lookups(project: Project, cited: list[str], literature: Any = None) ->
             why = (f"paper.yaml: {not_indexed[citekey]}" if citekey in not_indexed
                    else searched.unsearchable(fields))  # fmt: skip
             if why:
-                unchecked.append(f"@{citekey} ({why})")
+                unchecked.append(say("@{citekey} ({why})", citekey=citekey, why=why))
                 continue
         if not record_path(project, citekey).exists():
             missing.append(citekey)
@@ -309,7 +318,7 @@ def check_lookups(project: Project, cited: list[str], literature: Any = None) ->
                              deposits)
         report = report.merge(judged)
         if why:
-            unchecked.append(f"@{citekey} ({why})")
+            unchecked.append(say("@{citekey} ({why})", citekey=citekey, why=why))
     report = report.merge(_unlooked(missing, stale, max_age, project))
     report = report.merge(_unchecked(unchecked, project))
     if literature is not None:
@@ -331,8 +340,8 @@ def _unchecked(unchecked: list[str], project: Project) -> Report:
         return Report()
     return Report((_finding(
         "reference-unchecked",
-        f"{len(unchecked)} cited reference(s) with no DOI and no PMID could not be checked "
-        "against a registry: " + ", ".join(unchecked),
+        say("{count} cited reference(s) with no DOI and no PMID could not be checked against a "
+            "registry: {works}", count=len(unchecked), works=unchecked),
         project.path("literature") / BIB_FILE,
         "give each an identifier in Zotero where it has one, or check it by hand",
         INFO,
@@ -346,8 +355,11 @@ def _unlooked(missing: list[str], stale: list[str], max_age: int, project: Proje
         found.append(
             _finding(
                 "lookup-missing",
-                f"{len(missing)} cited reference(s) were never looked up: "
-                + ", ".join(f"@{k}" for k in missing),
+                say(
+                    "{count} cited reference(s) were never looked up: {works}",
+                    count=len(missing),
+                    works=[f"@{k}" for k in missing],
+                ),
                 where,
                 "run `manuscript-guard lookup` to ask the registries whether each exists, "
                 "names the cited work and still stands; one with no identifier is searched "
@@ -359,8 +371,12 @@ def _unlooked(missing: list[str], stale: list[str], max_age: int, project: Proje
         found.append(
             _finding(
                 "lookup-stale",
-                f"{len(stale)} reference(s) were looked up more than {max_age} days ago: "
-                + ", ".join(f"@{k}" for k in stale),
+                say(
+                    "{count} reference(s) were looked up more than {days} days ago: {works}",
+                    count=len(stale),
+                    days=max_age,
+                    works=[f"@{k}" for k in stale],
+                ),
                 where,
                 "a work can be retracted after it is cited; `manuscript-guard lookup "
                 "--again` asks again",
@@ -378,7 +394,11 @@ def _pages(citekey: str, fields: dict[str, str], bib: Path) -> Report:
         (
             _finding(
                 "pages-placeholder",
-                f"@{citekey}: the pages are {pages!r}, which a reference list should not print",
+                say(
+                    "@{citekey}: the pages are {pages}, which a reference list should not print",
+                    citekey=citekey,
+                    pages=repr(pages),
+                ),
                 bib,
                 "fill them in Zotero once the work is paginated, then `manuscript-guard "
                 "sync-bib`",
@@ -408,9 +428,13 @@ def _judge(
             (
                 _finding(
                     "lookup-record-edited",
-                    f"@{citekey}: the record was changed after `lookup` wrote it",
+                    say(
+                        "@{citekey}: the record was changed after `lookup` wrote it",
+                        citekey=citekey,
+                    ),
                     path,
-                    "what a registry said is not the author's to edit; " + _REDO,
+                    "what a registry said is not the author's to edit; run "
+                    "`manuscript-guard lookup --again` to write the record again",
                 ),
             )
         ), ""
@@ -420,7 +444,11 @@ def _judge(
         found.append(
             _finding(
                 "lookup-date-future",
-                f"@{citekey}: looked up on {looked_on.isoformat()}, which has not come yet",
+                say(
+                    "@{citekey}: looked up on {date}, which has not come yet",
+                    citekey=citekey,
+                    date=looked_on.isoformat(),
+                ),
                 path,
                 _REDO,
             )
@@ -431,7 +459,10 @@ def _judge(
         found.append(
             _finding(
                 "lookup-entry-changed",
-                f"@{citekey}: the entry changed in references.bib after it was looked up",
+                say(
+                    "@{citekey}: the entry changed in references.bib after it was looked up",
+                    citekey=citekey,
+                ),
                 path,
                 "`manuscript-guard lookup` looks up a changed entry again",
                 WARN,
@@ -449,12 +480,17 @@ def _judge(
         # cited (round 1 of #493).
         asked = [name for name in answers if name not in _SIDE_ANSWERS]
         nothing = bool(asked) and all(name in late for name in asked)
-        named = ", ".join(_SIDE_ANSWERS.get(name, name) for name in late)
         found.append(
             _finding(
                 "lookup-unresolvable",
-                f"@{citekey}: no answer from {named} when it was looked up"
-                + (", so nothing is known of it" if nothing else ""),
+                say(
+                    "@{citekey}: no answer from {registries} when it was looked up, so nothing "
+                    "is known of it"
+                    if nothing
+                    else "@{citekey}: no answer from {registries} when it was looked up",
+                    citekey=citekey,
+                    registries=[_SIDE_ANSWERS.get(name, name) for name in late],
+                ),
                 path,
                 "`manuscript-guard lookup` asks again for an answer that did not come",
                 WARN if nothing else INFO,
@@ -486,9 +522,10 @@ def _authors(citekey, fields, cited, answers, path, found: list[Finding]) -> lis
     lists = [(label, names.recorded(_found(answers, name).get("authors", [])))
              for name, label in (("crossref", "Crossref"), ("pubmed", "PubMed"))
              if _found(answers, name)]  # fmt: skip
-    which = " and ".join(f"{k} {v}" for k, v in (("DOI", doi_of(fields)),
-                                                 ("PMID", pmid_of(fields))) if v)  # fmt: skip
-    return authors.judged(citekey, cited, lists, path, f"the work of its {which}")
+    which = anded([f"{k} {v}" for k, v in (("DOI", doi_of(fields)),
+                                           ("PMID", pmid_of(fields))) if v])  # fmt: skip
+    return authors.judged(citekey, cited, lists, path,
+                          say("the work of its {identifier}", identifier=which))  # fmt: skip
 
 
 def _found(answers: dict[str, Any], name: str) -> dict[str, Any]:
@@ -535,23 +572,29 @@ def _since(citekey: str, answers: dict[str, Any], path: Path, looked_on: str) ->
     `reference-not-the-work`. Each says the registry, the field and the day it was read."""
     notices = _found(answers, "crossref").get("updated_by", [])
     found = []
-    for code, kinds, kind, severity, said, hint in (
-        ("reference-updated", UPDATING, "Update in", WARN, "has a later version",
+    for code, kinds, kind, severity, hint in (
+        ("reference-updated", UPDATING, "Update in", WARN,
          "cite the latest version, and check that what is cited from it is still in it"),
-        ("reference-corrected", CORRECTING, "Erratum in", INFO, "has been corrected",
+        ("reference-corrected", CORRECTING, "Erratum in", INFO,
          "read the correction, and check that what is cited is not what it corrects"),
     ):  # fmt: skip
         where = [
-            f"Crossref's `updated-by` lists {_a(n['type'].replace('_', ' '))}"
-            + (f" (doi:{n['doi']}{', ' + n['date'] if n.get('date') else ''})"
-               if n.get("doi") else "")
+            say("Crossref's `updated-by` lists {notice}{at}",
+                notice=_a(n["type"].replace("_", " ")),
+                at=f" (doi:{n['doi']}{', ' + n['date'] if n.get('date') else ''})"
+                if n.get("doi") else "")
             for n in notices if n["type"] in kinds
         ]  # fmt: skip
-        where += [f'{label} lists "{kind}"{_pointed(link)}' for label, link in
-                  _links(answers, kind)]  # fmt: skip
+        where += [say('{registry} lists "{field}"{at}', registry=label, field=kind,
+                      at=_pointed(link)) for label, link in _links(answers, kind)]  # fmt: skip
         if where:
             found.append(_finding(
-                code, f"@{citekey} {said}: {'; '.join(where)}; looked up on {looked_on}",
+                code, say(
+                    "@{citekey} has a later version: {where}; looked up on {date}"
+                    if code == "reference-updated" else
+                    "@{citekey} has been corrected: {where}; looked up on {date}",
+                    citekey=citekey, where=in_turn(where), date=looked_on,
+                ),
                 path, hint, severity,
             ))  # fmt: skip
     return found
@@ -672,17 +715,26 @@ def _secondary_sources(project: Project, literature: Any,
         if severity is None:
             continue
         types, pmid, by_doi = typed
-        shown = ", ".join(t for t in types if t not in GENERIC)
-        whose = f"PMID {pmid}" + (", which PubMed gives its DOI" if by_doi else "")
-        keys = ", ".join(f"lit.{v.key}" for v in values)
-        said = ("a work that reports what other studies measured" if severity == WARN else
-                "most such works report what other studies measured, though a work typed "
-                "only as a review may be a systematic review indexed before PubMed had a "
-                "type for one")  # fmt: skip
+        whose = (say("PMID {pmid}, which PubMed gives its DOI", pmid=pmid) if by_doi
+                 else f"PMID {pmid}")  # fmt: skip
+        said = (say("a work that reports what other studies measured") if severity == WARN else
+                say(
+                    "most such works report what other studies measured, though a work typed "
+                    "only as a review may be a systematic review indexed before PubMed had a "
+                    "type for one"
+                ))  # fmt: skip
         found.append(Finding(
             gate=GATE, code="number-from-secondary-source", severity=severity,
-            message=f"{keys}: quoted from @{citekey}, which PubMed types as {shown} "
-            f"(`pubtype` of {whose}, looked up on {record['looked_up_on']}): {said}",
+            message=say(
+                "{keys}: quoted from @{citekey}, which PubMed types as {types} "
+                "(`pubtype` of {record}, looked up on {date}): {said}",
+                keys=[f"lit.{v.key}" for v in values],
+                citekey=citekey,
+                types=[t for t in types if t not in GENERIC],
+                record=whose,
+                date=record["looked_up_on"],
+                said=said,
+            ),
             path=values[0].source,
             hint="quote the value from the study that measured it, or from a systematic "
             "review or meta-analysis, and cite that work; PubMed's types are its "
@@ -705,7 +757,7 @@ def _standing(citekey, fields, answers, path, excuse) -> list[Finding]:
         *(["Crossref"] if retracting and not withdrawn_preprint else []),
         *(["OpenAlex"] if openalex.get("is_retracted") is True else []),
         *(["PubMed"] if _retracted_in(pubmed) else []),
-        *([f"PubMed (PMID {by_doi.get('pmid')}, found by the DOI)"]
+        *([say("PubMed (PMID {pmid}, found by the DOI)", pmid=by_doi.get("pmid"))]
           if _retracted_in(by_doi) else []),
     ]  # fmt: skip
     found = []
@@ -714,41 +766,63 @@ def _standing(citekey, fields, answers, path, excuse) -> list[Finding]:
         detail = ""
         if notice:
             dated = f", {notice['date']}" if notice.get("date") else ""
-            detail = f" (notice doi:{notice['doi']}{dated})"
+            detail = say(" (notice doi:{doi}{dated})", doi=notice["doi"], dated=dated)
         if excuse:
             found.append(_finding(
                 "reference-retracted-cited",
-                f"@{citekey} is retracted{detail}, and cited knowingly: {excuse}",
+                say(
+                    "@{citekey} is retracted{detail}, and cited knowingly: {excuse}",
+                    citekey=citekey,
+                    detail=detail,
+                    excuse=excuse,
+                ),
                 path, "paper.yaml, `lookup.cited_as_retracted`", INFO,
             ))  # fmt: skip
         else:
             found.append(_finding(
                 "reference-retracted",
-                f"@{citekey} is retracted, by what {' and '.join(said_by)} say{detail}",
+                say(
+                    "@{citekey} is retracted, by what {registries} say{detail}",
+                    citekey=citekey,
+                    registries=anded(said_by),
+                    detail=detail,
+                ),
                 path,
-                "cite other evidence; where the paper discusses the retracted work itself, "
-                f"say why under `lookup.cited_as_retracted` in paper.yaml ({citekey}: <why>)",
+                say(
+                    "cite other evidence; where the paper discusses the retracted work itself, "
+                    "say why under `lookup.cited_as_retracted` in paper.yaml ({citekey}: <why>)",
+                    citekey=citekey,
+                ),
             ))  # fmt: skip
     if withdrawn_preprint:
         found.append(_finding(
-            "preprint-withdrawn", f"@{citekey} is a preprint its server has withdrawn",
+            "preprint-withdrawn", say(
+                "@{citekey} is a preprint its server has withdrawn", citekey=citekey
+            ),
             path, "cite the published version if there is one, or other evidence", WARN,
         ))  # fmt: skip
     concerns = sorted({n["type"].replace("_", " ") for n in notices if n["type"] in CONCERNING})
     # PubMed's own link to an expression of concern, said with where it was read.
-    linked = [f"PubMed's \"Expression of concern in\"{_pointed(link)}"
+    linked = [say("PubMed's \"Expression of concern in\"{at}", at=_pointed(link))
               for _label, link in _links(answers, "Expression of concern in")]  # fmt: skip
     if concerns or linked:
         found.append(_finding(
             "reference-under-concern",
-            f"@{citekey} carries a notice: {', '.join([*concerns, *linked])}",
+            say(
+                "@{citekey} carries a notice: {notices}",
+                citekey=citekey,
+                notices=[*concerns, *linked],
+            ),
             path, "read the notice before relying on the work", WARN,
         ))  # fmt: skip
     if published_as(answers):
-        published = ", ".join(f"doi:{d}" for d in published_as(answers))
         found.append(_finding(
             "preprint-published",
-            f"@{citekey} is a preprint, published since as {published}",
+            say(
+                "@{citekey} is a preprint, published since as {works}",
+                citekey=citekey,
+                works=[f"doi:{d}" for d in published_as(answers)],
+            ),
             path, "cite the published version, and check that what is cited is still in it",
             WARN,
         ))  # fmt: skip
@@ -770,24 +844,40 @@ def _identity(citekey, fields, answers, path, excuse,
         hint = "correct the DOI in Zotero, then `manuscript-guard sync-bib`"
         if doi in issued:
             on = str(issued[doi].get("published_on", ""))[:10]
-            hint = (f"it is this project's own deposit, published{f' on {on}' if on else ''} "
-                    "after it was looked up: `manuscript-guard lookup --again` asks again")
+            hint = say(
+                "it is this project's own deposit, published on {date} after it was looked up: "
+                "`manuscript-guard lookup --again` asks again"
+                if on else
+                "it is this project's own deposit, published after it was looked up: "
+                "`manuscript-guard lookup --again` asks again",
+                date=on,
+            )  # fmt: skip
         found.append(_finding(
             "doi-unregistered",
-            f"@{citekey}: no registry has the DOI {doi}: not Crossref, not DataCite, not "
-            "doi.org",
+            say(
+                "@{citekey}: no registry has the DOI {doi}: not Crossref, not DataCite, not "
+                "doi.org",
+                citekey=citekey,
+                doi=doi,
+            ),
             path, hint,
         ))  # fmt: skip
     if answers.get("pubmed", {}).get("status") == "absent":
         found.append(_finding(
             "pmid-unknown",
-            f"@{citekey}: PubMed has no PMID {pmid_of(fields)}",
+            say(
+                "@{citekey}: PubMed has no PMID {pmid}",
+                citekey=citekey,
+                pmid=pmid_of(fields),
+            ),
             path, "correct the PMID in Zotero, then `manuscript-guard sync-bib`",
         ))  # fmt: skip
     not_the_work = _not_the_work(fields, crossref, pubmed)
     if not_the_work and not excuse:
         found.append(_finding(
-            "reference-not-the-work", f"@{citekey}: {not_the_work}", path,
+            "reference-not-the-work", say(
+                "@{citekey}: {said}", citekey=citekey, said=not_the_work
+            ), path,
             "cite the work itself; where the paper means to cite the notice, say why under "
             "`lookup.cited_as_retracted` in paper.yaml",
         ))  # fmt: skip
@@ -812,8 +902,13 @@ def _identity(citekey, fields, answers, path, excuse,
     ):
         found.append(_finding(
             "reference-title-mismatch",
-            f"@{citekey}: the identifier names {best[1]!r}, which holds {best[0]:.0%} of the "
-            f"cited title's words",
+            say(
+                "@{citekey}: the identifier names {title}, which holds {share} of the "
+                "cited title's words",
+                citekey=citekey,
+                title=repr(best[1]),
+                share=format(best[0], ".0%"),
+            ),
             path, "the identifier or the title is another work's: correct the entry in Zotero",
         ))  # fmt: skip
     if pubmed and doi_of(fields):
@@ -828,16 +923,19 @@ def _not_the_work(fields, crossref, pubmed) -> str:
     notices = [n for n in crossref.get("update_to", []) if n["type"] in NOTICES]
     if notices:
         notice = notices[0]
-        about = f" for doi:{notice['doi']}" if notice.get("doi") else ""
-        return f"the DOI is a {notice['type'].replace('_', ' ')} notice{about}, not the work"
+        return say(
+            "the DOI is a {notice} notice for doi:{doi}, not the work" if notice.get("doi")
+            else "the DOI is a {notice} notice, not the work",
+            notice=notice["type"].replace("_", " "), doi=notice.get("doi"),
+        )  # fmt: skip
     registered = crossref.get("type", "")
     if registered in SERIES or registered == "component" or (
         registered in VOLUMES and kind not in CITES_A_VOLUME
     ):
-        return f"the DOI is a {registered.replace('-', ' ')}, not one work in it"
+        return say("the DOI is a {type}, not one work in it", type=registered.replace("-", " "))
     notices = sorted(PUBMED_NOTICES & set(pubmed.get("pubtypes", [])))
     if notices:
-        return f"the PMID is a notice ({', '.join(notices)}), not the work"
+        return say("the PMID is a notice ({types}), not the work", types=notices)
     return ""
 
 
@@ -846,14 +944,19 @@ def _pmid_and_doi(citekey, fields, pubmed, path) -> list[Finding]:
     if pubmed.get("doi"):
         if pubmed["doi"] == doi:
             return []
-        said = f"PubMed gives PMID {pmid_of(fields)} the DOI {pubmed['doi']}, not {doi}"
+        said = say(
+            "PubMed gives PMID {pmid} the DOI {doi}, not {cited}",
+            pmid=pmid_of(fields),
+            doi=pubmed["doi"],
+            cited=doi,
+        )
     else:
         best = _best(fields.get("title", ""), [pubmed.get("title", "")])
         if not best or best[0] >= TITLE_HELD:
             return []
-        said = f"the PMID names {best[1]!r}, another title than the entry's"
+        said = say("the PMID names {title}, another title than the entry's", title=repr(best[1]))
     return [_finding(
-        "pmid-names-another-work", f"@{citekey}: {said}", path,
+        "pmid-names-another-work", say("@{citekey}: {said}", citekey=citekey, said=said), path,
         "the PMID or the DOI is another work's: correct the entry in Zotero",
     )]  # fmt: skip
 
@@ -874,10 +977,14 @@ def _year(citekey, fields, crossref, datacite, pubmed, path) -> list[Finding]:
     )
     if cited is None or not years or any(abs(cited - y) <= YEAR_SLACK for y in years):
         return []
-    shown = ", ".join(str(y) for y in sorted(set(years)))
     return [_finding(
         "reference-year-mismatch",
-        f"@{citekey}: cited as {cited}, and the identifier's work is of {shown}",
+        say(
+            "@{citekey}: cited as {cited}, and the identifier's work is of {years}",
+            citekey=citekey,
+            cited=cited,
+            years=sorted(set(years)),
+        ),
         path, "the year or the identifier is another work's: correct the entry in Zotero",
     )]  # fmt: skip
 
@@ -894,16 +1001,22 @@ def _details(citekey, fields, crossref, path) -> list[Finding]:
     differ = []
     volume, registered = fields.get("volume", "").strip(), crossref.get("volume", "")
     if volume and registered and volume.casefold() != registered.strip().casefold():
-        differ.append(f"volume {volume}, registered {registered}")
+        differ.append(say("volume {cited}, registered {registered}", cited=volume,
+                          registered=registered))  # fmt: skip
     cited = _first_page(fields.get("pages", "") or fields.get("eid", ""))
     known = [p for p in (_first_page(crossref.get("page", "")),
                          crossref.get("article_number", "").casefold()) if p]  # fmt: skip
     if cited and known and cited not in known:
-        differ.append(f"first page or number {cited}, registered {' or '.join(known)}")
+        differ.append(say(
+            "first page or number {cited}, registered {registered} or {number}"
+            if len(known) > 1 else "first page or number {cited}, registered {registered}",
+            cited=cited, registered=known[0], number=known[-1],
+        ))  # fmt: skip
     if not differ:
         return []
     return [_finding(
-        "reference-details-differ", f"@{citekey}: " + "; ".join(differ), path,
+        "reference-details-differ",
+        say("@{citekey}: {said}", citekey=citekey, said=in_turn(differ)), path,
         "correct the entry in Zotero if the registry is right", WARN,
     )]  # fmt: skip
 

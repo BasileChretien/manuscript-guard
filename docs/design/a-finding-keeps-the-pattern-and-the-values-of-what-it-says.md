@@ -69,6 +69,8 @@ before. The suite holds the printed text and the keys, as it did.
 ## The order of the work
 
 First the sentence, the list and the count, with the checks on numbers and results (G2, and G0 on
-the results files). Then the other gates, the audit's and compare's own items, which change a
-gate's message before they print it and give no `said` yet, and what is said of a paper's
-settings and records, until the count is empty.
+the results files). Second, G7's findings on the works cited. Where several things are wrong
+with one reference, `said.in_turn` joins them with a semicolon and `said.anded` with "and", each
+part keeping its own pattern. Then the other gates, the audit's and compare's own items, which
+change a gate's message before they print it and give no `said` yet, and what is said of a
+paper's settings and records, until the count is empty.

@@ -162,7 +162,8 @@ renames it and every citation using it stops resolving. Without Zotero the key c
 `literature/references.bib`, and `check` warns that it could not tell whether keys are
 pinned.
 
-Then confirm the chain holds:
+`manuscript-guard record value` writes the entry for you, and nothing where `check` would fail
+it. Then confirm the chain holds:
 
 ```bash
 manuscript-guard check
@@ -247,7 +248,7 @@ manuscript-guard passages --missing          # --json gives each sentence exactl
 
 For each, read the work's stored source and copy the words that say what the sentence says,
 **verbatim**, marking words left out with `[...]`. Then add an entry to
-`literature/passages.yaml`:
+`literature/passages.yaml`, by hand or with `manuscript-guard record passage`:
 
 ```yaml
 schema: manuscript-guard/passages/1

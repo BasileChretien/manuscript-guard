@@ -1,9 +1,9 @@
 # manuscript-guard's tools in Claude Desktop and other agents
 
 `manuscript-guard mcp` gives an agent that speaks the Model Context Protocol (MCP), such as
-Claude Desktop, tools to read one paper, build its document and gather its sources. Each tool
-runs one of manuscript-guard's own commands in the paper's folder, so the agent sees what you
-would see at a terminal.
+Claude Desktop, tools to read one paper, build its document, gather its sources and record what
+they say. Each tool runs one of manuscript-guard's own commands in the paper's folder, so the
+agent sees what you would see at a terminal.
 
 In Claude Code, the plugin does more: it brings the skills and the hooks
 ([agent-tools.md](agent-tools.md)). An MCP server has neither.
@@ -46,14 +46,18 @@ manuscript-guard the first time. If you installed manuscript-guard with pip, add
 | `compare_versions` | compares two versions of a paper | `compare --json` |
 | `build_document` | builds the Word document, or the PDF of a LaTeX manuscript, where every gate passes | `build` |
 | `gather_sources` | copies the cited works from your Zotero into `literature/sources/` | `sync-sources --no-fetch` |
+| `record_value` | records a number of a cited work with the quotation that states it, in `literature/ledger.yaml` | `record value` |
+| `record_passage` | records the passage that supports a citing sentence, in `literature/passages.yaml` | `record passage` |
 
-`build_document` and `gather_sources` write files. `check` and `next_step` keep a cache in the
-build folder, and the others change nothing. `gather_sources` looks on the web for the works Zotero has
-none of only where the agent sets `from_the_web`, and it is told to ask you first: their DOIs
-and other identifiers then go to OpenAlex, Europe PMC, arXiv, Crossref and the publishers, the
-copies they point to are downloaded, and the web address of an entry is asked, or the Wayback
-Machine for it. The first build that asks Zotero for the citations downloads the filter it does
-so with.
+The last four write files. `check` and `next_step` keep a cache in the build folder, and the
+others change nothing. `record_value` and `record_passage` write nothing where the quotation or
+the passage is not in the stored copy of the work. They cannot say that a passage supports its
+sentence: you judge that, in the co-author checker. `gather_sources` looks on the web for the
+works Zotero has none of only where the agent sets `from_the_web`, and it is told to ask you
+first: their DOIs and other identifiers then go to OpenAlex, Europe PMC, arXiv, Crossref and the
+publishers, the copies they point to are downloaded, and the web address of an entry is asked,
+or the Wayback Machine for it. The first build that asks Zotero for the citations downloads the
+filter it does so with.
 
 ## What it will not do
 
@@ -66,15 +70,17 @@ so with.
   it or something in it is a link out of your paper's folder, `build_document`, `check` and
   `next_step` are refused, each for the part it writes in. `gather_sources` is refused where
   `literature/sources/` or its record stands elsewhere, and not for a PDF there that is a link:
-  a copy takes the link's place and leaves the file it led to. The tools that change nothing
-  still run. Outside your paper's folder there are only temporary files, and the record
-  manuscript-guard keeps of an error of its own ([failures.md](failures.md)).
+  it is kept as yours, and the file it leads to is never written. `record_value` is refused where
+  `literature/ledger.yaml` stands elsewhere, and `record_passage` where `literature/passages.yaml`
+  does. The tools that change nothing still run. Outside your paper's folder there are only
+  temporary files, and the record manuscript-guard keeps of an error of its own
+  ([failures.md](failures.md)).
 - **What only you can do has no tool.** None approves or signs, records your answer or your
   judgement, changes a setting, installs a program, runs an analysis script, or sends the paper
   or a question about it to anyone. The agent is told to give you the command to run yourself.
 - **A failing gate stops the build.** There is no tool that builds without the checks.
 
-Your application may ask you before each tool runs. The two that write are marked as writing.
+Your application may ask you before each tool runs. The four that write are marked as writing.
 
 What a tool returns goes to the model your application uses, as everything in the conversation
 does: the findings quote your manuscript. Data held in a [vault](vault.md) is outside the folder

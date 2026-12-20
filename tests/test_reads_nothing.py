@@ -147,6 +147,10 @@ COMMANDS = {
                  argv=("next", "{project}")),
     "palettes": Zero("the palettes shipped with the toolkit, nothing of a project",
                      why="it lists them all, and says so when a filter leaves none (exit 1)"),
+    "record": Zero("the stored copy of the work it is given, and for a passage the sentence",
+                   exits=2, argv=("record", "passage", "{project}", "--citekey", "a2020",
+                                  "--locator", "p. 1", "--sentence", "It rose.",
+                                  "--passage", "The rate rose in each year")),
     "passages": Zero("the sentences that cite, and the passages recorded for them",
                      why="it prints how many cited statements carry a passage, 0 of 0 "
                      "included"),
@@ -344,6 +348,9 @@ LATEX = {
     "deposit": ("reads", ("deposit", "{project}", "--target", "arxiv", "--bundle", "preprint")),
     "palettes": ("no manuscript", ("palettes",)),
     "passages": ("reads", ("passages", "{project}")),
+    # It finds the citing sentence as `passages` does.
+    "record": ("reads", ("record", "passage", "{project}", "--citekey", "a2020", "--locator",
+                         "p. 1", "--sentence", "It rose.", "--passage", "The rate rose")),
     "proof": ("refuses", ("proof", "{project}/proof.pdf", "{project}")),
     # Its claims are G7's cited sentences, which read LaTeX from step 8; its proposals as
     # Word comments are written into a Markdown manuscript's build, as `review --suggestions`'

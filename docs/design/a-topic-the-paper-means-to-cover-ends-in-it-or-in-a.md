@@ -88,8 +88,26 @@ Which sections hold a topic is read as the build prints them, the supplement's t
 manuscript's: a value's display and an emitted table's caption and cells count, and a citation's
 key, a comment, a link's destination and a binding's name do not.
 
+**Which section only announces** is told by its title and its place (`text/announcing.py`), since a
+paper it gets wrong either fails for a topic it covers or passes for one it dropped:
+
+- A title names the opening where it says nothing but that: "1. Introduction", "Background and
+  aims", "Introduction: old medicines". "Background therapy with lithium", "Abstract reasoning
+  under lithium" and "Introduction of lithium into practice" are sections of the body. "Introduction
+  to kidney injury" is the opening where no section of the body came before it.
+- An Introduction or an Abstract announces wherever it stands, a chapter's too. The others do as
+  sections of the paper's own, under its typed title or under nothing.
+- The typed title is the one heading over the paper's sections. References, an appendix, tables and
+  a journal's statements may stand beside it and change nothing.
+- **Text under no heading** is what a letter is made of, and `where` calls it `main text`, or
+  `supplement` in a supplement. Where a paper's Methods, or sections longer than that text, come
+  after it, it is the paper's Introduction without its heading, as some journals print one, and
+  covers nothing.
+
 An agent's edit that leaves a topic out, changes why, or takes a topic off the list is put to the
-author by the write hook, as a currency decision is (`hooks_write.py`).
+author by the write hook, as a currency decision is (`hooks_write.py`). The hook compares the list
+before the edit with the list after it. Codex hands over a patch and not the file it leaves, so the
+patch is applied to a copy first, as Codex applies it (`hooks_patch.py`).
 
 ## What a reviewer says is missing
 
@@ -114,9 +132,14 @@ name any finding, marked or not.
 - Nothing is guessed: every check rests on a word, a section or a finding somebody wrote down.
 - A topic's word is found in any case, with or without its accents, its hyphens read as spaces,
   over a line break and through emphasis, at the start of a word and with any ending: "antibiotic"
-  finds "antibiotics". One of four letters or fewer is found only whole, so that "ART" is not in
-  "article". In a script written without spaces it is found anywhere.
-- A query that cuts a word short names the topic by three letters of it or more: `lith*`.
+  finds "antibiotics". One of four letters or fewer is found only whole, its plural aside, so that
+  "ART" is not in "article". In a script written without spaces it is found anywhere.
+- Each word of a term is found in either number, where the plural changes its letters too
+  (`text/plurals.py`): "herbal remedies", "diagnoses", "inhibiteurs de la pompe à protons". The
+  plurals are those of English, with its Latin and Greek ones, of French, and most of Spanish and
+  Portuguese.
+- A query that cuts a word short names the topic by three letters of it or more: `lith*`, `herbal
+  remedi*`.
 - Where a word is not found, the hint names the sections that hold it, or says to add the word
   the paper uses.
 

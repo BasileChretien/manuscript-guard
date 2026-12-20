@@ -38,16 +38,19 @@ from manuscript_guard.literature import topics as listed
 from manuscript_guard.literature.topics import COVERED, LEFT_OUT, NOTHING_FOUND, Kept, Topic
 from manuscript_guard.policy import DRAFTING, SUBMISSION, stage_index
 from manuscript_guard.said import anded, in_turn, say
-from manuscript_guard.text.masking import blank_comments
-from manuscript_guard.text.section_names import (
-    names_highlights,
-    names_introduction,
-    names_keywords,
-    names_other_abstract,
-    names_paper_summary,
-    names_statement,
-    plain,
+from manuscript_guard.text.announcing import (
+    announces,
+    announces_anywhere,
+    holds_the_text,
+    is_a_main_part,
+    is_abstract,
+    is_called_introduction,
+    is_introduction,
+    opens_the_paper,
+    stands_beside,
 )
+from manuscript_guard.text.masking import blank_comments
+from manuscript_guard.text.section_names import names_conclusion, plain
 from manuscript_guard.text.sections import Section, split_sections
 
 GATE = "G7"
@@ -59,6 +62,10 @@ REVIEW_GUIDELINES = ("PRISMA", "SANRA")
 
 #: How many topics one sentence names before it counts the rest.
 _NAMED = 8
+
+#: What `where` calls the text that stands under no heading, the paper's and the supplement's: a
+#: letter has no other.
+MAIN_TEXT, SUPPLEMENT = "main text", "supplement"
 
 #: Where a Markdown link goes, which the document does not print.
 _DESTINATION = re.compile(r"(?<=\])\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)")
@@ -72,6 +79,8 @@ class Place:
     #: Whether it announces the paper, and so covers nothing: the Introduction, the Abstract.
     front: bool
     text: str
+    #: Whether it is the text under no heading, which `title` then gives its name in `where`.
+    unheaded: bool = False
 
 
 @dataclass(frozen=True)
@@ -165,77 +174,114 @@ def read_places(project: Project, namespace: Mapping[str, object], results) -> l
         texts = documents({path.relative_to(folder).as_posix(): read_text(path)
                            for path in source_files(folder)})  # fmt: skip
     tables = getattr(results, "tables", None) or {}
-    return [place for text in texts for place in places(text, namespace, tables)]
+    return [place for text, unheaded in zip(texts, (MAIN_TEXT, SUPPLEMENT), strict=True)
+            for place in places(text, namespace, tables, unheaded)]  # fmt: skip
 
 
-def places(text: str, namespace: Mapping[str, object], tables: Mapping[str, object]
-           ) -> list[Place]:  # fmt: skip
-    """The sections of one document. A section's text is its own and its subsections', headings
-    included, less the parts that announce the paper."""
-    sections = [one for one in split_sections(blank_comments(text)) if one.level]
-    parents = _parents([one.level for one in sections])
-    over = _over_all(parents)
-    front = _front(sections, parents, over)
-    printed = [
-        listed.folded("\n".join((
-            "" if index == over else one.title, _printed(one.body, namespace, tables))))
-        if one.enclosed.strip() else ""
-        for index, one in enumerate(sections)
-    ]  # fmt: skip
+def places(text: str, namespace: Mapping[str, object], tables: Mapping[str, object],
+           unheaded: str = MAIN_TEXT) -> list[Place]:  # fmt: skip
+    """The sections of one document, and the text under none of its headings, called `unheaded`. A
+    section's text is its own and its subsections', headings included, less the parts that
+    announce the paper. The text under no heading is one of those where sections follow it that
+    are the paper's, its Methods or others longer than it is, as Nature's papers open; a
+    letter's, with its conclusion or its references after it, is its body, and so is a
+    supplement's, which opens nothing."""
+    sections = split_sections(blank_comments(text))
+    parents = _parents(sections)
+    over = _over_all(sections, parents, typed=unheaded == MAIN_TEXT)
+    bare = [index == over or (not one.title.strip() and parents[index] in (None, over))
+            for index, one in enumerate(sections)]  # fmt: skip
+    front = _front(sections, parents, over, bare)
+    printed = [listed.folded("\n".join((
+                   "" if bare[index] else one.title, _printed(one.body, namespace, tables))))
+               if one.enclosed.strip() else "" for index, one in enumerate(sections)]  # fmt: skip
+    unnamed = "\n".join(said for index, said in enumerate(printed) if bare[index]).strip()
+    body = [index for index, one in enumerate(sections)
+            if not (front[index] or bare[index] or stands_beside(one)
+                    or names_conclusion(one.title))]  # fmt: skip
+    opening = unheaded == MAIN_TEXT and (
+        any(is_a_main_part(sections[index]) for index in body)
+        or sum(len(printed[index]) for index in body) >= len(unnamed)
+    )  # fmt: skip
     inside: list[list[str]] = [[] for _ in sections]
     for index in range(len(sections)):
-        if front[index]:
-            inside[index].append(printed[index])
-            continue
-        at: int | None = index
+        at = None if bare[index] and opening else index
         while at is not None:
             inside[at].append(printed[index])
-            at = parents[at]
-    return [Place(one.title, front[index], "\n".join(inside[index]))
-            for index, one in enumerate(sections)]  # fmt: skip
+            at = None if front[index] else parents[at]
+    return [
+        *([Place(unheaded, opening, unnamed, unheaded=True)] if unnamed else []),
+        *(Place(one.title, front[index], "\n".join(inside[index]))
+          for index, one in enumerate(sections) if one.title.strip()),
+    ]  # fmt: skip
 
 
-def _parents(levels: list[int]) -> list[int | None]:
-    """The heading each one stands under, by its place in the list."""
+def _parents(sections: list[Section]) -> list[int | None]:
+    """The heading each section stands under, by its place in the list. One with no title, as the
+    printed view of a LaTeX paper closes its Abstract by, ends what came before and holds
+    nothing."""
     out: list[int | None] = []
     above: list[int] = []
-    for index, level in enumerate(levels):
-        while above and levels[above[-1]] >= level:
+    for index, section in enumerate(sections):
+        while above and sections[above[-1]].level >= section.level:
             above.pop()
-        out.append(above[-1] if above else None)
+        titled = [one for one in above if sections[one].title.strip()]
+        out.append(titled[-1] if titled else None)
         above.append(index)
     return out
 
 
-def _over_all(parents: list[int | None]) -> int | None:
-    """The paper's title, typed as a heading: the one every other stands under."""
-    roots = [index for index, parent in enumerate(parents) if parent is None]
-    return roots[0] if len(roots) == 1 and len(parents) > 1 else None
+def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool) -> int | None:
+    """The paper's title, typed as a heading, its sections one level down: the one heading at its
+    level but for what announces the paper or stands beside its text, "References", "Appendix"
+    (round 1 of #1212: either hid it); or, beside others, the one that holds the Abstract. Where
+    an Abstract or an Introduction stands at that level, the paper's sections do, unless one
+    heading says that it holds the text, "Main text". A heading with no other under it is the
+    title of a paper, where it is `typed` first, and not of a supplement, whose one table it may
+    name. What has an Abstract or an Introduction under it announces nothing, though it is called
+    "Introduction to kidney injury"."""
+    tops = [index for index, one in enumerate(sections)
+            if parents[index] is None and one.title.strip()]  # fmt: skip
+    abstracts = [top for top in tops if is_abstract(sections[top])]
+    heads = {parents[index] for index, one in enumerate(sections)
+             if is_abstract(one) or is_called_introduction(one)}.difference(abstracts)  # fmt: skip
+    if any(is_introduction(sections[top]) for top in tops if top not in heads):
+        return None
+    own = [top for top in tops if top in heads or not (
+        announces(sections[top]) or stands_beside(sections[top]))]  # fmt: skip
+    if abstracts:
+        return own[0] if len(own) == 1 and holds_the_text(sections[own[0]]) else None
+    opening = [top for top in tops if top not in heads and opens_the_paper(sections[top])]
+    if opening:
+        # "Introduction to kidney injury": the title, where the paper's sections are under it
+        # and none is beside it.
+        return opening[0] if not own and len(opening) == 1 and opening[0] in parents else None
+    if len(own) == 1:
+        first = not any(one.body.strip() for one in sections[: own[0]])
+        return own[0] if own[0] in parents or (typed and first) else None
+    holding = {parents[index] for index, one in enumerate(sections)
+               if is_abstract(one) and parents[index] in tops}  # fmt: skip
+    return holding.pop() if len(holding) == 1 else None
 
 
-def _front(sections: list[Section], parents: list[int | None], over: int | None) -> list[bool]:
+def _front(sections: list[Section], parents: list[int | None], over: int | None,
+           bare: list[bool]) -> list[bool]:  # fmt: skip
     """Which sections announce the paper: one of its own, so titled, or a subsection of one. A
-    section of its own stands under the paper's title or under nothing: "Background therapy"
-    inside the Results is the Results'."""
+    section of its own stands under the paper's title or under nothing: "Background" inside the
+    Results is the Results'."""
+    owned = [parent in (None, over) and not bare[index] for index, parent in enumerate(parents)]
+    last = max((index for index, one in enumerate(sections) if owned[index] and not (
+        announces(one, begun=True) or stands_beside(one) or names_conclusion(one.title))),
+        default=-1)  # fmt: skip
     out: list[bool] = []
+    begun = False
     for index, section in enumerate(sections):
-        parent = parents[index]
-        own = parent is None or parent == over
-        out.append(own and announces(section) or (parent is not None and out[parent]))
+        parent, own = parents[index], owned[index]
+        said = announces(section, begun, index < last) if own else (
+            not bare[index] and announces_anywhere(section))  # fmt: skip
+        out.append(said or (parent is not None and out[parent]))
+        begun = begun or (own and (not said or opens_the_paper(section)))
     return out
-
-
-def announces(section: Section) -> bool:
-    """Whether a section so titled says what the paper is about and covers nothing: the Abstract
-    and the summaries beside it, the Introduction, the highlights, the keywords, the references,
-    and a journal's statements."""
-    title = section.title
-    return section.is_abstract or section.is_references or any(
-        named(title) for named in (
-            names_introduction, names_other_abstract, names_paper_summary, names_highlights,
-            names_keywords, names_statement,
-        )
-    )  # fmt: skip
 
 
 def _printed(body: str, namespace: Mapping[str, object], tables: Mapping[str, object]) -> str:
@@ -335,30 +381,45 @@ def _covered(topic: Topic, where: list[Place], severity: str, path: Path,
             "{headings} announce it and cover nothing", headings=anded(announced)))  # fmt: skip
     if not wrong:
         return
-    elsewhere = [place.title for place in where
-                 if not place.front and listed.names(place.text, topic.words)]  # fmt: skip
-    hint = say("it is named under {headings}: say so in `where` if that covers it",
-               headings=anded([repr(one) for one in dict.fromkeys(elsewhere)][:_NAMED])
-               ) if elsewhere else (
-        "no section but the opening ones names it: cover it there, give `terms` the words the "
-        "paper uses for it, or record why it is left out")  # fmt: skip
     yield Finding(
         gate=GATE, code="topic-not-where-said", severity=severity, path=path,
         line=lines.get(topic.id), subject=topic.id,
         message=say("the topic {name} is said to be covered, and is not where the list says: "
                     "{problems}", name=repr(topic.name), problems=in_turn(wrong)),
-        hint=hint,
+        hint=_where_named(topic, where),
     )  # fmt: skip
+
+
+def _where_named(topic: Topic, where: list[Place]) -> str:
+    """What to write in `where`, or to do, by where the paper does name the topic."""
+    naming = [place for place in where if listed.names(place.text, topic.words)]
+    body = [place for place in naming if not place.front]
+    headings = [repr(place.title) for place in body if not place.unheaded]
+    if headings:
+        return say("it is named under {headings}: say so in `where` if that covers it",
+                   headings=anded(list(dict.fromkeys(headings))[:_NAMED]))  # fmt: skip
+    if body:
+        return say("it is named in text under no heading, which `where` calls {name}: say so if "
+                   "that covers it", name=repr(body[0].title))  # fmt: skip
+    if naming:
+        return ("no section but the opening ones names it: cover it in another, give `terms` the "
+                "words the paper uses for it, or record why it is left out")  # fmt: skip
+    return ("no section names it: cover it, give `terms` the words the paper uses for it, or "
+            "record why it is left out")  # fmt: skip
 
 
 def _matched(named: str, where: list[Place]) -> list[Place]:
     """The sections a `where` names: those with that heading, its number and its marks aside, or
-    failing one those whose heading holds it, or is held by it, as G5 matches an answer's."""
+    failing one those whose heading holds it, or is held by it, as G5 matches an answer's; and
+    the text under no heading, by its whole name alone."""
     from manuscript_guard.gates.checklist_quotes import _names as holds
 
     wanted = listed.folded(plain(named))
-    exact = [place for place in where if listed.folded(plain(place.title)) == wanted]
-    return exact or [place for place in where if holds(named, plain(place.title))]
+    called = [place for place in where if listed.folded(plain(place.title)) == wanted]
+    if any(not place.unheaded for place in called):
+        return called
+    return called + [place for place in where
+                     if not place.unheaded and holds(named, plain(place.title))]  # fmt: skip
 
 
 def _searched(topic: Topic, severity: str, path: Path, lines: Mapping[str, int]
@@ -513,6 +574,6 @@ def _unlisted(project: Project, kept: Kept | None, stage: str, path: Path) -> Re
 
 
 __all__ = [
-    "LEFT_OUT", "Missing", "Place", "announces", "check_topics", "is_review", "missing", "places",
-    "read_places",
+    "LEFT_OUT", "MAIN_TEXT", "SUPPLEMENT", "Missing", "Place", "check_topics", "is_review",
+    "missing", "places", "read_places",
 ]  # fmt: skip

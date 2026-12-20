@@ -8,10 +8,12 @@ topic's words that the gate makes of a section and of a query.
 
 **A word is found leniently**, since a word not found is a false alarm and the author wrote the
 words down: in any case, with or without its accents, its hyphens read as spaces, across a line
-break, through emphasis, and with any ending, so that "antibiotic" finds "antibiotics" and
-"nephro" finds "nephrotoxic". It is found only at the start of a word, and a word of four
-letters or fewer only whole, an "s" aside: "ICE" is not in "service", nor "ART" in "article". In
-a script written without spaces between words it is found anywhere.
+break, through emphasis, and each word of it in either number and with any ending, so that
+"antibiotic" finds "antibiotics", "nephro" finds "nephrotoxic", and "herbal remedy" finds "herbal
+remedies". It is found only at the start of a word, and one of four letters or fewer only whole,
+its plural aside: "ICE" is not in "service", nor "ART" in "article", nor is "ACE inhibitor" in
+"acetylcholinesterase inhibitor". In a script written without spaces between words it is found
+anywhere.
 """
 
 from __future__ import annotations
@@ -28,13 +30,17 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.literature.sources import UNSPACED, normalise
 from manuscript_guard.said import say
+from manuscript_guard.text.plurals import other_number
 
 TOPICS_FILE = "topics.yaml"
 COVERED, NOTHING_FOUND, LEFT_OUT = "covered", "nothing_found", "left_out"
 ENDINGS = (COVERED, NOTHING_FOUND, LEFT_OUT)
 
-#: A word this short is found whole, an "s" aside: longer, what follows it is an ending.
+#: A word this short is found whole, its plural aside: longer, what follows it is an ending.
 SHORT = 4
+#: A last word of a longer term this short is whole too: "hepatitis A" is not in "hepatitis and
+#: fever", nor "vitamin D" in "vitamin deficiency".
+_LETTER_OR_NUMERAL = 2
 #: The fewest letters before a truncation's mark that name a topic's word, "lith*".
 _STEM = 3
 #: What a query cuts a word short with: PubMed, Embase and Scopus `*`, Ovid `$`.
@@ -188,19 +194,44 @@ def _bare(letter: str) -> str:
     return letter
 
 
+#: An abbreviation written in the plural, "PPIs": the capitals are the word. "AIDS" is not one.
+_ABBREVIATIONS = re.compile(r"\b([A-Z][A-Z0-9]+)s\b")
+
+
+def _words(term: str) -> list[str]:
+    """A topic's term, folded, as its words: none for a term of marks alone."""
+    return folded(_ABBREVIATIONS.sub(r"\1", term)).split()
+
+
+def _either_number(word: str, grows: bool) -> str:
+    """A pattern for `word` in either number: where it `grows`, with any ending too, and else
+    with an "s". A word in a script without spaces is as it stands."""
+    said = re.escape(word)
+    if _OF_UNSPACED.search(word):
+        return said
+    others = "|".join(map(re.escape, other_number(word)))
+    given = rf"{said}{_LETTER}*" if grows else rf"{said}s?(?!{_LETTER})"
+    return rf"(?:{given}|(?:{others})(?!{_LETTER}))" if others else given
+
+
+def _phrase(words: list[str], *, whole: bool) -> str:
+    """A pattern for the words one beside the other, the first at the start of a word. The last of
+    a `whole` term of more letters than `SHORT` takes any ending, as the one word of such a term
+    does, unless it is a letter or a numeral."""
+    if not words:
+        return ""
+    long = whole and len(" ".join(words)) > SHORT
+    parts = [_either_number(word, len(word) > SHORT or (
+                 long and index == len(words) - 1 and len(word) > _LETTER_OR_NUMERAL))
+             for index, word in enumerate(words)]  # fmt: skip
+    starts = "" if _OF_UNSPACED.match(words[0]) else rf"(?<!{_LETTER})"
+    return starts + " ".join(parts)
+
+
 @lru_cache(maxsize=4096)
 def _pattern(word: str) -> re.Pattern[str]:
-    """What finds `word` in a folded text: at the start of a word, with any ending; whole, an
-    "s" aside, where it is short; anywhere where it opens in a script without spaces."""
-    said = folded(word)
-    pattern = re.escape(said)
-    if not said:
-        return re.compile(r"(?!)")  # a word of marks alone names nothing
-    if not _OF_UNSPACED.match(said[0]):
-        pattern = rf"(?<!{_LETTER}){pattern}"
-    if len(said) <= SHORT and not _OF_UNSPACED.search(said):
-        pattern += rf"s?(?!{_LETTER})"
-    return re.compile(pattern)
+    """What finds the term `word` in a folded text. A term of marks alone names nothing."""
+    return re.compile(_phrase(_words(word), whole=True) or r"(?!)")
 
 
 def names(text: str, words: tuple[str, ...]) -> bool:
@@ -215,15 +246,22 @@ def query_names(query: str, words: tuple[str, ...]) -> bool:
     if names(folded(" ".join(pieces)), words):
         return True
     asked = [folded(piece) for piece in pieces[:-1]]
-    return any(_cut_short(stem, folded(word)) for stem in asked for word in words)
+    return any(_cut_short(stem, word) for stem in asked for word in words)
 
 
-def _cut_short(stem: str, word: str) -> bool:
-    """Whether the text before a truncation's mark ends in the opening of `word`."""
-    for size in range(min(len(word), len(stem)), _STEM - 1, -1):
-        if stem.endswith(word[:size]):
-            before = stem[: len(stem) - size]
-            return not (before and re.search(rf"{_LETTER}$", before))
+def _cut_short(stem: str, term: str) -> bool:
+    """Whether the text before a truncation's mark ends in the opening of `term`, in either
+    number: "remed" and "herbal remedi" for "herbal remedy". Of its first word, three letters at
+    least; of a later one, any, since those before it stand whole."""
+    words = _words(term)
+    for at, word in enumerate(words):
+        least = _STEM if at == 0 else 1
+        before = re.compile(
+            rf"{_phrase(words[:at], whole=False)} $" if at else rf"(?<!{_LETTER})$")  # fmt: skip
+        for form in (word, *other_number(word)):
+            for size in range(len(form), least - 1, -1):
+                if stem.endswith(form[:size]) and before.search(stem[: len(stem) - size]):
+                    return True
     return False
 
 

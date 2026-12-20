@@ -69,8 +69,10 @@ the field writes them there and not as a translation of the English. Where a lan
 word for a topic, `check` says which topics a search in it cannot find
 (`topic-term-missing`).
 
-A word is found in any case, with or without its accents, and with any ending, so write the
-singular. One of four letters or fewer is found only whole.
+A word is found in any case, with or without its accents, in either number and with any ending,
+so write the singular: `herbal remedy` finds "herbal remedies". One of four letters or fewer is
+found only whole or in the plural. Where a language changes a word in other ways, give each form
+the paper uses: `farmaco`, `farmaci`.
 
 ## 3. How each topic ends
 
@@ -100,7 +102,9 @@ Write the ending when it happens, not at the end. One of three:
 
 - **Covered** means a section names it outside the Introduction and the Abstract, which only
   announce. One sentence is enough for `check`; whether it is enough for a reader is yours
-  to ask.
+  to ask. In a letter, or any paper whose text has no headings, write `where: main text`, and
+  `where: supplement` for a supplement without any. Text that stands before the first section
+  of a longer paper is its Introduction, and covers nothing.
 - **Nothing found** needs a query that names the topic (`topic-not-searched`). Before writing
   it, search the topic's other words too: nothing found under one name is often a name too
   few.

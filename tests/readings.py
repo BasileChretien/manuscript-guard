@@ -1605,10 +1605,17 @@ def _data_sources_statement() -> Reading:
 
 #: A word of each kind a topic is known by (`literature/topics.yaml`): several words, one, a
 #: short form found whole, one with a hyphen, one with an accent, one in a script with no
-#: spaces.
+#: spaces, and one whose plural changes its last letters.
 TOPIC_WORDS = (
     "proton pump inhibitor", "lithium", "PPI", "anti-inflammatory", "phytothérapie", "リチウム",
+    "herbal remedy",
 )  # fmt: skip
+#: The other number of those that have one, each word of it.
+TOPIC_PLURALS = {
+    "proton pump inhibitor": "proton pumps inhibitors", "PPI": "PPIs",
+    "anti-inflammatory": "anti-inflammatories", "phytothérapie": "phytothérapies",
+    "herbal remedy": "herbal remedies",
+}  # fmt: skip
 
 
 @reading("topics")

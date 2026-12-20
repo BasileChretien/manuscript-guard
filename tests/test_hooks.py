@@ -2364,13 +2364,33 @@ def test_an_edit_that_leaves_a_topic_out_is_put_to_the_author(
         (["-  terms: {en: [herbal]}", "+  terms: {en: [herbal, aristolochic acid]}"], False),
         (["+- id: media", "+  name: Contrast media", "+  terms: {en: [contrast]}",
           "+  from: [{plan: Question 2}]"], False),
+        # An ending of another kind has a `why` too (round 1 of #1212), in either style, put
+        # where Codex puts it: at the end, or under the lines the patch finds.
+        (["+  nothing_found:", "+    searches:",
+          "+      - {source: PubMed, query: herbal, searched_on: 2026-11-02, records: 4}",
+          "+    why: all four are on poisoning"], False),
+        (["   terms: {en: [herbal]}", "-  from: [{field: a textbook}]",
+          "+  from: [{field: a textbook}]", "+  nothing_found: {searches: [{source: PubMed, query: "
+          "herbal, searched_on: 2026-11-02}], why: all on poisoning}"], False),
+        (["-  covered: {where: Results}", "+  nothing_found:",
+          "+    searches: [{source: PubMed, query: PPI, searched_on: 2026-11-02}]",
+          "+    why: none on people"], False),
+        # A topic written again as it was, one put in another place, and a comment on a reason.
+        (["-- id: herbal", "-  name: Herbal remedies", "+- id: herbal", "+  name: Herbal medicine"],
+         False),
+        ([" - id: lithium", "+  # why: and by: are the authors'"], False),
+        (["-    decided_on: 2026-12-02", "+    decided_on: 2026-12-04"], True),
+        (["   terms: {en: [herbal]}", "   from: [{field: a textbook}]", "+  left_out:",
+          "+    why: too few", "+    by: Bo Example", "+    decided_on: 2026-12-03"], True),
+        # A patch that finds no such line is Codex's to refuse; what it says is read by its lines.
+        (["-    why: another reason than the list's", "+    why: no"], True),
     ],
 )  # fmt: skip
 def test_a_patch_that_leaves_a_topic_out_is_refused_in_codex(
     project: Path, lines: list[str], refused: bool, capsys
 ) -> None:
-    """Codex cannot ask, so a patch is refused where it touches a decision, and not for adding a
-    topic to a list that has one."""
+    """Codex cannot ask, so a patch is refused where it changes a decision, and not for adding a
+    topic, or another's ending, to a list that has one."""
     path = project / "literature" / "topics.yaml"
     folded = "    why: >-\n      Its injury is chronic,\n      and the paper is on the acute kind\n"
     path.write_text(_TOPICS.replace(
@@ -2379,6 +2399,36 @@ def test_a_patch_that_leaves_a_topic_out_is_refused_in_codex(
     patch = patch_of("*** Update File: literature/topics.yaml", "@@", *lines)
     result = run("guard-write", codex_edit(project, patch), capsys)
     assert decision(result) == ("deny" if refused else None)
+
+
+def test_a_list_codex_moves_or_writes_anew_is_read_for_the_topics_it_loses(
+    project: Path, capsys
+) -> None:
+    """Moved out of `literature/`, the list is gone and every topic with it; a first list, whose
+    topics end in searches, leaves nothing out."""
+    path = project / "literature" / "topics.yaml"
+    ended = _TOPICS[:_TOPICS.index("- id: lithium")] + (
+        "- id: herbal\n  name: Herbal remedies\n  terms: {en: [herbal]}\n  from: [{field: a "
+        "textbook}]\n  nothing_found:\n    searches: [{source: PubMed, query: herbal, "
+        "searched_on: 2026-11-02}]\n    why: all on poisoning\n"
+    )
+    added = [f"+{line}" for line in ended.splitlines()]
+    new = patch_of("*** Add File: literature/topics.yaml", *added)
+    assert run("guard-write", codex_edit(project, new), capsys) is None
+    added = [f"+{line}" for line in _TOPICS.splitlines()]
+    new = patch_of("*** Add File: literature/topics.yaml", *added)
+    assert "Lithium" in reason(run("guard-write", codex_edit(project, new), capsys))
+    path.write_text(ended, encoding="utf-8")
+    moved = patch_of("*** Update File: literature/topics.yaml", "*** Move to: notes/topics.yaml",
+                     "@@", " - id: ppi")  # fmt: skip
+    assert "Herbal remedies" in reason(run("guard-write", codex_edit(project, moved), capsys))
+
+
+def test_a_codex_patch_that_deletes_the_list_of_topics_is_not_seen(project: Path, capsys) -> None:
+    """Known gaps: the hook reads the files a patch writes, and a deleted one is none of them."""
+    (project / "literature" / "topics.yaml").write_text(_TOPICS, encoding="utf-8")
+    gone = patch_of("*** Delete File: literature/topics.yaml")
+    assert run("guard-write", codex_edit(project, gone), capsys) is None
 
 
 def test_a_list_of_topics_written_whole_is_asked_about_where_it_leaves_one_out(

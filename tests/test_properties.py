@@ -235,6 +235,7 @@ from generated import (
     text_languages,
     texts,
     title_pairs,
+    topic_letters,
     topic_papers,
     trace_places,
     typed,
@@ -9697,14 +9698,16 @@ def test_a_statement_is_held_to_each_source_s_route_whatever_surrounds_it(
 def _topic_written_as(word: str) -> tuple[str, ...]:
     """A topic's word as a paper may write it: in capitals, its words broken across a line or
     joined by a hyphen, in emphasis in whole or in part, in brackets, with another ending, its
-    accents left out or written apart, and beside a sentence's stop."""
+    accents left out or written apart, beside a sentence's stop, and in the plural."""
+    from readings import TOPIC_PLURALS
+
     bare = "".join(one for one in unicodedata.normalize("NFD", word)
                    if not unicodedata.combining(one)) if word.isascii() or "é" in word else word
     first, _space, rest = word.partition(" ")
     return (
         word.upper(), word.replace(" ", "\n"), word.replace(" ", "-"), f"**{word}**",
         f"*{first}* {rest}".strip(), f"({word})", f"{word}s", bare,
-        unicodedata.normalize("NFD", word), f"{word}.",
+        unicodedata.normalize("NFD", word), f"{word}.", TOPIC_PLURALS.get(word, word),
     )  # fmt: skip
 
 
@@ -9712,9 +9715,10 @@ def _topic_written_as(word: str) -> tuple[str, ...]:
 def test_a_topic_s_word_is_found_in_any_writing_and_never_inside_another_word(
     drawn: tuple[str, int],
 ) -> None:
-    """Whatever the words around it. A word glued to the end of another is not the topic's, nor
-    is a short form that opens a longer one; in a script without spaces it is found anywhere."""
-    from readings import TOPIC_WORDS
+    """Whatever the words around it, and where the list gives the plural and the paper the
+    singular. A word glued to the end of another is not the topic's, nor is a short form that
+    opens a longer one; in a script without spaces it is found anywhere."""
+    from readings import TOPIC_PLURALS, TOPIC_WORDS
 
     from manuscript_guard.literature.topics import folded, names
 
@@ -9727,6 +9731,7 @@ def test_a_topic_s_word_is_found_in_any_writing_and_never_inside_another_word(
     for word in TOPIC_WORDS:
         for written in _topic_written_as(word):
             assert holds_it(written, word), (written, word)
+        assert holds_it(word, TOPIC_PLURALS.get(word, word)), word
         if word == "リチウム":
             assert holds_it(f"x{word}x", word), word
             continue
@@ -9738,25 +9743,46 @@ def test_a_topic_s_word_is_found_in_any_writing_and_never_inside_another_word(
 
 @holds(60, topic_papers())
 def test_a_topic_is_covered_where_the_paper_says_it_and_not_where_it_announces_it(
-    drawn: tuple[str, list[str]],
+    drawn: tuple[tuple[str, ...], list[str]],
 ) -> None:
     """Named under every opening heading and in a subsection of each, the topic is covered by
-    none of them; under the Results it is, by each heading over the sentence; and a citation's
-    key, a comment, a binding or a link's destination names nothing."""
+    none of them, whatever stands beside the paper's title; under the Results it is, by each
+    heading over the sentence, and under a title that only opens like an opening one; and a
+    citation's key, a comment, a binding or a link's destination names nothing."""
     from generated import OPENING_HEADINGS, TOPIC_UNPRINTED
 
     from manuscript_guard.gates.topics import places
     from manuscript_guard.literature.topics import names
 
-    text, covering = drawn
-    read = {place.title: place for place in places(text, {}, {})}
-    for at, title in enumerate(OPENING_HEADINGS):
-        assert read[title].front and read[f"Part {at}"].front, title
-    for title in covering:
-        assert not read[title].front and names(read[title].text, ("lithium",)), title
-    for at, written in enumerate(TOPIC_UNPRINTED):
-        section = read[f"Section {at}"]
-        assert not section.front and not names(section.text, ("lithium",)), written
+    shapes, covering = drawn
+    for text in shapes:
+        read = {place.title: place for place in places(text, {}, {})}
+        for at, title in enumerate(OPENING_HEADINGS):
+            if title in read:
+                assert read[title].front and read[f"Part {at}"].front, title
+        for title in covering:
+            assert not read[title].front and names(read[title].text, ("lithium",)), title
+        for at, written in enumerate(TOPIC_UNPRINTED):
+            section = read[f"Section {at}"]
+            assert not section.front and not names(section.text, ("lithium",)), written
+
+
+@holds(60, topic_letters())
+def test_the_text_under_no_heading_is_a_paper_s_body_or_its_opening(
+    drawn: list[tuple[str, bool]],
+) -> None:
+    """In a letter it covers the topic; before the sections of a longer paper it announces them,
+    as an Introduction does. In a supplement, which announces nothing, it covers."""
+    from manuscript_guard.gates.topics import MAIN_TEXT, SUPPLEMENT, places
+    from manuscript_guard.literature.topics import names
+
+    for text, covers in drawn:
+        unheaded = [(one.title, one.front, names(one.text, ("lithium",)))
+                    for one in places(text, {}, {}) if one.unheaded]  # fmt: skip
+        assert unheaded == [(MAIN_TEXT, not covers, True)], text
+        # Under the one heading of a supplement the text is that heading's.
+        assert any(names(one.text, ("lithium",)) and not one.front
+                   for one in places(text, {}, {}, SUPPLEMENT)), text  # fmt: skip
 
 
 @holds(60, texts())
@@ -38850,13 +38876,13 @@ def _the_bound_holds_under_xpdf(patch: pytest.MonkeyPatch) -> None:
 def _an_introduction_covers_a_topic(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
-    patch.setattr(topics, "announces", lambda section: section.is_abstract)
+    patch.setattr(topics, "announces", lambda section, *_where, **_said: section.is_abstract)
 
 
 def _an_introduction_s_subsection_covers_a_topic(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
-    patch.setattr(topics, "_front", lambda sections, parents, over: [
+    patch.setattr(topics, "_front", lambda sections, parents, over, bare: [
         topics.announces(one) for one in sections])
 
 
@@ -38864,9 +38890,53 @@ def _background_anywhere_announces_the_paper(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
     real = topics._front
-    patch.setattr(topics, "_front", lambda sections, parents, over: [
+    patch.setattr(topics, "_front", lambda sections, parents, over, bare: [
         front or topics.announces(one)
-        for front, one in zip(real(sections, parents, over), sections, strict=True)])
+        for front, one in zip(real(sections, parents, over, bare), sections, strict=True)])
+
+
+def _a_title_is_an_opening_one_by_its_first_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.text import announcing
+
+    patch.setattr(announcing, "_only", lambda title, name, words: (
+        name.match(announcing.plain(title)) is not None))
+
+
+def _a_heading_beside_the_title_hides_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._over_all
+    patch.setattr(topics, "_over_all", lambda sections, parents, *, typed: (
+        None if sum(parent is None for parent in parents) > 1
+        else real(sections, parents, typed=typed)))
+
+
+def _the_text_under_no_heading_is_dropped(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics.places
+    patch.setattr(topics, "places", lambda *given: [
+        one for one in real(*given) if not one.unheaded])
+
+
+def _the_text_under_no_heading_is_always_the_body(patch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from manuscript_guard.gates import topics
+
+    real = topics.places
+    patch.setattr(topics, "places", lambda *given: [
+        replace(one, front=one.front and not one.unheaded) for one in real(*given)])
+
+
+def _the_text_under_no_heading_is_never_the_body(patch: pytest.MonkeyPatch) -> None:
+    from dataclasses import replace
+
+    from manuscript_guard.gates import topics
+
+    real = topics.places
+    patch.setattr(topics, "places", lambda *given: [
+        replace(one, front=one.front or one.unheaded) for one in real(*given)])
 
 
 def _a_citation_s_key_names_a_topic(patch: pytest.MonkeyPatch) -> None:
@@ -38884,10 +38954,7 @@ def _a_link_s_destination_names_a_topic(patch: pytest.MonkeyPatch) -> None:
 def _a_section_holds_its_own_text_alone(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
-    real = topics._parents
-    patch.setattr(topics, "_parents", lambda levels: [
-        parent if level == 1 else None
-        for level, parent in zip(levels, real(levels), strict=True)])
+    patch.setattr(topics, "_parents", lambda sections: [None for _one in sections])
 
 
 def _a_topic_s_word_is_found_inside_another(patch: pytest.MonkeyPatch) -> None:
@@ -38909,6 +38976,22 @@ def _a_topic_s_word_is_found_only_as_it_is_spelt(patch: pytest.MonkeyPatch) -> N
 
     patch.setattr(topics, "_pattern", topics._pattern.__wrapped__)
     patch.setattr(topics, "_bare", lambda letter: letter)
+
+
+def _a_plural_is_found_only_where_it_adds_to_the_word(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_pattern", topics._pattern.__wrapped__)
+    patch.setattr(topics, "other_number", lambda word: ())
+
+
+def _only_the_last_word_of_a_term_has_a_plural(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.literature import topics
+
+    patch.setattr(topics, "_pattern", lambda word: re.compile(
+        rf"(?<!{topics._LETTER})" + "".join(
+            f"{re.escape(one)} " for one in topics._words(word)[:-1])
+        + topics._phrase(topics._words(word)[-1:], whole=True)))
 
 
 def _a_topic_s_word_does_not_run_over_a_line(patch: pytest.MonkeyPatch) -> None:
@@ -38948,6 +39031,17 @@ BROKEN = {
            ("a citation's key names a topic", _a_citation_s_key_names_a_topic),
            ("a link's destination names a topic", _a_link_s_destination_names_a_topic),
            ("a section holds its own text alone", _a_section_holds_its_own_text_alone),
+           ("a title is an opening one by its first word",
+            _a_title_is_an_opening_one_by_its_first_word),
+           ("a heading beside the title hides it", _a_heading_beside_the_title_hides_it),
+       )},
+    **{case: (broken, test_the_text_under_no_heading_is_a_paper_s_body_or_its_opening)
+       for case, broken in (
+           ("the text under no heading is dropped", _the_text_under_no_heading_is_dropped),
+           ("the text under no heading is always the body",
+            _the_text_under_no_heading_is_always_the_body),
+           ("the text under no heading is never the body",
+            _the_text_under_no_heading_is_never_the_body),
        )},
     **{case: (broken, test_a_topic_s_word_is_found_in_any_writing_and_never_inside_another_word)
        for case, broken in (
@@ -38956,6 +39050,10 @@ BROKEN = {
            ("a topic's word is found only as it is spelt",
             _a_topic_s_word_is_found_only_as_it_is_spelt),
            ("a topic's word does not run over a line", _a_topic_s_word_does_not_run_over_a_line),
+           ("a plural is found only where it adds to the word",
+            _a_plural_is_found_only_where_it_adds_to_the_word),
+           ("only the last word of a term has a plural",
+            _only_the_last_word_of_a_term_has_a_plural),
        )},
     **{case: (broken,
               test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short)

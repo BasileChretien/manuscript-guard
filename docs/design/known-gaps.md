@@ -17121,9 +17121,22 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A marked finding is answered by any topic that says it came from it, the one it names or
     another. Pinned by
     `tests/test_topics.py::test_a_topic_taken_in_from_a_finding_need_not_be_the_one_it_names`.
+  - A word is found in the plurals of `text/plurals.py`. One a language changes otherwise is not
+    found by its dictionary form, "farmaci" by `farmaco`, "Protonenpumpenhemmer" by its dative
+    plural, nor a Korean word of four letters or fewer with its particle: each form the paper uses
+    is the author's to list. Pinned by
+    `tests/test_topics.py::test_a_form_of_a_word_no_rule_gives_is_the_author_s_to_list`.
+  - The sections that only announce a paper are told by the titles English gives them, and
+    French's "Introduction" and "Résumé": a topic named under "Einleitung" or "Introducción"
+    counts as covered. Pinned by
+    `tests/test_topics.py::test_an_introduction_called_so_in_another_language_covers`.
+  - Text under no heading, before sections shorter than it and not called Methods, Results or
+    Discussion, is read as a letter's body, though it may be an Introduction. Pinned by
+    `tests/test_topics.py::test_an_opening_longer_than_the_sections_after_it_is_read_as_the_body`.
   - The write hook asks the author before an agent's edit leaves a topic out or takes one off
     the list. A change made by a command in the shell is not seen, as for every file the hook
-    watches. Accepted.
+    watches, nor a Codex patch that deletes the file. Pinned by
+    `tests/test_hooks.py::test_a_codex_patch_that_deletes_the_list_of_topics_is_not_seen`.
 
 Closed since, and why each mattered (an open gap goes above this line):
 

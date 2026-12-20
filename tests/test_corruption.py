@@ -55064,6 +55064,26 @@ def test_a_topic_that_ended_on_nothing_is_caught(
     assert _topic_findings(project, stage) == [(code, severity)]
 
 
+@pytest.mark.parametrize("beside", ["# References", "# Appendix\n\nA form."])
+def test_a_topic_the_introduction_alone_names_is_caught_under_a_typed_title(
+    project: Path, beside: str
+) -> None:
+    """The paper's title typed as a heading, its sections one level down, and another heading at
+    the title's level: round 1 of #1212 passed an Introduction there as covering the topic. So is
+    the Introduction that has no heading, before the Methods."""
+    path = main_md(project)
+    head, matter, text = path.read_text(encoding="utf-8").partition("---\n")[2].partition("---\n")
+    text = text.replace("# Introduction\n", "# Introduction\n\nWe asked about contrast media.\n", 1)
+    assert "contrast media" in text
+    text = "# A typed title\n\n" + re.sub(r"(?m)^#", "##", text) + f"\n\n{beside}\n"
+    media = {"name": "contrast media", "terms": {"en": ["contrast medium"]}}
+    for where, printed in (("Introduction", text),
+                           ("main text", text.replace("## Introduction\n", "", 1))):  # fmt: skip
+        path.write_text(f"---\n{head}{matter}{printed}", encoding="utf-8")
+        _topics_kept(project, {**media, "covered": {"where": where}})
+        assert _topic_findings(project, "submission") == [("topic-not-where-said", "fail")], where
+
+
 @pytest.mark.parametrize("kept", [False, True])
 def test_a_subject_a_reviewer_missed_is_caught_however_it_was_answered(
     project: Path, kept: bool

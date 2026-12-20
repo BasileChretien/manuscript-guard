@@ -55,14 +55,14 @@
           "minProperties": 1,
           "propertyNames": { "$ref": "#/$defs/language" },
           "additionalProperties": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } },
-          "description": "The words that name the topic, by language: a class, its members, its brand names, its abbreviation. The paper and the queries are read for them, whatever the case, the accents, the hyphens and the ending."
+          "description": "The words that name the topic, by language: a class, its members, its brand names, its abbreviation. The paper and the queries are read for them, whatever the case, the accents, the hyphens, the number and the ending."
         },
         "from": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/origin" } },
         "covered": {
           "type": "object",
           "required": ["where"],
           "additionalProperties": false,
-          "description": "The paper covers it, where this says: a section of the main text or the supplement, named by its heading, that holds one of the topic's words. The Introduction, the Abstract and the highlights announce a topic and do not cover it.",
+          "description": "The paper covers it, where this says: a section of the main text or the supplement, named by its heading, that holds one of the topic's words; or `main text`, or `supplement`, for the text of one that has no headings. The Introduction, the Abstract and the highlights announce a topic and do not cover it.",
           "properties": {
             "where": {
               "oneOf": [

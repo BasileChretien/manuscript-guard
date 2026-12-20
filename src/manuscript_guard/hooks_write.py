@@ -31,6 +31,7 @@ from manuscript_guard.hooks_base import (
     _relative_to_project,
     _relocated,
 )
+from manuscript_guard.hooks_patch import text_after
 
 
 def guard_write(payload: dict) -> int:
@@ -586,6 +587,9 @@ def _drops(path: Path, payload: dict) -> str | None:
     if relative is None:
         return None
     before, after = _whole_texts(payload, path)
+    command = payload.get("tool_input", {}).get("command")
+    if payload.get("tool_name") == PATCH_TOOL and isinstance(command, str):
+        after = text_after(command, path, Path(payload.get("cwd") or Path.cwd()))
     if after is None:
         if not _patch_drops(before[0], before[1::2], before[2::2]):
             return None
@@ -610,11 +614,10 @@ def _drops(path: Path, payload: dict) -> str | None:
 
 
 def _patch_drops(text: str, removed: list[str], added: list[str]) -> bool:
-    """Whether the stretches a patch takes away and writes are of a topic left out, or take one
-    off the list. Read by their lines, since the file as the patch leaves it is not known: a
-    key of the decision, a topic's id taken away, or a line of a reason that runs over several.
-    Asked of every patch to a list that leaves a topic out, as of a judgement's file, the
-    question would come at each topic added, and Codex refuses what it cannot ask."""
+    """Whether the stretches a change takes away and writes are of a topic left out, or take one
+    off the list, where the change does not fit the file, so that what it leaves is not known. The
+    tool refuses such a change itself; read by its lines, a key of the decision, a topic's id
+    taken away, or a line of a reason that runs over several is enough."""
     if any(_LEAVING.search(one) for one in (*removed, *added)) or \
             any(_TOPIC_ID.search(one) for one in removed):  # fmt: skip
         return True

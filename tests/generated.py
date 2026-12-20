@@ -15458,6 +15458,11 @@ OPENING_HEADINGS = (
     "Abstract", "Introduction", "1. Background", "**Introduction**", "Highlights", "Keywords",
     "Plain language summary", "Résumé", "References", "Funding", "Author contributions",
 )  # fmt: skip
+#: A body section's own title that opens like one of those (round 1 of #1212).
+OPENS_LIKE_AN_OPENING = (
+    "Background therapy with old medicines", "Introduction of old medicines into practice",
+    "Abstract reasoning under old medicines", "References to old medicines in law",
+)  # fmt: skip
 #: How a section can hold a topic's word and not print it: in a citation's key, in a bracket or
 #: not, in a comment, in a binding's name, and in where a link goes.
 TOPIC_UNPRINTED = (
@@ -15467,11 +15472,13 @@ TOPIC_UNPRINTED = (
 
 
 @st.composite
-def topic_papers(draw: st.DrawFn) -> tuple[str, list[str]]:
+def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     """A paper that names lithium under each opening heading, and in each of them in a
-    subsection; under one section of its Results, in the last of its subsections; and under
-    another in each way that prints nothing. Its sections come in any order, under the paper's
-    title or not. With the headings that cover lithium, in no order."""
+    subsection; under one section of its Results, in the last of its subsections; under each
+    section whose title opens like an opening one; and under another in each way that prints
+    nothing. Its sections come in any order, and the paper in each shape: the sections alone,
+    under the paper's title, and under it with other headings beside it and no Abstract. With the
+    headings that cover lithium, in no order."""
 
     def plain() -> str:
         return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
@@ -15481,14 +15488,44 @@ def topic_papers(draw: st.DrawFn) -> tuple[str, list[str]]:
 
     parts = [f"# {title}\n\n{said()}\n\n## Part {at}\n\n{said()}"
              for at, title in enumerate(OPENING_HEADINGS)]  # fmt: skip
-    parts.append(f"# Results\n\n{plain()}.\n\n## Background rates\n\n{plain()}.\n\n"
+    parts.append(f"# Results\n\n{plain()}.\n\n## Background\n\n{plain()}.\n\n"
                  f"### Further drugs\n\n{said()}")  # fmt: skip
+    parts += [f"# {title}\n\n{said()}" for title in OPENS_LIKE_AN_OPENING]
     parts += [f"# Section {at}\n\n{plain()}.\n\n{one.format(word='lithium')}"
               for at, one in enumerate(TOPIC_UNPRINTED)]  # fmt: skip
-    text = "\n\n".join(draw(st.permutations(parts))) + "\n"
-    if draw(st.booleans()):
-        text = "# Lithium and the kidney\n\n" + re.sub(r"(?m)^#", "##", text)
-    return text, ["Results", "Background rates", "Further drugs"]
+    ordered = draw(st.permutations(parts))
+
+    def under_a_title(given: list[str]) -> str:
+        return "# Lithium and the kidney\n\n" + re.sub(r"(?m)^#", "##", "\n\n".join(given)) + "\n"
+
+    shapes = (
+        "\n\n".join(ordered) + "\n", under_a_title(ordered),
+        under_a_title([one for one in ordered if not one.startswith("# Abstract\n")])
+        + f"\n# Appendix\n\n{plain()}.\n\n# References\n",
+    )  # fmt: skip
+    return shapes, ["Results", "Background", "Further drugs", *OPENS_LIKE_AN_OPENING]
+
+
+@st.composite
+def topic_letters(draw: st.DrawFn) -> list[tuple[str, bool]]:
+    """Papers whose text stands under no heading and names lithium, under a typed title and
+    without one, each with whether that text is the paper's body: alone, or with nothing of the
+    paper's after it, as a letter is printed; and not where its Methods, or sections longer than
+    it, come after, which make it an Introduction that has no heading."""
+
+    def plain() -> str:
+        return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+
+    text = f"{plain()}.\n\n{plain()} lithium {plain()}.\n"
+    after = [
+        ("", True), ("# References\n", True), (f"# Conclusion\n\n{plain()}.\n", True),
+        (f"# Funding\n\n{plain()}.\n\n# Appendix\n\n{text * 3}", True),
+        (f"# Methods\n\n{plain()}.\n", False),
+        (f"# Kidney injury\n\n{(plain() + '. ') * 30}\n\n# References\n", False),
+    ]  # fmt: skip
+    papers = [(f"{text}\n{one}", covers) for one, covers in after]
+    return papers + [("# Old medicines\n\n" + re.sub(r"(?m)^#", "##", one), covers)
+                     for one, covers in papers]  # fmt: skip
 
 
 #: A placeholder of each kind G6 reads, as it is typed and as the rule finds it; the words
@@ -31899,8 +31936,10 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
         + SOURCE_NAMES
     ),
     "topics": st.one_of(
-        topic_papers().map(lambda drawn: drawn[0]),
-        texts(TOPIC_WORDS + tuple(f"# {title}" for title in OPENING_HEADINGS)),
+        topic_papers().flatmap(lambda drawn: st.sampled_from(drawn[0])),
+        topic_letters().flatmap(lambda drawn: st.sampled_from([text for text, _ in drawn])),
+        texts(TOPIC_WORDS + tuple(
+            f"# {title}" for title in OPENING_HEADINGS + OPENS_LIKE_AN_OPENING)),
     ),
     "placeholders": texts(
         tuple(written for written, _found in PLACEHOLDERS + LOWERED)

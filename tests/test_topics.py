@@ -280,6 +280,260 @@ def test_a_paper_under_its_own_title_keeps_its_introduction_apart(root: Path) ->
     assert said(root) == [("topic-not-where-said", "warn")]
 
 
+@pytest.mark.parametrize("tail", [
+    "# References", "# Appendix\n\nNothing more.", "# Supplementary table 1\n\nNothing more.",
+    "# Glossary\n\nNothing more.", "# Funding\n\nNone.\n\n# References",
+    "# Afterword\n\nNothing more.",
+])  # fmt: skip
+def test_a_paper_under_its_title_keeps_its_introduction_apart_with_a_second_top_heading(
+    root: Path, tail: str
+) -> None:
+    """The back matter typed at the title's level (round 1 of #1212): the title was no longer the
+    one heading over the others, and the Introduction under it covered a topic."""
+    body = re.sub(r"(?m)^#", "##", PAPER.split("---\n", 2)[2])
+    write(root, "manuscript/main.md", f"# Medicines and the kidney\n{body}\n{tail}\n")
+    for where in ("Abstract", "Introduction", "Scope", "Medicines and the kidney"):
+        changed(root, lithium_covered(where))
+        assert said(root, "submission") == [("topic-not-where-said", "fail")], where
+    changed(root, lambda topics: topics[0]["covered"].update(where="Medicines and the kidney"))
+    assert said(root, "submission") == []
+
+
+@pytest.mark.parametrize("opening", ["Background", "Rationale and objectives"])
+@pytest.mark.parametrize("tail", ["# References", "# Appendix\n\nNothing more.",
+                                  "# Figure legends\n\nFigure 1. A forest."])  # fmt: skip
+def test_background_under_the_title_is_the_introduction_whatever_stands_beside_the_title(
+    root: Path, opening: str, tail: str
+) -> None:
+    write(root, "manuscript/main.md",
+          f"# Medicines and the kidney\n\n## {opening}\n\nLithium is old.\n\n"
+          f"## Findings\n\nNephritis followed omeprazole.\n\n{tail}\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered(opening)(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+def test_the_text_before_the_first_section_is_the_introduction(root: Path) -> None:
+    """As Nature's papers open, under their typed title or under nothing: naming the title names
+    the paper, whose opening covers nothing."""
+    text = "Lithium is old.\n\n{0} Findings\n\nNephritis followed omeprazole.\n"
+    for where, paper in (
+        ("main text", text.format("#")),
+        ("main text", f"{LETTER}\n# Methods\n\nShort.\n\n# Findings\n\nOmeprazole.\n"),
+        ("main text", f"{LETTER}\n# Supplements and stomach drugs\n\n{'A dose. ' * 40}\n\n"
+                      "# Findings\n\nOmeprazole.\n"),
+        ("main text", "# Old medicines\n\n" + text.format("##")),
+        ("Old medicines", "# Old medicines\n\n" + text.format("##")),
+    ):
+        write(root, "manuscript/main.md", paper)
+        changed(root, lambda topics, where=where: (
+            topics[0]["covered"].update(where="Findings"),
+            lithium_covered(where)(topics)))  # fmt: skip
+        [one] = found(root, "submission")
+        assert one.code == "topic-not-where-said", (where, paper)
+        assert "no section but the opening ones names it" in one.hint, (where, paper)
+
+
+def test_the_heading_that_holds_the_text_is_over_the_paper(root: Path) -> None:
+    """The Abstract above it, the sections one level down, a Background the first of them."""
+    write(root, "manuscript/main.md",
+          "# Abstract\n\nOld medicines.\n\n# Main text\n\n## Background\n\nLithium is old.\n\n"
+          "## Findings\n\nNephritis followed omeprazole.\n\n# References\n")  # fmt: skip
+    for where in ("Background", "Main text"):
+        changed(root, lambda topics, where=where: (
+            topics[0]["covered"].update(where="Main text"),
+            lithium_covered(where)(topics)))  # fmt: skip
+        assert said(root, "submission") == [("topic-not-where-said", "fail")], where
+
+
+def test_a_chapter_is_not_the_paper_s_title(root: Path) -> None:
+    """Two chapters, and only the first has a Background: neither heading is over the paper, and
+    each names what it is about."""
+    write(root, "manuscript/main.md",
+          "# Lithium\n\n## Background therapy\n\nIt is old.\n\n## Background\n\nIt is toxic."
+          "\n\n# Stomach medicines\n\n## Omeprazole\n\nNephritis followed.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Stomach medicines"),
+                                  lithium_covered("Lithium")(topics)))  # fmt: skip
+    assert said(root, "submission") == []
+
+
+@pytest.mark.parametrize("title", [
+    "Background therapy with lithium", "Rationale for combination therapy with lithium",
+    "Abstract reasoning under lithium", "Abstract words", "Introduction of lithium into practice",
+    "Introduction to lithium therapy", "Background and dose of lithium",
+    "Background rates", "Bibliography of lithium", "References to lithium in old pharmacopoeias",
+    "Key findings", "Significance",
+])  # fmt: skip
+def test_a_body_section_whose_title_opens_like_an_introduction_is_the_body_s(
+    root: Path, title: str
+) -> None:
+    """Round 1 of #1212: at the top level, as a narrative review's sections stand, each was said
+    to announce the paper and cover nothing."""
+    write(root, "manuscript/main.md",
+          PAPER.replace("## Other medicines\n", f"# {title}\n\nLithium injured two.\n"))
+    changed(root, lithium_covered(title))
+    assert said(root, "submission") == []
+
+
+@pytest.mark.parametrize("title", [
+    "Introduction to old medicines", "Rationale for old medicines: a review",
+    "Background rates of kidney injury", "Introduction: a primer on old medicines",
+    "Abstract reasoning under old medicines",
+])  # fmt: skip
+@pytest.mark.parametrize("first", ["Introduction", "Abstract", "Background"])
+def test_a_paper_whose_title_opens_like_an_introduction_covers_its_topics(
+    root: Path, title: str, first: str
+) -> None:
+    """The title typed over the sections is over the paper, whatever word it opens with."""
+    if first == "Background" and ":" in title[:14]:
+        return  # "Introduction: ..." over a Background is an Introduction
+    write(root, "manuscript/main.md",
+          f"# {title}\n\n## {first}\n\nOld.\n\n## Findings\n\nLithium, omeprazole.\n\n"
+          "# References\n")  # fmt: skip
+    changed(root, letter_topics("Findings"))
+    assert said(root, "submission") == []
+    changed(root, letter_topics(first))
+    assert [code for code, _ in said(root)] == ["topic-not-where-said"] * 2
+
+
+def test_a_lone_section_beside_an_introduction_is_no_title(root: Path) -> None:
+    """Its own words cover, however short beside its subsections'; and so in a supplement, whose
+    one heading may be over one thing."""
+    findings = f"# Findings\n\nLithium.\n\n## Others\n\n{'Omeprazole, at a dose. ' * 20}\n"
+    write(root, "manuscript/main.md",
+          f"# Introduction to kidney injury\n\nOld.\n\n{findings}\n# References\n")  # fmt: skip
+    changed(root, letter_topics("Findings"))
+    assert said(root, "submission") == []
+    write(root, "manuscript/main.md", "# Introduction\n\nOld.\n\n# Results\n\nNone.\n")
+    write(root, "manuscript/supplementary/s1.md", findings)
+    assert said(root, "submission") == []
+
+
+@pytest.mark.parametrize("title", ["Informed consent", "Ethics", "Support", "Transparency",
+                                   "Disclosure", "Patient and public involvement"])  # fmt: skip
+def test_a_section_called_as_a_statement_is_one_where_the_paper_s_text_is_over(
+    root: Path, title: str
+) -> None:
+    """A review of consent has a section on it, between others; after the last, it is a journal's
+    statement, as it is before the first."""
+    section = f"# {title}\n\nLithium was given.\n\n"
+    findings, rest = "# Findings\n\nOmeprazole.\n\n", "# Conclusion\n\nBeware.\n"
+    for paper, covers in ((f"# Introduction\n\nOld.\n\n{section}{findings}{rest}", True),
+                          (f"# Introduction\n\nOld.\n\n{findings}{section}{rest}", False),
+                          (f"# Introduction\n\nOld.\n\n{findings}{rest}{section}", False),
+                          (f"{section}# Introduction\n\nOld.\n\n{findings}", False)):
+        write(root, "manuscript/main.md", paper)
+        changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                      lithium_covered(title)(topics)))  # fmt: skip
+        assert bool(said(root, "submission")) is not covers, paper
+
+
+@pytest.mark.parametrize("title", [
+    "Introduction", "1. Introduction", "**Introduction**", "INTRODUCTION", "Introduction:",
+    "Introduction and objectives", "Introduction: old medicines", "Introduction (short)",
+    "Introduction générale", "Introduction et objectifs", "Introduction / Background",
+    "Introduction and literature review", "Introduction to this review", "Background",
+    "Background and aims", "2 Background & objectives", "Background \N{EN DASH} old medicines",
+    "Background of the study", "Rationale", "Rationale for the review", "Rationale and scope",
+    "Introduction to kidney injury", "Background on kidney injury",
+    "Background and burden of kidney injury", "Rationale for looking at old medicines",
+    "Abstract", "Structured abstract", "Abstract (English)", "Abstract and keywords",
+    "**Abstract**", "Abstract in English", "Abstract: old medicines",
+    "Introduction - old medicines",
+    "Graphical abstract", "Highlights", "Key findings", "Significance", "Lay summary",
+    "References and notes", "References", "Competing interests",
+])  # fmt: skip
+def test_a_paper_s_opening_section_covers_nothing_whatever_its_title_adds(
+    root: Path, title: str
+) -> None:
+    """Every way the paper may title the section that stands first."""
+    write(root, "manuscript/main.md",
+          f"# {title}\n\nLithium is old.\n\n# Findings\n\nNephritis followed omeprazole.\n")
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered(title)(topics)))  # fmt: skip
+    [one] = found(root, "submission")
+    assert "announces it and covers nothing" in one.message
+
+
+LETTER = ("Lithium injured two patients, and no study has followed proton pump inhibitors in "
+          "them.\n")  # fmt: skip
+
+
+def letter_topics(where: object) -> Callable[[list[dict[str, Any]]], object]:
+    return lambda topics: (topics[0]["covered"].update(where=where),
+                           lithium_covered(where)(topics))  # fmt: skip
+
+
+@pytest.mark.parametrize("paper", [
+    LETTER, f"---\ntitle: A letter\n---\n\n{LETTER}", f"{LETTER}\n# References\n",
+    f"{LETTER}\n## Funding\n\nNone.\n\n## References\n", f"{LETTER}\n# Conclusion\n\nBeware.\n",
+    f"{LETTER}\n# Appendix\n\nA form.\n", f"{LETTER}\n# Who we are\n\nTwo nurses.\n",
+    f"{LETTER}\n# Table 1. Doses\n\n{'A dose. ' * 40}\n",
+    f"# Old medicines\n\n{LETTER}\n## References\n",
+])  # fmt: skip
+def test_a_paper_without_headings_covers_a_topic_in_its_main_text(root: Path, paper: str) -> None:
+    """Round 1 of #1212: text under no heading was read by nothing, so a letter could cover no
+    topic, whatever `where` said."""
+    write(root, "manuscript/main.md", paper)
+    for where in ("main text", "Main text", ["main text"]):
+        changed(root, letter_topics(where))
+        assert said(root, "submission") == [], where
+    changed(root, letter_topics("Letter"))
+    for one in found(root, "submission"):
+        assert "'main text'" in one.hint or "Old medicines" in one.hint, "what to write is said"
+    write(root, "manuscript/main.md", paper.replace("Lithium", "Salts"))
+    changed(root, letter_topics("main text"))
+    [one] = found(root, "submission")
+    assert "holds none of its words" in one.message and "no section names it" in one.hint
+
+
+def test_a_letter_under_its_typed_title_is_named_by_it(root: Path) -> None:
+    for paper in (f"# Old medicines\n\n{LETTER}", f"# Old medicines\n\n{LETTER}\n# References\n"):
+        write(root, "manuscript/main.md", paper)
+        for where in ("Old medicines", "main text"):
+            changed(root, letter_topics(where))
+            assert said(root, "submission") == [], (where, paper)
+    # Its title names what it is about, and the text under it says nothing of it.
+    write(root, "manuscript/main.md",
+          f"# Lithium and others\n\n{LETTER.replace('Lithium', 'Salts')}\n# References\n")
+    changed(root, letter_topics("Lithium and others"))
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+def test_a_supplement_without_headings_is_the_supplement(root: Path) -> None:
+    write(root, "manuscript/supplementary/s1.md", "Lithium is rare.\n")
+    changed(root, lithium_covered("supplement"))
+    assert said(root, "submission") == []
+    changed(root, lithium_covered("main text"))
+    assert said(root, "submission") == [("topic-not-where-said", "fail")], "another document's"
+    # A heading that holds the word is still found by it.
+    write(root, "manuscript/supplementary/s1.md",
+          "Salts are rare.\n\n# Supplement 1. Further medicines\n\nLithium is rare.\n")
+    changed(root, lithium_covered("supplement"))
+    assert said(root, "submission") == []
+
+
+def test_a_heading_called_main_text_is_that_section(root: Path) -> None:
+    """As BMC's reviews are set: Background, Main text, Conclusions."""
+    write(root, "manuscript/main.md",
+          "# Background\n\nLithium is old.\n\n# Main text\n\n## Stomach medicines\n\n"
+          "Omeprazole is not.\n\n# Conclusions\n\nBeware.\n")  # fmt: skip
+    changed(root, letter_topics("Main text"))
+    [one] = found(root, "submission")
+    assert one.subject == "lithium" and "holds none of its words" in one.message
+
+
+def test_a_latex_letter_without_sections_covers_a_topic_in_its_main_text(root: Path) -> None:
+    """With an Abstract, which the printed view closes by a heading of no title, and without."""
+    (root / "manuscript" / "main.md").unlink()
+    for abstract in ("", "\\begin{abstract}\nA letter.\n\\end{abstract}\n"):
+        write(root, "manuscript/main.tex",
+              "\\documentclass{article}\n\\title{Old medicines}\n\\begin{document}\n"
+              f"{abstract}{LETTER}\\end{{document}}\n")  # fmt: skip
+        changed(root, letter_topics("main text"))
+        assert said(root, "submission") == [], abstract
+
+
 def test_background_inside_the_results_is_the_results(root: Path) -> None:
     write(root, "manuscript/main.md",
           PAPER.replace("## Stomach medicines", "## Background therapy"))  # fmt: skip
@@ -533,6 +787,84 @@ def test_a_topic_s_word_is_found(text: str, word: str) -> None:
     assert names(folded(text), (word,))
 
 
+#: One of each way a word changes from one to several: what changes, and in which languages.
+NUMBERS = (
+    ("herbal remedy", "herbal remedies"), ("biopsy", "biopsies"), ("midwife", "midwives"),
+    ("foreign body", "foreign bodies"), ("gas", "gases"),
+    ("antibody", "antibodies"), ("diagnosis", "diagnoses"), ("metastasis", "metastases"),
+    ("arthritis", "arthritides"), ("rash", "rashes"), ("skin rash", "skin rashes"),
+    ("virus", "viruses"), ("abscess", "abscesses"), ("fungus", "fungi"), ("thrombus", "thrombi"),
+    ("bacterium", "bacteria"), ("ovum", "ova"), ("mitochondrion", "mitochondria"),
+    ("phenomenon", "phenomena"), ("protozoon", "protozoa"), ("vertebra", "vertebrae"),
+    ("carcinoma", "carcinomata"), ("matrix", "matrices"), ("cortex", "cortices"),
+    ("calyx", "calyces"), ("larynx", "larynges"), ("foramen", "foramina"), ("leaf", "leaves"),
+    ("knife", "knives"), ("axis", "axes"), ("pregnant woman", "pregnant women"),
+    ("diabetic foot", "diabetic feet"), ("wisdom tooth", "wisdom teeth"),
+    ("travail", "travaux"),
+    ("knockout mouse", "knockout mice"), ("head louse", "head lice"), ("child", "children"),
+    ("older person", "older people"), ("genus", "genera"), ("corpus luteum", "corpora lutea"),
+    ("black fly", "black flies"), ("kidney injury", "kidney injuries"),
+    ("proton pump inhibitor", "proton pump inhibitors"),
+    ("inhibitor of the proton pump", "inhibitors of the proton pump"),
+    ("attorney general", "attorneys general"), ("NSAID", "NSAIDs"), ("PPI", "PPIs"),
+    ("inhibiteur de la pompe à protons", "inhibiteurs de la pompe à protons"),
+    ("anti-inflammatoire non stéroïdien", "anti-inflammatoires non stéroïdiens"),
+    ("médicament antiviral", "médicaments antiviraux"), ("mal de tête", "maux de tête"),
+    ("noyau", "noyaux"), ("pou", "poux"), ("œil", "yeux"), ("accident de travail",
+                                                          "accidents de travail"),
+    ("remedio herbal", "remedios herbales"), ("lombriz", "lombrices"),
+    ("inhibidor de la bomba de protones", "inhibidores de la bomba de protones"),
+    ("infecção renal", "infecções renais"), ("imagem", "imagens"),
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(("one", "many"), NUMBERS)
+def test_a_topic_s_word_is_found_in_the_other_number(one: str, many: str) -> None:
+    """Round 1 of #1212: an ending was allowed after the whole term alone, so a plural inside it,
+    or one that changes a word's last letters, was not found. Written in the plural, a term finds
+    the singular too."""
+    assert names(folded(f"Two {many} were seen."), (one,)), "the singular finds the plural"
+    assert names(folded(f"One {one} was seen."), (many,)), "the plural finds the singular"
+    assert query_names(f'"{many}"[tiab] AND kidney', (one,))
+    assert names(folded(f"One {one.upper()}, or two {many.upper()}."), (one,))
+
+
+@pytest.mark.parametrize(
+    ("query", "word"),
+    [
+        ("remed* AND kidney", "remedy"), ("herbal remedi*", "herbal remedy"),
+        ("antibodi*[tiab]", "antibody"), ("biopsie*", "biopsy"),
+        ("diagnose* AND renal", "diagnosis"),
+        ("inhibiteurs de la pompe*", "inhibiteur de la pompe à protons"),
+        ("(kidney, proton pumps inhib*)", "proton pump inhibitor"),
+    ],
+)  # fmt: skip
+def test_a_query_that_cuts_the_plural_short_names_the_topic(query: str, word: str) -> None:
+    assert query_names(query, (word,))
+
+
+@pytest.mark.parametrize(
+    ("text", "word"),
+    [
+        ("hepatitis and fever", "hepatitis A"), ("vitamin deficiency", "vitamin D"),
+        ("factor xii", "factor XI"),
+        # A short word grows by its plural alone, and an abbreviation by an "s".
+        ("the flux was high", "flu"), ("aves", "AF"), ("a hearing aid", "AIDS"), ("et al.", "ALS"),
+        ("acetylcholinesterase inhibitors", "ACE inhibitor"), ("he would come", "coma"),
+        ("cares", "CAR"), ("le taux de", "tau"), ("pour eux", "EU"), ("it gives", "GIF"),
+        ("Chen et al.", "China"), ("cola drinks", "colon"),
+        ("the virulence", "virus"),
+        ("a pancreatic cyst", "pancreas"), ("mumbling", "mumps"),
+        # The words of a phrase stay one beside the other, and in their order.
+        ("the remedy was herbal", "herbal remedy"), ("proton and pump inhibitors",
+                                                     "proton pump inhibitor"),
+        ("remedied", "remedy"), ("diagnosed", "diagnoses"),
+    ],
+)  # fmt: skip
+def test_another_word_is_not_the_topic_s_in_the_other_number(text: str, word: str) -> None:
+    assert not names(folded(text), (word,))
+
+
 @pytest.mark.parametrize(
     ("text", "word"),
     [
@@ -584,6 +916,37 @@ def test_a_word_in_another_sense_covers_a_topic(root: Path) -> None:
         write(root, "manuscript/main.md", PAPER.replace("# Other medicines\n",
                                                         f"# Other medicines\n\n{sentence}\n"))
         assert said(root) == [], sentence
+
+
+@pytest.mark.parametrize(("word", "printed"), [
+    ("farmaco", "I farmaci erano tre."), ("Protonenpumpenhemmern", "Der Protonenpumpenhemmer."),
+    ("리튬", "리튬은 오래된 약이다."),
+])  # fmt: skip
+def test_a_form_of_a_word_no_rule_gives_is_the_author_s_to_list(word: str, printed: str) -> None:
+    """Known gaps: a language that changes a word otherwise than its plurals here. The form the
+    paper prints, once listed, is found."""
+    assert not names(folded(printed), (word,))
+    assert names(folded(printed), (word, printed.split()[0 if word == "리튬" else 1].strip(".")))
+
+
+@pytest.mark.parametrize("title", ["Einleitung", "Introducción", "はじめに"])
+def test_an_introduction_called_so_in_another_language_covers(root: Path, title: str) -> None:
+    """Known gaps: the opening sections are told by the titles English gives them."""
+    write(root, "manuscript/main.md",
+          f"# {title}\n\nLithium.\n\n# Methods\n\nNone.\n\n# Findings\n\nOmeprazole.\n")
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered(title)(topics)))  # fmt: skip
+    assert said(root, "submission") == []
+
+
+def test_an_opening_longer_than_the_sections_after_it_is_read_as_the_body(root: Path) -> None:
+    """Known gaps: a long opening with no heading, and two short sections of no known name."""
+    write(root, "manuscript/main.md",
+          f"{'Lithium is an old medicine. ' * 20}\n\n# Stomach medicines\n\nOmeprazole.\n\n"
+          "# Heart medicines\n\nNone.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Stomach medicines"),
+                                  lithium_covered("main text")(topics)))  # fmt: skip
+    assert said(root, "submission") == []
 
 
 def test_a_finding_that_only_says_a_topic_is_missing_is_not_held(root: Path) -> None:

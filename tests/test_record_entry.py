@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -174,6 +175,25 @@ RISK = "The risk was higher in the exposed group of the cohort (P {})."
     (CRUDE.format("5 mg \N{EN DASH} 14 mg"), "14", None, False),
     # A limit in words is not read as one.
     (RISK.format("less than 0.001"), "0.001", None, True),
+    # Round 4, whose forms a list of what may not stand there had missed.
+    (RISK.format("= 3.2 \N{MULTIPLICATION SIGN} 10 \N{MINUS SIGN}9"), "3.2", None, False),
+    (RISK.format("= 3.2 \N{DOT OPERATOR} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}"), "3.2",
+     None, False),
+    ("The mean difference in cost between the groups was \N{MINUS SIGN}\N{POUND SIGN}1,200 per "
+     "patient.", "1200", None, False),
+    ("The yearly income of the patients in this group was <$50,000 in 2015.", "50000", None, False),
+    (CRUDE.format("41 +/- 3.1"), "3.1", None, True),
+    ("The crude incidence of hepatic injury in the cohort was 14.3.12 It did not change.",
+     "14.3", None, True),
+    (RISK.format("< or = 0.05"), "0.05", None, False),
+    ("The registry was closed to new entries on 03/04/2015 in all of the regions.",
+     "2015-03-04", "2015", False),
+    ("The registry was closed to new entries on 03/04/2015 in all of the regions.",
+     "2015-04-03", "2015", False),
+    ("The mean difference between the two groups was minus 0.5 points at one year.",
+     "0.5", None, False),
+    ("The level of IL\N{MINUS SIGN}6 in the serum rose in all of the patients of the group.",
+     "-6", None, False),
     # What the quotation states as it is.
     ("The crude incidence of hepatic injury in the cohort was 14.", "14", None, True),
     ("The crude incidence was 14, and it did not change over the years.", "14", None, True),
@@ -204,6 +224,7 @@ RISK = "The risk was higher in the exposed group of the cohort (P {})."
     (CLOSED.format("from 3\N{EN DASH}17 January 2015"), "2015-01-17", "January 2015", True),
     (CLOSED.format("on 17 Jan 2015"), "2015-01-07", "Jan 2015", False),
     (CLOSED.format("on 117 January 2015"), "2015-01-17", "January 2015", False),
+    (CLOSED.format("in version 2.1 January 2015"), "2015-01-01", "2015", False),
 ])  # fmt: skip
 def test_the_value_is_the_number_or_the_date_the_quotation_states(
         paper, text, value, display, stated) -> None:  # fmt: skip
@@ -214,6 +235,127 @@ def test_the_value_is_the_number_or_the_date_the_quotation_states(
     assert ((paper / LEDGER).read_bytes() == before) is not stated
 
 
+#: Results as papers print them, and the numbers each states or does not (round 4 of #1206). Left
+#: out are the seven that G7 itself refuses: the "0\N{MIDDLE DOT}53" of the Lancet, 9.1 of "9.10".
+ORDINARY = [
+    ("The hazard ratio for death was 0.53 (95% CI 0.42-0.66) in the exposed group.",
+     "0.53 0.42 0.66 95", True),
+    ("The hazard ratio for death was 0.53 (95% CI 0.42\N{EN DASH}0.66) in the exposed group.",
+     "0.42 0.66", True),
+    ("The hazard ratio was 0.53 [0.42, 0.66] in the group that was exposed.", "0.42 0.66", True),
+    ("The hazard ratio was 0.53 (0.42,0.66) in the group that was exposed.", "0.42", True),
+    ("The odds ratio, 2.3; 95% CI, 1.1 to 4.5; was higher in exposed patients.",
+     "2.3 1.1 4.5", True),
+    ("The odds ratio was 2.3 (1.1 - 4.5) in the patients who were exposed.", "1.1 4.5", True),
+    ("The odds ratio was 2.3 (1.1 \N{EN DASH} 4.5) in the patients who were exposed.",
+     "1.1 4.5", True),
+    ("The mean age of the patients was 54 \N{PLUS-MINUS SIGN} 12 years at the entry.",
+     "54 12", True),
+    ("The mean age of the patients was 54\N{PLUS-MINUS SIGN}12 years at the entry.", "54 12", True),
+    ("The mean age of the patients was 54.2 (12.1) years at the entry.", "54.2 12.1", True),
+    ("Hepatic injury was seen in 12/45 patients (26.7%) of the exposed group.", "12 45 26.7", True),
+    ("Hepatic injury was seen in 12 of 45 patients (27%) of the exposed group.", "12 45 27", True),
+    ("The risk was higher in the exposed group of the cohort (P = 0.03).", "0.03", True),
+    ("The risk was higher in the exposed group of the cohort (p=0.03).", "0.03", True),
+    ("Patients aged 18-65 years were eligible for the study in all centres.", "18 65", True),
+    ("Patients aged 18 to 65 years were eligible for the study in all centres.", "18 65", True),
+    ("A total of 1,041 patients were included in the study in 2015.", "1041 2015", True),
+    ("A total of 1 041 patients were included in the study in 2015.", "1041", True),
+    ("A total of 10 000 patients were included in the study in 2015.", "10000", True),
+    ("A total of 1041 patients were included in the study in 2015.", "1041", True),
+    ("In 2015 412 reports of hepatic injury were received by the centre.", "2015 412", True),
+    ("In 2015, 412 reports of hepatic injury were received by the centre.", "2015 412", True),
+    ("The incidence rose to 14.3% in the last year of the study period.", "14.3", True),
+    ("The incidence rose to 14.3 % in the last year of the study period.", "14.3", True),
+    ("The temperature of the samples was kept at 4\N{DEGREE SIGN}C during the transport.",
+     "4", True),
+    ("The temperature of the samples was kept at \N{MINUS SIGN}20\N{DEGREE SIGN}C during the "
+     "transport.", "-20", True),
+    ("The mean change from baseline was -1.4 mmol/L in the treated group.", "-1.4", True),
+    ("The mean change from baseline was \N{MINUS SIGN}1.4 (\N{MINUS SIGN}2.1 to "
+     "\N{MINUS SIGN}0.7) in the group.", "-1.4 -2.1 -0.7", True),
+    ("The mean change was \N{MINUS SIGN}1.4 (95% CI \N{MINUS SIGN}2.1, \N{MINUS SIGN}0.7) in "
+     "the treated group.", "-2.1 -0.7", True),
+    ("The mean change was -1.4 (95% CI -2.1--0.7) in the treated group.", "-2.1", True),
+    ("The dose was 5 mg/kg given twice a day for a total of 14 days.", "5 14", True),
+    ("The median follow-up was 3.5 years (IQR 2.1-5.6) in the whole cohort.", "3.5 2.1 5.6", True),
+    ("The incidence was 14 per 100 000 person-years in the whole cohort.", "14 100000", True),
+    ("The incidence was 14 per 100,000 person-years in the whole cohort.", "14 100000", True),
+    ("There were 412 (58%) women and 298 (42%) men in the whole cohort.", "412 58 298 42", True),
+    ("The reporting odds ratio was 13.42 (9.10 to 19.80) for hepatic events.", "13.42", True),
+    ("The study enrolled n=412 patients in the 14 centres of the country.", "412 14", True),
+    ("Results: 412 patients were enrolled between 2010 and 2015 in France.", "412 2010 2015", True),
+    ("The ratio of women to men was 3:1 in the exposed group of the cohort.", "3 1", True),
+    ("The risk was 3-fold higher and 14-year survival was lower in the group.", "3 14", True),
+    ("The mean number of events was 2.4, 3.1 and 4.5 in the three groups.", "2.4 3.1 4.5", True),
+    ("The cost was $1.5 million in the first year and \N{EURO SIGN}14 in the second.",
+     "1.5 14", True),
+    ("The concentration was 3.2 \N{MULTIPLICATION SIGN} 10\N{MINUS SIGN}9 mol/L in the samples "
+     "of the group.", "3.2", False),
+    ("The proportion was \N{GREATER-THAN OR EQUAL TO}14% in the exposed group of the whole "
+     "cohort.", "14", False),
+    ("The hazard ratio for death was 0\N{MIDDLE DOT}53 in the exposed group of patients.",
+     "0 53", False),
+    ("The incidence was 100.5 per year in the whole cohort of the patients.", "100 5 0.5", False),
+    ("The mean change from baseline was \N{MINUS SIGN}1.4 in the treated group of patients.",
+     "1.4", False),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "values", "stated"), ORDINARY)
+def test_the_numbers_of_an_ordinary_sentence(paper, text, values, stated) -> None:
+    _with_text(paper, text)
+    held = len(_held(paper, LEDGER, "entries"))
+    for number, value in enumerate(values.split()):
+        given = {**VALUE, "key": f"a.b{number}", "value": value, "quote": text}
+        assert _record(paper, "value", **given) == (0 if stated else 2), value
+    assert len(_held(paper, LEDGER, "entries")) - held == (len(values.split()) if stated else 0)
+
+
+def test_only_the_marks_listed_may_stand_right_beside_a_number() -> None:
+    """Every mark and numeral there is, so that one more taken is seen here. A letter may follow a
+    number, as a unit does, and only a script written without spaces may put one before it."""
+    from manuscript_guard.literature.sources import UNSPACED, normalise
+    from manuscript_guard.literature.stated import states_number
+
+    joined = [pair for _, blocks in UNSPACED for pair in blocks]
+    marks = [c for c in map(chr, range(0x21, 0x10000))
+             if unicodedata.category(c)[0] in "NPS" and normalise(c) == c
+             and not any(low <= ord(c) <= high for low, high in joined)]  # fmt: skip
+    assert len(marks) > 5000
+    for shape, taken in (("was {}14 per", "\"$'(+=[{|"),
+                         ("was 14{} per", "!\"$%'),*-./:;?]}|")):  # fmt: skip
+        found = {c for c in marks if states_number(shape.format(c), ["14"], cells=False)}
+        named = {unicodedata.name(c) for c in found if not c.isascii()}
+        assert {c for c in found if c.isascii()} == set(taken), shape
+        assert named == {"EURO SIGN", "POUND SIGN", "YEN SIGN", "PLUS-MINUS SIGN",
+                         "IDEOGRAPHIC COMMA", "IDEOGRAPHIC FULL STOP"} | (
+            {"LEFT CORNER BRACKET", "LEFT WHITE CORNER BRACKET"} if shape.startswith("was {}") else
+            {"RIGHT CORNER BRACKET", "RIGHT WHITE CORNER BRACKET", "DEGREE SIGN", "PER MILLE SIGN",
+             "DAGGER", "DOUBLE DAGGER", "SECTION SIGN", "PILCROW SIGN"})  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "value", "stated"), [
+    ("14\N{VULGAR FRACTION ONE HALF} tablets", "14", False),
+    ("14 \N{VULGAR FRACTION ONE HALF} tablets", "14", False),
+    ("10\N{SUPERSCRIPT SIX} cells", "10", False), ("per 10 5 person-years", "10", False),
+    ("3\N{KATAKANA MIDDLE DOT}14", "14", False), ("3\N{KATAKANA MIDDLE DOT}14", "3", False),
+    ("was \N{EM DASH}0.5 points", "0.5", False), ("SMD\N{MINUS SIGN}0.5", "0.5", False),
+    ("SMD-0.5", "0.5", False), ("-$1,200", "1200", False), ("US$1,200", "1200", True),
+    ("\N{POUND SIGN}10-\N{POUND SIGN}14", "14", True), ("2.1 -3.2", "3.2", False),
+    ("-2.1--0.7", "-0.7", True), ("-2.1--0.7", "0.7", False), ("max 10-14 days", "14", True),
+    ("3.2 x 10-9", "9", False), ("3.2 x 10 -9", "-9", False), ("3.2e-9", "9", False),
+    ("0.35** in all", "0.35", True), ("day-14 visit", "14", True), ("3.2E5", "3.2", False),
+    ("10\N{WAVE DASH}14\u6b73", "14", True), ("10\N{WAVE DASH}14\u6b73", "10", True),
+    ("\u7537\u6027\uff0c14\u540d", "14", True), ("\u5e73\u5747\u5dee\u306f\u22120.5\u70b9",
+                                                                   "-0.5", True),
+])  # fmt: skip
+def test_a_number_beside_another_mark(text, value, stated) -> None:
+    from manuscript_guard.literature.stated import states_number
+
+    assert states_number(text, [value], cells=False) is stated
+
+
 def test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given(paper) -> None:
     """Known gap: G7 looks for the quotation's characters in the copy, and so does this."""
     _with_text(paper, MEAN.format("\N{MINUS SIGN}0.5"))
@@ -222,11 +364,12 @@ def test_a_quotation_cut_inside_a_number_is_taken_as_it_is_given(paper) -> None:
 
 
 def test_the_cells_of_a_table_s_row_are_numbers_apart(paper) -> None:
-    text = "Drug-induced hepatic injury, all grades 14 200 - 35"
-    _with_text(paper, f"Events Patients Deaths Cases\n{text}\n")
+    text = "Drug-induced hepatic injury, all grades 14 200 - 35 10 7"
+    _with_text(paper, f"Events Patients Deaths Cases Sites Years\n{text}\n")
     given = {**VALUE, "quote": text, "row": "Drug-induced hepatic injury, all grades"}
     for key, value, column in (("a.events", "14", "Events"), ("a.patients", "200", "Patients"),
-                               ("a.cases", "35", "Cases")):  # fmt: skip
+                               ("a.cases", "35", "Cases"), ("a.sites", "10", "Sites"),
+                               ("a.years", "7", "Years")):  # fmt: skip
         assert _record(paper, "value", **{**given, "key": key, "value": value},
                        column=column) == 0  # fmt: skip
 

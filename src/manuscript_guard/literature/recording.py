@@ -39,7 +39,7 @@ from manuscript_guard.contracts.literature import (
 )
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.values import DisplayError, Value, derive_display, number_in
-from manuscript_guard.dates import dates_in, parse_iso, readings
+from manuscript_guard.dates import parse_iso, readings
 from manuscript_guard.findings import FAIL, INFO, Finding, Report
 from manuscript_guard.literature.passages import (
     PASSAGES_FILE,
@@ -50,14 +50,13 @@ from manuscript_guard.literature.passages import (
 )
 from manuscript_guard.literature.sources import (
     UnreadableSource,
-    _printed_forms,
     filed_name,
     is_abstract,
-    normalise,
     quote_found,
     read_unfolded,
     stored_files,
 )
+from manuscript_guard.literature.stated import states_date, states_number
 
 #: The warnings that leave an entry unrecorded as a failure does: it was checked against
 #: nothing, or shows nothing.
@@ -70,31 +69,6 @@ _ORDER = ("key", "value", "display", "unit", "citekey", "depth", "source_file", 
 _NUMBER = re.compile(r"-?(?:0|[1-9]\d*)(\.\d+)?")
 #: An empty list, as `init` writes it, which no entry can be put after.
 _EMPTY = re.compile(r"(?m)^(entries|passages):[ \t]*\[[ \t]*\](?=[ \t]*(?:#[^\r\n]*)?\r?$)")
-
-#: The marks inside a number, of its decimals or its thousands: the Lancet prints "14·3".
-_MARK = "[.,'\N{MIDDLE DOT}\N{BULLET OPERATOR}\N{DOT OPERATOR}]"
-_SUPERSCRIPT = ("[\N{SUPERSCRIPT ONE}\N{SUPERSCRIPT TWO}\N{SUPERSCRIPT THREE}\N{SUPERSCRIPT ZERO}"
-                "\N{SUPERSCRIPT FOUR}-\N{SUPERSCRIPT MINUS}]")  # fmt: skip
-#: What a hyphen or a range's dash follows with no space, "IL-6", "10%-14%", and a minus does
-#: not: a digit, a letter of a script written with spaces (U+00B0 to U+04FF: the accented, the
-#: Greek and the Cyrillic, with "°" and "±"), a closing bracket, "%" or "+".
-_BEFORE_A_DASH = "[0-9A-Za-z\u00b0-\u04ff%)+\\]]"
-_MINUS = re.compile(rf"(?<!{_BEFORE_A_DASH})(?<!\+/)-$")
-#: A dash with a space each side is a range's after a number, and may be a minus anywhere else.
-_SPACED_DASH = re.compile(rf"(?<!{_BEFORE_A_DASH})(?<![0-9%)] )- $")
-#: What stands before a number that is the end of another, or a limit: "14.3" is no 3, ".12" no
-#: 12, "<14" no 14. A point after a word or another point ends a sentence or is an ellipsis.
-_GOES_ON_BEFORE = re.compile(
-    rf"[0-9]{_MARK}?$|(?<![.\w])\.$"
-    "|(?<!-)[<>\N{LESS-THAN OR EQUAL TO}\N{GREATER-THAN OR EQUAL TO}\N{LESS-THAN OVER EQUAL TO}"
-    "\N{GREATER-THAN OVER EQUAL TO}\N{LESS-THAN OR SLANTED EQUAL TO}"
-    "\N{GREATER-THAN OR SLANTED EQUAL TO}]=? ?$")  # fmt: skip
-#: And after one that is the start of another: "14.3" is no 14, "3.2 x 10-9" and "3.2e-9" no 3.2.
-#: Ten to a power may have lost its superscript, "106", so ten with one or two digits is one.
-_GOES_ON_AFTER = re.compile(
-    rf"{_MARK}?[0-9]|{_SUPERSCRIPT}| ?\^|\*\*[-+]?[0-9]|[eE][-+]?[0-9]"
-    rf"| ?[x*\N{{MULTIPLICATION SIGN}}] ?10"
-    rf"(?: ?(?:\^|\*\*|{_SUPERSCRIPT})|[-+][0-9]|[1-9][0-9]?(?![0-9]))")  # fmt: skip
 
 
 class NotRecorded(Exception):
@@ -155,62 +129,25 @@ def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, str, li
     said = _held_to(check_literature_chain(project, Literature({value.key: value}, folder, {})))
     if not _states(entry["quote"], entry["value"], spec):
         raise NotRecorded(
-            f"the quotation does not state {entry['value']} itself. It may have only its "
-            "rounding, a limit (<14), a longer number that holds it (14.3, 14 200), or the number "
-            "after a dash that may be a minus. Give the value as the quotation has it")  # fmt: skip
+            f"the quotation does not state {entry['value']} by itself: it may have only its "
+            "rounding, a limit (<14), a number that holds it (14.3, 14 200), or a dash before it "
+            "that may be a minus. Give the value as the quotation has it. If it does state it, the "
+            f"entry can be written in {LEDGER_FILE} by hand")  # fmt: skip
     _append(path, "ledger", "entries", spec)
     copy = "the abstract alone" if spec["depth"] == ABSTRACT_ONLY else "the full text"
     return path, f"{source_file} ({copy})", said
 
 
 def _states(quote: str, value: str, spec: dict[str, Any]) -> bool:
-    """Whether the quotation states the value itself. G7 looks for its display there, and takes a
-    number with a decimal after it or a minus before it, as it must for a ledger written by hand:
-    "14" is in "14.3", in "-14" and in "<14", none of which states 14. What can be read two ways,
-    a minus or a dash, one number or two, is refused."""
+    """Whether the quotation states the value itself and not only its display, which is all G7
+    looks for there: 14.3 is printed "14", from a source that says no more (`stated`)."""
     dated = parse_iso(value) if isinstance(spec["value"], str) else None
     if dated is not None:
-        return dated in (*readings(spec["display"]), *dates_in(normalise(quote)))
+        return states_date(quote, spec["display"], dated)
     forms = [value]
     if number_in(spec["display"]) == spec["value"]:
         forms.append(spec["display"])
-    # An em dash is never a minus, and a minus sign after a word is never its hyphen.
-    text = re.sub(r"(?<=[^\W\d_])\N{MINUS SIGN}", " -", quote.replace("\N{EM DASH}", "; "))
-    text = normalise(text)
-    cells = "row" in spec or "column" in spec
-    return any(_stands_alone(text, found.start(), found.end(), cells)
-               for form in forms for printed in _printed_forms(normalise(form))
-               for found in re.finditer(_with_zeros(printed), text, re.IGNORECASE))  # fmt: skip
-
-
-def _with_zeros(form: str) -> str:
-    """The pattern of a number with the zeros a source may end it with: 14.3 is "14.30"."""
-    if not re.fullmatch(r"[-+]?[0-9][0-9, ]*(\.[0-9]+)?", form):
-        return re.escape(form)
-    return re.escape(form) + ("0*" if "." in form else r"(?:\.0+)?")
-
-
-def _stands_alone(text: str, start: int, end: int, cells: bool) -> bool:
-    """Whether `text[start:end]` is a whole number with its own sign, and no limit. The `cells` of
-    a table's row stand a space apart, so there "14 200" is two numbers and " - " an empty cell."""
-    stated, before, after = text[start:end], text[:start], text[end:]
-    if "." in stated and after[:1] == ",":
-        after = ""  # no mark of its own: "(2.1,3.2)" is an interval
-    if stated[-1:].isdigit() and (
-            _GOES_ON_AFTER.match(after)
-            or not cells and re.fullmatch(r"-?[0-9]{1,3}", stated)
-            and re.match(r" [0-9]{3}(?![0-9])", after)):  # fmt: skip
-        return False
-    if stated[:1] == "-":
-        return bool(_MINUS.search(before + "-")) and not _GOES_ON_BEFORE.search(before)
-    if not (stated[:1].isdigit() or stated[:1] == "."):
-        return True
-    return not (
-        _GOES_ON_BEFORE.search(before) or _MINUS.search(before)
-        or not cells and (
-            _SPACED_DASH.search(before)
-            or re.match(r"[0-9]{3}(?![0-9])", stated)
-            and re.search(rf"(?<![0-9])(?<!{_MARK})[0-9]{{1,3}} $", before)))  # fmt: skip
+    return states_number(quote, forms, cells="row" in spec or "column" in spec)
 
 
 def _hold_key(project: Project, citekey: str) -> None:

@@ -170,12 +170,13 @@ def readings(text: str) -> tuple[Dated, ...]:
 
 
 def dates_in(text: str) -> tuple[Dated, ...]:
-    """Every date that stands in a running text, in the forms `readings` reads alone and "the
-    17th of January 2015". A day in words is given as its month too, the "Jan 2015" of it."""
+    """The dates that stand in a running text, in the forms `readings` reads alone and "the 17th
+    of January 2015". One in figures that reads two ways, "03/04/2015", is none of them."""
     plain = re.sub(r"(?<=[0-9a-z]) of (?=[A-Za-z]{3,9}\b)", " ", " ".join(text.split()))
-    found = (one.group() for pattern in (_ISO, _FIGURES, *(form for _, form in _WRITTEN))
-             for one in re.finditer(rf"(?<![0-9]){pattern.pattern}(?![0-9])", plain))  # fmt: skip
-    return tuple(dict.fromkeys(dated for one in found for dated in readings(one)))
+    found = (readings(one.group()) for pattern in (_ISO, _FIGURES, *(form for _, form in _WRITTEN))
+             for one in re.finditer(
+                 rf"(?<![0-9])(?<![0-9][.,/]){pattern.pattern}(?![0-9])", plain))  # fmt: skip
+    return tuple(dict.fromkeys(read[0] for read in found if len(read) == 1))
 
 
 def read_written(text: str) -> Dated | None:

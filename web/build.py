@@ -11,8 +11,8 @@
 The landing page (web/landing/) is static: its HTML, its style, and each picture it names as
 img/<path>, copied from docs/img/<path>, so that the drawings have one home. Each translation
 (`TRANSLATIONS`) is web/landing/<code>/index.html, served at <code>/, and names the same style,
-pictures and media one folder up. `sitemap.xml` beside it lists each page for search engines,
-read from the pages (`sitemap`).
+pictures and media one folder up. `sitemap.xml` at the root lists each page of the site for
+search engines, read from what the build wrote (`sitemap`).
 
 With `--host`, the audit page alone is built in `--out`, for a publisher or a society to
 serve on its own site (docs/hosting-the-audit-page.md): its journals' profiles, which the
@@ -87,8 +87,9 @@ PICTURE = re.compile(
 )
 
 
-#: The address a page of the landing page gives as its own, and each page it gives as the same
-#: in another language: whole addresses, as a search engine asks for them.
+SITEMAP = "sitemap.xml"
+#: The address a page gives as its own, and each page it gives as the same in another
+#: language: whole addresses, as a search engine asks for them.
 CANONICAL = re.compile(r'<link rel="canonical" href="([^"]+)">')
 ALTERNATE = re.compile(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">')
 
@@ -144,37 +145,42 @@ def landing_pages() -> list[str]:
     return ["index.html", *(f"{code}/index.html" for code in TRANSLATIONS)]
 
 
-def sitemap(texts: dict[str, str], audit: bool) -> str:
-    """The sitemap of the landing page's pages, given as their texts by their names, each by
-    the address it gives as its own and with the alternates it gives; and of the audit page
-    where it is built, which gives no address of its own (web/index.html says why)."""
+def sitemap(site: Path) -> str:
+    """The sitemap of the site built in `site`: each page there, an index.html, by the address
+    it is served at and with the alternates it gives. A page gives that address as its own, but
+    for the audit page, which gives none (web/index.html says why); one that does not stops the
+    build."""
     urls = []
-    for name, text in texts.items():
-        own = CANONICAL.findall(text)
-        if own != [SITE + name.removesuffix("index.html")]:
-            raise SystemExit(f"web/landing/{name} gives no address as its own, or another than "
-                             "the one it is served at; nothing was built")  # fmt: skip
+    for path in sorted(site.rglob("index.html")):
+        folder = path.parent.relative_to(site).as_posix()
+        served = SITE if folder == "." else f"{SITE}{folder}/"
+        text = path.read_text(encoding="utf-8")
+        if CANONICAL.findall(text) != ([] if folder == AUDIT else [served]):
+            raise SystemExit(f"{path}: the page is served at {served}, and its canonical link "
+                             "says otherwise; the site is not whole")  # fmt: skip
         links = "".join(f'    <xhtml:link rel="alternate" hreflang={quoteattr(language)} '
                         f"href={quoteattr(address)}/>\n"
                         for language, address in ALTERNATE.findall(text))  # fmt: skip
-        urls.append(f"  <url>\n    <loc>{own[0]}</loc>\n{links}  </url>\n")
-    if audit:
-        urls.append(f"  <url>\n    <loc>{SITE}{AUDIT}/</loc>\n  </url>\n")
+        urls.append(f"  <url>\n    <loc>{served}</loc>\n{links}  </url>\n")
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + "".join(urls) + "</urlset>\n")
 
 
-def landing(out: Path, audit: bool = True) -> list[str]:
-    """Put the landing page and its translations in `out`, with each picture they name, each
-    file of their own (media/) and the sitemap, which lists the audit page where `audit`;
-    return the pictures. Every file is found before anything is copied."""
+def mapped(site: Path) -> None:
+    """Write the sitemap of the site built in `site`, once every page of it is there."""
+    (site / SITEMAP).write_text(sitemap(site), encoding="utf-8", newline="\n")
+
+
+def landing(out: Path) -> list[str]:
+    """Put the landing page and its translations in `out`, with each picture they name and
+    each file of their own (media/); return the pictures. Every file is found before
+    anything is copied."""
     pages = landing_pages()
     for page in pages:
         if not (LANDING / page).is_file():
             raise SystemExit(f"web/landing/{page} is missing; nothing was built")
-    texts = {page: (LANDING / page).read_text(encoding="utf-8") for page in pages}
-    text = "\n".join(texts.values())
+    text = "\n".join((LANDING / page).read_text(encoding="utf-8") for page in pages)
     shown, own = pictures(text), sorted(set(OWN.findall(text)))
     found = ((IMAGES, shown, "img", "docs/img"), (MEDIA, own, "media", "web/landing/media"))
     for folder, names, where, home in found:
@@ -183,9 +189,7 @@ def landing(out: Path, audit: bool = True) -> list[str]:
             if not source.is_relative_to(folder.resolve()) or not source.is_file():
                 raise SystemExit(f"web/landing/index.html shows {where}/{name}, which is not a "
                                  f"file in {home}; nothing was built")  # fmt: skip
-    listed = sitemap(texts, audit)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "sitemap.xml").write_text(listed, encoding="utf-8", newline="\n")
     for name in LANDING_PAGE:
         shutil.copyfile(LANDING / name, out / name)
     for page in pages[1:]:
@@ -513,6 +517,8 @@ def build(wheel: Path, site: Path, cache: Path, host: dict | None = None) -> dic
     (out / "files.sha256").write_text(
         "".join(f"{sha256(p.read_bytes())}  {p.relative_to(out).as_posix()}\n" for p in listed),
         encoding="utf-8", newline="\n")  # fmt: skip
+    if host is None:
+        mapped(site)
     return manifest
 
 
@@ -534,7 +540,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.landing:
         if args.out.exists():
             shutil.rmtree(args.out)
-        shown = landing(args.out, audit=False)
+        shown = landing(args.out)
+        mapped(args.out)
         print(f"built {args.out}: the landing page and {len(shown)} pictures, no audit page")
         return 0
     if args.wheel is None:

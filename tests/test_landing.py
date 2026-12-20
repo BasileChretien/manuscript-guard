@@ -635,8 +635,9 @@ def test_each_page_names_the_agent_tools_and_the_providers_there_are(each: Path)
         assert name in lane(each, "gates"), name
 
 
-def test_the_english_page_names_no_other_agent_tool_and_no_other_provider() -> None:
-    """Each whole list is compared, so that a tool or a provider there is not fails."""
+def test_the_english_pages_lists_name_no_other_agent_tool_or_provider() -> None:
+    """Each of the lists is compared whole, so that one added to it fails. A sentence after
+    the lists is not read."""
     plugin, copied = re.search(r"^(.+?), with a skill for each step, .* them\. (.+?) can take a "
                                r"copy of the skills", lane(PAGE, "agent")).groups()  # fmt: skip
     reviewers, own = re.search(r"read by models from (.+?), or by one on your own computer with "
@@ -649,45 +650,56 @@ def test_the_english_page_names_no_other_agent_tool_and_no_other_provider() -> N
         "OpenRouter", "Ollama"]  # fmt: skip
 
 
-@pytest.mark.parametrize("audit", [False, True])
-def test_the_sitemap_lists_each_page_built_with_its_translations(
-    tmp_path: Path, audit: bool
-) -> None:
-    """Each address is of a page the build puts there, the audit page only where it is built;
-    each page of the landing page is listed with the alternates its own head gives."""
+def listed_in(sitemap: bytes) -> dict[str, dict[str, str]]:
+    """Each page a sitemap lists, by its address, with its alternates by their language."""
     from xml.etree import ElementTree
 
-    build = build_script()
-    build.landing(tmp_path, audit=audit)
     space = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9",
              "x": "http://www.w3.org/1999/xhtml"}  # fmt: skip
-    root = ElementTree.fromstring((tmp_path / "sitemap.xml").read_bytes())
-    listed = {
+    return {
         url.find("s:loc", space).text: {
             link.get("hreflang"): link.get("href") for link in url.findall("x:link", space)}
-        for url in root.findall("s:url", space)}  # fmt: skip
-    pages = {address(folder): alternates() for folder in LANGUAGES}
-    assert listed == pages | ({address(build.AUDIT): {}} if audit else {})
-    for one in pages:
-        served = one.removeprefix(build.SITE) + "index.html"
-        assert (tmp_path / served).is_file(), f"{one} is not in the built site"
+        for url in ElementTree.fromstring(sitemap).findall("s:url", space)}  # fmt: skip
 
 
-def test_a_page_that_gives_no_address_of_its_own_stops_the_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The sitemap is read from the pages, so a page without its address would be left out of
-    it without a word."""
+def test_the_sitemap_lists_each_page_built_with_its_translations(tmp_path: Path) -> None:
+    """It is read from the pages the build wrote, so that a page added to the site is listed
+    with no second list to keep: those of the landing page, each with the alternates its own
+    head gives; the audit page once it is built; and another page there."""
     build = build_script()
-    landing = tmp_path / "landing"
-    shutil.copytree(LANDING, landing)
-    changed = landing / "ja" / "index.html"
-    changed.write_text(build.CANONICAL.sub("", page(changed)), encoding="utf-8")
-    monkeypatch.setattr(build, "LANDING", landing)
-    monkeypatch.setattr(build, "MEDIA", landing / "media")
-    with pytest.raises(SystemExit, match="web/landing/ja/index.html gives no address"):
-        build.landing(tmp_path / "site")
-    assert not (tmp_path / "site").exists(), "the build stopped after copying"
+    site = tmp_path / "site"
+    assert build.main(["--landing", "--out", str(site)]) == 0
+    pages = {address(folder): alternates() for folder in LANGUAGES}
+    assert listed_in((site / "sitemap.xml").read_bytes()) == pages
+    (site / build.AUDIT).mkdir()
+    shutil.copyfile(WEB / "index.html", site / build.AUDIT / "index.html")
+    added = site / "guides" / "one"
+    added.mkdir(parents=True)
+    (added / "index.html").write_text(
+        f'<link rel="canonical" href="{address("guides/one")}">', encoding="utf-8")  # fmt: skip
+    build.mapped(site)
+    assert listed_in((site / "sitemap.xml").read_bytes()) == pages | {
+        address(build.AUDIT): {}, address("guides/one"): {}}  # fmt: skip
+
+
+@pytest.mark.parametrize("folder, given", [("ja", None), ("ja", "."), ("audit", "audit")])
+def test_a_page_that_gives_another_address_than_its_own_stops_the_build(
+    tmp_path: Path, folder: str, given: str | None
+) -> None:
+    """One with no canonical link, one with another page's, and the audit page with any: the
+    file is the one each journal that hosts the page serves."""
+    build = build_script()
+    build.landing(tmp_path)
+    (tmp_path / build.AUDIT).mkdir()
+    shutil.copyfile(WEB / "index.html", tmp_path / build.AUDIT / "index.html")
+    build.sitemap(tmp_path)
+    changed = tmp_path / folder / "index.html"
+    link = "" if given is None else f'<link rel="canonical" href="{address(given)}">'
+    changed.write_text(
+        build.CANONICAL.sub("", page(changed)).replace("</head>", f"{link}</head>"),
+        encoding="utf-8")  # fmt: skip
+    with pytest.raises(SystemExit, match="its canonical link says otherwise"):
+        build.sitemap(tmp_path)
 
 
 def test_a_link_to_the_audit_page_is_drawn_as_a_card_that_says_what_the_page_says() -> None:

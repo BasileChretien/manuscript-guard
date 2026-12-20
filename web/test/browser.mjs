@@ -636,4 +636,18 @@ async function landingHeld() {
   console.log(`landing page: ${shown.pictures} pictures, ${shown.broken.length} not loaded, ` +
     `${asked.length} requests, ${away.length} to another host`);
   await front.close();
+  await sitemapHeld();
+}
+
+// The sitemap: each address in it is of a page the site serves, the audit page among them.
+async function sitemapHeld() {
+  const home = "https://basilechretien.github.io/manuscript-guard/";
+  const answer = await fetch(origin + "/sitemap.xml");
+  const listed = [...(await answer.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((found) => found[1]);
+  if (!listed.includes(home) || !listed.includes(`${home}${AUDIT.slice(1)}`)) fail(`the sitemap lists ${listed.join(", ")}`);
+  for (const address of listed) {
+    const page = address.startsWith(home) && await fetch(`${origin}/${address.slice(home.length)}`);
+    if (!page || !page.ok) fail(`the sitemap lists ${address}, which the site does not serve`);
+  }
+  console.log(`sitemap: ${listed.length} pages, each served`);
 }

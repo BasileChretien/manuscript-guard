@@ -267,9 +267,9 @@ wheel and nothing downloaded, to look at.
 
 For search engines, each page of the landing page gives its own address and its translations',
 and says in a block of [schema.org](https://schema.org/SoftwareApplication) data what the
-software is, that it is free and that it is alpha. The build writes `sitemap.xml` from them,
-with the audit page. The audit page itself gives no address: a journal that hosts it serves
-the same file, at its own.
+software is, that it is free and that it is alpha. Once the site is whole, the build writes
+`sitemap.xml` from the pages it finds there, the audit page among them. The audit page itself
+gives no address: a journal that hosts it serves the same file, at its own.
 
 `web/build.py` puts every file the page loads into `_site/audit/`, from one origin, so that the
 policy names no other host: Pyodide from npm (held by `package-lock.json`), the packages

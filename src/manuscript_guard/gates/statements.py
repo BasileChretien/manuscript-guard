@@ -70,6 +70,7 @@ from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.gates.data_statement import NUMBERED
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.blocks import find_headings, scannable
 from manuscript_guard.text.masking import (
     blank,
@@ -89,12 +90,12 @@ DATA, ETHICS, FUNDING, INTERESTS, CONTRIBUTIONS, AI_USE = (
 KINDS = (DATA, ETHICS, FUNDING, INTERESTS, CONTRIBUTIONS, AI_USE)
 #: What each is called in a finding.
 NAMES = {
-    DATA: "data availability statement",
-    ETHICS: "ethics statement",
-    FUNDING: "funding statement",
-    INTERESTS: "competing interests statement",
-    CONTRIBUTIONS: "author contributions statement",
-    AI_USE: "AI-use statement",
+    DATA: say("data availability statement"),
+    ETHICS: say("ethics statement"),
+    FUNDING: say("funding statement"),
+    INTERESTS: say("competing interests statement"),
+    CONTRIBUTIONS: say("author contributions statement"),
+    AI_USE: say("AI-use statement"),
 }
 #: The usual heading of each kind, as a finding suggests it.
 USUAL = {
@@ -107,15 +108,15 @@ USUAL = {
 }
 #: What to write, for each kind.
 WRITE = {
-    DATA: "say where the data and the code can be had, or why they cannot be shared",
-    ETHICS: "name the committee that approved the study and its reference, or say why no "
-    "approval was needed",
-    FUNDING: "name each funder and grant, or say that the work received no funding",
-    INTERESTS: "declare each author's competing interests, or say that there are none",
-    CONTRIBUTIONS: "say what each author did, in CRediT's roles where the journal uses them",
-    AI_USE: "name each AI tool and what it did; `manuscript-guard review --ai-use` lists what "
-    "the records show",
-}
+    DATA: say("say where the data and the code can be had, or why they cannot be shared"),
+    ETHICS: say("name the committee that approved the study and its reference, or say why no "
+                "approval was needed"),
+    FUNDING: say("name each funder and grant, or say that the work received no funding"),
+    INTERESTS: say("declare each author's competing interests, or say that there are none"),
+    CONTRIBUTIONS: say("say what each author did, in CRediT's roles where the journal uses them"),
+    AI_USE: say("name each AI tool and what it did; `manuscript-guard review --ai-use` lists what "
+                "the records show"),
+}  # fmt: skip
 
 #: The words of a Data availability statement's title, in the forms journals ask for: "Data
 #: availability", "Data and code availability", "Code and data availability" (Copernicus),
@@ -568,14 +569,17 @@ def _empty_finding(heading: EmptyHeading, path: Path | None, line: int, severity
                    heads: list[str]) -> Finding:  # fmt: skip
     """`heads`: the statements the manuscript has nowhere but under this heading."""
     named = [NAMES[kind] for kind in heads]
-    lacking = (f", so the manuscript has no {', '.join(named[:-1])} or {named[-1]}"
-               if len(named) > 1 else f", so the manuscript has no {named[0]}" if named else "")
+    lacking = (say("{first} or {last}", first=named[:-1], last=named[-1]) if len(named) > 1
+               else named[0] if named else "")  # fmt: skip
     return Finding(
         gate=GATE, code=EMPTY, severity=severity, path=path, line=line,
-        message=f"the heading {heading.title!r} has nothing under it{lacking}",
-        hint="write what goes under it, or take the heading out until it is written: an HTML "
-        "comment or a placeholder is not a statement, and the built document shows the "
-        "heading alone" + "".join(f"; {WRITE[kind]}" for kind in heads),
+        message=say("the heading {heading} has nothing under it, so the manuscript has no "
+                    "{statements}" if named else "the heading {heading} has nothing under it",
+                    heading=repr(heading.title), statements=lacking),
+        hint=in_turn([
+            say("write what goes under it, or take the heading out until it is written: an HTML "
+                "comment or a placeholder is not a statement, and the built document shows the "
+                "heading alone"), *(WRITE[kind] for kind in heads)]),
         subject=heading.title,
     )  # fmt: skip
 
@@ -586,18 +590,20 @@ def _missing_finding(kind: str, path: Path | None, severity: str, recorded: str,
     comment or a placeholder (`LABELLED`) or a short paragraph wholly in emphasis
     (`EMPHASISED`)."""
     alone = {
-        LABELLED: f"; a label of it has only a comment or a placeholder after it: write the "
-                  f"statement after its label (\"{USUAL[kind]}: ...\")",
-        EMPHASISED: f"; a short paragraph wholly in emphasis reads as a label with nothing "
-                    f"after it: write the statement in plain text, or after its label "
-                    f"(\"{USUAL[kind]}: ...\")",
+        LABELLED: say("a label of it has only a comment or a placeholder after it: write the "
+                      'statement after its label ("{label}: ...")', label=USUAL[kind]),
+        EMPHASISED: say("a short paragraph wholly in emphasis reads as a label with nothing "
+                        "after it: write the statement in plain text, or after its label "
+                        '("{label}: ...")', label=USUAL[kind]),
     }.get(how or "", "")  # fmt: skip
     return Finding(
         gate=GATE, code=MISSING, severity=severity, path=path,
-        message=f"the manuscript has no {NAMES[kind]}",
-        hint=f"{WRITE[kind]}, under a heading such as \"{USUAL[kind]}\" or in a paragraph "
-        f"labelled \"{USUAL[kind]}:\"{recorded}{alone}; the submission-pack skill drafts "
-        "the declarations from authors.yaml",
+        message=say("the manuscript has no {statement}", statement=NAMES[kind]),
+        hint=in_turn([
+            say('{write}, under a heading such as "{heading}" or in a paragraph '
+                'labelled "{heading}:"', write=WRITE[kind], heading=USUAL[kind]),
+            *(part for part in (recorded, alone) if part),
+            say("the submission-pack skill drafts the declarations from authors.yaml")]),
         subject=kind,
     )  # fmt: skip
 
@@ -626,7 +632,7 @@ def _recorded(project: Project, kind: str) -> str:
                 and not is_none_statement(_field(author, "competing_interests"))]  # fmt: skip
     else:
         return ""
-    return f"; authors.yaml records {'; '.join(held)}" if held else ""
+    return say("authors.yaml records {records}", records=in_turn(held)) if held else ""
 
 
 @dataclass(frozen=True)

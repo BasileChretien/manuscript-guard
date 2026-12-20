@@ -496,10 +496,10 @@ expected:
       against it ends one, so the bounds on either side of it are no longer compared
   - reading: check
     why: >-
-      the findings on the review of the plan, of similar studies and of the manuscript (G11,
-      G12), on the statistical models (G15) and on the Methods against the code (G9) give under
-      `said` the pattern and the values their message and hint are made from, for a front end to
-      say them in another language (E3; Basile, 2026-12-20), as those converted before them do.
+      the findings on what a journal and a reporting guideline ask for, and on the paper's
+      declarations (G4, G5), give under `said` the pattern and the values their message and hint
+      are made from, for a front end to say them in another language (E3; Basile, 2026-12-20),
+      as those converted before them do.
       Every other field of every finding is the same, its message, its hint and its key
       included. The entry it replaces, of an earlier part of the same work, is spent
   - reading: disclosures

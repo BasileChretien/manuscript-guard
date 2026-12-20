@@ -56,6 +56,7 @@ from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.literature.sources import normalise
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.sign_offs import CORRESPONDING, Signable, digest_of, settle
 
 GATE = "G4"
@@ -141,8 +142,12 @@ def check_quotes(project: Project, slug: str, document: dict, path: Path) -> Rep
             _finding(
                 "journal-rule-unquoted",
                 WARN,
-                f"{len(unquoted)} rule(s) of the profile carry no quote from the journal's page: "
-                f"{', '.join(unquoted)}",
+                say(
+                    "{count} rule(s) of the profile carry no quote from the journal's page: "
+                    "{unquoted}",
+                    count=len(unquoted),
+                    unquoted=unquoted,
+                ),
                 path,
                 "under `quotes:`, give each the words of the page it was read from, as the "
                 "page writes them; a rule that is not on the page is not a rule",
@@ -154,7 +159,7 @@ def check_quotes(project: Project, slug: str, document: dict, path: Path) -> Rep
                 _finding(
                     "journal-quote-names-no-rule",
                     WARN,
-                    f"`quotes:` names {key}, which the profile does not state",
+                    say("`quotes:` names {key}, which the profile does not state", key=key),
                     path,
                     "correct the key, or remove the quote with the rule it was for",
                 )
@@ -172,7 +177,12 @@ def check_quotes(project: Project, slug: str, document: dict, path: Path) -> Rep
                     _finding(
                         "journal-limit-not-in-quote",
                         FAIL,
-                        f"{named} is {value}, and its quote does not say {value}: \"{quote}\"",
+                        say(
+                            '{named} is {value}, and its quote does not say {value}: "{quote}"',
+                            named=named,
+                            value=value,
+                            quote=quote,
+                        ),
                         path,
                         "quote the words that state the limit, or correct the limit to what "
                         "the page says",
@@ -226,10 +236,14 @@ def _formats_unnamed(quotes: dict, rules: dict, path: Path) -> list[Finding]:
                                 re.IGNORECASE)]  # fmt: skip
     if not unnamed:
         return []
-    said = ", ".join(NAMES.get(name, name) for name in unnamed)
     return [_finding(
         "journal-format-not-in-quote", FAIL,
-        f"{RULE} names {said}, and its quote does not: \"{quote}\"", path,
+        say(
+            '{rule} names {formats}, and its quote does not: "{quote}"',
+            rule=RULE,
+            formats=[NAMES.get(name, name) for name in unnamed],
+            quote=quote,
+        ), path,
         "quote the words that name each format the journal takes the main document in, or "
         "correct the list to what the page says",
     )]  # fmt: skip
@@ -299,7 +313,8 @@ class Page:
     @property
     def named(self) -> str:
         """What the page is called in a finding."""
-        return "the stored page" if self.instructions else f"the page of {', '.join(self.blocks)}"
+        return say("the stored page" if self.instructions else "the page of {blocks}",
+                   blocks=list(self.blocks))  # fmt: skip
 
 
 def pages_of(project: Project, slug: str, document: dict) -> list[Page]:
@@ -319,16 +334,18 @@ def pages_of(project: Project, slug: str, document: dict) -> list[Page]:
             held_there.append(name)
             continue
         known = own.get(where)
+        url = block.get("source_url")
         own[where] = Page(
             where,
             (*(known.recorded if known else ()), (name, block.get("page_sha256"))),
-            known.source if known else str(block.get("source_url") or f"the page of {name}"),
+            known.source if known else str(url) if url else say("the page of {name}", name=name),
             False,
             (*(known.blocks if known else ()), name),
         )
     elsewhere = tuple(name for page in own.values() for name in page.blocks)
+    url = document.get("source_url")
     first = Page(instructions, (("", document.get("page_sha256")),),
-                 str(document.get("source_url") or "the instructions page"), True,
+                 str(url) if url else say("the instructions page"), True,
                  tuple(held_there), elsewhere)  # fmt: skip
     return [first, *own.values()]
 
@@ -344,15 +361,21 @@ def _held_to(project: Project, page: Page, said: list[tuple[str, str]], path: Pa
         # page of a block's own only where a quote is held to it.
         if not (quoted if page.instructions else said):
             return []
-        held = ("quote of the profile" if page.instructions
-                else f"quote of {', '.join(page.blocks)}")  # fmt: skip
+        held = say("quote of the profile" if page.instructions else "quote of {blocks}",
+                   blocks=list(page.blocks))  # fmt: skip
         return [_finding(
             "journal-page-not-stored",
             WARN,
-            f"the journal's page is not stored at {_where(page.path, project)}, so no {held} "
-            "can be held to it",
+            say(
+                "the journal's page is not stored at {where}, so no {held} can be held to it",
+                where=_where(page.path, project),
+                held=held,
+            ),
             path,
-            f"save {page.source} there as text, as read on the date the profile records",
+            say(
+                "save {source} there as text, as read on the date the profile records",
+                source=page.source,
+            ),
         )]  # fmt: skip
     findings: list[Finding] = []
     # Each block that names the page with a digest that is not its text, so that two blocks
@@ -362,20 +385,26 @@ def _held_to(project: Project, page: Page, said: list[tuple[str, str]], path: Pa
              if recorded != page_digest(text)]  # fmt: skip
     if stale:
         recorded = next((digest for _name, digest in stale if digest), None)
-        said_of = (
-            f"is not the text the profile recorded (page_sha256 {str(recorded)[:12]}...)"
-            if recorded
-            else "has no digest in the profile"
-        )
-        under = "" if page.instructions else f" under {', '.join(name for name, _ in stale)}"
         findings.append(
             _finding(
                 "journal-page-changed",
                 WARN,
-                f"{_where(page.path, project)} {said_of}",
+                say(
+                    "{where} is not the text the profile recorded (page_sha256 {recorded}...)"
+                    if recorded
+                    else "{where} has no digest in the profile",
+                    where=_where(page.path, project),
+                    recorded=str(recorded)[:12],
+                ),
                 path,
-                f"once the profile is read against this text, record page_sha256: "
-                f"{page_digest(text)}{under}",
+                say(
+                    "once the profile is read against this text, record page_sha256: {digest}"
+                    if page.instructions
+                    else "once the profile is read against this text, record page_sha256: "
+                    "{digest} under {blocks}",
+                    digest=page_digest(text),
+                    blocks=[name for name, _ in stale],
+                ),
             )
         )
     for key, quote in said:
@@ -384,7 +413,12 @@ def _held_to(project: Project, page: Page, said: list[tuple[str, str]], path: Pa
                 _finding(
                     "journal-quote-not-on-page",
                     FAIL,
-                    f"the quote for {key} is not on {page.named}: \"{quote}\"",
+                    say(
+                        'the quote for {key} is not on {named}: "{quote}"',
+                        key=key,
+                        named=page.named,
+                        quote=quote,
+                    ),
                     path,
                     "copy the words from the page as it writes them, or remove the rule: one "
                     "read wrong, or never on the page, fails as surely as it misleads",
@@ -404,8 +438,12 @@ def manual_signable(slug: str, document: dict, path: Path) -> Signable | None:
     rules = [str(entry.get("rule")) for entry in manual]
     raised = _finding(
         "journal-manual-unsigned", WARN,
-        f"{len(rules)} rule(s) of the {slug} profile are checked by no gate: "
-        f"{'; '.join(rules)}", path,
+        say(
+            "{count} rule(s) of the {slug} profile are checked by no gate: {rules}",
+            count=len(rules),
+            slug=slug,
+            rules=in_turn(rules),
+        ), path,
         "each is in the submission pack's journal-checklist.md (`manuscript-guard submit`); "
         "the corresponding author checks them against the paper and signs them off",
     )  # fmt: skip

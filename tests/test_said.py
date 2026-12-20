@@ -11,11 +11,17 @@ from pathlib import Path
 from manuscript_guard.auditing.report import Item
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.gates.ai_use import Named, _listed, _sources
+from manuscript_guard.gates.journal import _check_limits
+from manuscript_guard.gates.journal_boxes import held
 from manuscript_guard.gates.lookups import _details
 from manuscript_guard.gates.numbers_file import _splits
+from manuscript_guard.gates.statements import FUNDING, LABELLED, _missing_finding
 from manuscript_guard.policy import apply_stage
 from manuscript_guard.said import Said, anded, filled, in_turn, made_of, ored, reworded, say
 from manuscript_guard.sent.keys import WITHHELD
+from manuscript_guard.text.boxes import Found
+from manuscript_guard.text.sections import STATEMENTS, Counts, LeftOut, left_out_said
 
 TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
 
@@ -91,6 +97,65 @@ def test_a_finding_on_a_cited_work_says_each_part_apart(tmp_path) -> None:
         "volume {cited}, registered {registered}",
         "first page or number {cited}, registered {registered} or {number}",
     ]
+
+
+def test_a_journal_s_limit_says_what_it_counts_and_what_it_leaves_out_apart() -> None:
+    """Words and displays are two patterns, for a language that has no plural in a letter."""
+    left = (LeftOut("boxes", "Highlights", 55), LeftOut("keywords", "Keywords", 11),
+            LeftOut(STATEMENTS, "Funding", 20), LeftOut(STATEMENTS, "Ethics", 30))  # fmt: skip
+    counts = Counts(90, 1200, 1290, (), tables=2, figures=4, left_out=left)
+    limits = {"main_text_words": 1000, "figures": 3}
+    words, figures = _check_limits({"limits": limits}, counts, Path("j.yaml")).findings
+    assert (words.message, words.hint) == (
+        "main text: 1200 words, limit 1000, leaving out the Highlights (55), the Keywords (11) "
+        "and 2 statements (50)", "200 words over")  # fmt: skip
+    assert (figures.message, figures.hint) == ("figures: 4, limit 3", "1 over")
+    said = words.as_dict()["said"]["message"]
+    assert said["pattern"] == "{label}: {value} words, limit {limit}{after}"
+    apart = said["values"]["after"]["values"]["said"]
+    assert apart["pattern"] == "{first} and {last}"
+    boxes, last = apart["values"]["first"], apart["values"]["last"]
+    assert [one["pattern"] for one in boxes] == ["the {title} ({words})"] * 2
+    assert last["pattern"] == "{count} statements ({words})"
+    assert left_out_said(left[:1]) == "the Highlights (55)" and left_out_said(()) == ""
+    assert left_out_said(left[2:3]) == "1 statement (20)"
+
+
+def test_a_box_s_item_over_two_limits_says_each_apart() -> None:
+    entry = {"id": "key-points", "item_max_chars": 10, "item_max_words": 2, "items_min": 2}
+    box = Found("key-points", "Key points", 4, ("one two three",), "one two three")
+    few, long = held(entry, box, Path("main.md"), "WARN")
+    assert few.message == "the box key-points has 1 item(s); the journal asks for at least 2"
+    assert long.message == ("item 1 of the box key-points is 13 characters, limit 10 and "
+                            '3 words, limit 2: "one two three"')  # fmt: skip
+    over = long.as_dict()["said"]["message"]["values"]["over"]["values"]
+    assert [over[part]["pattern"] for part in ("first", "rest")] == [
+        "{count} characters, limit {limit}", "{count} words, limit {limit}"]  # fmt: skip
+
+
+def test_a_missing_statement_says_what_is_recorded_and_what_to_write_apart() -> None:
+    recorded = say("authors.yaml records {records}", records="Ada Example: ANR-1")
+    found = _missing_finding(FUNDING, None, "FAIL", recorded, how=LABELLED)
+    assert found.hint == (
+        "name each funder and grant, or say that the work received no funding, under a heading "
+        'such as "Funding" or in a paragraph labelled "Funding:"; authors.yaml records Ada '
+        "Example: ANR-1; a label of it has only a comment or a placeholder after it: write the "
+        'statement after its label ("Funding: ..."); the submission-pack skill drafts the '
+        "declarations from authors.yaml")  # fmt: skip
+    patterns = json.dumps(found.as_dict()["said"]["hint"])
+    for words in ("{write}, under a heading such as", "authors.yaml records {records}",
+                  "a label of it has only a comment", "the submission-pack skill drafts"):
+        assert words in patterns
+    assert _missing_finding(FUNDING, None, "FAIL", "").hint.count("; ") == 1
+
+
+def test_models_on_record_say_where_each_was_found_apart() -> None:
+    one = Named("model-a", ("model-a",), ("reviews/1.yaml",), "a provider")
+    two = Named("model-b", ("model-b",), ("ai_use", "reviews/1.yaml", "reviews/2.yaml"))
+    assert _listed([one, two]) == ["model-a (a provider)", "model-b"]
+    said = _sources([one, two])
+    assert said == "model-a: reviews/1.yaml; model-b: ai_use and 2 more"
+    assert made_of(said)["values"]["rest"]["pattern"] == "{model}: {source} and {count} more"
 
 
 def test_a_copy_keeps_what_the_sentence_was_made_of() -> None:

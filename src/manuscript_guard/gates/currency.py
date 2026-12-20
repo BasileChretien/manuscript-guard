@@ -58,6 +58,7 @@ from manuscript_guard.currency.records import Entry, Read
 from manuscript_guard.currency.survey import Claim, Survey, survey
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, SUBMISSION, stage_index
+from manuscript_guard.said import anded, in_turn, say
 
 GATE = "G7"
 #: How old an entry's newest search may be, in months.
@@ -143,7 +144,9 @@ def check_currency(project: Project, stage: str = DRAFTING, literature: Any = No
     except ContractError as exc:
         known = None
         report = report.with_findings(_finding(
-            "currency-reading-invalid", f"the hierarchy of evidence cannot be read: {exc}",
+            "currency-reading-invalid", say(
+                "the hierarchy of evidence cannot be read: {exc}", exc=str(exc)
+            ),
             path, "name a file in the shape of data/evidence_hierarchies.yaml under "
             "`references.hierarchy` in paper.yaml, or take the key away"))  # fmt: skip
     for read in held.unfiled:
@@ -176,19 +179,24 @@ def _bib(project: Project) -> dict[str, dict[str, str]]:
 
 #: What to do about a record of the tool's that no longer reads as written, by its kind.
 _EDITED_HINTS = {
-    "reading": "file the reading again with `manuscript-guard references --reading`",
-    "reply": "delete it and import the document it came back in again with `--apply`, which "
-             "files the reply anew",
-    "assessment": "delete it and assess the reply again with `manuscript-guard references "
-                  "--assess`",
+    "reading": say("file the reading again with `manuscript-guard references --reading`"),
+    "reply": say("delete it and import the document it came back in again with `--apply`, which "
+                 "files the reply anew"),
+    "assessment": say("delete it and assess the reply again with `manuscript-guard references "
+                      "--assess`"),
 }  # fmt: skip
 
 
 def _edited(read: Read, kind: str = "reading") -> Finding:
     return _finding(
-        "currency-record-edited", f"{read.path.name}: {read.problem}", read.path,
-        "these records are the tool's: put the file back as it was written (git checkout), "
-        f"or {_EDITED_HINTS[kind]}")  # fmt: skip
+        "currency-record-edited", say(
+            "{file}: {problem}", file=read.path.name, problem=read.problem
+        ), read.path,
+        say(
+            "these records are the tool's: put the file back as it was written (git checkout), "
+            "or {again}",
+            again=_EDITED_HINTS[kind],
+        ))  # fmt: skip
 
 
 def _of_entry(entry: Entry, found: Survey, held: _Records, known, bib: dict,
@@ -197,10 +205,17 @@ def _of_entry(entry: Entry, found: Survey, held: _Records, known, bib: dict,
     out: list[Finding] = []
     if entry.id not in found.placed:
         out.append(_finding(
-            "currency-entry-unplaced", f"{entry.named}: no sentence of the manuscript citing "
-            f"@{entry.citekey} reads so", path,
-            "mark the sentence as the manuscript now has it with `manuscript-guard references "
-            f"--mark \"<words>\" @{entry.citekey} --id {entry.id}`, or remove the entry",
+            "currency-entry-unplaced", say(
+                "{named}: no sentence of the manuscript citing @{citekey} reads so",
+                named=entry.named,
+                citekey=entry.citekey,
+            ), path,
+            say(
+                "mark the sentence as the manuscript now has it with `manuscript-guard references "
+                '--mark "<words>" @{citekey} --id {id}`, or remove the entry',
+                citekey=entry.citekey,
+                id=entry.id,
+            ),
             INFO))  # fmt: skip
     out += _not_human(entry, path)
     readings = held.readings.get(entry.id, [])
@@ -208,7 +223,8 @@ def _of_entry(entry: Entry, found: Survey, held: _Records, known, bib: dict,
     out += [_edited(read) for read in [*readings, *searches] if read.problem]
     usable = [read.record for read in readings if read.problem is None]
     usable, invalid = _fitting(usable, entry, known, bib)
-    out += [_finding("currency-reading-invalid", f"{entry.named}: {why}", path,
+    out += [_finding("currency-reading-invalid",
+                     say("{named}: {why}", named=entry.named, why=why), path,
                      "file the reading again, on a scale and levels the hierarchy has",
                      ) for why in invalid]  # fmt: skip
     works = sorted({work for record in usable for work, _f, _q in records.quotes_of(record)})
@@ -231,8 +247,12 @@ def _not_human(entry: Entry, path: Path) -> list[Finding]:
         # The rules decide; they never answer a proposal, which is a person's to answer.
         if by and (by == "rules" if part == "answer" else by != "rules" and _MODEL_NAME.search(by)):
             out.append(_finding(
-                "currency-decision-not-human", f"{entry.named}: {by!r} cannot sign a "
-                f"{'decision' if part == 'decision' else 'answer'} on a cited work", path,
+                "currency-decision-not-human", say(
+                    "{named}: {by} cannot sign a decision on a cited work" if part == "decision"
+                    else "{named}: {by} cannot sign a answer on a cited work",
+                    named=entry.named,
+                    by=repr(by),
+                ), path,
                 "a model may read the works; the rules decide from the readings, and only a "
                 "named person overrules them or answers a proposed change"))  # fmt: skip
     return out
@@ -250,15 +270,17 @@ def _fitting(usable: list[dict], entry: Entry, known, bib: dict
         levels = [record["cited"]["level"]["value"],
                   *(one["level"]["value"] for one in record.get("candidates") or [])]
         problem = (level_problem(known, record["hierarchy"], record["scale"], levels)
-                   if known is not None else "the hierarchy cannot be read")  # fmt: skip
+                   if known is not None else say("the hierarchy cannot be read"))  # fmt: skip
         if problem is None and cited is not None and not records.is_work(
                 fields, record["cited"]["work"]):  # fmt: skip
-            problem = (f"the reading is of {record['cited']['work']}, and @{entry.citekey} "
-                       f"is {cited}")  # fmt: skip
+            problem = say("the reading is of {read}, and @{citekey} is {cited}",
+                          read=record["cited"]["work"], citekey=entry.citekey,
+                          cited=cited)  # fmt: skip
         if problem is None:
             fit.append(record)
         else:
-            why.append(f"{record['reader']}'s reading {record.get('number', '')}: {problem}")
+            why.append(say("{reader}'s reading {number}: {problem}", reader=record["reader"],
+                           number=record.get("number", ""), problem=problem))  # fmt: skip
     return fit, why
 
 
@@ -365,26 +387,35 @@ def _quotes(entry: Entry, usable: list[dict], held: _Records, path: Path,
             if not texts:
                 unchecked += 1
             elif not quote_in(texts, quote):
-                missing.append(f"{record['reader']} on {name} of {work}: {_shown(quote)!r}")
+                missing.append(say("{reader} on {name} of {work}: {quote}", reader=record["reader"],
+                                   name=name, work=work, quote=repr(_shown(quote))))  # fmt: skip
     out = []
     if missing:
         out.append(_finding(
-            "currency-quote-not-found", f"{entry.named}: {len(missing)} quote(s) of a reading "
-            f"are not in the work's stored abstract or text: {'; '.join(missing)}", path,
+            "currency-quote-not-found", say(
+                "{named}: {count} quote(s) of a reading "
+                "are not in the work's stored abstract or text: {missing}",
+                named=entry.named,
+                count=len(missing),
+                missing=in_turn(missing),
+            ), path,
             "a reading quotes each field from the work, word for word, starting and ending "
             "at a word's edge; file it again with the words the work has, with `manuscript-"
             "guard references --reading FILE --replaces N`, N the number of the reading it "
             "corrects, so that the gate and the rules read it in that one's place"))  # fmt: skip
     by_rules = (entry.decision or {}).get("by") == "rules"
     if unchecked or (absent and (usable or by_rules)):
-        why = (f"{unchecked} quote(s) of its readings could not be checked: nothing of the "
-               "work is stored" if unchecked else "")
+        why = [say("{count} quote(s) of its readings could not be checked: nothing of the "
+                   "work is stored", count=unchecked)] if unchecked else []  # fmt: skip
         if absent:
-            why = (why + "; " if why else "") + (
-                f"the works store holds no record of {', '.join(absent)}, so the rules decide "
-                "nothing" + (" and their decision was not checked" if by_rules else ""))
+            why.append(say(
+                "the works store holds no record of {works}, so the rules decide nothing and "
+                "their decision was not checked" if by_rules else
+                "the works store holds no record of {works}, so the rules decide nothing",
+                works=absent))  # fmt: skip
         out.append(_finding(
-            "currency-quote-unchecked", f"{entry.named}: {why}", path,
+            "currency-quote-unchecked",
+            say("{named}: {why}", named=entry.named, why=in_turn(why)), path,
             "the works store stays out of git; run `manuscript-guard references` where it is "
             "kept to check them", INFO))  # fmt: skip
     return out
@@ -442,47 +473,79 @@ def _decision(entry: Entry, usable: list[dict], held: _Records, bib: dict, path:
         given = rules_decision(entry, usable, held, bib)
         if given is None:
             out.append(_finding(
-                "currency-decision-mismatch", f"{entry.named}: decided by the rules "
-                f"({action}), from {len(usable)} reading(s) the rules can read; they decide "
-                f"from {rules.READINGS}", path,
+                "currency-decision-mismatch", say(
+                    "{named}: decided by the rules "
+                    "({action}), from {count} reading(s) the rules can read; they decide "
+                    "from {readings}",
+                    named=entry.named,
+                    action=action,
+                    count=len(usable),
+                    readings=rules.READINGS,
+                ), path,
                 "file the readings with `manuscript-guard references --reading`, which writes "
                 "the rules' decision; or have a person decide, with why"))  # fmt: skip
         elif (given.action, given.candidate, tuple(given.rules)) != (
                 action, candidate, tuple(decision["rules"])):  # fmt: skip
-            said = f"{given.action}" + (f" {given.candidate}" if given.candidate else "")
             out.append(_finding(
-                "currency-decision-mismatch", f"{entry.named}: the entry says {action}"
-                + (f" {candidate}" if candidate else "") + f" ({', '.join(decision['rules'])})"
-                f", and the rules give {said} ({', '.join(given.rules)}) from its readings",
-                path, "the rules' decision is written by `references --reading`; a person who "
+                "currency-decision-mismatch", say(
+                    "{named}: the entry says {entry}, and the rules give {rules} from its "
+                    "readings",
+                    named=entry.named,
+                    entry=_decided(action, candidate, decision["rules"]),
+                    rules=_decided(given.action, given.candidate, given.rules),
+                ), path, "the rules' decision is written by `references --reading`; a person who "
                 "decides otherwise writes their name and why under `by` and `why`"))  # fmt: skip
     if action == rules.UNCERTAIN:
         out.append(_finding(
-            "currency-uncertain", f"{entry.named}: the readings disagree, and nothing is "
-            "proposed", path, "a person's decision with why settles it, or a reader's "
-            "corrected reading filed with `references --reading FILE --replaces N`, which "
-            "sets that reader's reading N aside; a third reading does not, since every "
-            "reading counts; a person reads the readings with `manuscript-guard references "
-            f"--explain {entry.id} --readings`",
+            "currency-uncertain", say(
+                "{named}: the readings disagree, and nothing is proposed", named=entry.named
+            ), path, say(
+                "a person's decision with why settles it, or a reader's "
+                "corrected reading filed with `references --reading FILE --replaces N`, which "
+                "sets that reader's reading N aside; a third reading does not, since every "
+                "reading counts; a person reads the readings with `manuscript-guard references "
+                "--explain {id} --readings`",
+                id=entry.id,
+            ),
             INFO))  # fmt: skip
     if action in _PROPOSALS and not entry.answer and not accepted:
         out.append(_finding(
-            "currency-change-unanswered", f"{entry.named}: {action} {candidate} is proposed "
-            f"({', '.join(decision['rules'])}), and nobody has answered", path,
-            f"read the proposal with `manuscript-guard references --explain {entry.id} "
-            "--readings`; "
-            "accept it by citing the work in the sentence (add it to Zotero, then "
-            f"`manuscript-guard sync-bib`), or refuse it with `references --refuse {entry.id} "
-            "--why ... --as <you>`", FAIL if stage == SUBMISSION else WARN))  # fmt: skip
+            "currency-change-unanswered", say(
+                "{named}: {action} {candidate} is proposed ({rules}), and nobody has answered",
+                named=entry.named,
+                action=action,
+                candidate=candidate,
+                rules=list(decision["rules"]),
+            ), path,
+            say(
+                "read the proposal with `manuscript-guard references --explain {id} "
+                "--readings`; "
+                "accept it by citing the work in the sentence (add it to Zotero, then "
+                "`manuscript-guard sync-bib`), or refuse it with `references --refuse {id} "
+                "--why ... --as <you>`",
+                id=entry.id,
+            ), FAIL if stage == SUBMISSION else WARN))  # fmt: skip
     kept = candidate if action in _PROPOSALS else cited_id(entry, usable, bib)
     record = held.good_work(kept) if kept else None
     if record is not None and (record.get("integrity") or {}).get("retracted"):
         out.append(_finding(
-            "currency-candidate-retracted", f"{entry.named}: {kept}, which the decision "
-            f"{'proposes' if action in _PROPOSALS else 'keeps'}, is retracted, by its "
-            f"works record of {record['fetched_on']}", path,
+            "currency-candidate-retracted", say(
+                "{named}: {kept}, which the decision proposes, is retracted, by its works "
+                "record of {fetched_on}" if action in _PROPOSALS else
+                "{named}: {kept}, which the decision keeps, is retracted, by its works record "
+                "of {fetched_on}",
+                named=entry.named,
+                kept=kept,
+                fetched_on=record["fetched_on"],
+            ), path,
             "cite other evidence, and decide the entry again"))  # fmt: skip
     return out
+
+
+def _decided(action: str, candidate: str | None, by: Iterable[str]) -> str:
+    """An action, the work it names where it names one, and the rules it comes from."""
+    return say("{action} {candidate} ({rules})" if candidate else "{action} ({rules})",
+               action=action, candidate=candidate, rules=list(by))  # fmt: skip
 
 
 def _stale(entry: Entry, searches: list[Read], path: Path, stage: str) -> list[Finding]:
@@ -494,10 +557,17 @@ def _stale(entry: Entry, searches: list[Read], path: Path, stage: str) -> list[F
     if newest >= months_before(today(), STALE_MONTHS):
         return []
     return [_finding(
-        "currency-record-stale", f"{entry.named}: its newest search was run on {newest}, "
-        f"more than {STALE_MONTHS} months ago", path,
-        "run the searches again and file their readings with `manuscript-guard references "
-        f"--reading`; `references --explain {entry.id}` lists the searches it rests on",
+        "currency-record-stale", say(
+            "{named}: its newest search was run on {newest}, more than {stale_months} months ago",
+            named=entry.named,
+            newest=newest,
+            stale_months=STALE_MONTHS,
+        ), path,
+        say(
+            "run the searches again and file their readings with `manuscript-guard references "
+            "--reading`; `references --explain {id}` lists the searches it rests on",
+            id=entry.id,
+        ),
         FAIL if stage == SUBMISSION else WARN)]  # fmt: skip
 
 
@@ -517,28 +587,39 @@ def _missing(found: Survey, held: _Records, project: Project, path: Path,
             continue
         out.append(_finding(
             "currency-record-missing", _missing_said(claim, held), claim.sentence.path,
-            "mark it with `manuscript-guard references --mark \"<words>\" "
-            f"@{claim.citekey}`, then file two readings with `references --reading`; or have "
-            "a person decide the entry, with why", severity, claim.sentence.line,
+            say(
+                'mark it with `manuscript-guard references --mark "<words>" '
+                "@{citekey}`, then file two readings with `references --reading`; or have "
+                "a person decide the entry, with why",
+                citekey=claim.citekey,
+            ), severity, claim.sentence.line,
             _shown(claim.sentence.text)))  # fmt: skip
     return out
 
 
 def _missing_said(claim: Claim, held: _Records) -> str:
-    facts = f", which {' and '.join(claim.facts)}" if claim.facts else ""
+    facts = say(", which {facts}", facts=anded(claim.facts)) if claim.facts else ""
     if claim.entry is None:
-        return f"@{claim.citekey}{facts}: no entry in literature/currency.yaml"
+        return say(
+            "@{citekey}{facts}: no entry in literature/currency.yaml",
+            citekey=claim.citekey,
+            facts=facts,
+        )
     entry = claim.entry
     searched = [read for read in held.searches.get(entry.id, [])
                 if read.problem is None and records.asked(read.record)]  # fmt: skip
     read = [one for one in held.readings.get(entry.id, []) if one.problem is None]
     if not searched and not read:
-        how = "marked, not searched"
+        how = say("marked, not searched")
     elif not read:
-        how = f"searched ({len(searched)}), not read"
+        how = say("searched ({count}), not read", count=len(searched))
     else:
-        how = f"read {len(read)} time(s); the rules decide from {rules.READINGS}"
-    return f"{entry.named}{facts}: {how}, and not decided"
+        how = say(
+            "read {count} time(s); the rules decide from {readings}",
+            count=len(read),
+            readings=rules.READINGS,
+        )
+    return say("{named}{facts}: {how}, and not decided", named=entry.named, facts=facts, how=how)
 
 
 def readers_of(project: Project) -> list[str]:
@@ -582,8 +663,8 @@ def replied(project: Project, entries: Iterable[Entry], path: Path) -> list[Find
 
 #: Where an answer from a reply is not what its records give, it is taken away by hand, an
 #: edit the hook asks about, before anything else can answer the proposal.
-_TAKE_AWAY = ("take the answer away first (an edit of literature/currency.yaml the hook asks "
-              "about)")  # fmt: skip
+_TAKE_AWAY = say("take the answer away first (an edit of literature/currency.yaml the hook asks "
+                 "about)")  # fmt: skip
 
 
 def _from_reply(project: Project, entry: Entry, found, path: Path) -> list[Finding]:
@@ -596,10 +677,17 @@ def _from_reply(project: Project, entry: Entry, found, path: Path) -> list[Findi
     read = found.replies.get((entry.id, number))
     if read is None or read.problem or not read.record:
         return [_finding(
-            "currency-reply-missing", f"{entry.named}: its answer is reply {number} in Word, "
-            "and literature/currency/replies/ holds no sound record of it", path,
-            "put the reply's record back as `import` filed it (git checkout), or "
-            f"{_TAKE_AWAY} and have the person answer")]  # fmt: skip
+            "currency-reply-missing", say(
+                "{named}: its answer is reply {number} in Word, "
+                "and literature/currency/replies/ holds no sound record of it",
+                named=entry.named,
+                number=number,
+            ), path,
+            say(
+                "put the reply's record back as `import` filed it (git checkout), or "
+                "{take_away} and have the person answer",
+                take_away=_TAKE_AWAY,
+            ))]  # fmt: skip
     reply = read.record
     assessed = [one.record for one in found.assessments.get((entry.id, number), [])
                 if one.record and one.record["reader"] == answer.get("assessed_by")
@@ -608,37 +696,70 @@ def _from_reply(project: Project, entry: Entry, found, path: Path) -> list[Findi
     why = " ".join(str(answer.get("why") or "").split())
     day = reply["date"] or reply["filed_on"]
     if not assessed:
-        missing = "no sound assessment of theirs says so"
+        missing = say("no sound assessment of theirs says so")
     elif str(answer.get("answered_on")) != day:
-        missing = f"the answer is dated {answer.get('answered_on')}, and the reply {day}"
+        missing = say(
+            "the answer is dated {answered}, and the reply {day}",
+            answered=answer.get("answered_on"),
+            day=day,
+        )
     else:
         missing = replies.changed(entry, reply)
     out = []
     if missing:
         out.append(_finding(
-            "currency-reply-missing", f"{entry.named}: its answer says "
-            f"{answer.get('assessed_by')} read reply {number} as a refusal, and {missing}",
-            path, "put literature/currency.yaml and the reply's records back as `references "
-            f"--assess` wrote them (git checkout), or {_TAKE_AWAY}"))  # fmt: skip
+            "currency-reply-missing", say(
+                "{named}: its answer says "
+                "{reader} read reply {number} as a refusal, and {missing}",
+                named=entry.named,
+                reader=answer.get("assessed_by"),
+                number=number,
+                missing=missing,
+            ),
+            path, say(
+                "put literature/currency.yaml and the reply's records back as `references "
+                "--assess` wrote them (git checkout), or {take_away}",
+                take_away=_TAKE_AWAY,
+            )))  # fmt: skip
     quoted = [" ".join(str(one["quote"]).split()) for one in assessed]
     if not in_reply(str(reply["text"]), why) or (assessed and why not in quoted):
         out.append(_finding(
-            "currency-reply-quote-not-found", f"{entry.named}: the reason its answer gives, "
-            f"{_shown(why)!r}, is not the words {answer.get('assessed_by')} quoted from reply "
-            f"{number}, whole and word for word in it", path,
-            "the reason of an answer from a reply is the reply's own words as its assessment "
-            f"quotes them: put the answer back as `references --assess` wrote it (git "
-            f"checkout), or {_TAKE_AWAY}"))  # fmt: skip
+            "currency-reply-quote-not-found", say(
+                "{named}: the reason its answer gives, "
+                "{reason}, is not the words {reader} quoted from reply "
+                "{number}, whole and word for word in it",
+                named=entry.named,
+                reason=repr(_shown(why)),
+                reader=answer.get("assessed_by"),
+                number=number,
+            ), path,
+            say(
+                "the reason of an answer from a reply is the reply's own words as its assessment "
+                "quotes them: put the answer back as `references --assess` wrote it (git "
+                "checkout), or {take_away}",
+                take_away=_TAKE_AWAY,
+            )))  # fmt: skip
     problem = replies.not_a_person(project, str(reply["by"]))
     if not problem and fold(str(answer["by"])) != fold(str(reply["by"])):
-        problem = f"the answer is signed {answer['by']!r}, and the reply is {reply['by']!r}'s"
+        problem = say(
+            "the answer is signed {signed}, and the reply is {by}'s",
+            signed=repr(answer["by"]),
+            by=repr(reply["by"]),
+        )
     if problem:
         out.append(_finding(
-            "currency-reply-not-a-person", f"{entry.named}: its answer is reply {number} "
-            f"in Word, and {problem}", path,
-            "a reply answers a proposal only from a person of authors.yaml, under their name: "
-            f"{_TAKE_AWAY}, and the person refuses it with `references --refuse ID --why ... "
-            "--as <them>`"))  # fmt: skip
+            "currency-reply-not-a-person", say(
+                "{named}: its answer is reply {number} in Word, and {problem}",
+                named=entry.named,
+                number=number,
+                problem=problem,
+            ), path,
+            say(
+                "a reply answers a proposal only from a person of authors.yaml, under their name: "
+                "{take_away}, and the person refuses it with `references --refuse ID --why ... "
+                "--as <them>`",
+                take_away=_TAKE_AWAY,
+            )))  # fmt: skip
     return out
 
 

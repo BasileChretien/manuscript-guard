@@ -65,6 +65,7 @@ from manuscript_guard.literature.sources import (
     read_unfolded,
     states_value,
 )
+from manuscript_guard.said import anded, in_turn, say
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.text.placeholders import substitute
 from manuscript_guard.text.reader import LATEX, citation_uses, manuscript_format
@@ -205,7 +206,12 @@ def _files(project: Project, related: Related, output: Output) -> Report:
                 _finding(
                     related,
                     "related-file-missing",
-                    f"{output.name}: {name} is not under {literature.name}/",
+                    say(
+                        "{name}: {name_2} is not under {name_2x}/",
+                        name=output.name,
+                        name_2=name,
+                        name_2x=literature.name,
+                    ),
                     severity=WARN,
                     line=output.line,
                     hint="copy the earlier analysis's output there, or take it off `files`",
@@ -223,10 +229,14 @@ def _files(project: Project, related: Related, output: Output) -> Report:
             _finding(
                 related,
                 "related-files-missing",
-                f"{output.name}: it shares {' and '.join(output.shares)} with this paper, and "
-                f"neither "
-                f"its project nor its outputs are given, so it can be compared only with "
-                f"what it printed",
+                say(
+                    "{name}: it shares {shares} with this paper, and "
+                    "neither "
+                    "its project nor its outputs are given, so it can be compared only with "
+                    "what it printed",
+                    name=output.name,
+                    shares=anded(output.shares),
+                ),
                 severity=WARN,
                 line=output.line,
                 hint="name its manuscript-guard project (`project:`, `revision:`) and run "
@@ -246,17 +256,22 @@ def _disclosed(related: Related, output: Output, strict: str, seen: _Seen) -> Re
     if output.disclosed_by is not None and seen.says(output.disclosed_by):
         return Report()
     if output.disclosed_by is not None:
-        said = "the sentence `disclosed_by` gives is not in the manuscript"
+        said = say("the sentence `disclosed_by` gives is not in the manuscript")
     elif output.citekey is not None:
-        said = "the manuscript does not cite it"
+        said = say("the manuscript does not cite it")
     else:
-        said = "the manuscript neither cites it nor says it"
+        said = say("the manuscript neither cites it nor says it")
     return Report(
         (
             _finding(
                 related,
                 "related-undisclosed",
-                f"{output.name} shares {' and '.join(output.shares)} with this paper, and {said}",
+                say(
+                    "{name} shares {shares} with this paper, and {said}",
+                    name=output.name,
+                    shares=anded(output.shares),
+                    said=said,
+                ),
                 severity=strict,
                 line=output.line,
                 context=output.disclosed_by,
@@ -287,10 +302,14 @@ def _against_copy(
                 _finding(
                     related,
                     "related-snapshot-unreadable",
-                    f"{output.name}: its copy cannot be read: {problem}",
+                    say(
+                        "{name}: its copy cannot be read: {problem}",
+                        name=output.name,
+                        problem=problem,
+                    ),
                     severity=strict,
                     line=output.line,
-                    hint="take it again: `manuscript-guard related --take " + output.id + "`",
+                    hint=say("take it again: `manuscript-guard related --take {id}`", id=output.id),
                 ),
             )
         )
@@ -302,11 +321,14 @@ def _against_copy(
                 _finding(
                     related,
                     "related-not-taken",
-                    f"{output.name}: its project is named and no copy of it is kept, so its "
-                    f"numbers were not compared",
+                    say(
+                        "{name}: its project is named and no copy of it is kept, so its "
+                        "numbers were not compared",
+                        name=output.name,
+                    ),
                     severity=strict,
                     line=output.line,
-                    hint=f"run `manuscript-guard related --take {output.id}`",
+                    hint=say("run `manuscript-guard related --take {id}`", id=output.id),
                 ),
             )
         )
@@ -317,11 +339,17 @@ def _against_copy(
             _finding(
                 related,
                 "related-snapshot-edited",
-                f"{output.name}: its copy changed since it was taken: "
-                + ", ".join(snapshot.edited),
+                say(
+                    "{name}: its copy changed since it was taken: {files}",
+                    name=output.name,
+                    files=list(snapshot.edited),
+                ),
                 path=snapshot.folder,
-                hint="a copied result edited by hand compares nothing; take it again: "
-                f"`manuscript-guard related --take {output.id}`",
+                hint=say(
+                    "a copied result edited by hand compares nothing; take it again: "
+                    "`manuscript-guard related --take {id}`",
+                    id=output.id,
+                ),
             )
         )
         return report
@@ -330,12 +358,19 @@ def _against_copy(
             _finding(
                 related,
                 "related-taken-elsewhere",
-                f"{output.name}: its copy was taken from {manifest['project']}"
-                + (f" at {manifest['revision']}" if manifest.get("revision") else "")
-                + ", which the entry no longer names, so another output was compared",
+                say(
+                    "{name}: its copy was taken from {project} at {revision}, which the entry no "
+                    "longer names, so another output was compared"
+                    if manifest.get("revision")
+                    else "{name}: its copy was taken from {project}, which the entry no longer "
+                    "names, so another output was compared",
+                    name=output.name,
+                    project=manifest["project"],
+                    revision=manifest.get("revision"),
+                ),
                 severity=strict,
                 line=output.line,
-                hint=f"take it again: `manuscript-guard related --take {output.id}`",
+                hint=say("take it again: `manuscript-guard related --take {id}`", id=output.id),
             )
         )
     earlier, loaded = load_results(snapshot.folder / "results")
@@ -345,10 +380,14 @@ def _against_copy(
             _finding(
                 related,
                 "related-snapshot-unreadable",
-                f"{output.name}: its copied results cannot be read: {first.message}",
+                say(
+                    "{name}: its copied results cannot be read: {message}",
+                    name=output.name,
+                    message=first.message,
+                ),
                 severity=strict,
                 line=output.line,
-                hint=f"take it again: `manuscript-guard related --take {output.id}`",
+                hint=say("take it again: `manuscript-guard related --take {id}`", id=output.id),
             )
         )
     paired = {pair.earlier for pair in output.pairs} | {pair.here for pair in output.pairs}
@@ -365,19 +404,25 @@ def _against_copy(
         then, now = earlier.values.get(pair.earlier), results.values.get(pair.here)
         if then is None or now is None:
             missing = (
-                f"the earlier project emits no {pair.earlier}"
+                say("the earlier project emits no {earlier}", earlier=pair.earlier)
                 if then is None
-                else f"this project emits no {pair.here}"
+                else say("this project emits no {here}", here=pair.here)
             )
             report = report.with_findings(
                 _finding(
                     related,
                     "related-pair-unmatched",
-                    f"{output.name}: {missing}, so the pair compares nothing",
+                    say(
+                        "{name}: {missing}, so the pair compares nothing",
+                        name=output.name,
+                        missing=missing,
+                    ),
                     severity=strict,
                     line=pair.line,
-                    hint="name keys both emit; the copy's are under "
-                    f"{snapshot.folder.name}/results/",
+                    hint=say(
+                        "name keys both emit; the copy's are under {file}/results/",
+                        file=snapshot.folder.name,
+                    ),
                 )
             )
             continue
@@ -403,24 +448,23 @@ def _methods(
     for key, said in models_compared(earlier.models, results.models):
         because = next((c.because for c in output.methods if c.model == key), None)
         then, now = earlier.models[key].formula, results.models[key].formula
-        report = report.merge(
-            _method(related, output, f"model {key}", said, because, (then, now), seen)
-        )
+        what = say("model {name}", name=key)
+        report = report.merge(_method(related, output, what, said, because, (then, now), seen))
     plan, then_plan = plan_path(project), earlier_plan(folder)
     plans = (then_plan, this_plan(plan)) if then_plan is not None and plan.is_file() else None
     for title, key, there, here in sections_compared(*plans) if plans else ():
         because = next((c.because for c in output.methods
                         if c.plan_section is not None and folded_title(c.plan_section) == key),
                        None)  # fmt: skip
-        said = f"it reads '{there}' there and '{here}' here"
-        report = report.merge(
-            _method(related, output, f"the plan's {title}", said, because, (there, here), seen)
-        )
+        said = say("it reads '{there}' there and '{here}' here", there=there, here=here)
+        what = say("the plan's {title}", title=title)
+        report = report.merge(_method(related, output, what, said, because, (there, here), seen))
     for title in ambiguous_headings(*plans) if plans else ():
         report = report.with_findings(
             _finding(related, "related-section-ambiguous",
-                     f"{output.name}: the plan's {title} stands twice in one of the two plans, "
-                     f"so which answers which is not guessed and it is not compared",
+                     say("{name}: the plan's {title} stands twice in one of the two plans, "
+                         "so which answers which is not guessed and it is not compared",
+                         name=output.name, title=title),
                      severity=INFO, line=output.line,
                      hint="give each section a heading of its own in both plans")  # fmt: skip
         )
@@ -450,7 +494,8 @@ def _dictionaries(
     if unread is None:
         return both, Report()
     found = _finding(related, "related-dictionary-unreadable",
-                     f"{output.name}: {unread}, so the two dictionaries were not compared",
+                     say("{name}: {unread}, so the two dictionaries were not compared",
+                         name=output.name, unread=unread),
                      severity=INFO, line=output.line,
                      hint="put this paper's right where G12 says; the copy's is the earlier "
                      "project's as it stood, and is compared once a revision whose "
@@ -471,28 +516,28 @@ def _dictionary_methods(
     report = Report()
     for name, differs in variables_compared(*dictionaries):
         because = next((c.because for c in output.methods if c.variable == name), None)
-        said = "; ".join(d.said for d in differs)
-        report = report.merge(
-            _method(related, output, f"variable {name}", said, because, shown(differs), seen)
-        )
+        said, what = in_turn([d.said for d in differs]), say("variable {name}", name=name)
+        report = report.merge(_method(related, output, what, said, because, shown(differs), seen))
     period = period_compared(*dictionaries)
     if period is not None:
         because = next((c.because for c in output.methods if c.dictionary == "study_period"),
                        None)  # fmt: skip
         report = report.merge(
-            _method(related, output, "the data dictionary", period.said, because,
+            _method(related, output, say("the data dictionary"), period.said, because,
                     shown([period]), seen)  # fmt: skip
         )
     return report
 
 
-#: How a finding names what a reason under `methods:` names.
-_NAMED = {
-    "model": "model {}",
-    "plan_section": "section {}",
-    "variable": "variable {}",
-    "dictionary": "data dictionary's study period",
-}
+def _named(part: str, name: str) -> str:
+    """How a finding names what a reason under `methods:` names."""
+    if part == "model":
+        return say("model {name}", name=name)
+    if part == "plan_section":
+        return say("section {name}", name=name)
+    if part == "variable":
+        return say("variable {name}", name=name)
+    return say("data dictionary's study period")
 
 
 def _unmatched(
@@ -508,9 +553,9 @@ def _unmatched(
             continue
         findings.append(
             _finding(related, "related-pair-unmatched",
-                     f"{output.name}: `methods:` names the {_NAMED[part].format(name)}, which "
-                     f"is not compared in both projects (missing from one, or standing twice), "
-                     f"so its reason explains nothing",
+                     say("{name}: `methods:` names the {named}, which is not compared in both "
+                         "projects (missing from one, or standing twice), so its reason explains "
+                         "nothing", name=output.name, named=_named(part, name)),
                      severity=strict, line=output.line,
                      hint="name a model both fitted, a heading both plans have once, a "
                      "variable both data dictionaries have, or a study period one of them "
@@ -528,9 +573,11 @@ def _method(
     printed: tuple[str, str],
     seen: _Seen,
 ) -> Report:
-    message = f"{output.name}: {what}: {said}"
+    message = say("{name}: {what}: {said}", name=output.name, what=what, said=said)
     if because is not None:
-        found = _finding(related, "related-method-explained", f"{message}: {because}",
+        found = _finding(related, "related-method-explained", say(
+            "{message}: {because}", message=message, because=because
+        ),
                          severity=INFO, line=output.line)  # fmt: skip
     else:
         found = _finding(
@@ -542,7 +589,9 @@ def _method(
             hint="say in the Methods why it changed, and record why under `methods:`; the "
             "review panel weighs it, nothing here judges it",
         )
-    seen.rows.append(Compared(output.id, what, what, *printed, STATES[found.code], method=True))
+    seen.rows.append(
+        Compared(output.id, str(what), str(what), *printed, STATES[found.code], method=True)
+    )
     return Report((found,))
 
 
@@ -561,8 +610,16 @@ def _compare(
     if _same(then, now):
         seen.rows.append(row)
         return Report()
-    named = then.key if then.key == now.key else f"{then.key} (here {now.key})"
-    said = f"{output.name}: {named} is {then.display} there and {now.display} here"
+    said = say(
+        "{name}: {key} is {there} there and {now} here"
+        if then.key == now.key
+        else "{name}: {key} (here {here}) is {there} there and {now} here",
+        name=output.name,
+        key=then.key,
+        here=now.key,
+        there=then.display,
+        now=now.display,
+    )
     method = bool({then.role, now.role} & METHOD_ROLES) or then.label or now.label
     line = pair.line if pair is not None else output.line
     because = pair.because if pair is not None else None
@@ -586,7 +643,9 @@ def _judged(
     if method:
         if because is not None:
             return Report(
-                (_finding(related, "related-method-explained", f"{said}: {because}",
+                (_finding(related, "related-method-explained", say(
+                    "{said}: {because}", said=said, because=because
+                ),
                           severity=INFO, line=line),)
             )  # fmt: skip
         return Report(
@@ -594,7 +653,7 @@ def _judged(
                 _finding(
                     related,
                     "related-method-differs",
-                    f"{said}: a choice of the analysis changed",
+                    say("{said}: a choice of the analysis changed", said=said),
                     severity=WARN,
                     line=line,
                     hint="record why in a pair (`because:`) and say it in the Methods; the "
@@ -604,21 +663,26 @@ def _judged(
         )
     if because is not None and says is not None and seen.says(says):
         return Report(
-            (_finding(related, "related-number-explained", f"{said}: {because}",
+            (_finding(related, "related-number-explained", say(
+                "{said}: {because}", said=said, because=because
+            ),
                       severity=INFO, line=line),)
         )  # fmt: skip
     if because is not None:
-        absent = (
-            "and the manuscript does not print the sentence `manuscript_says` gives"
-            if says is not None
-            else "and no sentence of the manuscript is given that tells the reader"
-        )
         return Report(
             (
                 _finding(
                     related,
                     "related-reason-not-in-text",
-                    f"{said}; the reason is recorded ({because}) {absent}",
+                    say(
+                        "{said}; the reason is recorded ({because}) and the manuscript does not "
+                        "print the sentence `manuscript_says` gives"
+                        if says is not None
+                        else "{said}; the reason is recorded ({because}) and no sentence of the "
+                        "manuscript is given that tells the reader",
+                        said=said,
+                        because=because,
+                    ),
                     severity=strict,
                     line=line,
                     context=says,
@@ -632,7 +696,7 @@ def _judged(
             _finding(
                 related,
                 "related-number-differs",
-                f"{said}, and nothing says why",
+                say("{said}, and nothing says why", said=said),
                 severity=strict,
                 line=line,
                 hint="if one of them is wrong, put it right; otherwise record why in a pair "
@@ -678,15 +742,19 @@ def _recorded(
     from manuscript_guard.literature.away import away
 
     path = project.path("literature") / recorded.source_file
-    where = f"{output.name}: {recorded.value}"
+    where = say("{name}: {value}", name=output.name, value=recorded.value)
     if not path.is_file() and away(project).holds(recorded.source_file):
         seen.not_here += 1
         note = _finding(
             related,
             "related-source-not-here",
-            f"{where} is read from {recorded.source_file}, which is not on this computer. "
-            "literature/sources.yaml records it as stored, and the copies are kept out of "
-            "git, so the quote was not checked against it here",
+            say(
+                "{where} is read from {source_file}, which is not on this computer. "
+                "literature/sources.yaml records it as stored, and the copies are kept out of "
+                "git, so the quote was not checked against it here",
+                where=where,
+                source_file=recorded.source_file,
+            ),
             severity=INFO,
             line=recorded.line,
             hint="on the computer that holds the copies, `check` holds the quote to it",
@@ -698,8 +766,12 @@ def _recorded(
                 _finding(
                     related,
                     "related-source-missing",
-                    f"{where} is read from {recorded.source_file}, which is not in the "
-                    f"literature folder",
+                    say(
+                        "{where} is read from {source_file}, which is not in the "
+                        "literature folder",
+                        where=where,
+                        source_file=recorded.source_file,
+                    ),
                     line=recorded.line,
                     hint="store the published copy under sources/, or the copied output "
                     "where `files` names it",
@@ -710,7 +782,9 @@ def _recorded(
         text = read_unfolded(path)
     except UnreadableSource as exc:
         return Report(
-            (_finding(related, "related-source-unreadable", f"{where}: {exc}", severity=WARN,
+            (_finding(related, "related-source-unreadable", say(
+                "{where}: {exc}", where=where, exc=str(exc)
+            ), severity=WARN,
                       line=recorded.line,
                       hint="the value cannot be held to a copy nothing can read"),)
         )  # fmt: skip
@@ -722,7 +796,11 @@ def _recorded(
                 _finding(
                     related,
                     "related-quote-not-in-source",
-                    f"{where}: the quote is not in {recorded.source_file}",
+                    say(
+                        "{where}: the quote is not in {source_file}",
+                        where=where,
+                        source_file=recorded.source_file,
+                    ),
                     line=recorded.line,
                     context=recorded.quote[:140],
                     hint="copy the sentence from the stored copy rather than retyping it",
@@ -742,14 +820,14 @@ def _stated(
 ) -> Report:
     """What needs no copy of a value read from the earlier output: that its quote states it,
     and how it compares with this paper's."""
-    where = f"{output.name}: {recorded.value}"
+    where = say("{name}: {value}", name=output.name, value=recorded.value)
     if not states_value(recorded.quote, recorded.value):
         return Report(
             (
                 _finding(
                     related,
                     "related-value-not-in-quote",
-                    f"{where} is not in the quote offered for it",
+                    say("{where} is not in the quote offered for it", where=where),
                     line=recorded.line,
                     context=recorded.quote[:140],
                     hint="quote the sentence that states it, or record it as the earlier "
@@ -764,8 +842,11 @@ def _stated(
                 _finding(
                     related,
                     "related-pair-unmatched",
-                    f"{where}: this project emits no {recorded.here}, so it is compared with "
-                    f"nothing",
+                    say(
+                        "{where}: this project emits no {here}, so it is compared with nothing",
+                        where=where,
+                        here=recorded.here,
+                    ),
                     severity=strict,
                     line=recorded.line,
                     hint="name the key this paper reports the same quantity under",
@@ -778,7 +859,13 @@ def _stated(
     if _same_printed(recorded.value, now):
         seen.rows.append(row)
         return Report()
-    said = f"{output.name}: {recorded.here} is {recorded.value} there and {now.display} here"
+    said = say(
+        "{name}: {key} is {there} there and {now} here",
+        name=output.name,
+        key=recorded.here,
+        there=recorded.value,
+        now=now.display,
+    )
     method = now.role in METHOD_ROLES or now.label
     judged = _judged(
         related, said, method, recorded.because, recorded.manuscript_says, recorded.line,

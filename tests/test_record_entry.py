@@ -299,6 +299,79 @@ ORDINARY = [
     ("The incidence was 100.5 per year in the whole cohort of the patients.", "100 5 0.5", False),
     ("The mean change from baseline was \N{MINUS SIGN}1.4 in the treated group of patients.",
      "1.4", False),
+    # Round 5.
+    ("The mean difference in cost between the groups was \N{MINUS SIGN}USD 1,200 per patient.",
+     "1200", False),
+    ("The mean difference in cost between the groups was -EUR 1,200 per patient.", "1200", False),
+    ("The yearly income of the patients in this group was <USD 50,000 in 2015.", "50000", False),
+    ("The yearly income of the patients in this group was < US $50,000 in 2015.", "50000", False),
+    ("The yearly income of the patients in this group was <US$50,000 in 2015.", "50000", False),
+    ("The number of cells in each of the samples was 3.2 \N{PLUS-MINUS SIGN} 0.4 "
+     "\N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} per litre.", "3.2", False),
+    ("The number of cells in each of the samples was (3.2 \N{PLUS-MINUS SIGN} 0.4) "
+     "\N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} per litre.", "3.2", False),
+    ("The number of cells in each of the samples was 3.2 \N{PLUS-MINUS SIGN} 0.4 x 10^6 per "
+     "litre.", "3.2", False),
+    ("The number of cells in each of the samples was 3.2 (2.1-4.4) \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT SIX} per litre.", "3.2", False),
+    ("The rate in each of the samples was 1.2\N{EN DASH}3.4 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT THREE} per year of follow-up.", "1.2", False),
+    ("The dose given to each of the animals was 10 5 CFU in the first week.", "5", False),
+    ("The mean change from baseline was \N{EN DASH} 0.5 points in the treated group.",
+     "0.5", False),
+    ("The mean change from baseline (%) was: \N{EN DASH} 0.5 in the treated group.", "0.5", False),
+    ("The mean change from baseline was -.5 points in the treated group.", "0.5", False),
+    ("The score fell by a mean of -14 points in the treated group of the trial.", "14", False),
+    ("The incidence was 1.041.500 reports over the whole period of the study.", "1.041", False),
+    ("The median of the patients was 54 (<65) years in the group of the trial.", "65", False),
+    ("The hepatic enzymes were >3\N{MULTIPLICATION SIGN}ULN in the patients of the treated "
+     "group.", "3", False),
+    ("The hepatic enzymes rose to >=14 times the limit in the treated group.", "14", False),
+    ("The hepatic enzymes rose to \N{GREATER-THAN OR EQUAL TO} 14 times the limit in the "
+     "treated group.", "14", False),
+    ("The patients were followed for up to 14 years after the first admission.", "14", True),
+    ("The relative risk was 0.53 (P < 0.001) in the group that was exposed.", "0.53", True),
+    ("The relative risk was 0.53, P < 0.001, in the group that was exposed.", "0.53", True),
+    ("The relative risk was 0.53* in the group that was exposed to the drug.", "0.53", True),
+    ("Hepatic injury occurred in 14 (3.4%) patients, and 2 died in hospital.", "14 3.4 2", True),
+    ("Hepatic injury occurred in 14 patients (3.4%; 95% CI, 1.9%-5.6%) overall.",
+     "14 3.4 1.9 5.6", True),
+    ("Hepatic injury occurred in 3.4% (95% CI: 1.9%\N{EN DASH}5.6%) of the patients.",
+     "3.4 1.9 5.6", True),
+    ("The adjusted OR was 2.31 (95% CI=1.12\N{EN DASH}4.55; P=.03) in exposed patients.",
+     "2.31 1.12 4.55", True),
+    ("The mean (SD) age was 54.2 (12.1) years, and 412 (58%) were women.",
+     "54.2 12.1 412 58", True),
+    ("The mean\N{PLUS-MINUS SIGN}SD age was 54.2\N{PLUS-MINUS SIGN}12.1 years, and 412/710 "
+     "(58%) were women.", "54.2 12.1 412 710 58", True),
+    ("The estimated difference was 1.5 percentage points (\N{MINUS SIGN}0.4 to 3.4) overall.",
+     "1.5 -0.4 3.4", True),
+    ("The I\N{SUPERSCRIPT TWO} statistic was 43%, and Cochran's Q was 12.3 (df = 7) in all.",
+     "43 12.3 7", True),
+    ("The follow-up lasted 12 months; 1,041 (14.2%) patients were lost to it.",
+     "12 1041 14.2", True),
+    ("Among 2,345,678 inhabitants, 1,041 reports were received by the centres.",
+     "2345678 1041", True),
+    ("The kappa was 0.81; the sensitivity, 92.3%; and the specificity, 88.0%.", "0.81 92.3", True),
+    ("Doses of 5, 10, and 20 mg/day were given to the patients of the trial.", "5 10 20", True),
+    ("The affinity of the antibody for the receptor was 3.2.10\N{MINUS SIGN}9 mol/L in all.",
+     "3.2", False),
+    ("The plates were seeded with 1.5.105 cells per well on the first day.", "1.5", False),
+    ("There was a trend towards a higher risk in this group (0.05 < P < 0.10).", "0.05", False),
+    ("A normal weight was defined as 18 \N{LESS-THAN OR EQUAL TO} BMI < 25 in all of the "
+     "centres.", "18", False),
+    ("The mean difference (95% CI) \N{MINUS SIGN} 1.4 (\N{MINUS SIGN} 2.1 to \N{MINUS SIGN} "
+     "0.7) favoured the drug.", "1.4", False),
+    ("Hepatic injury was seen in 12(26.7%) patients of the exposed group.", "12 26.7", True),
+    ("The mean age of the patients in the cohort was 54.2(12.1) years.", "54.2 12.1", True),
+    ("The incidence in the whole of the cohort was 14.3[12] in that year.", "14.3", True),
+    ("\u89e3\u6790\u306e\u5bfe\u8c61\u306f\u5168\u56fd\u306e\u75c5"
+     "\u9662\u304b\u3089\u5831\u544a\u3055\u308c\u305f1\u4e07"
+     "2000\u4f8b\u306e\u60a3\u8005\u3067\u3042\u3063\u305f\u3002", "2000", False),
+    ("Patients aged > or = to 65 years were eligible in all of the centres.", "65", False),
+    ("The risk was higher in the exposed group of the cohort (P &lt; 0.05).", "0.05", False),
+    ("The affinity of the antibody for the receptor was 3.2 10\N{MINUS SIGN}9 M in all.",
+     "3.2", False),
 ]  # fmt: skip
 
 
@@ -324,15 +397,16 @@ def test_only_the_marks_listed_may_stand_right_beside_a_number() -> None:
              and not any(low <= ord(c) <= high for low, high in joined)]  # fmt: skip
     assert len(marks) > 5000
     for shape, taken in (("was {}14 per", "\"$'(+=[{|"),
-                         ("was 14{} per", "!\"$%'),*-./:;?]}|")):  # fmt: skip
+                         ("was 14{} per", "!\"$%'(),*-./:;?[]}|")):  # fmt: skip
         found = {c for c in marks if states_number(shape.format(c), ["14"], cells=False)}
         named = {unicodedata.name(c) for c in found if not c.isascii()}
         assert {c for c in found if c.isascii()} == set(taken), shape
         assert named == {"EURO SIGN", "POUND SIGN", "YEN SIGN", "PLUS-MINUS SIGN",
                          "IDEOGRAPHIC COMMA", "IDEOGRAPHIC FULL STOP"} | (
             {"LEFT CORNER BRACKET", "LEFT WHITE CORNER BRACKET"} if shape.startswith("was {}") else
-            {"RIGHT CORNER BRACKET", "RIGHT WHITE CORNER BRACKET", "DEGREE SIGN", "PER MILLE SIGN",
-             "DAGGER", "DOUBLE DAGGER", "SECTION SIGN", "PILCROW SIGN"})  # fmt: skip
+            {"RIGHT CORNER BRACKET", "RIGHT WHITE CORNER BRACKET", "DEGREE SIGN", "RING ABOVE",
+             "WHITE BULLET", "PER MILLE SIGN", "DAGGER", "DOUBLE DAGGER", "SECTION SIGN",
+             "PILCROW SIGN"})  # fmt: skip
 
 
 @pytest.mark.parametrize(("text", "value", "stated"), [
@@ -349,6 +423,48 @@ def test_only_the_marks_listed_may_stand_right_beside_a_number() -> None:
     ("10\N{WAVE DASH}14\u6b73", "14", True), ("10\N{WAVE DASH}14\u6b73", "10", True),
     ("\u7537\u6027\uff0c14\u540d", "14", True), ("\u5e73\u5747\u5dee\u306f\u22120.5\u70b9",
                                                                    "-0.5", True),
+    ("OR 1.23, 95% CI 1.12-1.35, P = 3.2 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "1.23", True),
+    ("OR 1.23, 95% CI 1.12-1.35, P = 3.2 \N{MULTIPLICATION SIGN} "
+     "10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}", "1.35", True),
+    ("P = 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}; OR = 1.23",
+     "1.23", True),
+    ("P = 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}; OR = 1.23",
+     "10", False),
+    ("P = 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE}; OR = 1.23",
+     "9", False),
+    ("in 14 patients, 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} \N{PLUS-MINUS SIGN} 0.4 "
+     "cells", "14", True),
+    ("in 14 patients, 3.2 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} \N{PLUS-MINUS SIGN} 0.4 "
+     "cells", "0.4", False),
+    ("platelets (\N{MULTIPLICATION SIGN}10\N{SUPERSCRIPT NINE}/L) were 250 \N{PLUS-MINUS SIGN} "
+     "60", "250", True),
+    ("platelets (\N{MULTIPLICATION SIGN}10\N{SUPERSCRIPT NINE}/L) were 250 \N{PLUS-MINUS SIGN} "
+     "60", "60", True),
+    ("was 250 (\N{MULTIPLICATION SIGN}10\N{SUPERSCRIPT NINE}/L) in 14 patients", "250", False),
+    ("was 3.2 (95% CI 2.1 to 4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX}", "3.2", False),
+    ("was 3.2 (95% CI 2.1 to 4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX}", "2.1", False),
+    ("was 3.2 (95% CI 2.1 to 4.4) \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX}", "4.4", False),
+    ("were 3.2, 4.1 and 5.0 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} in all", "3.2", False),
+    ("were 3.2, 4.1 and 5.0 \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX} in all", "4.1", False),
+    ("in 412 (HR 0\N{MIDDLE DOT}53, 0\N{MIDDLE DOT}105\N{EN DASH}1\N{MIDDLE DOT}4)", "412", True),
+    ("was 3.10\N{SUPERSCRIPT MINUS}\N{SUPERSCRIPT NINE} in all", "3", False),
+    ("was \N{MINUS SIGN} USD 1,200", "1200", False),
+    ("was <Rs 500", "500", False),
+    ("was USD 1,200", "1200", True),
+    ("\u7537\u6027\uff0826.7\uff05\uff09\uff0c14\u540d", "14", True),
+    ("\u7537\u6027\uff0826.7\uff05\uff09\uff0c14\u540d", "26.7", True),
+    ("\u5831\u544a\u306f14\u4e07\u4ef6", "14", False),
+    ("d.f. = 2, P = 0.06", "2", True),
+    ("95% CI 1.09- 1.5) in", "1.09", True),
+    ("95% CI 1.09- 1.5) in", "1.5", True),
+    ("at 45\N{RING ABOVE} and 95\N{WHITE BULLET}C", "45", True),
+    ("at 45\N{RING ABOVE} and 95\N{WHITE BULLET}C", "95", True),
+    ("(95% CI)-1.4", "1.4", False),
+    ("a ~14% rise", "14", False),
+    ("a ~14% rise", "~14%", True),
+    # Known gap: a power of ten that words part from the number it multiplies.
+    ("3.2 in cases and 4.1 in controls \N{MULTIPLICATION SIGN} 10\N{SUPERSCRIPT SIX}", "3.2", True),
 ])  # fmt: skip
 def test_a_number_beside_another_mark(text, value, stated) -> None:
     from manuscript_guard.literature.stated import states_number

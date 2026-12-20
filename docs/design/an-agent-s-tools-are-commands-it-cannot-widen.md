@@ -77,11 +77,12 @@ the number and refuses everything else, since a list of what may not stand there
 through for each form nobody had thought of. So a true value in an unusual form may be refused; the
 message says to write that entry by hand, where G7 takes it as before. What reads two ways is
 refused too: "14 200" is one number or two, but in a table's row, which `--row` or `--column` says;
+the power of "3.2 ± 0.4 × 10⁶" is of both its numbers, and neither is recorded without it;
 a dash may be a minus, but for a range's between two numbers; and "03/04/2015" is a day of March or
 of April. A date is looked for in every form a display may take, so 17 January 2015 can be printed
 "2015" from "17 Jan 2015". A copy the ledger
 already calls an abstract is written as one, and for a value the answer names the copy and which
-of the two it is (rounds 1 to 4 of #1206).
+of the two it is (rounds 1 to 5 of #1206).
 
 ## What verifies it
 

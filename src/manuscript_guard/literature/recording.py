@@ -128,11 +128,14 @@ def record_value(project: Project, entry: dict[str, Any]) -> tuple[Path, str, li
                   source=path, unit=spec.get("unit"), quoted=True, detail=spec)  # fmt: skip
     said = _held_to(check_literature_chain(project, Literature({value.key: value}, folder, {})))
     if not _states(entry["quote"], entry["value"], spec):
+        held = ("its month or its year, or figures that read two ways (03/04/2015)"
+                if isinstance(spec["value"], str) and parse_iso(spec["value"]) else
+                "its rounding, a limit (<14), a number that holds it (14.3, 14 200, 14 x 10-9), or "
+                "a dash before it that may be a minus")  # fmt: skip
         raise NotRecorded(
-            f"the quotation does not state {entry['value']} by itself: it may have only its "
-            "rounding, a limit (<14), a number that holds it (14.3, 14 200), or a dash before it "
-            "that may be a minus. Give the value as the quotation has it. If it does state it, the "
-            f"entry can be written in {LEDGER_FILE} by hand")  # fmt: skip
+            f"the quotation does not state {entry['value']} by itself: it may have only {held}. "
+            "Give the value as the quotation has it. If it does state it, the entry can be written "
+            f"in {LEDGER_FILE} by hand")  # fmt: skip
     _append(path, "ledger", "entries", spec)
     copy = "the abstract alone" if spec["depth"] == ABSTRACT_ONLY else "the full text"
     return path, f"{source_file} ({copy})", said

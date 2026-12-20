@@ -26,6 +26,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import anded, in_turn, ored, say
 from manuscript_guard.text.sections import scannable, split_sections
 
 GATE = "G4"
@@ -109,11 +110,16 @@ def judge_statement(statement: str, policy: dict, cited: set[str] | None,
             Finding(
                 gate=GATE,
                 code="data-statement-forbidden",
-                message=f"the data availability statement says {found.group(0)!r}, which "
-                f"the journal does not accept as it stands",
+                message=say(
+                    "the data availability statement says {found}, which "
+                    "the journal does not accept as it stands",
+                    found=repr(found.group(0)),
+                ),
                 path=path,
                 context=" ".join(statement.split())[:160],
-                hint=rule.get("why") or f"the profile forbids {rule['pattern']!r}",
+                hint=rule.get("why") or say(
+                    "the profile forbids {pattern}", pattern=repr(rule["pattern"])
+                ),
             )
         )
     if policy.get("identifier_required") and not _identified(statement, policy):
@@ -135,7 +141,10 @@ def judge_statement(statement: str, policy: dict, cited: set[str] | None,
                 gate=GATE,
                 code="data-link-temporary",
                 severity=WARN,
-                message=f"{link.group(0)!r} is storage that is neither persistent nor archived",
+                message=say(
+                    "{link} is storage that is neither persistent nor archived",
+                    link=repr(link.group(0)),
+                ),
                 path=path,
                 hint="deposit the data in a repository that gives a DOI or an accession "
                 "number, or link a release or an archived copy",
@@ -148,7 +157,9 @@ def judge_statement(statement: str, policy: dict, cited: set[str] | None,
                     gate=GATE,
                     code="data-doi-uncited",
                     severity=WARN,
-                    message=f"the dataset {doi} is named in the statement and not cited",
+                    message=say(
+                        "the dataset {doi} is named in the statement and not cited", doi=doi
+                    ),
                     path=path,
                     hint="cite the dataset in the reference list as well, with its creator, "
                     "title, repository, year and DOI",
@@ -328,8 +339,11 @@ def check_package_doi(project: Project, *, submission: bool = False) -> Report:
         statement, path = found[0]
         return Report().with_findings(Finding(
             gate=GATE, code="package-doi-not-named", severity=severity, path=path,
-            message=f"neither the data nor the code availability statement names {doi}, the "
-            "DOI paper.yaml gives the deposited package",
+            message=say(
+                "neither the data nor the code availability statement names {doi}, the "
+                "DOI paper.yaml gives the deposited package",
+                doi=doi,
+            ),
             context=" ".join(statement.split())[:160],
             hint="name the deposit and its DOI in the statement, and cite it in the reference "
             "list; or put package.doi right if the deposit has another",
@@ -337,8 +351,11 @@ def check_package_doi(project: Project, *, submission: bool = False) -> Report:
     return Report().with_findings(Finding(
         gate=GATE, code="package-doi-not-named", severity=severity,
         path=project.path("manuscript"),
-        message=f"the manuscript has no data or code availability statement, and paper.yaml "
-        f"gives the deposited package the DOI {doi}",
+        message=say(
+            "the manuscript has no data or code availability statement, and paper.yaml "
+            "gives the deposited package the DOI {doi}",
+            doi=doi,
+        ),
         hint="add the statement, under a heading such as `# Data availability`, and name the "
         "deposit and its DOI in it",
     ))  # fmt: skip
@@ -371,8 +388,12 @@ def check_deposit_doi(project: Project, *, submission: bool = False) -> Report:
     if is_test_doi(doi):
         return reserved.with_findings(Finding(
             gate=GATE, code="package-doi-test-prefix", path=where,
-            message=f"package.doi is {doi}, a test DOI ({TEST_PREFIX}), which Zenodo's sandbox "
-            "mints and no reader can resolve",
+            message=say(
+                "package.doi is {doi}, a test DOI ({test_prefix}), which Zenodo's sandbox "
+                "mints and no reader can resolve",
+                doi=doi,
+                test_prefix=TEST_PREFIX,
+            ),
             hint="give package.doi the DOI the deposit has at Zenodo itself, or take it out "
             "until it has one",
         ))  # fmt: skip
@@ -385,8 +406,13 @@ def check_deposit_doi(project: Project, *, submission: bool = False) -> Report:
     return reserved.with_findings(Finding(
         gate=GATE, code="deposit-doi-differs", severity=FAIL if submission else WARN,
         path=where,
-        message=f"package.doi is {doi}, and the release was published with the DOI "
-        f"{' and '.join(recorded)}, as {RECEIPTS}/ records the repository's answer",
+        message=say(
+            "package.doi is {doi}, and the release was published with the DOI "
+            "{recorded}, as {receipts}/ records the repository's answer",
+            doi=doi,
+            recorded=anded(recorded),
+            receipts=RECEIPTS,
+        ),
         hint="put package.doi right, as the receipt has it; the statement and the package "
         "name the DOI paper.yaml gives",
     ))  # fmt: skip
@@ -420,14 +446,16 @@ def check_reserved_doi(project: Project) -> Report:
     keys: dict[str, list[str]] = {}
     doi = package.get("doi") if isinstance(package, dict) else None
     if isinstance(doi, str) and doi.strip():
-        given.setdefault(_plain_doi(normal_doi(doi)), []).append("package.doi in paper.yaml")
+        given.setdefault(_plain_doi(normal_doi(doi)), []).append(
+            say("package.doi in paper.yaml"))  # fmt: skip
     bib = project.path("literature") / BIB_FILE
     for key, fields in sorted((read_entries(bib) if bib.is_file() else {}).items()):
         if fields.get("doi"):
             keys.setdefault(_plain_doi(normal_doi(fields["doi"])), []).append(key)
     for cited, by in keys.items():
-        named = f"@{by[0]}" if len(by) == 1 else ", ".join(f"@{key}" for key in by)
-        given.setdefault(cited, []).append(f"the DOI of {named} in literature/{BIB_FILE}")
+        given.setdefault(cited, []).append(
+            say("the DOI of {named} in literature/{file}", named=[f"@{key}" for key in by],
+                file=BIB_FILE))  # fmt: skip
     found = []
     in_text: set[str] | None = None  # read once, the first time an entry gives a reserved DOI
     for reserved, receipt in sorted(waiting.items()):
@@ -439,21 +467,43 @@ def check_reserved_doi(project: Project) -> Report:
             from manuscript_guard.gates.gathered import cited_keys  # the keys `lookup` asks about
 
             in_text = set(cited_keys(project))
-        said = (f"the publication was sent on {receipt['publish_sent_on']} and Zenodo's answer "
-                "was not the one expected" if receipt.get("publish_sent_on")
-                else "the receipt records no publication")  # fmt: skip
+        said = say(
+            "the publication was sent on {sent} and Zenodo's answer was not the one expected"
+            if receipt.get("publish_sent_on")
+            else "the receipt records no publication",
+            sent=receipt.get("publish_sent_on"),
+        )
         on = receipt.get("reserved_on") or receipt.get("created_on")
-        reserved_on = f" on {str(on)[:10]}" if on else ""
         found.append(Finding(
             gate=GATE, code="deposit-unpublished",
             path=project.root / RECEIPTS / f"{receipt['target']}-{receipt['bundle']}.yaml",
-            message=f"{receipt['doi']}, given as {' and as '.join(where)}, is the DOI this "
-            f"project reserved for its {receipt['bundle']} at {receipt['target']}{reserved_on}, "
-            f"and {said}: a reserved DOI is registered only when the deposit is published, so "
-            "no reader can resolve it yet",
+            message=say(
+                "{doi}, given as {where}, is the DOI this project reserved for its {bundle} at "
+                "{target} on {on}, and {said}: a reserved DOI is registered only when the "
+                "deposit is published, so no reader can resolve it yet"
+                if on
+                else "{doi}, given as {where}, is the DOI this project reserved for its {bundle} "
+                "at {target}, and {said}: a reserved DOI is registered only when the deposit is "
+                "published, so no reader can resolve it yet",
+                doi=receipt["doi"],
+                where=_given_as(where),
+                bundle=receipt["bundle"],
+                target=receipt["target"],
+                on=str(on)[:10],
+                said=said,
+            ),
             hint=_unpublished_hint(receipt, entries, cited=bool(set(entries) & (in_text or set()))),
         ))  # fmt: skip
     return Report(tuple(found))
+
+
+def _given_as(places: list[str]) -> str:
+    """The places with "and as" between them, joined in halves as `said.anded` joins its own."""
+    if len(places) < 2:
+        return places[0]
+    half = len(places) // 2
+    return say("{first} and as {rest}", first=_given_as(places[:half]),
+               rest=_given_as(places[half:]))  # fmt: skip
 
 
 def _unpublished_hint(receipt: dict, entries: list[str], *, cited: bool) -> str:
@@ -463,27 +513,43 @@ def _unpublished_hint(receipt: dict, entries: list[str], *, cited: bool) -> str:
     through an entry of the reference list, giving the DOI, that the text cites (`cited`);
     `entries` are those that give it, cited or not (rounds 1 and 2 of #1055)."""
     if receipt.get("publish_sent_on"):
-        publish = ("open the deposit on the repository's own page and publish it there if it "
-                   "is not")  # fmt: skip
+        publish = say(
+            "open the deposit on the repository's own page and publish it there if it is not"
+        )
     else:
-        publish = (f"publish the deposit (`manuscript-guard deposit --target {receipt['target']} "
-                   f"--bundle {receipt['bundle']} --publish`, at a terminal, after `--stage` "
-                   "where nothing is staged yet)")  # fmt: skip
-    looked = ("run `manuscript-guard lookup --again`, which finds it registered: `lookup` "
-              "asks about the works the text cites")  # fmt: skip
+        publish = say(
+            "publish the deposit (`manuscript-guard deposit --target {target} "
+            "--bundle {bundle} --publish`, at a terminal, after `--stage` "
+            "where nothing is staged yet)",
+            target=receipt["target"],
+            bundle=receipt["bundle"],
+        )
+    looked = say(
+        "run `manuscript-guard lookup --again`, which finds it registered: `lookup` "
+        "asks about the works the text cites"
+    )
     if cited:
-        found = ("then run `manuscript-guard lookup --again`, which finds it registered, "
-                 "published here or on the repository's own page")  # fmt: skip
+        found = say(
+            "then run `manuscript-guard lookup --again`, which finds it registered, "
+            "published here or on the repository's own page"
+        )
     elif entries:
-        named = " or ".join(f"@{key}" for key in entries)
-        found = (f"then cite {named} in the text by its key, as the statement should, and "
-                 f"{looked}, and no sentence cites {named} yet")  # fmt: skip
+        named = ored([f"@{key}" for key in entries])
+        found = say(
+            "then cite {named} in the text by its key, as the statement should, and "
+            "{looked}, and no sentence cites {named} yet",
+            named=named,
+            looked=looked,
+        )
     else:
-        found = ("then add it to the reference list with its DOI, cite it in the text by its "
-                 f"key, as the statement should, and {looked}, and package.doi alone is "
-                 "none")  # fmt: skip
-    elsewhere = "or, where the paper is deposited elsewhere, give that deposit's DOI"
-    return f"{publish}; {found}; {elsewhere}"
+        found = say(
+            "then add it to the reference list with its DOI, cite it in the text by its "
+            "key, as the statement should, and {looked}, and package.doi alone is "
+            "none",
+            looked=looked,
+        )
+    elsewhere = say("or, where the paper is deposited elsewhere, give that deposit's DOI")
+    return in_turn([publish, found, elsewhere])
 
 
 #: The registries whose finding a DOI says it is registered (`lookup`'s names).

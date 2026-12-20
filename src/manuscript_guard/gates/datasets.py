@@ -27,6 +27,7 @@ from manuscript_guard.contracts.results import Fragment, Results
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.datasets import DATE_PARTS, dataset_digest, slug
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import ored, say
 
 GATE = "G1"
 
@@ -76,16 +77,24 @@ def _unrecorded(value: Value, fragment: Fragment | None) -> Finding | None:
                 "version": record.get("version")}.get(parts[2])  # fmt: skip
     if held is not None and held == value.value:
         return None
-    what = ("no dataset record of its fragment holds it" if record is None
-            else f"its dataset's record holds {held!r}" if held is not None
-            else "its dataset's record holds no such part")  # fmt: skip
+    what = (say("no dataset record of its fragment holds it") if record is None
+            else say("its dataset's record holds {held}", held=repr(held)) if held is not None
+            else say("its dataset's record holds no such part"))  # fmt: skip
     return Finding(
         gate=GATE,
         code="dataset-value-unrecorded",
-        message=f"results.{value.key} says it identifies a dataset, {value.value!r}, and {what}",
+        message=say(
+            "results.{key} says it identifies a dataset, {value}, and {what}",
+            key=value.key,
+            value=repr(value.value),
+            what=what,
+        ),
         path=value.source,
-        hint="emit it with dataset(), which records the date beside the files it is pinned to; "
-        f"a {' or '.join(DATE_PARTS)} date or a version is no value to type into a fragment",
+        hint=say(
+            "emit it with dataset(), which records the date beside the files it is pinned to; "
+            "a {date_parts} date or a version is no value to type into a fragment",
+            date_parts=ored(DATE_PARTS),
+        ),
     )
 
 
@@ -97,16 +106,18 @@ def _pinned_inputs(fragment: Fragment, name: str, record: dict) -> dict[str, str
     missing = [path for path in inputs if path not in recorded]
     pin = str(record.get("fingerprint", ""))
     if missing:
-        return _mismatch(fragment, name, record, f"names {', '.join(missing)}, which this run "
-                         f"did not record reading")  # fmt: skip
+        return _mismatch(fragment, name, record, say(
+            "names {missing}, which this run did not record reading", missing=missing))  # fmt: skip
     digests = {path: str(recorded[path].get("sha256", "")) for path in inputs}
     whole = dataset_digest(sorted(digests.items()))
     accepted = {whole}
     if len(inputs) == 1:
         accepted.add(str(recorded[inputs[0]].get("raw_sha256", "")))
     if not pin or not any(digest.startswith(pin) for digest in accepted if digest):
-        return _mismatch(fragment, name, record, f"pins {pin or 'nothing'}, and the data this "
-                         f"run read are {whole[:16]}")  # fmt: skip
+        return _mismatch(fragment, name, record, say(
+            "pins {pin}, and the data this run read are {digest}" if pin else
+            "pins nothing, and the data this run read are {digest}",
+            pin=pin, digest=whole[:16]))  # fmt: skip
     return digests
 
 
@@ -114,11 +125,19 @@ def _mismatch(fragment: Fragment, name: str, record: dict, what: str) -> Finding
     return Finding(
         gate=GATE,
         code="dataset-pin-mismatch",
-        message=f"dataset {name!r}, dated as extracted on {record.get('extracted')}, {what}",
+        message=say(
+            "dataset {name}, dated as extracted on {extracted}, {what}",
+            name=repr(name),
+            extracted=record.get("extracted"),
+            what=what,
+        ),
         path=fragment.path,
         context=f"written {fragment.generated_at} by {fragment.generated_by}",
-        hint=f"re-run {fragment.generated_by}: dataset() pins the date to the data it reads, "
-        f"and refuses other data",
+        hint=say(
+            "re-run {script}: dataset() pins the date to the data it reads, "
+            "and refuses other data",
+            script=fragment.generated_by,
+        ),
     )
 
 
@@ -128,13 +147,23 @@ def _read_differs(
     return Finding(
         gate=GATE,
         code="dataset-read-differs",
-        message=f"{other.path.name} read {path} as other data than the extraction "
-        f"dataset.{slug(name)}.extracted dates ({record.get('extracted')}, in "
-        f"{fragment.path.name})",
+        message=say(
+            "{reader} read {path} as other data than the extraction "
+            "dataset.{slug}.extracted dates ({extracted}, in {file})",
+            reader=other.path.name,
+            path=path,
+            slug=slug(name),
+            extracted=record.get("extracted"),
+            file=fragment.path.name,
+        ),
         path=other.path,
         context=f"written {other.generated_at} by {other.generated_by}",
-        hint=f"re-run whichever of {other.generated_by} and {fragment.generated_by} read the "
-        f"old data, so that every result comes from the extraction the Methods date",
+        hint=say(
+            "re-run whichever of {script} and {other} read the "
+            "old data, so that every result comes from the extraction the Methods date",
+            script=other.generated_by,
+            other=fragment.generated_by,
+        ),
     )
 
 

@@ -44,6 +44,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import number_in
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.reader import bound_files
 
@@ -97,14 +98,23 @@ def check_small_cells(project: Project, results: Results) -> Report:
                 Finding(
                     gate="G2",
                     code="count-below-minimum",
-                    message=f"results.{placeholder.key} is {value.display}, {wrong} the data "
-                    f"custodian's minimum of {minimum}",
+                    message=say(
+                        "results.{key} is {display}, {wrong} the data "
+                        "custodian's minimum of {minimum}",
+                        key=placeholder.key,
+                        display=value.display,
+                        wrong=wrong,
+                        minimum=minimum,
+                    ),
                     path=path,
                     line=placeholder.line if lined else None,
                     hint=UNREAD_HINT if wrong == UNREAD else
-                    f"report it as fewer than the minimum, \"<{minimum}\", or merge the "
-                    "category with another, in the analysis; a number that is no count of "
-                    "people is emitted with its unit",
+                    say(
+                        'report it as fewer than the minimum, "<{minimum}", or merge the '
+                        "category with another, in the analysis; a number that is no count of "
+                        "people is emitted with its unit",
+                        minimum=minimum,
+                    ),
                 )
             )
     return report
@@ -145,15 +155,15 @@ def _small(value, minimum: int) -> str | None:
         stated = count_in_cell(value.display)
         if stated is None:
             return UNREAD
-        return "a count below" if 0 < stated < minimum else None
+        return say("a count below") if 0 < stated < minimum else None
     largest = held_largest(value.display)
     if largest is None:
-        return "a count below" if 0 < _printed(value.display) < minimum else None
-    return "a bound tighter than" if 1 <= largest < minimum - 1 else None
+        return say("a count below") if 0 < _printed(value.display) < minimum else None
+    return say("a bound tighter than") if 1 <= largest < minimum - 1 else None
 
 
 #: A harvested count cell `count_in_cell` reads no count from, and what to do about it.
-UNREAD = "a cell this tool reads as a count, failing closed, and cannot hold to"
+UNREAD = say("a cell this tool reads as a count, failing closed, and cannot hold to")
 UNREAD_HINT = ("write the count plainly in the output (\"2\" or \"2 (1.5%)\"); if the column "
                "holds no count, name the entry's count columns in `counts` and leave it out")
 
@@ -232,8 +242,8 @@ def recoverable_counts(
         return Member(Count(low, max(low, high), str(one), at, held=True), str(at))
 
     members = tuple(count(at, one) for at, one in enumerate(shown))
-    line = Line(Member(Count(total, total, str(total), -1), "total"), members, "the total",
-                "count", "counts")  # fmt: skip
+    line = Line(Member(Count(total, total, str(total), -1), "total"), members, say("the total"),
+                say("count"), say("counts"))  # fmt: skip
     return [found.member.count.line for found in recovered([line])
             if _forbidden(found.value, minimum)]  # fmt: skip
 
@@ -272,7 +282,7 @@ def check_recoverable(project: Project, results: Results) -> Report:
             if book is not None:
                 book.setdefault(placeholder.key, (path, placeholder.line if lined else None))
     findings = [
-        _recovered(f"table.{key}: ", found, *tables[key], declared=False)
+        _recovered(say("table.{key}", key=key), found, *tables[key], declared=False)
         for key, table in sorted(results.tables.items()) if key in tables
         for found in recoverable(as_cells(table), minimum)
     ]  # fmt: skip
@@ -282,26 +292,29 @@ def check_recoverable(project: Project, results: Results) -> Report:
         key = found.member.name.removeprefix("results.")
         if _forbidden(found.value, minimum) and key not in said:
             said.add(key)
-            findings.append(_recovered("", found, *values[key], declared=True))
+            findings.append(_recovered(None, found, *values[key], declared=True))
     return Report(tuple(findings))
 
 
-def _recovered(prefix: str, found, path: Path, line: int | None, *,
+def _recovered(table: str | None, found, path: Path, line: int | None, *,
                declared: bool) -> Finding:  # fmt: skip
     """A failure where the analysis `declared` the total a sum; otherwise a warning, with
-    what the total has to be for the count to be the one worked out."""
+    the table and what the total has to be for the count to be the one worked out."""
     from manuscript_guard.stats.margins import said
 
     if declared:
-        suffix, hint = "", _RECOVERED_HINT
+        message, hint = said(found), _RECOVERED_HINT
     elif found.line.explicit:
-        suffix = ", if the total is the sum of the counts beside it, which nothing declares"
+        message = say("{table}: {said}, if the total is the sum of the counts beside it, which "
+                      "nothing declares", table=table, said=said(found))  # fmt: skip
         hint = _LABEL_HINT
     else:
-        suffix, hint = ", if every one of the column has one of the categories", _BY_N_HINT
+        message = say("{table}: {said}, if every one of the column has one of the categories",
+                      table=table, said=said(found))  # fmt: skip
+        hint = _BY_N_HINT
     return Finding(
         gate="G2", code="count-recoverable", severity=FAIL if declared else WARN,
-        message=f"{prefix}{said(found)}{suffix}", path=path, line=line, hint=hint,
+        message=message, path=path, line=line, hint=hint,
     )  # fmt: skip
 
 
@@ -327,8 +340,9 @@ def _value_lines(results: Results, shown: frozenset[str]) -> list:
     for relation in results.relations:
         if relation.get("kind") == "sum" and isinstance(relation.get("of"), list):
             key = relation.get("key")
-            line(key, relation["of"], f"results.{key}, which the analysis declares their sum,",
-                 "key it sums", "keys it sums")  # fmt: skip
+            line(key, relation["of"],
+                 say("results.{key}, which the analysis declares their sum,", key=key),
+                 say("key it sums"), say("keys it sums"))  # fmt: skip
     for name, flow in sorted(results.flows.items()):
         stages = [stage.get("key") for stage in flow.get("stages") or () if isinstance(stage, dict)]
         overlapping = flow.get("overlapping", False)
@@ -337,13 +351,15 @@ def _value_lines(results: Results, shown: frozenset[str]) -> list:
             if overlapping is True or (isinstance(overlapping, list) and n in overlapping):
                 continue
             reasons = [reason.get("key") for reason in step if isinstance(reason, dict)]
-            line(here, [there, *reasons], f"stage {n} of flow {name}, results.{here},",
-                 f"count of stage {n + 1} and its exclusions",
-                 f"counts of stage {n + 1} and its exclusions")  # fmt: skip
+            line(here, [there, *reasons],
+                 say("stage {n} of flow {name}, results.{key},", n=n, name=name, key=here),
+                 say("count of stage {n} and its exclusions", n=n + 1),
+                 say("counts of stage {n} and its exclusions", n=n + 1))  # fmt: skip
         arms = [arm.get("key") for arm in flow.get("arms") or () if isinstance(arm, dict)]
         if stages and arms:
-            line(stages[-1], arms, f"the last stage of flow {name}, results.{stages[-1]},",
-                 "arm", "arms")
+            line(stages[-1], arms,
+                 say("the last stage of flow {name}, results.{key},", name=name, key=stages[-1]),
+                 say("arm"), say("arms"))  # fmt: skip
     return lines
 
 
@@ -371,8 +387,8 @@ def recoverable_cells(
         except ValueError:
             continue
         if relative in carried:
-            findings += [_recovered(f"table.{key} in {relative}: ", found, table.source, None,
-                                    declared=False)
+            where = say("table.{key} in {file}", key=key, file=relative)
+            findings += [_recovered(where, found, table.source, None, declared=False)
                          for found in recoverable(as_cells(table), minimum)]  # fmt: skip
     return Report(tuple(findings))
 
@@ -401,10 +417,13 @@ def check_restricted_inputs(project: Project, results: Results) -> Report:
                 # Where git could not be asked, a warning: nothing is known to be wrong.
                 severity=FAIL if tracked else WARN,
                 message=(
-                    f"{relative} is declared restricted, and git tracks it"
+                    say("{relative} is declared restricted, and git tracks it", relative=relative)
                     if tracked
-                    else f"{relative} is declared restricted, and git could not say whether "
-                    f"it tracks it"
+                    else say(
+                        "{relative} is declared restricted, and git could not say whether "
+                        "it tracks it",
+                        relative=relative,
+                    )
                 ),
                 path=project.root / relative,
                 hint="git rm --cached the file and list it in .gitignore; once pushed, a copy "

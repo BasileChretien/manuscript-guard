@@ -7,11 +7,16 @@ import copy
 import json
 import pickle
 from pathlib import Path
+from types import SimpleNamespace
 
 from manuscript_guard.auditing.report import Item
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.ai_use import Named, _listed, _sources
+from manuscript_guard.gates.collection import _in_chain
+from manuscript_guard.gates.custodian import _recovered, as_cells, recoverable
+from manuscript_guard.gates.data_sources import _not_chosen, _page_text
+from manuscript_guard.gates.data_statement import _given_as, _unpublished_hint
 from manuscript_guard.gates.journal import _check_limits
 from manuscript_guard.gates.journal_boxes import held
 from manuscript_guard.gates.lookups import _details
@@ -162,6 +167,75 @@ def test_a_copy_keeps_what_the_sentence_was_made_of() -> None:
     said = say("{count} rows", count=2)
     for again in (copy.copy(said), copy.deepcopy(said), pickle.loads(pickle.dumps(said))):
         assert again == said and isinstance(again, Said) and made_of(again) == made_of(said)
+
+
+def test_names_in_a_chain_say_the_word_between_them_apart() -> None:
+    assert _in_chain(["a"]) == "a" and _in_chain(["a", "b", "a"]) == "a from b from a"
+    assert _given_as(["x", "y", "z"]) == "x and as y and as z"
+    assert made_of(_in_chain(["a", "b"])) == {
+        "pattern": "{first} from {rest}", "values": {"first": "a", "rest": "b"}}  # fmt: skip
+
+
+def test_a_count_worked_out_says_the_line_it_is_read_from_apart() -> None:
+    """One other count leaves it, and several leave it: a pattern for each."""
+
+    def found(*rows: tuple[str, str]) -> Finding:
+        table = SimpleNamespace(columns=["", "Cases"], rows=[("Women", "<5"), *rows])
+        (one,) = recoverable(as_cells(table), 5)
+        return _recovered("table.sex", one, Path("main.md"), 3, declared=False)
+
+    several = found(("Men", "10"), ("Others", "7"), ("Total", "20"))
+    assert several.message == (
+        "table.sex: <5 in row 'Women', column 'Cases' can only be 3: the 'Total' row, column "
+        "'Cases', prints 20, and the other 2 rows above it leave 3 of it, if the total is the sum "
+        "of the counts beside it, which nothing declares")  # fmt: skip
+    said = several.as_dict()["said"]["message"]["values"]["said"]
+    assert said["pattern"].endswith("and the other {others} {parts} leave {value} of it")
+    assert said["values"]["parts"]["pattern"] == "rows above it"
+    assert said["values"]["name"]["pattern"] == "row {row}, column {column}"
+    one = found(("Men", "10"), ("Total", "13"))
+    assert "and the other row above it leaves 3 of it, if the total" in one.message
+    said = one.as_dict()["said"]["message"]["values"]["said"]
+    assert said["pattern"].endswith("and the other {part} leaves {value} of it")
+
+
+def test_a_dataset_not_chosen_says_what_the_record_made_of_it_apart() -> None:
+    fragment = SimpleNamespace(path=Path("results/a.json"), generated_by="a.py", generated_at="")
+    document = {"decision": {"rejected": [{"source": "faers"}]}, "candidates": []}
+    found = _not_chosen("faers", fragment, document, ["vigibase", "eudra"])
+    assert found.message == (
+        "dataset 'faers', which a.json declares, is not a source the record of data sources chose "
+        "(vigibase, eudra); the record rejected it")  # fmt: skip
+    values = found.as_dict()["said"]["message"]["values"]
+    assert values["first"]["values"]["picked"] == ["vigibase", "eudra"]
+    assert values["rest"]["pattern"] == "the record rejected it"
+    plain = _not_chosen("other", fragment, document, ["vigibase"])
+    assert str(plain.message).endswith("chose (vigibase)")
+
+
+def test_a_page_not_stored_and_one_not_read_are_two_patterns(tmp_path) -> None:
+    from manuscript_guard.data_sources import page_path
+
+    project, found = SimpleNamespace(root=tmp_path), []
+    stored = page_path(project, "one.txt")
+    assert _page_text(project, "one.txt", {"name": "S"}, stored, found) is None
+    stored.parent.mkdir(parents=True)
+    stored.write_bytes(b"\xff\xfe\x00")
+    assert _page_text(project, "one.txt", {"name": "S"}, stored, found) is None
+    gone, unread = (one.as_dict()["said"]["message"] for one in found)
+    assert gone["pattern"] == "{name}: the page {page} is not stored, so its quotes are not checked"
+    assert "cannot be read: {error}, so" in unread["pattern"] and unread["values"]["error"]
+
+
+def test_what_to_do_of_a_deposit_not_published_is_said_in_three_parts() -> None:
+    receipt = {"target": "zenodo", "bundle": "release"}
+    hint = _unpublished_hint(receipt, ["a", "b"], cited=False)
+    assert "then cite @a or @b in the text by its key" in hint and hint.count("; ") == 2
+    patterns = json.dumps(made_of(hint))
+    for words in ("publish the deposit (`manuscript-guard deposit --target {target}",
+                  "then cite {named} in the text", "{first} or {rest}",
+                  "or, where the paper is deposited elsewhere"):  # fmt: skip
+        assert words in patterns
 
 
 def _finding(message: str, hint: str | None = None) -> Finding:

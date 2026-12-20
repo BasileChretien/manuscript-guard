@@ -248,7 +248,7 @@ def check_journal(project: Project, *, records: bool = True,
                     hint=say(
                         "the journal-profile skill reads the journal's instructions and "
                         "writes profiles/journals/{slug}.yaml; available: {available}",
-                        slug=slug,
+                        slug=str(slug),
                         available=available_profiles(project) or say("none"),
                     ),
                 ),
@@ -697,7 +697,7 @@ def _check_variant(document: dict, project: Project) -> Report:
                 message=say(
                     "the journal wants {wanted}, paper.yaml says {english_variant}",
                     wanted=wanted,
-                    english_variant=project.english_variant,
+                    english_variant=str(project.english_variant),
                 ),
                 hint=say(
                     "set english_variant: {wanted} in paper.yaml and re-read the prose",

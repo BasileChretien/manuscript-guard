@@ -41,6 +41,7 @@ from pathlib import Path, PurePosixPath
 
 from manuscript_guard.emit import FIRST_READS, FROZEN_PLAN
 from manuscript_guard.findings import FAIL, INFO, Finding
+from manuscript_guard.said import say
 from manuscript_guard.vault import RELEASE_SCHEMA
 from manuscript_guard.vault.run import OUTBOX, RunRefused, read_manifest
 
@@ -321,9 +322,11 @@ def _read_fragments(box: Outbox, minimum: int, found: Reading) -> list[tuple[str
             if table.generated:
                 continue
             relative = table.source.relative_to(box.folder).as_posix()
-            found.warnings += [_recovered(f"table.{key} in {relative}: ", one, table.source,
-                                          None, declared=False).message
-                               for one in recoverable(as_cells(table), minimum)]  # fmt: skip
+            where = say("table.{key} in {file}", key=key, file=relative)
+            found.warnings += [
+                str(_recovered(where, one, table.source, None, declared=False).message)
+                for one in recoverable(as_cells(table), minimum)
+            ]
             for at, name in enumerate(table.columns[1:], 1):
                 said = _distinct(name, [str(row[at]) if at < len(row) else ""
                                         for row in table.rows], minimum,

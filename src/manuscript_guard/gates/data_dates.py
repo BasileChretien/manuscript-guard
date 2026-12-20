@@ -32,6 +32,7 @@ from manuscript_guard.datasets import DATE_PARTS
 from manuscript_guard.dates import parse_iso, read_written, written
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.labels import sentence_stops
+from manuscript_guard.said import say
 from manuscript_guard.text.citekeys import BRACED
 from manuscript_guard.text.masking import blank_comments
 
@@ -119,9 +120,14 @@ def _typed(placeholder, value: Value, path: Path, word: str) -> Finding:
         gate=GATE,
         code="data-date-not-declared",
         severity=WARN,
-        message=f"{placeholder.raw} is a date of the data emitted as a string, "
-        f"{value.display!r}, and nothing ties it to the data it dates: its sentence says "
-        f"{' '.join(word.split())!r}",
+        message=say(
+            "{raw} is a date of the data emitted as a string, "
+            "{display}, and nothing ties it to the data it dates: its sentence says "
+            "{word}",
+            raw=placeholder.raw,
+            display=repr(value.display),
+            word=repr(" ".join(word.split())),
+        ),
         path=path,
         line=placeholder.line,
         col=placeholder.col,
@@ -141,24 +147,35 @@ def _typed(placeholder, value: Value, path: Path, word: str) -> Finding:
 def dates_in_english(namespace: dict[str, Value], english: str | None) -> Report:
     """Each dataset date printed otherwise than the English the paper declares prints it. A
     paper that declares none prints day, month, year (Basile, 2026-10-23)."""
-    declares = f"declares {english}" if english else "declares no English"
+    # `str`: a list typed there, which the schema refuses, is said as it was typed.
+    declares = (say("declares {english}", english=str(english)) if english
+                else say("declares no English"))  # fmt: skip
     report = Report()
     for value in namespace.values():
         is_date = value.role == "dataset" and value.key.rsplit(".", 1)[-1] in DATE_PARTS
         dated = parse_iso(value.value) if is_date else None
         if dated is None or value.display == written(dated, english):
             continue
-        source = value.source.name if value.source else "the results"
+        source = value.source.name if value.source else say("the results")
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="dataset-date-english",
                 severity=WARN,
-                message=f"results.{value.key} is printed {value.display!r}, and paper.yaml "
-                f"{declares}, which prints {written(dated, english)!r}",
+                message=say(
+                    "results.{key} is printed {display}, and paper.yaml "
+                    "{declares}, which prints {written}",
+                    key=value.key,
+                    display=repr(value.display),
+                    declares=declares,
+                    written=repr(written(dated, english)),
+                ),
                 path=value.source,
-                hint=f"run again the analysis that wrote {source}: the emitter reads the "
-                "English when it runs",
+                hint=say(
+                    "run again the analysis that wrote {source}: the emitter reads the "
+                    "English when it runs",
+                    source=source,
+                ),
             )
         )
     return report

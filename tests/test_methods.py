@@ -139,6 +139,21 @@ def test_a_locked_parameter_absent_from_the_methods_is_reported(project: Path) -
     assert "alpha = 0.05" not in messages, "the Methods do state the 0.05 threshold"
 
 
+def test_a_locked_parameter_is_said_as_the_lock_gives_it(project: Path) -> None:
+    """`methods.lock` has no schema, and a list typed in it is looked for as it is printed. Said
+    with commas, it would be said missing from Methods that hold those very words (round 1 of
+    #1209). A number stays one among the values."""
+    projekt, _ = load_project(project)
+    reconcile(projekt, parameters={"covariates": ["age", "sex"], "none": [], "folds": 977})
+    found = [f for f in report_for(project).findings if f.code == "methods-parameter-absent"]
+    assert [f.message for f in found] == [
+        "the Methods do not mention covariates = ['age', 'sex']",
+        "the Methods do not mention none = []",
+        "the Methods do not mention folds = 977",
+    ]
+    assert found[-1].as_dict()["said"]["message"]["values"] == {"name": "folds", "expected": 977}
+
+
 def test_the_methods_section_is_found_by_heading(project: Path) -> None:
     text = methods_text(load_project(project)[0])
     assert "reporting odds ratio" in text.lower()

@@ -36,6 +36,7 @@ from pathlib import Path
 from manuscript_guard.contracts._schema import ContractError, read_structured, validate
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
+from manuscript_guard.said import anded, in_turn, say
 from manuscript_guard.text.reader import manuscript_files
 
 GATE = "G11"
@@ -348,16 +349,17 @@ def _misfiled(filed_as: str, reviewer: str, number: int, document: dict) -> str 
     """
     reader = document.get("reader")
     if not reader:
-        return "names no reader"
+        return say("names no reader")
     if reading_slug(str(reader)) != filed_as:
-        return (
-            f"says its reader is {reader}, whose reading is filed as "
-            f"{reviewer}.{reading_slug(str(reader))}.yaml"
+        return say(
+            "says its reader is {reader}, whose reading is filed as {file}",
+            reader=reader,
+            file=f"{reviewer}.{reading_slug(str(reader))}.yaml",
         )
     if document["reviewer"] != reviewer:
-        return f"says it is {document['reviewer']}'s remit"
+        return say("says it is {name}'s remit", name=document["reviewer"])
     if document["round"] != number:
-        return f"says it is of round {document['round']}"
+        return say("says it is of round {round}", round=document["round"])
     return None
 
 
@@ -378,7 +380,11 @@ def _named_reading(
             Finding(
                 gate=GATE,
                 code="reading-unreadable",
-                message=f"round {number}: {path.name} cannot be read as a review record",
+                message=say(
+                    "round {number}: {file} cannot be read as a review record",
+                    number=number,
+                    file=path.name,
+                ),
                 path=path,
                 hint="the panel asks for this reading, and while it cannot be parsed nothing "
                 "in it is counted, its unanswered findings included. It must be UTF-8 YAML; "
@@ -396,7 +402,7 @@ def _named_reading(
                 gate=GATE,
                 code="reading-misfiled",
                 severity=severity,
-                message=f"round {number}: {path.name} {why}",
+                message=say("round {number}: {file} {why}", number=number, file=path.name, why=why),
                 path=path,
                 hint="a reading is filed as <reviewer>.<reader>.yaml and says the same "
                 "inside. It is not counted until it does; a reading by another reader is "
@@ -470,7 +476,12 @@ def _readings(
                     gate=GATE,
                     code="reading-missing",
                     severity=severity,
-                    message=f"round {number}: {name} has no reading by {reader}",
+                    message=say(
+                        "round {number}: {name} has no reading by {reader}",
+                        number=number,
+                        name=name,
+                        reader=reader,
+                    ),
                     path=panel_path(project, number),
                     context=reviewer["remit"][:140],
                     hint="a reader's name needs a letter or a digit: it names the file the "
@@ -485,8 +496,15 @@ def _readings(
                     gate=GATE,
                     code="duplicate-reader",
                     severity=severity,
-                    message=f"round {number}: {name}'s readers {asked[known]} and {reader} "
-                    f"would both be filed as {name}.{known}.yaml",
+                    message=say(
+                        "round {number}: {name}'s readers {asked} and {reader} "
+                        "would both be filed as {file}",
+                        number=number,
+                        name=name,
+                        asked=asked[known],
+                        reader=reader,
+                        file=f"{name}.{known}.yaml",
+                    ),
                     path=panel_path(project, number),
                     hint="a reader is known by the letters and digits of its name. Name "
                     "these two so that they differ in those, or list the reader once",
@@ -505,7 +523,12 @@ def _readings(
                     gate=GATE,
                     code="reading-missing",
                     severity=severity,
-                    message=f"round {number}: {name} has no reading by {reader}",
+                    message=say(
+                        "round {number}: {name} has no reading by {reader}",
+                        number=number,
+                        name=name,
+                        reader=reader,
+                    ),
                     path=reading_path(project, number, name, reader),
                     context=reviewer["remit"][:140],
                     hint="the panel names this reader for the remit. File its reading, or "
@@ -519,8 +542,13 @@ def _readings(
                     gate=GATE,
                     code="duplicate-reading",
                     severity=severity,
-                    message=f"round {number}: {name} has two readings by {reader} "
-                    f"({' and '.join(path.name for path in paths)})",
+                    message=say(
+                        "round {number}: {name} has two readings by {reader} ({paths})",
+                        number=number,
+                        name=name,
+                        reader=reader,
+                        paths=anded([path.name for path in paths]),
+                    ),
                     path=paths[1],
                     hint="one reader reads a remit once in a round; a second reading of a "
                     "changed manuscript is a further round",
@@ -546,14 +574,22 @@ def _readings(
                     gate=GATE,
                     code="reading-unnamed",
                     severity=WARN,
-                    message=f"round {number}: {path.name} is not a reading the panel asks "
-                    "for, so it is not read or counted",
+                    message=say(
+                        "round {number}: {file} is not a reading the panel asks "
+                        "for, so it is not read or counted",
+                        number=number,
+                        file=path.name,
+                    ),
                     path=path,
-                    hint=f"if it is a reading, add its reader to {name}'s `readers` in "
-                    f"{panel_path(project, number).name} by hand: `manuscript-guard review "
-                    "--record` names a reader when it files the reading, and does not write "
-                    "over a file that is there. If it is a copy or a note, keep it outside "
-                    "the round",
+                    hint=say(
+                        "if it is a reading, add its reader to {name}'s `readers` in "
+                        "{panel} by hand: `manuscript-guard review "
+                        "--record` names a reader when it files the reading, and does not write "
+                        "over a file that is there. If it is a copy or a note, keep it outside "
+                        "the round",
+                        name=name,
+                        panel=panel_path(project, number).name,
+                    ),
                 )
             )
 
@@ -564,7 +600,7 @@ def _readings(
                 gate=GATE,
                 code="review-missing",
                 severity=severity,
-                message=f"round {number}: {name} has not reported",
+                message=say("round {number}: {name} has not reported", number=number, name=name),
                 path=reading_path(project, number, name),
                 context=reviewer["remit"][:140],
             )
@@ -628,13 +664,24 @@ def _superseded(round_: _Round, latest: int) -> Report:
                 finding,
                 code="review-superseded",
                 severity=INFO,
-                message=f"{finding.message}  [superseded by round {latest}]",
-                hint=f"round {latest} read the manuscript as it stands; this record stays as "
-                "the history of the review",
+                message=say(
+                    "{message}  [superseded by round {latest}]",
+                    message=finding.message,
+                    latest=latest,
+                ),
+                hint=say(
+                    "round {latest} read the manuscript as it stands; this record stays as "
+                    "the history of the review",
+                    latest=latest,
+                ),
             )
         if finding.code in HISTORY and finding.severity == WARN:
             return replace(
-                finding, severity=INFO, message=f"{finding.message}  [superseded by round {latest}]"
+                finding, severity=INFO, message=say(
+                    "{message}  [superseded by round {latest}]",
+                    message=finding.message,
+                    latest=latest,
+                )
             )
         return finding
 
@@ -666,7 +713,10 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
                     gate=GATE,
                     code="no-review",
                     severity=FAIL if submission else INFO,
-                    message=f"nobody has reviewed this manuscript ({required} round(s) expected)",
+                    message=say(
+                        "nobody has reviewed this manuscript ({required} round(s) expected)",
+                        required=required,
+                    ),
                     hint="the review-panel skill assembles a panel and records it; "
                     "see the panel schema; `manuscript-guard review` shows where the review stands",
                 ),
@@ -697,8 +747,12 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
                     gate=GATE,
                     code="duplicate-reviewer",
                     severity=severity,
-                    message=f"round {number}: {', '.join(repeated)} appears more than once in "
-                    "the panel, so one record answers each of its remits",
+                    message=say(
+                        "round {number}: {repeated} appears more than once in "
+                        "the panel, so one record answers each of its remits",
+                        number=number,
+                        repeated=repeated,
+                    ),
                     path=path,
                     hint="give each reviewer a distinct id; two reviewers with the same "
                     "remit are one reviewer",
@@ -729,7 +783,11 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
                 gate=GATE,
                 code="rounds-outstanding",
                 severity=severity,
-                message=f"{complete_rounds} of {required} review round(s) complete",
+                message=say(
+                    "{complete_rounds} of {required} review round(s) complete",
+                    complete_rounds=complete_rounds,
+                    required=required,
+                ),
                 hint="set review.rounds_required in paper.yaml if this paper needs fewer",
             )
         )
@@ -738,21 +796,23 @@ def check_review(project: Project, *, submission: bool = False) -> Report:
         report = report.merge(_check_blinding(project, found, severity))
 
     for item in open_major:
+        raised = f"{item.reviewer} {item.finding_id}"
+        if item.unanchored:
+            raised = say("{finding} [unanchored]", finding=raised)
+        if item.ask in _ASKS:
+            raised = say("{finding} (asks for {ask})", finding=raised, ask=_ASKS[item.ask])
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="open-major-finding",
                 severity=severity,
-                message=f"{item.reviewer} {item.finding_id}"
-                + (" [unanchored]" if item.unanchored else "")
-                + (f" (asks for {_ASKS[item.ask]})" if item.ask in _ASKS else "")
-                + f": {item.text[:120]}",
-                hint="record what was done in `resolution`, or why it was not in `overridden`"
-                + (
-                    ". Its quote is not in what its reader read: weigh it so, and answer it "
-                    "as any other"
+                message=say("{finding}: {text}", finding=raised, text=item.text[:120]),
+                hint=(
+                    "record what was done in `resolution`, or why it was not in `overridden`. "
+                    "Its quote is not in what its reader read: weigh it so, and answer it as "
+                    "any other"
                     if item.unanchored
-                    else ""
+                    else "record what was done in `resolution`, or why it was not in `overridden`"
                 ),
             )
         )
@@ -799,7 +859,11 @@ def model_family(provenance: dict) -> tuple[str, str]:
 
 
 #: What a finding asks, as the open finding names it.
-_ASKS = {"disclosure": "a disclosure", "computation": "a computation", "new-data": "new data"}
+_ASKS = {
+    "disclosure": say("a disclosure"),
+    "computation": say("a computation"),
+    "new-data": say("new data"),
+}
 #: A remit that covers the figures, which a model is never sent.
 _FIGURES = re.compile(r"\b(?:figures?|plots?|graphs?|charts?|graphics?)\b", re.IGNORECASE)
 #: Where a chart is taken for a patient's record and no figure: where the words beside it say
@@ -864,13 +928,19 @@ def _check_round(
                 read_everything = True
             if outdated:
                 behind = True
-                named = f" ({', '.join(changed)})" if changed else ""
                 report = report.with_findings(
                     Finding(
                         gate=GATE,
                         code="review-stale",
                         severity=severity,
-                        message=f"round {number}: {who} reviewed an earlier manuscript{named}",
+                        message=say(
+                            "round {number}: {who} reviewed an earlier manuscript ({changed})"
+                            if changed
+                            else "round {number}: {who} reviewed an earlier manuscript",
+                            number=number,
+                            who=who,
+                            changed=changed,
+                        ),
                         path=reading.path,
                         context=f"reviewed {document['reviewed_on']} by "
                         f"{document['reviewed_by']}",
@@ -912,7 +982,11 @@ def _check_round(
                     gate=GATE,
                     code="review-uncovered",
                     severity=severity,
-                    message=f"round {number}: no reviewer read {', '.join(uncovered)}",
+                    message=say(
+                        "round {number}: no reviewer read {uncovered}",
+                        number=number,
+                        uncovered=uncovered,
+                    ),
                     path=directory,
                     hint="add the file to the `file_sha256` map of whoever read it, or give "
                     "the round a reviewer whose remit covers it",
@@ -929,10 +1003,16 @@ def _check_round(
                 # A warning at every stage, as a new rule starts: it says what the panel is,
                 # not that the paper is wrong.
                 severity=WARN,
-                message=f"round {number}: every reading came from models of one family, "
-                f"{family}"
-                + (f" (read through {' and '.join(through)})" if through != [family] else "")
-                + ", whose models share their blind spots",
+                message=say(
+                    "round {number}: every reading came from models of one family, {family}, "
+                    "whose models share their blind spots"
+                    if through == [family]
+                    else "round {number}: every reading came from models of one family, {family} "
+                    "(read through {through}), whose models share their blind spots",
+                    number=number,
+                    family=family,
+                    through=anded(through),
+                ),
                 path=directory,
                 hint="have the round read by a model of another family as well "
                 "(review.models in paper.yaml), or by a person. Behind a router such as "
@@ -984,17 +1064,25 @@ def _unanchored(path: Path, document: dict, missed: list[str], number: int, who:
     counted = {str(finding["id"]): too_short(finding) for finding in findings}
     unfound = [ident for ident in missed if counted.get(ident) is None]
     short = short_said(findings, missed)
-    said = (f"nothing found in what it read ({', '.join(unfound)})" if unfound
-            else "too few words to be looked for")  # fmt: skip
+    said = say(
+        "round {number}: {missed} of {total} finding of {who} quote {quoted}"
+        if total == 1
+        else "round {number}: {missed} of {total} findings of {who} quote {quoted}",
+        number=number,
+        missed=len(missed),
+        total=total,
+        who=who,
+        quoted=say("nothing found in what it read ({unfound})", unfound=unfound)
+        if unfound
+        else say("too few words to be looked for"),
+    )
     return Report(
         (
             Finding(
                 gate=GATE,
                 code="finding-unanchored",
                 severity=INFO,
-                message=f"round {number}: {len(missed)} of {total} finding"
-                f"{'' if total == 1 else 's'} of {who} quote {said}"
-                + (f"; {short}" if short else ""),
+                message=in_turn([said, short] if short else [said]),
                 path=path,
                 hint="each finding quotes the words it is about, four or more, or the heading "
                 "where what is missing belongs, or two whole cells of a table's row or more; "
@@ -1020,8 +1108,12 @@ def _unseen(path: Path, document: dict, reviewer: dict, number: int, who: str) -
                 gate=GATE,
                 code="figures-not-seen",
                 severity=WARN,
-                message=f"round {number}: {who} passed a remit that covers the figures, and "
-                "the figures are not sent to a model",
+                message=say(
+                    "round {number}: {who} passed a remit that covers the figures, and "
+                    "the figures are not sent to a model",
+                    number=number,
+                    who=who,
+                ),
                 path=path,
                 hint="have a person read the figures for that remit, as the figure review "
                 "(G10) does, before the pass is counted on for them",
@@ -1030,7 +1122,15 @@ def _unseen(path: Path, document: dict, reviewer: dict, number: int, who: str) -
     )
 
 
-def _check_seal(path: Path, document: dict, number: int, who: str, severity: str) -> Report:
+#: The command that seals a reading of a manuscript round, as `_check_seal` gives it.
+_TO_SEAL = say(
+    "`manuscript-guard review --seal <reviewer> --round <n>`, with `--reading <reader>` for a "
+    "named reading"
+)
+
+
+def _check_seal(path: Path, document: dict, number: int, who: str, severity: str,
+                to_seal: str = _TO_SEAL) -> Report:  # fmt: skip
     """Whether a reading still says what its reader wrote, where it was sealed.
 
     `review --run` seals each reading it files; `review --seal` seals one filed by hand once
@@ -1038,6 +1138,7 @@ def _check_seal(path: Path, document: dict, number: int, who: str, severity: str
     written before the seal existed is one: a reading with a major finding, and any reading
     `review --run` filed (it has `provenance`). For those the major finding may be the one
     that is gone: a seal taken out and a `major` made `minor` left nothing to say otherwise.
+    `to_seal` is the command that seals this one.
     """
     sealed = document.get("reading_sha256")
     if sealed is None:
@@ -1046,21 +1147,30 @@ def _check_seal(path: Path, document: dict, number: int, who: str, severity: str
         if not (filed_by_run or major):
             return Report()
         why = (
-            "`review --run` seals what it files, so this one was filed before readings were "
-            "sealed or has had its seal taken out"
+            say(
+                "`review --run` seals what it files, so this one was filed before readings were "
+                "sealed or has had its seal taken out"
+            )
             if filed_by_run
-            else "a major finding in it could be softened or deleted without a trace"
+            else say("a major finding in it could be softened or deleted without a trace")
         )
         return Report().with_findings(
             Finding(
                 gate=GATE,
                 code="reading-unsealed",
                 severity=WARN,
-                message=f"round {number}: {who}'s reading is not sealed: {why}",
+                message=say(
+                    "round {number}: {who}'s reading is not sealed: {why}",
+                    number=number,
+                    who=who,
+                    why=why,
+                ),
                 path=path,
-                hint="read it against what was filed (`git log -p` on the file), then seal "
-                "it: `manuscript-guard review --seal <reviewer> --round <n>`, with "
-                "`--reading <reader>` for a named reading",
+                hint=say(
+                    "read it against what was filed (`git log -p` on the file), then seal it: "
+                    "{command}",
+                    command=to_seal,
+                ),
             )
         )
     if reading_digest(document) == sealed:
@@ -1070,7 +1180,11 @@ def _check_seal(path: Path, document: dict, number: int, who: str, severity: str
             gate=GATE,
             code="reading-altered",
             severity=severity,
-            message=f"round {number}: {who}'s reading has been changed since it was sealed",
+            message=say(
+                "round {number}: {who}'s reading has been changed since it was sealed",
+                number=number,
+                who=who,
+            ),
             path=path,
             hint="the seal covers what the reader wrote: the verdict, the summary, the "
             "rejection tests, and each finding's id, severity, where, quote, finding and ask, "
@@ -1247,7 +1361,9 @@ def _check_blinding(project: Project, found: list[tuple[int, Path]], severity: s
                     # be answered by not recording the second round at all, and a recorded
                     # unblinded review is worth more than an unrecorded one.
                     severity=WARN,
-                    message=f"round {number} was not blinded to the earlier rounds",
+                    message=say(
+                        "round {number} was not blinded to the earlier rounds", number=number
+                    ),
                     path=path,
                     hint="a second panel that reads the first panel's report inherits its "
                     "blind spots, which is the one thing a second panel is for",

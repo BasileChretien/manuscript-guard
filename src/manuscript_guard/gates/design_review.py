@@ -45,6 +45,7 @@ from manuscript_guard.gates.review import (
     reading_word,
     review_root,
 )
+from manuscript_guard.said import anded, say
 from manuscript_guard.sign_offs import Signable, digest_of, settle
 
 GATE = "G12"
@@ -152,8 +153,12 @@ def check_design_rounds(project: Project, *, submission: bool = False) -> Report
         if repeated:
             report = report.with_findings(_finding(
                 "design-duplicate-reviewer",
-                f"design round {number}: {', '.join(repeated)} appears more than once in the "
-                "panel, so one record answers each of its remits", path, severity=severity,
+                say(
+                    "design round {number}: {repeated} appears more than once in the "
+                    "panel, so one record answers each of its remits",
+                    number=number,
+                    repeated=repeated,
+                ), path, severity=severity,
                 hint="give each reviewer a distinct id; two reviewers with the same remit are "
                 "one reviewer",
             ))  # fmt: skip
@@ -219,8 +224,16 @@ def _superseded(readings: list[tuple[int, _Read]]) -> Report:
         if not read.fresh and later > number:
             said = Report(tuple(
                 replace(f, code="design-review-superseded", severity=INFO,
-                        message=f"{f.message} [superseded by design round {later}]",
-                        hint=f"{by} read the plan as it stands in design round {later}")
+                        message=say(
+                            "{message} [superseded by design round {later}]",
+                            message=f.message,
+                            later=later,
+                        ),
+                        hint=say(
+                            "{by} read the plan as it stands in design round {later}",
+                            by=by,
+                            later=later,
+                        ))
                 if f.code == "design-review-stale" else f
                 for f in said.findings
             ))  # fmt: skip
@@ -255,13 +268,22 @@ def _unasked(project: Project, listed: dict[int, list[str]]) -> Report:
             by = path.name.split(".", 1)[0]
             report = report.with_findings(_finding(
                 "design-reading-unnamed",
-                f"design round {number}: {path.name} is by {by}, who is not on the panel, so "
-                "it is not read" if ids is not None else f"design round {number}: {path.name} "
-                "is in a design round with no panel, so it is not read", path, severity=WARN,
-                hint=(f"if it is a reading, add {by} to {panel} with a remit" if ids is not None
-                      else f"a design round's panel names who reads it: write {panel} with "
-                      f"{by} and a remit") + "; if it is a copy or a note, keep it outside the "
-                "round",
+                say(
+                    "design round {number}: {file} is by {by}, who is not on the panel, so "
+                    "it is not read"
+                    if ids is not None else
+                    "design round {number}: {file} is in a design round with no panel, so it is "
+                    "not read",
+                    number=number, file=path.name, by=by,
+                ), path, severity=WARN,
+                hint=say(
+                    "if it is a reading, add {by} to {panel} with a remit; if it is a copy or a "
+                    "note, keep it outside the round"
+                    if ids is not None else
+                    "a design round's panel names who reads it: write {panel} with {by} and a "
+                    "remit; if it is a copy or a note, keep it outside the round",
+                    by=by, panel=panel,
+                ),
             ))  # fmt: skip
     return report
 
@@ -316,9 +338,14 @@ def _asked(
             continue
         report = report.with_findings(_finding(
             "design-reader-unnamed",
-            f"design round {number}: {name}'s reader {reader!r} "
-            + (f"would be filed as {known[slug]}'s reading" if slug else
-               "has no letter or digit to name its file"),
+            say(
+                "design round {number}: {name}'s reader {reader} would be filed as {other}'s "
+                "reading"
+                if slug else
+                "design round {number}: {name}'s reader {reader} has no letter or digit to name "
+                "its file",
+                number=number, name=name, reader=repr(reader), other=known.get(slug),
+            ),
             design_panel_path(project, number), severity=severity,
             hint="a reader is known by the letters and digits of its name; name each so "
             "that they differ in those, and list each once",
@@ -365,11 +392,19 @@ def _readings(
     for path in stray:
         report = report.with_findings(_finding(
             "design-reading-unnamed",
-            f"design round {number}: {path.name} is not a reading the panel asks for, "
-            "so it is not read", path, severity=WARN,
-            hint=f"if it is a reading, add its reader to {name}'s `readers` in "
-            f"{design_panel_path(project, number).name}; if it is a copy or a note, keep "
-            "it outside the round",
+            say(
+                "design round {number}: {file} is not a reading the panel asks for, "
+                "so it is not read",
+                number=number,
+                file=path.name,
+            ), path, severity=WARN,
+            hint=say(
+                "if it is a reading, add its reader to {name}'s `readers` in "
+                "{panel}; if it is a copy or a note, keep "
+                "it outside the round",
+                name=name,
+                panel=design_panel_path(project, number).name,
+            ),
         ))  # fmt: skip
     return report, filed
 
@@ -423,8 +458,13 @@ def _overridden(number: int, who: str, document: dict, record: Path) -> list[Sig
             "design-override-unsigned",
             # What was overridden, and why; who signs is the hint's, as `settle` writes it
             # (round 1 of #313: "nobody has signed" stayed once signed).
-            f"design round {number}: {who} {finding['id']} is overridden "
-            f"({reason if len(reason) <= 100 else reason[:99] + '…'})",
+            say(
+                "design round {number}: {who} {id} is overridden ({reason})",
+                number=number,
+                who=who,
+                id=finding["id"],
+                reason=reason if len(reason) <= 100 else reason[:99] + "…",
+            ),
             record, severity=WARN,
         )  # fmt: skip
         given = {field: finding[field] for field in SIGNED_WHERE_GIVEN if field in finding}
@@ -459,20 +499,32 @@ def _reading(
     of its major findings are open, and who it says read it (`reviewed_by`), from the files
     it is filed in."""
     label = name if reader is None else f"{name} ({reader})"
-    named = "" if reader is None else f" --reading {reading_word(reader)}"
+    reading = "" if reader is None else f" --reading {reading_word(reader)}"
     report = Report()
     if not paths:
         return report.with_findings(_finding(
-            "design-review-missing", f"design round {number}: {label} has not read the plan",
+            "design-review-missing", say(
+                "design round {number}: {label} has not read the plan", number=number, label=label
+            ),
             design_record_path(project, number, name, reader), severity=WARN,
-            hint=f"once they have, `manuscript-guard review --record {name} --design --round "
-            f"{number}{named} --verdict <verdict>`",
+            hint=say(
+                "once they have, `manuscript-guard review --record {name} --design --round "
+                "{number}{reading} --verdict <verdict>`",
+                name=name,
+                number=number,
+                reading=reading,
+            ),
         )), False, 0, None  # fmt: skip
     if len(paths) > 1:
         return report.with_findings(_finding(
             "design-duplicate-reading",
-            f"design round {number}: {name} has two readings by {reader} "
-            f"({' and '.join(path.name for path in paths)})", paths[1], severity=severity,
+            say(
+                "design round {number}: {name} has two readings by {reader} ({paths})",
+                number=number,
+                name=name,
+                reader=reader,
+                paths=anded([path.name for path in paths]),
+            ), paths[1], severity=severity,
             hint="one reader reads a remit once in a design round, and neither is read while "
             "both are there; a second reading of a changed plan is a further design round",
         )), False, 0, None  # fmt: skip
@@ -488,7 +540,12 @@ def _reading(
     misfiled = _misfiled(document, number, name, reader)
     if misfiled is not None:
         return report.with_findings(_finding(
-            "design-reading-misfiled", f"design round {number}: {path.name} {misfiled}",
+            "design-reading-misfiled", say(
+                "design round {number}: {file} {misfiled}",
+                number=number,
+                file=path.name,
+                misfiled=misfiled,
+            ),
             path, severity=severity,
             hint="a reading is filed under its reviewer and its reader, and says the same "
             "inside; it is not counted until it does",
@@ -497,19 +554,26 @@ def _reading(
     if not fresh:
         report = report.with_findings(_finding(
             "design-review-stale",
-            f"design round {number}: {label} read a plan that has changed since", path,
+            say(
+                "design round {number}: {label} read a plan that has changed since",
+                number=number,
+                label=label,
+            ), path,
             severity=WARN, context=f"read {document['reviewed_on']} by "
             f"{document['reviewed_by']}",
-            hint=f"the plan or the feasibility results changed after the reading; record a "
-            f"further design round in which {label} reads the plan as it stands",
+            hint=say(
+                "the plan or the feasibility results changed after the reading; record a "
+                "further design round in which {label} reads the plan as it stands",
+                label=label,
+            ),
         ))  # fmt: skip
-    sealed = _check_seal(path, document, number, label, severity)
+    sealed = _check_seal(
+        path, document, number, label, severity,
+        f"`manuscript-guard review --seal {name} --design --round {number}{reading}`",
+    )  # fmt: skip
     report = report.with_findings(*(
-        replace(f, gate=GATE, code=f"design-{f.code}", message=f"design {f.message}",
-                hint=(f.hint or "").replace(
-                    "review --seal <reviewer> --round <n>`, with `--reading <reader>` for a "
-                    "named reading",
-                    f"review --seal {name} --design --round {number}{named}`"))
+        replace(f, gate=GATE, code=f"design-{f.code}",
+                message=say("design {message}", message=f.message))
         for f in sealed.findings
     ))  # fmt: skip
     # An override is signed by its finding's id, so two findings of one id share one
@@ -518,8 +582,12 @@ def _reading(
     if repeated:
         report = report.with_findings(_finding(
             "design-finding-id-repeated",
-            f"design round {number}: {label} gives {', '.join(map(str, repeated))} to more "
-            "than one finding", path, severity=severity,
+            say(
+                "design round {number}: {label} gives {ids} to more than one finding",
+                number=number,
+                label=label,
+                ids=repeated,
+            ), path, severity=severity,
             hint="number each finding of a reading once: an answer and a sign-off are held to "
             "the finding by its id",
         ))  # fmt: skip
@@ -529,8 +597,13 @@ def _reading(
             opened += 1
             report = report.with_findings(_finding(
                 "design-major-open",
-                f"design round {number}: {label} {finding.get('id')}: "
-                f"{str(finding.get('finding', ''))[:120]}", path, severity=severity,
+                say(
+                    "design round {number}: {label} {id}: {text}",
+                    number=number,
+                    label=label,
+                    id=finding.get("id"),
+                    text=str(finding.get("finding", ""))[:120],
+                ), path, severity=severity,
                 hint="answer it in `resolution` with what the plan now does, or in "
                 "`overridden` with why it stands; a design objection answered before the "
                 "analysis is one the analysis can still meet",
@@ -545,11 +618,13 @@ def _misfiled(document: dict, number: int, name: str, reader: str | None) -> str
         return None
     said = document.get("reader")
     if reading_slug(str(said or "")) != reading_slug(reader):
-        return f"is {reader}'s reading and says its reader is {said or 'nobody'}"
+        return say("is {reader}'s reading and says its reader is {said}" if said else
+                   "is {reader}'s reading and says its reader is nobody",
+                   reader=reader, said=said)  # fmt: skip
     if document["reviewer"] != name:
-        return f"says it is {document['reviewer']}'s remit"
+        return say("says it is {name}'s remit", name=document["reviewer"])
     if document["round"] != number:
-        return f"says it is of design round {document['round']}"
+        return say("says it is of design round {round}", round=document["round"])
     return None
 
 

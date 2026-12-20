@@ -68,6 +68,14 @@ def anded(parts: Sequence[str]) -> str:
     return say("{first} and {rest}", first=anded(parts[:half]), rest=anded(parts[half:]))
 
 
+def ored(parts: Sequence[str]) -> str:
+    """The same with "or"."""
+    if len(parts) < 2:
+        return parts[0] if parts else ""
+    half = len(parts) // 2
+    return say("{first} or {rest}", first=ored(parts[:half]), rest=ored(parts[half:]))
+
+
 def in_turn(parts: Sequence[str]) -> str:
     """The parts with a semicolon between them, each kept as the sentence it is, joined in
     halves as `anded` joins them."""
@@ -138,4 +146,4 @@ def _changed(value: Any, change: Callable[[str], str]) -> Any:
     return value
 
 
-__all__ = ["PLACE", "Said", "anded", "filled", "in_turn", "made_of", "reworded", "say"]
+__all__ = ["PLACE", "Said", "anded", "filled", "in_turn", "made_of", "ored", "reworded", "say"]

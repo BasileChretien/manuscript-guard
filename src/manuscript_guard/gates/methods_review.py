@@ -50,6 +50,7 @@ from manuscript_guard.methods_review import (
     read_review,
     review_path,
 )
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.masking import blank_comments
 from manuscript_guard.zotero.citations import find_citations
 
@@ -100,9 +101,9 @@ def _no_copy(citekey: str, abstracts: tuple[str, ...]) -> str:
     of the work that cannot show a passage is not in the rest (F19 of the Known-gaps triage:
     both were "no stored copy")."""
     if abstracts:
-        return (f"the only stored copy of @{citekey} is its abstract "
-                f"({', '.join(abstracts)}), and a passage is held to the whole work")
-    return f"no stored copy of @{citekey}"
+        return say("the only stored copy of @{citekey} is its abstract ({abstracts}), and a "
+                   "passage is held to the whole work", citekey=citekey, abstracts=abstracts)
+    return say("no stored copy of @{citekey}", citekey=citekey)
 
 
 def _passage_findings(
@@ -112,13 +113,16 @@ def _passage_findings(
     context = method.passage[:140]
     found: list[Finding] = []
     if outcome == ABSENT:
+        missing = say(
+            "{named}: the passage is not in the stored copy of @{citekey} ({looked_in})"
+            if looked_in else
+            "{named}: the passage is not in the stored copy of @{citekey}",
+            named=method.named, citekey=method.citekey, looked_in=looked_in,
+        )  # fmt: skip
         found.append(Finding(
             gate="G7",
             code="similar-passage-not-in-source",
-            message=f"{method.named}: the passage is not in the stored copy of "
-            f"@{method.citekey}"
-            + (f" ({', '.join(looked_in)})" if looked_in else "")
-            + (f"; {why}" if why else ""),
+            message=in_turn([missing, why] if why else [missing]),
             path=path,
             context=context,
             hint="copy the study's words from its stored copy rather than retyping them, "
@@ -129,9 +133,13 @@ def _passage_findings(
             gate="G7",
             code="similar-passage-not-here",
             severity=INFO,
-            message=f"{method.named}: the passage was not checked here: a copy of "
-            f"@{method.citekey} is recorded in literature/sources.yaml, kept out of git, and "
-            "is not on this computer",
+            message=say(
+                "{named}: the passage was not checked here: a copy of "
+                "@{citekey} is recorded in literature/sources.yaml, kept out of git, and "
+                "is not on this computer",
+                named=method.named,
+                citekey=method.citekey,
+            ),
             path=path,
             context=context,
             hint="on the computer that holds the copies, `check` holds the passage to it",
@@ -141,9 +149,12 @@ def _passage_findings(
             gate="G7",
             code="similar-passage-unchecked",
             severity=WARN,
-            message=f"{method.named}: the passage could not be checked: "
-            + (_no_copy(method.citekey, abstracts) if outcome == NO_SOURCE
-               else f"{outcome} ({why})"),
+            message=say(
+                "{named}: the passage could not be checked: {why}",
+                named=method.named,
+                why=_no_copy(method.citekey, abstracts) if outcome == NO_SOURCE
+                else say("no stored copy can be read ({why})", why=why),
+            ),
             path=path,
             context=context,
             hint="store the study under literature/sources/, named by its citation key "
@@ -154,8 +165,12 @@ def _passage_findings(
             gate="G7",
             code="similar-passage-too-short",
             severity=WARN,
-            message=f"{method.named}: the passage holds {passage_words(method.passage)} "
-            "word(s), which shows only that they are somewhere in the study",
+            message=say(
+                "{named}: the passage holds {count} "
+                "word(s), which shows only that they are somewhere in the study",
+                named=method.named,
+                count=passage_words(method.passage),
+            ),
             path=path,
             context=context,
             hint="copy the sentence of the study that says what it did",
@@ -218,8 +233,12 @@ def _appraisal_findings(review: Review, method: Method, path: Path) -> list[Find
                 gate="G12",
                 code="appraisal-without-standard",
                 severity=WARN,
-                message=f"{method.named}: the appraisal proposed by {one.proposed_by} names no "
-                "standard it is judged against",
+                message=say(
+                    "{named}: the appraisal proposed by {proposed_by} names no "
+                    "standard it is judged against",
+                    named=method.named,
+                    proposed_by=one.proposed_by,
+                ),
                 path=path,
                 context=context,
                 hint="name the standard and its domain (data/method_standards.yaml lists the "
@@ -232,21 +251,33 @@ def _appraisal_findings(review: Review, method: Method, path: Path) -> list[Find
                 gate="G12",
                 code="appraisal-standard-unknown",
                 severity=WARN,
-                message=f"{method.named}: the appraisal names the standard {one.standard!r}, "
-                "which the built-in table does not hold and the review does not describe",
+                message=say(
+                    "{named}: the appraisal names the standard {standard}, "
+                    "which the built-in table does not hold and the review does not describe",
+                    named=method.named,
+                    standard=repr(one.standard),
+                ),
                 path=path,
                 context=context,
                 hint="use an id of data/method_standards.yaml, or describe the standard under "
                 "`standards:` with its name, its domains and the key it is cited under",
             ))  # fmt: skip
         elif standard.domain(one.domain) is None:
-            named = f"the domain {one.domain!r}" if one.domain else "no domain"
             found.append(Finding(
                 gate="G12",
                 code="appraisal-domain-unknown",
                 severity=WARN,
-                message=f"{method.named}: the appraisal names {named} of {standard.name}, "
-                f"whose domains are: {'; '.join(standard.domains)}",
+                message=say(
+                    "{named}: the appraisal names the domain {domain} of {standard}, "
+                    "whose domains are: {domains}"
+                    if one.domain else
+                    "{named}: the appraisal names no domain of {standard}, whose domains are: "
+                    "{domains}",
+                    named=method.named,
+                    domain=repr(one.domain),
+                    standard=standard.name,
+                    domains=in_turn(standard.domains),
+                ),
                 path=path,
                 context=context,
                 hint="name the domain of the standard the judgement is of, as the standard "
@@ -268,8 +299,11 @@ def _decision_findings(
         found.append(Finding(
             gate="G12",
             code="similar-decision-not-human",
-            message=f"{method.named}: {decision.decided_by!r} cannot decide whether this study "
-            "takes a method",
+            message=say(
+                "{named}: {decided_by} cannot decide whether this study takes a method",
+                named=method.named,
+                decided_by=repr(decision.decided_by),
+            ),
             path=path,
             hint="an agent may extract the method and propose an appraisal; a named person "
             "decides to adopt, adapt or reject it, and records why",
@@ -281,34 +315,61 @@ def _decision_findings(
             gate="G12",
             code="adopted-method-uncited",
             severity=WARN,
-            message=f"{method.named}: decided {decision.choice} by {decision.decided_by}, and "
-            f"nothing in {where} cites @{method.citekey}",
+            message=say(
+                "{named}: decided {choice} by {decided_by}, and "
+                "nothing in {where} cites @{citekey}",
+                named=method.named,
+                choice=decision.choice,
+                decided_by=decision.decided_by,
+                where=where,
+                citekey=method.citekey,
+            ),
             path=path,
-            hint=f"cite the study where the plan takes its {method.what}, `[@{method.citekey}]`"
-            "; a method taken from another paper is credited to it",
+            hint=say(
+                "cite the study where the plan takes its {what}, `[@{citekey}]`"
+                "; a method taken from another paper is credited to it",
+                what=method.what,
+                citekey=method.citekey,
+            ),
         ))  # fmt: skip
     for standard_id in dict.fromkeys(one.standard for one in method.appraisals if one.standard):
         standard = review.standard(standard_id)
         if standard is None:
             continue
         if standard.citekey is None:
-            why = (f"the review gives no citation key for {standard.name} "
-                   f"(`standards:`, id {standard.id})")  # fmt: skip
+            why = say(
+                "the review gives no citation key for {name} (`standards:`, id {id})",
+                name=standard.name,
+                id=standard.id,
+            )
         elif standard.citekey not in cited:
-            why = (f"nothing in {where} cites @{standard.citekey}, where it is "
-                   "published")  # fmt: skip
+            why = say(
+                "nothing in {where} cites @{citekey}, where it is published",
+                where=where,
+                citekey=standard.citekey,
+            )
         else:
             continue
         found.append(Finding(
             gate="G12",
             code="adopted-standard-uncited",
             severity=WARN,
-            message=f"{method.named}: decided {decision.choice}, judged against "
-            f"{standard.name}, and {why}",
+            message=say(
+                "{named}: decided {choice}, judged against {name}, and {why}",
+                named=method.named,
+                choice=decision.choice,
+                name=standard.name,
+                why=why,
+            ),
             path=path,
-            hint="cite the methodological source beside the study that applied it"
-            + (f" ({standard.found_at})" if standard.found_at else "")
-            + "; give its key under `standards:` in the review",
+            hint=say(
+                "cite the methodological source beside the study that applied it ({found_at}); "
+                "give its key under `standards:` in the review"
+                if standard.found_at else
+                "cite the methodological source beside the study that applied it; give its key "
+                "under `standards:` in the review",
+                found_at=standard.found_at,
+            ),
         ))  # fmt: skip
     return found
 
@@ -323,8 +384,11 @@ def _redefined(review: Review, path: Path) -> list[Finding]:
             gate="G12",
             code="standard-redescribed",
             severity=WARN,
-            message=f"`standards:` describes {ident!r} again, which the built-in table holds; "
-            "its name and domains are the table's",
+            message=say(
+                "`standards:` describes {ident} again, which the built-in table holds; "
+                "its name and domains are the table's",
+                ident=repr(ident),
+            ),
             path=path,
             hint="give a built-in standard only its `citekey`; describe a standard of your own "
             "under an id of its own",
@@ -344,7 +408,11 @@ def _counted(review: Review, path: Path) -> list[Finding]:
             gate="G12",
             code="similar-unappraised",
             severity=INFO,
-            message=f"methods of similar studies with no appraisal: {bare} of {len(methods)}",
+            message=say(
+                "methods of similar studies with no appraisal: {bare} of {count}",
+                bare=bare,
+                count=len(methods),
+            ),
             path=path,
             hint="judge each against a methodological standard and its domain, not by how "
             "many studies used it (the methods-review skill)",
@@ -355,7 +423,11 @@ def _counted(review: Review, path: Path) -> list[Finding]:
             gate="G12",
             code="similar-undecided",
             severity=INFO,
-            message=f"methods appraised and not yet decided on: {waiting} of {len(methods)}",
+            message=say(
+                "methods appraised and not yet decided on: {waiting} of {count}",
+                waiting=waiting,
+                count=len(methods),
+            ),
             path=path,
             hint="the author decides each: adopt, adapt or reject, and why",
         ))  # fmt: skip
@@ -386,11 +458,12 @@ def _cited(project: Project) -> tuple[set[str], str]:
     if plan.is_file():
         keys |= plan_citations(plan.read_bytes().decode("utf-8-sig", errors="replace"))
     if manuscript_format(project.path("manuscript")) == LATEX:
-        return keys, "design/plan.md (a LaTeX manuscript's Methods are not read yet)"
+        return keys, say("design/plan.md (a LaTeX manuscript's Methods are not read yet)")
     try:
         methods = methods_text(project)
     except ContractError:
-        return keys, "design/plan.md (a manuscript file could not be read, so its Methods were not)"
+        return keys, say("design/plan.md (a manuscript file could not be read, so its Methods "
+                         "were not)")  # fmt: skip
     if methods is not None:
         keys |= plan_citations(methods)
-    return keys, "design/plan.md or the manuscript's Methods"
+    return keys, say("design/plan.md or the manuscript's Methods")

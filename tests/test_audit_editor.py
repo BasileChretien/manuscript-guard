@@ -367,7 +367,7 @@ def made_by_the_audit() -> set[tuple[str, str]]:
     # Made through `_finding`, each code a constant of the module (`auditing/statements.py`).
     found |= {(audit_statements.GATE, code) for code in audit_statements.CODES}
     found |= {("audit", code) for code in _literal_calls(SRC / "auditing" / "package.py",
-                                                          "say")}  # fmt: skip
+                                                          "tell")}  # fmt: skip
     # Made through a callable handed in, or a constructor `made` does not read (round 1).
     found |= {("audit", code) for code in _literal_calls(SRC / "auditing" / "skew.py", "item",
                                                           "items", at=2)}  # fmt: skip

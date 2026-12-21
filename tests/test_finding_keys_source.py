@@ -88,7 +88,7 @@ VARIABLE_SITES = {
     "gates/consistency.py:check_consistency": "G8's consistency of the results",
     "auditing/report.py:_document_items": "an editor's list of what a .docx holds",
     "auditing/report.py:_causal_items": "the causal words, one code",
-    "auditing/package.py:say": "the authors' package, PACKAGE",
+    "auditing/package.py:tell": "the authors' package, PACKAGE",
     "auditing/report.py:question": "made by `question`, keyed by its callers (`of_number`)",
     "comparing/differences.py:_item": "made by `_item`, keyed by its callers (`about`) but "
     "for compare's claims, which are on the fallback",

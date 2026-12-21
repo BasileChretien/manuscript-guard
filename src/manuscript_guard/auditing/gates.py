@@ -38,6 +38,7 @@ from pathlib import Path
 
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import Finding
+from manuscript_guard.said import reworded
 from manuscript_guard.text.once import texts_once
 
 #: What `--english` says, as paper.yaml spells it.
@@ -852,13 +853,17 @@ def _putting_back(manuscript: Path, back: dict[str, Path], lines: tuple[int, ...
     relocated = _relocated(back, lines, said)
     shown = as_in_word if word else (lambda text: text)
 
+    def in_the_audit(text: str) -> str:
+        # Said in the audit's own settings (`for_an_audit`), then as Word prints it.
+        return shown(for_an_audit(relocated(text)))
+
     def put_back(finding: Finding) -> Finding:
         message = finding.message
         if finding.code == "ai-phrasing":
             message = _RULE_NAME.sub("", message, count=1)
-        # Said in the audit's own settings (`for_an_audit`), then as Word prints it.
-        finding = replace(finding, message=shown(for_an_audit(relocated(message))),
-                          hint=finding.hint and shown(for_an_audit(relocated(finding.hint))),
+        # With its pattern, where the change is in its values alone (`said.reworded`).
+        finding = replace(finding, message=reworded(message, in_the_audit),
+                          hint=finding.hint and reworded(finding.hint, in_the_audit),
                           context=finding.context and shown(finding.context))  # fmt: skip
         if finding.path is None:
             return finding

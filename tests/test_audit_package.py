@@ -203,6 +203,7 @@ def test_verification_json_is_quoted_and_its_results_digest_held(tmp_path, capsy
     _code, report, _ = audited(capsys, "--package", str(root))
     quoted = [f for f in report["findings"] if f["code"] == "package-verification-quoted"]
     assert quoted and "did not pass, failing in G2" in quoted[0]["message"]
+    assert quoted[0]["said"]["message"]["values"]["quoted"]["values"]["gates"] == ["G2"]
     assert "package-verification-differs" not in codes(report)
     record["digests"]["results_sha256"] = "0" * 64
     (root / "VERIFICATION.json").write_text(json.dumps(record), encoding="utf-8")

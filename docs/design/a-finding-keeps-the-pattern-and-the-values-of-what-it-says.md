@@ -77,7 +77,11 @@ Fourth, the review of the plan, of similar studies and of the manuscript, with t
 models and the Methods against the code; `said.ored` puts "or" between names. Fifth, what a
 journal and a reporting guideline ask for (G4, G5), with the paper's declarations; a reason the
 journal's profile gives in its own words stays a text. Sixth, the data: their sources, dictionary,
-quality, dates and custodian, and the data availability statement with the deposit's DOI. Then the
-other gates, the audit's and compare's own items, which change a gate's message before they print
-it and give no `said` yet, and what is said of a paper's settings and records, until the count is
-empty.
+quality, dates and custodian, and the data availability statement with the deposit's DOI. Seventh,
+`audit` and `compare` give `said` too, with what the audit's report says in its own words, of a
+package and of a place in a PDF or a Word file, "page 3, line 12". An audit says a gate's finding
+in its own settings: the pattern stays where only the values change, the paper's name for the
+staged file's, and where the words change the text is given alone (`said.reworded`). Then the
+other gates, the rest of the audit (the Abstract, the arithmetic, the reference list, the
+registration) and of compare, and what is said of a paper's settings and records, until the count
+is empty.

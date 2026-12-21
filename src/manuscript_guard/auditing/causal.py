@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.auditing.sentences import ABSTRACT, CONCLUSION, DISCUSSION, View
+from manuscript_guard.said import anded, say
 
 CODE = "causal-word-observational"
 #: The designs `--design` takes.
@@ -112,9 +113,12 @@ def passed(kinds: set) -> str | None:
 
 def said(one: Causal) -> str:
     """What the report says of a sentence that claims a cause."""
-    words = " and ".join(f"'{word}'" for word in one.words)
-    return (f"{words} in the {one.part}, in a sentence with no hedge, no negation and no "
-            "citation: the study is observational (--design), and the word claims a cause")
+    return say(
+        "{words} in the {part}, in a sentence with no hedge, no negation and no citation: the "
+        "study is observational (--design), and the word claims a cause",
+        words=anded([f"'{word}'" for word in one.words]),
+        part=one.part,
+    )
 
 
 #: What the report says to do about one.

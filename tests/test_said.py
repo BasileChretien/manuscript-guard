@@ -9,6 +9,7 @@ import pickle
 from pathlib import Path
 from types import SimpleNamespace
 
+from manuscript_guard.auditing import abstract
 from manuscript_guard.auditing.cited import CitedRead
 from manuscript_guard.auditing.gates import _putting_back
 from manuscript_guard.auditing.paragraphs import Paragraph
@@ -286,6 +287,49 @@ def test_an_audit_s_item_gives_its_pattern_as_a_finding_does() -> None:
                                                   "values": {"count": 3}}}  # fmt: skip
     plain = Item("numbers", "audit", "c", "no rows", "WARN", True, hint="read it again")
     assert "said" not in plain.as_dict()
+
+
+def test_the_abstract_s_questions_and_notes_give_their_pattern() -> None:
+    """Each question is one sentence, what the audit saw a sentence of its own inside it; a
+    heading or a number is a value."""
+    asked = made_of(abstract.asked_only_in(
+        "5000", [(("Discussion", "Limitations"), "line 3"), (("Conclusion",), "line 9")],
+        ("12", "4.5")))  # fmt: skip
+    seen = asked["values"]["seen"]
+    assert seen["pattern"].startswith("Of {number} in the Abstract, {parts} are found only {where}")
+    assert seen["values"]["where"]["values"]["first"] == {
+        "pattern": "under {headings} ({place})",
+        "values": {"headings": ['"Discussion"', '"Limitations"'], "place": "line 3"}}  # fmt: skip
+    assert asked["values"]["flags"]["pattern"] == "{first} or {rest}"
+    one = made_of(abstract.asked_only_in("5000", [(("Discussion",), "line 3")], ("12",)))
+    assert one["values"]["seen"]["pattern"].startswith("Of {number} in the Abstract, {parts} is")
+    assert made_of(abstract.ask_background("15")) == {
+        "pattern": "{number} in the Abstract's Background is given nowhere in the paper. Is it "
+                   "from the literature? The Introduction should give it, with its source.",
+        "values": {"number": "15"}}  # fmt: skip
+    assert made_of(abstract.ASK_NO_RESULTS)["values"]["seen"]["values"] == {
+        "names": abstract._NAMES}  # fmt: skip
+    assert made_of(abstract._answered(None, "Findings")[1]) == {
+        "pattern": '--results "{title}": no heading is "{title}"',
+        "values": {"title": "Findings"}}  # fmt: skip
+
+
+def test_a_conflict_with_the_abstract_says_its_place_apart(tmp_path, capsys) -> None:
+    paper = tmp_path / "paper.md"
+    paper.write_text("# Abstract\n\nThe odds ratio was 1.52 (95% CI 1.10 to 2.10).\n\n"
+                     "# Methods\n\nWe fitted a model.\n\n# Results\n\nThe odds ratio was "
+                     "1.52 (95% CI 1.10 to 2.01).\n", encoding="utf-8")  # fmt: skip
+    main(["audit", str(paper), "--json"])
+    found = json.loads(capsys.readouterr().out)["findings"]
+    conflict = next(f for f in found if f["code"] == "abstract-conflict")
+    assert conflict["message"] == (
+        "the Abstract gives odds ratio 1.52 (95% CI 1.10 to 2.10), and where the paper reports, "
+        "line 11 gives odds ratio 1.52 (95% CI 1.10 to 2.01)")
+    assert conflict["said"]["message"] == {
+        "pattern": "the Abstract gives {given}, and where the paper reports, {place} gives {other}",
+        "values": {"given": "odds ratio 1.52 (95% CI 1.10 to 2.10)",
+                   "place": {"pattern": "line {line}", "values": {"line": 11}},
+                   "other": "odds ratio 1.52 (95% CI 1.10 to 2.01)"}}  # fmt: skip
 
 
 def test_audit_and_compare_give_what_they_say_apart(tmp_path, capsys) -> None:

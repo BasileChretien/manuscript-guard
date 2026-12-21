@@ -703,10 +703,10 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
     if read is None:
         return []
     from manuscript_guard.auditing.abstract import (
-        ASK_BACKGROUND,
         ASKED_BACKGROUND,
         ASKED_ONLY_IN,
         REFEREE_BACKGROUND,
+        ask_background,
         asked_only_in,
         found_key,
         referee_only_in,
@@ -772,7 +772,7 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
           for c, said, parts in ((c, [(titles, at(found_in, line, c.source))
                                       for found_in, titles, line in places], parts)
                                  for c, places, parts in getattr(read, "only_in", []))),
-        *(of_number(question(ABSTRACT, ASKED_BACKGROUND, ASK_BACKGROUND.format(c.text),
+        *(of_number(question(ABSTRACT, ASKED_BACKGROUND, ask_background(c.text),
                              c.source, c.line, c.context, REFEREE_BACKGROUND.format(c.text)), c)
           for c in getattr(read, "unsourced", [])),
         *(of_number(Item(ABSTRACT, "audit", "abstract-conflict", d.message, FAIL, True,

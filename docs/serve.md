@@ -182,8 +182,9 @@ an administrator's rights.
 
 ## A finding in another language
 
-The engine speaks English. In `check --json`, a finding whose `message` or `hint` has values in it
-also says what each was made of, where it has been given a pattern:
+The engine speaks English. In `check --json`, `audit --json` and `compare --json`, a finding whose
+`message` or `hint` has values in it also says what each was made of, where it has been given a
+pattern:
 
 ```json
 {

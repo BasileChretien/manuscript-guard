@@ -57,32 +57,36 @@ from pathlib import Path
 from manuscript_guard.auditing import spreads
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report, placed_at, posix_path
 from manuscript_guard.keys import NONE, Keyed, keyed_json, paths_of, statistic
+from manuscript_guard.said import in_turn, say, with_said
 
-INPUTS = "Inputs"
-MEMBERSHIP = "Numbers in the outputs"
-ARITHMETIC = "Arithmetic"
-SMALL_CELLS = "Small cells recoverable by subtraction"
-ABSTRACT = "Abstract against Results"
+#: The report's sections, each a sentence of its own: `compare` says a finding of the audit
+#: after its section's name.
+INPUTS = say("Inputs")
+MEMBERSHIP = say("Numbers in the outputs")
+ARITHMETIC = say("Arithmetic")
+SMALL_CELLS = say("Small cells recoverable by subtraction")
+ABSTRACT = say("Abstract against Results")
 #: Where the Abstract against Results looks for an Abstract's number, as each number not
 #: found says and the heading over them: "found nowhere the paper reports" said more than
 #: was searched, as the main text's Introduction and Discussion are not. Every other section
 #: is searched (Basile, 2026-11-11), so a number under "Participants" is found.
-ABSTRACT_SEARCHED = ("the tables or any part of the paper but the Introduction and its "
-                     "material, the Discussion with its limitations, an interpretation, a "
-                     "conclusion or a closing summary, a summary of the paper, the title page, "
-                     "the back matter and the notes")
-WRITING = "Writing (G6)"
-LANGUAGE = "Language (G14)"
-REFERENCES = "References (G7)"
-JOURNAL = "Journal (G4)"
+ABSTRACT_SEARCHED = say(
+    "the tables or any part of the paper but the Introduction and its material, the Discussion "
+    "with its limitations, an interpretation, a conclusion or a closing summary, a summary of the "
+    "paper, the title page, the back matter and the notes"
+)
+WRITING = say("Writing (G6)")
+LANGUAGE = say("Language (G14)")
+REFERENCES = say("References (G7)")
+JOURNAL = say("Journal (G4)")
 #: G4's notes on what the statements say, whatever the journal (`auditing.statements`).
-STATEMENTS = "Statements (G4)"
-DOCUMENT = "Document"
-DISPLAYS = "Tables and figures (G2)"
-CAUSAL = "Causal words"
-CITED = "Cited sentences"
-SELF_CITATION = "Self-citation"
-PACKAGE = "Package"
+STATEMENTS = say("Statements (G4)")
+DOCUMENT = say("Document")
+DISPLAYS = say("Tables and figures (G2)")
+CAUSAL = say("Causal words")
+CITED = say("Cited sentences")
+SELF_CITATION = say("Self-citation")
+PACKAGE = say("Package")
 #: What the numbers set aside as conventions and references are, as the report's top says.
 SET_ASIDE = "(years, citation and figure numbers, the 95 of a 95% CI and the like)"
 #: What the report says at its top where no outputs were given.
@@ -169,7 +173,7 @@ class Item:
             "path": None if self.path is None else posix_path(self.path), "line": self.line,
             "context": self.context, "hint": self.hint, **(self.listed or {}),
         }  # fmt: skip
-        return keyed_json([self.keyed()], [said])[0]
+        return keyed_json([self.keyed()], [with_said(said)])[0]
 
 
 def about(item: Item, subject: str | None, sentence: str | None = None,
@@ -211,31 +215,36 @@ def items(report) -> list[Item]:
                                 "what it was given, so nothing was checked", FAIL, True),
                            NONE, NONE))  # fmt: skip
     found += [
-        of_number(Item(MEMBERSHIP, "audit", "not-found", f"{c.text} is in no output given",
+        of_number(Item(MEMBERSHIP, "audit", "not-found",
+                       say("{number} is in no output given", number=c.text),
                        FAIL, True, c.source, c.line, c.context), c)
         for c in report.unmatched
     ]  # fmt: skip
     found += [
-        of_number(Item(MEMBERSHIP, "audit", "found-only-as-a-rounding", f"{c.text} is in the "
-                       "outputs only as a rounding of a number there", INFO, False,
+        of_number(Item(MEMBERSHIP, "audit", "found-only-as-a-rounding",
+                       say("{number} is in the outputs only as a rounding of a number there",
+                           number=c.text), INFO, False,
                        c.source, c.line, c.context), c)
         for c in report.rounded
     ]  # fmt: skip
     found += [
-        of_number(Item(MEMBERSHIP, "audit", "found-only-as-a-percentage", f"{c.text} is in the "
-                       f"outputs only as a percentage of {of}", INFO, False,
+        of_number(Item(MEMBERSHIP, "audit", "found-only-as-a-percentage",
+                       say("{number} is in the outputs only as a percentage of {of}",
+                           number=c.text, of=of), INFO, False,
                        c.source, c.line, c.context), c)
         for c, of in report.as_percentage
     ]  # fmt: skip
     found += [
-        of_number(Item(MEMBERSHIP, "audit", "not-found-on-a-reference-line", f"{c.text} is in "
-                       "no output given, on a line read as a reference entry", WARN, False,
+        of_number(Item(MEMBERSHIP, "audit", "not-found-on-a-reference-line",
+                       say("{number} is in no output given, on a line read as a reference entry",
+                           number=c.text), WARN, False,
                        c.source, c.line, c.context), c)
         for c in report.reference_like
     ]  # fmt: skip
     found += [
-        of_number(Item(MEMBERSHIP, "audit", "not-found-in-a-name", f"{c.text} is in no output "
-                       "given, and is read as a name with a digit in it", WARN, False,
+        of_number(Item(MEMBERSHIP, "audit", "not-found-in-a-name",
+                       say("{number} is in no output given, and is read as a name with a digit "
+                           "in it", number=c.text), WARN, False,
                        c.source, c.line, c.context), c)
         for c in report.names
     ]  # fmt: skip
@@ -265,8 +274,9 @@ def items(report) -> list[Item]:
         for d in report.means_not_assessable
     ]  # fmt: skip
     found += [
-        Item(ARITHMETIC, "audit", "whole-numbers-unfound", f"--whole-numbers {label!r}: no "
-             "mean was read in a row whose label holds it", INFO, False)
+        Item(ARITHMETIC, "audit", "whole-numbers-unfound",
+             say("--whole-numbers {label}: no mean was read in a row whose label holds it",
+                 label=repr(label)), INFO, False)
         for label in report.whole_numbers_unfound
     ]  # fmt: skip
     found += spreads.items(report)
@@ -279,8 +289,9 @@ def items(report) -> list[Item]:
         for d in report.recovered
     ]  # fmt: skip
     found += [
-        Item(SMALL_CELLS, "G2", "count-recoverable", f"{d.message}, if none of the column "
-             "lacks the characteristic", WARN, False, d.source, d.line, d.context)
+        Item(SMALL_CELLS, "G2", "count-recoverable",
+             say("{finding}, if none of the column lacks the characteristic", finding=d.message),
+             WARN, False, d.source, d.line, d.context)
         for d in report.recovered_by_n
     ]  # fmt: skip
     for run in report.gates:
@@ -301,13 +312,14 @@ def items(report) -> list[Item]:
         entry = looked.entry
         where = entry.path or looked.path
         if not looked.came:
-            found.append(about(Item(REFERENCES, "G7", "would-ask", f"{entry.label}: would ask "
-                                    f"{looked.asked}", INFO, False, where, entry.line),
-                               entry.label))  # fmt: skip
+            found.append(about(Item(REFERENCES, "G7", "would-ask",
+                                    _would_ask(entry.label, looked.asked),
+                                    INFO, False, where, entry.line), entry.label))  # fmt: skip
             continue
-        found.append(about(Item(REFERENCES, "G7", "looked-up", f"{entry.label}: asked "
-                                f"{looked.asked}" + (", answered from the records kept"
-                                                     if looked.came == "kept" else ""),
+        found.append(about(Item(REFERENCES, "G7", "looked-up",
+                                say("{label}: asked {asked}, answered from the records kept"
+                                    if looked.came == "kept" else "{label}: asked {asked}",
+                                    label=entry.label, asked=looked.asked),
                                 INFO, False, where, entry.line), entry.label))  # fmt: skip
         found += [
             about(Item(REFERENCES, "G7", p.code, p.message, p.severity, False, p.path, p.line,
@@ -325,6 +337,11 @@ def items(report) -> list[Item]:
             + _cited_items(report.cited)
             + _self_citation_items(report.self_citation)
             + list(getattr(report.package, "found", [])))  # fmt: skip
+
+
+def _would_ask(label: str, asked: str) -> str:
+    """What a dry run would ask of one entry."""
+    return say("{label}: would ask {asked}", label=label, asked=asked)
 
 
 def _notice(kind: str, said: str) -> Item:
@@ -406,20 +423,20 @@ def _title_items(report) -> list[Item]:
         why = by_title.reason(one, looked_up)
         found = papers.setdefault(one.path, [])
         if looked_up and one.asked and not one.came:
-            found.append(about(Item(REFERENCES, "G7", "would-ask", f"{entry.label}: would ask "
-                                    f"{one.asked}", INFO, False, where, entry.line),
-                               entry.label))  # fmt: skip
+            found.append(about(Item(REFERENCES, "G7", "would-ask",
+                                    _would_ask(entry.label, one.asked),
+                                    INFO, False, where, entry.line), entry.label))  # fmt: skip
         elif why in by_title.REASONS:
             found.append(about(Item(REFERENCES, "G7", by_title.CODES[why],
-                                    f"{entry.label}: "
-                                    f"{by_title.said(one, looked_up, unreached=unreached)}", INFO,
-                                    False, where, entry.line), entry.label))  # fmt: skip
+                                    say("{label}: {note}", label=entry.label,
+                                        note=by_title.said(one, looked_up, unreached=unreached)),
+                                    INFO, False, where, entry.line), entry.label))  # fmt: skip
     placers = report.placers
 
     def at(path: Path | None, line: int | None) -> str:
         # A .docx's entry by its heading and paragraph, as the audit places things there.
         placer = placers.get(path) if path is not None else None
-        return placer.said(line) if placer is not None else f"line {line}"
+        return placer.said(line) if placer is not None else say("line {line}", line=line)
 
     return [item for found in papers.values() for item in unsorted.one_finding(found, at)]
 
@@ -440,19 +457,26 @@ def _printed_items(census) -> list[Item]:
     if census.style == UNTOLD:
         # A warning, by how often it was right on real papers (`auditing.measured`).
         found.append(measured(Item(REFERENCES, "G7", "entries-not-told-apart",
-                                   UNTOLD_SAID.format(why=census.untold), INFO, False,
+                                   untold_said(census.untold), INFO, False,
                                    census.path)))  # fmt: skip
-    found += [Item(REFERENCES, "G7", "identifier-not-sent", f"{said}: {NOT_SENT}", INFO,
+    found += [Item(REFERENCES, "G7", "identifier-not-sent",
+                   say("{identifier}: {not_sent}", identifier=said, not_sent=NOT_SENT), INFO,
                    False, census.path, line) for line, said in census.unsent]  # fmt: skip
     return found
 
 
-#: What is said of a PDF's reference list whose entries could not be told apart.
-UNTOLD_SAID = ("its entries could not be told apart ({why}): each DOI and PMID is counted and "
-               "looked up alone, one that ends a line among them, and no citation is held to an "
-               "entry or to their count")
+def untold_said(why: str) -> str:
+    """What is said of a PDF's reference list whose entries could not be told apart."""
+    return say(
+        "its entries could not be told apart ({why}): each DOI and PMID is counted and looked up "
+        "alone, one that ends a line among them, and no citation is held to an entry or to their "
+        "count",
+        why=why,
+    )
+
+
 #: What is said of an identifier that ends a line its entry goes on after.
-NOT_SENT = "not looked up: it may continue on the next line"
+NOT_SENT = say("not looked up: it may continue on the next line")
 
 
 def _causal_items(read) -> list[Item]:
@@ -467,7 +491,8 @@ def _causal_items(read) -> list[Item]:
                HINT) for one in read.found),
         *(Item(CAUSAL, "audit", "causal-words-not-read", _unplaced(path), INFO, False, path)
           for path in read.unplaced),
-        *(Item(CAUSAL, "audit", "causal-words-not-read", f"{path.name}: {note}", INFO, False,
+        *(Item(CAUSAL, "audit", "causal-words-not-read",
+               say("{file}: {note}", file=path.name, note=note), INFO, False,
                path) for path, note in read.notes),
     ]  # fmt: skip
 
@@ -479,8 +504,11 @@ def _baseline_items(read) -> list[Item]:
 
 
 def _unplaced(path: Path) -> str:
-    return (f"{path.name}: no heading names its Abstract, Discussion or Conclusion, so none of "
-            "its sentences was read for causal words")  # fmt: skip
+    return say(
+        "{file}: no heading names its Abstract, Discussion or Conclusion, so none of its "
+        "sentences was read for causal words",
+        file=path.name,
+    )
 
 
 def _cited_items(read) -> list[Item]:
@@ -493,7 +521,7 @@ def _cited_items(read) -> list[Item]:
     found += [Item(CITED, "audit", "cited-not-listed", note, INFO, False, path)
               for path, note in read.notes]  # fmt: skip
     if read.dry_run:
-        found += [Item(CITED, "audit", "would-ask", f"{one.entry.label}: would ask {one.asked}",
+        found += [Item(CITED, "audit", "would-ask", _would_ask(one.entry.label, one.asked),
                        INFO, False, one.entry.path, one.entry.line)
                   for one in read.fetched or []]  # fmt: skip
     return found
@@ -504,11 +532,20 @@ def _cited_said(read) -> str:
     rows = len(read.rows)
     sentences = len({(row.path, row.line, row.sentence) for row in read.rows})
     listed = sum(1 for row in read.rows if row.entry is not None)
-    said = (f"{rows} row{'s' if rows != 1 else ''}, one for each work a citation names, in "
-            f"{sentences} sentence{'s' if sentences != 1 else ''}; {listed} with its entry of "
-            f"the reference list, {rows - listed} with none")
+    said = [
+        say(
+            "{rows}, one for each work a citation names, in {sentences}; {listed} with its entry "
+            "of the reference list, {unlisted} with none",
+            rows=say("{count} row" if rows == 1 else "{count} rows", count=rows),
+            sentences=say(
+                "{count} sentence" if sentences == 1 else "{count} sentences", count=sentences
+            ),
+            listed=listed,
+            unlisted=rows - listed,
+        )
+    ]
     if read.written is not None:
-        said += f"; written to {read.written}"
+        said.append(say("written to {file}", file=read.written))
     fetched = read.fetched
     if fetched and not read.dry_run:
         from manuscript_guard.lookup.http import NOT_ASKED
@@ -519,15 +556,34 @@ def _cited_said(read) -> str:
         asked = len(fetched) - unsent
         found = sum(1 for one in fetched if one.answer.get("abstract"))
         if asked:
-            said += (f"; Europe PMC asked of {asked} work{'s' if asked != 1 else ''}, {found} "
-                     "with an abstract")  # fmt: skip
+            said.append(
+                say(
+                    "Europe PMC asked of {asked} work, {found} with an abstract"
+                    if asked == 1
+                    else "Europe PMC asked of {asked} works, {found} with an abstract",
+                    asked=asked,
+                    found=found,
+                )
+            )
         if unsent:
-            said += (f"; {unsent} work{'s' if unsent != 1 else ''} not asked of Europe PMC, "
-                     f"{NOT_ASKED.removeprefix('not asked, ')}")  # fmt: skip
+            said.append(
+                say(
+                    "{count} work not asked of Europe PMC, no registry having been reached"
+                    if unsent == 1
+                    else "{count} works not asked of Europe PMC, no registry having been reached",
+                    count=unsent,
+                )
+            )
     if read.author_year or read.pandoc:
-        said += (f"; not listed: {read.author_year} citation(s) by author and year, "
-                 f"{read.pandoc} pandoc citation(s) by key")  # fmt: skip
-    return said
+        said.append(
+            say(
+                "not listed: {author_year} citation(s) by author and year, {pandoc} pandoc "
+                "citation(s) by key",
+                author_year=read.author_year,
+                pandoc=read.pandoc,
+            )
+        )
+    return in_turn(said)
 
 
 def _self_citation_items(said) -> list[Item]:
@@ -542,26 +598,42 @@ def _self_citation_items(said) -> list[Item]:
         found.append(Item(SELF_CITATION, "audit", "self-citation-not-counted",
                           said.authors_note, INFO, False))  # fmt: skip
     found += [Item(SELF_CITATION, "audit", "self-citation-author",
-                   f"{author.shown}: {_entries_said(listed)}, whose registry record lists an "
-                   "author of that family name and first initial", INFO, False)
+                   say("{author}: {references}, whose registry record lists an author of that "
+                       "family name and first initial", author=author.shown,
+                       references=_entries_said(listed)), INFO, False)
               for author, listed in said.authors]  # fmt: skip
     if said.journal:
         found.append(Item(SELF_CITATION, "audit", "self-citation-journal",
-                          f"{said.journal}: {_entries_said(said.in_journal)}, published in it "
-                          "by what the registries say", INFO, False))  # fmt: skip
+                          say("{journal}: {references}, published in it by what the registries "
+                              "say", journal=said.journal,
+                              references=_entries_said(said.in_journal)), INFO, False))  # fmt: skip
     return found
 
 
 def _entries_said(listed: list) -> str:
     count = len(listed)
-    said = f"{count} reference{'s' if count != 1 else ''}"
-    return said + (" (" + ", ".join(one.entry.label for one in listed) + ")" if listed else "")
+    said = say("{count} reference" if count == 1 else "{count} references", count=count)
+    if not listed:
+        return said
+    return say(
+        "{references} ({entries})", references=said, entries=[one.entry.label for one in listed]
+    )
 
 
 def _looked_said(said) -> str:
-    return (f"{said.looked} entr{'y' if said.looked == 1 else 'ies'} looked up, {said.no_people} "
-            f"of them with no author list from a registry and {said.no_journal} with no "
-            f"journal; {said.unlooked} not looked up, having no DOI or PMID, and not counted")
+    return say(
+        "{count} entry looked up, {no_people} of them with no author list from a registry and "
+        "{no_journal} with no journal; {unlooked} not looked up, having no DOI or PMID, and not "
+        "counted"
+        if said.looked == 1
+        else "{count} entries looked up, {no_people} of them with no author list from a registry "
+        "and {no_journal} with no journal; {unlooked} not looked up, having no DOI or PMID, and "
+        "not counted",
+        count=said.looked,
+        no_people=said.no_people,
+        no_journal=said.no_journal,
+        unlooked=said.unlooked,
+    )
 
 
 def _journal_items(run) -> list[Item]:
@@ -573,12 +645,16 @@ def _journal_items(run) -> list[Item]:
         found = [Item(JOURNAL, "G4", "journal-not-run", run.note, INFO, False, run.paper)]
     else:
         found = [_from_finding(JOURNAL, finding, run.places) for finding in run.findings]
-    found += [Item(JOURNAL, "G4", "journal-not-checked", f"not checked here: {what}", INFO,
+    found += [Item(JOURNAL, "G4", "journal-not-checked",
+                   say("not checked here: {what}", what=what), INFO,
                    False, run.profile) for what in run.skipped]  # fmt: skip
-    found += [Item(JOURNAL, "G4", "journal-manual-rule", f"to check by hand: {rule}", INFO,
-                   False, run.profile, context=quote or None) for rule, quote in run.manual]
-    found += [Item(JOURNAL, "G4", "journal-not-main-document", f"{other.name} was read as "
-                   "the rest of the submission, and not held to the journal's limits", INFO,
+    found += [Item(JOURNAL, "G4", "journal-manual-rule",
+                   say("to check by hand: {rule}", rule=rule), INFO,
+                   False, run.profile, context=quote or None)
+              for rule, quote in run.manual]  # fmt: skip
+    found += [Item(JOURNAL, "G4", "journal-not-main-document",
+                   say("{file} was read as the rest of the submission, and not held to the "
+                       "journal's limits", file=other.name), INFO,
                    False, other) for other in run.others]  # fmt: skip
     return found
 
@@ -595,7 +671,8 @@ def _document_items(report) -> list[Item]:
         found.append(Item(DOCUMENT, "audit", "document-unreadable" if facts.note else
                           "document-holds", described(facts), INFO if facts.note or not held
                           else WARN, False, facts.path))  # fmt: skip
-        found += [Item(DOCUMENT, "audit", "document-person", f"{where}: {name}", INFO, False,
+        found += [Item(DOCUMENT, "audit", "document-person",
+                       say("{where}: {person}", where=where, person=name), INFO, False,
                        facts.path) for where, name in facts.people]  # fmt: skip
     run = report.journal
     if run is not None:
@@ -645,12 +722,13 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
         if asked:
             return [*answered, about(question(ABSTRACT, asked, _asked(pdf)[asked]), NONE, NONE)]
         return [*answered, about(Item(ABSTRACT, "audit", "abstract-not-compared",
-                                      f"not compared: {read.why_not}", INFO, False),
+                                      say("not compared: {why}", why=read.why_not),
+                                      INFO, False),
                                  NONE, NONE)]  # fmt: skip
     def at(found_in: Path, line: int, path: Path) -> str:
         return show.at(found_in, line) if found_in == path else show.located(found_in, line)
 
-    def found_at(c, lead: str = "") -> str:
+    def found_at(c) -> str:
         # Where it was found: the first place in reading order, under the heading over it
         # where the place does not name it, and how many more (Basile, 2026-12-16).
         places = getattr(read, "found_at", {}).get(found_key(c), ())
@@ -659,9 +737,32 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
         found_in, titles, line = places[0]
         said = at(found_in, line, c.source)
         if titles and titles[-1] not in said:
-            said = f"{said} ({titles[-1]})"
-        more = f" and {len(places) - 1} more" if len(places) > 1 else ""
-        return f"{lead} at {said}{more}"
+            said = say("{place} ({heading})", place=said, heading=titles[-1])
+        if len(places) > 1:
+            said = say("{place} and {count} more", place=said, count=len(places) - 1)
+        return said
+
+    def rounded(c) -> str:
+        place = found_at(c)
+        return say(
+            "{number} in the Abstract is found only as a rounding of a number the paper "
+            "reports, at {place}"
+            if place
+            else "{number} in the Abstract is found only as a rounding of a number the paper "
+            "reports",
+            number=c.text,
+            place=place,
+        )
+
+    def met(c) -> str:
+        place = found_at(c)
+        return say(
+            "{number} in the Abstract is found at {place}"
+            if place
+            else "{number} in the Abstract is found where the paper reports",
+            number=c.text,
+            place=place,
+        )
 
     return [
         *answered,
@@ -677,16 +778,15 @@ def _abstract_items(read, pdf: str = "", placers: dict | None = None) -> list[It
         *(of_number(Item(ABSTRACT, "audit", "abstract-conflict", d.message, FAIL, True,
                          d.source, d.line, d.context), d) for d in read.conflicts),
         # A note, by how often it was right on real papers (`auditing.measured`).
-        *(measured(of_number(Item(ABSTRACT, "audit", "abstract-not-found", f"{c.text} in the "
-                                  f"Abstract is not found in {ABSTRACT_SEARCHED}", WARN, False,
+        *(measured(of_number(Item(ABSTRACT, "audit", "abstract-not-found",
+                                  say("{number} in the Abstract is not found in {searched}",
+                                      number=c.text, searched=ABSTRACT_SEARCHED), WARN, False,
                                   c.source, c.line, c.context), c))
           for c in read.not_found),
-        *(of_number(Item(ABSTRACT, "audit", "abstract-rounded", f"{c.text} in the Abstract is "
-                         "found only as a rounding of a number the paper reports"
-                         f"{found_at(c, ',')}", INFO, False, c.source, c.line, c.context), c)
+        *(of_number(Item(ABSTRACT, "audit", "abstract-rounded", rounded(c), INFO, False,
+                         c.source, c.line, c.context), c)
           for c in read.rounded),
-        *(of_number(Item(ABSTRACT, "audit", "abstract-found", f"{c.text} in the Abstract is "
-                         f"found{found_at(c) or ' where the paper reports'}", INFO, False,
+        *(of_number(Item(ABSTRACT, "audit", "abstract-found", met(c), INFO, False,
                          c.source, c.line, c.context), c) for c in getattr(read, "found", [])),
     ]  # fmt: skip
 
@@ -944,7 +1044,7 @@ class _Show:
     def at(self, path: Path | None, line: int | None) -> str:
         """"line 12", "page 3, line 12" in a PDF, "Methods, paragraph 3" in a .docx."""
         placer = self.placer(path)
-        return placer.said(line) if placer is not None else f"line {line}"
+        return placer.said(line) if placer is not None else say("line {line}", line=line)
 
     def located(self, path: Path, line: int | None) -> str:
         """"paper.md:12", "paper.pdf, page 3, line 12", "paper.docx, Methods, paragraph 3"."""
@@ -1646,7 +1746,7 @@ def _references(report, show) -> list[str]:
         if style == UNTOLD:
             # One "entry" an identifier (`references.census_of_printed`).
             lines.append(f"  {show(census.path)}: {census.dois} DOI(s) and {census.pmids} "
-                         f"PMID(s) read; {UNTOLD_SAID.format(why=census.untold)}")  # fmt: skip
+                         f"PMID(s) read; {untold_said(census.untold)}")  # fmt: skip
         else:
             lines.append(f"  {show(census.path)}: {count} entr{'y' if count == 1 else 'ies'}, "
                          f"{census.dois} with a DOI, {census.pmids} with a PMID; "

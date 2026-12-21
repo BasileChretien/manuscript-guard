@@ -9,7 +9,12 @@ import pickle
 from pathlib import Path
 from types import SimpleNamespace
 
-from manuscript_guard.auditing.report import Item
+from manuscript_guard.auditing.cited import CitedRead
+from manuscript_guard.auditing.gates import _putting_back
+from manuscript_guard.auditing.paragraphs import Paragraph
+from manuscript_guard.auditing.pdf import Place
+from manuscript_guard.auditing.report import Item, _cited_said, _entries_said
+from manuscript_guard.cli import main
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import Finding, Report
 from manuscript_guard.gates.ai_use import Named, _listed, _sources
@@ -22,6 +27,7 @@ from manuscript_guard.gates.journal_boxes import held
 from manuscript_guard.gates.lookups import _details
 from manuscript_guard.gates.numbers_file import _splits
 from manuscript_guard.gates.statements import FUNDING, LABELLED, _missing_finding
+from manuscript_guard.lookup.http import NOT_ASKED
 from manuscript_guard.policy import apply_stage
 from manuscript_guard.said import Said, anded, filled, in_turn, made_of, ored, reworded, say
 from manuscript_guard.sent.keys import WITHHELD
@@ -273,10 +279,94 @@ def _value(display: str) -> Value:
     return Value(key="a.b", value=display, display=display, origin="results", source=Path("a"))
 
 
-def test_an_audit_gives_no_pattern_yet() -> None:
-    """As written in Known gaps: an audit's and a compare's items are `Item`s."""
+def test_an_audit_s_item_gives_its_pattern_as_a_finding_does() -> None:
     item = Item("numbers", "audit", "c", say("{count} rows", count=3), "WARN", True)
-    assert item.as_dict()["message"] == "3 rows" and "said" not in item.as_dict()
+    assert item.as_dict()["message"] == "3 rows"
+    assert item.as_dict()["said"] == {"message": {"pattern": "{count} rows",
+                                                  "values": {"count": 3}}}  # fmt: skip
+    plain = Item("numbers", "audit", "c", "no rows", "WARN", True, hint="read it again")
+    assert "said" not in plain.as_dict()
+
+
+def test_audit_and_compare_give_what_they_say_apart(tmp_path, capsys) -> None:
+    """A place in a file is a sentence of its own, with its heading beside it."""
+    text = ("# Abstract\n\nWe saw 12 of 400 patients.\n\n# Methods\n\nWe counted.\n\n"
+            "# Results\n\nThere were 12 of 400 patients, and 37 more.\n")  # fmt: skip
+    old, paper, outputs = (tmp_path / name for name in ("v1.md", "v2.md", "out.csv"))
+    paper.write_text(text, encoding="utf-8")
+    old.write_text(text.replace(", and 37 more", ""), encoding="utf-8")
+    outputs.write_text("n\n400\n12\n", encoding="utf-8")
+
+    def said(*argv: str) -> dict:
+        main([*argv, "--json"])
+        found = json.loads(capsys.readouterr().out)["findings"]
+        return {(f["code"], f["message"]): f.get("said", {}).get("message") for f in found}
+
+    audited = said("audit", str(paper), "--against", str(outputs))
+    assert audited["not-found", "37 is in no output given"] == {
+        "pattern": "{number} is in no output given", "values": {"number": "37"}}  # fmt: skip
+    found = audited["abstract-found", "12 in the Abstract is found at line 11 (Results)"]
+    assert found["pattern"] == "{number} in the Abstract is found at {place}"
+    assert found["values"]["place"] == {
+        "pattern": "{place} ({heading})",
+        "values": {"place": {"pattern": "line {line}", "values": {"line": 11}},
+                   "heading": "Results"}}  # fmt: skip
+    compared = said("compare", str(old), str(paper))
+    assert compared["abstract-found", "Abstract against Results: 12 in the Abstract is found at "
+                    "line 11 (Results)"]["values"] == {
+        "section": {"pattern": "Abstract against Results", "values": {}},
+        "finding": {"pattern": "{number} in the Abstract is found at {place}",
+                    "values": {"number": "12", "place": found["values"]["place"]}}}  # fmt: skip
+
+
+def test_a_gate_s_finding_keeps_its_pattern_in_an_audit(tmp_path) -> None:
+    """What an audit says otherwise is in the values alone, a file of the folder the paper is
+    read in; where its own words change too, the text is given with no pattern."""
+    paper = tmp_path / "paper.md"
+    back = _putting_back(tmp_path / "manuscript", {"main.md": paper})
+    made = _finding(say("defined later at {place}", place="manuscript/main.md:26"))
+    put = back(made)
+    assert put.message == "defined later at paper.md:26"
+    assert made_of(put.message) == {"pattern": "defined later at {place}",
+                                    "values": {"place": "paper.md:26"}}  # fmt: skip
+    worded = back(_finding(say("at manuscript/main.md:26, {count} words", count=3)))
+    assert worded.message == "at paper.md:26, 3 words" and made_of(worded.message) is None
+
+
+def test_a_place_in_a_pdf_and_in_a_word_file_is_a_sentence() -> None:
+    assert made_of(Place(3, 12, 145).said()) == {
+        "pattern": "page {page}, line {line} (numbered {printed})",
+        "values": {"page": 3, "line": 12, "printed": 145}}  # fmt: skip
+    assert Place(3, 12).said() == "page 3, line 12"
+    under = [Paragraph("", 2, False), Paragraph("Methods", 3, True), Paragraph("Methods", 0, False)]
+    assert [one.said() for one in under] == [
+        "before the first heading, paragraph 2", "Methods, paragraph 3 (a table)",
+        "the heading Methods"]  # fmt: skip
+    assert made_of(under[0].said())["values"]["heading"] == {
+        "pattern": "before the first heading", "values": {}}  # fmt: skip
+
+
+def test_counts_in_an_audit_have_a_pattern_for_one_and_for_several() -> None:
+    entries = [SimpleNamespace(entry=SimpleNamespace(label=f"entry {n}")) for n in (1, 2)]
+    assert [_entries_said(entries[:n]) for n in (0, 1, 2)] == [
+        "0 references", "1 reference (entry 1)", "2 references (entry 1, entry 2)"]  # fmt: skip
+    assert made_of(_entries_said(entries))["values"] == {
+        "references": {"pattern": "{count} references", "values": {"count": 2}},
+        "entries": ["entry 1", "entry 2"]}  # fmt: skip
+    row = SimpleNamespace(path=Path("a.md"), line=3, sentence="It is so [1].", entry=object())
+    read = CitedRead(rows=[row], author_year=2, written=Path("cited.csv"), fetched=[
+        SimpleNamespace(answer={"abstract": "Text."}), SimpleNamespace(answer={"why": NOT_ASKED})])
+    assert _cited_said(read) == (
+        "1 row, one for each work a citation names, in 1 sentence; 1 with its entry of the "
+        "reference list, 0 with none; written to cited.csv; Europe PMC asked of 1 work, 1 with an "
+        "abstract; 1 work not asked of Europe PMC, no registry having been reached; not listed: 2 "
+        "citation(s) by author and year, 0 pandoc citation(s) by key")
+    read = CitedRead(rows=[row, row], fetched=[
+        SimpleNamespace(answer={"why": NOT_ASKED})] * 2)  # fmt: skip
+    assert _cited_said(read) == (
+        "2 rows, one for each work a citation names, in 1 sentence; 2 with its entry of the "
+        "reference list, 0 with none; 2 works not asked of Europe PMC, no registry having been "
+        "reached")
 
 
 def test_a_key_is_withheld_from_the_values_as_from_the_text() -> None:

@@ -106,6 +106,15 @@ def made_of(said: str | None) -> dict[str, Any] | None:
     return _made(said) if isinstance(said, Said) and said.values else None
 
 
+def with_said(out: dict[str, Any]) -> dict[str, Any]:
+    """A finding as `--json` gives it, with what its message and its hint were made of under
+    `said`, where either has values."""
+    made = {name: made_of(out[name]) for name in ("message", "hint")}
+    if not any(made.values()):
+        return out
+    return {**out, "said": {name: what for name, what in made.items() if what}}
+
+
 def _made(said: Said) -> dict[str, Any]:
     """The same of a sentence inside another, where one with no values says it is a sentence to
     translate, and not a text to show as it is."""
@@ -146,4 +155,15 @@ def _changed(value: Any, change: Callable[[str], str]) -> Any:
     return value
 
 
-__all__ = ["PLACE", "Said", "anded", "filled", "in_turn", "made_of", "ored", "reworded", "say"]
+__all__ = [
+    "PLACE",
+    "Said",
+    "anded",
+    "filled",
+    "in_turn",
+    "made_of",
+    "ored",
+    "reworded",
+    "say",
+    "with_said",
+]

@@ -132,9 +132,7 @@ ASKED_NO_RESULTS = "question-no-results"
 #: Each asks only what is true of the paper read: a PDF cannot be given a heading, so where
 #: the paper is one, the change is made in the document it was made from, which is audited
 #: instead (round 1 of #697). An answer lasts the run it is given in (DESIGN.md, "Known
-#: gaps"). Each wording is one pattern written out, which `tools/finding_patterns.py` can read
-#: where a text put together at import time it cannot, with what was seen, the same in the
-#: three, a sentence of its own inside it;
+#: gaps"). Each wording is a pattern written out, which `tools/finding_patterns.py` can read;
 #: `tests/test_audit_questions.py` holds what the three of each have in common.
 _ABSTRACT_SEEN = say("No heading names the Abstract, so it was not compared with the Results. "
                      "Has the paper no Abstract?")  # fmt: skip

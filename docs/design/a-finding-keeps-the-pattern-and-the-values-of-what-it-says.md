@@ -81,7 +81,8 @@ quality, dates and custodian, and the data availability statement with the depos
 `audit` and `compare` give `said` too, with what the audit's report says in its own words, of a
 package and of a place in a PDF or a Word file, "page 3, line 12". An audit says a gate's finding
 in its own settings: the pattern stays where only the values change, the paper's name for the
-staged file's, and where the words change the text is given alone (`said.reworded`). Then the
-other gates, the rest of the audit (the Abstract, the arithmetic, the reference list, the
-registration) and of compare, and what is said of a paper's settings and records, until the count
-is empty.
+staged file's, and where the words change the text is given alone (`said.reworded`). Eighth, the
+Abstract: the questions to the author, each written as one sentence for each kind of paper read,
+the notes on the answers given, and where the Abstract and the Results disagree. Then the other
+gates, the rest of the audit (the arithmetic, the reference list, the registration) and of
+compare, and what is said of a paper's settings and records, until the count is empty.

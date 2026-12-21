@@ -373,3 +373,20 @@ def test_an_answer_reads_a_paper_and_is_refused_with_a_package_alone(
     package.mkdir()
     assert main(["audit", "--package", str(package), *flag]) == 2
     assert f"{flag[0]} reads a paper" in capsys.readouterr().err
+
+
+def test_the_three_wordings_of_a_question_share_what_was_seen_and_the_answer() -> None:
+    """Each wording is written whole, for a translation: what the three have in common is
+    held here, where the parts they were put together from held it before."""
+    for asked in (abstract.ASK_NO_ABSTRACT, abstract.ASK_NO_ABSTRACT_PDF,
+                  abstract.ASK_NO_ABSTRACT_MIXED):  # fmt: skip
+        assert asked.startswith(f"{abstract._ABSTRACT_SEEN} If its first paragraph, or the text "
+                                'under its title, is the Abstract, put the heading "Abstract" '
+                                "over it")  # fmt: skip
+        assert asked.endswith("; if it has none, run `audit` again with `--no-abstract`, and "
+                              "the audit then takes the paper as having none.")  # fmt: skip
+    for asked in (abstract.ASK_NO_RESULTS, abstract.ASK_NO_RESULTS_PDF,
+                  abstract.ASK_NO_RESULTS_MIXED):  # fmt: skip
+        assert asked.startswith(f"{abstract._RESULTS_SEEN} If they stand under a title that is "
+                                "read as no heading, ")  # fmt: skip
+        assert asked.endswith("; if the paper reports no results, run it with `--no-results`.")

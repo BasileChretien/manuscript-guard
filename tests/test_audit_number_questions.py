@@ -181,7 +181,7 @@ def test_a_background_figure_found_nowhere_is_asked_about(tmp_path: Path, capsys
     said = _of(found)
     assert [(one["code"], one["question"], one["severity"], one["counted"], one["message"])
             for one in said] == [
-        (abstract.ASKED_BACKGROUND, True, "info", False, abstract.ASK_BACKGROUND.format(number))
+        (abstract.ASKED_BACKGROUND, True, "info", False, abstract.ask_background(number))
         for number in ("15", "30-40%")]  # fmt: skip
     assert said[0]["message"] == ("15 in the Abstract's Background is given nowhere in the "
                                   "paper. Is it from the literature? The Introduction should "
@@ -312,7 +312,7 @@ def test_a_draft_says_what_the_author_is_asked_and_the_pdf_and_the_copy_ask_it(
     capsys.readouterr()
     draft = (tmp_path / "background.md").read_text("utf-8")
     assert abstract.REFEREE_BACKGROUND.format("15") in draft
-    assert abstract.ASK_BACKGROUND.format("15") not in draft
+    assert abstract.ask_background("15") not in draft
     pdf = _pdf_text(tmp_path / "report.pdf")
     assert "391 in the Abstract is found only" in pdf and "1 QUESTION " in pdf
     body = "".join(

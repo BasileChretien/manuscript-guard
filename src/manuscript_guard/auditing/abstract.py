@@ -78,6 +78,7 @@ from pathlib import Path
 
 from manuscript_guard.keys import ABSTRACT as ABSTRACT_PART
 from manuscript_guard.keys import digest, sentence_at
+from manuscript_guard.said import anded, ored, say
 from manuscript_guard.stats.intervals import ReportedInterval, reported_intervals
 from manuscript_guard.stats.reported import Reported, p_range, reported_tests
 from manuscript_guard.text.markdown_maths import markdown_maths
@@ -116,11 +117,12 @@ RESULTS_LIKE = (
     "empirical analysis", "main results", "evaluation", "numerical results",
     "simulation results",
 )  # fmt: skip
+#: The names the Results go by elsewhere, as the report quotes them.
+_NAMES = ", ".join(f'"{name.capitalize()}"' for name in RESULTS_LIKE)
 #: What the section is called in the report.
-NO_ABSTRACT = "no file has a heading that names the Abstract"
-NO_RESULTS = ("no file has a Results heading outside the Abstract, nor a heading whose whole "
-              "title is one of the names the Results go by elsewhere: "
-              + ", ".join(f'"{name.capitalize()}"' for name in RESULTS_LIKE))  # fmt: skip
+NO_ABSTRACT = say("no file has a heading that names the Abstract")
+NO_RESULTS = say("no file has a Results heading outside the Abstract, nor a heading whose whole "
+                 "title is one of the names the Results go by elsewhere: {names}", names=_NAMES)
 
 #: The questions the section asks the author where no exact rule can decide, each with the
 #: answer that ends it (Basile, 2026-11-16, decision 27): a finding of its own kind, which
@@ -130,41 +132,63 @@ ASKED_NO_RESULTS = "question-no-results"
 #: Each asks only what is true of the paper read: a PDF cannot be given a heading, so where
 #: the paper is one, the change is made in the document it was made from, which is audited
 #: instead (round 1 of #697). An answer lasts the run it is given in (DESIGN.md, "Known
-#: gaps").
-_NAMES = ", ".join(f'"{name.capitalize()}"' for name in RESULTS_LIKE)
-_ABSTRACT_SEEN = ("No heading names the Abstract, so it was not compared with the Results. Has "
-                  "the paper no Abstract? If its first paragraph, or the text under its title, "
-                  'is the Abstract, put the heading "Abstract" over it')  # fmt: skip
-_NO_ABSTRACT_ANSWER = ("; if it has none, run `audit` again with `--no-abstract`, and the "
-                       "audit then takes the paper as having none.")  # fmt: skip
-ASK_NO_ABSTRACT = f"{_ABSTRACT_SEEN} and audit it again{_NO_ABSTRACT_ANSWER}"
-ASK_NO_ABSTRACT_PDF = (f"{_ABSTRACT_SEEN} (a PDF cannot be given one) in the document the PDF "
-                       f"was made from, and audit that document{_NO_ABSTRACT_ANSWER}")
+#: gaps"). Each is written whole, so that a translation has each question as one sentence;
+#: `tests/test_audit_questions.py` holds what the three of each have in common.
+_ABSTRACT_SEEN = say("No heading names the Abstract, so it was not compared with the Results. "
+                     "Has the paper no Abstract?")  # fmt: skip
+ASK_NO_ABSTRACT = say(
+    "{seen} If its first paragraph, or the text under its title, is the Abstract, put the "
+    'heading "Abstract" over it and audit it again; if it has none, run `audit` again with '
+    "`--no-abstract`, and the audit then takes the paper as having none.",
+    seen=_ABSTRACT_SEEN,
+)  # fmt: skip
+ASK_NO_ABSTRACT_PDF = say(
+    "{seen} If its first paragraph, or the text under its title, is the Abstract, put the "
+    'heading "Abstract" over it (a PDF cannot be given one) in the document the PDF was made '
+    "from, and audit that document; if it has none, run `audit` again with `--no-abstract`, "
+    "and the audit then takes the paper as having none.",
+    seen=_ABSTRACT_SEEN,
+)  # fmt: skip
 #: Asked where a PDF is read beside a file of another kind, the one question of the run being
 #: true of both (the check of 643700b, #697).
-ASK_NO_ABSTRACT_MIXED = (f"{_ABSTRACT_SEEN} (in a PDF's case, in the document the PDF was made "
-                         f"from, since a PDF cannot be given one, which is then audited in the "
-                         f"PDF's place) and audit it again{_NO_ABSTRACT_ANSWER}")
-_RESULTS_SEEN = (
-    f'No section is read as the Results (no heading is "Results" or one of the names they go '
-    f"by: {_NAMES}), so the Abstract was not compared with them. Which heading holds the "
-    "paper's results? Run `audit` again with `--results \"<that heading>\"`, and the audit "
-    "then takes that heading as the Results. If they stand under a title that is read as no "
-    "heading, "
+ASK_NO_ABSTRACT_MIXED = say(
+    "{seen} If its first paragraph, or the text under its title, is the Abstract, put the "
+    'heading "Abstract" over it (in a PDF\'s case, in the document the PDF was made from, '
+    "since a PDF cannot be given one, which is then audited in the PDF's place) and audit it "
+    "again; if it has none, run `audit` again with `--no-abstract`, and the audit then takes "
+    "the paper as having none.",
+    seen=_ABSTRACT_SEEN,
 )  # fmt: skip
-_NO_RESULTS_ANSWER = "; if the paper reports no results, run it with `--no-results`."
-ASK_NO_RESULTS = (f"{_RESULTS_SEEN}a title typed in bold or numbered by Word, make it a "
-                  f"heading, in Word by a heading style, and audit it again{_NO_RESULTS_ANSWER}")
-ASK_NO_RESULTS_PDF = (f"{_RESULTS_SEEN}make it a heading in the document the PDF was made from "
-                      f"and audit that document{_NO_RESULTS_ANSWER}")
-ASK_NO_RESULTS_MIXED = (f"{_RESULTS_SEEN}a title typed in bold or numbered by Word, make it a "
-                        f"heading, in Word by a heading style and in a PDF's case in the "
-                        f"document the PDF was made from, which is then audited in the PDF's "
-                        f"place, and audit it again{_NO_RESULTS_ANSWER}")
+_RESULTS_SEEN = say(
+    'No section is read as the Results (no heading is "Results" or one of the names they go '
+    "by: {names}), so the Abstract was not compared with them. Which heading holds the paper's "
+    'results? Run `audit` again with `--results "<that heading>"`, and the audit then takes '
+    "that heading as the Results.",
+    names=_NAMES,
+)  # fmt: skip
+ASK_NO_RESULTS = say(
+    "{seen} If they stand under a title that is read as no heading, a title typed in bold or "
+    "numbered by Word, make it a heading, in Word by a heading style, and audit it again; if "
+    "the paper reports no results, run it with `--no-results`.",
+    seen=_RESULTS_SEEN,
+)  # fmt: skip
+ASK_NO_RESULTS_PDF = say(
+    "{seen} If they stand under a title that is read as no heading, make it a heading in the "
+    "document the PDF was made from and audit that document; if the paper reports no results, "
+    "run it with `--no-results`.",
+    seen=_RESULTS_SEEN,
+)  # fmt: skip
+ASK_NO_RESULTS_MIXED = say(
+    "{seen} If they stand under a title that is read as no heading, a title typed in bold or "
+    "numbered by Word, make it a heading, in Word by a heading style and in a PDF's case in "
+    "the document the PDF was made from, which is then audited in the PDF's place, and audit "
+    "it again; if the paper reports no results, run it with `--no-results`.",
+    seen=_RESULTS_SEEN,
+)  # fmt: skip
 #: Why nothing was compared, where the author answered that there is nothing to compare;
 #: and the same in a referee's draft, which names no one (`draft`).
-SAID_NO_ABSTRACT = "the author says the paper has no Abstract"
-SAID_NO_RESULTS = "the author says the paper reports no results"
+SAID_NO_ABSTRACT = say("the author says the paper has no Abstract")
+SAID_NO_RESULTS = say("the author says the paper reports no results")
 TOLD = {SAID_NO_ABSTRACT: "the audit was run with the answer that the paper has no Abstract "
                           "(`--no-abstract`)",
         SAID_NO_RESULTS: "the audit was run with the answer that the paper reports no results "
@@ -176,19 +200,35 @@ CONTRADICTED = "abstract-answer-contradicted"
 UNMATCHED = "results-heading-unmatched"
 NOT_TAKEN = "results-heading-not-read"
 LIFTED = "results-heading-reports-nothing"
-_CONTRADICTS_ABSTRACT = ("--no-abstract: a heading names the Abstract, so the paper's own "
-                         "heading is taken over the answer and the Abstract is read as usual")
-_CONTRADICTS_RESULTS = ("--no-results: a heading is read as the Results, so the paper's own "
-                        "heading is taken over the answer and the Abstract is compared with "
-                        "them as usual")  # fmt: skip
-_UNMATCHED = '--results "{0}": no heading is "{0}"'
-_NOT_TAKEN = ('--results "{0}": the heading stands in the Abstract, on the title page or under '
-              "a section that reports nothing, so it is not read as the Results")
-_LIFTED = ('--results "{0}": the heading is a section the comparison otherwise searches for '
-           "none of the Abstract's numbers, as it does the Introduction, the Discussion, a "
-           "conclusion and the back matter; it is read as the Results, as given, so a number of "
-           "the Abstract it "
-           "repeats is found there")
+_CONTRADICTS_ABSTRACT = say("--no-abstract: a heading names the Abstract, so the paper's own "
+                            "heading is taken over the answer and the Abstract is read as usual")
+_CONTRADICTS_RESULTS = say("--no-results: a heading is read as the Results, so the paper's own "
+                           "heading is taken over the answer and the Abstract is compared with "
+                           "them as usual")  # fmt: skip
+
+
+def _answered(state: str | None, title: str) -> tuple[str, str] | None:
+    """The code and the note on a title `--results` gives, by what became of it: none where its
+    heading is read as the Results and reports otherwise."""
+    if state is None:
+        return UNMATCHED, say('--results "{title}": no heading is "{title}"', title=title)
+    if state == NOT_READ:
+        return NOT_TAKEN, say(
+            '--results "{title}": the heading stands in the Abstract, on the title page or '
+            "under a section that reports nothing, so it is not read as the Results",
+            title=title,
+        )  # fmt: skip
+    if state == READ_REPORTING_NOTHING:
+        return LIFTED, say(
+            '--results "{title}": the heading is a section the comparison otherwise searches '
+            "for none of the Abstract's numbers, as it does the Introduction, the Discussion, a "
+            "conclusion and the back matter; it is read as the Results, as given, so a number "
+            "of the Abstract it repeats is found there",
+            title=title,
+        )  # fmt: skip
+    return None
+
+
 #: The questions asked of one number of the Abstract, once compared (Basile, 2026-11-16,
 #: decision 27, part B): one not found where the paper reports that a section reporting
 #: nothing gives, where a paper may report it or give it as background (`Aside`); and one
@@ -196,8 +236,14 @@ _LIFTED = ('--results "{0}": the heading is a section the comparison otherwise s
 #: source in the Introduction.
 ASKED_ONLY_IN = "question-number-only-in"
 ASKED_BACKGROUND = "question-background-unsourced"
-ASK_BACKGROUND = ("{0} in the Abstract's Background is given nowhere in the paper. Is it from "
-                  "the literature? The Introduction should give it, with its source.")  # fmt: skip
+
+
+def ask_background(number: str) -> str:
+    """The question asked of a number of the Abstract's Background found nowhere
+    (`ASKED_BACKGROUND`)."""
+    return say("{number} in the Abstract's Background is given nowhere in the paper. Is it from "
+               "the literature? The Introduction should give it, with its source.",
+               number=number)  # fmt: skip
 
 
 def _only_in_seen(text: str, places: list[tuple[tuple[str, ...], str]],
@@ -206,13 +252,21 @@ def _only_in_seen(text: str, places: list[tuple[tuple[str, ...], str]],
     nothing: each section by the titles of the headings over it that report nothing and
     where it stands there, as the report says a place; and, where some of the number's parts
     are found where the paper reports, the parts that are not (round 1 of #700)."""
-    where = " and ".join(f"under {', '.join(map(_quoted, titles))} ({at})"
-                         for titles, at in places)  # fmt: skip
-    verb = "are" if len(parts) > 1 else "is"
-    subject = (f"Of {text} in the Abstract, {' and '.join(parts)} {verb}" if parts
-               else f"{text} in the Abstract is")
-    return (f"{subject} found only {where}, where the comparison does not look for the "
-            "Abstract's numbers")
+    where = anded([say("under {headings} ({place})", headings=[_quoted(one) for one in titles],
+                       place=at) for titles, at in places])  # fmt: skip
+    if not parts:
+        return say("{number} in the Abstract is found only {where}, where the comparison does "
+                   "not look for the Abstract's numbers", number=text, where=where)  # fmt: skip
+    return say(
+        "Of {number} in the Abstract, {parts} are found only {where}, where the comparison does "
+        "not look for the Abstract's numbers"
+        if len(parts) > 1
+        else "Of {number} in the Abstract, {parts} is found only {where}, where the comparison "
+        "does not look for the Abstract's numbers",
+        number=text,
+        parts=anded(list(parts)),
+        where=where,
+    )  # fmt: skip
 
 
 def asked_only_in(text: str, places: list[tuple[tuple[str, ...], str]],
@@ -221,21 +275,21 @@ def asked_only_in(text: str, places: list[tuple[tuple[str, ...], str]],
     nothing (`ASKED_ONLY_IN`): what the audit saw (`_only_in_seen`), and the answer, the
     `--results` that names every heading over it that reports nothing, or the number given
     in the Methods or the Results."""
-    flags = " or ".join(dict.fromkeys(
+    flags = ored(list(dict.fromkeys(
         "`" + " ".join(f'--results "{title}"' for title in titles) + "`"
-        for titles, _at in places))  # fmt: skip
-    return (f"{_only_in_seen(text, places, parts)}. Is that where the paper reports it, or is "
-            f"it background? If the paper reports it there, run `audit` again with {flags}, "
-            "and the audit then takes that heading as the Results; otherwise give it in the "
-            "Methods or the Results.")
+        for titles, _at in places)))  # fmt: skip
+    return say("{seen}. Is that where the paper reports it, or is it background? If the paper "
+               "reports it there, run `audit` again with {flags}, and the audit then takes that "
+               "heading as the Results; otherwise give it in the Methods or the Results.",
+               seen=_only_in_seen(text, places, parts), flags=flags)  # fmt: skip
 
 
 def referee_only_in(text: str, places: list[tuple[tuple[str, ...], str]],
                     parts: tuple[str, ...] = ()) -> str:  # fmt: skip
     """The same question as a referee's draft says it (`draft`): what the audit saw, and
     that the author is asked, naming no flag (round 1 of #700)."""
-    return (f"{_only_in_seen(text, places, parts)}: the author is asked whether the paper "
-            "reports it there or gives it as background.")
+    return say("{seen}: the author is asked whether the paper reports it there or gives it as "
+               "background.", seen=_only_in_seen(text, places, parts))  # fmt: skip
 
 
 #: A Background figure given nowhere, as a referee's draft says it.
@@ -1512,11 +1566,9 @@ def _asked(read: AbstractRead, pieces: list[Piece], answers: Answers,
     that reports nothing otherwise (round 1 of #697), and an answer the paper's own headings
     contradict, which they win over (Basile, 2026-11-16, decision 27)."""
     for title in dict.fromkeys(answers.results):
-        state = named.get(given_title(title))
-        code, said = {None: (UNMATCHED, _UNMATCHED), NOT_READ: (NOT_TAKEN, _NOT_TAKEN),
-                      READ_REPORTING_NOTHING: (LIFTED, _LIFTED)}.get(state, ("", ""))
-        if code:
-            read.answered.append((code, said.format(title)))
+        answered = _answered(named.get(given_title(title)), title)
+        if answered is not None:
+            read.answered.append(answered)
     if not any(piece.abstract for piece in pieces):
         read.why_not = SAID_NO_ABSTRACT if answers.no_abstract else NO_ABSTRACT
         read.question = "" if answers.no_abstract else ASKED_NO_ABSTRACT
@@ -1563,7 +1615,7 @@ def _shares(read: AbstractRead, piece: Piece, abstract: str) -> dict[int, tuple[
         found[start] = (shares.off(share), share.percent)
         if found[start][0]:
             keyed = _keyed(abstract, start, share.printed)
-            said = f"in the Abstract, {shares.described(share)}"
+            said = say("in the Abstract, {share}", share=shares.described(share))
             read.arithmetic.append(Disagreement(piece.path, piece.line(start), said,
                                                 _around(abstract, start, share), **keyed))
     return found
@@ -1644,8 +1696,9 @@ def _conflicts(read: AbstractRead, piece: Piece, abstract: str, intervals: list,
         if found is None:
             continue
         found_in, _text, other = found
-        said = (f"the Abstract gives {given.written}, and where the paper reports, "
-                f"{_at(found_in, other.start, path)}gives {other.written}")  # fmt: skip
+        said = say("the Abstract gives {given}, and where the paper reports, {place} gives "
+                   "{other}", given=given.written, place=_at(found_in, other.start, path),
+                   other=other.written)  # fmt: skip
         read.conflicts.append(Disagreement(path, piece.line(given.start), said,
                                            _whole_line(abstract, given.start),
                                            **_keyed(abstract, given.start, given.written)))
@@ -1655,8 +1708,9 @@ def _conflicts(read: AbstractRead, piece: Piece, abstract: str, intervals: list,
         if found is None:
             continue
         found_in, _text, other = found
-        said = (f"the Abstract gives {_test(given)}, and where the paper reports, "
-                f"{_at(found_in, other.start, path)}gives {_test(other)}")  # fmt: skip
+        said = say("the Abstract gives {given}, and where the paper reports, {place} gives "
+                   "{other}", given=_test(given), place=_at(found_in, other.start, path),
+                   other=_test(other))  # fmt: skip
         read.conflicts.append(Disagreement(path, piece.line(given.start), said,
                                            _whole_line(abstract, given.start),
                                            **_keyed(abstract, given.start, _test(given))))
@@ -1673,7 +1727,9 @@ def _keyed(abstract: str, start: int, typed: str) -> dict:
 
 def _at(found_in: Piece, start: int, path: Path) -> str:
     line = found_in.line(start)
-    return f"line {line} " if found_in.path == path else f"{found_in.path.name} line {line} "
+    if found_in.path == path:
+        return say("line {line}", line=line)
+    return say("{file} line {line}", file=found_in.path.name, line=line)
 
 
 def _test(test: Reported) -> str:

@@ -364,7 +364,7 @@ def _named(text: str, abstract_title: str | None, *, first: bool = False) -> str
     if _opens(alone, abstract_title) or (not first and _opens_a_list(text)):
         return OPENING
     if (section_name_alone(alone) is not None or _key(alone) in SECTION_NAMES) \
-            and not _labels_a_title_page(text):  # fmt: skip
+            and not labels_a_title_page(text):  # fmt: skip
         return OTHER
     label = _RUN_IN.match(text)
     if label is not None and _opens(label.group("name"), abstract_title):
@@ -372,7 +372,7 @@ def _named(text: str, abstract_title: str | None, *, first: bool = False) -> str
     return None
 
 
-def _labels_a_title_page(text: str) -> bool:
+def labels_a_title_page(text: str) -> bool:
     """Whether a section's name is a label a title page holds too (`_LABEL`), "**Author
     information**" over the affiliations, which ends no title page: made a section's name for
     docx-socio-A2 (Basile, 2026-11-14), it ended one, and G14 read the affiliations as prose
@@ -470,4 +470,4 @@ def _key(name: str) -> str:
     return " ".join(name.casefold().split())
 
 
-__all__ = ["MOST_WORDS", "opening", "title_page_end", "two_sentences"]
+__all__ = ["MOST_WORDS", "labels_a_title_page", "opening", "title_page_end", "two_sentences"]

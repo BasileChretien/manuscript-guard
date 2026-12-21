@@ -46,12 +46,14 @@ from manuscript_guard.text.announcing import (
     is_abstract,
     is_called_introduction,
     is_introduction,
+    is_only_a_main_part,
     opens_the_paper,
     stands_beside,
 )
 from manuscript_guard.text.masking import blank_comments
-from manuscript_guard.text.section_names import names_conclusion, plain
+from manuscript_guard.text.section_names import names_conclusion, names_statement, plain
 from manuscript_guard.text.sections import Section, split_sections
+from manuscript_guard.text.title_page import labels_a_title_page
 
 GATE = "G7"
 
@@ -271,23 +273,36 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
 def _opened(sections: list[Section], parents: list[int | None], tops: list[int],
             heads: set[int | None]) -> list[int]:  # fmt: skip
     """The headings at the top that hold the paper's Introduction or Abstract, or whose first
-    section announces the paper, a Background, the Highlights: such a heading is its title,
-    whatever else stands at its level, "Conclusion", "Trial registration" (rounds 1 and 2 of
-    #1212). Not one that announces, nor a part of the body, whose Background is its own."""
+    section opens the paper (`_opens`): such a heading is its title, whatever else stands at its
+    level, "Conclusion", "Trial registration" (rounds 1 and 2 of #1212). Not a part of the body
+    nor an appendix, whose Background is its own, nor one that only announces, "Introduction";
+    but one that opens like an Introduction or a part and goes on to its matter, "Rationale and
+    design of the LITHIUM trial", "Results of the LITHIUM trial", may be a title (round 3)."""
     out = []
     for top in tops:
         heading = sections[top]
-        if announces(heading) or is_a_main_part(heading) or names_conclusion(heading.title):
+        if is_only_a_main_part(heading) or names_conclusion(heading.title) \
+                or stands_beside(heading):  # fmt: skip
             continue
-        if top in heads:
-            out.append(top)
+        if announces(heading) and (is_introduction(heading) or not opens_the_paper(heading)):
             continue
-        first = next((index for index in range(top + 1, len(sections))
-                      if parents[index] == top and sections[index].title.strip()),
-                     None)  # fmt: skip
-        if first is not None and announces(sections[first]):
+        if top in heads or _opens(sections, parents, top):
             out.append(top)
     return out
+
+
+def _opens(sections: list[Section], parents: list[int | None], top: int) -> bool:
+    """Whether the first section under `top`, past the labels of a title page, "Authors",
+    "Keywords", announces the paper as its opening does: a Background, the Highlights. Not a
+    statement, "Funding", nor the references, which stand beside a paper's text as well (round 3
+    of #1212)."""
+    for index in range(top + 1, len(sections)):
+        one = sections[index]
+        if one.level <= sections[top].level:
+            break
+        if parents[index] == top and one.title.strip() and not labels_a_title_page(one.title):
+            return announces(one) and not (names_statement(one.title) or one.is_references)
+    return False
 
 
 def _front(sections: list[Section], parents: list[int | None], over: int | None,

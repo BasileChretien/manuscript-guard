@@ -17137,6 +17137,10 @@ What papers converted from Word showed (see "What papers converted from Word sho
     Introduction is read as the paper's title, and its Background as the paper's opening, which
     covers nothing. Pinned by
     `tests/test_topics.py::test_the_one_chapter_with_an_opening_is_read_as_the_title`.
+  - A part of the body whose title is not read as the Methods, the Results or the Discussion,
+    "Main findings", and whose first section is a Background is read as the paper's title where no
+    other heading holds the opening, and its Background as the paper's. Pinned by
+    `tests/test_topics.py::test_a_part_of_the_body_named_in_other_words_is_read_as_the_title`.
   - The write hook asks the author before an agent's edit leaves a topic out or takes one off
     the list. A change made by a command in the shell is not seen, as for every file the hook
     watches, nor a Codex patch that deletes the file. Pinned by

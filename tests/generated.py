@@ -15463,6 +15463,12 @@ OPENS_LIKE_AN_OPENING = (
     "Background therapy with old medicines", "Introduction of old medicines into practice",
     "Abstract reasoning under old medicines", "References to old medicines in law",
 )  # fmt: skip
+#: A paper's title in each kind: its matter alone, and opening like an Introduction or a part of
+#: the body before its matter (round 3 of #1212).
+TOPIC_TITLES = (
+    "Lithium and the kidney", "Rationale and design of the lithium trial",
+    "Introduction to kidney injury by medicines", "Results of the lithium trial",
+)  # fmt: skip
 #: How a section can hold a topic's word and not print it: in a citation's key, in a bracket or
 #: not, in a comment, in a binding's name, and in where a link goes.
 TOPIC_UNPRINTED = (
@@ -15477,8 +15483,10 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     subsection; under one section of its Results, in the last of its subsections; under each
     section whose title opens like an opening one; and under another in each way that prints
     nothing. Its sections come in any order, and the paper in each shape: the sections alone,
-    under the paper's title, and under it with other headings beside it and no Abstract. With the
-    headings that cover lithium, in no order."""
+    under the paper's title, and under it with other headings beside it and no Abstract; and
+    under each kind of title with its authors first, its Background next, and neither Abstract nor
+    Introduction, beside headings over a statement and an appendix that opens like a paper. With
+    the headings that cover lithium, in no order."""
 
     def plain() -> str:
         return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
@@ -15495,14 +15503,22 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
               for at, one in enumerate(TOPIC_UNPRINTED)]  # fmt: skip
     ordered = draw(st.permutations(parts))
 
-    def under_a_title(given: list[str]) -> str:
-        return "# Lithium and the kidney\n\n" + re.sub(r"(?m)^#", "##", "\n\n".join(given)) + "\n"
+    def under_a_title(given: list[str], title: str = TOPIC_TITLES[0]) -> str:
+        return f"# {title}\n\n" + re.sub(r"(?m)^#", "##", "\n\n".join(given)) + "\n"
 
+    beside = (f"\n# Conclusion\n\n{plain()}.\n\n# Trial registration\n\n{plain()}.\n\n"
+              f"# Appendix\n\n{plain()}.\n\n# References\n")  # fmt: skip
+    opening = f"# Authors\n\n{plain()}.", *(one for one in ordered if one.startswith("# 1. "))
+    rest = [one for one in ordered if not one.startswith(
+        ("# Abstract\n", "# Introduction\n", "# **Introduction**\n", "# 1. "))]  # fmt: skip
     shapes = (
         "\n\n".join(ordered) + "\n", under_a_title(ordered),
-        under_a_title([one for one in ordered if not one.startswith("# Abstract\n")])
-        + f"\n# Conclusion\n\n{plain()}.\n\n# Trial registration\n\n{plain()}.\n\n"
-        f"# Appendix\n\n{plain()}.\n\n# References\n",
+        under_a_title([one for one in ordered if not one.startswith("# Abstract\n")]) + beside,
+        *(under_a_title([*opening, *rest], title) + beside
+          + f"\n# Additional information\n\n## Competing interests\n\n{plain()}.\n\n"
+          f"# Back matter\n\n## Acknowledgements\n\n{plain()}.\n\n# End matter\n\n## References\n\n"
+          f"# Appendix S1\n\n## Rationale\n\n{plain()}.\n"
+          for title in TOPIC_TITLES),
     )  # fmt: skip
     return shapes, ["Results", "Background", "Further drugs", *OPENS_LIKE_AN_OPENING]
 

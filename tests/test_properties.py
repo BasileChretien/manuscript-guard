@@ -3835,7 +3835,7 @@ def _a_label_that_names_a_section_ends_a_title_page(patch: pytest.MonkeyPatch) -
     docx-socio-A2's Abstract, ended a title page over its affiliations."""
     from manuscript_guard.text import title_page
 
-    patch.setattr(title_page, "_labels_a_title_page", lambda text: False)
+    patch.setattr(title_page, "labels_a_title_page", lambda text: False)
 
 
 def _prose_ends_no_title_page(patch: pytest.MonkeyPatch) -> None:
@@ -9749,9 +9749,10 @@ def test_a_topic_is_covered_where_the_paper_says_it_and_not_where_it_announces_i
     drawn: tuple[tuple[str, ...], list[str]],
 ) -> None:
     """Named under every opening heading and in a subsection of each, the topic is covered by
-    none of them, whatever stands beside the paper's title; under the Results it is, by each
-    heading over the sentence, and under a title that only opens like an opening one; and a
-    citation's key, a comment, a binding or a link's destination names nothing."""
+    none of them, whatever the paper's title says and whatever stands beside it; under the
+    Results it is, by each heading over the sentence, and under a title that only opens like an
+    opening one; and a citation's key, a comment, a binding or a link's destination names
+    nothing."""
     from generated import OPENING_HEADINGS, TOPIC_UNPRINTED
 
     from manuscript_guard.gates.topics import places
@@ -38911,6 +38912,56 @@ def _the_heading_over_the_introduction_is_no_title(patch: pytest.MonkeyPatch) ->
     patch.setattr(topics, "_opened", lambda sections, parents, tops, heads: [])
 
 
+def _a_title_that_opens_like_an_introduction_is_none(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._opened
+    patch.setattr(topics, "_opened", lambda sections, parents, tops, heads: [
+        top for top in real(sections, parents, tops, heads)
+        if not topics.announces(sections[top])])  # fmt: skip
+
+
+def _a_title_that_opens_like_a_part_of_the_body_is_none(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "is_only_a_main_part", topics.is_a_main_part)
+
+
+def _a_statement_first_under_a_heading_opens_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "names_statement", lambda title: False)
+
+
+def _the_references_first_under_a_heading_open_it(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._opens
+
+    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+        under = [index for index in range(top + 1, len(sections))
+                 if parents[index] == top and sections[index].title.strip()]  # fmt: skip
+        return real(sections, parents, top) or bool(under) and sections[under[0]].is_references
+
+    patch.setattr(topics, "_opens", opens)
+
+
+def _the_title_page_hides_the_title_s_opening(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "labels_a_title_page", lambda title: False)
+
+
+def _an_appendix_that_opens_like_a_paper_is_its_title(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._opened
+    patch.setattr(topics, "_opened", lambda sections, parents, tops, heads: [
+        *real(sections, parents, tops, heads),
+        *(top for top in tops if topics.stands_beside(sections[top])
+          and topics._opens(sections, parents, top))])  # fmt: skip
+
+
 def _a_heading_beside_the_title_hides_it(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
@@ -39062,6 +39113,17 @@ BROKEN = {
            ("a heading beside the title hides it", _a_heading_beside_the_title_hides_it),
            ("the heading over the Introduction is no title",
             _the_heading_over_the_introduction_is_no_title),
+           ("a title that opens like an Introduction is none",
+            _a_title_that_opens_like_an_introduction_is_none),
+           ("a title that opens like a part of the body is none",
+            _a_title_that_opens_like_a_part_of_the_body_is_none),
+           ("a statement first under a heading opens it",
+            _a_statement_first_under_a_heading_opens_it),
+           ("the references first under a heading open it",
+            _the_references_first_under_a_heading_open_it),
+           ("the title page hides the title's opening", _the_title_page_hides_the_title_s_opening),
+           ("an appendix that opens like a paper is its title",
+            _an_appendix_that_opens_like_a_paper_is_its_title),
        )},
     **{case: (broken, test_the_text_under_no_heading_is_a_paper_s_body_or_its_opening)
        for case, broken in (

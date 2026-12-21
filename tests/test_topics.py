@@ -358,6 +358,87 @@ def test_the_heading_that_holds_the_text_is_over_the_paper(root: Path) -> None:
         assert said(root, "submission") == [("topic-not-where-said", "fail")], where
 
 
+@pytest.mark.parametrize("title", [
+    "Medicines and the kidney", "Rationale and design of the LITHIUM trial",
+    "Background and design of a kidney registry", "Introduction to kidney injury by medicines",
+    "Rationale, design and baseline characteristics of the LITHIUM trial",
+    "Background & methods of a kidney registry", "Rationale for and design of the LITHIUM trial",
+    "Introduction et conception d'une cohorte rénale", "Results of the LITHIUM trial",
+    "Findings from a kidney registry", "Rationale and methods of a kidney registry",
+])  # fmt: skip
+@pytest.mark.parametrize("tail", [
+    "# Trial registration\n\nNCT0001.", "# Conclusion\n\nBeware.",
+    "# Additional information\n\n## Funding\n\nNone.",
+    "# Supplementary information\n\n## Abbreviations\n\nPPI, proton pump inhibitor.",
+    "# Back matter\n\n## Acknowledgements\n\nThanks.",
+    "# Other information\n\n## Author contributions\n\nAll.",
+    "# Statements\n\n## Ethics approval\n\nGranted.", "# End matter\n\n## References\n\n1. A.",
+])  # fmt: skip
+def test_the_title_is_found_whatever_it_says_and_whatever_heading_stands_beside_it(
+    root: Path, title: str, tail: str
+) -> None:
+    """Round 3 of #1212: a title that opens like an Introduction, or like a part of the body, and
+    goes on to its matter is a title; and a heading whose first section is a statement or the
+    references opens no paper."""
+    write(root, "manuscript/main.md",
+          f"# {title}\n\n## Background\n\nLithium is old.\n\n"
+          f"## Findings\n\nNephritis followed omeprazole.\n\n{tail}\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+@pytest.mark.parametrize("page", [
+    "## Authors\n\nA. Writer.", "## Affiliations\n\nA university.",
+    "## Corresponding author\n\nA. Writer.", "## Keywords\n\nkidney; medicines",
+    "## Author information\n\nA. Writer.\n\n## Keywords\n\nkidney",
+])  # fmt: skip
+@pytest.mark.parametrize("tail", ["# Conclusion\n\nBeware.", "# Trial registration\n\nNCT0001."])
+def test_the_title_s_opening_is_read_past_its_title_page(root: Path, page: str, tail: str) -> None:
+    """The authors, their affiliations or the keywords before the Background: the title's first
+    section is still its opening (round 3 of #1212)."""
+    write(root, "manuscript/main.md",
+          f"# Medicines and the kidney\n\n{page}\n\n## Background\n\nLithium is old.\n\n"
+          f"## Findings\n\nNephritis followed omeprazole.\n\n{tail}\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+@pytest.mark.parametrize(("paper", "opening"), [
+    ("# Introduction to kidney injury\n\n## Background\n\nLithium is old.\n\n## Aims\n\nTo "
+     "count.\n\n# Methods\n\nA cohort.\n\n# Results\n\nLithium and omeprazole injured two.\n",
+     "Background"),
+    ("# Rationale for this review\n\nLithium is old.\n\n# Methods\n\nA cohort.\n\n# Results\n\n"
+     "Lithium and omeprazole injured two.\n", "Rationale for this review"),
+    ("# Background\n\nLithium is old.\n\n# Methods\n\nA cohort.\n\n# Results\n\nLithium and "
+     "omeprazole injured two.\n", "Background"),
+])  # fmt: skip
+def test_a_paper_whose_sections_open_like_a_title_s_keeps_its_opening(
+    root: Path, paper: str, opening: str
+) -> None:
+    """Round 3 of #1212: the Results cover the topic and the opening does not, whether the
+    opening heading is the title or the paper's Introduction."""
+    write(root, "manuscript/main.md", paper)
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Results"),
+                                  lithium_covered("Results")(topics)))  # fmt: skip
+    assert said(root, "submission") == []
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Results"),
+                                  lithium_covered(opening)(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+def test_an_appendix_that_opens_like_a_paper_keeps_its_background(root: Path) -> None:
+    """A protocol in a supplement, beside another appendix: no appendix is the title, and the
+    protocol's Background is its own (round 3 of #1212)."""
+    write(root, "manuscript/supplementary/s1.md",
+          "# Appendix S1. Protocol\n\n## Background\n\nLithium is common.\n\n## Design\n\n"
+          "Lithium again.\n\n# Appendix S2. Search strategy\n\nx.\n")  # fmt: skip
+    for where in ("Appendix S1. Protocol", "Background"):
+        changed(root, lithium_covered(where))
+        assert said(root, "submission") == [], where
+
+
 def test_a_section_with_its_own_background_is_no_title(root: Path) -> None:
     """A Background first under one heading of several is a section's own, where another heading
     holds the paper's opening, or a part of the body holds it."""
@@ -366,6 +447,11 @@ def test_a_section_with_its_own_background_is_no_title(root: Path) -> None:
         "# Findings\n\nOmeprazole.\n",
         "# Abstract\n\nOld.\n\n# Results\n\n## Background\n\nLithium.\n\n## Rates\n\nx.\n\n"
         "# Findings\n\nOmeprazole.\n",
+        # Round 3: nothing else at the top tells the paper's sections from a title.
+        *(f"# {part}\n\n## Background\n\nLithium.\n\n## Data\n\nx.\n\n# Findings\n\nOmeprazole.\n\n"
+          "# Conclusion\n\nNone.\n" for part in (
+              "Methods", "Results", "Discussion", "2. Patients and methods", "Statistical methods",
+              "Study design and methods", "Results of the study", "Results and discussion")),
     ):
         write(root, "manuscript/main.md", paper)
         changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
@@ -379,6 +465,17 @@ def test_the_one_chapter_with_an_opening_is_read_as_the_title(root: Path) -> Non
           "# Lithium\n\n## Background\n\nLithium is old.\n\n## Toxicity\n\nNephritis.\n\n"
           "# Statins\n\n## Toxicity\n\nOmeprazole.\n")  # fmt: skip
     changed(root, lambda topics: (topics[0]["covered"].update(where="Statins"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+def test_a_part_of_the_body_named_in_other_words_is_read_as_the_title(root: Path) -> None:
+    """Known gaps: "Main findings" is no Results to the package, and its Background covers
+    nothing, though it is the section's own."""
+    write(root, "manuscript/main.md",
+          "# Main findings\n\n## Background\n\nLithium.\n\n## Data\n\nx.\n\n# Findings\n\n"
+          "Omeprazole.\n\n# Conclusion\n\nNone.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
                                   lithium_covered("Background")(topics)))  # fmt: skip
     assert said(root, "submission") == [("topic-not-where-said", "fail")]
 

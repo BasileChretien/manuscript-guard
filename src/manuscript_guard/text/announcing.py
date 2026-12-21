@@ -50,6 +50,14 @@ _REFERENCE_WORDS = _OF_THE_PAPER | {
     "suggested", "additional", "reading", "supplementary", "supplemental", "supplement", "online",
     "appendix", "methods", "main", "text", "included",
 }  # fmt: skip
+#: What a part of the body's title says beside its name: "Patients and methods", "Results of the
+#: study". Not "Results of the LITHIUM trial", a paper's title.
+_PART_WORDS = _OF_THE_PAPER | {
+    "methods", "method", "methodology", "materials", "material", "patients", "participants",
+    "subjects", "population", "setting", "data", "sources", "design", "statistical", "analysis",
+    "analyses", "experimental", "procedures", "results", "result", "findings", "discussion",
+    "conclusions", "conclusion", "main",
+}  # fmt: skip
 _WORD = re.compile(r"[^\W\d_]+")
 #: A subtitle, after which a title says what it likes: "Introduction: old medicines", or a note in
 #: brackets that ends it.
@@ -165,7 +173,16 @@ def is_a_main_part(section: Section) -> bool:
     return names_methods(title) or names_results(title) or names_discussion(title)
 
 
+def is_only_a_main_part(section: Section) -> bool:
+    """Whether a section is the Methods, the Results or the Discussion and its title says no
+    more: "2. Patients and methods", "Results of the study"; not "Results of the LITHIUM trial"
+    nor "Rationale and methods of a kidney registry", which title papers (round 3 of #1212)."""
+    words = _WORD.findall(plain(section.title).casefold())
+    return is_a_main_part(section) and _PART_WORDS.issuperset(words)
+
+
 __all__ = [
     "announces", "announces_anywhere", "holds_the_text", "is_a_main_part", "is_abstract",
-    "is_called_introduction", "is_introduction", "opens_the_paper", "stands_beside",
+    "is_called_introduction", "is_introduction", "is_only_a_main_part", "opens_the_paper",
+    "stands_beside",
 ]  # fmt: skip

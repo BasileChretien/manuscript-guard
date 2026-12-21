@@ -98,10 +98,14 @@ paper it gets wrong either fails for a topic it covers or passes for one it drop
 - An Introduction or an Abstract announces wherever it stands, a chapter's too. The others do as
   sections of the paper's own, under its typed title or under nothing.
 - The typed title is the heading over the paper's opening: the one at the top that holds its
-  Introduction or its Abstract, or whose first section announces, a Background, the Highlights. A
-  Conclusion, a trial's registration or any other heading may stand beside it and change nothing.
-  Without such a heading, the title is the one heading over the paper's sections, references, an
-  appendix, tables and a journal's statements beside it.
+  Introduction or its Abstract, or whose first section past the authors and the keywords
+  announces, a Background, the Highlights. A statement or the references first under a heading
+  open nothing. The title may open like an Introduction or a part of the body before its matter,
+  "Rationale and design of the LITHIUM trial", "Results of the LITHIUM trial"; a part so named and
+  no more, "Patients and methods", and an appendix are never the title. A Conclusion, a trial's
+  registration or any other heading may stand beside it and change nothing. Without such a
+  heading, the title is the one heading over the paper's sections, references, an appendix,
+  tables and a journal's statements beside it.
 - **Text under no heading** is what a letter is made of, and `where` calls it `main text`, or
   `supplement` in a supplement. Where a paper's Methods, or sections longer than that text, come
   after it, it is the paper's Introduction without its heading, as some journals print one, and

@@ -17142,6 +17142,11 @@ What papers converted from Word showed (see "What papers converted from Word sho
     protocol" over "Design" and "Rationale", opens too, and of two headings that open, neither is
     the title: the title's Background then covers. Pinned by
     `tests/test_topics.py::test_a_heading_beside_the_title_with_an_opening_of_its_own_loses_the_title`.
+  - Beside an Abstract at the top, a title that holds no Abstract or Introduction of its own
+    opens only with its first section past a title page's labels, the statements and the
+    references: front matter of another name first, "Abbreviations and acronyms", hides it, and
+    its Background covers. Pinned by
+    `tests/test_topics.py::test_front_matter_of_another_name_hides_the_title_beside_an_abstract`.
   - A part of the body whose title is not read as the Methods, the Results or the Discussion,
     "Main findings", and that holds a Background is read as the paper's title where no other
     heading holds the opening, and its Background as the paper's. Pinned by

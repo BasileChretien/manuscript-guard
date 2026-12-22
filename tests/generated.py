@@ -15487,8 +15487,9 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     under it with other headings beside it and no Abstract; and under each kind of title with its
     front matter first, its Background next, and neither Abstract nor Introduction, beside
     headings over a statement, key words, a part of the body or a conclusion before an opening
-    one, and an appendix that opens like a paper. With the headings that cover lithium, in no
-    order."""
+    one, and an appendix that opens like a paper; and under each kind of title beside an Abstract
+    at the top, before it or after it, or beside one in French while it holds its own Abstract
+    after front matter. With the headings that cover lithium, in no order."""
 
     def plain() -> str:
         return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
@@ -15518,6 +15519,17 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
                *(one for one in ordered if one.startswith("# 1. ")))  # fmt: skip
     rest = [one for one in ordered if not one.startswith(
         ("# Abstract\n", "# Introduction\n", "# **Introduction**\n", "# 1. "))]  # fmt: skip
+    # Beside an Abstract at the top, before the title or after it, or beside one in French while
+    # the title holds its own Abstract after front matter of any name (round 6 of #1212).
+    abstract = next(one for one in ordered if one.startswith("# Abstract\n"))
+    labelled = (f"# Authors\n\n{plain()}.", f"# Abbreviations\n\n{plain()}.",
+                *(one for one in ordered if one.startswith("# 1. ")))  # fmt: skip
+    beside_abstracts = (
+        lambda title: f"{abstract}\n\n" + under_a_title([*labelled, *rest], title) + beside,
+        lambda title: under_a_title([*labelled, *rest], title) + f"\n{abstract}\n" + beside,
+        lambda title: f"# Abstract in French\n\n{said()}\n\n" + under_a_title(
+            [f"# Preprint\n\n{plain()}.", abstract, *labelled, *rest], title) + beside,
+    )  # fmt: skip
     shapes = (
         "\n\n".join(ordered) + "\n", under_a_title(ordered),
         "\n\n".join(one for one in ordered if not one.startswith(
@@ -15531,6 +15543,7 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
           f"# End matter\n\n## References\n\n"
           f"# Appendix S1\n\n## Rationale\n\n{plain()}.\n"
           for title in TOPIC_TITLES),
+        *(beside_abstracts[at % 3](title) for at, title in enumerate(TOPIC_TITLES)),
     )  # fmt: skip
     return shapes, ["Results", "Background", "Further drugs", "Key points", *OPENS_LIKE_AN_OPENING]
 

@@ -101,7 +101,9 @@ paper it gets wrong either fails for a topic it covers or passes for one it drop
   Introduction or its Abstract, or under which a section that opens the paper, a Background, the
   Highlights, comes before any part of its body or its conclusion. What comes before it is read
   past whatever it is called, the authors, the abbreviations, a trial's registration, a preprint;
-  a heading over those alone opens nothing, and beside an Abstract at the top none is the title.
+  a heading over those alone opens nothing. Beside an Abstract at the top, where the paper's
+  sections may stand too, a title that holds no Abstract or Introduction of its own opens with
+  its first section past a title page's labels, the statements and the references (Known gaps).
   The title may open like an Introduction or a part of the body before its matter, "Rationale and
   design of the LITHIUM trial", "Results of the LITHIUM trial"; a part so named and no more,
   "Patients and methods", and an appendix are never the title. A Conclusion, a trial's

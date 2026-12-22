@@ -524,6 +524,53 @@ def test_a_part_of_the_body_named_in_other_words_is_read_as_the_title(root: Path
     assert said(root, "submission") == [("topic-not-where-said", "fail")]
 
 
+@pytest.mark.parametrize("page", ["", "## Authors\n\nA. Writer.\n\n## Abbreviations\n\nPPI.\n\n"])
+@pytest.mark.parametrize("layout", [
+    "# Abstract\n\nOld medicines.\n\n{title}", "{title}\n# Abstract\n\nOld medicines.\n",
+    "# Abstract in French\n\nVieux.\n\n{title}",
+])  # fmt: skip
+def test_a_title_beside_an_abstract_at_the_top_is_the_title(
+    root: Path, layout: str, page: str
+) -> None:
+    """Round 6 of #1212: an Abstract at the top, before the title or after it, hid the title,
+    and its Background covered; the title holds its own Abstract beside one in French."""
+    own = "## Abstract\n\nOld.\n\n" if "French" in layout else ""
+    title = (f"# Medicines and the kidney\n\n{own}{page}## Background\n\nLithium is old.\n\n"
+             "## Findings\n\nNephritis followed omeprazole.\n")  # fmt: skip
+    write(root, "manuscript/main.md", layout.format(title=title))
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+@pytest.mark.parametrize("own", ["## Abstract\n\nOld.", "## Introduction\n\nOld."])
+def test_a_title_that_holds_its_own_abstract_beside_another_is_the_title(
+    root: Path, own: str
+) -> None:
+    """Beside an Abstract in French at the top, the title that holds its own Abstract or its
+    Introduction is the title, whatever comes before it (round 6 of #1212)."""
+    write(root, "manuscript/main.md",
+          "# Abstract in French\n\nVieux.\n\n# Medicines and the kidney\n\n## Abbreviations and "
+          f"acronyms\n\nPPI.\n\n{own}\n\n## Background\n\nLithium is old.\n\n## Findings\n\n"
+          "Nephritis followed omeprazole.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+def test_front_matter_of_another_name_hides_the_title_beside_an_abstract(root: Path) -> None:
+    """Known gaps: beside an Abstract at the top, the title's opening is its first section past
+    a title page's labels, the statements and the references, and "Abbreviations and acronyms"
+    is none of them: the title's Background covers."""
+    write(root, "manuscript/main.md",
+          "# Abstract\n\nOld medicines.\n\n# Medicines and the kidney\n\n## Abbreviations and "
+          "acronyms\n\nPPI.\n\n## Background\n\nLithium is old.\n\n## Findings\n\n"
+          "Nephritis followed omeprazole.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == []
+
+
 @pytest.mark.parametrize("own", ["Key points", "Background"])
 def test_a_chapter_beside_the_abstract_is_no_title(root: Path, own: str) -> None:
     """With the Abstract at the top, the paper's sections are at the top too: a chapter whose

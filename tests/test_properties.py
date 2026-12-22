@@ -38938,10 +38938,11 @@ def _the_references_first_under_a_heading_open_it(patch: pytest.MonkeyPatch) -> 
 
     real = topics._opens
 
-    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+    def opens(sections: list[Any], parents: list[int | None], top: int, **how: bool) -> bool:
         under = [index for index in range(top + 1, len(sections))
                  if parents[index] == top and sections[index].title.strip()]  # fmt: skip
-        return real(sections, parents, top) or bool(under) and sections[under[0]].is_references
+        return real(sections, parents, top, **how) or bool(under) and sections[
+            under[0]].is_references  # fmt: skip
 
     patch.setattr(topics, "_opens", opens)
 
@@ -38951,11 +38952,11 @@ def _a_statement_under_the_title_hides_its_opening(patch: pytest.MonkeyPatch) ->
 
     real = topics._opens
 
-    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+    def opens(sections: list[Any], parents: list[int | None], top: int, **how: bool) -> bool:
         under = [index for index in range(top + 1, len(sections))
                  if parents[index] == top and sections[index].title.strip()
                  and not topics.labels_a_title_page(sections[index].title)]  # fmt: skip
-        return real(sections, parents, top) and not (
+        return real(sections, parents, top, **how) and not (
             under and topics.names_statement(sections[under[0]].title))  # fmt: skip
 
     patch.setattr(topics, "_opens", opens)
@@ -38964,7 +38965,7 @@ def _a_statement_under_the_title_hides_its_opening(patch: pytest.MonkeyPatch) ->
 def _front_matter_of_another_name_hides_the_title_s_opening(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
-    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+    def opens(sections: list[Any], parents: list[int | None], top: int, **how: bool) -> bool:
         under = [index for index in range(top + 1, len(sections))
                  if parents[index] == top and sections[index].title.strip() and not (
                      topics.labels_a_title_page(sections[index].title)
@@ -38978,12 +38979,49 @@ def _front_matter_of_another_name_hides_the_title_s_opening(patch: pytest.Monkey
 def _nothing_ends_what_is_read_under_a_heading(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
-    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+    def opens(sections: list[Any], parents: list[int | None], top: int, **how: bool) -> bool:
         return any(parents[index] == top and topics.announces(one) and not (
             topics.labels_a_title_page(one.title) or topics.names_statement(one.title)
             or one.is_references) for index, one in enumerate(sections))  # fmt: skip
 
     patch.setattr(topics, "_opens", opens)
+
+
+def _a_title_beside_an_abstract_is_none(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._opens
+
+    def opens(sections: list[Any], parents: list[int | None], top: int, *,
+              first: bool = False) -> bool:  # fmt: skip
+        return not first and real(sections, parents, top)
+
+    patch.setattr(topics, "_opens", opens)
+
+
+def _a_title_that_holds_its_abstract_beside_another_opens_like_any(
+    patch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.gates import topics
+
+    real, real_opened = topics._over_all, topics._opened
+
+    def over_all(sections: list[Any], parents: list[int | None], *, typed: bool) -> int | None:
+        tops = [index for index, one in enumerate(sections)
+                if parents[index] is None and one.title.strip()]  # fmt: skip
+        heads = {parents[index] for index, one in enumerate(sections)
+                 if topics.is_abstract(one) or topics.is_called_introduction(one)}  # fmt: skip
+        opened = real_opened(sections, parents, tops, heads)
+        if not (len(opened) == 1 and any(topics.is_abstract(sections[top]) for top in tops)
+                and not topics._opens(sections, parents, opened[0], first=True)):  # fmt: skip
+            return real(sections, parents, typed=typed)
+        topics._opened = lambda *given: []
+        try:
+            return real(sections, parents, typed=typed)
+        finally:
+            topics._opened = real_opened
+
+    patch.setattr(topics, "_over_all", over_all)
 
 
 def _a_chapter_beside_the_abstract_is_a_title(patch: pytest.MonkeyPatch) -> None:
@@ -39185,6 +39223,9 @@ BROKEN = {
            ("nothing ends what is read under a heading",
             _nothing_ends_what_is_read_under_a_heading),
            ("a chapter beside the Abstract is a title", _a_chapter_beside_the_abstract_is_a_title),
+           ("a title beside an Abstract is none", _a_title_beside_an_abstract_is_none),
+           ("a title that holds its Abstract beside another opens like any",
+            _a_title_that_holds_its_abstract_beside_another_opens_like_any),
            ("an appendix that opens like a paper is its title",
             _an_appendix_that_opens_like_a_paper_is_its_title),
        )},

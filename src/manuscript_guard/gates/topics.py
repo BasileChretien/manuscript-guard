@@ -242,7 +242,10 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
     title of a paper, where it is `typed` first, and not of a supplement, whose one table it may
     name. What has an Abstract or an Introduction under it announces nothing, though it is called
     "Introduction to kidney injury"; and the one heading that opens the paper is the title,
-    whatever stands beside it but an Abstract, beside which the paper's sections stand."""
+    whatever stands beside it. Beside an Abstract at the top, the paper's sections may stand
+    there too, and a title that holds no Abstract or Introduction of its own opens with its
+    first section past what `_opens` reads past: a chapter whose own Key points come later is no
+    title (rounds 5 and 6 of #1212)."""
     tops = [index for index, one in enumerate(sections)
             if parents[index] is None and one.title.strip()]  # fmt: skip
     abstracts = [top for top in tops if is_abstract(sections[top])]
@@ -251,7 +254,8 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
     if any(is_introduction(sections[top]) for top in tops if top not in heads):
         return None
     opened = _opened(sections, parents, tops, heads)
-    if len(opened) == 1 and not abstracts:
+    if len(opened) == 1 and (not abstracts or opened[0] in heads
+                             or _opens(sections, parents, opened[0], first=True)):  # fmt: skip
         return opened[0]
     own = [top for top in tops if top in heads or not (
         announces(sections[top]) or stands_beside(sections[top]))]  # fmt: skip
@@ -272,9 +276,9 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
 
 def _opened(sections: list[Section], parents: list[int | None], tops: list[int],
             heads: set[int | None]) -> list[int]:  # fmt: skip
-    """The headings at the top that hold the paper's Introduction or Abstract, or whose first
-    section opens the paper (`_opens`): such a heading is its title, whatever else stands at its
-    level, "Conclusion", "Trial registration" (rounds 1 and 2 of #1212). Not a part of the body
+    """The headings at the top that hold the paper's Introduction or Abstract, or under which a
+    section opens the paper (`_opens`): such a heading is its title, "Conclusion", "Trial
+    registration" beside it (rounds 1 and 2 of #1212). Not a part of the body
     nor an appendix, whose Background is its own, nor one that only announces, "Introduction";
     but one that opens like an Introduction or a part and goes on to its matter, "Rationale and
     design of the LITHIUM trial", "Results of the LITHIUM trial", may be a title (round 3)."""
@@ -291,24 +295,26 @@ def _opened(sections: list[Section], parents: list[int | None], tops: list[int],
     return out
 
 
-def _opens(sections: list[Section], parents: list[int | None], top: int) -> bool:
+def _opens(sections: list[Section], parents: list[int | None], top: int, *,
+           first: bool = False) -> bool:
     """Whether a section under `top` opens the paper, a Background, the Highlights, before any
     part of its body or its conclusion. What a manuscript puts under its title before its
     opening is read past whatever it is called, "Authors", "Funding", "Trial registration
     number", "Preprint": a list of their names missed one in each round (rounds 3 to 5 of
     #1212, Basile, 2026-12-22). A title page's label, a statement and the references announce
     and open nothing, so a heading over those alone, "Additional information" over "Funding",
-    opens nothing."""
+    opens nothing. With `first`, only those are read past (round 6)."""
     for index in range(top + 1, len(sections)):
         one = sections[index]
         if one.level <= sections[top].level:
             break
         if parents[index] != top or not one.title.strip():
             continue
-        if announces(one) and not (labels_a_title_page(one.title) or names_statement(one.title)
-                                   or one.is_references):  # fmt: skip
+        read_past = labels_a_title_page(one.title) or names_statement(one.title) \
+            or one.is_references  # fmt: skip
+        if announces(one) and not read_past:
             return True
-        if is_a_main_part(one) or names_conclusion(one.title):
+        if (first and not read_past) or is_a_main_part(one) or names_conclusion(one.title):
             break
     return False
 

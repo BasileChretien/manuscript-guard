@@ -21,6 +21,7 @@ import re
 from manuscript_guard.auditing.undefined import Listed, gathered
 from manuscript_guard.findings import Finding
 from manuscript_guard.gates.code_names import CODE, GATE
+from manuscript_guard.said import say
 
 #: G14's message for one name, "'hr_adj' is written with underscores, ...", "'age_group' is
 #: the name of a variable in the data dictionary, ...", "'ror.point' is a key of the results
@@ -53,11 +54,12 @@ def _message(names: list[str]) -> str:
     """"3 names are written the way names in code are, as G14 reads the paper: 'x_a' here,
     then y_b, z_c": the first quoted, so that a comment on the .docx is anchored on it
     (`auditing.commented.words_of`)."""
-    count = len(names)
-    said = ("names are written the way names in code are" if count != 1
-            else "name is written the way a name in code is")  # fmt: skip
-    message = f"{count} {said}, as G14 reads the paper: '{names[0]}' here"
-    return message + (", then " + ", ".join(names[1:]) if names[1:] else "")
+    return say(
+        "1 name is written the way a name in code is, as G14 reads the paper: '{name}' here"
+        if len(names) == 1 else
+        "{count} names are written the way names in code are, as G14 reads the paper: '{name}' "
+        "here, then {rest}",
+        count=len(names), name=names[0], rest=names[1:])  # fmt: skip
 
 
 def _made(mine: list[tuple[str, Finding]]) -> Listed:

@@ -17021,6 +17021,9 @@ What papers converted from Word showed (see "What papers converted from Word sho
     So it does for a gate's finding whose words `audit` changes, as one that names paper.yaml.
     Pinned by `tests/test_finding_patterns.py::test_no_file_gains_a_message_without_a_pattern` and
     `tests/test_said.py::test_a_gate_s_finding_keeps_its_pattern_in_an_audit`.
+  - What `import` says of a paragraph it leaves as it was, and the questions `setup` asks, are not
+    findings: they have no pattern, and the count does not hold them. Pinned by
+    `tests/test_finding_patterns.py::test_a_call_is_of_the_class_its_own_file_means`.
   - A value given with a pattern may itself hold English words, which a translation then shows
     as they are: what breaks a paragraph ("display maths"), for instance. The count does not see
     them (round 1 of #1204). Pinned by

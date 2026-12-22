@@ -11,7 +11,9 @@ list and a front end can tell what has no translation yet. The file is never edi
 
 A message or a hint is what is given as one to `Finding` or `Question`, or to a class or a
 function that takes a `code` and a `message` (an item of the audit's report, a gate's own
-helper), or what `dataclasses.replace` puts in the place of a finding's own, read through a
+helper), or to a class made from one of these, each the one its own file defines or imports
+with `from` under that name or another (one called through a module imported whole is read by
+its name alone), or what `dataclasses.replace` puts in the place of a finding's own, read through a
 conditional, an `or`, a name bound in the function or the module, a dictionary's values and
 what a helper returns. One made any other way, as an f-string, has no pattern: it is counted in
 `tests/data/findings_left.json` by its file. This command lowers those counts and never raises
@@ -64,6 +66,11 @@ class Module:
     says: bool = False
     #: The names it gives `dataclasses.replace`.
     replaces: frozenset[str] = frozenset()
+    #: The classes and functions it defines, and the package's module each name it imports is
+    #: taken from, with the name it has there: a call is of the one its own file means
+    #: (`Reader._takes`).
+    defines: frozenset[str] = frozenset()
+    sources: dict[str, tuple[Module, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -107,6 +114,9 @@ def _module(path: Path, codes) -> Module:
     made = Module(path, tree, walk=codes.Walk())
     made.says = "say" in _imported(tree, "manuscript_guard.said", "say")
     made.replaces = _imported(tree, "dataclasses", "replace")
+    made.defines = frozenset(
+        node.name for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)))  # fmt: skip
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
@@ -137,15 +147,19 @@ class Reader:
             for name, parts in module.takes.items():
                 if not name.startswith("_"):
                     self.takes.setdefault(name, parts)
-        self.takes["Question"] = self.takes["Finding"]
         #: The function and the module each returned sentence is written in.
         self._homes: dict[ast.expr, tuple[ast.AST, Module]] = {}
         named = {finding_codes._module_of(m.path, src)[0]: m for m in self.modules}
         if "manuscript_guard.said" in named:  # `anded` and `in_turn` are made beside `say`
             named["manuscript_guard.said"].says = True
-        for _ in range(3):  # a helper imported from a module that imports it
+        # A helper imported from a module that imports it, a class made from one made from a
+        # finding's: until nothing more is learnt.
+        learnt = -1
+        while learnt != (learnt := sum(len(module.takes) for module in self.modules)):
             for module in self.modules:
                 self._borrow(module, named)
+            for module in self.modules:
+                self._inherit(module)
         for module in self.modules:
             module.functions = self._functions(module, named)
             for name, held in module.functions.items():
@@ -169,10 +183,26 @@ class Reader:
             source = self.codes._source_of(node, where, package)
             for alias in node.names:
                 name = alias.asname or alias.name
+                if source in named:
+                    module.sources.setdefault(name, (named[source], alias.name))
                 if f"{source}.{alias.name}" in named:
                     module.modules[name] = named[f"{source}.{alias.name}"]
                 elif source in named and alias.name in named[source].takes:
                     module.takes.setdefault(name, named[source].takes[alias.name])
+
+    def _inherit(self, module: Module) -> None:
+        """A class made from one that takes a message, `Question` from `Finding`, takes it where
+        its base does: what a subclass adds comes after."""
+        for node in ast.walk(module.tree):
+            if not isinstance(node, ast.ClassDef) or node.name in module.takes:
+                continue
+            for base in node.bases:
+                parts = self._takes(ast.Call(func=base, args=[], keywords=[]), module)
+                if parts is not None:
+                    module.takes[node.name] = parts
+                    if not node.name.startswith("_"):
+                        self.takes.setdefault(node.name, parts)
+                    break
 
     def _takes(self, call: ast.Call, module: Module) -> dict[str, int | None] | None:
         """Where a call takes a finding's message and hint, or None where it takes none."""
@@ -183,7 +213,25 @@ class Reader:
             home = module.modules.get(func.value.id)
             if home is not None and name in home.takes:
                 return home.takes[name]
-        return module.takes.get(name) or self.takes.get(name)
+            if home is not None and self._own(home, name):
+                return None
+        if name in module.takes:
+            return module.takes[name]
+        # A name its own file defines, or imports from the file that defines it, is that one and
+        # no other of the package's by that name: `merge.Refusal` takes no message, as
+        # `text/latex/mask.Refusal` does.
+        if self._own(module, name):
+            return None
+        return self.takes.get(name)
+
+    def _own(self, module: Module, name: str, depth: int = 0) -> bool:
+        """Whether `name` is, in `module`, a class or a function of the package's: defined
+        there, or imported from where it is, under another name or through a package that
+        imports it in its turn."""
+        if name in module.defines:
+            return True
+        found = module.sources.get(name)
+        return found is not None and depth < 8 and self._own(*found, depth + 1)
 
     def _functions(self, module: Module, named: dict[str, Module]) -> dict:
         """Each function a call in the module can name, its own or one it imports from the

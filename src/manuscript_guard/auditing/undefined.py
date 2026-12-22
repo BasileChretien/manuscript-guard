@@ -40,6 +40,7 @@ from pathlib import Path
 
 from manuscript_guard.findings import INFO, Finding, posix_path
 from manuscript_guard.keys import NONE, Keyed
+from manuscript_guard.said import anded, say
 from manuscript_guard.shipped import shipped_yaml
 
 #: The code of G14's warning for one short form used and not defined.
@@ -57,8 +58,8 @@ _SAID = re.compile(r"^(?P<form>\S+) is used (?:once|\d+ times) in the "
                    rf"(?P<scope>{'|'.join(_SCOPES)}) as G14 reads it, and not defined there")
 #: What the question asks, and how it is answered, after the forms it lists: on the page,
 #: "Words to leave alone" for `--known` (`reader._ON_THE_PAGE`).
-ASK = ("Do any of them need defining? Define each your readers may not know, at its first "
-       "use; pass those they know with `--known A B C`.")  # fmt: skip
+ASK = say("Do any of them need defining? Define each your readers may not know, at its first "
+          "use; pass those they know with `--known A B C`.")  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -169,12 +170,23 @@ def exempt() -> frozenset[str]:
 
 
 def _sources() -> str:
-    names = _list()[1]
-    return ", ".join(names[:-1]) + f" and {names[-1]}" if len(names) > 1 else "".join(names)
+    return _phrase(list(_list()[1]))
 
 
 def _phrase(forms: list[str]) -> str:
-    return ", ".join(forms[:-1]) + f" and {forms[-1]}" if len(forms) > 1 else "".join(forms)
+    """"A, B and C": the forms but the last as a list, said with commas."""
+    if len(forms) > 1:
+        return say("{forms} and {last}", forms=forms[:-1], last=forms[-1])
+    return "".join(forms)
+
+
+#: The parts of a paper G14 reads apart from the main text, as a form's place names them.
+_THE = {"abstract": say("the abstract"), "supplement": say("the supplement")}
+
+
+def _in(scopes: list[str]) -> str:
+    """"the abstract and the supplement": where a form is left undefined."""
+    return anded([_THE.get(scope) or say("the {scope}", scope=scope) for scope in scopes])
 
 
 def _said(form: str, scopes: list[str]) -> str:
@@ -182,7 +194,7 @@ def _said(form: str, scopes: list[str]) -> str:
     undefined, said so, as G14 reads those apart from the main text."""
     if "main text" in scopes:
         return form
-    return f"{form} (in the {' and the '.join(scopes)})"
+    return say("{form} (in {scopes})", form=form, scopes=_in(scopes))
 
 
 def _message(forms: list[tuple[str, Finding]], passed: list[str]) -> str:
@@ -196,15 +208,30 @@ def _message(forms: list[tuple[str, Finding]], passed: list[str]) -> str:
         scopes.setdefault(form, []).append(said["scope"] if said else "main text")
     named = [_said(form, where) for form, where in scopes.items()]
     first = next(iter(scopes))
-    count = len(scopes)
-    message = (f"{count} short form{'s are' if count != 1 else ' is'} used and never defined "
-               f"as G14 reads the paper: '{first}'{named[0][len(first):]} here")  # fmt: skip
-    if named[1:]:
-        message += ", then " + ", ".join(named[1:])
-    if passed:
-        message += (f"; {len(passed)} more passed over ({_phrase(passed)}), being on the list "
-                    f"of short forms that {_sources()} say need no definition")  # fmt: skip
-    return f"{message}. {ASK}"
+    count, alone = len(scopes), "main text" in scopes[first]
+    head = say(
+        ("1 short form is used and never defined as G14 reads the paper: '{form}' here"
+         if count == 1 else
+         "{count} short forms are used and never defined as G14 reads the paper: '{form}' here")
+        if alone else
+        ("1 short form is used and never defined as G14 reads the paper: '{form}' (in {scopes}) "
+         "here"
+         if count == 1 else
+         "{count} short forms are used and never defined as G14 reads the paper: '{form}' (in "
+         "{scopes}) here"),
+        count=count, form=first, scopes="" if alone else _in(scopes[first]))  # fmt: skip
+    more = passed and say(
+        "1 more passed over ({forms}), being on the list of short forms that {sources} say "
+        "need no definition"
+        if len(passed) == 1 else
+        "{count} more passed over ({forms}), being on the list of short forms that {sources} "
+        "say need no definition",
+        count=len(passed), forms=_phrase(passed), sources=_sources())  # fmt: skip
+    return say(
+        ("{head}, then {rest}; {more}. {ask}" if more else "{head}, then {rest}. {ask}")
+        if named[1:] else
+        ("{head}; {more}. {ask}" if more else "{head}. {ask}"),
+        head=head, rest=named[1:], more=more or "", ask=ASK)  # fmt: skip
 
 
 def one_finding(found: list[Finding]) -> list[Finding]:
@@ -264,11 +291,14 @@ def _noted(mine: list[tuple[str, Finding]], passed: list[str]) -> Undefined:
     which, and by which list, at the first use of the first, the first quoted for the copy
     with comments to stand on."""
     first = mine[0][1]
-    rest = f", then {_phrase(passed[1:])}" if passed[1:] else ""
     count = len(passed)
-    message = (f"{count} short form{'s' if count != 1 else ''} used and not defined "
-               f"{'were' if count != 1 else 'was'} passed over: '{passed[0]}' here{rest}, "
-               f"being on the list of short forms that {_sources()} say need no definition")
+    message = say(
+        "1 short form used and not defined was passed over: '{form}' here, being on the list of "
+        "short forms that {sources} say need no definition"
+        if count == 1 else
+        "{count} short forms used and not defined were passed over: '{form}' here, then {rest}, "
+        "being on the list of short forms that {sources} say need no definition",
+        count=count, form=passed[0], rest=_phrase(passed[1:]), sources=_sources())  # fmt: skip
     return Undefined(gate="G14", code=PASSED, message=message, severity=INFO,
                      path=first.path, line=first.line, col=first.col, context=first.context,
                      hint=None, forms=(), passed_over=tuple(passed))  # fmt: skip

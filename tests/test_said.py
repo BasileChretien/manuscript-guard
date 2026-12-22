@@ -314,6 +314,45 @@ def test_the_abstract_s_questions_and_notes_give_their_pattern() -> None:
         "values": {"title": "Findings"}}  # fmt: skip
 
 
+def test_the_forms_and_names_the_audit_lists_give_their_pattern() -> None:
+    """The audit's one finding on the short forms left undefined, its note where each is on the
+    list, and its one finding on the names from the code: a form, a name, where each is left
+    undefined, the forms passed over and the list's sources are values."""
+    from manuscript_guard.auditing import code_names, undefined
+
+    def form(name: str, scope: str) -> Finding:
+        return Finding(gate="G14", code=undefined.CODE, severity="WARN", path="m.md", line=3,
+                       message=f"{name} is used 2 times in the {scope} as G14 reads it, and "
+                               "not defined there")  # fmt: skip
+
+    (one,) = undefined.one_finding(
+        [form("XYZ", "abstract"), form("XYZ", "supplement"), form("QQQ", "main text"),
+         form("HIV", "main text")])  # fmt: skip
+    said = made_of(one.message)
+    assert said["pattern"] == "{head}, then {rest}; {more}. {ask}"
+    assert said["values"]["head"] == {
+        "pattern": "{count} short forms are used and never defined as G14 reads the paper: "
+                   "'{form}' (in {scopes}) here",
+        "values": {"count": 2, "form": "XYZ", "scopes": {
+            "pattern": "{first} and {rest}",
+            "values": {"first": {"pattern": "the abstract", "values": {}},
+                       "rest": {"pattern": "the supplement", "values": {}}}}}}  # fmt: skip
+    assert said["values"]["rest"] == ["QQQ"]
+    assert said["values"]["more"]["pattern"].startswith("1 more passed over ({forms})")
+    assert said["values"]["ask"]["pattern"] == undefined.ASK
+    (noted,) = undefined.one_finding([form("HIV", "main text"), form("MRI", "main text")])
+    assert made_of(noted.message)["values"]["rest"] == "MRI"
+    assert made_of(noted.message)["pattern"].startswith(
+        "{count} short forms used and not defined were passed over: '{form}' here, then {rest}")
+    names = [Finding(gate="G14", code=code_names.CODE, severity="WARN", path="m.md", line=3,
+                     message=f"'{name}' is written with underscores") for name in ("a_b", "c_d")]
+    (listed,) = code_names.one_finding(names)
+    assert made_of(listed.message) == {
+        "pattern": "{count} names are written the way names in code are, as G14 reads the "
+                   "paper: '{name}' here, then {rest}",
+        "values": {"count": 2, "name": "a_b", "rest": ["c_d"]}}  # fmt: skip
+
+
 def test_a_conflict_with_the_abstract_says_its_place_apart(tmp_path, capsys) -> None:
     paper = tmp_path / "paper.md"
     paper.write_text("# Abstract\n\nThe odds ratio was 1.52 (95% CI 1.10 to 2.10).\n\n"

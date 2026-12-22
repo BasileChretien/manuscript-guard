@@ -47,10 +47,16 @@ from it, and a front end can tell what has no translation yet, and shows the Eng
 hints of each file have no pattern yet. A test fails where a file has more than it says, and the
 tool lowers a count and never raises one. A finding made new is so written with `say` from its
 first day. A finding made again with other words, by `dataclasses.replace`, is counted as a new
-one is, and one given through a helper of another file as one given to `Finding`. What is put
-after a message, "[not due until drafting]", has the message as a value: with its own pattern
-where it was made by `say`, and otherwise as a text, which a front end looks up in the list as it
-does a whole message (rounds 1 and 2 of #1204).
+one is, and one given through a helper of another file as one given to `Finding`. A call is of
+the class or the function its own file defines or imports with `from`, under that name or
+another, and of no other of the package's by that name; one made through a module imported
+whole (`import ... as q`, then `q.Question(...)`) is still read by its name alone. A class made
+from a finding's, as `Question` is from `Finding`, takes its message where that one does. So
+what `import` says of a paragraph it leaves as it was (`merge.Refusal`, which holds no code) and
+the questions `setup` asks are not counted: neither is a finding. What is put after a message,
+"[not due until drafting]", has the message as a value: with its own pattern where it was made
+by `say`, and otherwise as a text, which a front end looks up in the list as it does a whole
+message (rounds 1 and 2 of #1204).
 
 **A change in the values keeps the pattern.** A key or token in what a finding says is withheld,
 and a hint's binding is spelled `\mg{...}` for a LaTeX manuscript. `said.reworded` makes such a

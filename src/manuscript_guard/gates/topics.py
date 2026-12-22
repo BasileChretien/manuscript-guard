@@ -69,6 +69,10 @@ _NAMED = 8
 #: letter has no other.
 MAIN_TEXT, SUPPLEMENT = "main text", "supplement"
 
+#: What else a Word manuscript puts under its title before its opening, and is neither a
+#: statement nor a title page's label (round 4 of #1212).
+_FRONT_MATTER = re.compile(
+    r"(?:(?:clinical\s+)?trial\s+registration|disclaimers?)\W*", re.IGNORECASE)
 #: Where a Markdown link goes, which the document does not print.
 _DESTINATION = re.compile(r"(?<=\])\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)")
 
@@ -292,16 +296,19 @@ def _opened(sections: list[Section], parents: list[int | None], tops: list[int],
 
 
 def _opens(sections: list[Section], parents: list[int | None], top: int) -> bool:
-    """Whether the first section under `top`, past the labels of a title page, "Authors",
-    "Keywords", announces the paper as its opening does: a Background, the Highlights. Not a
-    statement, "Funding", nor the references, which stand beside a paper's text as well (round 3
-    of #1212)."""
+    """Whether the first section under `top` announces the paper as its opening does, a
+    Background, the Highlights: read past the labels of a title page, "Authors", "Keywords", and
+    past a statement, the references or a trial's registration, which a Word manuscript may put
+    under its title, "Abbreviations", "Funding" (rounds 3 and 4 of #1212). A heading over those
+    alone, "Additional information" over "Funding", opens nothing."""
     for index in range(top + 1, len(sections)):
         one = sections[index]
         if one.level <= sections[top].level:
             break
-        if parents[index] == top and one.title.strip() and not labels_a_title_page(one.title):
-            return announces(one) and not (names_statement(one.title) or one.is_references)
+        if parents[index] == top and one.title.strip() and not (
+                labels_a_title_page(one.title) or names_statement(one.title) or one.is_references
+                or _FRONT_MATTER.fullmatch(plain(one.title))):  # fmt: skip
+            return announces(one)
     return False
 
 

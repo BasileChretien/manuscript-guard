@@ -392,6 +392,12 @@ def test_the_title_is_found_whatever_it_says_and_whatever_heading_stands_beside_
     "## Authors\n\nA. Writer.", "## Affiliations\n\nA university.",
     "## Corresponding author\n\nA. Writer.", "## Keywords\n\nkidney; medicines",
     "## Author information\n\nA. Writer.\n\n## Keywords\n\nkidney",
+    # Round 4: the statements a Word manuscript puts under its title.
+    "## Abbreviations\n\nPPI, proton pump inhibitor.", "## Funding\n\nNone.",
+    "## List of abbreviations\n\nPPI.\n\n## Funding\n\nNone.",
+    "## Conflicts of interest\n\nNone.", "## Data availability statement\n\nOn request.",
+    "## Word count\n\n3,000.\n\n## Acknowledgements\n\nThanks.", "## Ethics approval\n\nGranted.",
+    "## References\n\n1. A.", "## Trial registration\n\nNCT0001.", "## Disclaimer\n\nNone.",
 ])  # fmt: skip
 @pytest.mark.parametrize("tail", ["# Conclusion\n\nBeware.", "# Trial registration\n\nNCT0001."])
 def test_the_title_s_opening_is_read_past_its_title_page(root: Path, page: str, tail: str) -> None:

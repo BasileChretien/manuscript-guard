@@ -38946,6 +38946,27 @@ def _the_references_first_under_a_heading_open_it(patch: pytest.MonkeyPatch) -> 
     patch.setattr(topics, "_opens", opens)
 
 
+def _a_statement_under_the_title_hides_its_opening(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._opens
+
+    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+        under = [index for index in range(top + 1, len(sections))
+                 if parents[index] == top and sections[index].title.strip()
+                 and not topics.labels_a_title_page(sections[index].title)]  # fmt: skip
+        return real(sections, parents, top) and not (
+            under and topics.names_statement(sections[under[0]].title))  # fmt: skip
+
+    patch.setattr(topics, "_opens", opens)
+
+
+def _a_trial_s_registration_hides_the_title_s_opening(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    patch.setattr(topics, "_FRONT_MATTER", re.compile("(?!)"))
+
+
 def _the_title_page_hides_the_title_s_opening(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
@@ -39122,6 +39143,10 @@ BROKEN = {
            ("the references first under a heading open it",
             _the_references_first_under_a_heading_open_it),
            ("the title page hides the title's opening", _the_title_page_hides_the_title_s_opening),
+           ("a statement under the title hides its opening",
+            _a_statement_under_the_title_hides_its_opening),
+           ("a trial's registration hides the title's opening",
+            _a_trial_s_registration_hides_the_title_s_opening),
            ("an appendix that opens like a paper is its title",
             _an_appendix_that_opens_like_a_paper_is_its_title),
        )},

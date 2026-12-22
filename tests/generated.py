@@ -15484,9 +15484,9 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     section whose title opens like an opening one; and under another in each way that prints
     nothing. Its sections come in any order, and the paper in each shape: the sections alone,
     under the paper's title, and under it with other headings beside it and no Abstract; and
-    under each kind of title with its authors first, its Background next, and neither Abstract nor
-    Introduction, beside headings over a statement and an appendix that opens like a paper. With
-    the headings that cover lithium, in no order."""
+    under each kind of title with its authors, abbreviations and registration first, its
+    Background next, and neither Abstract nor Introduction, beside headings over a statement and
+    an appendix that opens like a paper. With the headings that cover lithium, in no order."""
 
     def plain() -> str:
         return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
@@ -15508,7 +15508,9 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
 
     beside = (f"\n# Conclusion\n\n{plain()}.\n\n# Trial registration\n\n{plain()}.\n\n"
               f"# Appendix\n\n{plain()}.\n\n# References\n")  # fmt: skip
-    opening = f"# Authors\n\n{plain()}.", *(one for one in ordered if one.startswith("# 1. "))
+    opening = (f"# Authors\n\n{plain()}.", f"# Abbreviations\n\n{plain()}.",
+               f"# Trial registration\n\n{plain()}.",
+               *(one for one in ordered if one.startswith("# 1. ")))  # fmt: skip
     rest = [one for one in ordered if not one.startswith(
         ("# Abstract\n", "# Introduction\n", "# **Introduction**\n", "# 1. "))]  # fmt: skip
     shapes = (

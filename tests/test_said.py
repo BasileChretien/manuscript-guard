@@ -353,6 +353,45 @@ def test_the_forms_and_names_the_audit_lists_give_their_pattern() -> None:
         "values": {"count": 2, "name": "a_b", "rest": ["c_d"]}}  # fmt: skip
 
 
+def test_the_latex_reader_s_refusals_give_their_pattern() -> None:
+    """What the LaTeX reader does not read, a block it skips, a file that inputs itself, and
+    the finding of each with the files read past it: the command, the file and the count are
+    values, and each reason a sentence of its own."""
+    from manuscript_guard.build.latex_check import _said
+    from manuscript_guard.text.latex.mask import read
+    from manuscript_guard.text.latex.structure import read_tree
+
+    (refused,) = read("a \\catcode`\\@=11 b", body=True).refusals
+    assert made_of(refused.message) == {
+        "pattern": "{what} is not read: {why}",
+        "values": {"what": "\\catcode",
+                   "why": {"pattern": "it changes how characters are read",
+                           "values": {}}}}  # fmt: skip
+    (skipped,) = read("a \\makeatletter b \\makeatother c", body=True).skipped
+    assert made_of(skipped.message)["pattern"] == "{why}, up to its {closer}"
+    assert made_of(skipped.message)["values"]["closer"] == "\\makeatother"
+    (unclosed,) = read("a {b", body=True).refusals
+    document = read_tree({"main.tex": "\\documentclass{article}\\begin{document}\\input{a}"
+                                      "\\end{document}", "a.tex": "x \\input{a}"})  # fmt: skip
+    ((_path, cycle),) = document.refusals
+    assert made_of(cycle.message) == {
+        "pattern": "{file} inputs itself, through {chain}",
+        "values": {"file": "a.tex", "chain": "main.tex > a.tex > a.tex"}}  # fmt: skip
+    said = _said("main.tex", unclosed, ["b.tex", "a.tex"])
+    assert said == ("manuscript/main.tex: a brace is not closed; the 2 files its inputs past it "
+                    "reach, manuscript/a.tex, manuscript/b.tex, are read as body under no heading")
+    assert made_of(said) == {
+        "pattern": "manuscript/{path}: {refusal}; {inputs}",
+        "values": {"path": "main.tex",
+                   "refusal": {"pattern": "{opened} is not closed",
+                               "values": {"opened": {"pattern": "a brace", "values": {}}}},
+                   "inputs": {"pattern": "the {count} files its inputs past it reach, {names}, "
+                                         "are read as body under no heading",
+                              "values": {"count": 2,
+                                         "names": ["manuscript/a.tex",
+                                                   "manuscript/b.tex"]}}}}  # fmt: skip
+
+
 def test_a_conflict_with_the_abstract_says_its_place_apart(tmp_path, capsys) -> None:
     paper = tmp_path / "paper.md"
     paper.write_text("# Abstract\n\nThe odds ratio was 1.52 (95% CI 1.10 to 2.10).\n\n"

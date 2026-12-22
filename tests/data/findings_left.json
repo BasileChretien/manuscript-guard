@@ -17,7 +17,7 @@
  "build/blinding.py": 5,
  "build/document.py": 11,
  "build/hidden_text.py": 5,
- "build/latex_check.py": 4,
+ "build/latex_check.py": 1,
  "build/latex_out.py": 1,
  "build/latex_values.py": 3,
  "build/tex_check.py": 7,
@@ -120,8 +120,6 @@
  "running.py": 5,
  "sent/__init__.py": 4,
  "sign_offs.py": 4,
- "text/latex/mask.py": 20,
- "text/latex/structure.py": 4,
  "vault/records.py": 2,
  "vault/release.py": 1,
  "verify.py": 10

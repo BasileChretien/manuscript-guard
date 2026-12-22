@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import re
 
+from manuscript_guard.said import say
+
 _ITEM = re.compile(r"\*|\[[pbo]\]|\(b\)|<p>|\{[pbrdc]\}")
 
 
@@ -480,11 +482,11 @@ REFERENCE_MACHINERY = frozenset({"expandafter", "csname"})
 
 #: Why a command is refused, by the command. Past a refusal nothing more of the file is read,
 #: so that nothing the reader did not understand becomes a finding (2026-11-11).
-_CATEGORY = "it changes how characters are read"
+_CATEGORY = say("it changes how characters are read")
 #: The commands refused as `_CATEGORY` says.
 CATEGORY = frozenset({"catcode", "csname", "expandafter", "uccode", "lccode", "mathcode",
                       "scantokens"})  # fmt: skip
-_FILE = "it prints a file no gate reads; bind a table with \\mg{table.key} instead"
+_FILE = say("it prints a file no gate reads; bind a table with \\mg{{table.key}} instead")
 REFUSED = {
     **dict.fromkeys(sorted(CATEGORY), _CATEGORY),
     **dict.fromkeys(("lstinputlisting", "verbatiminput", "VerbatimInput", "csvautotabular",
@@ -492,9 +494,9 @@ REFUSED = {
                      "DTLdisplaydb", "DTLdisplaylongdb", "includepdf"), _FILE),
     **dict.fromkeys(("InputIfFileExists", "inputfrom", "subinputfrom", "includefrom",
                      "subincludefrom"),
-                    "its file is not followed; \\input it by a path written out in full"),
-    "inputminted": "it needs shell escape, which the build does not allow",
+                    say("its file is not followed; \\input it by a path written out in full")),
+    "inputminted": say("it needs shell escape, which the build does not allow"),
 }  # fmt: skip
 
 #: Environments refused, and why.
-REFUSED_ENVIRONMENTS = {"minted": "it needs shell escape, which the build does not allow"}
+REFUSED_ENVIRONMENTS = {"minted": say("it needs shell escape, which the build does not allow")}

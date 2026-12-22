@@ -40,6 +40,7 @@ from manuscript_guard.findings import INFO, WARN
 from manuscript_guard.gates.revision import as_quoted
 from manuscript_guard.keys import NONE, placed
 from manuscript_guard.reworded import NUMBER, Fact, facts
+from manuscript_guard.said import anded, say
 
 GATE = "compare"
 SECTIONS = "Sections"
@@ -85,10 +86,10 @@ def _ordered(pairs: list[tuple[int, int]]) -> set[tuple[int, int]]:
 
 def _named(heading: Heading) -> str:
     if not heading.level:
-        return "the text before the first heading"
+        return say("the text before the first heading")
     if not heading.title:
-        return "a section with no title"
-    return f"the section {heading.title!r}"
+        return say("a section with no title")
+    return say("the section {title}", title=repr(heading.title))
 
 
 def _occurrences(headings: Sequence[Heading]) -> dict[tuple[str, int], int]:
@@ -128,23 +129,28 @@ def sections(old: Version, new: Version) -> list[Item]:
     found: list[Item] = []
     for at, heading in enumerate(new.sections):
         if at not in matched:
-            found.append(about(_item(SECTIONS, "section-new", f"{_named(heading)} is new in v2",
+            found.append(about(_item(SECTIONS, "section-new",
+                                     say("{section} is new in v2", section=_named(heading)),
                                      new, heading.line), named_now[at], NONE))  # fmt: skip
             continue
         before = old.sections[matched[at]]
         words = _words(before.body), _words(heading.body)
         same = as_quoted(before.body) == as_quoted(heading.body)
-        said = ("the same in both versions" if same else
-                f"changed: {words[0]:,} words in v1, {words[1]:,} in v2")  # fmt: skip
+        # Each count as it is printed, with its thousands' separator.
+        said = (say("the same in both versions") if same else
+                say("changed: {old} words in v1, {new} in v2", old=f"{words[0]:,}",
+                    new=f"{words[1]:,}"))  # fmt: skip
         code = "section-same" if same else "section-changed"
         if (matched[at], at) not in kept:
-            code, said = "section-moved", f"moved, and {said}"
-        found.append(about(_item(SECTIONS, code, f"{_named(heading)}: {said}", new,
-                                 heading.line), named_now[at], NONE))  # fmt: skip
+            code, said = "section-moved", say("moved, and {said}", said=said)
+        message = say("{section}: {said}", section=_named(heading), said=said)
+        found.append(about(_item(SECTIONS, code, message, new, heading.line), named_now[at],
+                           NONE))  # fmt: skip
     gone = sorted(set(range(len(old.sections))) - set(matched.values()))
     # A section is keyed by its title as it is matched (`keys`).
-    found += [about(_item(SECTIONS, "section-gone", f"{_named(old.sections[at])} is gone from "
-                          "v2", old, old.sections[at].line), named_was[at], NONE)
+    found += [about(_item(SECTIONS, "section-gone",
+                          say("{section} is gone from v2", section=_named(old.sections[at])),
+                          old, old.sections[at].line), named_was[at], NONE)
               for at in gone]  # fmt: skip
     return found
 
@@ -175,7 +181,8 @@ def _matched(old: Sequence[Display], new: Sequence[Display]) -> list[tuple[int |
 def _name(item: Display) -> str:
     if item.label:
         return item.label
-    return f"the table {shown(item.caption)!r}" if item.caption else "a table with no caption"
+    return (say("the table {caption}", caption=repr(shown(item.caption))) if item.caption
+            else say("a table with no caption"))
 
 
 def _rows(rows: Sequence[tuple[str, ...]]) -> dict[tuple[str, int], tuple[str, ...]]:
@@ -239,12 +246,15 @@ def _cells(name: str, was: Sequence[tuple[str, ...]], now: Sequence[tuple[str, .
     head_was = was[0] if was else ()
     header = now[0] if now else ()
     pairs, gone, new = _columns(head_was, header)
-    said = [f"{name}: the column {_title(header, at)!r} is new in v2" for at in new]
-    said += [f"{name}: the column {_title(head_was, at)!r} is gone from v2" for at in gone]
+    said = [say("{table}: the column {column} is new in v2", table=name,
+                column=repr(_title(header, at))) for at in new]
+    said += [say("{table}: the column {column} is gone from v2", table=name,
+                 column=repr(_title(head_was, at))) for at in gone]
     stood, stands = _rows(was[1:]), _rows(now[1:])
     for key, row in stands.items():
         if key not in stood:
-            said.append(f"{name}: the row {row[0] if row else ''!r} is new in v2")
+            said.append(say("{table}: the row {row} is new in v2", table=name,
+                            row=repr(row[0] if row else "")))
             continue
         before = stood[key]
         for one_at, two_at in pairs:
@@ -254,9 +264,11 @@ def _cells(name: str, was: Sequence[tuple[str, ...]], now: Sequence[tuple[str, .
             two = row[two_at] if two_at < len(row) else ""
             if " ".join(one.split()) == " ".join(two.split()):
                 continue
-            said.append(f"{name}, row {row[0]!r}, column {_title(header, two_at)!r}: {one!r} "
-                        f"in v1, {two!r} in v2")  # fmt: skip
-    said += [f"{name}: the row {row[0] if row else ''!r} is gone from v2"
+            said.append(say("{table}, row {row}, column {column}: {was} in v1, {now} in v2",
+                            table=name, row=repr(row[0]), column=repr(_title(header, two_at)),
+                            was=repr(one), now=repr(two)))  # fmt: skip
+    said += [say("{table}: the row {row} is gone from v2", table=name,
+                 row=repr(row[0] if row else ""))
              for key, row in stood.items() if key not in stands]  # fmt: skip
     return said
 
@@ -276,9 +288,13 @@ def _not_compared(kind: str, section: str, old: Version, new: Version) -> list[I
     if pdf is None:
         return []
     which = "v2" if pdf is new else "v1"
-    return [Item(section, GATE, "displays-not-compared", f"the {kind} are not compared: {which} "
-                 f"is a PDF, whose {kind} are lines of text and not read as {kind}; their "
-                 "numbers are compared as the prose's", INFO, False, pdf.path)]  # fmt: skip
+    said = say("the tables are not compared: {version} is a PDF, whose tables are lines of "
+               "text and not read as tables; their numbers are compared as the prose's"
+               if kind == "tables" else
+               "the figures are not compared: {version} is a PDF, whose figures are lines of "
+               "text and not read as figures; their numbers are compared as the prose's",
+               version=which)  # fmt: skip
+    return [Item(section, GATE, "displays-not-compared", said, INFO, False, pdf.path)]
 
 
 def tables(old: Version, new: Version) -> list[Item]:
@@ -289,33 +305,40 @@ def tables(old: Version, new: Version) -> list[Item]:
     for before, after in _matched(old.tables, new.tables):
         if after is None:
             gone = old.tables[before]
-            found.append(_display_item(TABLES, "table-gone", f"{_name(gone)} is gone from v2",
+            found.append(_display_item(TABLES, "table-gone",
+                                       say("{table} is gone from v2", table=_name(gone)),
                                        gone))  # fmt: skip
             continue
         table = new.tables[after]
         if before is None:
-            found.append(_display_item(TABLES, "table-new", f"{_name(table)} is new in v2",
+            found.append(_display_item(TABLES, "table-new",
+                                       say("{table} is new in v2", table=_name(table)),
                                        table))  # fmt: skip
             continue
         was = old.tables[before]
         changes = []
         if table.label and _key(was.caption) != _key(table.caption):
-            changes.append(f"{_name(table)}: its caption changed: {shown(was.caption)!r} in "
-                           f"v1, {shown(table.caption)!r} in v2")  # fmt: skip
+            changes.append(say("{table}: its caption changed: {was} in v1, {now} in v2",
+                               table=_name(table), was=repr(shown(was.caption)),
+                               now=repr(shown(table.caption))))  # fmt: skip
         if not (was.read and table.read):
-            unread = " and ".join(v for v, read in (("v1", was.read), ("v2", table.read))
-                                  if not read)  # fmt: skip
-            found.append(_display_item(TABLES, "table-not-read", f"{_name(table)}: its cells "
-                                       f"in {unread} were not read: the float there holds no "
-                                       "one table this reading pairs with its one caption, or "
-                                       "a file it inputs was not read", table))  # fmt: skip
+            unread = anded([v for v, read in (("v1", was.read), ("v2", table.read))
+                            if not read])  # fmt: skip
+            found.append(_display_item(TABLES, "table-not-read",
+                                       say("{table}: its cells in {versions} were not read: the "
+                                           "float there holds no one table this reading pairs "
+                                           "with its one caption, or a file it inputs was not "
+                                           "read", table=_name(table), versions=unread),
+                                       table))  # fmt: skip
             found += [_display_item(TABLES, "table-changed", said, table) for said in changes]
             continue
         changes += _cells(_name(table), was.rows, table.rows)
         if not changes:
             cells = sum(len(row) for row in table.rows)
-            found.append(_display_item(TABLES, "table-same", f"{_name(table)}: the same in both "
-                                       f"versions, cell by cell ({cells} cells)", table))
+            found.append(_display_item(TABLES, "table-same",
+                                       say("{table}: the same in both versions, cell by cell "
+                                           "({count} cells)", table=_name(table), count=cells),
+                                       table))  # fmt: skip
         found += [_display_item(TABLES, "table-changed", said, table) for said in changes]
     return found
 
@@ -329,22 +352,26 @@ def figures(old: Version, new: Version) -> list[Item]:
     for before, after in _matched(old.figures, new.figures):
         if after is None:
             gone = old.figures[before]
-            found.append(_display_item(FIGURES, "figure-gone", f"{gone.label} is gone from v2",
+            found.append(_display_item(FIGURES, "figure-gone",
+                                       say("{figure} is gone from v2", figure=gone.label),
                                        gone))  # fmt: skip
         elif before is None:
             figure = new.figures[after]
-            found.append(_display_item(FIGURES, "figure-new", f"{figure.label} is new in v2",
+            found.append(_display_item(FIGURES, "figure-new",
+                                       say("{figure} is new in v2", figure=figure.label),
                                        figure))  # fmt: skip
         else:
             was, figure = old.figures[before], new.figures[after]
             if _key(was.caption) == _key(figure.caption):
-                said, code = "its caption is the same in both versions", "figure-same"
+                said, code = say("its caption is the same in both versions"), "figure-same"
             else:
-                said = (f"its caption changed: {shown(was.caption)!r} in v1, "
-                        f"{shown(figure.caption)!r} in v2")  # fmt: skip
+                said = say("its caption changed: {was} in v1, {now} in v2",
+                           was=repr(shown(was.caption)), now=repr(shown(figure.caption)))
                 code = "figure-changed"
-            found.append(_display_item(FIGURES, code, f"{figure.label}: {said} (its picture "
-                                       "is not compared)", figure))  # fmt: skip
+            found.append(_display_item(FIGURES, code,
+                                       say("{figure}: {said} (its picture is not compared)",
+                                           figure=figure.label, said=said),
+                                       figure))  # fmt: skip
     return found
 
 
@@ -393,8 +420,10 @@ class _Read:
         path, at = self.version.place(self.line(line))
         if self.version.pdf is not None and at:
             return self.version.pdf.said(at)
-        named = "" if path == self.version.path else f"{path.name} "
-        return f"{named}line {at}" if at else f"{named}at a line not known".strip()
+        if path == self.version.path:
+            return say("line {line}", line=at) if at else say("at a line not known")
+        return (say("{file} line {line}", file=path.name, line=at) if at
+                else say("{file} at a line not known", file=path.name))
 
     def sentence(self, at: int) -> str:
         if at < 0 or at >= len(self.spans):
@@ -412,8 +441,9 @@ def numbers(old: Version, new: Version) -> list[Item]:
     stood, stands = Counter(f.key for f in was.facts), Counter(f.key for f in now.facts)
     gone_left, new_left = stood - stands, stands - stood
     found: list[Item] = [] if pdf is None else [Item(
-        NUMBERS, GATE, "tables-read-as-prose", "tables are read as prose in both versions, "
-        f"since {'v2' if pdf is new else 'v1'} is a PDF, whose tables cannot be set apart",
+        NUMBERS, GATE, "tables-read-as-prose",
+        say("tables are read as prose in both versions, since {version} is a PDF, whose "
+            "tables cannot be set apart", version="v2" if pdf is new else "v1"),
         INFO, False, pdf.path)]  # fmt: skip
     taken_was: set[int] = set()
     taken_now: set[int] = set()
@@ -427,9 +457,11 @@ def numbers(old: Version, new: Version) -> list[Item]:
             taken_now.add(two)
             fact = now.facts[two]
             # Keyed by what it was and is, and by the sentence of v2 it stands in (`keys`).
-            found.append(about(_item(NUMBERS, "fact-changed", f"{was.facts[one].shown} on "
-                                     f"{was.said(was.facts[one].line)} of v1 is {fact.shown} "
-                                     "in v2", new, now.line(fact.line),
+            found.append(about(_item(NUMBERS, "fact-changed",
+                                     say("{was} on {place} of v1 is {now} in v2",
+                                         was=was.facts[one].shown,
+                                         place=was.said(was.facts[one].line), now=fact.shown),
+                                     new, now.line(fact.line),
                                      context=shown(now.sentence(now.of[two]))),
                                f"{_said(was.facts[one].key)}\u2192{_said(fact.key)}",
                                placed(now.text, fact.start), fact.start))  # fmt: skip
@@ -518,16 +550,20 @@ def _taken(indices: list[int], found: Sequence[Fact], left: Counter) -> list[int
 
 
 def _times(count: int) -> str:
-    return {1: "once", 2: "twice"}.get(count, f"{count} times")
+    if count == 1:
+        return say("once")
+    return say("twice") if count == 2 else say("{count} times", count=count)
 
 
 def _places(places: list[str]) -> str:
     """"line 4", "lines 4 and 9", "results.tex line 2 and line 7"."""
     places = list(dict.fromkeys(places))
     if all(place.startswith("line ") for place in places) and len(places) > 1:
-        places = [place[len("line ") :] for place in places]
-        return "lines " + ", ".join(places[:-1]) + " and " + places[-1]
-    return places[0] if len(places) == 1 else ", ".join(places[:-1]) + " and " + places[-1]
+        lines = [place[len("line ") :] for place in places]
+        return say("lines {lines} and {last}", lines=lines[:-1], last=lines[-1])
+    if len(places) == 1:
+        return places[0]
+    return say("{places} and {last}", places=places[:-1], last=places[-1])
 
 
 def _alone(read: _Read, left: Counter, taken: set[int], counts: tuple[Counter, Counter],
@@ -548,15 +584,17 @@ def _alone(read: _Read, left: Counter, taken: set[int], counts: tuple[Counter, C
         mine = alone if len(alone) >= left[key] else mine
         first = read.facts[mine[0]]
         lines = _places([read.said(read.facts[k].line) for k in mine])
+        before, after = _times(stood[key]), _times(stands[key])
         if gone:
-            said = (f"{first.shown} is gone: it stood on {lines} of v1" if not stands[key] else
-                    f"{first.shown} stood {_times(stood[key])} in v1 and stands "
-                    f"{_times(stands[key])} in v2; on {lines} of v1")  # fmt: skip
+            said = say("{fact} is gone: it stood on {places} of v1" if not stands[key] else
+                       "{fact} stood {before} in v1 and stands {after} in v2; on {places} of v1",
+                       fact=first.shown, places=lines, before=before, after=after)  # fmt: skip
         elif not stood[key]:
-            said = f"{first.shown} is new in v2" + (f", on {lines}" if len(mine) > 1 else "")
+            said = say("{fact} is new in v2, on {places}" if len(mine) > 1 else
+                       "{fact} is new in v2", fact=first.shown, places=lines)  # fmt: skip
         else:
-            said = (f"{first.shown} stands {_times(stands[key])} in v2 and stood "
-                    f"{_times(stood[key])} in v1; on {lines} of v2")  # fmt: skip
+            said = say("{fact} stands {after} in v2 and stood {before} in v1; on {places} of v2",
+                       fact=first.shown, places=lines, before=before, after=after)
         # One finding for all the places it stands: keyed by the fact alone (`keys`).
         found.append(about(_item(NUMBERS, "fact-gone" if gone else "fact-new", said,
                                  read.version, read.line(first.line),

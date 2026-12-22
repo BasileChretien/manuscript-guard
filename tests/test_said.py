@@ -429,6 +429,33 @@ def test_a_place_in_a_pdf_and_in_a_word_file_is_a_sentence() -> None:
         "pattern": "before the first heading", "values": {}}  # fmt: skip
 
 
+def test_compare_s_differences_give_their_pattern() -> None:
+    """A table's cells, a section, and the places and the times a fact stands in each
+    version: the table, the column, the cells, the lines and the count are values, and the
+    words between them the pattern's."""
+    from manuscript_guard.comparing import differences
+    from manuscript_guard.comparing.versions import Heading
+
+    new, gone, cell = differences._cells("Table 1", [("Group", "n", "Age"), ("A", "10", "50")],
+                                         [("Group", "n", "Sex"), ("A", "12", "F")])  # fmt: skip
+    assert made_of(new)["pattern"] == "{table}: the column {column} is new in v2"
+    assert made_of(gone)["pattern"] == "{table}: the column {column} is gone from v2"
+    assert cell == "Table 1, row 'A', column 'n': '10' in v1, '12' in v2"
+    assert made_of(cell)["values"] == {"table": "Table 1", "row": "'A'", "column": "'n'",
+                                       "was": "'10'", "now": "'12'"}  # fmt: skip
+    lines = differences._places([say("line {line}", line=4), say("line {line}", line=9)])
+    assert made_of(lines) == {"pattern": "lines {lines} and {last}",
+                              "values": {"lines": ["4"], "last": "9"}}  # fmt: skip
+    places = differences._places([say("{file} line {line}", file="results.tex", line=2),
+                                  say("line {line}", line=7)])  # fmt: skip
+    assert places == "results.tex line 2 and line 7"
+    assert made_of(places)["pattern"] == "{places} and {last}"
+    assert [str(differences._times(n)) for n in (1, 2, 5)] == ["once", "twice", "5 times"]
+    assert made_of(differences._times(5)) == {"pattern": "{count} times", "values": {"count": 5}}
+    assert made_of(differences._named(Heading("Methods", 1, 3, ""))) == {
+        "pattern": "the section {title}", "values": {"title": "'Methods'"}}  # fmt: skip
+
+
 def test_counts_in_an_audit_have_a_pattern_for_one_and_for_several() -> None:
     entries = [SimpleNamespace(entry=SimpleNamespace(label=f"entry {n}")) for n in (1, 2)]
     assert [_entries_said(entries[:n]) for n in (0, 1, 2)] == [

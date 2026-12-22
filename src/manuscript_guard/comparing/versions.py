@@ -23,6 +23,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from manuscript_guard.said import say
+
 #: The formats `compare` reads, by suffix.
 SUFFIXES = {".md": "Markdown", ".markdown": "Markdown", ".txt": "Markdown",
             ".docx": "Word", ".tex": "LaTeX", ".pdf": "PDF"}  # fmt: skip
@@ -328,11 +330,18 @@ def _latex(path: Path) -> Version:
 
 
 #: What is said of a version whose tables or figures are not numbered here.
-NOT_NUMBERED = (
-    "its {kinds} are not numbered here: a {kind} LaTeX numbers in a way this reading does not "
-    "count stands among them (a longtable's caption, a \\captionof, or a float whose caption "
-    "is not read), so each is matched by its caption alone"
-)
+def _not_numbered(kinds: str) -> str:
+    """What is said where a version's tables, or its figures, are matched by their captions
+    alone."""
+    if kinds == "tables":
+        return say("its tables are not numbered here: a table LaTeX numbers in a way this "
+                   "reading does not count stands among them (a longtable's caption, a "
+                   "\\captionof, or a float whose caption is not read), so each is "
+                   "matched by its caption alone")
+    return say("its figures are not numbered here: a figure LaTeX numbers in a way this "
+               "reading does not count stands among them (a longtable's caption, a "
+               "\\captionof, or a float whose caption is not read), so each is "
+               "matched by its caption alone")
 
 
 @dataclass
@@ -401,7 +410,7 @@ def _floats(tree, read: dict) -> tuple[tuple[Display, ...], tuple[Display, ...],
             display.read = False
     tables = _numbered([d for d in shown if d.kind == "t"], "Table")
     figures = _numbered([d for d in shown if d.kind == "f"], "Figure")
-    notes = tuple(NOT_NUMBERED.format(kinds=kinds, kind=kinds[:-1])
+    notes = tuple(_not_numbered(kinds)
                   for displays, kinds in ((tables, "tables"), (figures, "figures"))
                   if displays and displays[0].label is None)  # fmt: skip
     for path, _source in tree.files:

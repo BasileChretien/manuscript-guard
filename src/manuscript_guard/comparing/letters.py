@@ -40,6 +40,7 @@ from manuscript_guard.comparing.versions import Unreadable, Version, label_of
 from manuscript_guard.findings import INFO, WARN
 from manuscript_guard.gates.quotations import WORDS
 from manuscript_guard.gates.revision import as_quoted, quoted_in
+from manuscript_guard.said import anded, say
 
 LETTER = "Response letter"
 COMMENTS = "Your comments"
@@ -51,11 +52,11 @@ NEITHER = "quote-in-neither"
 YOURS = "quote-of-your-comments"
 #: What each outcome says, and how loudly.
 SAID = {
-    NEW_AS_QUOTED: ("new as quoted: v2 has it and v1 did not", INFO),
-    NOT_NEW: ("quoted as revised, but v1 had it: both versions hold it", WARN),
-    FIRST_VERSION: ("quotes the first version: v1 has it and v2 does not", INFO),
-    NEITHER: ("quotes text neither version holds", WARN),
-    YOURS: ("quotes your comments, and neither version holds it", INFO),
+    NEW_AS_QUOTED: (say("new as quoted: v2 has it and v1 did not"), INFO),
+    NOT_NEW: (say("quoted as revised, but v1 had it: both versions hold it"), WARN),
+    FIRST_VERSION: (say("quotes the first version: v1 has it and v2 does not"), INFO),
+    NEITHER: (say("quotes text neither version holds"), WARN),
+    YOURS: (say("quotes your comments, and neither version holds it"), INFO),
 }
 
 #: A quotation in curly double marks, which open and close, on one line or across a line
@@ -71,10 +72,6 @@ _STRAIGHT = re.compile('"')
 _AFTER_A_NUMBER = re.compile(
     r'(?<=[\d\N{VULGAR FRACTION ONE QUARTER}-\N{VULGAR FRACTION THREE QUARTERS}'
     r'\N{VULGAR FRACTION ONE SEVENTH}-\N{VULGAR FRACTION SEVEN EIGHTHS}])"')
-#: What is said of a paragraph whose straight quotations are not read.
-UNPAIRED = ("the straight quotation marks in {} cannot be paired: one has no partner, or one "
-            "follows a number, where it may be an inch's mark or a quotation's end; its "
-            "straight quotations were not read")
 #: What ends a paragraph, inside which the straight marks are paired.
 _PARAGRAPH = re.compile(r"\n[ \t]*\n")
 #: A line of a block quotation, its marks; and the marks a quoted block may be wrapped in.
@@ -266,37 +263,44 @@ def status(name: str, old: Version, new: Version) -> str:
         pdfs = [label for label, version in (("v1", old), ("v2", new)) if version.kind == "PDF"]
         if pdfs:
             # A PDF holds no table and no figure as one (`auditing.pdf`): never "the same".
-            return (f"not compared: {' and '.join(pdfs)} "
-                    f"{'is a PDF' if len(pdfs) == 1 else 'are PDFs'}")  # fmt: skip
+            return (say("not compared: {version} is a PDF", version=pdfs[0]) if len(pdfs) == 1
+                    else say("not compared: v1 and v2 are PDFs"))  # fmt: skip
         was = [d for d in getattr(old, kind) if d.label == name]
         now = [d for d in getattr(new, kind) if d.label == name]
         unnumbered = [name for name, version in (("v1", old), ("v2", new))
                       if any(note.startswith(f"its {kind} ") for note in version.notes)]
         if unnumbered:
-            return f"the {kind} of {' and '.join(unnumbered)} are not numbered here"
+            versions = anded(unnumbered)
+            return (say("the tables of {versions} are not numbered here", versions=versions)
+                    if kind == "tables" else
+                    say("the figures of {versions} are not numbered here", versions=versions))
         if not all(d.read for d in [*was, *now]):
-            return "its cells were not read"
+            return say("its cells were not read")
         held_by = lambda d: (_key(d.caption), d.rows)  # noqa: E731
-        what = "its cells and caption" if kind == "tables" else "its caption"
     else:
+        kind = "sections"
         was = [h for h in old.sections if h.title == name]
         now = [h for h in new.sections if h.title == name]
         held_by = lambda h: as_quoted(h.body)  # noqa: E731
-        what = "its text"
     if not was and not now:
-        return "found in neither version"
+        return say("found in neither version")
     if not now:
-        return "in v1 only: gone from v2"
+        return say("in v1 only: gone from v2")
     if not was:
-        return "new in v2"
-    if [held_by(d) for d in was] == [held_by(d) for d in now]:
-        return f"{what} the same in both versions"
-    return f"{what} changed"
+        return say("new in v2")
+    same = [held_by(d) for d in was] == [held_by(d) for d in now]
+    if kind == "tables":
+        return say("its cells and caption the same in both versions" if same else
+                   "its cells and caption changed")  # fmt: skip
+    if kind == "figures":
+        return say("its caption the same in both versions" if same else "its caption changed")
+    return say("its text the same in both versions" if same else "its text changed")
 
 
 def _lines(lines: list[int]) -> str:
     unique = list(dict.fromkeys(lines))
-    return ("line " if len(unique) == 1 else "lines ") + ", ".join(map(str, unique))
+    return (say("line {line}", line=unique[0]) if len(unique) == 1
+            else say("lines {lines}", lines=unique))  # fmt: skip
 
 
 def _back(path: Path):
@@ -313,10 +317,18 @@ def _unpaired_items(section: str, path: Path, text: str, first: int = 1,
     the comment, whose paragraphs are not the document's."""
     back = _back(path)
     found = [Item(section, GATE, "quotation-unpaired",
-                  name + UNPAIRED.format("this comment" if name else f"paragraph {number}"),
+                  say("{comment}: {said}", comment=name, said=_unpaired(say("this comment")))
+                  if name else _unpaired(say("paragraph {number}", number=number)),
                   INFO, False, path, back(line))
              for number, line in unpaired(text, first)]  # fmt: skip
     return found[:1] if name else found
+
+
+def _unpaired(where: str) -> str:
+    """What is said of a paragraph, or a comment, whose straight quotations are not read."""
+    return say("the straight quotation marks in {where} cannot be paired: one has no partner, "
+               "or one follows a number, where it may be an inch's mark or a quotation's end; "
+               "its straight quotations were not read", where=where)
 
 
 def letter_items(path: Path, letter: str, old: Version, new: Version,
@@ -327,13 +339,16 @@ def letter_items(path: Path, letter: str, old: Version, new: Version,
     found = _unpaired_items(LETTER, path, letter)
     for quote, said in held(letter, old.text, new.text, mine):
         message, severity = SAID[said]
-        kind = "block quotation" if quote.block else "quotation"
-        found.append(Item(LETTER, GATE, said, f"the {kind}: {message}", severity, False, path,
-                          back(quote.line), shown(quote.quote)))  # fmt: skip
+        found.append(Item(LETTER, GATE, said,
+                          say("the block quotation: {said}" if quote.block else
+                              "the quotation: {said}", said=message),
+                          severity, False, path, back(quote.line), shown(quote.quote)))  # fmt: skip
     for name, lines in named(letter, _titles(old, new)).items():
         lines = [back(line) for line in lines]
-        found.append(Item(LETTER, GATE, "named", f"{name}, named on {_lines(lines)}: "
-                          f"{status(name, old, new)}", INFO, False, path, lines[0]))
+        found.append(Item(LETTER, GATE, "named",
+                          say("{name}, named on {lines}: {status}", name=name,
+                              lines=_lines(lines), status=status(name, old, new)),
+                          INFO, False, path, lines[0]))  # fmt: skip
     return sorted(found, key=lambda item: item.line or 0)
 
 
@@ -348,20 +363,21 @@ def comment_items_of(text: str) -> list[tuple[str, int, str]]:
     found = []
     if len(starts) >= 2:
         if text[: starts[0].start()].strip():
-            found.append(("the text before the first numbered comment", 1,
+            found.append((say("the text before the first numbered comment"), 1,
                           text[: starts[0].start()]))  # fmt: skip
         ends = [match.start() for match in starts[1:]] + [len(text)]
         for match, end in zip(starts, ends, strict=True):
             number = match["n"] or match["m"]
             line = text.count("\n", 0, match.start()) + 1
-            found.append((f"comment {number}", line, text[match.start() : end]))
+            found.append((say("comment {number}", number=number), line,
+                          text[match.start() : end]))  # fmt: skip
         return found
     at, count = 0, 0
     for paragraph in re.split(r"(\n[ \t]*\n)", text):
         if paragraph.strip() and not re.fullmatch(r"\n[ \t]*\n", paragraph):
             count += 1
             line = text.count("\n", 0, at) + 1 + len(paragraph) - len(paragraph.lstrip("\n"))
-            found.append((f"paragraph {count}", line, paragraph))
+            found.append((say("paragraph {number}", number=count), line, paragraph))
         at += len(paragraph)
     return found
 
@@ -406,34 +422,40 @@ def comment_items(path: Path, text: str, old: Version, new: Version) -> list[Ite
     back = _back(path)
     found = []
     for name, line, said in comment_items_of(text):
-        found += _unpaired_items(COMMENTS, path, said, line, f"{name}: ")
+        found += _unpaired_items(COMMENTS, path, said, line, name)
         anchors = []
         for quote in quotations(said, line):
             if held_in(quote.quote, olds):
                 if held_in(quote.quote, news):
                     anchors.append((quote.line, "comment-quote-unchanged",
-                                    "the passage it quotes is unchanged in v2", quote.quote))
+                                    say("the passage it quotes is unchanged in v2"),
+                                    quote.quote))  # fmt: skip
                     continue
                 how, reads = now_reads(quote.quote, old, new)
-                message = ("the passage it quotes is gone from v2" if how == "gone" else
-                           "the passage it quotes changed in v2" +
-                           (f"; v2 has there: {reads!r}" if reads else ""))  # fmt: skip
+                message = (say("the passage it quotes is gone from v2") if how == "gone" else
+                           say("the passage it quotes changed in v2; v2 has there: {reads}",
+                               reads=repr(reads)) if reads else
+                           say("the passage it quotes changed in v2"))  # fmt: skip
                 anchors.append((quote.line, f"comment-quote-{how}", message, quote.quote))
             elif held_in(quote.quote, news):
-                anchors.append((quote.line, "comment-quote-in-v2", "the passage it quotes is "
-                                "not in v1, and v2 has it", quote.quote))  # fmt: skip
+                anchors.append((quote.line, "comment-quote-in-v2",
+                                say("the passage it quotes is not in v1, and v2 has it"),
+                                quote.quote))  # fmt: skip
             else:
-                anchors.append((quote.line, "comment-quote-in-neither", "the passage it "
-                                "quotes is not in v1 either, nor in v2", quote.quote))
+                anchors.append((quote.line, "comment-quote-in-neither",
+                                say("the passage it quotes is not in v1 either, nor in v2"),
+                                quote.quote))  # fmt: skip
         for label, lines in named(said, titles, line).items():
-            anchors.append((lines[0], "comment-named", f"it names {label}: "
-                            f"{status(label, old, new)}", None))  # fmt: skip
+            anchors.append((lines[0], "comment-named",
+                            say("it names {label}: {status}", label=label,
+                                status=status(label, old, new)), None))  # fmt: skip
         if not anchors:
-            found.append(Item(COMMENTS, GATE, "comment-not-matched", f"{name}: not matched: "
-                              "it quotes no passage and names no table, figure or section; "
-                              "read it", INFO, False, path, back(line)))  # fmt: skip
-        found += [Item(COMMENTS, GATE, code, f"{name}: {message}", INFO, False, path, back(at),
-                       None if quote is None else shown(quote))
+            found.append(Item(COMMENTS, GATE, "comment-not-matched",
+                              say("{comment}: not matched: it quotes no passage and names no "
+                                  "table, figure or section; read it", comment=name),
+                              INFO, False, path, back(line)))  # fmt: skip
+        found += [Item(COMMENTS, GATE, code, say("{comment}: {said}", comment=name, said=message),
+                       INFO, False, path, back(at), None if quote is None else shown(quote))
                   for at, code, message, quote in anchors]  # fmt: skip
     return found
 

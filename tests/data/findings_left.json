@@ -24,7 +24,6 @@
  "claims.py": 1,
  "cli_build.py": 1,
  "communicate/brief.py": 2,
- "communicate/checking.py": 19,
  "communicate/graphical.py": 16,
  "communicate/lifecycle.py": 2,
  "communicate/own_doi.py": 5,

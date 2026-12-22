@@ -69,10 +69,6 @@ _NAMED = 8
 #: letter has no other.
 MAIN_TEXT, SUPPLEMENT = "main text", "supplement"
 
-#: What else a Word manuscript puts under its title before its opening, and is neither a
-#: statement nor a title page's label (round 4 of #1212).
-_FRONT_MATTER = re.compile(
-    r"(?:(?:clinical\s+)?trial\s+registration|disclaimers?)\W*", re.IGNORECASE)
 #: Where a Markdown link goes, which the document does not print.
 _DESTINATION = re.compile(r"(?<=\])\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)")
 
@@ -245,8 +241,8 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
     heading says that it holds the text, "Main text". A heading with no other under it is the
     title of a paper, where it is `typed` first, and not of a supplement, whose one table it may
     name. What has an Abstract or an Introduction under it announces nothing, though it is called
-    "Introduction to kidney injury"; and the one heading whose first section announces is the
-    title, whatever stands beside it."""
+    "Introduction to kidney injury"; and the one heading that opens the paper is the title,
+    whatever stands beside it but an Abstract, beside which the paper's sections stand."""
     tops = [index for index, one in enumerate(sections)
             if parents[index] is None and one.title.strip()]  # fmt: skip
     abstracts = [top for top in tops if is_abstract(sections[top])]
@@ -255,7 +251,7 @@ def _over_all(sections: list[Section], parents: list[int | None], *, typed: bool
     if any(is_introduction(sections[top]) for top in tops if top not in heads):
         return None
     opened = _opened(sections, parents, tops, heads)
-    if len(opened) == 1:
+    if len(opened) == 1 and not abstracts:
         return opened[0]
     own = [top for top in tops if top in heads or not (
         announces(sections[top]) or stands_beside(sections[top]))]  # fmt: skip
@@ -296,19 +292,24 @@ def _opened(sections: list[Section], parents: list[int | None], tops: list[int],
 
 
 def _opens(sections: list[Section], parents: list[int | None], top: int) -> bool:
-    """Whether the first section under `top` announces the paper as its opening does, a
-    Background, the Highlights: read past the labels of a title page, "Authors", "Keywords", and
-    past a statement, the references or a trial's registration, which a Word manuscript may put
-    under its title, "Abbreviations", "Funding" (rounds 3 and 4 of #1212). A heading over those
-    alone, "Additional information" over "Funding", opens nothing."""
+    """Whether a section under `top` opens the paper, a Background, the Highlights, before any
+    part of its body or its conclusion. What a manuscript puts under its title before its
+    opening is read past whatever it is called, "Authors", "Funding", "Trial registration
+    number", "Preprint": a list of their names missed one in each round (rounds 3 to 5 of
+    #1212, Basile, 2026-12-22). A title page's label, a statement and the references announce
+    and open nothing, so a heading over those alone, "Additional information" over "Funding",
+    opens nothing."""
     for index in range(top + 1, len(sections)):
         one = sections[index]
         if one.level <= sections[top].level:
             break
-        if parents[index] == top and one.title.strip() and not (
-                labels_a_title_page(one.title) or names_statement(one.title) or one.is_references
-                or _FRONT_MATTER.fullmatch(plain(one.title))):  # fmt: skip
-            return announces(one)
+        if parents[index] != top or not one.title.strip():
+            continue
+        if announces(one) and not (labels_a_title_page(one.title) or names_statement(one.title)
+                                   or one.is_references):  # fmt: skip
+            return True
+        if is_a_main_part(one) or names_conclusion(one.title):
+            break
     return False
 
 

@@ -98,14 +98,16 @@ paper it gets wrong either fails for a topic it covers or passes for one it drop
 - An Introduction or an Abstract announces wherever it stands, a chapter's too. The others do as
   sections of the paper's own, under its typed title or under nothing.
 - The typed title is the heading over the paper's opening: the one at the top that holds its
-  Introduction or its Abstract, or whose first section announces, a Background, the Highlights,
-  read past the authors, the keywords, a statement, the references and a trial's registration. A
-  heading over those alone opens nothing. The title may open like an Introduction or a part of the body before its matter,
-  "Rationale and design of the LITHIUM trial", "Results of the LITHIUM trial"; a part so named and
-  no more, "Patients and methods", and an appendix are never the title. A Conclusion, a trial's
-  registration or any other heading may stand beside it and change nothing. Without such a
-  heading, the title is the one heading over the paper's sections, references, an appendix,
-  tables and a journal's statements beside it.
+  Introduction or its Abstract, or under which a section that opens the paper, a Background, the
+  Highlights, comes before any part of its body or its conclusion. What comes before it is read
+  past whatever it is called, the authors, the abbreviations, a trial's registration, a preprint;
+  a heading over those alone opens nothing, and beside an Abstract at the top none is the title.
+  The title may open like an Introduction or a part of the body before its matter, "Rationale and
+  design of the LITHIUM trial", "Results of the LITHIUM trial"; a part so named and no more,
+  "Patients and methods", and an appendix are never the title. A Conclusion, a trial's
+  registration or any other heading may stand beside it and change nothing, unless it has an
+  opening of its own (Known gaps). Without such a heading, the title is the one heading over the
+  paper's sections, references, an appendix, tables and a journal's statements beside it.
 - **Text under no heading** is what a letter is made of, and `where` calls it `main text`, or
   `supplement` in a supplement. Where a paper's Methods, or sections longer than that text, come
   after it, it is the paper's Introduction without its heading, as some journals print one, and

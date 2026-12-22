@@ -17133,13 +17133,18 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - Text under no heading, before sections shorter than it and not called Methods, Results or
     Discussion, is read as a letter's body, though it may be an Introduction. Pinned by
     `tests/test_topics.py::test_an_opening_longer_than_the_sections_after_it_is_read_as_the_body`.
-  - In a review written in chapters, the one chapter that opens with a Background or holds an
-    Introduction is read as the paper's title, and its Background as the paper's opening, which
-    covers nothing. Pinned by
+  - In a review written in chapters with no Introduction or Abstract at the top, the one chapter
+    with a Background, or another section that opens like an opening one, before any part of its
+    body is read as the paper's title, and that section as the paper's opening, which covers
+    nothing. Pinned by
     `tests/test_topics.py::test_the_one_chapter_with_an_opening_is_read_as_the_title`.
+  - A heading beside the title with an opening of its own before any part of its body, "Study
+    protocol" over "Design" and "Rationale", opens too, and of two headings that open, neither is
+    the title: the title's Background then covers. Pinned by
+    `tests/test_topics.py::test_a_heading_beside_the_title_with_an_opening_of_its_own_loses_the_title`.
   - A part of the body whose title is not read as the Methods, the Results or the Discussion,
-    "Main findings", and whose first section is a Background is read as the paper's title where no
-    other heading holds the opening, and its Background as the paper's. Pinned by
+    "Main findings", and that holds a Background is read as the paper's title where no other
+    heading holds the opening, and its Background as the paper's. Pinned by
     `tests/test_topics.py::test_a_part_of_the_body_named_in_other_words_is_read_as_the_title`.
   - The write hook asks the author before an agent's edit leaves a topic out or takes one off
     the list. A change made by a command in the shell is not seen, as for every file the hook

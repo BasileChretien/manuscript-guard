@@ -398,6 +398,11 @@ def test_the_title_is_found_whatever_it_says_and_whatever_heading_stands_beside_
     "## Conflicts of interest\n\nNone.", "## Data availability statement\n\nOn request.",
     "## Word count\n\n3,000.\n\n## Acknowledgements\n\nThanks.", "## Ethics approval\n\nGranted.",
     "## References\n\n1. A.", "## Trial registration\n\nNCT0001.", "## Disclaimer\n\nNone.",
+    # Round 5: front matter of any name.
+    "## Abbreviations and acronyms\n\nPPI.", "## Nonstandard abbreviations and acronyms\n\nPPI.",
+    "## Trial registration number\n\nNCT0001.", "## Registration\n\nNCT0001.",
+    "## PROSPERO registration\n\nCRD0001.", "## ClinicalTrials.gov identifier\n\nNCT0001.",
+    "## Author affiliations\n\nA university.", "## Preprint\n\nPosted before.",
 ])  # fmt: skip
 @pytest.mark.parametrize("tail", ["# Conclusion\n\nBeware.", "# Trial registration\n\nNCT0001."])
 def test_the_title_s_opening_is_read_past_its_title_page(root: Path, page: str, tail: str) -> None:
@@ -409,6 +414,35 @@ def test_the_title_s_opening_is_read_past_its_title_page(root: Path, page: str, 
     changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
                                   lithium_covered("Background")(topics)))  # fmt: skip
     assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+@pytest.mark.parametrize("beside", [
+    "# Online supplement\n\n## Methods\n\nA search.\n\n## Rationale\n\nWhy.",
+    "# Commentary\n\n## Conclusions\n\nBeware.\n\n## Key points\n\nThree.",
+])  # fmt: skip
+def test_a_part_of_the_body_ends_what_is_read_under_a_heading(root: Path, beside: str) -> None:
+    """Round 5 of #1212: past a part of the body or a conclusion, a section that opens like an
+    opening one opens no paper, and the title beside it is still the title."""
+    write(root, "manuscript/main.md",
+          "# Medicines and the kidney\n\n## Background\n\nLithium is old.\n\n## Findings\n\n"
+          f"Nephritis followed omeprazole.\n\n# Conclusion\n\nBeware.\n\n{beside}\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == [("topic-not-where-said", "fail")]
+
+
+def test_a_heading_beside_the_title_with_an_opening_of_its_own_loses_the_title(
+    root: Path,
+) -> None:
+    """Known gaps: "Study protocol" over "Design" and "Rationale" opens too, and of two headings
+    that open, neither is the title."""
+    write(root, "manuscript/main.md",
+          "# Medicines and the kidney\n\n## Background\n\nLithium is old.\n\n## Findings\n\n"
+          "Nephritis followed omeprazole.\n\n# Conclusion\n\nBeware.\n\n# Study protocol\n\n"
+          "## Design\n\nA cohort.\n\n## Rationale\n\nWhy.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Findings"),
+                                  lithium_covered("Background")(topics)))  # fmt: skip
+    assert said(root, "submission") == []
 
 
 @pytest.mark.parametrize(("paper", "opening"), [
@@ -465,10 +499,14 @@ def test_a_section_with_its_own_background_is_no_title(root: Path) -> None:
         assert said(root, "submission") == [], paper
 
 
-def test_the_one_chapter_with_an_opening_is_read_as_the_title(root: Path) -> None:
-    """Known gaps: its Background covers nothing, though it is the chapter's own."""
+@pytest.mark.parametrize("before", [
+    "", "## Toxicity\n\nNephritis.\n\n## Background therapy\n\nOld.\n\n",
+])  # fmt: skip
+def test_the_one_chapter_with_an_opening_is_read_as_the_title(root: Path, before: str) -> None:
+    """Known gaps: its Background covers nothing, though it is the chapter's own, wherever it
+    stands in the chapter (round 5 of #1212)."""
     write(root, "manuscript/main.md",
-          "# Lithium\n\n## Background\n\nLithium is old.\n\n## Toxicity\n\nNephritis.\n\n"
+          f"# Lithium\n\n{before}## Background\n\nLithium is old.\n\n## Doses\n\nNephritis.\n\n"
           "# Statins\n\n## Toxicity\n\nOmeprazole.\n")  # fmt: skip
     changed(root, lambda topics: (topics[0]["covered"].update(where="Statins"),
                                   lithium_covered("Background")(topics)))  # fmt: skip
@@ -486,12 +524,25 @@ def test_a_part_of_the_body_named_in_other_words_is_read_as_the_title(root: Path
     assert said(root, "submission") == [("topic-not-where-said", "fail")]
 
 
+@pytest.mark.parametrize("own", ["Key points", "Background"])
+def test_a_chapter_beside_the_abstract_is_no_title(root: Path, own: str) -> None:
+    """With the Abstract at the top, the paper's sections are at the top too: a chapter whose
+    own Key points come after its first section is no title (round 5 of #1212)."""
+    write(root, "manuscript/main.md",
+          f"# Abstract\n\nOld.\n\n# Lithium\n\n## Pharmacology\n\nx.\n\n## {own}\n\nLithium.\n\n"
+          "# Statins\n\n## Pharmacology\n\nOmeprazole.\n")  # fmt: skip
+    changed(root, lambda topics: (topics[0]["covered"].update(where="Statins"),
+                                  lithium_covered(own)(topics)))  # fmt: skip
+    assert said(root, "submission") == []
+
+
 def test_a_chapter_is_not_the_paper_s_title(root: Path) -> None:
-    """Two chapters, and only the first has a Background: neither heading is over the paper, and
-    each names what it is about."""
+    """Two chapters, each with a Background: neither heading is over the paper, and each names
+    what it is about. With one, it is read as the title (Known gaps, round 5 of #1212)."""
     write(root, "manuscript/main.md",
           "# Lithium\n\n## Background therapy\n\nIt is old.\n\n## Background\n\nIt is toxic."
-          "\n\n# Stomach medicines\n\n## Omeprazole\n\nNephritis followed.\n")  # fmt: skip
+          "\n\n# Stomach medicines\n\n## Background\n\nOld too.\n\n## Omeprazole\n\n"
+          "Nephritis followed.\n")  # fmt: skip
     changed(root, lambda topics: (topics[0]["covered"].update(where="Stomach medicines"),
                                   lithium_covered("Lithium")(topics)))  # fmt: skip
     assert said(root, "submission") == []

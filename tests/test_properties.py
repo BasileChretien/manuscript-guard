@@ -38961,10 +38961,45 @@ def _a_statement_under_the_title_hides_its_opening(patch: pytest.MonkeyPatch) ->
     patch.setattr(topics, "_opens", opens)
 
 
-def _a_trial_s_registration_hides_the_title_s_opening(patch: pytest.MonkeyPatch) -> None:
+def _front_matter_of_another_name_hides_the_title_s_opening(patch: pytest.MonkeyPatch) -> None:
     from manuscript_guard.gates import topics
 
-    patch.setattr(topics, "_FRONT_MATTER", re.compile("(?!)"))
+    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+        under = [index for index in range(top + 1, len(sections))
+                 if parents[index] == top and sections[index].title.strip() and not (
+                     topics.labels_a_title_page(sections[index].title)
+                     or topics.names_statement(sections[index].title)
+                     or sections[index].is_references)]  # fmt: skip
+        return bool(under) and topics.announces(sections[under[0]])
+
+    patch.setattr(topics, "_opens", opens)
+
+
+def _nothing_ends_what_is_read_under_a_heading(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    def opens(sections: list[Any], parents: list[int | None], top: int) -> bool:
+        return any(parents[index] == top and topics.announces(one) and not (
+            topics.labels_a_title_page(one.title) or topics.names_statement(one.title)
+            or one.is_references) for index, one in enumerate(sections))  # fmt: skip
+
+    patch.setattr(topics, "_opens", opens)
+
+
+def _a_chapter_beside_the_abstract_is_a_title(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard.gates import topics
+
+    real = topics._over_all
+
+    def over_all(sections: list[Any], parents: list[int | None], *, typed: bool) -> int | None:
+        tops = [index for index, one in enumerate(sections)
+                if parents[index] is None and one.title.strip()]  # fmt: skip
+        opened = topics._opened(sections, parents, tops, set())
+        if len(opened) == 1 and not any(topics.is_introduction(sections[top]) for top in tops):
+            return opened[0]
+        return real(sections, parents, typed=typed)
+
+    patch.setattr(topics, "_over_all", over_all)
 
 
 def _the_title_page_hides_the_title_s_opening(patch: pytest.MonkeyPatch) -> None:
@@ -39145,8 +39180,11 @@ BROKEN = {
            ("the title page hides the title's opening", _the_title_page_hides_the_title_s_opening),
            ("a statement under the title hides its opening",
             _a_statement_under_the_title_hides_its_opening),
-           ("a trial's registration hides the title's opening",
-            _a_trial_s_registration_hides_the_title_s_opening),
+           ("front matter of another name hides the title's opening",
+            _front_matter_of_another_name_hides_the_title_s_opening),
+           ("nothing ends what is read under a heading",
+            _nothing_ends_what_is_read_under_a_heading),
+           ("a chapter beside the Abstract is a title", _a_chapter_beside_the_abstract_is_a_title),
            ("an appendix that opens like a paper is its title",
             _an_appendix_that_opens_like_a_paper_is_its_title),
        )},

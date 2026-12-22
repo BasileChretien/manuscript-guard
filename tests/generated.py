@@ -15482,11 +15482,13 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     """A paper that names lithium under each opening heading, and in each of them in a
     subsection; under one section of its Results, in the last of its subsections; under each
     section whose title opens like an opening one; and under another in each way that prints
-    nothing. Its sections come in any order, and the paper in each shape: the sections alone,
-    under the paper's title, and under it with other headings beside it and no Abstract; and
-    under each kind of title with its authors, abbreviations and registration first, its
-    Background next, and neither Abstract nor Introduction, beside headings over a statement and
-    an appendix that opens like a paper. With the headings that cover lithium, in no order."""
+    nothing; and in a chapter's Key points. Its sections come in any order, and the paper in each
+    shape: the sections alone, with and without an Introduction; under the paper's title, and
+    under it with other headings beside it and no Abstract; and under each kind of title with its
+    front matter first, its Background next, and neither Abstract nor Introduction, beside
+    headings over a statement, key words, a part of the body or a conclusion before an opening
+    one, and an appendix that opens like a paper. With the headings that cover lithium, in no
+    order."""
 
     def plain() -> str:
         return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
@@ -15499,6 +15501,9 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     parts.append(f"# Results\n\n{plain()}.\n\n## Background\n\n{plain()}.\n\n"
                  f"### Further drugs\n\n{said()}")  # fmt: skip
     parts += [f"# {title}\n\n{said()}" for title in OPENS_LIKE_AN_OPENING]
+    # A chapter whose own Key points come after its first section (round 5 of #1212).
+    parts.append(f"# Old medicines in the kidney\n\n{plain()}.\n\n## Pharmacology\n\n{plain()}.\n\n"
+                 f"## Key points\n\n{said()}")  # fmt: skip
     parts += [f"# Section {at}\n\n{plain()}.\n\n{one.format(word='lithium')}"
               for at, one in enumerate(TOPIC_UNPRINTED)]  # fmt: skip
     ordered = draw(st.permutations(parts))
@@ -15509,20 +15514,25 @@ def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
     beside = (f"\n# Conclusion\n\n{plain()}.\n\n# Trial registration\n\n{plain()}.\n\n"
               f"# Appendix\n\n{plain()}.\n\n# References\n")  # fmt: skip
     opening = (f"# Authors\n\n{plain()}.", f"# Abbreviations\n\n{plain()}.",
-               f"# Trial registration\n\n{plain()}.",
+               f"# Trial registration\n\n{plain()}.", f"# Preprint\n\n{plain()}.",
                *(one for one in ordered if one.startswith("# 1. ")))  # fmt: skip
     rest = [one for one in ordered if not one.startswith(
         ("# Abstract\n", "# Introduction\n", "# **Introduction**\n", "# 1. "))]  # fmt: skip
     shapes = (
         "\n\n".join(ordered) + "\n", under_a_title(ordered),
+        "\n\n".join(one for one in ordered if not one.startswith(
+            ("# Introduction\n", "# **Introduction**\n", "# 1. "))) + "\n",
         under_a_title([one for one in ordered if not one.startswith("# Abstract\n")]) + beside,
         *(under_a_title([*opening, *rest], title) + beside
           + f"\n# Additional information\n\n## Competing interests\n\n{plain()}.\n\n"
-          f"# Back matter\n\n## Acknowledgements\n\n{plain()}.\n\n# End matter\n\n## References\n\n"
+          f"## Key words\n\n{plain()}.\n\n# Online supplement\n\n## Methods\n\n{plain()}.\n\n"
+          f"## Rationale\n\n{plain()}.\n\n# Commentary\n\n## Conclusions\n\n{plain()}.\n\n"
+          f"## Rationale\n\n{plain()}.\n\n# Back matter\n\n## Acknowledgements\n\n{plain()}.\n\n"
+          f"# End matter\n\n## References\n\n"
           f"# Appendix S1\n\n## Rationale\n\n{plain()}.\n"
           for title in TOPIC_TITLES),
     )  # fmt: skip
-    return shapes, ["Results", "Background", "Further drugs", *OPENS_LIKE_AN_OPENING]
+    return shapes, ["Results", "Background", "Further drugs", "Key points", *OPENS_LIKE_AN_OPENING]
 
 
 @st.composite

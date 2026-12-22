@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 import yaml
 
 from manuscript_guard import claims
+from manuscript_guard.said import say
 from manuscript_guard.text.inline import code_spans
 from manuscript_guard.text.masking import (
     NUL,
@@ -125,11 +126,12 @@ def front_matter(text: str) -> tuple[dict, str]:
     try:
         document = yaml.safe_load(found["yaml"])
     except yaml.YAMLError as exc:
-        return {}, f"its front matter is not YAML: {str(exc).splitlines()[0]}"
+        return {}, say("its front matter is not YAML: {error}",
+                       error=str(exc).splitlines()[0])
     if document is None:
         return {}, ""
     if not isinstance(document, dict):
-        return {}, "its front matter is not a mapping of keys to values"
+        return {}, say("its front matter is not a mapping of keys to values")
     return document, ""
 
 
@@ -170,11 +172,11 @@ def _why(words: tuple, atoms: list, bindings: list) -> str:
     if words:
         ladder = [word for word, kind in words if isinstance(kind, int)]
         if ladder:
-            reasons.append((0, f"the word '{ladder[0]}'"))
+            reasons.append((0, say("the word '{word}'", word=ladder[0])))
     if atoms:
-        reasons.append((1, f"the number '{atoms[0].text}'"))
+        reasons.append((1, say("the number '{number}'", number=atoms[0].text)))
     if bindings:
-        reasons.append((2, f"the binding {bindings[0].raw}"))
+        reasons.append((2, say("the binding {binding}", binding=bindings[0].raw)))
     return min(reasons)[1] if reasons else ""
 
 

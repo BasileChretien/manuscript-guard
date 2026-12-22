@@ -26,6 +26,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
+from manuscript_guard.said import say
 from manuscript_guard.text.latex import pictures
 from manuscript_guard.text.latex.commands import (
     ABSTRACT_COMMANDS,
@@ -578,10 +579,10 @@ def _redefined_said(name: str) -> str:
     preamble defines again one the reader knows (2026-11-11), or it takes delimited
     parameters (2026-10-23)."""
     if name in COMMANDS:
-        return ("the preamble defines it again, and what it prints here is the author's "
-                "definition, not what the reader reads it as")
-    return ("it is defined with delimited parameters, and what it prints is not read; define "
-            "it with \\newcommand")
+        return say("the preamble defines it again, and what it prints here is the author's "
+                   "definition, not what the reader reads it as")
+    return say("it is defined with delimited parameters, and what it prints is not read; "
+               "define it with \\newcommand")
 
 
 def _unread(text: str) -> str:
@@ -931,7 +932,8 @@ class _Reader:
             self._step()
         opened = [frame for frame in self.stack if not frame.inherited]
         if self.refused is None and opened:
-            self._refuse("tex-unbalanced", opened[0].start, f"{_opened(opened[0])} is not closed")
+            self._refuse("tex-unbalanced", opened[0].start,
+                         say("{opened} is not closed", opened=_opened(opened[0])))
         # A picture's text without braces, `label=above:Text`, is read as typed.
         for start, end in self.picture_spans:
             for index in range(start, end):
@@ -1069,8 +1071,9 @@ class _Reader:
                     return True
                 if here == "(" and self.command in CITATIONS:
                     # Read past, the note would hide the keys after it (round 2 of step 5).
-                    said = f"its global note is not closed within {_NOTE_REACH} characters"
-                    self._refuse("tex-refused", at, f"\\{self.command} is not read: {said}",
+                    said = say("its global note is not closed within {count} characters",
+                               count=_NOTE_REACH)
+                    self._refuse("tex-refused", at, _not_read(f"\\{self.command}", said),
                                  "citation-note")  # fmt: skip
                     return True
                 self.pending = self.pending[1:]
@@ -1098,7 +1101,8 @@ class _Reader:
         if kind == "r":
             end = self._group_end(at)
             if end < 0:
-                said = f"the argument of \\{self.command} is not closed"
+                said = say("the argument of {command} is not closed",
+                           command=f"\\{self.command}")
                 self._refuse("tex-unbalanced", at, said)
                 return True
             self._blank(at, end)
@@ -1379,7 +1383,8 @@ class _Reader:
               and self.stack[-1].closer == "\\" + symbol):  # fmt: skip
             self._close(at, 2)
         elif symbol in ")]" and self._reads():
-            self._refuse("tex-unbalanced", at, f"\\{symbol} closes no maths that is open")
+            self._refuse("tex-unbalanced", at, say("{command} closes no maths that is open",
+                                                   command=f"\\{symbol}"))
         else:
             self._blank(at, at + 2)
 
@@ -1392,22 +1397,22 @@ class _Reader:
             if self._expands_a_definition(name, end):
                 self.expanding = True
             elif not self._machinery(name):
-                self._refuse("tex-refused", at, f"\\{name} is not read: {REFUSED[name]}",
+                self._refuse("tex-refused", at, _not_read(f"\\{name}", REFUSED[name]),
                              "command")  # fmt: skip
         elif name in self.delimited and self._prints():
             # Before any command the reader reads by its name: one the preamble defined again
             # prints what the author wrote, not what the reader takes it to print.
-            self._refuse("tex-refused", at, f"\\{name} is not read: {_redefined_said(name)}",
+            self._refuse("tex-refused", at, _not_read(f"\\{name}", _redefined_said(name)),
                          "redefined")  # fmt: skip
         elif name in self.no_short and self._prints() and _SHORT_TITLE.match(self.text, end):
             # The kit's helper takes the bracket as the heading, and prints the rest as text.
-            said = ("the preamble defines it again with no short title in brackets, and what "
-                    "it prints with one is not what the reader reads it as")
-            self._refuse("tex-refused", at, f"\\{name} is not read: {said}", "redefined")
+            said = say("the preamble defines it again with no short title in brackets, and "
+                       "what it prints with one is not what the reader reads it as")
+            self._refuse("tex-refused", at, _not_read(f"\\{name}", said), "redefined")
         elif name in ("makeatletter", "makeatother"):
             header = self._list_header()
             if name == "makeatletter" and self.body and not self.loose and not header:
-                said = "\\makeatletter in the body changes how characters are read"
+                said = say("\\makeatletter in the body changes how characters are read")
                 self._skip_block(at, "makeatother", said, kind="makeatletter")
                 return
             self.letters = _LETTERS_AT if name == "makeatletter" else _LETTERS
@@ -1419,10 +1424,11 @@ class _Reader:
             # `\\newif` names is defined, and opens nothing.
             if (self.body and not self.loose and not self._list_header()
                     and not self._named_by_newif(at)):  # fmt: skip
-                said = "a conditional in the body prints one branch, and which is not read"
-                self._skip_block(at, "fi", f"\\{name} is not read: {said}",
-                                 f"\\{name} in the body opens a conditional, which prints one "
-                                 "of its branches, and neither is read",
+                said = say("a conditional in the body prints one branch, and which is not read")
+                self._skip_block(at, "fi", _not_read(f"\\{name}", said),
+                                 say("{command} in the body opens a conditional, which prints "
+                                     "one of its branches, and neither is read",
+                                     command=f"\\{name}"),
                                  kind="conditional")  # fmt: skip
         elif name in ("input", "include") and not self.definitions:
             self._input(at, end)
@@ -1475,9 +1481,9 @@ class _Reader:
         elif self._unknown_citation(name):
             # A citation command the reader does not know would hide its keys from G7 (DESIGN.md,
             # "Citations"); one an author defines is refused where it is used.
-            said = ("a citation command the reader does not know, whose keys G7 would not see; "
-                    "cite with \\cite or one of the natbib and biblatex commands it reads")
-            self._refuse("tex-refused", at, f"\\{name} is not read: {said}", "unknown-citation")
+            said = say("a citation command the reader does not know, whose keys G7 would not "
+                       "see; cite with \\cite or one of the natbib and biblatex commands it reads")
+            self._refuse("tex-refused", at, _not_read(f"\\{name}", said), "unknown-citation")
         elif _near_binding(name) and _LOOKS_BOUND.match(self.text, end):
             self.suspects.append((at, self._suspect_end(at)))
 
@@ -1606,9 +1612,9 @@ class _Reader:
             self._blank(end, written.end())
             self.pos = written.end()
         elif self._prints():
-            said = ("what its definition says follows it does not, and TeX stops there; "
-                    "define it with \\newcommand")
-            self._refuse("tex-refused", at, f"\\{name} is not read: {said}", "delimiter-missing")
+            said = say("what its definition says follows it does not, and TeX stops there; "
+                       "define it with \\newcommand")
+            self._refuse("tex-refused", at, _not_read(f"\\{name}", said), "delimiter-missing")
 
     def _past_header(self) -> None:
         """Mark the innermost reference list as past its header, at its first `\\bibitem`."""
@@ -1696,8 +1702,9 @@ class _Reader:
         folder or a file not written in braces leaves the file unnamed, refused there. The
         starred forms are refused by name (round 1)."""
         if self.text.startswith("*", end):
-            said = f"it is not followed; write \\{name} without the star"
-            self._refuse("tex-refused", at, f"\\{name}* is not read: {said}", "starred-import")
+            said = say("it is not followed; write {command} without the star",
+                       command=f"\\{name}")
+            self._refuse("tex-refused", at, _not_read(f"\\{name}*", said), "starred-import")
             return
         folder = _BRACED_PATH.match(self.text, end)
         named = _BRACED_PATH.match(self.text, folder.end()) if folder else None
@@ -1800,19 +1807,19 @@ class _Reader:
         return self.newif_end >= 0 and _SPACES_ONLY.fullmatch(self.text, self.newif_end,
                                                               at) is not None  # fmt: skip
 
-    def _skip_block(self, at: int, closer: str, said: str, skipped: str = "", *,
+    def _skip_block(self, at: int, closer: str, message: str, skipped: str = "", *,
                     kind: str) -> None:
         """Skip a block in the body that opens at `at` to its matching `closer`, blanked and
-        nothing in it read, `skipped` why (`said` where none is given), and read on past it;
-        where it has no such end in the file, refuse it, `said` why, and read nothing more
+        nothing in it read, `skipped` why (`message` where none is given), and read on past it;
+        where it has no such end in the file, refuse it, `message` why, and read nothing more
         (Basile, 2026-11-13: the reading stopped at a `\\makeatletter` and an `\\if` in three
         real papers' bodies, and with it their checks)."""
         end = _block_end(self.text, self.pos, closer)
         if end < 0:
-            self._refuse("tex-refused", at, said, kind)
+            self._refuse("tex-refused", at, message, kind)
             return
         self._blank(at, end)
-        said = f"{skipped or said}, up to its \\{closer}"
+        said = say("{why}, up to its {closer}", why=skipped or message, closer=f"\\{closer}")
         self.skipped.append(Refusal("tex-refused", at, said, end, kind=kind))
         self.pos = end
 
@@ -1863,8 +1870,9 @@ class _Reader:
         word = bool(self.letters.match(defined))
         parameters, delimited = self._parameter_text(name_end, word)
         if parameters < 0:
-            said = f"the body of \\{defined} is not found within {_DELIMITED_REACH} characters"
-            self._refuse("tex-refused", at, f"\\{name} is not read: {said}", "definition-body")
+            said = say("the body of {command} is not found within {count} characters",
+                       command=f"\\{defined}", count=_DELIMITED_REACH)
+            self._refuse("tex-refused", at, _not_read(f"\\{name}", said), "definition-body")
             return
         written = _parameter_tokens(self.text, name_end, parameters, word)
         if delimited and not _PARAMETER.search(written):
@@ -1975,8 +1983,10 @@ class _Reader:
             self.restyling = (name, at, self.definer) if restyles else None
             return
         if name in COMMANDS or name in ("begin", "end", "verb", "def"):
-            self._refuse("tex-refused", at, f"\\{name} is defined again, and the reader reads "
-                         "it as LaTeX defines it", "defined-again")  # fmt: skip
+            self._refuse("tex-refused", at, say("{command} is defined again, and the reader "
+                                                "reads it as LaTeX defines it",
+                                                command=f"\\{name}"),
+                         "defined-again")  # fmt: skip
 
     def _environment(self, which: str, at: int, end: int) -> None:
         named = _ENVIRONMENT_NAME.match(self.text, end)
@@ -1996,7 +2006,7 @@ class _Reader:
         if which == "end":
             self._end(name, at)
         elif name in REFUSED_ENVIRONMENTS:
-            self._refuse("tex-refused", at, f"{name} is not read: {REFUSED_ENVIRONMENTS[name]}",
+            self._refuse("tex-refused", at, _not_read(name, REFUSED_ENVIRONMENTS[name]),
                          "environment")  # fmt: skip
         elif name == "document":
             self.body = True
@@ -2007,7 +2017,8 @@ class _Reader:
             ending = re.compile(r"\\end\s*\{" + re.escape(name) + r"\}")
             closing = ending.search(self.text, self.pos)
             if closing is None:
-                self._refuse("tex-unbalanced", at, f"\\begin{{{name}}} is not closed")
+                self._refuse("tex-unbalanced", at,
+                             say("{opened} is not closed", opened=f"\\begin{{{name}}}"))
                 return
             if name in LISTINGS:
                 self._listing(name, closing.start())
@@ -2099,7 +2110,8 @@ class _Reader:
         if name == "document":
             if opened:
                 first = opened[0]
-                self._refuse("tex-unbalanced", first.start, f"{_opened(first)} is not closed")
+                self._refuse("tex-unbalanced", first.start,
+                             say("{opened} is not closed", opened=_opened(first)))
                 return
             self.body_end = at
             self._blank(at, self.n)
@@ -2107,7 +2119,9 @@ class _Reader:
             return
         top = self.stack[-1] if self.stack else None
         if top is None or top.kind != "env" or top.closer != name:
-            self._refuse("tex-unbalanced", at, f"\\end{{{name}}} closes no \\begin{{{name}}}")
+            self._refuse("tex-unbalanced", at, say("{closing} closes no {opening}",
+                                                   closing=f"\\end{{{name}}}",
+                                                   opening=f"\\begin{{{name}}}"))
             return
         self.stack.pop()
         self.environments.pop()
@@ -2139,15 +2153,21 @@ class _Reader:
 
 
 def _bound_as_typed(where: str) -> str:
-    return (f"a binding in {where} is printed as typed, not as its value: bind the number "
-            "outside it")  # fmt: skip
+    return say("a binding in {where} is printed as typed, not as its value: bind the number "
+               "outside it", where=where)  # fmt: skip
+
+
+def _not_read(what: str, why: str) -> str:
+    """What is not read, a command or an environment, and why: `\\catcode is not read: it
+    changes how characters are read`."""
+    return say("{what} is not read: {why}", what=what, why=why)
 
 
 def _opened(frame: _Frame) -> str:
     if frame.kind == "env":
         return f"\\begin{{{frame.closer}}}"
     if frame.kind == "maths":
-        return f"maths opened with {frame.closer}"
+        return say("maths opened with {delimiter}", delimiter=frame.closer)
     if frame.kind in ("arg", "opt"):
-        return f"an argument of \\{frame.command}"
-    return "a brace"
+        return say("an argument of {command}", command=f"\\{frame.command}")
+    return say("a brace")

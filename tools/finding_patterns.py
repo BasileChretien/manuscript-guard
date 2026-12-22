@@ -38,7 +38,7 @@ LEFT = REPO / "tests" / "data" / "findings_left.json"
 #: What a finding says.
 PARTS = ("message", "hint")
 #: The functions that take a finding's message or hint and no `code` with it.
-ALSO = frozenset({"_note", "_unresolved"})
+ALSO = frozenset({"_note", "_skip_block", "_unresolved"})
 #: What hands back the sentence it is given with its values reworded alone (`said.reworded`).
 REWORDS = frozenset({"reworded", "spell"})
 #: What `dataclasses.replace` takes, by name alone: a finding made again with other words.

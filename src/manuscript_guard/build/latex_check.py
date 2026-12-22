@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from manuscript_guard import keys
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.text.latex.mask import Refusal
 from manuscript_guard.text.latex.structure import (
     SECOND_DOCUMENT,
@@ -46,8 +47,9 @@ _HINTS = {
     "tex-unbalanced": "close it where it should close, or take out what closes nothing",
     "tex-refused": "write it so that it can be read, or take it out; the rest of the file is "
     "not read until then",
-    SECOND_DOCUMENT: f"if it is the supplement, make it manuscript/{SUPPLEMENT_ENTRY}; if it is "
-    "not, move it out of manuscript/ or into a folder whose name starts with '_'",
+    SECOND_DOCUMENT: say("if it is the supplement, make it manuscript/{entry}; if it is not, "
+                         "move it out of manuscript/ or into a folder whose name starts with '_'",
+                         entry=SUPPLEMENT_ENTRY),
 }
 #: A refusal the tree makes, an input it cannot follow or an encoding, past which the file
 #: is still read (round 1 of #637: the hint said it was not).
@@ -80,8 +82,7 @@ def check_latex(project) -> Report:
                 Finding(
                     gate=GATE,
                     code=refusal.code,
-                    message=f"manuscript/{path}: {refusal.message}"
-                    + _inputs_said(refusal, named.get((path, refusal), [])),
+                    message=_said(path, refusal, named.get((path, refusal), [])),
                     path=folder / path,
                     line=text.count("\n", 0, refusal.offset) + 1,
                     **_keyed(path, text, refusal, supplementary),
@@ -100,11 +101,12 @@ def check_latex(project) -> Report:
                     gate=GATE,
                     code="tex-not-input",
                     severity=WARN,
-                    message=f"manuscript/{path} is named by no \\input the reader follows: it "
-                    "is read as body under no heading",
+                    message=say("manuscript/{path} is named by no \\input the reader follows: "
+                                "it is read as body under no heading", path=path),
                     path=folder / path,
-                    hint=f"\\input it where it belongs from {entry}, outside a definition and "
-                    "before any refusal, or move it into a folder whose name starts with '_'",
+                    hint=say("\\input it where it belongs from {entry}, outside a definition "
+                             "and before any refusal, or move it into a folder whose name "
+                             "starts with '_'", entry=entry),
                 )
             )
     return Report(tuple(findings))
@@ -143,17 +145,25 @@ def _named(document, entry: str) -> dict[tuple[str, Refusal], list[str]]:
     return named
 
 
+def _said(path: str, refusal: Refusal, targets: list[str]) -> str:
+    """A refusal's finding: the file, what the reader says, and what it says of the files
+    input past it, or inside the block it skipped, where there are any."""
+    if not targets:
+        return say("manuscript/{path}: {refusal}", path=path, refusal=refusal.message)
+    return say("manuscript/{path}: {refusal}; {inputs}", path=path, refusal=refusal.message,
+               inputs=_inputs_said(refusal, targets))
+
+
 def _inputs_said(refusal: Refusal, targets: list[str]) -> str:
     """What a refusal's finding says of the files input past it, or inside the block it
-    skipped: none, or which."""
-    if not targets:
-        return ""
-    names = ", ".join(f"manuscript/{target}" for target in sorted(targets))
+    skipped, which are read as body under no heading."""
+    names = [f"manuscript/{target}" for target in sorted(targets)]
     if refusal.end >= 0:
-        which = ("the file an input inside it names" if len(targets) == 1
-                 else f"the {len(targets)} files inputs inside it name")  # fmt: skip
-    else:
-        which = ("the file its inputs past it reach" if len(targets) == 1
-                 else f"the {len(targets)} files its inputs past it reach")  # fmt: skip
-    verb = "is" if len(targets) == 1 else "are"
-    return f"; {which}, {names}, {verb} read as body under no heading"
+        return say("the file an input inside it names, {names}, is read as body under no "
+                   "heading" if len(targets) == 1 else
+                   "the {count} files inputs inside it name, {names}, are read as body under "
+                   "no heading", count=len(targets), names=names)  # fmt: skip
+    return say("the file its inputs past it reach, {names}, is read as body under no heading"
+               if len(targets) == 1 else
+               "the {count} files its inputs past it reach, {names}, are read as body under no "
+               "heading", count=len(targets), names=names)  # fmt: skip

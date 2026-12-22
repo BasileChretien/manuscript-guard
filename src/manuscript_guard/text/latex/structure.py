@@ -38,6 +38,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
 
+from manuscript_guard.said import say
 from manuscript_guard.text.latex.commands import IMPORTS, PACKAGE_COMMANDS, PLACED
 from manuscript_guard.text.latex.mask import Heading, Input, Reading, Refusal, read
 
@@ -234,8 +235,9 @@ def _target(
                 return found, "", imported
         return target, why, imported
     if not put.path.strip():
-        said = "a folder and a file are not both written in braces after it"
-        return None, f"{said}: write \\{put.via}{{folder}}{{file}}", imported
+        said = say("a folder and a file are not both written in braces after it: write "
+                   "{command}{{folder}}{{file}}", command=f"\\{put.via}")
+        return None, said, imported
     folder = put.folder if put.via == "import" else posixpath.join(imported, put.folder)
     target, why = resolve(entry, posixpath.join(folder, put.path), files)
     under = posixpath.normpath(folder)
@@ -263,19 +265,20 @@ class Document:
 def resolve(entry: str, written: str, files: Mapping[str, str]) -> tuple[str | None, str]:
     """The file an `\\input` names, from the entry file's folder, or None and why not."""
     if not written.strip():
-        return None, "no path is written in braces after it: write \\input{path}"
+        return None, say("no path is written in braces after it: write \\input{{path}}")
     if set(written) & _NOT_WRITTEN_OUT:
-        return None, f"the path {written!r} is not written out in full"
+        return None, say("the path {path} is not written out in full", path=repr(written))
     name = written.strip()
     if not posixpath.splitext(name)[1]:
         name += ".tex"
     joined = posixpath.normpath(posixpath.join(posixpath.dirname(entry), name))
     if posixpath.isabs(name) or joined.startswith("../") or joined == "..":
-        return None, f"{written} is outside the manuscript folder"
+        return None, say("{path} is outside the manuscript folder", path=written)
     if any(part.startswith(("_", ".")) for part in joined.split("/")):
-        return None, f"{written} is under a folder set aside, whose name starts with '_' or '.'"
+        return None, say("{path} is under a folder set aside, whose name starts with '_' or '.'",
+                         path=written)
     if joined not in files:
-        return None, f"{joined} is not in the manuscript folder"
+        return None, say("{path} is not in the manuscript folder", path=joined)
     return joined, ""
 
 
@@ -427,7 +430,7 @@ def _encoded(document: Document) -> Document:
     other = next((source.path for source in tree if not source.text.isascii()), None)
     if other is None:
         return document
-    said = f"the input encoding is not UTF-8, in which {other} is read"
+    said = say("the input encoding is not UTF-8, in which {file} is read", file=other)
     refused = [(source.path, Refusal("tex-refused", at, said, kind="encoding"))
                for source in tree for at in source.reading.encodings]  # fmt: skip
     return Document(document.sources, (*document.refusals, *refused),
@@ -648,7 +651,8 @@ def _read_tree(
                                                kind="input-not-followed")))  # fmt: skip
                 continue
             if target in chain:
-                said = f"{target} inputs itself, through {' > '.join((*chain, target))}"
+                said = say("{file} inputs itself, through {chain}", file=target,
+                           chain=" > ".join((*chain, target)))
                 refusals.append((path, Refusal("tex-refused", put.offset, said,
                                                kind="input-cycle")))  # fmt: skip
                 continue
@@ -675,8 +679,8 @@ def _read_tree(
         text = files[path]
         begins = own_document(text)
         if begins >= 0:
-            said = (f"{path} holds a document of its own, with its own \\begin{{document}}, "
-                    f"and is not read as part of {entry}'s")  # fmt: skip
+            said = say("{file} holds a document of its own, with its own \\begin{{document}}, "
+                       "and is not read as part of {entry}'s", file=path, entry=entry)
             refusals.append((path, Refusal(SECOND_DOCUMENT, begins, said)))
             continue
         reading = told.read(text, body=True, loose=True)

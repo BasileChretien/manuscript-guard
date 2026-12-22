@@ -176,7 +176,7 @@ def document_digest(project: Project) -> str:
 READER_FINDING_FIELDS = ("id", "severity", "where", "finding")
 #: The reader's fields a finding may leave out, sealed only where it has them, so that a
 #: record sealed before a finding could have one keeps its seal.
-SEALED_WHERE_GIVEN = ("ask", "edits", "quote")
+SEALED_WHERE_GIVEN = ("ask", "edits", "missing", "quote")
 
 
 def reading_digest(document: dict) -> str:
@@ -1187,10 +1187,10 @@ def _check_seal(path: Path, document: dict, number: int, who: str, severity: str
             ),
             path=path,
             hint="the seal covers what the reader wrote: the verdict, the summary, the "
-            "rejection tests, and each finding's id, severity, where, quote, finding and ask, "
-            "and the quotes found when it was filed. Put them back as they were (`git diff` "
-            "shows what changed), and answer a finding in `resolution:` or `overridden:` "
-            "instead",
+            "rejection tests, and each finding's id, severity, where, quote, finding, ask "
+            "and missing, and the quotes found when it was filed. Put them back as they were "
+            "(`git diff` shows what changed), and answer a finding in `resolution:` or "
+            "`overridden:` instead",
         )
     )
 

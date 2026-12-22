@@ -216,6 +216,9 @@ ROUTES: dict[str, Route] = {
     # A claim of novelty or absence: `references --novelty` marks it and `--search` runs and
     # records the search for the earlier study, as the same skill says.
     **_all("literature-currency", ("references",), "novelty-"),
+    # The topics the paper means to cover: the list, how each ended, and those a reviewer says
+    # are missing (`literature/topics.yaml`).
+    **_all("literature-topics", None, "topic-", "topics-not-kept"),
     # A reply in Word to a proposal's comment is filed by `import` and read by
     # `references --assess`, as the word-roundtrip skill says.
     **_all("word-roundtrip", ("references",), "currency-reply-missing",
@@ -323,6 +326,8 @@ ROUTES: dict[str, Route] = {
     # the rules (`references --refuse`, or `by` and `why` in literature/currency.yaml).
     **_all("literature-currency", ("references",), "currency-change-unanswered",
            "currency-decision-not-human", who="author"),
+    # What the paper leaves out is its authors' to decide.
+    **_all("literature-topics", None, "topic-decision-not-human", who="author"),
     # A refusal from a reply is a person's of authors.yaml, under their name.
     **_all("word-roundtrip", ("references",), "currency-reply-not-a-person", who="author"),
     **_all("methods-review", None, "similar-decision-not-human", who="author"),
@@ -348,7 +353,7 @@ PERSON_ONLY = frozenset({
     "similar-decision-not-human", "data-source-not-a-person", "design-override-unsigned",
     "figures-not-seen", "journal-manual-unsigned", "approval-missing", "approval-stale",
     "comment-unanswered", "open-major-finding", "design-major-open",
-    "source-exception-unsigned",
+    "source-exception-unsigned", "topic-decision-not-human",
 })  # fmt: skip
 
 #: A code both the literature's contract and the results' raise. The literature's names its

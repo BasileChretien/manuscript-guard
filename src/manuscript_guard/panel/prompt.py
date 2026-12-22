@@ -150,6 +150,10 @@ a revision.
    Where a finding asks the authors for something, say what with "ask": "disclosure" to \
 report what they already have, "computation" for a new number, "new-data" for data they do \
 not have. A computation ask says why the numbers and tables already reported cannot answer it.
+   Where a finding is that the paper leaves out a subject it should cover, name the subject \
+in a few words with "missing": a drug, a group of patients, a category of its data, a body of \
+work. It is for a subject, not for a number, an analysis, a statement or a detail of a method \
+that is not given.
 {edits}5. Give one verdict on the paper as seen from your remit: pass, minor-revision, \
 major-revision or reject.
 6. Judge only what you are shown. Do not assume content you were not given, and do not \
@@ -178,8 +182,8 @@ remit reaches",
   ],
   "findings": [
     {{"severity": "major" | "minor" | "comment", "where": "the section or sentence", \
-{quote_shape}"ask": "disclosure" | "computation" | "new-data", "finding": "what is wrong and \
-why it matters"{edit_shape}}}
+{quote_shape}"ask": "disclosure" | "computation" | "new-data", "missing": \
+"a subject the paper leaves out", "finding": "what is wrong and why it matters"{edit_shape}}}
   ]
 }}
 
@@ -208,6 +212,9 @@ _DESIGN_CHANGES = (
      "type (confounding, selection, immortal time, missing data, multiplicity, leakage) is "
      "not met, or the data cannot answer what is asked. The authors must answer it before "
      "the analysis is run."),
+    ("Where a finding is that the paper leaves out a subject it should cover",
+     "Where a finding is that the plan leaves out a subject the study should cover"),
+    ('"a subject the paper leaves out"', '"a subject the plan leaves out"'),
     ("Give one verdict on the paper as seen", "Give one verdict on the plan as seen"),
     ("Agreeing with a paper is the easy mistake", "Agreeing with a plan is the easy mistake"),
     ("A computation ask says why the numbers and tables already reported cannot answer it.",
@@ -263,9 +270,10 @@ found there is marked for the authors as resting on nothing they wrote.
 """
 _QUOTE_SHAPE = '"quote": "words copied from the manuscript, or the heading where it belongs", '
 _TOLD = {
-    False: {"edits": EDITS, "edit_shape": _EDIT_SHAPE, "left_out": '"where", "ask" and "edits"',
+    False: {"edits": EDITS, "edit_shape": _EDIT_SHAPE,
+            "left_out": '"where", "ask", "missing" and "edits"',
             "quote": QUOTE, "quote_shape": _QUOTE_SHAPE},
-    True: {"edits": "", "edit_shape": "", "left_out": '"where" and "ask"', "quote": "",
+    True: {"edits": "", "edit_shape": "", "left_out": '"where", "ask" and "missing"', "quote": "",
            "quote_shape": ""},
 }  # fmt: skip
 

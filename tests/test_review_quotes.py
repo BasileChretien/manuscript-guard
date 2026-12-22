@@ -34,7 +34,7 @@ from manuscript_guard.findings import INFO
 from manuscript_guard.gates import check_review
 from manuscript_guard.gates.review import reading_digest
 from manuscript_guard.panel import client, prompt
-from manuscript_guard.panel.reply import parse_reply
+from manuscript_guard.panel.reply import ReplyRefused, parse_reply
 
 
 def loaded(root: Path):
@@ -281,6 +281,47 @@ def test_a_reply_whose_quote_is_null_or_blank_is_filed_without_one(given) -> Non
     assert parse_reply(reply_text(findings=findings))["findings"] == [
         {"severity": "minor", "finding": "Say synthetic."}
     ]
+
+
+def test_a_reader_is_asked_to_name_the_subject_a_finding_says_is_left_out() -> None:
+    """Of the paper, and of the plan in a design round: the topic list holds each one
+    (gates/topics.py)."""
+    told = prompt.system_text({"remit": "the estimator"})
+    assert '"missing": "a subject the paper leaves out"' in told
+    assert "not for a number, an analysis" in told
+    of_a_plan = prompt.system_text({"remit": "the design"}, design=True)
+    assert '"missing": "a subject the plan leaves out"' in of_a_plan
+    assert "the plan leaves out a subject the study should cover" in of_a_plan
+    assert "the paper leaves out" not in of_a_plan
+
+
+@pytest.mark.parametrize("given", [None, "", " \n", "none", "None.", "n/a", "No"])
+@pytest.mark.parametrize("design", [False, True])
+def test_a_subject_left_out_that_is_none_is_filed_without_one(given, design: bool) -> None:
+    findings = [{"severity": "minor", "missing": given, "finding": "Say synthetic."}]
+    assert parse_reply(reply_text(findings=findings), design=design)["findings"] == [
+        {"severity": "minor", "finding": "Say synthetic."}
+    ]
+
+
+@pytest.mark.parametrize("given", [["contrast media"], 3, {"subject": "contrast media"}])
+def test_a_subject_left_out_that_is_no_text_refuses_the_reply(given) -> None:
+    """Dropped as if it were none, a subject given as a list would be lost with no word."""
+    findings = [{"severity": "minor", "missing": given, "finding": "It leaves them out."}]
+    with pytest.raises(ReplyRefused, match="missing"):
+        parse_reply(reply_text(findings=findings))
+
+
+def test_the_subject_a_finding_says_is_left_out_is_kept_and_sealed() -> None:
+    findings = [{"severity": "comment", "missing": "Contrast media", "finding": "Not there."}]
+    [finding] = parse_reply(reply_text(findings=findings))["findings"]
+    assert finding["missing"] == "Contrast media"
+    record = {"verdict": "pass", "summary": "Fine.", "findings": [{"id": "a", **finding}]}
+    sealed = reading_digest(record)
+    record["findings"][0]["resolution"] = "Noted."
+    assert reading_digest(record) == sealed, "an answer is not the reader's"
+    del record["findings"][0]["missing"]
+    assert reading_digest(record) != sealed, "taken off, the reading is altered"
 
 
 def test_a_design_reply_may_quote_and_the_quote_is_kept() -> None:

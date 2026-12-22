@@ -64,6 +64,7 @@ from readings import (
     SHEET_NAMES,
     TAGS,
     TO_A_MODEL_SAID,
+    TOPIC_WORDS,
     column_letters,
 )
 
@@ -15450,6 +15451,123 @@ OPENLY_HAD = (
 )  # fmt: skip
 DENIALS = ("are not", "cannot be made", "aren't", "are no longer", "will never be")
 SOURCE_NAMES = ("Open Reports Archive", "ORA", "Example National Claims Database", "ENCD")
+
+
+#: The headings under which a paper only announces what it covers, each kind.
+OPENING_HEADINGS = (
+    "Abstract", "Introduction", "1. Background", "**Introduction**", "Highlights", "Keywords",
+    "Plain language summary", "Résumé", "References", "Funding", "Author contributions",
+)  # fmt: skip
+#: A body section's own title that opens like one of those (round 1 of #1212).
+OPENS_LIKE_AN_OPENING = (
+    "Background therapy with old medicines", "Introduction of old medicines into practice",
+    "Abstract reasoning under old medicines", "References to old medicines in law",
+)  # fmt: skip
+#: A paper's title in each kind: its matter alone, and opening like an Introduction or a part of
+#: the body before its matter (round 3 of #1212).
+TOPIC_TITLES = (
+    "Lithium and the kidney", "Rationale and design of the lithium trial",
+    "Introduction to kidney injury by medicines", "Results of the lithium trial",
+)  # fmt: skip
+#: How a section can hold a topic's word and not print it: in a citation's key, in a bracket or
+#: not, in a comment, in a binding's name, and in where a link goes.
+TOPIC_UNPRINTED = (
+    "It was shown [@{word}2019; @other2020].", "As @{word}2019 showed.", "<!-- {word}? -->",
+    "There were {{{{results.{word}.n}}}} of them.", "See [the notes](https://example.org/{word}).",
+)  # fmt: skip
+
+
+@st.composite
+def topic_papers(draw: st.DrawFn) -> tuple[tuple[str, ...], list[str]]:
+    """A paper that names lithium under each opening heading, and in each of them in a
+    subsection; under one section of its Results, in the last of its subsections; under each
+    section whose title opens like an opening one; and under another in each way that prints
+    nothing; and in a chapter's Key points. Its sections come in any order, and the paper in each
+    shape: the sections alone, with and without an Introduction; under the paper's title, and
+    under it with other headings beside it and no Abstract; and under each kind of title with its
+    front matter first, its Background next, and neither Abstract nor Introduction, beside
+    headings over a statement, key words, a part of the body or a conclusion before an opening
+    one, and an appendix that opens like a paper; and under each kind of title beside an Abstract
+    at the top, before it or after it, or beside one in French while it holds its own Abstract
+    after front matter. With the headings that cover lithium, in no order."""
+
+    def plain() -> str:
+        return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+
+    def said() -> str:
+        return f"{plain()} lithium {plain()}."
+
+    parts = [f"# {title}\n\n{said()}\n\n## Part {at}\n\n{said()}"
+             for at, title in enumerate(OPENING_HEADINGS)]  # fmt: skip
+    parts.append(f"# Results\n\n{plain()}.\n\n## Background\n\n{plain()}.\n\n"
+                 f"### Further drugs\n\n{said()}")  # fmt: skip
+    parts += [f"# {title}\n\n{said()}" for title in OPENS_LIKE_AN_OPENING]
+    # A chapter whose own Key points come after its first section (round 5 of #1212).
+    parts.append(f"# Old medicines in the kidney\n\n{plain()}.\n\n## Pharmacology\n\n{plain()}.\n\n"
+                 f"## Key points\n\n{said()}")  # fmt: skip
+    parts += [f"# Section {at}\n\n{plain()}.\n\n{one.format(word='lithium')}"
+              for at, one in enumerate(TOPIC_UNPRINTED)]  # fmt: skip
+    ordered = draw(st.permutations(parts))
+
+    def under_a_title(given: list[str], title: str = TOPIC_TITLES[0]) -> str:
+        return f"# {title}\n\n" + re.sub(r"(?m)^#", "##", "\n\n".join(given)) + "\n"
+
+    beside = (f"\n# Conclusion\n\n{plain()}.\n\n# Trial registration\n\n{plain()}.\n\n"
+              f"# Appendix\n\n{plain()}.\n\n# References\n")  # fmt: skip
+    opening = (f"# Authors\n\n{plain()}.", f"# Abbreviations\n\n{plain()}.",
+               f"# Trial registration\n\n{plain()}.", f"# Preprint\n\n{plain()}.",
+               *(one for one in ordered if one.startswith("# 1. ")))  # fmt: skip
+    rest = [one for one in ordered if not one.startswith(
+        ("# Abstract\n", "# Introduction\n", "# **Introduction**\n", "# 1. "))]  # fmt: skip
+    # Beside an Abstract at the top, before the title or after it, or beside one in French while
+    # the title holds its own Abstract after front matter of any name (round 6 of #1212).
+    abstract = next(one for one in ordered if one.startswith("# Abstract\n"))
+    labelled = (f"# Authors\n\n{plain()}.", f"# Abbreviations\n\n{plain()}.",
+                *(one for one in ordered if one.startswith("# 1. ")))  # fmt: skip
+    beside_abstracts = (
+        lambda title: f"{abstract}\n\n" + under_a_title([*labelled, *rest], title) + beside,
+        lambda title: under_a_title([*labelled, *rest], title) + f"\n{abstract}\n" + beside,
+        lambda title: f"# Abstract in French\n\n{said()}\n\n" + under_a_title(
+            [f"# Preprint\n\n{plain()}.", abstract, *labelled, *rest], title) + beside,
+    )  # fmt: skip
+    shapes = (
+        "\n\n".join(ordered) + "\n", under_a_title(ordered),
+        "\n\n".join(one for one in ordered if not one.startswith(
+            ("# Introduction\n", "# **Introduction**\n", "# 1. "))) + "\n",
+        under_a_title([one for one in ordered if not one.startswith("# Abstract\n")]) + beside,
+        *(under_a_title([*opening, *rest], title) + beside
+          + f"\n# Additional information\n\n## Competing interests\n\n{plain()}.\n\n"
+          f"## Key words\n\n{plain()}.\n\n# Online supplement\n\n## Methods\n\n{plain()}.\n\n"
+          f"## Rationale\n\n{plain()}.\n\n# Commentary\n\n## Conclusions\n\n{plain()}.\n\n"
+          f"## Rationale\n\n{plain()}.\n\n# Back matter\n\n## Acknowledgements\n\n{plain()}.\n\n"
+          f"# End matter\n\n## References\n\n"
+          f"# Appendix S1\n\n## Rationale\n\n{plain()}.\n"
+          for title in TOPIC_TITLES),
+        *(beside_abstracts[at % 3](title) for at, title in enumerate(TOPIC_TITLES)),
+    )  # fmt: skip
+    return shapes, ["Results", "Background", "Further drugs", "Key points", *OPENS_LIKE_AN_OPENING]
+
+
+@st.composite
+def topic_letters(draw: st.DrawFn) -> list[tuple[str, bool]]:
+    """Papers whose text stands under no heading and names lithium, under a typed title and
+    without one, each with whether that text is the paper's body: alone, or with nothing of the
+    paper's after it, as a letter is printed; and not where its Methods, or sections longer than
+    it, come after, which make it an Introduction that has no heading."""
+
+    def plain() -> str:
+        return " ".join(draw(st.lists(st.sampled_from(FILLER), min_size=1, max_size=4)))
+
+    text = f"{plain()}.\n\n{plain()} lithium {plain()}.\n"
+    after = [
+        ("", True), ("# References\n", True), (f"# Conclusion\n\n{plain()}.\n", True),
+        (f"# Funding\n\n{plain()}.\n\n# Appendix\n\n{text * 3}", True),
+        (f"# Methods\n\n{plain()}.\n", False),
+        (f"# Kidney injury\n\n{(plain() + '. ') * 30}\n\n# References\n", False),
+    ]  # fmt: skip
+    papers = [(f"{text}\n{one}", covers) for one, covers in after]
+    return papers + [("# Old medicines\n\n" + re.sub(r"(?m)^#", "##", one), covers)
+                     for one, covers in papers]  # fmt: skip
 
 
 #: A placeholder of each kind G6 reads, as it is typed and as the rule finds it; the words
@@ -31858,6 +31976,12 @@ INPUTS: dict[str, st.SearchStrategy[Any]] = {
     "data sources statement": texts(
         ASKED_FOR + OPENLY_HAD + tuple(f"{d} {o}" for d in DENIALS[:2] for o in OPENLY_HAD[:2])
         + SOURCE_NAMES
+    ),
+    "topics": st.one_of(
+        topic_papers().flatmap(lambda drawn: st.sampled_from(drawn[0])),
+        topic_letters().flatmap(lambda drawn: st.sampled_from([text for text, _ in drawn])),
+        texts(TOPIC_WORDS + tuple(
+            f"# {title}" for title in OPENING_HEADINGS + OPENS_LIKE_AN_OPENING)),
     ),
     "placeholders": texts(
         tuple(written for written, _found in PLACEHOLDERS + LOWERED)

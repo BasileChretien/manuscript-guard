@@ -66,9 +66,10 @@ class Module:
     #: The names it gives `dataclasses.replace`.
     replaces: frozenset[str] = frozenset()
     #: The classes and functions it defines, and the package's module each name it imports is
-    #: taken from: a call is of the one its own file means (`Reader._takes`).
+    #: taken from, with the name it has there: a call is of the one its own file means
+    #: (`Reader._takes`).
     defines: frozenset[str] = frozenset()
-    sources: dict[str, Module] = field(default_factory=dict)
+    sources: dict[str, tuple[Module, str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -150,7 +151,10 @@ class Reader:
         named = {finding_codes._module_of(m.path, src)[0]: m for m in self.modules}
         if "manuscript_guard.said" in named:  # `anded` and `in_turn` are made beside `say`
             named["manuscript_guard.said"].says = True
-        for _ in range(3):  # a helper imported from a module that imports it
+        # A helper imported from a module that imports it, a class made from one made from a
+        # finding's: until nothing more is learnt.
+        learnt = -1
+        while learnt != (learnt := sum(len(module.takes) for module in self.modules)):
             for module in self.modules:
                 self._borrow(module, named)
             for module in self.modules:
@@ -179,7 +183,7 @@ class Reader:
             for alias in node.names:
                 name = alias.asname or alias.name
                 if source in named:
-                    module.sources.setdefault(name, named[source])
+                    module.sources.setdefault(name, (named[source], alias.name))
                 if f"{source}.{alias.name}" in named:
                     module.modules[name] = named[f"{source}.{alias.name}"]
                 elif source in named and alias.name in named[source].takes:
@@ -208,17 +212,25 @@ class Reader:
             home = module.modules.get(func.value.id)
             if home is not None and name in home.takes:
                 return home.takes[name]
-            if home is not None and name in home.defines:
+            if home is not None and self._own(home, name):
                 return None
         if name in module.takes:
             return module.takes[name]
         # A name its own file defines, or imports from the file that defines it, is that one and
         # no other of the package's by that name: `merge.Refusal` takes no message, as
         # `text/latex/mask.Refusal` does.
-        home = module.sources.get(name)
-        if name in module.defines or (home is not None and name in home.defines):
+        if self._own(module, name):
             return None
         return self.takes.get(name)
+
+    def _own(self, module: Module, name: str, depth: int = 0) -> bool:
+        """Whether `name` is, in `module`, a class or a function of the package's: defined
+        there, or imported from where it is, under another name or through a package that
+        imports it in its turn."""
+        if name in module.defines:
+            return True
+        found = module.sources.get(name)
+        return found is not None and depth < 8 and self._own(*found, depth + 1)
 
     def _functions(self, module: Module, named: dict[str, Module]) -> dict:
         """Each function a call in the module can name, its own or one it imports from the

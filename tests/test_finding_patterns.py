@@ -132,10 +132,27 @@ def test_a_helper_of_another_file_and_one_that_hands_on_the_rest_are_read(tmp_pa
 
 
 #: Two classes named `Refusal`, as `text/latex/mask.py` and `merge.py` have, only the first a
-#: finding's; a class made from a finding's, twice over; and a helper named as another file's.
+#: finding's; two named `Question`, as `findings.py` and `setup/questions.py` have, the second
+#: re-exported by its package and imported under another name; a class made from a finding's,
+#: twice over, and across four files; and a helper named as another file's.
 NAMED = {
     "findings.py": "class Finding:\n    gate: str\n    code: str\n    message: str\n"
-                   "    hint: str\n",
+                   "    hint: str\n\n\nclass Question(Finding):\n    asked: bool = True\n",
+    "gates.py": "from manuscript_guard.findings import Question\n\n\n"
+                "def asked(n):\n    return Question(gate='G1', code='c', message=f'{n}?')\n",
+    "setup/questions.py": "class Question:\n    id: str\n    ask: str\n    why: str\n\n\n"
+                          "def title(name):\n    return Question('t', 'Title?', f'{name}.')\n",
+    "setup/__init__.py": "from manuscript_guard.setup.questions import Question\n",
+    "wizard.py": "from manuscript_guard.setup import Question as Put\n\n\n"
+                 "def put(n):\n    return Put('n', 'Which?', f'{n} decides.')\n",
+    "intake.py": "from manuscript_guard.setup import Question\n\n\n"
+                 "def took(n):\n    return Question('n', 'Which?', f'{n} decides.')\n",
+    "chain/a.py": "from manuscript_guard.findings import Finding\n\n\n"
+                  "class A(Finding):\n    pass\n",
+    "chain/b.py": "from manuscript_guard.chain.a import A\n\n\nclass B(A):\n    pass\n",
+    "chain/c.py": "from manuscript_guard.chain.b import B\n\n\nclass C(B):\n    pass\n",
+    "chain/d.py": "from manuscript_guard.chain.c import C\n\n\n"
+                  "def said(n):\n    return C(gate='G1', code='d', message=f'{n} deep')\n",
     "mask.py": "class Refusal:\n    code: str\n    offset: int\n    message: str\n\n\n"
                "def stop(at):\n    return Refusal('tex-refused', at, f'stopped at {at}')\n",
     "merge.py": "class Refusal:\n    name: str\n    text: str\n    why: tuple\n\n\n"
@@ -156,17 +173,20 @@ NAMED = {
 
 def test_a_call_is_of_the_class_its_own_file_means(tmp_path) -> None:
     """A name is the class or the function its file defines or imports, and no other of the
-    package's by the same name: `merge.Refusal` takes no message where `mask.Refusal` does, and
-    a helper `said` of one file is not another's that takes a code and a message. A class made
-    from a finding's takes its message where the finding's does."""
+    package's by the same name: `merge.Refusal` takes no message where `mask.Refusal` does,
+    setup's `Question` is no finding's, through its package and under another name too, and a
+    helper `said` of one file is not another's that takes a code and a message. A class made
+    from a finding's takes its message where the finding's does, however far down."""
     home = tmp_path / "manuscript_guard"
     home.mkdir()
     (home / "__init__.py").write_text("", encoding="utf-8")
     for where, text in NAMED.items():
+        (home / where).parent.mkdir(exist_ok=True)
         (home / where).write_text(text, encoding="utf-8")
+    (home / "chain" / "__init__.py").write_text("", encoding="utf-8")
     read = _tool().Reader(home).all()
     assert sorted(where for where, _line, _part in read.left) == [
-        "asked.py", "listed.py", "mask.py"]  # fmt: skip
+        "asked.py", "chain/d.py", "gates.py", "listed.py", "mask.py"]  # fmt: skip
 
 
 @pytest.mark.parametrize(("call", "wrong"), [

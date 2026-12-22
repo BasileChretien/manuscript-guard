@@ -12,7 +12,8 @@ list and a front end can tell what has no translation yet. The file is never edi
 A message or a hint is what is given as one to `Finding` or `Question`, or to a class or a
 function that takes a `code` and a `message` (an item of the audit's report, a gate's own
 helper), or to a class made from one of these, each the one its own file defines or imports
-by that name, or what `dataclasses.replace` puts in the place of a finding's own, read through a
+with `from` under that name or another (one called through a module imported whole is read by
+its name alone), or what `dataclasses.replace` puts in the place of a finding's own, read through a
 conditional, an `or`, a name bound in the function or the module, a dictionary's values and
 what a helper returns. One made any other way, as an f-string, has no pattern: it is counted in
 `tests/data/findings_left.json` by its file. This command lowers those counts and never raises

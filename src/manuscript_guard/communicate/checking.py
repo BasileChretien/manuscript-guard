@@ -74,6 +74,7 @@ from manuscript_guard.contracts import load_namespace
 from manuscript_guard.contracts._schema import read_text
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.reworded import facts
+from manuscript_guard.said import say
 from manuscript_guard.shipped import shipped_yaml
 from manuscript_guard.text.masking import mask
 from manuscript_guard.text.placeholders import VALUE_NAMESPACES, parse, substitute
@@ -262,27 +263,30 @@ def _bindings(context: Context, text: str, path: Path, line_of) -> list[Finding]
         line = line_of(placeholder.start)
         if placeholder.namespace not in VALUE_NAMESPACES:
             found.append(_finding("comm-binding-unknown",
-                                  f"{placeholder.raw} prints no value: a table, a figure or a "
-                                  "pointer has no place in a communication", path, line=line,
+                                  say("{binding} prints no value: a table, a figure or a "
+                                      "pointer has no place in a communication",
+                                      binding=placeholder.raw), path, line=line,
                                   hint="quote a value, {{results.key}} or {{lit.key}}"))
             continue
         value = context.namespace.get(placeholder.ref)
         if value is None:
             found.append(_finding("comm-binding-unknown",
-                                  f"{placeholder.raw} names a value nothing emits", path,
+                                  say("{binding} names a value nothing emits",
+                                      binding=placeholder.raw), path,
                                   line=line, hint="`manuscript-guard bind` lists the keys"))
         elif (placeholder.namespace == "results" and placeholder.ref not in context.reported
               and not _shows(context.printed_elsewhere, value.display)):  # fmt: skip
             found.append(_finding(
                 "comm-not-reported",
-                f"{placeholder.raw} is a value the paper reports nowhere: no file of the "
-                "manuscript binds it, and no table or figure it places prints it",
+                say("{binding} is a value the paper reports nowhere: no file of the "
+                    "manuscript binds it, and no table or figure it places prints it",
+                    binding=placeholder.raw),
                 path, line=line,
                 hint="a communication says what the paper says: report the value in the "
                 "paper first, or leave it out",
             ))  # fmt: skip
-    found += [_finding("comm-binding-unknown", f"{raw} is not a binding", path, line=line,
-                       hint="a binding is {{results.key}} or {{lit.key}}")
+    found += [_finding("comm-binding-unknown", say("{binding} is not a binding", binding=raw),
+                       path, line=line, hint="a binding is {{results.key}} or {{lit.key}}")
               for raw, _start, line in malformed]  # fmt: skip
     return found
 
@@ -296,8 +300,8 @@ def _numbers(context: Context, text: str, path: Path) -> list[Finding]:
             continue
         found.append(_finding(
             "comm-number-unbound",
-            f"{atom.text!r} is typed, and bound to nothing: a number a communication gives "
-            "is the paper's, and is quoted by binding",
+            say("{number} is typed, and bound to nothing: a number a communication gives "
+                "is the paper's, and is quoted by binding", number=repr(atom.text)),
             path, line=atom.line, context=atom.line_text.strip()[:160],
             hint="write {{results.key}} for the value, so the text cannot disagree with the "
             "analysis; a number that is no result is declared in paper.yaml, as in the paper",
@@ -309,10 +313,11 @@ def _facts(text: str) -> set[tuple[str, str]]:
     return {fact.key for fact in facts(text)}
 
 
-def _shown(keys: set[tuple[str, str]]) -> str:
-    return ", ".join(text if kind == "number" else ("{{" + text + "}}" if kind == "binding"
-                                                    else "@" + text)
-                     for kind, text in sorted(keys))  # fmt: skip
+def _shown(keys: set[tuple[str, str]]) -> list[str]:
+    """Each fact as the text writes it: a number, a binding or a citation."""
+    return [text if kind == "number" else ("{{" + text + "}}" if kind == "binding"
+                                           else "@" + text)
+            for kind, text in sorted(keys)]  # fmt: skip
 
 
 def _fidelity(context: Context, said: str, source: str, ids: str, path: Path, line: int,
@@ -324,7 +329,7 @@ def _fidelity(context: Context, said: str, source: str, ids: str, path: Path, li
     if beyond:
         found.append(_finding(
             "comm-fact-not-in-source",
-            f"it gives {_shown(beyond)}, which {ids} does not",
+            say("it gives {facts}, which {ids} does not", facts=_shown(beyond), ids=ids),
             path, line=line, context=fold(said)[:160],
             hint="say only what the statement says, or anchor the sentence to the statement "
             "that gives it",
@@ -340,18 +345,21 @@ def _claimed(said: str, source: str, ids: str, path: Path, line: int | None,
     if moved is not None:
         parts = moved.message.split(": ", 1)[-1]
         code = CLAIM_CODES[moved.code]
-        what = {"comm-claim-stronger": "it claims more than",
-                "comm-claim-weaker": "it claims less than",
-                "comm-claim-moved": "it claims otherwise than"}[code]  # fmt: skip
         severity = WARN if code == "comm-claim-weaker" else FAIL
         hint = ("keep the words that set how strongly the paper claims: its hedges, its "
                 "limits, its negations, and association where it found an association")
         if severity == FAIL and allowed is not None:
-            severity, hint = INFO, f"allowed in the text's front matter: {allowed}"
+            severity = INFO
+            hint = say("allowed in the text's front matter: {reason}", reason=allowed)
         elif severity == FAIL:
-            hint += ("; where the stronger words are right, allow the sentence in the text's "
-                     "front matter, `allow: [{sentence: <its words>, reason: <why>}]`")
-        found.append(_finding(code, f"{what} {ids}: {parts}", path, line=line,
+            hint = ("keep the words that set how strongly the paper claims: its hedges, its "
+                    "limits, its negations, and association where it found an association; "
+                    "where the stronger words are right, allow the sentence in the text's "
+                    "front matter, `allow: [{sentence: <its words>, reason: <why>}]`")
+        message = say("it claims more than {ids}: {parts}" if code == "comm-claim-stronger"
+                      else "it claims less than {ids}: {parts}" if code == "comm-claim-weaker"
+                      else "it claims otherwise than {ids}: {parts}", ids=ids, parts=parts)
+        found.append(_finding(code, message, path, line=line,
                               severity=severity, context=fold(said)[:160], hint=hint))  # fmt: skip
     return found
 
@@ -380,11 +388,13 @@ def _brief_report(context: Context) -> Report:
         found += [replace(one, line=line) for one in _numbers(context, statement.text,
                                                                 brief.path)]  # fmt: skip
         found += _fidelity(context, statement.text, statement.quote,
-                           f"its quote ({statement.id})", brief.path, line, None)  # fmt: skip
+                           say("its quote ({id})", id=statement.id), brief.path, line,
+                           None)  # fmt: skip
         for key in statement.keys:
             if key not in context.namespace:
                 found.append(_finding("comm-binding-unknown",
-                                      f"{statement.id} lists {key}, a value nothing emits",
+                                      say("{id} lists {key}, a value nothing emits",
+                                          id=statement.id, key=key),
                                       brief.path, line=line))  # fmt: skip
     if brief.of("findings") and not brief.primary:
         found.append(_finding(
@@ -465,8 +475,8 @@ def _allows(front: dict, path: Path) -> tuple[list[_Allow], list[Finding]]:
         else:
             unreasoned.append(_finding(
                 "comm-allow-no-reason",
-                f"the front matter allows '{fold(sentence)}' and gives no reason, so it allows "
-                "nothing", path, line=1, severity=WARN,
+                say("the front matter allows '{sentence}' and gives no reason, so it allows "
+                    "nothing", sentence=fold(sentence)), path, line=1, severity=WARN,
                 hint="give the reason under `reason:`, why the stronger words are right",
             ))  # fmt: skip
     return out, unreasoned
@@ -480,8 +490,9 @@ def _text_findings(context: Context, path: Path, raw: str | None = None) -> list
     text = read.blanked
     found: list[Finding] = []
     if read.front_error:
-        found.append(_finding("comm-front-matter", f"{path.name}: {read.front_error}", path,
-                              line=1, hint="write it as YAML between two lines of ---"))
+        found.append(_finding("comm-front-matter",
+                              say("{file}: {error}", file=path.name, error=read.front_error),
+                              path, line=1, hint="write it as YAML between two lines of ---"))
     channel = read.front.get("channel")
     channel = channel if isinstance(channel, str) else ""
     rules = channel_rules(channel)
@@ -509,7 +520,7 @@ def _text_findings(context: Context, path: Path, raw: str | None = None) -> list
         if anchor.id not in statements:
             found.append(_finding(
                 "comm-anchor-unknown",
-                f"an anchor names {anchor.id}, which is no statement of the brief",
+                say("an anchor names {id}, which is no statement of the brief", id=anchor.id),
                 path, line=line_of(anchor.start),
                 hint="name a statement's id as brief.yaml writes it, `findings.1`",
             ))  # fmt: skip
@@ -519,8 +530,8 @@ def _text_findings(context: Context, path: Path, raw: str | None = None) -> list
         if sentence.claims and not sentence.anchors:
             found.append(_finding(
                 "comm-claim-unanchored",
-                f"this sentence claims ({sentence.why}) and names no statement of the brief "
-                "it restates",
+                say("this sentence claims ({why}) and names no statement of the brief it "
+                    "restates", why=sentence.why),
                 path, line=sentence.line, context=sentence.text[:160],
                 hint="anchor it to the statement it restates, [](#brief:findings.1), which "
                 "prints nothing; or say it without the claim",
@@ -530,7 +541,7 @@ def _text_findings(context: Context, path: Path, raw: str | None = None) -> list
         source = " ".join(statements[one].quote for one in ids)
         said = read.readable[sentence.start : sentence.end]
         entry = next((one for one in allows if one.sentence == _compared(sentence.text)), None)
-        told = _fidelity(context, said, source, f"the brief's {', '.join(ids)}", path,
+        told = _fidelity(context, said, source, say("the brief's {ids}", ids=ids), path,
                          sentence.line, None if entry is None else entry.reason)  # fmt: skip
         if not english:
             told = [one for one in told if one.code == "comm-fact-not-in-source"]
@@ -540,8 +551,9 @@ def _text_findings(context: Context, path: Path, raw: str | None = None) -> list
     for entry in allows:
         if entry.sentence not in used:
             found.append(_finding(
-                "comm-allow-unused", f"the front matter allows '{entry.shown}', and no "
-                "anchored sentence that is those words claims more than its statement",
+                "comm-allow-unused",
+                say("the front matter allows '{sentence}', and no anchored sentence that is "
+                    "those words claims more than its statement", sentence=entry.shown),
                 path, line=1, severity=WARN,
                 hint="take the entry out, or copy the whole sentence into it as it stands",
             ))  # fmt: skip
@@ -590,25 +602,25 @@ def _story(context: Context, path: Path, rules: dict, anchored: list[str], chann
     if rules.get("long_form") and primary and not primary & set(anchored):
         found.append(_finding(
             "comm-primary-missing",
-            f"a {channel} tells the whole finding, and this one states no primary finding of "
-            f"the brief ({', '.join(sorted(primary))})",
+            say("a {channel} tells the whole finding, and this one states no primary finding "
+                "of the brief ({ids})", channel=channel, ids=sorted(primary)),
             path, hint="state the primary finding, anchored to its statement",
         ))  # fmt: skip
     first = next((one for one in anchored if one in findings), None)
     if primary and first is not None and first not in primary:
         found.append(_finding(
             "comm-secondary-as-primary",
-            f"the first finding it states is {first}, a secondary one, and a reader takes "
-            "the first for the main result",
+            say("the first finding it states is {id}, a secondary one, and a reader takes "
+                "the first for the main result", id=first),
             path, severity=WARN,
-            hint=f"lead with the primary finding ({', '.join(sorted(primary))})",
+            hint=say("lead with the primary finding ({ids})", ids=sorted(primary)),
         ))  # fmt: skip
     limits = {one.id for one in brief.of("limitations")}
     if rules.get("limitations") and not limits & set(anchored):
         found.append(_finding(
             "comm-limitation-dropped",
-            f"a {channel} states a limitation of the study, and this one anchors none of the "
-            "brief's",
+            say("a {channel} states a limitation of the study, and this one anchors none of "
+                "the brief's", channel=channel),
             path, hint="say what the study cannot show, anchored to its statement in the brief",
         ))  # fmt: skip
     return found
@@ -683,15 +695,21 @@ def _limits(context: Context, path: Path, channel: str, rules: dict, read) -> li
         length = post_length(context, read, low, high, rules)
         if length is not None and length > limit:
             unit = rules.get("unit") or "characters"
-            whence = "paper.yaml's communication.limits" if own else (
-                f"{rules.get('source', 'data/channels.yaml')}, "
-                + (f"read {rules['read_on']}" if rules.get("verified") and rules.get("read_on")
-                   else "not read on that page")
-            )  # fmt: skip
+            source = rules.get("source", "data/channels.yaml")
+            whence = (say("paper.yaml's communication.limits") if own
+                      else say("{source}, read {date}", source=source, date=rules["read_on"])
+                      if rules.get("verified") and rules.get("read_on")
+                      else say("{source}, not read on that page", source=source))  # fmt: skip
+            # The unit in the pattern, since a language may say it in a form the count sets.
             found.append(_finding(
                 "comm-over-limit",
-                f"post {number} is {length} {unit} printed, and {channel} takes {limit} "
-                f"({whence})",
+                say("post {number} is {length} characters printed, and {channel} takes "
+                    "{limit} ({whence})" if unit == "characters" else
+                    "post {number} is {length} graphemes printed, and {channel} takes "
+                    "{limit} ({whence})" if unit == "graphemes" else
+                    "post {number} is {length} {unit} printed, and {channel} takes {limit} "
+                    "({whence})", number=number, length=length, unit=unit, channel=channel,
+                    limit=limit, whence=whence),
                 path, hint="shorten it, or part it into a thread at a line of --- after a "
                 "blank line",
             ))  # fmt: skip

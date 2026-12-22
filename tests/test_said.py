@@ -353,6 +353,35 @@ def test_the_forms_and_names_the_audit_lists_give_their_pattern() -> None:
         "values": {"count": 2, "name": "a_b", "rest": ["c_d"]}}  # fmt: skip
 
 
+def test_communicate_check_s_findings_give_their_pattern() -> None:
+    """A fact a communication gives beyond its statements, a claim made stronger and the
+    sentence the front matter allows, why a sentence claims, and a front matter that is not
+    one: the facts, the statements, the words that moved and the reason are values."""
+    from manuscript_guard.communicate import checking, texts
+
+    ids = say("the brief's {ids}", ids=["findings.1", "findings.2"])
+    fact, stronger = checking._fidelity(None, "Smoking causes 12 cancers.",
+                                        "Smoking is associated with cancer.", ids,
+                                        Path("x.md"), 3, None)  # fmt: skip
+    assert made_of(fact.message) == {
+        "pattern": "it gives {facts}, which {ids} does not",
+        "values": {"facts": ["12"],
+                   "ids": {"pattern": "the brief's {ids}",
+                           "values": {"ids": ["findings.1", "findings.2"]}}}}  # fmt: skip
+    assert made_of(stronger.message)["pattern"] == "it claims more than {ids}: {parts}"
+    assert stronger.message == ("it claims more than the brief's findings.1, findings.2: "
+                                "'associated' (association) is now 'causes' (causation)")
+    (allowed,) = checking._claimed("Smoking causes cancer.", "Smoking may be associated with "
+                                   "cancer.", "its quote (findings.1)", Path("x.md"), 3,
+                                   "the trial shows it")  # fmt: skip
+    assert made_of(allowed.hint) == {"pattern": "allowed in the text's front matter: {reason}",
+                                     "values": {"reason": "the trial shows it"}}  # fmt: skip
+    (sentence,) = texts.read("Smoking causes cancer in 12 people.\n").sentences
+    assert made_of(sentence.why) == {"pattern": "the word '{word}'", "values": {"word": "causes"}}
+    error = texts.front_matter("---\na: [\n---\nx")[1]
+    assert made_of(error)["pattern"] == "its front matter is not YAML: {error}"
+
+
 def test_a_conflict_with_the_abstract_says_its_place_apart(tmp_path, capsys) -> None:
     paper = tmp_path / "paper.md"
     paper.write_text("# Abstract\n\nThe odds ratio was 1.52 (95% CI 1.10 to 2.10).\n\n"

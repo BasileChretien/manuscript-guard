@@ -171,10 +171,11 @@ def _whole(number: object) -> int | None:
     return number if isinstance(number, int) and not isinstance(number, bool) else None
 
 
-def _small(count: int | None, minimum: int) -> bool:
-    """Whether a count is one the custodian forbids. Asked before its place is put in words: a
-    large table has thousands of counts, and few of them small."""
-    return count is not None and 1 <= count < minimum
+def _small(count: int | None, minimum: int | None) -> bool:
+    """Whether a count is one the custodian forbids, or any count where no `minimum` is given.
+    Asked before its place is put in words: a large table has thousands of counts, and few of
+    them small."""
+    return count is not None and (minimum is None or 1 <= count < minimum)
 
 
 def _values(document: dict) -> list[tuple[str, int]]:
@@ -193,7 +194,7 @@ def _values(document: dict) -> list[tuple[str, int]]:
     return out
 
 
-def _cells(document: dict, minimum: int) -> list[tuple[str, int]]:
+def _cells(document: dict, minimum: int | None = None) -> list[tuple[str, int]]:
     out = []
     # A harvested table's columns outside the `counts` its entry names are no counts.
     harvested = (document.get("provenance") or {}).get("harvested")

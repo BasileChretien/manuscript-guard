@@ -116,11 +116,11 @@ def test_a_name_taken_says_why_the_file_goes_in() -> None:
     assert made_of(over.message)["values"]["why"] == {"pattern": "a figure", "values": {}}
 
 
-def test_every_reason_of_a_package_is_a_sentence_and_its_manifest_holds_plain_text(
+def test_every_reason_a_file_goes_in_is_a_sentence_and_the_manifest_holds_plain_text(
     project: Path,
 ) -> None:
-    """A reason may stand in a finding, so each keeps its pattern; MANIFEST.yaml is written by
-    a YAML writer that refuses anything but a plain text."""
+    """The reason a file goes in may stand in a finding, so each keeps its pattern; MANIFEST.yaml
+    is written by a YAML writer that refuses anything but a plain text."""
     sources = project / "literature" / "sources"
     sources.mkdir(exist_ok=True)
     (sources / "a.txt").write_text("a cited work's text", encoding="utf-8")
@@ -149,6 +149,31 @@ def test_a_small_count_says_its_place_apart() -> None:
     assert made_of(small[0].where) == {
         "pattern": "table {table}, row {row}, column {column}",
         "values": {"table": "t", "row": 1, "column": 2}}  # fmt: skip
+
+
+def test_a_large_table_is_read_without_a_sentence_for_each_count(monkeypatch) -> None:
+    """A count's place is put in words where the count is small, and few of thousands are."""
+    made: list[str] = []
+    monkeypatch.setattr(counts, "say", lambda pattern, **values: made.append(pattern) or
+                        say(pattern, **values))  # fmt: skip
+    rows = [["a", str(100 + n)] for n in range(200)] + [["b", "3"]]
+    levels = {f"l{n}": 100 + n for n in range(200)}
+    document = {
+        "tables": {"t": {"columns": ["group", "n"], "rows": rows}},
+        "models": {"m": {"events": 500, "events_by_level": {"site": levels}}},
+        "variables": {"v": {"observed": {"missing": 90}}},
+    }
+    (small,) = counts.small_in(document, "results/a.json", 5)
+    assert small.where == "table t, row 201, column 2" and len(made) == 1
+
+
+def test_a_date_that_is_a_list_is_shown_as_the_list_it_is(monkeypatch) -> None:
+    """`say` joins a list with commas, and a joined one would read as a day of the calendar."""
+    given = {"date": ["2026-11-02"]}
+    monkeypatch.setattr(plan, "settings", lambda _project: given)
+    monkeypatch.setattr(metadata, "people", lambda _project: [SimpleNamespace(name="A B")])
+    (found,) = plan._described(SimpleNamespace(root=ROOT), None, "citation")
+    assert found.message.startswith("package.date is ['2026-11-02'], which is no day of the ")
 
 
 def test_the_licences_and_authors_of_a_record_are_counted(monkeypatch) -> None:

@@ -752,7 +752,7 @@ def _described(project: Project, results: Results, kind: str) -> list[Finding]:
         found.append(Finding(GATE, "package-date-invalid",
                              say("package.date is {date}, which is no day of the calendar, and the "
                                  "crate and .zenodo.json would give it as the day the deposit is "
-                                 "published", date=said), path=project.root / "paper.yaml",
+                                 "published", date=str(said)), path=project.root / "paper.yaml",
                              hint="write the day as YYYY-MM-DD, one that exists: "
                              "`date: 2026-02-28`"))  # fmt: skip
     return found

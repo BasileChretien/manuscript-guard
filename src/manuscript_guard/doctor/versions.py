@@ -96,7 +96,8 @@ class Version:
     #: Whether updating it asks for an administrator's rights: sudo, for apt.
     admin: bool = False
     #: Whether its `commands` run only after the person's yes, never in the daily update: pip,
-    #: where pip put manuscript-guard in a conda environment, and what updates an old pypdf.
+    #: where pip put manuscript-guard in a conda environment, and what updates an old pypdf. One
+    #: that updates manuscript-guard too, as pixi global's does, runs in it all the same.
     attended: bool = False
 
 

@@ -256,8 +256,8 @@ only updates. On Windows, winget is held to installers for you
 alone, so a program installed for every user is left as it is, and so is one for which
 winget has no installer for you alone, such as R or Quarto. On Linux, nothing that needs `sudo` is run. It never runs pip in a conda environment:
 conda or pixi updates a copy they installed, conda told `--yes`, and pip's own copy there is
-left for `doctor --install`, as is a pypdf older than 7.2.0. It installs no optional piece, and
-leaves the R packages of an renv project, and a pixi workspace's copy, at their lock. Better BibTeX's file is saved in your
+left for `doctor --install`, as is a pypdf older than 7.2.0 that the update of
+manuscript-guard did not renew with it. It installs no optional piece, and leaves the R packages of an renv project, and a pixi workspace's copy, at their lock. Better BibTeX's file is saved in your
 Downloads folder, as above, for you to drag onto Zotero's Tools > Plugins window. The next
 `doctor` or `next` says once what it updated and installed, and names what it left for
 `doctor --install`, which asks your yes. A program that was open meanwhile keeps the old

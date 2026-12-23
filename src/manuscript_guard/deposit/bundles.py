@@ -27,6 +27,7 @@ from manuscript_guard.contracts._schema import ContractError, read_structured
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, PackageError, Withheld, copied, generated
@@ -198,10 +199,11 @@ def _dictionary_exports(project: Project, entries: list[Entry], notes: list[str]
     if dictionary is None:
         notes.append("no CSV of the data dictionary: it does not read, as `check` says")
         return
-    made = [("design/data_dictionary.csv", plain_csv, "the data dictionary, one row a variable")]
+    made = [("design/data_dictionary.csv", plain_csv,
+             say("the data dictionary, one row a variable"))]  # fmt: skip
     if redcap:
         made.append(("design/data_dictionary.redcap.csv", as_redcap,
-                     "the data dictionary as REDCap reads one"))  # fmt: skip
+                     say("the data dictionary as REDCap reads one")))  # fmt: skip
     for at, make, why in made:
         try:
             entries.append(generated(at, make(dictionary).text, why))
@@ -233,19 +235,23 @@ def preregistration(project: Project, retrospective: str | None) -> Bundle:
     entries: list[Entry] = []
     withheld: list[Withheld] = []
     notes: list[str] = []
-    entries.append(copied(project.root / PLAN, PLAN, "the analysis plan"))
+    entries.append(copied(project.root / PLAN, PLAN, say("the analysis plan")))
     if when is not None:
-        entries.append(copied(project.root / FROZEN, FROZEN, "the plan as it stood when the "
-                              "first results were written, kept by the analysis"))  # fmt: skip
-    if _design_record(project, DICTIONARY.as_posix(), "the data dictionary", entries, withheld):
+        entries.append(copied(project.root / FROZEN, FROZEN,
+                              say("the plan as it stood when the first results were written, kept "
+                                  "by the analysis")))  # fmt: skip
+    if _design_record(project, DICTIONARY.as_posix(), say("the data dictionary"), entries,
+                      withheld):  # fmt: skip
         _dictionary_exports(project, entries, notes, redcap=False)
-    _design_record(project, SOURCES, "the record of the data sources considered and chosen",
-                   entries, withheld)  # fmt: skip
-    entries.append(generated("CITATION.cff", _plan_citation(project), "how to cite the plan"))
+    _design_record(project, SOURCES,
+                   say("the record of the data sources considered and chosen"), entries,
+                   withheld)  # fmt: skip
+    entries.append(generated("CITATION.cff", _plan_citation(project),
+                             say("how to cite the plan")))  # fmt: skip
     entries.append(generated(".zenodo.json", _plan_zenodo(project, when is not None),
-                             "the metadata of a Zenodo record of the plan"))  # fmt: skip
+                             say("the metadata of a Zenodo record of the plan")))  # fmt: skip
     entries.append(generated("README.md", _plan_readme(project, entries, retrospective),
-                             "what the deposit is, and when it was made"))  # fmt: skip
+                             say("what the deposit is, and when it was made")))  # fmt: skip
     return Bundle("", "preregistration", tuple(sorted(entries, key=lambda e: e.path)),
                   tuple(withheld), notes=tuple(notes))  # fmt: skip
 
@@ -277,7 +283,8 @@ def _checklists(project: Project) -> list[Entry]:
     for path in sorted(folder.glob("*.yaml")) if folder.is_dir() else []:
         prefix = "scale" if _is_scale(project, path) else "checklist"
         found.append(generated(f"{prefix}-{path.stem}.md", checklist_table(project, path),
-                               "a reporting checklist, each item and where it is answered"))
+                               say("a reporting checklist, each item and where it is "
+                                   "answered")))  # fmt: skip
     return found
 
 
@@ -292,10 +299,11 @@ def _run_alone(project: Project, files_sha256: str) -> list[Finding]:
     if run is None:
         said = "the package was never run alone, so nothing shows that it can be"
     elif not run["files_unchanged_since"]:
-        said = f"the package was last run alone on {run['ran_on']}, with other files than these"
+        said = say("the package was last run alone on {day}, with other files than these",
+                   day=run["ran_on"])  # fmt: skip
     elif run["failed"]:
-        said = (f"the run of the package alone on {run['ran_on']} did not reproduce "
-                + ", ".join(run["failed"]))  # fmt: skip
+        said = say("the run of the package alone on {day} did not reproduce {files}",
+                   day=run["ran_on"], files=run["failed"])  # fmt: skip
     else:
         return []
     return [Finding("DEPOSIT", "package-not-run-alone", said, severity=WARN, path=project.root,
@@ -316,11 +324,12 @@ def release(project: Project, results: Results, checked: Report) -> Bundle:
     entries = list(plan.entries)
     notes: list[str] = []
     entries.append(generated(MANIFEST, manifest_text(project, plan, checked=True),
-                             "every file of the package and its SHA-256"))  # fmt: skip
+                             say("every file of the package and its SHA-256")))  # fmt: skip
     markdown, record = verification(project, checked, files_sha256)
-    entries.append(generated("VERIFICATION.md", markdown, "how the paper was checked, as "
-                             "`check --stage submission` and the records say"))  # fmt: skip
-    entries.append(generated("VERIFICATION.json", record, "the same, for a machine"))
+    entries.append(generated("VERIFICATION.md", markdown,
+                             say("how the paper was checked, as `check --stage submission` and "
+                                 "the records say")))  # fmt: skip
+    entries.append(generated("VERIFICATION.json", record, say("the same, for a machine")))
     if (project.root / "design" / "data_dictionary.yaml").is_file():
         _dictionary_exports(project, entries, notes, redcap=True)
     entries += _checklists(project)
@@ -333,7 +342,7 @@ def gh_pages(project: Project, results: Results) -> Bundle:
     Pages to serve the files as they are."""
     plan, report = _package(project, results)
     (page,) = [entry for entry in plan.entries if entry.path == "index.html"]
-    nojekyll = generated(".nojekyll", "", "tells GitHub Pages to serve the page as it is")
+    nojekyll = generated(".nojekyll", "", say("tells GitHub Pages to serve the page as it is"))
     return Bundle("", "release", (nojekyll, page), carried=_carried(plan), report=report)
 
 
@@ -344,8 +353,10 @@ def name_taken(entries: tuple[Entry, ...]) -> list[Finding]:
     for entry in entries:
         key = entry.path.casefold()
         if key in seen:
-            found.append(Finding("DEPOSIT", "deposit-name-taken", f"{entry.path} ({entry.why}) "
-                                 f"would be written over {seen[key]}"))  # fmt: skip
+            found.append(Finding("DEPOSIT", "deposit-name-taken",
+                                 say("{file} ({why}) would be written over {other}",
+                                     file=entry.path, why=entry.why,
+                                     other=seen[key])))  # fmt: skip
         seen.setdefault(key, entry.path)
     return found
 

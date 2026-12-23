@@ -41,6 +41,7 @@ from xml.etree import ElementTree as ET
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.safexml import UnsafeDocument, open_archive, read_member, read_part
+from manuscript_guard.said import Said, say
 
 GATE = "BUILD"
 #: What the blind check says it was reading a document for, where it could not: the words
@@ -54,8 +55,8 @@ BLIND = ("double", "triple")
 
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _CORE = {
-    "{http://purl.org/dc/elements/1.1/}creator": "the document's author (dc:creator)",
-    "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}lastModifiedBy": (
+    "{http://purl.org/dc/elements/1.1/}creator": say("the document's author (dc:creator)"),
+    "{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}lastModifiedBy": say(
         "the document's last editor (cp:lastModifiedBy)"
     ),
 }
@@ -137,12 +138,14 @@ def sought(authors: dict | None, *, latex: bool = False) -> list[Sought]:
         family = family.strip()
         if given and family:
             found.append(Sought(f"{given} {family}", _name(given, family, latex=latex)))
-        for field, label in (("orcid", "ORCID iD"), ("email", "e-mail address")):
+        for field in ("orcid", "email"):
             value = str(person.get(field) or "").strip()
             if value:
                 typed = "".join(_letter(character, latex=latex) for character in value)
                 pattern = re.compile(rf"(?<![\w.]){typed}(?![\w])", re.IGNORECASE)
-                found.append(Sought(f"the {label} {value}", pattern))
+                what = say("the ORCID iD {value}" if field == "orcid"
+                           else "the e-mail address {value}", value=value)  # fmt: skip
+                found.append(Sought(what, pattern))
     for affiliation in authors.get("affiliations") or []:
         if isinstance(affiliation, dict):
             for piece in _institutions(str(affiliation.get("text") or "")):
@@ -328,7 +331,9 @@ def check_blinded(project: Project, document: Path) -> Report:
                 Finding(
                     gate=GATE,
                     code="docx-unreadable",
-                    message=f"could not read {document.name} {UNREAD_FOR}: {exc}",
+                    # The words of `UNREAD_FOR`, which tells this one from another's.
+                    message=say("could not read {file} for the authors' names: {error}",
+                                file=document.name, error=str(exc)),
                     path=document,
                 ),
             )
@@ -374,13 +379,13 @@ def latex_places(
             # check passes the bibliography over (round 2 of step 10).
             text = texts[path] if texts and path in texts else read_text(path)
             listed = read(text).references
-            places.append(("the text", "".join(
+            places.append((_THE_TEXT, "".join(
                 " " if any(start <= at < end for start, end in listed) else character
                 for at, character in enumerate(text))))  # fmt: skip
         elif path.suffix.lower() in (".pdf", ".svg"):
             text = _extract_text(path, drawn_only=False)
             if text:
-                places.append((f"a figure ({path.name})", text))
+                places.append((say("a figure ({file})", file=path.name), text))
     return places
 
 
@@ -426,20 +431,41 @@ def _named(places: list[tuple[str, str]], wanted, kind: str, document: Path) -> 
                 Finding(
                     gate=GATE,
                     code=CODE,
-                    message=f"{what!r} is in {where} of {document.name}, and the journal's "
-                    f"review is {kind}-blind",
+                    message=say("{what} is in {where} of {file}, and the journal's review is "
+                                "{kind}-blind", what=_quoted(what), where=where,
+                                file=document.name, kind=_KIND.get(kind, kind)),  # fmt: skip
                     path=document,
-                    hint=_HINTS.get(where.split(" (")[0], _HINTS["the text"]),
+                    hint=_remedy(where),
                 )
             )
     return report
 
 
+def _quoted(what: str) -> str:
+    """`what` between quotes, as `repr` writes it: the words of a sentence kept for a
+    translation (`Sought.what` of an ORCID iD), and a name as it is."""
+    shown = repr(what)
+    if isinstance(what, Said):
+        kept = say('"{what}"' if "'" in what else "'{what}'", what=what)
+        return kept if kept == shown else shown
+    return shown
+
+
+def _remedy(where: str) -> str:
+    """What to do about a name in a place, by the place's words before its bracket."""
+    place = where.split(" (")[0]
+    return _HINTS[place if place in _HINTS else "the text"]
+
+
 #: What to do about a family name alone in the text, or in a place with no hint of its own.
 _ALONE_HINT = ("where it names the author, take it out or write the authors' own work in the "
                "third person; a word, or another person of that name, needs nothing")  # fmt: skip
-#: The places that hold an address and print nothing.
-_UNPRINTED = ("the address of a link", "a field's code")
+#: The kinds of `BLIND`, as a finding names each.
+_KIND = {"double": say("double"), "triple": say("triple")}
+#: The text of a document, and the places that hold an address and print nothing.
+_THE_TEXT = say("the text")
+_LINK, _FIELD = say("the address of a link"), say("a field's code")
+_UNPRINTED = (_LINK, _FIELD)
 
 
 def _alone(places: list[tuple[str, str]], families: list[Sought], wanted: list[Sought],
@@ -458,39 +484,47 @@ def _alone(places: list[tuple[str, str]], families: list[Sought], wanted: list[S
                     gate=GATE,
                     code=FAMILY_CODE,
                     severity=WARN,
-                    message=f"{family!r}, an author's family name, stands alone in {where} of "
-                    f"{document.name}, and the journal's review is {kind}-blind",
+                    message=say("{family}, an author's family name, stands alone in {where} of "
+                                "{file}, and the journal's review is {kind}-blind",
+                                family=repr(family), where=where, file=document.name,
+                                kind=_KIND.get(kind, kind)),  # fmt: skip
                     path=document,
                     hint=_ALONE_HINT if where.split(" (")[0] not in _HINTS or where == "the text"
-                    else f"where it names the author: {_HINTS[where.split(' (')[0]]}; a word, or "
-                    "another person of that name, needs nothing",
+                    else say("where it names the author: {remedy}; a word, or another person of "
+                             "that name, needs nothing", remedy=_remedy(where)),  # fmt: skip
                 )
             )
     return report
 
 
 _HINTS = {
-    "the text": "take it out of the manuscript, or write the authors' own work in the third "
-    "person, and build again",
-    "a figure": "draw the figure again without it",
-    "the alternative text of a picture": "take it out of the figure's `alt:` in its guard "
-    "file and build again, or out of the picture's alternative text in Word",
-    "the document's author": "build the document again, or clear the author fields in Word "
-    "(File, Info, Check for Issues, Inspect Document) before it is sent",
-    "the document's last editor": "build the document again, or clear the author fields in "
-    "Word (File, Info, Check for Issues, Inspect Document) before it is sent",
-    "the author of a tracked change or a comment": "accept or reject the changes and delete "
-    "the comments, or remove their authors with Word's Inspect Document, before it is sent",
-    "the people who edited it": "remove the personal information with Word's Inspect "
-    "Document before it is sent",
+    "the text": say("take it out of the manuscript, or write the authors' own work in the third "
+                    "person, and build again"),
+    "a figure": say("draw the figure again without it"),
+    "the alternative text of a picture": say(
+        "take it out of the figure's `alt:` in its guard file and build again, or out of the "
+        "picture's alternative text in Word"),
+    "the document's author": say(
+        "build the document again, or clear the author fields in Word (File, Info, Check for "
+        "Issues, Inspect Document) before it is sent"),
+    "the document's last editor": say(
+        "build the document again, or clear the author fields in Word (File, Info, Check for "
+        "Issues, Inspect Document) before it is sent"),
+    "the author of a tracked change or a comment": say(
+        "accept or reject the changes and delete the comments, or remove their authors with "
+        "Word's Inspect Document, before it is sent"),
+    "the people who edited it": say(
+        "remove the personal information with Word's Inspect Document before it is sent"),
     # Round 1 of #349: these three had the text's hint, and building again clears none.
-    "the address of a link": "change the link's address or take the link out, in the "
-    "manuscript or in Word (Remove Hyperlink), before it is sent",
-    "a field's code": "change the field's address or take the field out; Alt+F9 shows the "
-    "codes in Word",
-    "the document's company": "clear the Company with Word's Inspect Document, and in the "
-    "reference document's properties if the build takes it from there, before it is sent",
-}
+    "the address of a link": say(
+        "change the link's address or take the link out, in the manuscript or in Word (Remove "
+        "Hyperlink), before it is sent"),
+    "a field's code": say(
+        "change the field's address or take the field out; Alt+F9 shows the codes in Word"),
+    "the document's company": say(
+        "clear the Company with Word's Inspect Document, and in the reference document's "
+        "properties if the build takes it from there, before it is sent"),
+}  # fmt: skip
 
 
 def _places(document: Path, *, body: bool = True) -> list[tuple[str, str]]:
@@ -506,21 +540,23 @@ def _places(document: Path, *, body: bool = True) -> list[tuple[str, str]]:
             if _TEXT_PART.fullmatch(name):
                 root = read_part(archive, name)
                 if body or name != "word/document.xml":
-                    places.append(("the text", "\n".join(_paragraphs(root, listed))))
+                    places.append((_THE_TEXT, "\n".join(_paragraphs(root, listed))))
                 authors = {node.get(f"{_W}author") for node in root.iter()} - {None}
-                places += [("the author of a tracked change or a comment", a) for a in authors]
+                changed = say("the author of a tracked change or a comment")
+                places += [(changed, a) for a in authors]
                 # A picture's alternative text, which the build writes from its figure's
                 # guard file and Word lets anyone type: read aloud, and printed nowhere.
                 described = [node.get(key) for node in root.iter() if node.tag == _DOC_PR
                              for key in ("descr", "title") if node.get(key)]  # fmt: skip
                 if described:
-                    places.append(("the alternative text of a picture", "\n".join(described)))
+                    places.append((say("the alternative text of a picture"),
+                                   "\n".join(described)))  # fmt: skip
                 # A field's code holding an address is not printed and is in the file (round
                 # 1 of #273); the reference list's are its own, as its text is.
                 found, cited[name] = _addresses(root, listed)
                 codes += found
             elif name.startswith("word/media/") and name.lower().endswith(".svg"):
-                figure = f"a figure ({name[len('word/media/') :]})"
+                figure = say("a figure ({file})", file=name[len("word/media/") :])
                 places.append((figure, _svg_text(read_member(archive, name))))
         # A link's address: a mailto: or an ORCID iD behind words (round 1 of #273). Not an
         # address the reference list links to, wherever else it is linked: pandoc gives every
@@ -542,11 +578,11 @@ def _places(document: Path, *, body: bool = True) -> list[tuple[str, str]]:
         for targets in linked.values():
             shown = [target for target in targets.values() if target not in listed_at]
             if shown:
-                places.append(("the address of a link", "\n".join(shown)))
+                places.append((_LINK, "\n".join(shown)))
         # A field's code that links to such an address is the list's too (round 3 of #349).
         codes = [code for code in codes if not any(at in code for at in listed_at)]
         if codes:
-            places.append(("a field's code", "\n".join(codes)))
+            places.append((_FIELD, "\n".join(codes)))
         if "docProps/core.xml" in names:
             for node in read_part(archive, "docProps/core.xml"):
                 if node.tag in _CORE and node.text:
@@ -554,11 +590,11 @@ def _places(document: Path, *, body: bool = True) -> list[tuple[str, str]]:
         if "docProps/app.xml" in names:
             for node in read_part(archive, "docProps/app.xml"):
                 if node.tag == _COMPANY and node.text:
-                    places.append(("the document's company (Company)", node.text))
+                    places.append((say("the document's company (Company)"), node.text))
         if "word/people.xml" in names:
             root = read_part(archive, "word/people.xml")
             held = [value for node in root.iter() for value in (node.text, *node.attrib.values())]
-            places.append(("the people who edited it", "\n".join(v for v in held if v)))
+            places.append((say("the people who edited it"), "\n".join(v for v in held if v)))
     return places
 
 
@@ -662,5 +698,5 @@ def _figures(project: Project) -> list[tuple[str, str]]:
             path = project.path("figures") / f"{key}{suffix}"
             text = _extract_text(path, drawn_only=False) if path.is_file() else None
             if text:
-                places.append((f"a figure ({path.name})", text))
+                places.append((say("a figure ({file})", file=path.name), text))
     return places

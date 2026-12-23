@@ -83,7 +83,8 @@ def manifest_text(project: Project, plan: Plan, *, checked: bool) -> str:
         "with_manuscript": plan.with_manuscript,
         **({"companion_written_with": plan.pandoc} if plan.pandoc else {}),
         "files": [{"file": e.path, "bytes": e.size, "sha256": e.sha256} for e in plan.entries],
-        "withheld": [{"path": w.path, "why": w.why} for w in plan.withheld],
+        # `str`: YAML writes a text, and refuses a sentence that keeps its pattern (`said`).
+        "withheld": [{"path": w.path, "why": str(w.why)} for w in plan.withheld],
     }
     return (
         "# Every file of this package and its SHA-256, and every file left out and why.\n"

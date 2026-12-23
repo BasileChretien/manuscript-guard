@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.reader import LATEX, manuscript_format
 
 #: The namespaces BOUND.md lists, in the order it lists them.
@@ -115,7 +116,7 @@ def _first_refusal(document) -> tuple[tuple[int, ...], str] | None:
         return None
     key, at, refusal = found[0]
     line = read[at].text.count("\n", 0, refusal.offset) + 1
-    return key, f"manuscript/{at}:{line} ({refusal.message})"
+    return key, say("{place} ({why})", place=f"manuscript/{at}:{line}", why=refusal.message)
 
 
 def _documents(project: Project) -> list[tuple[bool, object]]:
@@ -180,15 +181,17 @@ def latex_unread(project: Project) -> str | None:
         # a draft or a figure's source, which `check` already warns of.
         first = _first_refusal(document) if loose else None
         if first:
-            said.append(", ".join(loose) + (" holds" if len(loose) == 1 else " hold")
-                        + " bindings, and nothing the reader reads inputs "
-                        + ("it" if len(loose) == 1 else "them") + ", so they are not listed"
-                        + f" (the reader stops at {first[1]})")
+            said.append(say(
+                "{files} holds bindings, and nothing the reader reads inputs it, so they are not "
+                "listed (the reader stops at {refusal})" if len(loose) == 1 else
+                "{files} hold bindings, and nothing the reader reads inputs them, so they are not "
+                "listed (the reader stops at {refusal})", files=loose,
+                refusal=first[1]))  # fmt: skip
     past = next((where for _row, where in _latex_rows(project) if where), None)
     if past is not None:
-        said.append(f"past {past}, which the reader refuses, each binding is listed with no "
-                    "heading known")  # fmt: skip
-    return "; ".join(said) or None
+        said.append(say("past {refusal}, which the reader refuses, each binding is listed with no "
+                        "heading known", refusal=past))  # fmt: skip
+    return in_turn(said) or None
 
 
 __all__ = ["KINDS", "NO_HEADING", "PAST_REFUSAL", "BoundRow", "bound_rows", "latex_unread"]

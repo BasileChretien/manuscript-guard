@@ -19,6 +19,7 @@ from collections import Counter
 
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.vocabulary import Passage
+from manuscript_guard.said import say
 
 GATE = "G14"
 
@@ -39,7 +40,7 @@ SCRIPTS = {
 _ANY = re.compile("[" + "".join(SCRIPTS.values()) + "]")
 _EACH = {name: re.compile("[" + span + "]") for name, span in SCRIPTS.items()}
 
-_NOT_READ = (
+_NOT_READ = say(
     "numbers written in its numerals, which are not seen as numbers; figures run into its "
     "characters, which G2 reads together with them and fails even where every result is "
     "bound; the word count, which counts words between spaces; and AI phrasing, "
@@ -70,14 +71,24 @@ def judge_scripts(passages: list[Passage]) -> Report:
         count = sum(found.values())
         total += count
         first = _ANY.search(passage.printed)
-        named = ", ".join(f"{name} ({n})" for name, n in sorted(found.items()))
         report = report.with_findings(
             Finding(
                 gate=GATE,
                 code="script-not-read",
                 severity=WARN,
-                message=f"{count} character{'' if count == 1 else 's'} of prose in a script "
-                f"the gates do not read: {named}. Not checked in them: {_NOT_READ}",
+                message=say(
+                    "{count} character of prose in a script the gates do not read: {scripts}. "
+                    "Not checked in them: {not_read}"
+                    if count == 1
+                    else "{count} characters of prose in a script the gates do not read: "
+                    "{scripts}. Not checked in them: {not_read}",
+                    count=count,
+                    scripts=[
+                        say("{script} ({count})", script=name, count=n)
+                        for name, n in sorted(found.items())
+                    ],
+                    not_read=_NOT_READ,
+                ),
                 path=passage.path,
                 line=passage.line_of(first.start()) if first else None,
                 hint="a quoted title or name in another script is fine where it is; a "

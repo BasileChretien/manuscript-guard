@@ -26,6 +26,8 @@ from functools import lru_cache
 from importlib import resources
 from pathlib import Path
 
+from manuscript_guard.said import say
+
 #: The package's name, which its fragments give as the tool that wrote them.
 NAME = "manuscriptguard"
 #: Names the libraries to look in, in place of R's own; empty, none is looked in.
@@ -202,6 +204,11 @@ def older_copy(root: Path, env: Mapping[str, str] | None = None) -> str | None:
         return None
     if copy is None or not older(copy.version):
         return None
-    return (f"the R package {NAME} installed on this computer is {copy.version} "
-            f"({_shown(copy.folder)}), and this manuscript-guard was released with "
-            f"{shipped()}")  # fmt: skip
+    return say(
+        "the R package {package} installed on this computer is {installed} ({folder}), and this "
+        "manuscript-guard was released with {shipped}",
+        package=NAME,
+        installed=copy.version,
+        folder=_shown(copy.folder),
+        shipped=shipped(),
+    )

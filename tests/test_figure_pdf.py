@@ -156,16 +156,20 @@ def test_the_first_page_read_is_the_lowest_numbered_page_object() -> None:
     assert [font.name for font in figure.fonts] == ["Helvetica"]
 
 
-def test_an_encrypted_pdf_figure_s_text_and_lines_are_not_read() -> None:
+def test_an_encrypted_pdf_figure_s_text_and_lines_are_not_read(monkeypatch) -> None:
     """A known gap (DESIGN.md, Known gaps, "A PDF figure is read for its first page"): the
     same page, written by pypdf as it is and encrypted, is read as it is and shows nothing
     once encrypted; its font, a name in a dictionary, is still listed. Its content is
     compressed before it is encrypted, as a plotting library writes it, so the encrypted
     stream is no Flate stream, and the document is the same bytes on every run."""
     import io
+    import secrets
 
     pypdf = pytest.importorskip("pypdf")
     from pypdf.generic import ContentStream, DictionaryObject, NameObject
+
+    # pypdf 7 draws the file's identifier at random, and the key is made from it.
+    monkeypatch.setattr(secrets, "token_bytes", lambda count: bytes(range(count)))
 
     def written(encrypted: bool) -> bytes:
         writer = pypdf.PdfWriter()

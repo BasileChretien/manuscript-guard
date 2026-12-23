@@ -67,6 +67,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
+from manuscript_guard.said import anded, ored, say
 from manuscript_guard.stats.shares import _N, _NOTE, _clean, _columns, _whole
 from manuscript_guard.text.tables import Table, TableCell
 
@@ -210,18 +211,25 @@ def described(mean: str, n: int, items: int = 1) -> str:
     count = n * items
     low, high = nearest(mean, n, items)
     below = math.floor(Fraction(Decimal(mean)) * count)
-    of = f"{n} whole numbers" if items == 1 else f"{n} people answering {items} items each"
-    said = (
-        f"{mean} cannot be the mean of {of}: the totals either side, {below} and "
-        f"{below + 1} over {count}, give {low} and {high}"
-    )
-    fewer, more = fitting(mean, n, items)
-    sizes = [str(size) for size in (fewer, more) if size is not None]
-    if sizes:
-        said += f"; it can be the mean of {' or '.join(sizes)}" + (
-            " whole numbers" if items == 1 else f" people answering {items} items each"
-        )
-    return said
+    said = say(
+        "{mean} cannot be the mean of {of}: the totals either side, {below} and {above} over "
+        "{count}, give {low} and {high}",
+        mean=mean, of=_of(n, items), below=below, above=below + 1, count=count, low=low,
+        high=high,
+    )  # fmt: skip
+    sizes = [str(size) for size in fitting(mean, n, items) if size is not None]
+    if not sizes:
+        return said
+    return say(
+        "{said}; it can be the mean of {of}", said=said, of=_of(ored(sizes), items)
+    )  # fmt: skip
+
+
+def _of(n: int | str, items: int) -> str:
+    """What a mean is said to be of: `n` whole numbers, or as many people's answers to
+    `items` items each."""
+    return say("{n} whole numbers" if items == 1 else "{n} people answering {items} items each",
+               n=n, items=items)  # fmt: skip
 
 
 def as_mean(text: str) -> str | None:
@@ -281,26 +289,27 @@ def sd_unassessed(mean: str, n: int, items: int = 1) -> str:
     """Why `sd_possible` said nothing of a count: more than 100,000 totals to try, or, for
     two to four numbers, more than 100,000 samples."""
     if _centred_totals(mean, n * items) is None:
-        return f"more than {_MOST_TOTALS:,} totals would be tried"
-    return f"more than {_MOST_SAMPLES:,} samples would be tried"
+        return say("more than {most} totals would be tried", most=format(_MOST_TOTALS, ","))
+    return say("more than {most} samples would be tried", most=format(_MOST_SAMPLES, ","))
 
 
 def sd_described(mean: str, sd: str, n: int, items: int = 1) -> str:
     """Why `sd`, which is not `sd_possible`, cannot go with `mean` for `n` (times `items`)
     whole numbers, and the SDs nearest it that can, printed to its places."""
-    of = f"{n} whole numbers" if items == 1 else f"{n} people answering {items} items each"
-    said = f"an SD of {sd} cannot go with a mean of {mean} of {of}"
+    of = _of(n, items)
     if n == 1:
-        return said + ": one number has no SD"
+        return say("an SD of {sd} cannot go with a mean of {mean} of {of}: one number has no SD",
+                   sd=sd, mean=mean, of=of)  # fmt: skip
     below, above = _nearest_sds(mean, sd, n, items)
     if below is None and above is None:
-        return said
-    either = " and ".join(shown for shown in (below, above) if shown is not None)
-    return said + (
-        f": the SDs nearest it that such numbers can have print as {either}"
-        if below is not None and above is not None
-        else f": the nearest SD that such numbers can have prints as {either}"
-    )
+        return say("an SD of {sd} cannot go with a mean of {mean} of {of}", sd=sd, mean=mean, of=of)
+    if below is None or above is None:
+        return say("an SD of {sd} cannot go with a mean of {mean} of {of}: the nearest SD that "
+                   "such numbers can have prints as {nearest}", sd=sd, mean=mean, of=of,
+                   nearest=above if below is None else below)  # fmt: skip
+    return say("an SD of {sd} cannot go with a mean of {mean} of {of}: the SDs nearest it that "
+               "such numbers can have print as {below} and {above}", sd=sd, mean=mean, of=of,
+               below=below, above=above)  # fmt: skip
 
 
 def _centred_totals(mean: str, count: int) -> range | None:
@@ -573,24 +582,28 @@ def binary_possible(mean: str, sd: str, n: int) -> bool | None:
 def binary_described(mean: str, sd: str, n: int) -> str:
     """Why `mean` and `sd`, not `binary_possible`, cannot be those of `n` numbers each 0
     or 1: no count of ones gives the mean, or those that do give other SDs."""
-    of = f"{n} numbers each 0 or 1"
     if n == 1:
-        return f"an SD of {sd} cannot go with one number: one number has no SD"
+        return say("an SD of {sd} cannot go with one number: one number has no SD", sd=sd)
     ones = list(_ones(mean, n) or ())
     shown = places(sd)
     if not ones:
         below = math.floor(Fraction(Decimal(mean)) * n)
         near = [k for k in (below, below + 1) if 0 <= k <= n]
-        given = " and ".join(f"{k} ones give {_printed(Fraction(k, n), places(mean))}"
-                             for k in near)  # fmt: skip
-        return f"{mean} cannot be the mean of {of}" + (f": {given}" if given else "")
+        given = anded([say("{ones} ones give {mean}", ones=k,
+                           mean=_printed(Fraction(k, n), places(mean))) for k in near])  # fmt: skip
+        return say("{mean} cannot be the mean of {n} numbers each 0 or 1: {given}" if given else
+                   "{mean} cannot be the mean of {n} numbers each 0 or 1", mean=mean, n=n,
+                   given=given)  # fmt: skip
     sds = [_printed_root(_binary_variance(k, n), shown) for k in ones]
     if len(ones) == 1:
-        gives = f"{ones[0]} ones of {n} give the mean, and an SD of {sds[0]}"
+        gives = say("{ones} ones of {n} give the mean, and an SD of {sd}", ones=ones[0], n=n,
+                    sd=sds[0])  # fmt: skip
     else:
-        gives = (f"{ones[0]} to {ones[-1]} ones of {n} give the mean, and SDs of "
-                 f"{min(sds, key=Decimal)} to {max(sds, key=Decimal)}")  # fmt: skip
-    return f"an SD of {sd} cannot go with a mean of {mean} of {of}: {gives}"
+        gives = say("{least} to {most} ones of {n} give the mean, and SDs of {low} to {high}",
+                    least=ones[0], most=ones[-1], n=n, low=min(sds, key=Decimal),
+                    high=max(sds, key=Decimal))  # fmt: skip
+    return say("an SD of {sd} cannot go with a mean of {mean} of {n} numbers each 0 or 1: {gives}",
+               sd=sd, mean=mean, n=n, gives=gives)  # fmt: skip
 
 
 def _ones(mean: str, n: int) -> range | None:
@@ -661,8 +674,7 @@ def table_means(table: Table, labels: tuple[str, ...]) -> list[Mean]:
             if column not in over:
                 continue
             uncertain = _uncertain(label, noted) or (
-                "its column's n is one a row of means names, not a header's"
-                if column in from_means else None
+                _N_OF_A_ROW if column in from_means else None
             )  # fmt: skip
             found.append(Mean(
                 line=cell.line, printed=" ".join(cell.text.split()),
@@ -705,14 +717,19 @@ def _header(cell: TableCell, column: int, over: dict[int, int]) -> set[int]:
     return spanned
 
 
+#: Why the n a mean is held to may not be its own.
+_N_OF_A_ROW = say("its column's n is one a row of means names, not a header's")
+_NOTED_ROW = say("the row's label carries a footnote marker, and a note may give it another n")
+_ROW_WITH_N = say("the row's label names an n of its own")
+_NOTED_CELL = say("the cell carries a footnote marker, and a note may give it another n")
+
+
 def _uncertain(label: str, noted: bool) -> str | None:
     if _NOTE.search(label):
-        return "the row's label carries a footnote marker, and a note may give it another n"
+        return _NOTED_ROW
     if _N.search(label):
-        return "the row's label names an n of its own"
-    if noted:
-        return "the cell carries a footnote marker, and a note may give it another n"
-    return None
+        return _ROW_WITH_N
+    return _NOTED_CELL if noted else None
 
 
 def _spread_of(text: str, shaped: re.Match[str]) -> str | None:

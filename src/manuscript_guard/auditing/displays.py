@@ -62,6 +62,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from manuscript_guard.findings import INFO, WARN, Finding
+from manuscript_guard.said import reworded, say
 
 GATE = "G2"
 #: What `audit` says of a kind it did not count, and of a PDF it did not read for this.
@@ -159,7 +160,8 @@ def of_files(files: dict[str, str], folder: Path) -> Displays:
             counted += checked
             supplement.setdefault(kind, []).extend(
                 p.number for p in legends if p.kind == kind and p.supplementary)
-            to_supplement += [(kind, p.number, _to_nothing(p, "the supplement", folder / name))
+            to_supplement += [(kind, p.number,
+                               _to_nothing(p, say("the supplement"), folder / name))
                               for p in cited if p.kind == kind and p.supplementary]  # fmt: skip
     return Displays(tuple(found), tuple(notes),
                     {kind: tuple(numbers) for kind, numbers in supplement.items() if numbers},
@@ -205,13 +207,24 @@ _LATEX_TO_NOTHING = ("point at a table or figure the paper numbers, with `\\ref`
 def _latex_note(kind: str, supplementary: bool, uncounted: bool, path: Path) -> Finding:
     """The note on a kind of a LaTeX paper pointed at and not counted."""
     which = f"{'supplementary ' if supplementary else ''}{kind}s"
-    if uncounted:
-        why = (f"{'its supplement' if supplementary else 'it'} has a {kind} that no float's "
-               "`\\caption` numbers")
+    if kind == "table":
+        counted = say("supplementary tables") if supplementary else say("tables")
+        said = say("its supplement has a table that no float's `\\caption` numbers, so its "
+                   "{counted} were not counted" if uncounted and supplementary else
+                   "it has a table that no float's `\\caption` numbers, so its {counted} were not "
+                   "counted" if uncounted else
+                   "tables are pointed at and no float's `\\caption` numbers one, so its "
+                   "{counted} were not counted", counted=counted)  # fmt: skip
     else:
-        why = f"{kind}s are pointed at and no float's `\\caption` numbers one"
+        counted = say("supplementary figures") if supplementary else say("figures")
+        said = say("its supplement has a figure that no float's `\\caption` numbers, so its "
+                   "{counted} were not counted" if uncounted and supplementary else
+                   "it has a figure that no float's `\\caption` numbers, so its {counted} were "
+                   "not counted" if uncounted else
+                   "figures are pointed at and no float's `\\caption` numbers one, so its "
+                   "{counted} were not counted", counted=counted)  # fmt: skip
     return Finding(gate=GATE, code=NOT_COUNTED, severity=INFO, path=path, subject=which,
-                   message=f"{why}, so its {which} were not counted")
+                   message=said)  # fmt: skip
 
 
 def unread_pdf(path: Path) -> Displays:
@@ -238,9 +251,13 @@ def supplement_findings(read: list[Displays]) -> tuple[list[Finding], list[Findi
             where = pointers[0][1]
             notes.append(Finding(gate=GATE, code=NOT_COUNTED, severity=INFO, path=where.path,
                                  subject=f"supplementary {kind}s",
-                                 message=f"the supplement's {kind} legends read "
-                                 f"{_listing(numbers)}, not 1 to {len(numbers)} once each, so "
-                                 f"its {kind}s were not counted"))  # fmt: skip
+                                 message=say(
+                                     "the supplement's table legends read {numbers}, not 1 to "
+                                     "{count} once each, so its tables were not counted"
+                                     if kind == "table" else
+                                     "the supplement's figure legends read {numbers}, not 1 to "
+                                     "{count} once each, so its figures were not counted",
+                                     numbers=numbers, count=len(numbers))))  # fmt: skip
             continue
         found += [_counting(finding, len(numbers)) for number, finding in pointers
                   if number > len(numbers)]  # fmt: skip
@@ -470,15 +487,20 @@ def _counted(kind: str, legends: list[_Pointer], cited: list[_Pointer], path: Pa
             return [], [], False
         return [], [Finding(gate=GATE, code=NOT_COUNTED, severity=INFO, path=path,
                             subject=f"{kind}s",
-                            message=f"{kind}s are pointed at and no legend numbers "
-                            f"one, so its {kind}s were not counted")], False  # fmt: skip
+                            message="tables are pointed at and no legend numbers one, so its "
+                            "tables were not counted" if kind == "table" else
+                            "figures are pointed at and no legend numbers one, so its figures "
+                            "were not counted")], False  # fmt: skip
     count = len(numbers)
     if numbers != list(range(1, count + 1)):
         return [], [Finding(gate=GATE, code=NOT_COUNTED, severity=INFO, path=path,
                             line=legends[0].line, subject=f"{kind}s",
-                            message=f"its {kind} legends read {_listing(numbers)}, "
-                            f"not 1 to {count} once each, so its {kind}s were not "
-                            "counted")], False  # fmt: skip
+                            message=say(
+                                "its table legends read {numbers}, not 1 to {count} once each, so "
+                                "its tables were not counted" if kind == "table" else
+                                "its figure legends read {numbers}, not 1 to {count} once each, so "
+                                "its figures were not counted", numbers=numbers,
+                                count=count))], False  # fmt: skip
     found: list[Finding] = []
     first: dict[int, _Pointer] = {}
     past = [pointer for pointer in cited if pointer.number > count]
@@ -487,24 +509,35 @@ def _counted(kind: str, legends: list[_Pointer], cited: list[_Pointer], path: Pa
             first.setdefault(pointer.number, pointer)
     notes = [_past_unchecked(kind, past, path, held, count)] if past and held > count else []
     if not notes:
-        found += [_counting(_to_nothing(pointer, "the paper", path), count) for pointer in past]
+        found += [_counting(_to_nothing(pointer, say("the paper"), path), count)
+                  for pointer in past]  # fmt: skip
     # Held among the numbers cited: one cited nowhere is said so below, and is not said to be
     # cited after the next (round 1 of #837).
     for expected, (number, pointer) in zip(sorted(first), first.items(), strict=True):
         if number != expected:
             found.append(Finding(gate=GATE, code="cited-out-of-order", severity=WARN, path=path,
                                  line=pointer.line, context=pointer.shown,
-                                 message=f"{kind.capitalize()} {number} is first cited before "
-                                 f"{kind} {expected}",
-                                 hint=f"ICMJE: number {kind}s in the order of their first "
-                                 "citation in the text, so that the first one cited is 1"))
+                                 message=say(
+                                     "Table {number} is first cited before table {expected}"
+                                     if kind == "table" else
+                                     "Figure {number} is first cited before figure {expected}",
+                                     number=number, expected=expected),
+                                 hint="ICMJE: number tables in the order of their first citation "
+                                 "in the text, so that the first one cited is 1"
+                                 if kind == "table" else
+                                 "ICMJE: number figures in the order of their first citation in "
+                                 "the text, so that the first one cited is 1"))  # fmt: skip
             break
     by_number = {p.number: p for p in legends}
     found += [Finding(gate=GATE, code="display-not-cited", severity=WARN, path=path,
                       line=by_number[number].line, context=by_number[number].shown,
-                      message=f"{kind.capitalize()} {number} has its legend in the paper and is "
-                      "cited nowhere in its text",
-                      hint=f"ICMJE: each {kind} is cited in the text")
+                      message=say(
+                          "Table {number} has its legend in the paper and is cited nowhere in its "
+                          "text" if kind == "table" else
+                          "Figure {number} has its legend in the paper and is cited nowhere in "
+                          "its text", number=number),
+                      hint="ICMJE: each table is cited in the text" if kind == "table" else
+                      "ICMJE: each figure is cited in the text")
               for number in range(1, count + 1) if number not in first]  # fmt: skip
     return found, notes, True
 
@@ -513,36 +546,60 @@ def _past_unchecked(kind: str, past: list[_Pointer], path: Path, held: int,
                     count: int) -> Finding:  # fmt: skip
     """The note on a kind's pointers past its legends, in a file that holds more tables or
     pictures of it than they number."""
-    what = "tables" if kind == "table" else "pictures"
     shown = list(dict.fromkeys(repr(pointer.shown) for pointer in past))
+    if kind == "table":
+        numbered = say("{count} table" if count == 1 else "{count} tables", count=count)
+        said = say("{shown} past its table legends was not checked: it holds {held} tables, and "
+                   "its legends number {numbered}, so one of them may be a table whose legend "
+                   "the check does not read" if len(shown) == 1 else
+                   "{shown} past its table legends were not checked: it holds {held} tables, and "
+                   "its legends number {numbered}, so one of them may be a table whose legend "
+                   "the check does not read", shown=shown, held=held,
+                   numbered=numbered)  # fmt: skip
+    else:
+        numbered = say("{count} figure" if count == 1 else "{count} figures", count=count)
+        said = say("{shown} past its figure legends was not checked: it holds {held} pictures, "
+                   "and its legends number {numbered}, so one of them may be a figure whose "
+                   "legend the check does not read" if len(shown) == 1 else
+                   "{shown} past its figure legends were not checked: it holds {held} pictures, "
+                   "and its legends number {numbered}, so one of them may be a figure whose "
+                   "legend the check does not read", shown=shown, held=held,
+                   numbered=numbered)  # fmt: skip
     return Finding(gate=GATE, code=PAST_UNCHECKED, severity=INFO, path=path,
-                   line=past[0].line, subject=f"{kind}s",
-                   message=f"{', '.join(shown)} past its {kind} legends "
-                   f"{'was' if len(shown) == 1 else 'were'} not checked: it holds {held} "
-                   f"{what}, and its legends number {count} {kind}{'s' if count != 1 else ''}, "
-                   f"so one of them may be a {kind} whose legend the check does not "
-                   "read")  # fmt: skip
+                   line=past[0].line, subject=f"{kind}s", message=said)  # fmt: skip
 
 
 def _to_nothing(pointer: _Pointer, where: str, path: Path) -> Finding:
     """The finding on a pointer past the last legend of its kind, to be given that count
     (`_counting`) once it is known: the supplement's is, once every paper is read."""
-    kind = pointer.kind
-    label = f"{'supplementary ' if pointer.supplementary else ''}{kind} {pointer.number}"
+    number = pointer.number
+    if pointer.kind == "table":
+        label = say("supplementary table {number}" if pointer.supplementary else "table {number}",
+                    number=number)  # fmt: skip
+        said = say("{shown} points at {label}, and the legends of {where} number its tables 1 to "
+                   "{count}", shown=repr(pointer.shown), label=label, where=where,
+                   count=_TO_COUNT)  # fmt: skip
+    else:
+        label = say("supplementary figure {number}" if pointer.supplementary else
+                    "figure {number}", number=number)  # fmt: skip
+        said = say("{shown} points at {label}, and the legends of {where} number its figures 1 "
+                   "to {count}", shown=repr(pointer.shown), label=label, where=where,
+                   count=_TO_COUNT)  # fmt: skip
     return Finding(gate=GATE, code="pointer-to-nothing", severity=WARN, path=path,
-                   line=pointer.line, context=pointer.shown,
-                   message=f"{pointer.shown!r} points at {label}, and the legends of {where} "
-                   f"number its {kind}s 1 to {{count}}",
-                   hint=f"point at a {kind} the paper has, or give the {kind} its legend")
+                   line=pointer.line, context=pointer.shown, message=said,
+                   hint="point at a table the paper has, or give the table its legend"
+                   if pointer.kind == "table" else
+                   "point at a figure the paper has, or give the figure its legend")  # fmt: skip
+
+
+#: What stands for a count not known yet in a pointer's finding (`_counting`).
+_TO_COUNT = "{count}"
 
 
 def _counting(finding: Finding, count: int) -> Finding:
     """A pointer's finding with the count of its kind's legends said in it."""
-    return replace(finding, message=finding.message.replace("{count}", str(count)))
-
-
-def _listing(numbers: list[int]) -> str:
-    return ", ".join(str(number) for number in numbers)
+    return replace(finding, message=reworded(
+        finding.message, lambda text: text.replace(_TO_COUNT, str(count))))  # fmt: skip
 
 
 __all__ = ["GATE", "NOT_COUNTED", "PAST_UNCHECKED", "UNREBUILT", "Displays", "of_files",

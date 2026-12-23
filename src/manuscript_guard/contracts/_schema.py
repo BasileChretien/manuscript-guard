@@ -20,6 +20,7 @@ import yaml
 
 from manuscript_guard import _lazy
 from manuscript_guard.findings import Finding, Report
+from manuscript_guard.said import say
 
 if TYPE_CHECKING:
     from jsonschema import Draft202012Validator
@@ -260,14 +261,14 @@ def validate(
               if not (error.validator == "pattern" and tuple(error.absolute_path) in empty)]
     findings = []
     for error in errors:
-        where = "/".join(str(p) for p in error.absolute_path) or "(root)"
+        where = "/".join(str(p) for p in error.absolute_path) or say("(root)")
         findings.append(
             Finding(
                 gate=gate,
                 code=code,
-                message=f"{where}: {error.message}",
+                message=say("{where}: {said}", where=where, said=error.message),
                 path=path,
-                hint=f"see the {schema_name} schema",
+                hint=say("see the {schema} schema", schema=schema_name),
             )
         )
     return Report(tuple(findings), {f"{schema_name}_files": 1})

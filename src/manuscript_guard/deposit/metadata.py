@@ -21,6 +21,7 @@ from pathlib import Path
 import yaml
 
 from manuscript_guard.contracts.project import Project
+from manuscript_guard.said import say
 from manuscript_guard.titles import printed_setting
 
 from .plan import Entry, settings
@@ -155,8 +156,9 @@ def licence_note(project: Project) -> str | None:
 
     found = licences(project)
     if len(found) > 1:
-        return (f"package.licence names {len(found)} licences, and a Zenodo record takes one: "
-                ".zenodo.json names none, so choose it on the record's form")  # fmt: skip
+        return say("package.licence names {count} licences, and a Zenodo record takes one: "
+                   ".zenodo.json names none, so choose it on the record's form",
+                   count=len(found))  # fmt: skip
     return None
 
 
@@ -168,8 +170,8 @@ def creators_note(project: Project) -> str | None:
         return "authors.yaml lists no author, and a Zenodo record has to name its creators"
     nameless = sum(not person.name for person in found)
     if nameless:
-        return (f"authors.yaml lists {nameless} author(s) with neither a given nor a family "
-                "name, and a Zenodo record names each of its creators")  # fmt: skip
+        return say("authors.yaml lists {count} author(s) with neither a given nor a family name, "
+                   "and a Zenodo record names each of its creators", count=nameless)  # fmt: skip
     return None
 
 

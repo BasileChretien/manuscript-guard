@@ -24,6 +24,7 @@ from manuscript_guard.contracts._schema import (
     validate,
 )
 from manuscript_guard.findings import Finding, Report, merge_all
+from manuscript_guard.said import in_turn, say
 from manuscript_guard.text.tex import Tex, tex_outside_maths
 
 if TYPE_CHECKING:
@@ -248,14 +249,12 @@ def named(character: str) -> str | None:
     """
     code = ord(character)
     if character != "\t" and unicodedata.category(character) == "Cc":
-        kind = "the control character"
-    elif 0xD800 <= code <= 0xDFFF:
-        kind = "the surrogate"
-    elif code in (0xFFFE, 0xFFFF):
-        kind = "the non-character"
-    else:
-        return None
-    return f"{kind} U+{code:04X}"
+        return say("the control character {code}", code=f"U+{code:04X}")
+    if 0xD800 <= code <= 0xDFFF:
+        return say("the surrogate {code}", code=f"U+{code:04X}")
+    if code in (0xFFFE, 0xFFFF):
+        return say("the non-character {code}", code=f"U+{code:04X}")
+    return None
 
 
 def advice(character: str) -> str:
@@ -287,12 +286,8 @@ def unprintable_character(text: str) -> str | None:
 #: control character (`\alpha`, `\beta`, `\epsilon`, `\varepsilon`, `\frac`), or YAML does not
 #: read them at all (`\delta`, `\xi`, `\upsilon`).
 _TAKES_A_LETTER = {
-    "n": "the end of a line",
-    "r": "the end of a line",
-    "N": "the end of a line",
-    "L": "the end of a line",
-    "P": "the end of a line",
-    "t": "a tab",
+    **dict.fromkeys("nrNLP", say("the end of a line")),
+    "t": say("a tab"),
 }
 #: A backslash and what follows it, so that a doubled backslash is passed over as one.
 _ESCAPE = re.compile(r"\\(.)", re.DOTALL)
@@ -364,8 +359,14 @@ def lost_letters(path: Path) -> list[LostLetter]:
                 LostLetter(
                     where,
                     text.count("\n", 0, start + escape.start()) + 1,
-                    f"`{escape[0]}{rest[0]}` between double quotation marks is {reads_as} "
-                    f"and then `{rest[0]}`, so the document loses the `{escape[1]}`",
+                    say(
+                        "`{escape}{rest}` between double quotation marks is {reads_as} and then "
+                        "`{rest}`, so the document loses the `{letter}`",
+                        escape=escape[0],
+                        rest=rest[0],
+                        reads_as=reads_as,
+                        letter=escape[1],
+                    ),
                 )
             )
     return found
@@ -387,7 +388,7 @@ def _lost_letters(path: Path) -> Report:
             Finding(
                 gate="G0",
                 code="schema-violation",
-                message=f"{lost.where}: {lost.said}",
+                message=say("{where}: {said}", where=lost.where, said=lost.said),
                 path=path,
                 line=lost.line,
                 hint=KEEP_THE_LETTER,
@@ -430,7 +431,11 @@ def _unprintable(paper: dict, path: Path) -> Report:
             Finding(
                 gate="G0",
                 code="schema-violation",
-                message=f"{where}: holds {named(character)}, which no document can carry",
+                message=say(
+                    "{where}: holds {character}, which no document can carry",
+                    where=where,
+                    character=named(character),
+                ),
                 path=path,
                 hint=advice(character),
             )
@@ -440,12 +445,12 @@ def _unprintable(paper: dict, path: Path) -> Report:
 
 #: What a finding calls each sign past which no maths is read (`text.tex`).
 _SIGN = {
-    "`": "a backtick",
-    "<": "a `<`",
-    "[": "a `[`",
-    "@": "an `@`",
-    "~": "a `~`",
-    "^": "a `^`",
+    "`": say("a backtick"),
+    "<": say("a `<`"),
+    "[": say("a `[`"),
+    "@": say("an `@`"),
+    "~": say("a `~`"),
+    "^": say("a `^`"),
 }
 
 #: What to know about TeX in a title or a keyword, for a finding's hint and the build's
@@ -460,34 +465,40 @@ KEEP_THE_TEX = (
 )
 
 #: For a dollar sign that was no maths: what every such sentence ends on.
-_MONEY = "write `\\$` for a dollar sign that is only one"
+_MONEY = say("write `\\$` for a dollar sign that is only one")
 #: Why a `$` before a command opened no maths (`Tex.unread`): what a finding says of the
 #: command, and what to do about it. The next `$` may be the one meant to close the maths
 #: or a dollar amount further on, and the sentence does not say which.
 _UNREAD = {
     "digit": (
-        "stands after a `$` that opens no maths, since a digit follows the next `$`",
-        f"put the digit inside the dollar signs or a space before it, or {_MONEY}",
+        say("stands after a `$` that opens no maths, since a digit follows the next `$`"),
+        say(
+            "put the digit inside the dollar signs or a space before it, or {money}",
+            money=_MONEY,
+        ),
     ),
     "space": (
-        "stands after a `$` that opens no maths, since a space stands before the next `$`",
-        f"close the maths before that space, or {_MONEY}",
+        say("stands after a `$` that opens no maths, since a space stands before the next `$`"),
+        say("close the maths before that space, or {money}", money=_MONEY),
     ),
     "open": (
-        "stands after a `$` that opens no maths, since no `$` follows to close it",
-        f"close the maths with a `$`, or {_MONEY}",
+        say("stands after a `$` that opens no maths, since no `$` follows to close it"),
+        say("close the maths with a `$`, or {money}", money=_MONEY),
     ),
     "paired": (
-        "stands after a `$` that closes maths an earlier `$` opens, so it is outside that "
-        "maths",
-        f"{_MONEY}, or open maths for the command",
+        say(
+            "stands after a `$` that closes maths an earlier `$` opens, so it is outside that "
+            "maths"
+        ),
+        say("{money}, or open maths for the command", money=_MONEY),
     ),
 }
 #: The remedy for a keyword, whatever stands around the command.
-_AS_TEXT = "write it as text and not as maths"
-_KEYWORD = (
-    f"{_AS_TEXT}, the character itself for a letter or a sign, since a keyword is printed "
-    "in the document's properties only, where maths is written as its TeX"
+_AS_TEXT = say("write it as text and not as maths")
+_KEYWORD = say(
+    "{as_text}, the character itself for a letter or a sign, since a keyword is printed in the "
+    "document's properties only, where maths is written as its TeX",
+    as_text=_AS_TEXT,
 )
 
 
@@ -496,14 +507,21 @@ def _past_a_sign(found: Tex, keyword: bool) -> str:
     well print it, so it says "may", and its remedies are the ones that hold there. With
     the sign escaped the maths is read, which is no use to a keyword; and a command with
     braces stands for no character."""
-    remedies = [] if keyword else ["where the sign is only itself put a backslash before it"]
-    if not found.braces:
-        remedies.append("type the character the command stands for")
-    elif keyword:
-        remedies.append(_AS_TEXT)
-    return (
-        f"`{found.command}` stands after {_SIGN[found.after]}, past which this check reads "
-        f"no maths, so the document may be printed without it; {', or '.join(remedies)}"
+    if keyword:
+        remedy = _AS_TEXT if found.braces else say("type the character the command stands for")
+    else:
+        remedy = say(
+            "where the sign is only itself put a backslash before it"
+            if found.braces
+            else "where the sign is only itself put a backslash before it, or type the character "
+            "the command stands for"
+        )
+    return say(
+        "`{command}` stands after {sign}, past which this check reads no maths, so the document "
+        "may be printed without it; {remedy}",
+        command=found.command,
+        sign=_SIGN[found.after],
+        remedy=remedy,
     )
 
 
@@ -539,30 +557,37 @@ def outside_maths(text: str, *, keyword: bool = False) -> str | None:
     found = tex_outside_maths(one_line(text))
     if found is None:
         return None
-    command = f"`{found.command}`"
+    command = found.command
     if found.reference:
-        return (
-            f"{command} may be a character reference where a subscript or a superscript can "
+        return say(
+            "`{command}` may be a character reference where a subscript or a superscript can "
             "hold it: pandoc resolves one there and reads the result again, so it can make "
             "TeX that the document is printed without; type the character itself, or, where "
-            "it stands after the script, put a space before the `&`"
+            "it stands after the script, put a space before the `&`",
+            command=command,
         )
     if found.after:
         return _past_a_sign(found, keyword)
     if found.unread:
         how, remedy = _UNREAD[found.unread]
-        said = f"{command} {how}, and the document is printed without it"
+        said = say(
+            "`{command}` {how}, and the document is printed without it", command=command, how=how
+        )
     elif found.braces:
-        said = (
-            f"{command} stands outside dollar signs, and the document is printed without it "
-            "and what its braces hold"
+        said = say(
+            "`{command}` stands outside dollar signs, and the document is printed without it "
+            "and what its braces hold",
+            command=command,
         )
         remedy = ""
     else:
-        said = f"{command} stands outside dollar signs, and the document is printed without it"
-        remedy = f"if it is maths, write `${found.command}$`"
+        said = say(
+            "`{command}` stands outside dollar signs, and the document is printed without it",
+            command=command,
+        )
+        remedy = say("if it is maths, write `${command}$`", command=command)
     remedy = _KEYWORD if keyword else remedy
-    return f"{said}; {remedy}" if remedy else said
+    return in_turn([said, remedy]) if remedy else said
 
 
 def _tex_outside_maths(paper: dict, path: Path) -> Report:
@@ -577,7 +602,7 @@ def _tex_outside_maths(paper: dict, path: Path) -> Report:
             Finding(
                 gate="G0",
                 code="schema-violation",
-                message=f"{where}: {said}",
+                message=say("{where}: {said}", where=where, said=said),
                 path=path,
                 hint=KEEP_THE_TEX,
             )
@@ -588,9 +613,9 @@ def _tex_outside_maths(paper: dict, path: Path) -> Report:
 def _not_a_name(name: str) -> str | None:
     """Why a convention's `id` names nothing a report can cite, or None where it does."""
     if not name.strip():
-        return "it holds nothing but spaces"
+        return say("it holds nothing but spaces")
     if name.splitlines()[0] != name:
-        return "it runs over more than one line"
+        return say("it runs over more than one line")
     return None
 
 
@@ -618,8 +643,12 @@ def _unusable_conventions(paper: dict, path: Path) -> Report:
                 Finding(
                     gate="G0",
                     code="schema-violation",
-                    message=f"conventions/{index}/pattern: {pattern!r} is not a regular "
-                    f"expression: {why}",
+                    message=say(
+                        "conventions/{index}/pattern: {pattern} is not a regular expression: {why}",
+                        index=index,
+                        pattern=repr(pattern),
+                        why=why,
+                    ),
                     path=path,
                     hint="a pattern is a Python regular expression; a bracket meant as a "
                     "character is written with a backslash before it",
@@ -631,7 +660,12 @@ def _unusable_conventions(paper: dict, path: Path) -> Report:
                 Finding(
                     gate="G0",
                     code="schema-violation",
-                    message=f"conventions/{index}/id: {name!r} is not a name: {why}",
+                    message=say(
+                        "conventions/{index}/id: {name} is not a name: {why}",
+                        index=index,
+                        name=repr(name),
+                        why=why,
+                    ),
                     path=path,
                     hint="the report and `explain` cite the convention by its name, as "
                     "`project:<id>`; give it a word or two on one line, or leave it out",

@@ -36,6 +36,7 @@ from manuscript_guard.gates.harvested import check_harvested, input_at_site, rec
 from manuscript_guard.ledger_entries import entry_digests_of
 from manuscript_guard.paths import SOURCE_SUFFIXES, lockfiles
 from manuscript_guard.pointers import Pointer, pointer_at
+from manuscript_guard.r_package import older_copy
 from manuscript_guard.said import say
 from manuscript_guard.vault import in_vault
 
@@ -78,7 +79,7 @@ def check_r_emitter(project: Project, results: Results) -> Report:
                 ),
             )
         )
-    clause = r_package.older_copy(project.root)
+    clause = older_copy(project.root)
     if clause is not None and r_package.in_r(project.path("analysis"),
                                              [f.tool.get("name") for f in by_r]):  # fmt: skip
         report = report.with_findings(

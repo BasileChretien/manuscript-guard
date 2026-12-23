@@ -51,7 +51,7 @@ OTHERS = [
     "Anna Keller <a.keller@example.org> (research assistant)", '"Jane Smith", LLM',
 ]  # fmt: skip
 #: Fable alone, or with its version, is a model's since 2026-12-24. It refused nobody before, so
-#: everywhere else it is a word like any other (rounds 1 and 2 of #1247).
+#: everywhere else it is a word like any other (rounds 1 to 3 of #1247).
 FABLE = [
     "Max Fable", "Ai Fable", "Meta Fable", "Scout Fable", "J Fable", "Fable J", "Fable JK",
     "I.A. Fable", "A.I. Fable", "A. I. Fable", "Fable, A. I.", "Fable, Max", "Fable, J",
@@ -61,6 +61,9 @@ FABLE = [
     "signed by Jane Fable", "Jane Fable for the statistics group", "Jane Fable's colleague",
     "Jane Fable on behalf of the authors", "Jane Fable 0000-0002-1825-0097",
     "Jane Fable 2026-12-24", "Jane Fable 24/12/2026", "Jane Fable 24 December 2026",
+    "Smith, Fable 24/12/2026", "Smith, Fable 2026-12-24", "Smith, Fable 4/12/26",
+    "Smith & Fable 24-12-2026", "Elizabeth (Liz) Fable 24.12.2026",
+    "Smith, Fable 24.12.2026 10:30",
     "Jane Fable, research assistant", "Jane Fable, LLM", "Assistant Professor Jane Fable",
     "Jane Fable <jane.fable@example.org>", "Jane Fable <fable@example.org>",
     "jane.fable@example.org", "Jane Smith <jsmith@fable.org>", "Jane Smith <jane@fable.studio>",
@@ -89,7 +92,8 @@ MODELS = [
     "Mistral AI", "Llama 3.1", "Meta Llama", "Llama Scout", "GitHub Copilot", "Copilot",
     "Codex", "Codex CLI", "Opus", "Opus 5.5", "Sonnet", "Haiku", "Fable", "Fable 5", "Fable 5.2",
     "fable-5-2", "fable_5_2", "Fable v5", "fable", "(Fable)", "Fable (5.2)",
-    "Fable (Anthropic)", "Fable, Claude", "Claude-Fable",
+    "Fable (Anthropic)", "Fable, Claude", "Claude-Fable", "Fable, 24/12/2026", "Fable 2026-12-24",
+    "Fable 5.2 24/12/2026", "Fable 5.2 2026-12-24", "24.12.2026 Fable 5.2", "Fable 5.2.10",
     "Fable AI", "Mythos", "Mythos 1", "Claude Fable 5.2",
     "Grok", "DeepSeek R1", "Qwen 3",
     "AI", "A.I.", "an AI", "AI agent", "an AI assistant", "A.I. Assistant", "Google A.I.",
@@ -117,6 +121,7 @@ BESIDE_A_PERSON = [
     "Ada Example & assistant", "Ada Example / assistant", "Ada Example and assistant",
     "Ada Example & Kimi, LLM", "Ada Example, LLM-assisted", "Claude (Nagoya)",
     "Claude <noreply@anthropic.com>", "Ada Example, Fable 5.2", "Fable 5.2 (Ada Example)",
+    "Ada Example, Fable 5.2 24/12/2026",
     "Ada Example (Fable 5.2)", "Ada Example & Fable 5", "Fable 5.2, for Ada Example",
     "Example, Fable-5", "Fable-5, Ada", "Example, Fable 5", "Ada Example, assistant IA",
     "Ada Example, KI assistant",
@@ -183,11 +188,11 @@ def test_a_model_written_as_a_person_s_name_is_passes(name: str) -> None:
 @pytest.mark.parametrize("name", [
     "Ada Example with Fable", "Ada Example with Fable 5.2", "Ada Example Fable 5.2", "Ada's Fable",
     "Ada Example, Fable", "Ada Example\nFable", "Fable on behalf of Ada Example", "Fable Reviewer",
-    "Fable's reviewer", "Fable Max", "the Fable", "Fable IA",
+    "Fable's reviewer", "Fable Max", "the Fable", "Fable IA", "Claude Martin, Fable",
 ])  # fmt: skip
 def test_fable_in_a_longer_signature_passes(name: str) -> None:
-    """Pinned (known gaps), and as it was: anything more said of Fable than its version may be
-    somebody's name (round 2 of #1247)."""
+    """Pinned (known gaps), and as it was but for the last, refused before for Claude: anything
+    more said of Fable than its version may be somebody's name (round 2 of #1247)."""
     assert not names_a_model(name)
 
 
@@ -200,12 +205,14 @@ def test_a_person_with_the_maker_s_address_passes() -> None:
 @pytest.mark.parametrize("name", ["Claude Small", "claude martin", "Caplan AI", "AI Caplan",
                                   "García Márquez, Claude", "Jane Smith (LLM)",
                                   "Claude\tMartin", "Meta Sonnet", "Fable",
+                                  "Smith, Fable 24.12.26",
                                   "Anna Keller, Professor of Artificial Intelligence"])  # fmt: skip
 def test_a_person_whose_name_reads_as_a_model_s_is_still_refused(name: str) -> None:
     """Pinned (known gaps): a surname that is a product's word, a name without its capitals,
     initials without their points, two surnames before a comma, a degree in brackets, a name
     over two cells or lines, a given name that is a maker's, a chair of the subject. A person
-    who signs Fable and nothing more was not before 2026-12-24."""
+    who signs Fable and nothing more was not before 2026-12-24, nor one whose date reads as a
+    version."""
     assert names_a_model(name)
 
 

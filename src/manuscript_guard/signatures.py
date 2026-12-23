@@ -34,6 +34,11 @@ _NOBODY_S = (
 _BORNE = frozenset({"claude", "gemini", "llama", "mistral", "sonnet", "bot"})
 #: Fable and nothing else, and its version where it has one (`_signs_as_fable`).
 _FABLE = re.compile(r"\W*fable(?P<version>[\W_]+v?\d{1,2}(?:[._-]\d+)*)?\W*", re.IGNORECASE)
+#: A date in figures, whose day is no version of Fable's. A year of two figures counts with
+#: slashes alone: "Fable 5.2.10" is a version.
+_DATE = re.compile(
+    r"\b(?:\d{1,2}([./-])\d{1,2}\1\d{4}|\d{4}([./-])\d{1,2}\2\d{1,2}|\d{1,2}/\d{1,2}/\d{2})\b"
+)
 #: Standalone words only, "an assistant" and "a bot", and never as part of a name.
 _ROLE = r"(?<![\w-])(?:assistant|artificial\s+intelligence)(?![\w-])"
 #: The acronym is case-sensitive, which is the whole point: AI is a machine, Ai is a name.
@@ -160,9 +165,11 @@ def names_a_model(name: str) -> bool:
 def _signs_as_fable(name: str, signed: str) -> bool:
     """Whether Fable is the whole of a signature, or with its version the whole of one of its
     parts. No list held it before 2026-12-24, so whoever signs anything more is not refused for
-    it, and it is a word like any other there (round 2 of #1247)."""
+    it, and it is a word like any other there (round 2 of #1247). A date sets apart what stands
+    on its two sides, as an address does."""
     if "fable" not in name.casefold():
         return False
+    name, signed = _DATE.sub("\n", name), _DATE.sub("\n", signed)
     parts = (_FABLE.fullmatch(part.text) for part in _parts(signed))
     return bool(_FABLE.fullmatch(name)) or any(found and found["version"] for found in parts)
 

@@ -7166,6 +7166,8 @@ SIGNED_BY_A_PERSON = {
     "a name with Fable": ("{given} Fable", "{given} fable", "{letter} Fable", "Fable, {given}",
                           "Fable, A. I.", "{given} ({letter}.) Fable"),
     "Fable, and more than a name": ("signed by {given} Fable", "{given} Fable {digit}/12/2026",
+                                    "{family}, Fable {digit}/12/2026",
+                                    "{family} & Fable 2{digit}.12.2026",
                                     "{given} {family} with Fable", "Fable {product}",
                                     "{given} {family} <{letter}@fable.studio>"),
 }  # fmt: skip
@@ -7204,7 +7206,8 @@ SIGNED_BY_A_MODEL = {
                                         "{family} <{letter}@example.org>, {borne}"),
     "Fable alone or with its version": ("Fable", "Fable {digit}.{digit}", "fable-{digit}-{digit}",
                                         "{given} {family}, Fable {digit}.{digit}",
-                                        "Fable {digit} ({given} {family})"),
+                                        "Fable {digit} ({given} {family})",
+                                        "Fable {digit}.{digit} 2{digit}/12/2026"),
     "Fable beside another model's word": ("{borne} Fable", "Fable {borne}", "{sold}-Fable"),
 }  # fmt: skip
 _SIGNATURE_WORDS = {

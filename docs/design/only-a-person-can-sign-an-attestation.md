@@ -40,7 +40,8 @@ So a name that holds a model's word is read by the words beside it (`names_a_mod
   a person, and "Claude Max" is not.
 - **Fable** is a model's in three places: where it is the whole signature; where it is, with its
   version, the whole of one of its parts, as in "Ada Example, Fable 5.2"; and beside another
-  model's word. Everywhere else it is a word like any other.
+  model's word. Everywhere else it is a word like any other. A date in figures is no version:
+  "Smith, Fable 24/12/2026" is a person.
 - **A.I. with its points** is a person's initials beside a surname. "AI" is always a machine.
 - **IA and KI**, AI in other languages, are a machine's beside a model's name and in capitals:
   "Claude IA" is refused, and Ia and Ki are names. The same goes for the acronym in Russian and

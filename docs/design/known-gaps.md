@@ -11166,9 +11166,10 @@ Open, recorded as each change landed:
   - A person's name with the maker's own address passes, refused before 2026-12-24: "Claude
     Martin <noreply@claude.ai>". The address has no word that the name has not. Pinned by
     `tests/test_signatures.py::test_a_person_with_the_maker_s_address_passes`.
-  - Fable passes, as it did before, wherever more is said than its version: "Ada Example with
-    Fable", "Ada Example Fable 5.2", "Ada Example, Fable", "Fable on behalf of Ada Example",
-    "Fable Reviewer", "Fable Max", "the Fable", "Fable IA". Pinned by
+  - Fable passes, as it did before, wherever more is said than its version or a date: "Ada
+    Example with Fable", "Ada Example Fable 5.2", "Ada Example, Fable", "Fable on behalf of Ada
+    Example", "Fable Reviewer", "Fable Max", "the Fable", "Fable IA". Beside a person whose own
+    name is on the list it passes too, and did not before: "Claude Martin, Fable". Pinned by
     `tests/test_signatures.py::test_fable_in_a_longer_signature_passes`.
   - A person is still refused where their name is written as a model's is: a surname that is a
     product's word, "Claude Small"; a name without its capitals; initials without their
@@ -11176,8 +11177,9 @@ Open, recorded as each change landed:
     before a comma, "García Márquez, Claude"; the degree in brackets, "Jane Smith (LLM)"; a
     name over two lines or two cells; a given name that is a maker's too, "Meta Sonnet"; and a
     chair of artificial intelligence. A person who signs Fable and nothing more is refused, and
-    was not before 2026-12-24. Written in full with its capitals, or with initials and their
-    points, "C. Small", it passes. Pinned by
+    was not before 2026-12-24; nor was one whose date has points and a year of two figures,
+    which reads as a version, "Smith, Fable 24.12.26". Written in full with its capitals, or
+    with initials and their points, "C. Small", a name passes. Pinned by
     `tests/test_signatures.py::test_a_person_whose_name_reads_as_a_model_s_is_still_refused`.
   - A model the list does not name passes, as it did before: "Kimi K2", "the model", and
     "review-bot", since "bot" joined by a hyphen is part of a name. Pinned by

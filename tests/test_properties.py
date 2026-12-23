@@ -33673,6 +33673,7 @@ _SIGNATURES_BROKEN = {
     "an address is one more name": _signatures_changed("_ADDRESS", re.compile(r"(?!)")),
     "Fable is a model's wherever it stands": _fable_is_a_model_s_everywhere,
     "Fable is nobody's version": _signatures_changed("_FABLE", re.compile(r"(?!)")),
+    "the day of a date is Fable's version": _signatures_changed("_DATE", re.compile(r"(?!)")),
     "AI is said in English alone": _signatures_changed("_ACRONYMS", frozenset()),
     "the end of a line sets nobody apart": _signatures_changed(
         "_APART", re.compile(r"([^\w\s.,'-]+|\s-+\s|\s(?:and|et|und|y)\s)", re.IGNORECASE)),

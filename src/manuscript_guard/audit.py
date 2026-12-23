@@ -38,6 +38,7 @@ from manuscript_guard.auditing.spreads import binary_means, whole_number_sd
 from manuscript_guard.classify import UNCLASSIFIED, Classifier
 from manuscript_guard.keys import MAIN, Notice, digest, in_table, placed
 from manuscript_guard.safexml import COMPOUND_FILE, compound_file_said, is_compound_file
+from manuscript_guard.said import say
 from manuscript_guard.stats.granularity import described as described_mean
 from manuscript_guard.stats.granularity import names, possible, table_means
 from manuscript_guard.stats.intervals import (
@@ -2064,8 +2065,8 @@ def _read_sentences(report: AuditReport, sources: list[_Source], papers: list[Pa
 
 
 #: What is said of a front matter's abstract that is no plain text.
-UNREAD_FRONT_MATTER = ("its front matter's abstract is a list or a mapping, not a plain "
-                       "string, so its sentences were not read")
+UNREAD_FRONT_MATTER = say("its front matter's abstract is a list or a mapping, not a plain "
+                          "string, so its sentences were not read")
 
 
 def _views(source: _Source) -> list:

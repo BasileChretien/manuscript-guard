@@ -22,12 +22,14 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from manuscript_guard.said import say
+
 #: What the report says where nothing was counted for want of the registries' lists.
-NOT_LOOKED_UP = ("not counted: the registries' author lists are needed (--lookup); the "
-                 "reference text is not read for names")  # fmt: skip
-DRY_RUN = "not counted: --dry-run sent nothing, so no registry's author list was read"
-UNREACHED = "not counted: no registry could be reached, so no author list was read"
-NO_AUTHORS = "authors not counted: --authors names them"
+NOT_LOOKED_UP = say("not counted: the registries' author lists are needed (--lookup); the "
+                    "reference text is not read for names")  # fmt: skip
+DRY_RUN = say("not counted: --dry-run sent nothing, so no registry's author list was read")
+UNREACHED = say("not counted: no registry could be reached, so no author list was read")
+NO_AUTHORS = say("authors not counted: --authors names them")
 
 
 @dataclass(frozen=True)

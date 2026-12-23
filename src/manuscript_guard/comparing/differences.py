@@ -610,7 +610,7 @@ def claim_moves(old: Version, new: Version) -> list[Item]:
     tables = _pdf_of(old, new) is None
     (was, _line), (now, line) = prose(old, tables=tables), prose(new, tables=tables)
     return [
-        measured(_item(CLAIMS, finding.code, finding.message.replace("before the edit", "in v1"),
-                       new, line(finding.line), WARN))
-        for finding in claims.moved(was, now, markdown=(old.kind != "PDF", new.kind != "PDF"))
+        measured(_item(CLAIMS, finding.code, finding.message, new, line(finding.line), WARN))
+        for finding in claims.moved(was, now, markdown=(old.kind != "PDF", new.kind != "PDF"),
+                                    versions=True)
     ]  # fmt: skip

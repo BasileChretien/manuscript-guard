@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from manuscript_guard.keys import Notice
+from manuscript_guard.said import say
 from manuscript_guard.text.latex.mask import NUL, Refusal
 from manuscript_guard.text.latex.structure import (
     SECOND_DOCUMENT,
@@ -246,18 +247,20 @@ def read_latex(entries: list[Path], found: list[Path] = ()) -> LatexRead:
             line = text.count("\n", 0, refusal.offset) + 1
             if refusal.end >= 0:
                 # A block skipped to its end, and the file read on past it (2026-11-13).
-                read.unreadable.append(f"{where}: {_lines(text, refusal)} skipped, which no "
-                                       f"check read: {refusal.message}")  # fmt: skip
+                read.unreadable.append(say(
+                    "{file}: {lines} skipped, which no check read: {why}", file=where,
+                    lines=_lines(text, refusal), why=refusal.message))  # fmt: skip
                 continue
             # One the tree makes, an input it cannot follow or an encoding, leaves the file
             # read past it (round 1 of #637: it was said not to be).
-            read.unreadable.append(
-                f"{where}: not read past line {line}, which is not read as LaTeX, so no check "
-                f"read what follows it in the file: {refusal.message}"
-                if (where, refusal) in stops else
-                f"{where}, line {line}: {refusal.message}; the rest of the file was read"
-                + (f" to line {ends[where]}, past which it was not" if where in ends else "")
-            )
+            read.unreadable.append(say(
+                "{file}: not read past line {line}, which is not read as LaTeX, so no check read "
+                "what follows it in the file: {why}" if (where, refusal) in stops else
+                "{file}, line {line}: {why}; the rest of the file was read to line {end}, past "
+                "which it was not" if where in ends else
+                "{file}, line {line}: {why}; the rest of the file was read",
+                file=where, line=line, why=refusal.message, end=ends.get(where),
+            ))  # fmt: skip
     for path in sorted({*found, *(p for folder in folders for p in folder.rglob("*.tex"))}):
         if path in seen or path in entries:
             continue
@@ -351,7 +354,8 @@ def _lines(text: str, block: Refusal) -> str:
     or "lines 4-9"."""
     first = text.count("\n", 0, block.offset) + 1
     last = text.count("\n", 0, max(block.end - 1, block.offset)) + 1
-    return f"line {first}" if first == last else f"lines {first}-{last}"
+    return say("line {first}" if first == last else "lines {first}-{last}", first=first,
+               last=last)  # fmt: skip
 
 
 def skipped(trees: list[Tree]) -> list[tuple[str, str]]:

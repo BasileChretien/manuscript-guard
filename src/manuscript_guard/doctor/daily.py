@@ -11,9 +11,11 @@ rights: apt's sudo is not run, and winget is held to installers for the user alo
 it run pip in a conda environment (Basile, 2026-12-17): a copy conda or pixi installed is
 updated by conda or pixi, and pip's own copy there waits for the yes. So does a pypdf with a
 known flaw (`old_pypdf`), whatever installed it, but where the update of manuscript-guard itself,
-by uv or pixi global, renews the whole environment both are in. Each program it could not update
-or install is named for `doctor --install`, which asks the person's yes. What it did is kept in
-`report.json`, and the next `doctor` or `next` says it once (`notice`).
+by uv or pixi global, renews the whole environment both are in. In a pixi workspace no update
+here touches that pypdf: it stays at the lock, and `doctor` says to run `pixi update pypdf`.
+Each program it could not update or install is named for `doctor --install`, which asks the
+person's yes. What it did is kept in `report.json`, and the next `doctor` or `next` says it once
+(`notice`).
 
 Nothing in it may stop the command that started it: every failure to start is silent, and
 the run itself writes to its own log.

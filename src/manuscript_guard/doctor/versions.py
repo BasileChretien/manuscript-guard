@@ -97,7 +97,8 @@ class Version:
     admin: bool = False
     #: Whether its `commands` run only after the person's yes, never in the daily update: pip,
     #: where pip put manuscript-guard in a conda environment, and what updates an old pypdf. One
-    #: that updates manuscript-guard too, as pixi global's does, runs in it all the same.
+    #: that updates manuscript-guard too, as pixi global's does, runs in it all the same on a
+    #: day manuscript-guard is itself out of date, and waits for the yes on any other.
     attended: bool = False
 
 

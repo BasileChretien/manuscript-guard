@@ -83,6 +83,9 @@ class Machine:
     #: What a GET of a JSON document answers: conda-forge's record of manuscript-guard at
     #: anaconda.org (`conda.conda_forge_latest`). None asks nothing, as `release`.
     get: Callable[[str], object] | None = None
+    #: The pypdf installed, as `versions.Own` gives a copy (`old_pypdf.installed`). None says
+    #: nothing of its version, as `own`.
+    pypdf: Callable[[], object] | None = None
 
 
 def _release(url: str):
@@ -108,9 +111,11 @@ def _answer(url: str, accept: str):
 def here() -> Machine:
     """This machine. On Windows a variable's name is upper case, as `os.environ` gives it
     there, and the probes ask for it so."""
+    from manuscript_guard.doctor.old_pypdf import installed
     from manuscript_guard.doctor.versions import own
 
-    return Machine(system(), env=dict(os.environ), release=_release, own=own, get=_get)
+    return Machine(system(), env=dict(os.environ), release=_release, own=own, get=_get,
+                   pypdf=installed)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -375,6 +380,14 @@ def _r(machine: Machine, quick: bool) -> tuple[Seen, Seen]:
 # ---------------------------------------------------------------------------- the rest
 
 
+def _pypdf(machine: Machine) -> Seen:
+    """pypdf, with its version where its metadata gives one: it is never imported."""
+    if not machine.has_module("pypdf"):
+        return Seen("pypdf", MISSING, "not importable by this Python")
+    version = machine.pypdf().version if machine.pypdf is not None else ""
+    return Seen("pypdf", FOUND, f"{version}, importable" if version else "importable")
+
+
 def _model(machine: Machine) -> Seen:
     from manuscript_guard.panel.providers import PRESETS
 
@@ -408,8 +421,7 @@ def look(machine: Machine | None = None, *, quick: bool = False) -> dict[str, Se
                               "here: if your browser has no Zotero button, install it"),
             "quarto": _which(machine, "quarto", "quarto", quick=True),
             "git": _which(machine, "git", "git", quick=True),
-            "pypdf": Seen("pypdf", FOUND, "importable") if machine.has_module("pypdf")
-            else Seen("pypdf", MISSING, "not importable by this Python"),
+            "pypdf": _pypdf(machine),
             "model": _model(machine),
         }
         found["zotero"], found["better-bibtex"] = zotero.result()

@@ -39,8 +39,6 @@ CONDA_FORGE_RECORD = "https://api.anaconda.org/package/conda-forge/manuscript-gu
 #: The one command that installs a copy of manuscript-guard from conda-forge, with the pandoc
 #: and poppler its recipe names.
 PIXI_INSTALL = ("pixi", "global", "install", OWN)
-#: conda's record of a package in `conda-meta/` is named `<name>-<version>-<build>.json`.
-RECORD = re.compile(re.escape(OWN) + r"-\d[^-]*-[^-]+\.json")
 #: pixi's own file in each environment it makes (`conda-meta/pixi`), and the name of the
 #: manifest pixi global keeps, which that file names for one of its environments.
 PIXI_FILE = "pixi"
@@ -54,9 +52,9 @@ def pixi_home(environ: Mapping[str, str], home: Path) -> Path:
 
 
 def environment(prefix: Path, installer: str, environ: Mapping[str, str],
-                home: Path) -> tuple[str, str]:
-    """How conda or pixi keeps the environment at `prefix`, and a pixi workspace's manifest;
-    ("", "") where it is neither's, with no `conda-meta/` in it.
+                home: Path, package: str = OWN) -> tuple[str, str]:
+    """How conda or pixi keeps `package` in the environment at `prefix`, and a pixi workspace's
+    manifest; ("", "") where it is neither's, with no `conda-meta/` in it.
 
     An environment whose pixi file names a manifest other than pixi global's is a workspace's,
     wherever it is: one at `~/pixi.toml` keeps its environments in `~/.pixi/envs` (round 1 of
@@ -74,7 +72,7 @@ def environment(prefix: Path, installer: str, environ: Mapping[str, str],
     global_manifest = Path(manifest).name == GLOBAL_MANIFEST
     if manifest and not global_manifest:
         return PIXI_PROJECT, manifest
-    if installer != "conda" and not _recorded(meta):
+    if installer != "conda" and not _recorded(meta, package):
         return CONDA_PIP, ""
     if global_manifest or _same(prefix.parent, pixi_home(environ, home) / "envs"):
         return PIXI_GLOBAL, ""
@@ -95,11 +93,12 @@ def _pixi_file(meta: Path) -> dict | None:
     return read if isinstance(read, dict) else {}
 
 
-def _recorded(meta: Path) -> bool:
-    """Whether conda's record of manuscript-guard is in `meta`, not one of a package whose
-    name only starts with it."""
+def _recorded(meta: Path, package: str) -> bool:
+    """Whether conda's record of `package` is in `meta`, not one of a package whose name only
+    starts with it. It is named `<name>-<version>-<build>.json`."""
+    record = re.compile(re.escape(package) + r"-\d[^-]*-[^-]+\.json")
     try:
-        return any(RECORD.fullmatch(path.name) for path in meta.glob(f"{OWN}-*.json"))
+        return any(record.fullmatch(path.name) for path in meta.glob(f"{package}-*.json"))
     except OSError:
         return False
 
@@ -128,11 +127,12 @@ def conda_forge_latest(machine) -> str | None:
     return latest if isinstance(latest, str) and latest else None
 
 
-def update_command(machine, mine) -> tuple[str, ...]:
-    """The command that updates `mine`, a copy of `FROM_CONDA_FORGE`: conda in its own
-    environment, whichever is active, or pixi global by its environment's name."""
+def update_command(machine, mine, package: str = OWN) -> tuple[str, ...]:
+    """The command that updates `mine`, a copy of `package` whose kind is in `FROM_CONDA_FORGE`:
+    conda in its own environment, whichever is active, or pixi global by its environment's
+    name."""
     if mine.kind == CONDA:
-        return (_conda(machine), "update", "--prefix", mine.prefix, "-c", CHANNEL, OWN)
+        return (_conda(machine), "update", "--prefix", mine.prefix, "-c", CHANNEL, package)
     return (_pixi(machine), "global", "update", Path(mine.prefix).name)
 
 

@@ -38,6 +38,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from manuscript_guard.said import Said
+
 #: The number of the scheme the keys are made by (Basile, 2026-11-20). A commit without it
 #: makes scheme 1. A pull request that changes a key on purpose raises it: a subject, the
 #: digest, the part, the splitter or the normal form. The corpus tool, `tools/corpus.py`,
@@ -268,20 +270,29 @@ def statistic(typed: str) -> str:
     return _UNSEEN.sub("", said.replace("\x00", " ")).casefold().replace("|", "/")
 
 
-class Notice(str):
+class Notice(Said):
     """A note on what was read, said as a sentence, that knows the file or the part it is
-    about, which its key names (`subject`): a string wherever one is used."""
+    about, which its key names (`subject`), and keeps the pattern and the values the sentence
+    was made of, for `--json`: a string wherever one is used. A text with no pattern is given
+    as its own, with no values, and `tools/finding_patterns.py` counts the place."""
 
     subject: str
 
     def __new__(cls, said: str, subject: str = "") -> Notice:
-        made = super().__new__(cls, said)
+        if isinstance(said, Said):
+            made = super().__new__(cls, said, said.pattern, said.values)
+        else:
+            made = super().__new__(cls, said, said.replace("{", "{{").replace("}", "}}"), {})
         made.subject = subject
         return made
 
-    def __getnewargs__(self) -> tuple[str, str]:  # type: ignore[override]
-        # So that a copy, or a pickle, keeps what the note is about.
-        return str(self), self.subject
+    def __getnewargs__(self) -> tuple[Said, str]:  # type: ignore[override]
+        # So that a copy, or a pickle, keeps what the note is about and what it is made of.
+        return Said(str(self), self.pattern, self.values), self.subject
+
+    def again(self, said: str) -> Notice:
+        """The note in other words, about the same file or part: a key in it withheld."""
+        return type(self)(said, self.subject)
 
 
 # ------------------------------------------------------------------------- the keys

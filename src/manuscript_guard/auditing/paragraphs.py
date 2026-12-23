@@ -84,16 +84,18 @@ class Paragraphs:
         start = self._nearest(first, 1)
         end = self._nearest(last, -1)
         if start is None or end is None:
-            return f"lines {first}-{last}"
+            return say("lines {first}-{last}", first=first, last=last)
         if start == end:
             return start.said()
         if start.section == end.section and end.number:
             # From its heading on: the section's paragraphs, "References, paragraphs 1-33".
             first = start.number or 1
             if first == end.number:
-                return f"{end.section or NO_HEADING}, paragraph {first}"
-            return f"{end.section or NO_HEADING}, paragraphs {first}-{end.number}"
-        return f"from {start.said()} to {end.said()}"
+                return say("{heading}, paragraph {number}", heading=end.section or NO_HEADING,
+                           number=first)  # fmt: skip
+            return say("{heading}, paragraphs {first}-{last}", heading=end.section or NO_HEADING,
+                       first=first, last=end.number)  # fmt: skip
+        return say("from {start} to {end}", start=start.said(), end=end.said())
 
     def _nearest(self, line: int, step: int) -> Paragraph | None:
         """The place of `line`, or of the nearest line past it that has one, going `step`."""

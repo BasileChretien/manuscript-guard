@@ -43,6 +43,7 @@ from pathlib import Path
 from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import INFO, WARN, Finding, Report
+from manuscript_guard.said import say
 from manuscript_guard.text.blocks import list_items
 from manuscript_guard.text.code import chunks
 from manuscript_guard.text.inline import code_spans
@@ -610,13 +611,20 @@ def judge_software(root: Path, text: str, read: dict[str, str], emitted: Iterabl
                 continue
             findings.append(Finding(
                 GATE, "planned-package-unloaded",
-                f"the plan's Software section names {item.names[0]}, and no script in "
-                "analysis/ or figures/ loads it",
+                say(
+                    "the plan's Software section names {package}, and no script in analysis/ or "
+                    "figures/ loads it",
+                    package=item.names[0],
+                ),
                 severity=WARN, path=root / PLAN, line=item.line,
-                hint="load it in the script that does the step it was chosen for; or, if "
-                "the analysis does not use it, say why under Deviations from the plan, "
-                f"naming it in backticks, `{item.names[0]}`. A package scripts import by "
-                "another name takes that name in its item too: `scikit-learn`, `sklearn`",
+                hint=say(
+                    "load it in the script that does the step it was chosen for; or, if "
+                    "the analysis does not use it, say why under Deviations from the plan, "
+                    "naming it in backticks, `{package}`. A package scripts import by "
+                    "another name takes that name in its item too: `scikit-learn`, "
+                    "`sklearn`",
+                    package=item.names[0],
+                ),
             ))  # fmt: skip
     findings += _unnamed(root, planned, chosen, deviations)
     counts = {"software_planned": len(used), "software_loaded": len(picked)}
@@ -669,18 +677,34 @@ def _unnamed(root: Path, planned: list[Planned] | None, chosen: list[tuple[str, 
         if key in names[True] or key in deviations:
             continue
         if planned is None:
-            why = "and the plan has no Software section"
+            said = say(
+                "{script} loads {package}, and the plan has no Software section",
+                script=relative,
+                package=load.name,
+            )  # fmt: skip
         elif key in names[False]:
-            why = "and the plan's Software section lists it among those considered and not used"
+            said = say(
+                "{script} loads {package}, and the plan's Software section lists it among "
+                "those considered and not used",
+                script=relative,
+                package=load.name,
+            )  # fmt: skip
         else:
-            why = "and the plan's Software section does not name it"
+            said = say(
+                "{script} loads {package}, and the plan's Software section does not name it",
+                script=relative,
+                package=load.name,
+            )  # fmt: skip
         findings.append(Finding(
-            GATE, "plan-package-unnamed", f"{relative} loads {load.name}, {why}",
+            GATE, "plan-package-unnamed", said,
             severity=INFO, path=root / relative, line=load.line,
-            hint=f"give it an item in the plan's Software section that opens with `{load.name}`: "
-            "its version, which of its functions does which step, and why it was chosen over "
-            "what was considered; if it was taken up after the plan was agreed, say so under "
-            "Deviations from the plan, naming it in backticks",
+            hint=say(
+                "give it an item in the plan's Software section that opens with "
+                "`{package}`: its version, which of its functions does which step, and why "
+                "it was chosen over what was considered; if it was taken up after the plan "
+                "was agreed, say so under Deviations from the plan, naming it in backticks",
+                package=load.name,
+            ),
         ))  # fmt: skip
     return findings
 

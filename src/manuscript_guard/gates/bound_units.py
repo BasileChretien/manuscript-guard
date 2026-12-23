@@ -18,6 +18,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.findings import WARN, Finding, Report
 from manuscript_guard.gates.notation import UNITS
+from manuscript_guard.said import say
 from manuscript_guard.text.placeholders import parse
 from manuscript_guard.text.reader import bound_files
 
@@ -174,8 +175,13 @@ def check_bound_units(project: Project, results: Results) -> Report:
                     gate=GATE,
                     code="unit-differs-from-emitted",
                     severity=WARN,
-                    message=f"results.{written.key} is followed by {written.unit!r}, and the "
-                    f"analysis emitted it in {value.unit!r}",
+                    message=say(
+                        "results.{key} is followed by {written}, and the analysis emitted it in "
+                        "{emitted}",
+                        key=written.key,
+                        written=repr(written.unit),
+                        emitted=repr(value.unit),
+                    ),
                     path=path,
                     line=text.count("\n", 0, written.start) + 1,
                     hint="write the unit the value was emitted in, or emit it in the unit the "

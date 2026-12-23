@@ -3,10 +3,10 @@
 The desktop app draws a screen for any command from its arguments, and a view for any finding,
 from the engine it bundles (DESIGN.md, "The desktop app follows the engine, which says what it
 can do"). This module writes that description: every command `--help` lists, with its
-arguments as a JSON Schema; every gate; every feature and stage of `docs/features.yaml`; the
-stages a paper moves through; and every finding code with its gates, the stage from which it
-fails and the route `next` gives it. Each part is read from where the engine keeps it, and
-nothing here is written by hand. `parity` holds an app's map to it.
+arguments as a JSON Schema and what it may do beyond the paper's folder (`declared`); every
+gate; every feature and stage of `docs/features.yaml`; the stages a paper moves through; and
+every finding code with its gates, the stage from which it fails and the route `next` gives it.
+Each part is read from where the engine keeps it. `parity` holds an app's map to it.
 """
 
 from __future__ import annotations
@@ -68,6 +68,7 @@ def _helps(parser: argparse.ArgumentParser) -> dict[str, str]:
 
 def _commands(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
     from manuscript_guard import cli
+    from manuscript_guard.serve import declared
     from manuscript_guard.serve.arguments import schema_of
 
     parser = cli.build_parser()
@@ -78,13 +79,17 @@ def _commands(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for group, names in cli.COMMAND_GROUPS:
         for name in names:
             command = commands[name]
+            arguments = schema_of(command)
+            effects, undeclared = declared.of_command(name, arguments)
             listed.append({
                 "name": name,
                 "group": group,
                 "daily": name in daily,
                 "help": helps[name],
                 "description": command.description or "",
-                "arguments": schema_of(command),
+                "arguments": declared.with_paths(name, arguments),
+                "effects": effects,
+                "undeclared": undeclared,
                 "output": {
                     "json": any("--json" in a.option_strings for a in command._actions),
                     "schemas": [f"{one}.schema.json" for one in OUTPUTS.get(name, ())],

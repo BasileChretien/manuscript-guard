@@ -17015,6 +17015,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
     starts sees `serve`'s environment and not that it is under a job: an analysis `verify`
     runs that itself runs a manuscript-guard command may start it, as at the terminal.
     Accepted.
+  - What a command may do is said from its arguments and not from the project (DESIGN.md, "A
+    command says what it may do, and what is not said is asked"): `set stage` is said to be a
+    person's act, though only moving the paper back is one, and a front end asks each time.
+    Pinned by `tests/test_declared.py::test_a_stage_moved_forward_is_said_to_be_an_act_too`.
+  - `build --offline` is said to send, since pandoc fetches an image the manuscript names by a
+    web address: most manuscripts name none. Pinned by
+    `tests/test_declared.py::test_a_word_file_built_offline_has_its_web_images_fetched`.
+  - A few arguments that are plain text can hold the name of a file, `harvest`'s and `verify
+    --rscript` for instance: they have no `x-path`, and a front end shows a line of text.
+    Accepted.
   - Only `audit` and `compare` say steps as they run; the other commands' come as their
     screens need them (Basile, 2026-12-19). Accepted.
   - Many findings say their values in English only, with no pattern for a translation to be

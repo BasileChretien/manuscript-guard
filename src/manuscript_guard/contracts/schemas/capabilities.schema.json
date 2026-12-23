@@ -9,6 +9,19 @@
   "$defs": {
     "text": { "type": "string", "minLength": 1 },
     "names": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "given": {
+      "description": "That an argument is given: a flag that is on, or any value; with `among`, one of these values.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["argument"],
+        "additionalProperties": false,
+        "properties": {
+          "argument": { "$ref": "#/$defs/text" },
+          "among": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" } }
+        }
+      }
+    },
     "route": {
       "description": "What `next` gives the code: the skill that answers it, the command's words after the program's name (the project's folder left out), and whose action it is. Null where `next` gives none.",
       "type": ["object", "null"],
@@ -37,7 +50,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "group", "daily", "help", "description", "arguments", "output", "features"],
+        "required": ["name", "group", "daily", "help", "description", "arguments", "effects", "undeclared", "output", "features"],
         "additionalProperties": false,
         "properties": {
           "name": { "$ref": "#/$defs/text" },
@@ -46,7 +59,7 @@
           "help": { "type": "string" },
           "description": { "type": "string" },
           "arguments": {
-            "description": "A JSON Schema of the command's arguments, one property for each, keyed by its dest. `x-argv` says how each is written, `x-kind` what a string is, `x-const` the value an option given bare means, `x-default` a default in words, and `x-exclusive` the arguments held apart.",
+            "description": "A JSON Schema of the command's arguments, one property for each, keyed by its dest. `x-argv` says how each is written, `x-kind` what a string is, `x-path` what a path is, `x-const` the value an option given bare means, `x-default` a default in words, and `x-exclusive` the arguments held apart.",
             "type": "object",
             "required": ["type", "properties"],
             "properties": {
@@ -68,12 +81,38 @@
                       },
                       "oneOf": [{ "required": ["option"] }, { "required": ["position"] }]
                     },
-                    "x-kind": { "enum": ["path", "seconds", "text"] }
+                    "x-kind": { "enum": ["path", "seconds", "text"] },
+                    "x-path": {
+                      "description": "What the path is: a file to read, a folder, or a file to be written. A path with none is one the engine does not say it of.",
+                      "type": "array",
+                      "minItems": 1,
+                      "items": { "enum": ["read", "folder", "write"] }
+                    }
                   }
                 }
               },
               "x-exclusive": { "type": "array", "items": { "$ref": "#/$defs/names" } }
             }
+          },
+          "effects": {
+            "description": "What the command may do that a person is asked about first, each where every `when` holds and no `unless` does. An effect listed may not happen; one not listed does not. `yes` is the argument that gives the person's yes, where the command asks for one itself. Null where nothing declares the command: its effects are not known, and are not none.",
+            "type": ["array", "null"],
+            "items": {
+              "type": "object",
+              "required": ["kind", "says", "when", "unless", "yes"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "enum": ["sends", "installs", "act", "terminal", "runs"] },
+                "says": { "$ref": "#/$defs/text" },
+                "when": { "$ref": "#/$defs/given" },
+                "unless": { "$ref": "#/$defs/given" },
+                "yes": { "type": ["string", "null"] }
+              }
+            }
+          },
+          "undeclared": {
+            "description": "The arguments whose effect nothing declares: given, what the command may do is not known.",
+            "$ref": "#/$defs/names"
           },
           "output": {
             "type": "object",

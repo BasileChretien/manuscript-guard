@@ -40,7 +40,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: a decision: raise `capabilities.VERSION` (and the `$id`) for a change an app that read the
 #: old shape would misread, or record the new digest under the same number where only a field
 #: was added.
-SHAPES = {1: "6ea69ac6d01d100740e5c0a80edd3f1e43d7d21a0151c646391fd85cf2aa1bf7"}
+SHAPES = {1: "cb4674ff1fd17960c0ca4846569beb22461ac3a02590f6f40f9bf0dba3236fb2"}
 #: How long a test waits for an answer: the first `capabilities` imports every gate.
 LIMIT = 120.0
 

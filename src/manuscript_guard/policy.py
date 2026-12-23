@@ -279,6 +279,11 @@ BINDS_AT = {
     "topic-not-searched": SUBMISSION,
     "topic-decision-not-human": SUBMISSION,
     "topic-unlisted": SUBMISSION,
+    # A run of a search changed since it was filed is not the author's to edit; one whose files
+    # hold another number of records than the source showed, unexplained, is a note before
+    # drafting and a warning from it (`gates/searches.py` reads the stage).
+    "search-record-edited": DRAFTING,
+    "search-count-mismatch": SUBMISSION,
     "journal-profile-missing": INTERNAL_REVIEW,
     # How many rows a model lost to missing values is for the finished draft to say.
     "model-rows-dropped": INTERNAL_REVIEW,

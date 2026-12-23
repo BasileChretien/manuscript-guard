@@ -188,7 +188,7 @@ def test_a_model_the_list_does_not_know_passes(name: str) -> None:
 
 
 def test_every_place_a_person_signs_reads_the_name_by_the_one_rule() -> None:
-    """The words alone (`MODEL_WORDS`) refuse Claude Bernard. Fourteen places searched them for
+    """The words alone (`MODEL_WORDS`) refuse Claude Bernard. Fifteen places searched them for
     themselves, so the rule is asked for by its function, and by nobody else's pattern."""
     alone = [
         path.relative_to(SOURCE).as_posix()

@@ -937,3 +937,4 @@ hand: run it after adding an entry, closing one or changing a title.
 - The template repository is written from the newest `v` tag
 - The skills-only edition has no hooks, and is written from the newest `v` tag
 - The topics a paper means to cover are followed by their words, and only those the list holds
+- The searches a paper keeps are held to themselves, and not to the database

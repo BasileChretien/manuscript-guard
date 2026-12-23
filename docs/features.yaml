@@ -886,8 +886,24 @@ features:
     tests: [tests/test_topics.py]
     docs: docs/design/a-topic-the-paper-means-to-cover-ends-in-it-or-in-a.md
     limits: >-
-      The search log, the screening rules and the categories a data source holds are not read
-      yet; the design page lists what comes after.
+      The screening rules and the categories a data source holds are not read yet; the design
+      page lists what comes after.
+
+  - id: search-log
+    stage: cite
+    title: Searches kept as they ran
+    says: >-
+      Files each search a person ran, with a row for every record it brought, and refuses it
+      where the files hold fewer records than the database showed.
+    status: partial
+    commands: [record]
+    gates: [G7]
+    skills: [literature-topics]
+    tests: [tests/test_search_log.py, tests/test_search_exports.py]
+    docs: docs/searches.md
+    limits: >-
+      A person runs each search. The tool's own searches of PubMed, Europe PMC and OpenAlex are
+      designed and not built.
 
   - id: rrids
     stage: cite

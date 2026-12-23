@@ -41,6 +41,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.contracts.results import Results
 from manuscript_guard.contracts.values import Value
 from manuscript_guard.findings import INFO, WARN, Finding, Question, Report
+from manuscript_guard.said import say
 from manuscript_guard.stats.adjusted import ASK_P_HINT, adjustment, asked_p, larger
 from manuscript_guard.stats.interval_words import HINTS, NO_EFFECT, Worded, worded
 from manuscript_guard.stats.interval_words import described as described_words
@@ -143,8 +144,9 @@ class Adjusted:
 
     def said(self, path: Path) -> str:
         """'("...", line 12)', or with the file's name where `path` is another file."""
-        place = f"line {self.line}" if self.path == path else f"{self.named}:{self.line}"
-        return f'("{self.quote}", {place})'
+        place = (say("line {line}", line=self.line) if self.path == path
+                 else f"{self.named}:{self.line}")  # fmt: skip
+        return say('("{quote}", {place})', quote=self.quote, place=place)
 
 
 def _p_finding(test, verdict, alpha: float, adjusted: Adjusted | None, path: Path, put: str,

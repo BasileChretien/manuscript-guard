@@ -219,6 +219,9 @@ ROUTES: dict[str, Route] = {
     # The topics the paper means to cover: the list, how each ended, and those a reviewer says
     # are missing (`literature/topics.yaml`).
     **_all("literature-topics", None, "topic-", "topics-not-kept"),
+    # The searches it rests on, each run filed with what it brought (`literature/searches.yaml`).
+    **_all("literature-topics", ("record", "search"), "search-record-edited",
+           "search-count-mismatch"),
     # A reply in Word to a proposal's comment is filed by `import` and read by
     # `references --assess`, as the word-roundtrip skill says.
     **_all("word-roundtrip", ("references",), "currency-reply-missing",

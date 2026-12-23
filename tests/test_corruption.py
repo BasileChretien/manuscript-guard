@@ -19927,6 +19927,8 @@ _NOT_THE_MANUSCRIPT = (
     "check_summaries",
     # G1's of keys and paths in the scripts git tracks: it reads the scripts, not the paper.
     "check_sent_scripts",
+    # G7's of the searches: it reads literature/searches.yaml and the runs filed beside it.
+    "check_searches",
 )  # fmt: skip
 #: The checks that read LaTeX: they run on a LaTeX manuscript as on any. G12's
 #: registration looks for an identifier and a sentence, which a `.tex` file holds
@@ -55105,6 +55107,87 @@ def test_a_subject_a_reviewer_missed_is_caught_however_it_was_answered(
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
     assert _topic_findings(project, "drafting") == [("topic-unlisted", "warn")]
     assert _topic_findings(project, "submission") == [("topic-unlisted", "fail")]
+
+
+# ------------------------------------------------- the searches the paper rests on, G7
+
+
+def _search_ran(root: Path, strategy: str = "example-drug AND liver", titles: int = 2) -> Path:
+    """A search on the list, and a run of it filed with an export of that many records."""
+    from manuscript_guard import cli
+
+    (root / "literature" / "searches.yaml").write_text(yaml.safe_dump({
+        "schema": "manuscript-guard/searches/1", "searches": [
+            {"id": "pubmed", "source": "PubMed", "kind": "database", "strategy": strategy}]}),
+        encoding="utf-8")  # fmt: skip
+    export = root / "export.nbib"
+    export.write_text("".join(f"PMID- 3100000{at}\nTI  - Report {at}\nDP  - 2020\n\n"
+                              for at in range(titles)), encoding="utf-8")  # fmt: skip
+    assert cli.main(["record", "search", str(root), "--search", "pubmed", "--file", str(export),
+                     "--records", str(titles), "--on", "2026-03-01", "--as", "Ada Example"]) == 0
+    export.unlink()
+    return root / "literature" / "searches" / "pubmed-1.yaml"
+
+
+def _search_findings(root: Path, stage: str) -> list[tuple[str, str]]:
+    from manuscript_guard.running import gate_run
+
+    report = gate_run(root, stage=stage)[0]
+    return [(one.code, one.severity) for one in report.findings
+            if one.code.startswith("search-") or one.code == "topic-not-searched"]  # fmt: skip
+
+
+@pytest.mark.parametrize("stage", ["drafting", "submission"])
+def test_a_search_changed_after_it_was_run_is_caught(project: Path, stage: str) -> None:
+    """The count a database showed, made rounder; the strategy, made broader; and a record taken
+    out of what it gave, which a flow diagram would then never count."""
+    run = _search_ran(project)
+    rows = run.with_suffix(".csv")
+    assert _search_findings(project, stage) == []
+    for path, old, new in ((run, "\nrecords: 2", "\nrecords: 3"), (run, "AND liver", "OR liver"),
+                           (rows, rows.read_text("utf-8").splitlines()[-1], "")):  # fmt: skip
+        whole = path.read_text(encoding="utf-8")
+        assert old in whole
+        path.write_text(whole.replace(old, new, 1), encoding="utf-8")
+        assert _search_findings(project, stage) == [("search-record-edited", "fail")], new
+        path.write_text(whole, encoding="utf-8")
+    assert _search_findings(project, stage) == []
+
+
+@pytest.mark.parametrize(("stage", "severity"), [("drafting", "warn"), ("submission", "fail")])
+def test_an_export_that_stops_short_of_the_count_is_caught(
+    project: Path, stage: str, severity: str
+) -> None:
+    """A database that gives 500 records at a time, and a second file nobody saved: refused as it
+    is recorded, and said of a record another tool wrote."""
+    from manuscript_guard.currency.records import sealed_digest
+
+    run = _search_ran(project)
+    record = {**yaml.safe_load(run.read_text(encoding="utf-8")), "records": 640}
+    record["run_sha256"] = sealed_digest(record, "run_sha256")
+    run.write_text(yaml.safe_dump(record), encoding="utf-8")
+    assert _search_findings(project, stage) == [("search-count-mismatch", severity)]
+
+
+@pytest.mark.parametrize(("review", "stage", "severity"), [
+    (True, "drafting", "warn"), (True, "submission", "fail"),
+    (False, "drafting", "warn"), (False, "submission", "warn"),
+])  # fmt: skip
+def test_a_topic_no_search_asked_for_is_caught(
+    project: Path, review: bool, stage: str, severity: str
+) -> None:
+    """The review covers it, from the works its authors knew: nobody looked for the others. A
+    paper that is no review is told, and not stopped."""
+    if review:
+        paper = project / "paper.yaml"
+        text = re.sub(r"(?m)^study_type:.*\n", "", paper.read_text(encoding="utf-8"))
+        paper.write_text(text + "\nstudy_type: systematic-review\n", encoding="utf-8")
+    _topics_kept(project, _LIVER)
+    _search_ran(project, "example-drug AND kidney")
+    assert _search_findings(project, stage) == [("topic-not-searched", severity)]
+    shutil.rmtree(project / "literature" / "searches")
+    _search_ran(project, 'example-drug AND "hepatic injury"')
+    assert _search_findings(project, stage) == []
 
 
 def test_a_review_with_no_list_of_topics_is_told(project: Path) -> None:

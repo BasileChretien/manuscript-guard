@@ -1,6 +1,6 @@
 ---
 name: literature-topics
-description: Keep the list of the topics a paper means to cover, so that each ends in the paper or in a recorded decision and none is lost between the plan, the search, the screening and the text. Use before the first literature search of a review, when a review updates an earlier one, when a reviewer, a co-author or a later search says the paper leaves a subject out, or when check reports topics-not-kept, topic-open, topic-not-where-said, topic-not-searched, topic-unlisted, topic-term-missing or topic-decision-not-human. Not for whether a work cited is still the one to cite (use literature-currency).
+description: Keep the list of the topics a paper means to cover, so that each ends in the paper or in a recorded decision and none is lost between the plan, the search, the screening and the text; and keep each search as it ran, with what it brought. Use before the first literature search of a review, when a search has been run on a database and exported, when a review updates an earlier one, when a reviewer, a co-author or a later search says the paper leaves a subject out, or when check reports topics-not-kept, topic-open, topic-not-where-said, topic-not-searched, topic-unlisted, topic-term-missing, topic-decision-not-human, search-record-edited or search-count-mismatch. Not for whether a work cited is still the one to cite (use literature-currency).
 ---
 
 # No topic dropped without a decision
@@ -74,7 +74,48 @@ so write the singular: `herbal remedy` finds "herbal remedies". One of four lett
 found only whole or in the plural, and a letter only whole. Where a language changes a word in
 other ways, give each form the paper uses: `farmaco`, `farmaci`.
 
-## 3. How each topic ends
+## 3. Keep each search as it ran
+
+Write the searches in `literature/searches.yaml`, each with an id that never changes, its
+source, and its strategy as it is run. Where the paper keeps this file, `check` names each
+topic no strategy names (`topic-not-searched`), so write it before the searches run. In a
+review that stops the submission; any other paper is only told.
+
+```yaml
+schema: manuscript-guard/searches/1
+searches:
+  - id: embase
+    source: Embase
+    platform: Ovid
+    kind: database          # or register, website, organisation, citation, contact
+    strategy: |
+      1. exp lithium/ or Priadel.mp.
+      2. kidney injur*.ti,ab.
+      3. 1 and 2
+    written_by: Ada Example
+    checked_by: Ben Example
+```
+
+You can draft a strategy. The author runs it on the database's site, reads the number of
+records it shows, and exports them all as RIS, as PubMed's format or as CSV. Then ask for the
+day, that number and the files, and file the run:
+
+```bash
+manuscript-guard record search --search embase --records 640 --on 2026-11-02 --as "Ada Example" --file embase.ris
+```
+
+`--as` is the person who ran it, never you, and the number is the one they read, never one you
+counted in the file: the command compares the two, since an export often stops at a limit.
+When they differ, ask for the rest of the records first. `--why` is for a file that is whole,
+in the author's words.
+
+A search that finds a topic without naming it, as one for every cause of an injury does, is
+named by the topic: `searches: [embase]`. A strategy changed later counts for a topic once it is
+run again and filed. A run and its rows are never edited (`search-record-edited`): one filed
+wrongly is taken away, both files, and filed again. What the paper reports of each search is in
+the run's record.
+
+## 4. How each topic ends
 
 Write the ending when it happens, not at the end. One of three:
 
@@ -90,6 +131,7 @@ Write the ending when it happens, not at the end. One of three:
           query: (lithium OR Priadel) AND "interstitial nephritis"
           searched_on: "2026-03-14"
           records: 4
+        - embase                # or a search of literature/searches.yaml that has run
       why: all four are on poisoning
 ```
 
@@ -118,7 +160,7 @@ search, is written again in its `from`, and its ending looked at again.
 
 `topic-open` is a note until drafting, a warning from there, and stops the submission.
 
-## 4. What someone says is missing goes on the list
+## 5. What someone says is missing goes on the list
 
 A finding answered "Noted" is how a topic is lost a second time. So whatever says the paper
 leaves a subject out enters the list, however minor it is called:
@@ -143,7 +185,7 @@ minor ones first, and take in each subject the paper was said to leave out. A fi
 before the field existed is named in `from` like any other: a sealed reading is never edited
 to add the field.
 
-## 5. Before the paper is called finished
+## 6. Before the paper is called finished
 
 ```bash
 manuscript-guard check

@@ -35,6 +35,7 @@ it is.
 |---|---|---|
 | `capabilities` | none | the capabilities document, below |
 | `parity` | `{"map": <the front end's map>}` | `{"missing": [...], "unknown": [...]}`, below |
+| `line` | `{"command", "values", "folder", "limit"}` | `{"line"}`, the command line `run` would run, with nothing run, below |
 | `run` | `{"command", "values", "folder", "limit"}` | when the command has ended, `{"exit", "line", "json"}`, below |
 | `shutdown` | none | `null`; the next `exit` ends the process with 0 |
 | `exit` (a notification) | none | the process ends: with 0 after `shutdown`, with 1 without |
@@ -140,11 +141,18 @@ command line it ran, after the program's name, and, where it was given `--json`,
 printed, parsed (`null` otherwise, or where it printed no JSON). A front end can show `line` as
 what the person would type at a terminal for the same result.
 
+`line` takes what `run` takes and answers with the same `line` before anything is run, so that a
+front end can show it beside the form as the person fills it in. It starts nothing and writes
+nothing. What cannot be run (-32602 below) it refuses with the message `run` gives: an argument the
+command needs and nobody has given yet, for instance. It answers while a job runs in the folder,
+where `run` refuses. The line is a list, one item an argument; to show it as text, quote the
+items the way the person's shell does.
+
 The errors:
 
 | Code | When |
 |---|---|
-| -32602 | the request cannot be run: a command that is not one, values its schema refuses, a folder that is not one, a limit out of range. The message says which |
+| -32602 | `run` or `line` was asked for what cannot be run: a command that is not one, values its schema refuses, a folder that is not one, a limit out of range. The message says which |
 | -32001 | a job runs in the folder already. `data` names it: `{"id", "command", "folder"}` |
 | -32002 | the job ran past its limit and was stopped. `data` is `{"line"}` |
 | -32800 | the job was cancelled |

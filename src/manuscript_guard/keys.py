@@ -50,6 +50,10 @@ from manuscript_guard.said import Said
 #: (`findings.Finding`), so that the key of G14's `code-name-in-prose` on a token in the
 #: prose does not print it; and a finding whose context held a key, reworded after it was
 #: made, keeps the key of what it first said.
+#: Still 4 since 2026-12-24 (Basile), when an audit's and a comparison's items came to withhold
+#: as 4 says, and `statistic` to leave a subject that holds a key as typed: it was folded
+#: before it was looked at, and not known for a key. No key of the 14,319 findings of the
+#: corpus's recorded run moves.
 SCHEME = 4
 
 #: The parts of a paper a digest is taken in.
@@ -265,7 +269,15 @@ def subject(said: str) -> str:
 
 def statistic(typed: str) -> str:
     """A number or a statistic as typed, as a subject: no spaces, one minus, a point for a
-    raised one, in lower case, so that "t(29) = 2.05" and "t(29)=2.05" are one."""
+    raised one, in lower case, so that "t(29) = 2.05" and "t(29)=2.05" are one. As typed where
+    it holds a key, a token with a number in it: in lower case and without its signs it is
+    known for a key no longer, and the finding, which withholds one from its subject
+    (`findings.withhold`), printed it in its own key."""
+    # Here, not at the top: `sent` imports this module.
+    from manuscript_guard.sent.keys import withheld
+
+    if withheld(typed) is not typed:
+        return typed
     said = unicodedata.normalize("NFKC", typed).translate(_MINUS).replace("·", ".")
     return _UNSEEN.sub("", said.replace("\x00", " ")).casefold().replace("|", "/")
 

@@ -230,8 +230,11 @@ def notes_of(report, paper: Path, *, page: bool = False) -> list[Note]:
         if item.path is None or item.line is None or not item.context:
             notes.append(Note("", "", said, where, item.code, item.line))
             continue
-        notes.append(Note(words_of(item.message, item.context), item.context, said, where,
-                          item.code, item.line))  # fmt: skip
+        # Found by the quote as the paper has it, where a key is withheld from the item's: it
+        # is looked for in the document, and written nowhere.
+        quote = item.keyed_on or item.context
+        notes.append(Note(words_of(item.message, quote), quote, said, where, item.code,
+                          item.line))  # fmt: skip
     return notes
 
 

@@ -533,6 +533,8 @@
 "quote-sd-not-possible": ["G7"],
 "quote-too-short": ["G7"],
 "quoted-alone": ["G2"],
+"quoted-text-absent": ["G13"],
+"quoted-text-elsewhere": ["G13"],
 "quoted-text-not-new": ["G13"],
 "quoted-text-unchecked": ["G13"],
 "r-emitter-older": ["G1"],

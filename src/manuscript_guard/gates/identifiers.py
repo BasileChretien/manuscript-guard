@@ -20,6 +20,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.findings import FAIL, WARN, Finding, Report
 from manuscript_guard.literature.bibfile import read_entries
 from manuscript_guard.literature.title_case import locked_words
+from manuscript_guard.said import Said, ored, say
 
 GATE = "G7"
 BIB_FILE = "references.bib"
@@ -151,36 +152,39 @@ def _isbns(field: str) -> list[str]:
 
 def problems(
     key: str, fields: dict[str, str], parent: dict[str, str] | None = None
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, Said]]:
     """What is wrong with one entry: each as a code and a sentence. `parent` is the entry its
     `crossref` names, whose fields it takes where it gives none of its own."""
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, Said]] = []
 
-    def malformed(kind: str, value: str, why: str) -> None:
-        found.append(("identifier-malformed", f"@{key}: the {kind} {value!r} {why}"))
+    def malformed(message: Said) -> None:
+        found.append(("identifier-malformed", message))
 
     doi = fields.get("doi", "").strip()
     if doi and not _DOI.fullmatch(normal_doi(doi)):
-        malformed("DOI", doi, 'is not "10.", a registrant code, a slash and a suffix')
+        malformed(say('@{key}: the DOI {value} is not "10.", a registrant code, a slash and a '
+                      "suffix", key=key, value=repr(doi)))  # fmt: skip
     eprinttype = (fields.get("eprinttype") or fields.get("archiveprefix") or "").lower()
     pmid = fields.get("pmid", "").strip() or (
         fields.get("eprint", "").strip() if eprinttype == "pubmed" else ""
     )
     if pmid and not _PMID.fullmatch(pmid):
-        malformed("PMID", pmid, "is not a number")
+        malformed(say("@{key}: the PMID {value} is not a number", key=key, value=repr(pmid)))
     pmcid = fields.get("pmcid", "").strip() or (
         fields.get("eprint", "").strip() if eprinttype == "pmc" else ""
     )
     if pmcid and not _PMCID.fullmatch(pmcid):
-        malformed("PMCID", pmcid, 'is not "PMC" and a number')
+        malformed(say('@{key}: the PMCID {value} is not "PMC" and a number', key=key,
+                      value=repr(pmcid)))  # fmt: skip
     arxiv = fields.get("eprint", "").strip() if eprinttype == "arxiv" else ""
     if arxiv and not _ARXIV.fullmatch(re.sub(r"(?i)^arxiv:", "", arxiv)):
-        malformed("arXiv identifier", arxiv, 'has neither of its forms, "2101.01234" or '
-                  '"hep-th/9901001"')  # fmt: skip
+        malformed(say('@{key}: the arXiv identifier {value} has neither of its forms, '
+                      '"2101.01234" or "hep-th/9901001"', key=key,
+                      value=repr(arxiv)))  # fmt: skip
     isbns = _isbns(fields.get("isbn", ""))
     for isbn in isbns:
         if not isbn_valid(isbn):
-            malformed("ISBN", isbn.strip(), "has a check digit that does not add up")
+            malformed(_check_digit(key, isbn.strip()))
     # A field of labels and qualifiers alone, "online", holds none (round 1 of #345). An ISBN
     # written in brackets is set aside with them, and is read there (round 2).
     written = fields.get("isbn", "").strip()
@@ -189,9 +193,10 @@ def problems(
     in_brackets = [b for b in bracketed if re.fullmatch(r"\d{9}[\dX]|\d{13}", b)]
     for isbn in in_brackets:
         if not isbn_valid(isbn):
-            malformed("ISBN", isbn, "has a check digit that does not add up")
+            malformed(_check_digit(key, isbn))
     if written and not any(isbn.strip() for isbn in isbns) and not in_brackets:
-        malformed("ISBN", written, "holds no ISBN, only what is written beside one")
+        malformed(say("@{key}: the ISBN {value} holds no ISBN, only what is written beside one",
+                      key=key, value=repr(written)))  # fmt: skip
 
     kind = fields.get("type", "").lower()
     given = {**inherited(parent), **{name: v for name, v in fields.items() if v.strip()}}
@@ -200,16 +205,25 @@ def problems(
             found.append(
                 (
                     "reference-field-missing",
-                    f"@{key}: an @{kind} entry needs its {' or '.join(names)}, and has "
-                    "none",
+                    say(
+                        "@{key}: an @{type} entry needs its {fields}, and has none",
+                        key=key,
+                        type=kind,
+                        fields=ored(names),
+                    ),
                 )
             )
     return found
 
 
+def _check_digit(key: str, isbn: str) -> Said:
+    return say("@{key}: the ISBN {value} has a check digit that does not add up", key=key,
+               value=repr(isbn))  # fmt: skip
+
+
 def undated(
     key: str, fields: dict[str, str], parent: dict[str, str] | None = None
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, Said]]:
     """An entry of a type `REQUIRED` asks no date of, with none of its own or its parent's:
     the reference list prints the style's word for none in the year's place, "n.d." or "In
     press" (athlete-leakage-study A4). A type that requires one is told so by `problems`."""
@@ -221,8 +235,9 @@ def undated(
         return []
     return [(
         "reference-undated",
-        f"@{key}: the @{kind or 'untyped'} entry has no year or date, and the reference list "
-        "prints the style's word for none in its place, \"n.d.\" or \"In press\"",
+        say("@{key}: the @{type} entry has no year or date, and the reference list prints the "
+            "style's word for none in its place, \"n.d.\" or \"In press\"", key=key,
+            type=kind or "untyped"),
     )]  # fmt: skip
 
 
@@ -236,7 +251,7 @@ def title_locked(braced: dict[str, str]) -> tuple[str, ...]:
     return locked_words(braced.get("title", ""), language)
 
 
-def titles_locked(braced: dict[str, dict[str, str]]) -> list[tuple[str, str, str]]:
+def titles_locked(braced: dict[str, dict[str, str]]) -> list[tuple[str, Said, str]]:
     """One finding for every entry whose title is locked Title Case (`title_locked`), as its
     code, its message and every key: the fix is the same for each, and a corpus paper whose
     list locked every title had 254 findings, one per entry (Basile, 2026-12-11). One entry is
@@ -247,15 +262,15 @@ def titles_locked(braced: dict[str, dict[str, str]]) -> list[tuple[str, str, str
     keys = list(locked)
     if len(keys) == 1:
         words = locked[keys[0]]
-        shown = ", ".join(f'"{word}"' for word in words[:3]) + (", ..." if len(words) > 3 else "")
-        message = (f"@{keys[0]}: the title is in Title Case with its words locked in braces "
-                   f"({shown}), so a style that sets titles in sentence case prints it in "
-                   "Title Case")  # fmt: skip
+        shown = [f'"{word}"' for word in words[:3]] + (["..."] if len(words) > 3 else [])
+        message = say("@{key}: the title is in Title Case with its words locked in braces "
+                      "({words}), so a style that sets titles in sentence case prints it in "
+                      "Title Case", key=keys[0], words=shown)  # fmt: skip
     else:
-        shown = ", ".join(f"@{key}" for key in keys[:3]) + (", ..." if len(keys) > 3 else "")
-        message = (f"{len(keys)} entries have their titles in Title Case with the words locked "
-                   f"in braces ({shown}), so a style that sets titles in sentence case prints "
-                   "them in Title Case")  # fmt: skip
+        shown = [f"@{key}" for key in keys[:3]] + (["..."] if len(keys) > 3 else [])
+        message = say("{count} entries have their titles in Title Case with the words locked in "
+                      "braces ({works}), so a style that sets titles in sentence case prints them "
+                      "in Title Case", count=len(keys), works=shown)  # fmt: skip
     return [("reference-title-locked", message, ", ".join(f"@{key}" for key in keys))]
 
 

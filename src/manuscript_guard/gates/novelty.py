@@ -35,6 +35,7 @@ from manuscript_guard.currency import novelty, records
 from manuscript_guard.currency.records import Entry
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.policy import SUBMISSION
+from manuscript_guard.said import say
 from manuscript_guard.signatures import names_a_model
 
 #: The status of a search the tool ran and a source answered.
@@ -58,22 +59,24 @@ def searched(entry: Entry, searches: list[dict]) -> Searched:
     first = [one for one in searches if one["step"] == "N1" and one.get("status", RUN) == RUN]
     if not first:
         if not searches:
-            how = f"{entry.id} is marked, not searched"
+            how = say("{entry} is marked, not searched", entry=entry.id)
         elif all(one.get("status") == BY_HAND for one in searches):
-            how = (f"{entry.id} is searched by hand only, and a search by hand never stands "
-                   "in for the tool's N1")  # fmt: skip
+            how = say("{entry} is searched by hand only, and a search by hand never stands in "
+                      "for the tool's N1", entry=entry.id)  # fmt: skip
         elif any(one["step"] == "N1" for one in searches):
-            how = f"{entry.id}'s search for the earlier study (N1) was asked of no source"
+            how = say("{entry}'s search for the earlier study (N1) was asked of no source",
+                      entry=entry.id)  # fmt: skip
         else:
-            how = f"{entry.id} has no search for the earlier study (N1)"
+            how = say("{entry} has no search for the earlier study (N1)", entry=entry.id)
         return Searched(None, how)
     day = max(date.fromisoformat(str(one["searched_on"])) for one in first)
     if not any(one.get("candidates") for one in first):
         return Searched(day)
     forward = [one for one in searches if one["step"] == "N2" and one.get("status", RUN) == RUN]
     if not forward:
-        return Searched(None, f"{entry.id}'s search for the earlier study (N1) kept works, "
-                        "and none was followed forward to the works citing it (N2)")
+        return Searched(None, say(
+            "{entry}'s search for the earlier study (N1) kept works, and none was followed forward "
+            "to the works citing it (N2)", entry=entry.id))  # fmt: skip
     return Searched(min(day, max(date.fromisoformat(str(one["searched_on"]))
                                  for one in forward)))  # fmt: skip
 
@@ -139,24 +142,26 @@ def _said(claim: novelty.Claim, states: list[Searched], day: date | None, stage:
           path: Path) -> Finding:  # fmt: skip
     from manuscript_guard.gates.currency import STALE_MONTHS, _shown
 
-    shown = f"{claim.words!r}"
+    shown = repr(claim.words)
     binding = claim.list in novelty.BINDING
     severity = (FAIL if stage == SUBMISSION else WARN) if binding else INFO
     if day is not None:
         code = "novelty-search-stale" if binding else "novelty-softer"
-        message = (f"{shown} is a claim about the literature, and its search for the earlier "
-                   f"study is of {day}, more than {STALE_MONTHS} months ago")  # fmt: skip
-        hint = ("run the searches again with `manuscript-guard references --replay <id>`, "
-                "and read what they find")  # fmt: skip
+        message = say("{words} is a claim about the literature, and its search for the earlier "
+                      "study is of {day}, more than {months} months ago", words=shown,
+                      day=str(day), months=STALE_MONTHS)  # fmt: skip
+        hint = say("run the searches again with `manuscript-guard references --replay <id>`, "
+                   "and read what they find")  # fmt: skip
     else:
-        how = states[0].how if states else "no entry in literature/currency.yaml"
+        how = states[0].how if states else say("no entry in literature/currency.yaml")
         code = "novelty-unsearched" if binding else "novelty-softer"
-        message = f"{shown} is a claim about the literature, with no recorded search: {how}"
-        hint = ("mark it with `manuscript-guard references --novelty \"<words>\" --as <who>`, "
-                "search for the earlier study with `references --search <id> --terms ... "
-                "--not-searched ...` and, where that keeps works, follow the nearest forward "
-                "with `--forward <work>` (the literature-currency skill says how); or reword "
-                "it")  # fmt: skip
+        message = say("{words} is a claim about the literature, with no recorded search: {why}",
+                      words=shown, why=how)  # fmt: skip
+        hint = say("mark it with `manuscript-guard references --novelty \"<words>\" --as <who>`, "
+                   "search for the earlier study with `references --search <id> --terms ... "
+                   "--not-searched ...` and, where that keeps works, follow the nearest forward "
+                   "with `--forward <work>` (the literature-currency skill says how); or reword "
+                   "it")  # fmt: skip
     return Finding(gate="G7", code=code, severity=severity, message=message,
                    path=claim.path, line=claim.line, context=_shown(claim.text),
                    hint=hint)  # fmt: skip
@@ -171,22 +176,25 @@ def _of_entry(entry: Entry, held, path: Path, have: set[str]) -> list[Finding]:
     out = [_edited(read) for read in held.searches.get(entry.id, []) if read.problem]
     for read in held.readings.get(entry.id, []):
         out.append(_finding(
-            "currency-reading-invalid", f"{entry.named}: {read.path.name} reads a claim of "
-            "novelty, which is held to its searches and never read", read.path,
+            "currency-reading-invalid", say(
+                "{entry}: {file} reads a claim of novelty, which is held to its searches and "
+                "never read", entry=entry.named, file=read.path.name), read.path,
             "delete the reading: a claim of novelty is searched for, and nothing decides it"))
     for sentence in entry.sentences:
         if statement_words(sentence) not in have:
             out.append(_finding(
-                "currency-entry-unplaced", f"{entry.named}: no claim of the manuscript reads "
-                f"{' '.join(sentence.split())!r}", path,
-                "mark the claim as the manuscript now has it with `manuscript-guard references "
-                f"--novelty \"<words>\" --id {entry.id}`, which takes this sentence out of the "
-                "entry, or remove the entry", INFO))  # fmt: skip
+                "currency-entry-unplaced", say(
+                    "{entry}: no claim of the manuscript reads {sentence}", entry=entry.named,
+                    sentence=repr(" ".join(sentence.split()))), path,
+                say("mark the claim as the manuscript now has it with `manuscript-guard "
+                    "references --novelty \"<words>\" --id {entry}`, which takes this sentence "
+                    "out of the entry, or remove the entry", entry=entry.id), INFO))  # fmt: skip
     by = str((entry.not_a_claim or {}).get("by") or "")
     if by and names_a_model(by):
         out.append(_finding(
-            "currency-decision-not-human", f"{entry.named}: {by!r} cannot say a sentence makes "
-            "no claim about the literature", path,
+            "currency-decision-not-human", say(
+                "{entry}: {name} cannot say a sentence makes no claim about the literature",
+                entry=entry.named, name=repr(by)), path,
             "only a named person says so, with why; a model may search, and the record shows "
             "what it found"))  # fmt: skip
     for read in held.searches.get(entry.id, []):
@@ -194,8 +202,10 @@ def _of_entry(entry: Entry, held, path: Path, have: set[str]) -> list[Finding]:
         if read.problem is None and record.get("status") == BY_HAND and names_a_model(
                 str(record.get("terms_by") or "")):  # fmt: skip
             out.append(_finding(
-                "currency-decision-not-human", f"{entry.named}: {read.path.name} is a search "
-                f"by hand filed in the name of {record['terms_by']!r}", read.path,
+                "currency-decision-not-human", say(
+                    "{entry}: {file} is a search by hand filed in the name of {name}",
+                    entry=entry.named, file=read.path.name,
+                    name=repr(record["terms_by"])), read.path,
                 "a search by hand is a person's word for what they searched: only a named "
                 "person files one"))  # fmt: skip
     return out

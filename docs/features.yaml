@@ -957,9 +957,10 @@ features:
       Tells a front end, such as the desktop app, every command with its arguments, every
       gate, feature and finding code, so that it can offer each one the day the engine has
       it; holds the front end's map to that list, so that one which has not caught up fails
-      its test; runs a command as the terminal would, passing on what it prints and the
-      steps it says as they come, and stopping it whole when it is cancelled; and gives the
-      pattern and the values of what a finding says, for a translation.
+      its test; gives the line a person would type for a command, before it is run; runs a
+      command as the terminal would, passing on what it prints and the steps it says as they
+      come, and stopping it whole when it is cancelled; and gives the pattern and the values of
+      what a finding says, for a translation.
     status: partial
     commands: [serve]
     tests: [tests/test_serve.py, tests/test_serve_jobs.py, tests/test_said.py,

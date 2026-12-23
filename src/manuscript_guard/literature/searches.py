@@ -52,6 +52,7 @@ from manuscript_guard.literature.exports import (
 )
 from manuscript_guard.literature.recording import NotRecorded
 from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 
 SEARCHES_FILE = "searches.yaml"
 FOLDER, EXPORTS = "searches", "exports"
@@ -220,11 +221,10 @@ def rows_digest(rows: Iterable[Row]) -> str:
 
 def explained(record: Mapping[str, Any]) -> bool:
     """Whether a run's two counts agree, or the person who ran it says why they do not."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
     from manuscript_guard.literature.topics import NO_REASON, says_nothing
 
     return record["records"] == record["records_read"] or not (
-        says_nothing(record.get("why"), NO_REASON) or _MODEL_NAME.search(record["run_by"]))
+        says_nothing(record.get("why"), NO_REASON) or names_a_model(record["run_by"]))
 
 
 # --------------------------------------------------------------------------- filing a run
@@ -283,14 +283,11 @@ def _listed(project: Project, wanted: str) -> Search:
 
 
 def _person(by: str) -> str:
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     if not by.strip():
         raise NotRecorded("--as names the person who ran the search")
-    if _MODEL_NAME.search(by):
+    if names_a_model(by):
         raise NotRecorded(f"{by!r} cannot file a search by hand: it is a person's word for what "
-                          "they searched and what the source showed. A person whose own name holds "
-                          "a model's gives initials, as C. Bernard")  # fmt: skip
+                          "they searched and what the source showed")  # fmt: skip
     return " ".join(by.split())
 
 

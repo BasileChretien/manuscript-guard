@@ -26940,6 +26940,40 @@ def test_who_entered_an_attestation_may_be_said_and_a_model_named_there(project:
     assert "attestation-not-human" in codes(_literature_report(project))
 
 
+@pytest.mark.parametrize(
+    ("by", "refused"),
+    [
+        ("Claude Opus", True), ("Claude (Anthropic)", True), ("claude-opus-5-6", True),
+        ("Ada Example with Claude", True), ("Ada Example, Claude Code", True),
+        ("Mistral Large", True), ("Review Bot", True), ("A.I.", True), ("Fable 5.2", True),
+        ("Claude IA", True), ("Ada Example\tClaude", True),
+        ("Max Fable", False), ("Jane Fable", False), ("Claude Bernard", False),
+        ("Dupont, Jean-Claude", False), ("Ben Bot", False), ("A.I. Caplan", False),
+        ("Jane Smith, LLM", False), ("Anna Keller, research assistant", False),
+    ],
+)  # fmt: skip
+def test_a_model_s_signature_is_told_from_a_person_s_who_bears_its_name(
+    project: Path, by: str, refused: bool
+) -> None:
+    """The records only a person signs, each signed by a model, and by a person whose name
+    or title holds a model's: an attestation, a judgement of a passage, an exception for a
+    work nobody can store. The model is refused in each, and the person in none."""
+    path = project / "literature" / "attested.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["entries"][0]["attested_by"] = by
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert ("attestation-not-human" in codes(_literature_report(project))) is refused
+
+    _excepted(project, by=by)
+    unsigned = _of(_gathered(project, "submission"), "source-exception-unsigned")
+    assert bool(unsigned) is refused
+
+    _recorded(project, '    locator: "Abstract, Results"\n',
+              '    locator: "Abstract, Results"\n    support: supports\n'
+              f'    judged_by: "{by}"\n    judged_on: 2026-10-20\n')  # fmt: skip
+    assert _passage_findings(project) == ([("judgement-not-human", "fail")] if refused else [])
+
+
 def _literature_report(root: Path, change=None):
     """G7's two literature checks, run as `check` runs them; `change` edits the loaded
     values first, to reach the gates with what the schema would have refused."""

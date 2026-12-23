@@ -36,6 +36,7 @@ from manuscript_guard.currency.records import Entry
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding
 from manuscript_guard.policy import SUBMISSION
 from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 
 #: The status of a search the tool ran and a source answered.
 RUN = "run"
@@ -80,15 +81,9 @@ def searched(entry: Entry, searches: list[dict]) -> Searched:
                                  for one in forward)))  # fmt: skip
 
 
-def _is_model(name: str) -> bool:
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
-    return bool(_MODEL_NAME.search(name))
-
-
 def _person_says_no_claim(entry: Entry) -> bool:
     by = str((entry.not_a_claim or {}).get("by") or "")
-    return bool(by) and not _is_model(by)
+    return bool(by) and not names_a_model(by)
 
 
 def no_claim(placed: list[Entry]) -> bool:
@@ -195,7 +190,7 @@ def _of_entry(entry: Entry, held, path: Path, have: set[str]) -> list[Finding]:
                     "references --novelty \"<words>\" --id {entry}`, which takes this sentence "
                     "out of the entry, or remove the entry", entry=entry.id), INFO))  # fmt: skip
     by = str((entry.not_a_claim or {}).get("by") or "")
-    if by and _is_model(by):
+    if by and names_a_model(by):
         out.append(_finding(
             "currency-decision-not-human", say(
                 "{entry}: {name} cannot say a sentence makes no claim about the literature",
@@ -204,7 +199,7 @@ def _of_entry(entry: Entry, held, path: Path, have: set[str]) -> list[Finding]:
             "what it found"))  # fmt: skip
     for read in held.searches.get(entry.id, []):
         record = read.record or {}
-        if read.problem is None and record.get("status") == BY_HAND and _is_model(
+        if read.problem is None and record.get("status") == BY_HAND and names_a_model(
                 str(record.get("terms_by") or "")):  # fmt: skip
             out.append(_finding(
                 "currency-decision-not-human", say(

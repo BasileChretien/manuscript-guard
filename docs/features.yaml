@@ -827,6 +827,20 @@ features:
     skills: [literature-verify]
     tests: [tests/test_passages.py, tests/test_record_entry.py]
 
+  - id: signatures
+    stage: cite
+    title: Who may sign
+    says: >-
+      Takes what only a person can say (that they read a source, that a passage supports a
+      sentence, that a method is taken or a topic left out) under a person's name and never
+      under a model's, and tells a co-author called Claude Bernard from Claude.
+    status: works
+    gates: [G7, G12]
+    tests:
+      - tests/test_signatures.py
+      - tests/test_corruption.py::test_a_model_s_signature_is_told_from_a_person_s_who_bears_its_name
+    docs: docs/design/only-a-person-can-sign-an-attestation.md
+
   - id: search
     stage: cite
     title: Works a claim could cite

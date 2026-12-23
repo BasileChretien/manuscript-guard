@@ -5,7 +5,7 @@
 
 Everything manuscript-guard is meant to do, by the stage of a paper it belongs to:
 one entry for each thing it promises, what does it, and the tests that prove it.
-Of the 102 entries, 89 work, 11 work in part, and 2 are planned.
+Of the 103 entries, 90 work, 11 work in part, and 2 are planned.
 
 The source is [features.yaml](features.yaml), which an agent tool reads before it
 changes a feature. `python tools/feature_map.py` draws this page and its picture from
@@ -15,7 +15,7 @@ skill and hook is in an entry, and every test an entry names is there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/features-dark.svg">
   <img src="img/features-light.svg" width="880"
-       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 89 work, 11 work in part and 2 are planned.">
+       alt="The stages of a paper, and other people's papers beside them (Start, Plan, Analyse, Write, Cite, Check, Review, Submit, Other people's papers), each with the features that belong to it: 90 work, 11 work in part and 2 are planned.">
 </picture>
 
 ## Start
@@ -103,6 +103,7 @@ Cite the literature, and keep each citation true to its source.
 | **Registries asked** | Looks up each cited DOI and PMID once, searches PubMed, Crossref and OpenAlex by title for a reference with neither, and flags a retraction, a later version or authors who do not match. Where it reaches no registry before any answers, as in Codex with the network off, it sends nothing more, keeps what its cache holds, and says so once, with what to do. | works | [`lookup`](commands.md#literature), [G7](gates.md) | [`test_lookup.py`](../tests/test_lookup.py)<br>[`test_codex_sandbox.py`](../tests/test_codex_sandbox.py) |
 | **Numbers from other papers** | A number taken from a paper is kept with its sentence, quoted word for word, and the quote has to be in the stored copy of that paper, read as its publisher wrote it: a web page in the character set it declares, full-width digits as digits, thousands grouped either way, and a Japanese era's year as its Western year where the entry names that calendar. A PDF is read as laid out and in reading order, and a word broken at a line's end with a hyphen is one word. A number from a table is quoted as its row, with the row's label and its column's heading as the source prints them. | works | [G7](gates.md), skill [`literature-verify`](agent-tools.md) | [`test_literature.py`](../tests/test_literature.py)<br>[`test_placement.py`](../tests/test_placement.py)<br>[`test_corruption.py::test_a_quote_of_a_copy_as_its_publisher_wrote_it_is_verified`](../tests/test_corruption.py)<br>[`test_corruption.py::test_a_quote_across_the_lines_of_a_column_is_found_in_the_page_s_reading_order`](../tests/test_corruption.py)<br>[`test_corruption.py::test_a_word_broken_by_a_hyphen_is_one_word_and_two_words_stay_two`](../tests/test_corruption.py)<br>[`test_corruption.py::test_a_table_s_row_with_its_label_and_heading_shows_what_its_value_is_of`](../tests/test_corruption.py) |
 | **Passages that support** | Records the passage of a cited work that supports a sentence, and warns where the sentence claims more than the passage. `record` writes one, or a value with its quotation, only where the stored copy holds it. | works | [`passages`](commands.md#literature), [`record`](commands.md#literature), [G7](gates.md), skill [`literature-verify`](agent-tools.md) | [`test_passages.py`](../tests/test_passages.py)<br>[`test_record_entry.py`](../tests/test_record_entry.py) |
+| **[Who may sign](design/only-a-person-can-sign-an-attestation.md)** | Takes what only a person can say (that they read a source, that a passage supports a sentence, that a method is taken or a topic left out) under a person's name and never under a model's, and tells a co-author called Claude Bernard from Claude. | works | [G7](gates.md), [G12](gates.md) | [`test_signatures.py`](../tests/test_signatures.py)<br>[`test_corruption.py::test_a_model_s_signature_is_told_from_a_person_s_who_bears_its_name`](../tests/test_corruption.py) |
 | **Works a claim could cite** | Proposes works a claim could cite, from PubMed, Europe PMC and OpenAlex; the author chooses, and nothing is written. | works | [`search`](commands.md#literature) | [`test_search.py`](../tests/test_search.py) |
 | **Still the work to cite** | For each claim in scope, searches for newer evidence, has it read twice, and lets fixed rules or a person decide whether the citation stays. | works | [`references`](commands.md#literature), [G7](gates.md), skill [`literature-currency`](agent-tools.md) | [`test_currency.py`](../tests/test_currency.py)<br>[`test_currency_searches.py`](../tests/test_currency_searches.py)<br>[`test_currency_comments.py`](../tests/test_currency_comments.py) |
 | **Claims to be first** | A claim that this is the first study, or that no study has looked, needs a recorded search for the earlier study. | works | [G7](gates.md), skill [`literature-currency`](agent-tools.md) | [`test_novelty.py`](../tests/test_novelty.py) |

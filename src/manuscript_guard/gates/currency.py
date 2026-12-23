@@ -59,6 +59,7 @@ from manuscript_guard.currency.survey import Claim, Survey, survey
 from manuscript_guard.findings import FAIL, INFO, WARN, Finding, Report
 from manuscript_guard.policy import DRAFTING, INTERNAL_REVIEW, SUBMISSION, stage_index
 from manuscript_guard.said import anded, in_turn, say
+from manuscript_guard.signatures import names_a_model
 
 GATE = "G7"
 #: How old an entry's newest search may be, in months.
@@ -239,13 +240,11 @@ def _of_entry(entry: Entry, found: Survey, held: _Records, known, bib: dict,
 
 
 def _not_human(entry: Entry, path: Path) -> list[Finding]:
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     out = []
     for part in ("decision", "answer"):
         by = str((getattr(entry, part) or {}).get("by") or "")
         # The rules decide; they never answer a proposal, which is a person's to answer.
-        if by and (by == "rules" if part == "answer" else by != "rules" and _MODEL_NAME.search(by)):
+        if by and (by == "rules" if part == "answer" else by != "rules" and names_a_model(by)):
             out.append(_finding(
                 "currency-decision-not-human", say(
                     "{named}: {by} cannot sign a decision on a cited work" if part == "decision"

@@ -28,6 +28,7 @@ from manuscript_guard.contracts.project import Project
 from manuscript_guard.currency import records
 from manuscript_guard.currency.records import Entry, Read
 from manuscript_guard.said import say
+from manuscript_guard.signatures import names_a_model
 
 REPLY_SCHEMA = "manuscript-guard/currency-reply/1"
 ASSESSMENT_SCHEMA = "manuscript-guard/currency-assessment/1"
@@ -120,11 +121,9 @@ def author_named(project: Project, name: str) -> str | None:
 
 def not_a_person(project: Project, name: str) -> str:
     """Why a reply by `name` cannot answer a proposal, or nothing where it can."""
-    from manuscript_guard.gates.literature import _MODEL_NAME
-
     if not name.strip():
         return say("Word gives the reply no author's name")
-    if _MODEL_NAME.search(name):
+    if names_a_model(name):
         return say("{name} is a model's name, and only a person answers a proposed change",
                    name=repr(name))  # fmt: skip
     if author_named(project, name) is None:

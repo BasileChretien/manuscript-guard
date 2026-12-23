@@ -33594,6 +33594,92 @@ def _a_synthetic_copy_is_drawn_unseeded(patch: pytest.MonkeyPatch) -> None:
         Random=lambda _seed: random.Random(), SystemRandom=random.SystemRandom))  # fmt: skip
 
 
+# ------------------------------------------------- a person's signature told from a model's
+
+# Imported here, not at the top, to keep clear of the import block other branches edit.
+from generated import SIGNED_BY_A_MODEL, SIGNED_BY_A_PERSON, signatures  # noqa: E402
+
+
+@holds(40, signatures())
+def test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name(
+    planted: tuple[list[str], list[bool]],
+) -> None:
+    """A name that is a model's too is a person's beside another name, whichever comes first
+    and whatever follows, and so are initials that spell the acronym, a degree in law and an
+    assistant's job after a whole name. Alone, without its capitals, with a number, with a
+    product's or a maker's word or the acronym of another language, or beside the person it
+    worked for, on their line or the next, it is a model's. Fable is one alone, with its version
+    or beside another model's word, and a word like any other wherever more is said (DESIGN.md,
+    "Only a person can sign an attestation")."""
+    names, expected = planted
+    assert len(names) == len(SIGNED_BY_A_PERSON) + len(SIGNED_BY_A_MODEL)
+    answered = answer(READINGS["signatures"](), names)
+    assert "raised" not in answered, answered
+    assert answered["answer"] == expected, [
+        (name, got, wanted) for name, got, wanted
+        in zip(names, answered["answer"], expected, strict=True) if got != wanted
+    ]  # fmt: skip
+
+
+def _signatures_changed(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """One part of the rule that reads a signature, put in place of the package's."""
+
+    def change(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard import signatures as rule
+
+        patch.setattr(rule, name, broken)
+
+    return change
+
+
+def _the_words_alone_tell_a_model(patch: pytest.MonkeyPatch) -> None:
+    """The rule as it was until 2026-12-24."""
+    from manuscript_guard import signatures as rule
+
+    patch.setattr(rule, "names_a_model", lambda name: bool(rule.MODEL_WORDS.search(name)))
+
+
+def _fable_is_a_model_s_everywhere(patch: pytest.MonkeyPatch) -> None:
+    from manuscript_guard import signatures as rule
+
+    patch.setattr(rule, "MODEL_WORDS", re.compile(
+        rf"{rule.MODEL_WORDS.pattern}|\bfable\b", re.IGNORECASE))  # fmt: skip
+
+
+#: Each part of the rule, and what stands in for it when it is broken.
+_SIGNATURES_BROKEN = {
+    "the words alone tell a model": _the_words_alone_tell_a_model,
+    "a product's word is a surname": _signatures_changed("_BESIDE_A_MODEL", frozenset()),
+    "a name without its capitals signs": _signatures_changed("_has_a_capital", lambda _word: True),
+    "a number is part of a person's name": _signatures_changed("_NUMBER", re.compile(r"(?!)")),
+    "a model's maker is a surname": _signatures_changed("_NEVER_A_NAME", re.compile(r"(?!)")),
+    "a family name before a comma is somebody else": _signatures_changed(
+        "_given_name_first", lambda parts: parts),
+    "nothing but a comma sets two names apart": _signatures_changed(
+        "_APART", re.compile(r"((?!))")),
+    "whatever follows a person is their title": _signatures_changed(
+        "_is_a_title", lambda part: bool(part.follows)),
+    "a title needs no person before it": _signatures_changed(
+        "_is_a_full_name", lambda _part: True),
+    "an assistant a person used is their job": _signatures_changed("_USED", re.compile(r"(?!)")),
+    "initials with their points are the acronym": _signatures_changed(
+        "_INITIALS_A_I", re.compile(r"(?!)")),
+    "initials need no points": _signatures_changed(
+        "_INITIALS_A_I", re.compile(r"(?<![\w-])A\.?\s*I\.?(?![\w.-])")),
+    "a professor is a program": _signatures_changed("_PROFESSOR", re.compile(r"(?!)")),
+    "a surname's small word is no part of a name": _signatures_changed("_PARTICLES", frozenset()),
+    "a name needs no other beside it": _signatures_changed("_BORNE", frozenset()),
+    "no product's word is a given name": _signatures_changed("_GIVEN_NAMES", frozenset()),
+    "an address is one more name": _signatures_changed("_ADDRESS", re.compile(r"(?!)")),
+    "Fable is a model's wherever it stands": _fable_is_a_model_s_everywhere,
+    "Fable is nobody's version": _signatures_changed("_FABLE", re.compile(r"(?!)")),
+    "the day of a date is Fable's version": _signatures_changed("_DATE", re.compile(r"(?!)")),
+    "AI is said in English alone": _signatures_changed("_ACRONYMS", frozenset()),
+    "the end of a line sets nobody apart": _signatures_changed(
+        "_APART", re.compile(r"([^\w\s.,'-]+|\s-+\s|\s(?:and|et|und|y)\s)", re.IGNORECASE)),
+}  # fmt: skip
+
+
 # ------------------------------------------------------ a model named in a statement, G4
 
 # Imported here, not at the top, to keep clear of the import block other branches edit.
@@ -41399,6 +41485,8 @@ BROKEN = {
         _a_split_list_loses_its_items_after_a_title,
         test_a_paragraph_that_names_a_section_alone_is_made_a_heading,
     ),
+    **{case: (broken, test_a_signature_is_a_model_s_or_a_person_s_by_the_words_beside_the_name)
+       for case, broken in _SIGNATURES_BROKEN.items()},
     "a model is named whatever its version": (
         _a_model_s_version_is_dropped,
         test_a_statement_names_a_model_where_its_parts_stand_in_a_row_and_nowhere_else,

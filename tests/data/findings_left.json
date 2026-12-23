@@ -1,5 +1,4 @@
 {
- "approvals.py": 4,
  "audit.py": 13,
  "auditing/adjusted.py": 3,
  "auditing/baseline.py": 2,
@@ -112,13 +111,9 @@
  "literature/passages.py": 1,
  "literature/related.py": 1,
  "methods_review.py": 1,
- "panel/custodian.py": 2,
  "reviewer_report/check.py": 5,
  "reviewer_report/passages.py": 13,
- "reworded.py": 9,
- "running.py": 5,
- "sent/__init__.py": 4,
- "sign_offs.py": 4,
+ "sign_offs.py": 2,
  "vault/records.py": 2,
  "vault/release.py": 1,
  "verify.py": 10

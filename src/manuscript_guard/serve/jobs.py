@@ -121,7 +121,7 @@ def _limit(given: Any) -> float:
     return float(given)
 
 
-def asked(params: Any, request: str) -> Asked:
+def asked(params: Any, request: str = "run") -> Asked:
     """The job a request asks for, by the name of the `request` (`run`, or `line`, which starts
     none), or `JsonRpcInvalidParams` saying what is wrong with it."""
     if not isinstance(params, dict):

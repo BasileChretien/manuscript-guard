@@ -102,7 +102,7 @@ def build() -> Server:
 
     @server.feature(RUN)
     async def _run(ls: Server, params: Any) -> dict[str, Any]:
-        job = jobs.asked(params, RUN)
+        job = jobs.asked(params)
         key = jobs.folder_key(job.folder)
         running = ls.busy.get(key)
         if running is not None:

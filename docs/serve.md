@@ -143,9 +143,10 @@ what the person would type at a terminal for the same result.
 
 `line` takes what `run` takes and answers with the same `line` before anything is run, so that a
 front end can show it beside the form as the person fills it in. It starts nothing and writes
-nothing. Where `run` would refuse the request, so does it, with the same message: an argument the
-command needs and nobody has given yet, for instance. The line is a list, one item an argument;
-to show it as text, quote the items the way the person's shell does.
+nothing. What cannot be run (-32602 below) it refuses with the message `run` gives: an argument the
+command needs and nobody has given yet, for instance. It answers while a job runs in the folder,
+where `run` refuses. The line is a list, one item an argument; to show it as text, quote the
+items the way the person's shell does.
 
 The errors:
 

@@ -206,8 +206,8 @@ use up the computer's memory ([the advisory](https://github.com/advisories/GHSA-
 doctor reads the installed version without running pypdf, says so where it is older, and gives
 the line that updates it, pip's, uv's, conda's or pixi's by what installed it. It is a warning:
 PDFs are read as before, and it is updated only after your yes, but where the update of
-manuscript-guard itself renews the whole environment both are in, as pixi global's does. A
-version doctor cannot read is said to be unknown.
+manuscript-guard itself renews the whole environment both are in, as `uv tool upgrade` and
+`pixi global update` do. A version doctor cannot read is said to be unknown.
 The report ends with the commands that update what is out of date, a line each, to paste
 together. On Windows, a line that starts with `&` runs a program whose path is in double
 quotes, as a path with a space, a backslash or one of `' & ( ) ; , { } | < >` in it is, and

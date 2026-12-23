@@ -7,7 +7,8 @@ reading of a PDF is refused, and PyPI is not asked for a newer version.
 
 The copy is read from its metadata, without importing it. It is updated by what installed it,
 as manuscript-guard's own copy is (`versions.own`), and only after the person's yes: the daily
-update leaves it and says so.
+update runs no command for it and says so. The daily update of manuscript-guard itself may bring
+it, where uv or pixi renews the whole environment both are in, as it did before this was here.
 """
 
 from __future__ import annotations

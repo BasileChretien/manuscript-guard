@@ -241,12 +241,12 @@ def run(root: Path, *, machine=None, here: Path | None = None, runner: Callable 
              for argv in version.commands}  # fmt: skip
     for argv in (*planned.commands, *planned.updates):
         if tuple(argv) in held:
-            skipped.append(" ".join(argv))
+            skipped.append(tuple(argv))
             out(f"not run without your yes: {' '.join(argv)}")
             continue
         commands = unattended(tuple(argv))
         if not commands:
-            skipped.append(" ".join(argv))
+            skipped.append(tuple(argv))
         for command in commands:
             ran.append(" ".join(command))
             out(f"run: {' '.join(command)}")
@@ -266,6 +266,11 @@ def run(root: Path, *, machine=None, here: Path | None = None, runner: Callable 
         except (installing.NotFetched, OSError) as exc:
             out(f"Better BibTeX was not fetched: {exc}")
     after, newest = look(fresh())
+    # What waited for the yes and is up to date all the same: uv upgrades every package of
+    # manuscript-guard's environment with it, a pypdf there too (round 1 of the review of #1229).
+    done = {tuple(argv) for key, version in latest.items() if version.attended
+            and key in newest and newest[key].state == versions.CURRENT
+            for argv in version.commands}  # fmt: skip
     report = {
         "date": (today or date.today()).isoformat(),
         "installed": [key for key in planned.installs if after[key].state == FOUND],
@@ -274,7 +279,7 @@ def run(root: Path, *, machine=None, here: Path | None = None, runner: Callable 
         "left": [key for key in planned.installs if after[key].state != FOUND]
         + [key for key in planned.updated
            if key not in newest or newest[key].state != versions.CURRENT],
-        "skipped": skipped,
+        "skipped": [" ".join(argv) for argv in skipped if argv not in done],
         "better_bibtex": saved,
         "ran": ran,
         "seen": False,

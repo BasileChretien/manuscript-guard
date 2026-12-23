@@ -8,6 +8,7 @@ pypdf, runs pip, conda, pixi or uv, or opens a connection.
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -231,3 +232,34 @@ def test_a_command_that_updates_manuscript_guard_too_still_runs_daily(tmp_path) 
                                 has_module=lambda name: name == "pypdf",
                                 pypdf=lambda: copy)  # fmt: skip
     assert ran == [["pixi", "global", "update", "papers"]] and report["skipped"] == []
+
+
+def test_what_another_update_brought_up_to_date_is_not_left_for_the_yes(tmp_path) -> None:
+    """Round 1 of the review of #1229: `uv tool upgrade manuscript-guard` upgrades every package
+    of its environment, a pypdf installed `--with` it too."""
+    ran: list[list[str]] = []
+
+    def run(argv, **_kwargs):
+        if list(argv[:3]) != ["uv", "tool", "list"]:
+            ran.append(list(argv))
+            said = ""
+        elif ran:
+            said = "" if "--outdated" in argv else "manuscript-guard v0.2.560\n"
+        else:
+            said = "manuscript-guard v0.2.553" + (
+                " [latest: 0.2.560]\n" if "--outdated" in argv else "\n")
+        return subprocess.CompletedProcess(argv, 0, stdout=said, stderr="")
+
+    machine = probe.Machine(
+        system=probe.WINDOWS, which={"uv": "/bin/uv"}.get, run=run, home=tmp_path / "home",
+        exists=lambda path: False, zotero_ping=lambda: False,
+        own=lambda: _copy("0.2.560" if ran else "0.2.553", versions.UV_TOOL),
+        has_module=lambda name: name == "pypdf",
+        pypdf=lambda: _copy("7.4.2" if ran else "7.1.3", versions.UV_PIP))  # fmt: skip
+    here = tmp_path / "updates"
+    here.mkdir()
+    report = daily.run(tmp_path, machine=machine, here=here, runner=run, out=lambda _said: None)
+    assert ran == [["uv", "tool", "upgrade", "manuscript-guard"]]
+    assert sorted(report["updated"]) == ["manuscript-guard", "pypdf"]
+    assert report["left"] == [] and report["skipped"] == []
+    assert "Left for" not in daily.notice({daily.FOLDER: str(here)})

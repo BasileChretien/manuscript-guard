@@ -628,6 +628,7 @@ def test_only_these_modules_open_a_connection_or_ask() -> None:
         "build/document.py", "cli_setup.py", "deposit/remote/http.py", "lookup/download.py",
         "lookup/http.py", "panel/client.py", "reporting/fetch.py",
         "zotero/client.py",  # this computer's Zotero, which is asked on this computer
+        "serve/jobs.py",  # a pair of sockets in place of a pipe to its own job, no address
     }  # fmt: skip
     assert _doors("input", ".stdin", "getpass") == {
         "cli_editor.py", "deposit/remote/command.py", "doctor/install.py", "panel/commands.py",

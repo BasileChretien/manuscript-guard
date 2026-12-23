@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import sys
 from collections import ChainMap
 from collections.abc import Iterator, Mapping
 from typing import Any, BinaryIO
@@ -108,6 +109,21 @@ def take(stream: BinaryIO | None) -> None:
         given = json.loads(stream.read().decode("utf-8"))
         if isinstance(given, dict):
             hold({name: key for name, key in given.items() if isinstance(key, str)})
+
+
+def close_to_others() -> None:
+    """Keep this process's pipes, environment and memory from the person's other programs, on
+    Linux, where any of them can open `/proc/<pid>/fd/0` and read what waits there: a script
+    `verify` runs could take a request, and its keys, out of `serve`'s standard input. It ends
+    with this process and is not passed on to a program it starts. Elsewhere there is no such
+    folder, and nothing is done."""
+    if not sys.platform.startswith("linux"):
+        return
+    with contextlib.suppress(OSError, ImportError, AttributeError):
+        import ctypes
+
+        # prctl(PR_SET_DUMPABLE, 0), which man 2 prctl describes.
+        ctypes.CDLL(None).prctl(4, 0, 0, 0, 0)
 
 
 def over(environ: Mapping[str, str]) -> Mapping[str, str]:

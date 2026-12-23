@@ -17032,9 +17032,16 @@ What papers converted from Word showed (see "What papers converted from Word sho
   - A key given to a job is in `serve`'s memory while the job runs, and in the job's until it
     ends (DESIGN.md, "A key goes to one job, and into no environment"): a program of the same
     person that can read another's memory can find it, as in any program that uses a key. Accepted.
+  - A key a front end puts anywhere in a request but in `keys` is an argument like another: the
+    answer that refuses it quotes it, and `serve`'s log can. Accepted.
   - What a job prints has its key taken out whole. A part of it quoted by a program the job
     started, or by a fault of the tool's, stays; what a provider said has every four characters
     of it in a row taken out. Accepted.
+  - A key given to a job is looked for in what it prints as it is spelt, and only from six
+    characters on. A placeholder that is also a word of the output, `lm-studio` for a server on
+    the person's own machine, is taken out of the reader's name too (`<SECRET:...>/<model>`), and
+    a shorter one, `EMPTY`, stays where a fault quotes it. Pinned by
+    `tests/test_serve_keys.py::test_a_placeholder_is_a_key_from_six_characters_on`.
   - Only `audit` and `compare` say steps as they run; the other commands' come as their
     screens need them (Basile, 2026-12-19). Accepted.
   - Many findings say their values in English only, with no pattern for a translation to be

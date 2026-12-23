@@ -14,6 +14,17 @@ engine").
 (`streams.utf8_when_piped`) and holds it in `job_keys`, where `panel.providers` looks before the
 environment. A program the job starts inherits nothing of it.
 
+The key waits there while the job's Python starts. On Linux any program of the same person can open
+a waiting pipe, at `/proc/<pid>/fd/0`, and read it first, so outside Windows that input is a socket,
+which cannot be opened there. `serve`'s own input is whatever the front end made it, most likely a
+pipe, so `serve` closes its folder in `/proc` to other programs as it starts, and so does a job that
+is given a key (`job_keys.close_to_others`). The security review of the pull request read a key
+both ways before this.
+
+**From Python 3.11 on.** `-m` puts the paper's folder first on the module path, and the `-P` that
+stops it is 3.11's. On 3.10 a `json.py` in the folder would run in the process that holds the key, so
+`run` refuses `keys` there, as `mcp` refuses to start.
+
 - **Rejected: the job's own environment**, taken out of it as the job starts, as
   `MANUSCRIPT_GUARD_JOB` is. The variable is gone for what the job starts, but a system keeps the
   environment a process began with, and lets another program of the same person read it: on Linux in
@@ -49,7 +60,8 @@ the error's message; and sends requests that are refused. Then it looks for any 
 of the key in the command line and the environment of every program started, the log, the errors,
 the frames, the crash's record and every file. A second test makes each of those leaks on purpose,
 and expects each to be found. A third runs an analysis beside the panel that writes down every
-environment it can read.
+environment it can read. On Linux, another program tries to open the standard input of a job that
+has not read its key yet, and of `serve`, and reads the key from a plain pipe the same way.
 
 ## Limits
 

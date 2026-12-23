@@ -225,9 +225,16 @@ environment, which every job and every program a job starts can read:
   `--dry-run`. Given to any other, the request is refused with -32602.
 - `serve` hands them to the job over its standard input. They are in no environment and on no
   command line, a program the job starts does not have them, and the next job has none.
+- They are taken from Python 3.11 on, and refused with -32602 before it: an older Python would run
+  a `json.py` of the paper's folder inside the job.
+- A provider that `paper.yaml` adds is at the address `paper.yaml` names, whoever wrote it. Keep
+  such a provider's key with the address the person gave it for, and give it to a job only where
+  the paper still names that address.
 - `serve` never says one back. It is taken out of what the job prints, where
   `<SECRET:MISTRAL_API_KEY>` stands in its place, and out of `serve`'s log, its errors and the
-  record of a crash. What is wrong with one is said by the variable's name.
+  record of a crash. What is wrong with one is said by the variable's name. A value of fewer than
+  six characters is not looked for: it is no provider's key, but the placeholder a server on the
+  person's own machine asks for.
 
 ## Asking before an install: `doctor`
 

@@ -17,8 +17,10 @@ person on its own screen and gives the flag only on their yes (Basile, 2026-12-1
 `keys` gives one job the keys it needs, by the name of the variable each is read from at the
 terminal. They go to that job alone, over its standard input, which is then closed: not in the
 environment, which an analysis `verify` runs inherits and another program of the person's can
-read, nor on the command line (`job_keys`). They are taken only for a run the document says
-is done under a key (`declared.Effect.keys`), and taken out of whatever the job prints.
+read, nor on the command line (`job_keys`). Outside Windows that input is a socket, since on
+Linux another program can open a pipe that waits to be read (`_start`). They are taken only for a
+run the document says is done under a key (`declared.Effect.keys`), and taken out of whatever the
+job prints.
 
 A job in a folder where another is running is refused with `BUSY`, naming the one that runs
 (Basile, 2026-12-19): the engine has no file locks, and two commands in one project can write
@@ -41,6 +43,7 @@ import contextlib
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -70,6 +73,9 @@ BUSY = -32001
 OVERRAN = -32002
 #: The most characters a key may have: the longest a provider gives are a few hundred.
 LONGEST_KEY = 4096
+#: The first Python that has `-P` (`interpreter`). Before it a job takes a module from the paper's
+#: folder before its own, and a `json.py` there would run in the process that holds the key.
+KEYS_PYTHON = (3, 11)
 #: How much of a stream is read at once; a longer line is passed on in pieces this long.
 CHUNK = 1 << 16
 #: Seconds the output of a job that has ended is still read: a program it left running may hold
@@ -155,6 +161,10 @@ def _keys(given: Any, command: dict[str, Any], values: dict[str, Any]) -> job_ke
     if given and not any(one.get("keys") for one in declared.applying(command, values)):
         raise JsonRpcInvalidParams(f"keys: this run of {command['name']} uses no key, so it is "
                                    "given none")  # fmt: skip
+    if given and sys.version_info < KEYS_PYTHON:
+        raise JsonRpcInvalidParams("keys: a job is given one from Python 3.11 on, and this engine "
+                                   "runs on an older one, where a file in the paper's folder can "
+                                   "take the place of a module of its own")  # fmt: skip
     return job_keys.Keys(given)
 
 
@@ -213,14 +223,31 @@ def _with(path: str, now: str) -> str:
 
 async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.Job | None]:
     windows = sys.platform == "win32"
-    child = await asyncio.create_subprocess_exec(
-        *interpreter(), *job.line,
-        cwd=job.folder, env=_environment(bool(job.keys)),
-        stdin=subprocess.PIPE if job.keys else subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
-        start_new_session=not windows,
-    )  # fmt: skip
+    ours: asyncio.StreamWriter | None = None
+    theirs: socket.socket | None = None
+    if job.keys and not windows:
+        # Not a pipe: the keys wait in it while the job's Python starts, and on Linux any program
+        # of the same person can open `/proc/<pid>/fd/0` and read them first. A socket cannot be
+        # opened there (the security review of #1252).
+        end, theirs = socket.socketpair()
+        _reader, ours = await asyncio.open_connection(sock=end)
+    try:
+        child = await asyncio.create_subprocess_exec(
+            *interpreter(), *job.line,
+            cwd=job.folder, env=_environment(bool(job.keys)),
+            stdin=theirs or (subprocess.PIPE if job.keys else subprocess.DEVNULL),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            creationflags=subprocess.CREATE_NO_WINDOW if windows else 0,
+            start_new_session=not windows,
+        )  # fmt: skip
+    except BaseException:
+        if ours is not None:
+            ours.close()
+        raise
+    finally:
+        if theirs is not None:
+            theirs.close()
+    _hand_over(ours or child.stdin, job.keys)
     group = None
     if windows:
         # A job object that ends nothing when it is closed: a program the command opened for
@@ -230,13 +257,13 @@ async def _start(job: Asked) -> tuple[asyncio.subprocess.Process, process_tree.J
     return child, group
 
 
-def _hand_over(child: asyncio.subprocess.Process, keys: job_keys.Keys) -> None:
+def _hand_over(standard_input: asyncio.StreamWriter | None, keys: job_keys.Keys) -> None:
     """Write the job's keys on its standard input and close it. Nothing is waited for: a job
     that ended before it read them needs none."""
-    if child.stdin is not None:
+    if standard_input is not None:
         with contextlib.suppress(OSError):
-            child.stdin.write(keys.as_sent())
-            child.stdin.close()
+            standard_input.write(keys.as_sent())
+            standard_input.close()
 
 
 async def _stop(child: asyncio.subprocess.Process, group: process_tree.Job | None) -> None:
@@ -297,9 +324,11 @@ async def _pass_on(stream: asyncio.StreamReader, name: str, say, kept: list[str]
         texts = [keys.out_of(piece) + "\n" for piece in pieces]
         if held and (not chunk or len(held) >= CHUNK + waits):
             held = keys.out_of(held)
-            end = len(held) - waits if chunk else len(held)
-            texts.append(held[:end])
-            held = held[end:]
+            # Taking keys out can leave less than has to wait: then nothing is passed on yet.
+            end = max(len(held) - waits, 0) if chunk else len(held)
+            if end:
+                texts.append(held[:end])
+                held = held[end:]
         for text in texts:
             _said(text, name, say, kept)
         if not chunk:
@@ -317,7 +346,6 @@ async def run(job: Asked, say) -> dict[str, Any]:
     """Run `job`, passing on what it prints with `say(method, params)`, and answer when it has
     ended. A cancel stops it, and so does its limit."""
     child, group = await _start(job)
-    _hand_over(child, job.keys)
     kept: list[str] | None = [] if job.json else None
     assert child.stdout is not None and child.stderr is not None
     readers = [

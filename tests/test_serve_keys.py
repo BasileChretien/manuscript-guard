@@ -17,6 +17,7 @@ import asyncio
 import json
 import os
 import shutil
+import subprocess
 import sys
 import threading
 from collections.abc import Callable, Iterator
@@ -85,6 +86,15 @@ if "serve" in sys.orig_argv:
             raise type(exc)(f"{exc} {given!r}") from None
     jobs._start, jobs._keys = _leaky, _said
 """
+
+
+given_a_key = pytest.mark.skipif(
+    sys.version_info < jobs.KEYS_PYTHON, reason="a job is given a key from Python 3.11 on"
+)
+on_linux = pytest.mark.skipif(
+    not sys.platform.startswith("linux") or os.geteuid() == 0,
+    reason="/proc is Linux's, and root may open all of it",
+)
 
 
 @pytest.fixture
@@ -209,6 +219,7 @@ def everything_a_key_goes_through(
 # ---------------------------------------------------------------- where the key goes
 
 
+@given_a_key
 def test_a_key_given_to_a_job_reaches_the_provider_and_nothing_else(
     project: Path, tmp_path: Path, standin: ThreadingHTTPServer
 ) -> None:
@@ -229,6 +240,7 @@ def test_a_key_given_to_a_job_reaches_the_provider_and_nothing_else(
     assert leaks(places) == set()
 
 
+@given_a_key
 def test_each_leak_would_be_seen(
     project: Path, tmp_path: Path, standin: ThreadingHTTPServer
 ) -> None:
@@ -251,6 +263,7 @@ Path({seen!r}).write_text("\\n".join([*seen, "end"]), encoding="utf-8")
 """
 
 
+@given_a_key
 def test_an_analysis_cannot_read_the_key_of_a_job_that_runs_beside_it(
     project: Path, tmp_path: Path, standin: ThreadingHTTPServer
 ) -> None:
@@ -290,6 +303,72 @@ def test_an_analysis_cannot_read_the_key_of_a_job_that_runs_beside_it(
     assert "PATH" in text and leaks({"the analysis": text}) == set()
 
 
+def _opened(pid: int) -> str:
+    """What another program of the same person reads from the standard input of `pid`, or the
+    error it is refused with."""
+    program = (
+        "import os, sys\n"
+        "waits = os.open(f'/proc/{sys.argv[1]}/fd/0', os.O_RDONLY | os.O_NONBLOCK)\n"
+        "print(os.read(waits, 9999).decode())"
+    )
+    done = subprocess.run([sys.executable, "-c", program, str(pid)], capture_output=True,
+                          text=True, timeout=60)  # fmt: skip
+    return (done.stdout or done.stderr).strip().splitlines()[-1]
+
+
+@on_linux
+def test_a_key_that_waits_for_its_job_cannot_be_read_by_another_program(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The job's Python takes a moment to start, and the key is on its standard input by then:
+    in a pipe, as the first half shows, another program reads it first."""
+    slow = [sys.executable, "-c", "import time; time.sleep(60)"]
+    pipe = subprocess.Popen(slow, stdin=subprocess.PIPE)
+    assert pipe.stdin is not None
+    pipe.stdin.write(KEY.encode())
+    pipe.stdin.flush()
+    try:
+        assert _opened(pipe.pid) == KEY
+    finally:
+        pipe.kill()
+        pipe.communicate()
+
+    async def look() -> str:
+        child, _group = await jobs._start(job)
+        try:
+            return _opened(child.pid)
+        finally:
+            child.kill()
+            await child.communicate()
+
+    monkeypatch.setattr(jobs, "interpreter", lambda: slow)
+    job = jobs.Asked("review", [], tmp_path, 60.0, False, job_keys.Keys({VARIABLE: KEY}))
+    assert "No such device or address" in asyncio.run(look())
+
+
+@on_linux
+def test_what_waits_for_serve_cannot_be_read_by_another_program() -> None:
+    """A request that gives a key comes on `serve`'s own standard input, a pipe of the app's."""
+    server = Serve()
+    try:
+        assert "result" in server.ask("shutdown")
+        assert "Permission denied" in _opened(server.process.pid)
+    finally:
+        server.end()
+
+
+@on_linux
+@pytest.mark.parametrize(("job", "dumpable"), [("1", "1"), (streams.WITH_KEYS, "0")])
+def test_a_job_that_holds_a_key_is_closed_to_other_programs(job: str, dumpable: str) -> None:
+    asks = (
+        "import ctypes\nfrom manuscript_guard.streams import utf8_when_piped\n"
+        "utf8_when_piped()\nprint(ctypes.CDLL(None).prctl(3, 0, 0, 0, 0))"
+    )
+    done = subprocess.run([sys.executable, "-c", asks], env={**os.environ, streams.JOB: job},
+                          input="{}", capture_output=True, text=True, timeout=60)  # fmt: skip
+    assert done.stdout.strip() == dumpable, done.stderr
+
+
 # ---------------------------------------------------------------- what is taken for a key
 
 
@@ -319,6 +398,17 @@ def test_keys_that_cannot_be_used_are_refused_by_the_variable_s_name(
     error = served.ask("run", command="review", values=values, keys=keys)["error"]
     assert error["code"] == -32602 and said in error["message"]
     assert "sk-01234" not in json.dumps(error)
+
+
+def test_an_older_python_gives_a_job_no_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Python 3.10 has no `-P`: a `json.py` in the paper's folder would run in the job."""
+    asked = {"command": "review", "values": {"run": True}, "keys": {VARIABLE: KEY}}
+    assert ("-P" in jobs.interpreter()) == (sys.version_info >= jobs.KEYS_PYTHON)
+    monkeypatch.setattr(jobs, "KEYS_PYTHON", (99,))
+    with pytest.raises(jobs.JsonRpcInvalidParams, match="from Python 3.11 on") as refused:
+        jobs.asked(asked)
+    assert "sk-" not in str(refused.value)
+    assert not jobs.asked({**asked, "keys": None}).keys
 
 
 def test_the_document_says_which_run_uses_a_key(served: Serve) -> None:
@@ -356,6 +446,19 @@ def test_what_is_no_key_on_standard_input_is_none(
     assert dict(job_keys.held()) == {}
 
 
+def test_a_key_given_to_the_job_is_used_before_one_of_its_name_in_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from manuscript_guard.panel import providers
+
+    provider = providers.PRESETS["mistral"]
+    monkeypatch.setenv(provider.key_env, "an-older-key-of-theirs")
+    monkeypatch.setattr(job_keys, "_held", job_keys.Keys())
+    assert providers.read_key(provider) == "an-older-key-of-theirs"
+    job_keys.hold({provider.key_env: KEY})
+    assert providers.read_key(provider) == KEY
+
+
 def test_standard_input_is_read_only_in_a_job_that_is_given_keys(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -363,6 +466,7 @@ def test_standard_input_is_read_only_in_a_job_that_is_given_keys(
         raise AssertionError("standard input was read")
 
     monkeypatch.setattr(job_keys, "take", refuse)
+    monkeypatch.setattr(streams, "_job", False)
     for value in ("1", ""):
         monkeypatch.setenv(streams.JOB, value)
         streams.utf8_when_piped()
@@ -411,8 +515,23 @@ def test_a_key_across_two_pieces_of_a_long_line_is_taken_out(before: int) -> Non
         assert _passed_on(chunks, job_keys.Keys()) == given
 
 
+def test_a_piece_made_of_many_keys_passes_on_no_part_of_the_next() -> None:
+    """Taking them out makes the piece shorter than what has to wait for the next one."""
+    key = "sk-" + "".join(chr(97 + at % 26) + str(at) for at in range(1200))[: jobs.LONGEST_KEY - 3]
+    first, rest = (key * 17 + key[:3000]).encode(), (key[3000:] + "\n").encode()
+    text = _passed_on([first, rest], job_keys.Keys({VARIABLE: key}))
+    assert text == f"<SECRET:{VARIABLE}>" * 18 + "\n"
+
+
 def test_a_key_json_writes_with_an_escape_is_taken_out_too() -> None:
     key = 'odd"key\\of-somebody'
     held = job_keys.Keys({VARIABLE: key})
     assert held.out_of(f"{key} {json.dumps(key)}") == f"<SECRET:{VARIABLE}> \"<SECRET:{VARIABLE}>\""
-    assert job_keys.Keys({VARIABLE: "test"}).out_of("a test") == "a test"
+
+
+def test_a_placeholder_is_a_key_from_six_characters_on() -> None:
+    """A limit written in docs/design/known-gaps.md: what a server on the person's own machine is
+    given for a key is a key like another where it is long enough, and stays where it is not."""
+    named, short = job_keys.Keys({"LMSTUDIO_API_KEY": "lm-studio"}), job_keys.Keys({"LAB": "EMPTY"})
+    assert named.out_of("lm-studio/qwen  filed") == "<SECRET:LMSTUDIO_API_KEY>/qwen  filed"
+    assert short.out_of("no header EMPTY") == "no header EMPTY"

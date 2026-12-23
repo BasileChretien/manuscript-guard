@@ -58,6 +58,7 @@ def utf8_when_piped() -> None:
     if said == WITH_KEYS:
         from manuscript_guard import job_keys
 
+        job_keys.close_to_others()
         job_keys.take(getattr(sys.stdin, "buffer", None))
     if not _job and any(os.environ.get(name) for name in _SAID_BY_THE_USER):
         return

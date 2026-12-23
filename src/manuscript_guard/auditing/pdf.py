@@ -289,14 +289,16 @@ class PdfText:
 
     def described(self) -> str:
         """What read it and how its places are given, for the report's notes."""
-        pages = f"{self.pages} page{'s' if self.pages != 1 else ''}"
-        numbers = (" and, where the PDF prints a line's number, that number" if self.numbered
-                   else "")  # fmt: skip
-        order = (" in reading order, left column first" if self.paragraphs
-                 else " as read")  # fmt: skip
-        return (f"{self.path.name}: read by {self.reader}, {pages}; each place is a page and a "
-                f"line counted down that page's text{order}, its running head and page number "
-                f"left out{numbers}")
+        pages = (say("{count} page", count=self.pages) if self.pages == 1
+                 else say("{count} pages", count=self.pages))  # fmt: skip
+        order = (say("in reading order, left column first") if self.paragraphs
+                 else say("as read"))  # fmt: skip
+        return say("{file}: read by {reader}, {pages}; each place is a page and a line counted "
+                   "down that page's text {order}, its running head and page number left out "
+                   "and, where the PDF prints a line's number, that number" if self.numbered else
+                   "{file}: read by {reader}, {pages}; each place is a page and a line counted "
+                   "down that page's text {order}, its running head and page number left out",
+                   file=self.path.name, reader=self.reader, pages=pages, order=order)
 
 
 def is_pdf(path: Path) -> bool:

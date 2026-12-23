@@ -86,11 +86,12 @@ def _read(old: Version, new: Version, letter: Path | None, comments: Path | None
     def said(version: Version) -> str:
         sections = sum(1 for h in version.sections if h.level)
         if version.pdf is not None:
-            return (f"read as PDF: {sections} section(s), by the lines that hold a section's "
-                    "name alone; its tables and figures are lines of text, not read as such")
-        return (f"read as {version.kind}: {sections} section(s), "
-                f"{len(version.tables)} table(s), {len(version.figures)} figure(s) by their "
-                "captions")  # fmt: skip
+            return say("read as PDF: {sections} section(s), by the lines that hold a section's "
+                       "name alone; its tables and figures are lines of text, not read as such",
+                       sections=sections)  # fmt: skip
+        return say("read as {kind}: {sections} section(s), {tables} table(s), {figures} "
+                   "figure(s) by their captions", kind=version.kind, sections=sections,
+                   tables=len(version.tables), figures=len(version.figures))  # fmt: skip
 
     # Each keyed by the version it is about, or the file (`keys`).
     named = ((old, "v1"), (new, "v2"))
@@ -101,8 +102,9 @@ def _read(old: Version, new: Version, letter: Path | None, comments: Path | None
     found += [about(Item(VERSIONS, GATE, "version-pdf", version.pdf.described(), INFO, False,
                          version.path), which, NONE)
               for version, which in named if version.pdf is not None]  # fmt: skip
-    found += [about(Item(VERSIONS, GATE, "file-read", f"read as the {what}", INFO, False,
-                         path), what, NONE)
+    found += [about(Item(VERSIONS, GATE, "file-read",
+                         say("read as the response letter" if what == "response letter" else
+                             "read as the referee's comments"), INFO, False, path), what, NONE)
               for what, path in (("response letter", letter), ("referee's comments", comments))
               if path]  # fmt: skip
     return found

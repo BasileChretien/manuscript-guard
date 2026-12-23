@@ -441,6 +441,38 @@ def test_audit_and_compare_give_what_they_say_apart(tmp_path, capsys) -> None:
                     "values": {"number": "12", "place": found["values"]["place"]}}}  # fmt: skip
 
 
+def test_compare_s_letter_comments_and_versions_give_their_pattern() -> None:
+    """A comment's name, the lines a letter names a table on, what a quotation is, a
+    paragraph whose quotations cannot be paired, a version's displays not numbered and how a
+    PDF was read: the numbers, the names and the file are values, and each kind its pattern."""
+    from manuscript_guard.auditing.pdf import PdfText
+    from manuscript_guard.comparing import letters, versions
+
+    names = [name for name, _line, _text in letters.comment_items_of("1. One.\n2. Two.\n")]
+    assert [made_of(name) for name in names] == [
+        {"pattern": "comment {number}", "values": {"number": "1"}},
+        {"pattern": "comment {number}", "values": {"number": "2"}}]  # fmt: skip
+    one, many = letters._lines([4, 4]), letters._lines([4, 9, 4])
+    assert (one, many) == ("line 4", "lines 4, 9")
+    assert made_of(many) == {"pattern": "lines {lines}", "values": {"lines": [4, 9]}}
+    message, _severity = letters.SAID[letters.NOT_NEW]
+    assert message.pattern == "quoted as revised, but v1 had it: both versions hold it"
+    unpaired = letters._unpaired(say("this comment"))
+    assert unpaired.startswith("the straight quotation marks in this comment cannot be paired")
+    assert made_of(unpaired)["values"] == {"where": {"pattern": "this comment", "values": {}}}
+    note = versions._not_numbered("figures")
+    assert note.startswith("its figures are not numbered here: a figure LaTeX numbers")
+    assert note.pattern == note and made_of(note) is None
+    read = SimpleNamespace(pages=1, numbered=False, paragraphs=False, path=Path("v2.pdf"),
+                           reader="pdftotext 4.04")  # fmt: skip
+    described = PdfText.described(read)
+    assert described == ("v2.pdf: read by pdftotext 4.04, 1 page; each place is a page and a line "
+                         "counted down that page's text as read, its running head and page "
+                         "number left out")  # fmt: skip
+    assert made_of(described)["values"]["pages"] == {"pattern": "{count} page",
+                                                     "values": {"count": 1}}  # fmt: skip
+
+
 def test_a_gate_s_finding_keeps_its_pattern_in_an_audit(tmp_path) -> None:
     """What an audit says otherwise is in the values alone, a file of the folder the paper is
     read in; where its own words change too, the text is given with no pattern."""

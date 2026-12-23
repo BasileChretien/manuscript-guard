@@ -9812,6 +9812,29 @@ def test_a_query_names_a_topic_by_its_word_or_three_letters_of_it_cut_short(text
                 assert query_names(f"{other} {short} AND kidney", (word,)) is alone, short
 
 
+@holds(40, texts())
+def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(text: str) -> None:
+    """In either order, in a group or not, by each database's operator, whatever the other lines
+    ask. Words joined any other way, or near a third and not each other, name no topic."""
+    from readings import TOPIC_WORDS
+
+    from manuscript_guard.literature.topics import query_names
+
+    for word in TOPIC_WORDS:
+        *opening, last = word.replace("-", " ").split()
+        if not opening:
+            continue
+        first, alone = " ".join(opening), query_names(text, (word,))
+        for near in ("adj", "ADJ3", "NEAR", "near/3", "NEXT/1", "N3", "W/2", "PRE/1"):
+            for asked in (f"{first} {near} {last}", f"({last} or kidney) {near} ({first}).ti,ab.",
+                          f"1. kidney AND (liver or ({first} {near} {last}))"):  # fmt: skip
+                assert query_names(f"{asked}\n{text}", (word,)), (asked, word)
+            for asked in (f"{first} AND {last}", f"({first} or {last}) {near} kidney",
+                          f"{first} {near} kidney OR {last} {near} liver",
+                          f"{first} {near} kidney\n{last} {near} liver"):  # fmt: skip
+                assert query_names(f"{asked}\n{text}", (word,)) is alone, (asked, word)
+
+
 @holds(40, search_exports())
 def test_every_record_of_an_export_is_read_once_with_its_fields(
     drawn: list[dict[str, Any]],
@@ -39238,6 +39261,17 @@ def _a_truncated_word_may_stand_inside_another(patch: pytest.MonkeyPatch) -> Non
         stem.endswith(word[:size]) for size in range(3, len(word) + 1)))
 
 
+def _topics_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
+    """`literature/topics.py` with one of its rules replaced."""
+
+    def break_it(patch: pytest.MonkeyPatch) -> None:
+        from manuscript_guard.literature import topics
+
+        patch.setattr(topics, name, broken(topics))
+
+    return break_it
+
+
 def _exports_with(name: str, broken: Any) -> Callable[[pytest.MonkeyPatch], None]:
     """`literature/exports.py` with one of its rules replaced."""
 
@@ -39260,8 +39294,30 @@ def _rows_sealed_by(digest: Callable[[list], Any]) -> Callable[[pytest.MonkeyPat
 
 
 BROKEN = {
+    **{case: (broken, test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other)
+       for case, broken in (
+           ("words asked for near each other name nothing",
+            _topics_with("_near", lambda topics: lambda query: iter(()))),
+           ("words joined by AND are near each other",
+            _topics_with("_near", lambda topics: lambda query: iter([re.split(
+                r"(?i)\b(?:and|adj\d*|(?:near|next)(?:/\d+)?|pre/\d+|w/\d+|n\d+)\b", query)]))),
+           ("a term may stand apart in one operand",
+            _topics_with("_shared_out", lambda topics: lambda words, operands: (
+                len(operands) > 1 and all(any(topics._holds(one, (word,)) for one in operands)
+                                          for word in words)))),
+       )},
     **{case: (broken, test_every_record_of_an_export_is_read_once_with_its_fields)
        for case, broken in (
+           ("a citation key is a source's number",
+            _exports_with("_number", lambda real: lambda record, pmid: (
+                real(record, pmid) or "".join(
+                    one for one in record.get("ID", ()) if not one.isdigit())))),
+           ("an article's number is cut at its hyphen",
+            _exports_with("_page", lambda real: lambda said: said.split("-")[0])),
+           ("an issue's number is the source's own",
+            _exports_with("_places", lambda real: lambda named: {
+                **real(named), **({"number": named.index("Number")} if "Number" in named
+                                  else {})})),
            ("a PMID an abstract names is the record's",
             _exports_with("_OWN", ("AB", "AN", "ID", "C3", "UR", "L2", "LK"))),
            ("a DOI is kept as the source writes it",

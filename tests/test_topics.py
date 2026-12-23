@@ -1151,6 +1151,36 @@ def test_a_query_that_could_not_find_it_does_not_name_it(query: str) -> None:
     assert not query_names(query, ("lithium",))
 
 
+@pytest.mark.parametrize(("query", "word"), [
+    ("(kidney or renal) adj2 (injur* or failure)", "kidney injury"),
+    ("(kidney or renal) adj2 (injur* or failure)", "renal failure"),
+    ("acute kidney adj injur*", "acute kidney injury"),
+    ("acute NEAR/2 kidney NEAR/2 injur*", "acute kidney injury"),
+    ("lithium AND (drug* adj3 (kidney adj2 injur*))", "kidney injury"),
+    ('"kidney injury" NEXT acute', "acute kidney injury"),
+    ('("head and neck" N3 cancer*) OR lithium', "head and neck cancer"),
+    ("kidney PRE/1 injury", "kidney injury"),
+])  # fmt: skip
+def test_a_query_names_a_topic_by_words_an_operator_puts_near_each_other(
+    query: str, word: str
+) -> None:
+    assert query_names(query, (word,))
+
+
+@pytest.mark.parametrize(("query", "word"), [
+    ("kidney AND injury", "kidney injury"), ("kidney OR injury", "kidney injury"),
+    # Near a third word, and not near each other.
+    ("(kidney or injury) adj2 lithium", "kidney injury"),
+    ("kidney adj2 stone* AND liver adj2 injur*", "kidney injury"),
+    ("kidney adj2 stone*\nliver adj2 injur*", "kidney injury"),
+    ("(kidney adj2 stone*) or injury", "kidney injury"),
+    ("kidney adj2 in*", "kidney injury"), ("kidney adj2 failure", "kidney injury"),
+    ("kidney adj2", "kidney injury"), ("adj2 injury) kidney", "kidney injury"),
+])  # fmt: skip
+def test_words_asked_for_apart_name_no_topic(query: str, word: str) -> None:
+    assert not query_names(query, (word,))
+
+
 def test_what_says_nothing() -> None:
     for text in ("", "  ", "None.", "n/a", "N.A.", "nothing", None, 3):
         assert says_nothing(text), text

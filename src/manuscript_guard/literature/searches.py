@@ -22,6 +22,7 @@ be its word for what a database showed. What the tool asks by itself is a later 
 
 from __future__ import annotations
 
+import codecs
 import csv
 import hashlib
 import io
@@ -63,6 +64,9 @@ _SUFFIX = {RIS: ".ris", PUBMED: ".nbib", CSV: ".csv"}
 _OF_THE_SEARCH = ("source", "platform", "kind", "strategy", "limits", "written_by", "checked_by")
 _RUN_NAME = re.compile(r"([a-z][a-z0-9_]*)-([1-9][0-9]*)")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+#: What tells a run, of any version, and a run's rows from another file of the folder.
+_RUN_SAYS = RUN_SCHEMA.rpartition("/")[0].encode() + b"/"
+_ROWS_SAY = ",".join(COLUMNS).encode()
 _HEADER = ("# Written by `manuscript-guard record search`, and never edited: a search run again\n"
            "# is a further record. `run_sha256` seals it, and `rows_sha256` the rows beside it.\n"
            )  # fmt: skip
@@ -143,15 +147,27 @@ def read_searches(project: Project) -> tuple[tuple[Search, ...] | None, Report]:
 
 def read_runs(project: Project) -> list[Run]:
     """Every run on file, in the order of their names, each held to its seal, to its name and to
-    its rows; and rows that stand without a run."""
+    its rows; and rows that stand without a run. Either is known by what it says it is: a paper
+    may keep files of its own in the folder."""
     folder = runs_folder(project)
     if not folder.is_dir():
         return []
-    runs = [_read_run(path) for path in sorted(folder.glob("*.yaml"), key=_in_order)]
-    alone = [Run(path, None, say("no run stands beside it"))
-             for path in sorted(folder.glob("*.csv"))
-             if not path.with_suffix(".yaml").exists()]  # fmt: skip
+    runs = [_read_run(path) for path in sorted(folder.glob("*.yaml"), key=_in_order)
+            if _RUN_SAYS in _said(path)]  # fmt: skip
+    sealed = {run.path.stem for run in runs}
+    alone = [Run(path, None, say("no run that seals it stands beside it"))
+             for path in sorted(folder.glob("*.csv")) if path.stem not in sealed
+             and _said(path).splitlines()[:1] == [_ROWS_SAY]]  # fmt: skip
     return [*runs, *alone]
+
+
+def _said(path: Path) -> bytes:
+    """What a file holds. One that cannot be read says nothing, and where it was a run the rows
+    it sealed are then said to stand alone."""
+    try:
+        return path.read_bytes().removeprefix(codecs.BOM_UTF8)
+    except OSError:
+        return b""
 
 
 def _in_order(path: Path) -> tuple[str, int]:
@@ -324,13 +340,14 @@ def _hold_count(search: Search, record: Mapping[str, Any], read: int, why: str, 
 
 
 def _hold_new(project: Project, record: Mapping[str, Any], files: list[_Given]) -> None:
-    """Refuse a run filed already: the same search, on the same day, with the same files."""
+    """Refuse a run filed already: the same search, on the same day, with the same files, in
+    whatever order they were given."""
     same = ("search", "searched_on", "strategy")
-    given = [one.sha256 for one in files]
+    given = sorted(one.sha256 for one in files)
     for run in read_runs(project):
         held = run.record
         if held is not None and all(held[name] == record[name] for name in same) \
-                and [one["sha256"] for one in held["files"]] == given:  # fmt: skip
+                and sorted(one["sha256"] for one in held["files"]) == given:  # fmt: skip
             raise NotRecorded(
                 f"this run is recorded already, as {run.path.stem}. Where it was recorded wrongly, "
                 f"take {run.path.name} and its rows away first")  # fmt: skip

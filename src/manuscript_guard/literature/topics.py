@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -45,6 +46,15 @@ _LETTER_OR_NUMERAL = 2
 _STEM = 3
 #: What a query cuts a word short with: PubMed, Embase and Scopus `*`, Ovid `$`.
 _CUT = re.compile(r"[*$]")
+#: What a query's operands stand between: a text in quotation marks is within one; a parenthesis;
+#: an operator that asks for two near each other, as Ovid, Embase, Cochrane, EBSCO, Scopus, Web of
+#: Science and ProQuest write it; and a word or the end of a line that joins them any other way.
+_JOINT = re.compile(
+    r"""(?P<said>"[^"\n]*"|(?<![\w'])'[^'\n]*'(?!\w))|(?P<opens>\()|(?P<closes>\))|"""
+    r"(?P<near>(?<![\w-])(?:adj\d*|(?:near|next)(?:/\d+)?|(?:pre|[nwp])/\d+|[nw]\d+)(?![\w-]))|"
+    r"(?P<apart>\b(?:and|or|not)\b)|(?P<line>\n)",
+    re.IGNORECASE,
+)
 
 #: The letters of the scripts written without spaces, for a class of a pattern.
 _UNSPACED = "".join(f"{chr(low)}-{chr(high)}" for _size, blocks in UNSPACED
@@ -278,12 +288,59 @@ def names(text: str, words: tuple[str, ...]) -> bool:
 
 def query_names(query: str, words: tuple[str, ...]) -> bool:
     """Whether a search's query names the topic: it holds one of its `words`, or cuts one short,
-    "lith*" for lithium and "proton pump inhib*" for proton pump inhibitors."""
+    "lith*" for lithium and "proton pump inhib*" for proton pump inhibitors, or asks for the
+    words of one near each other, "kidney adj2 injur*" for kidney injury."""
+    if _holds(query, words):
+        return True
+    several = [parts for word in words if len(parts := _words(word)) > 1]
+    return bool(several) and any(
+        _shared_out(parts, operands) for operands in _near(query) for parts in several)
+
+
+def _holds(query: str, words: tuple[str, ...]) -> bool:
+    """Whether the query has one of the words as it stands, or the start of one cut short."""
     pieces = _CUT.split(query)
     if names(folded(" ".join(pieces)), words):
         return True
     asked = [folded(piece) for piece in pieces[:-1]]
     return any(_cut_short(stem, word) for stem in asked for word in words)
+
+
+def _near(query: str) -> Iterator[list[str]]:
+    """The operands a query asks for near each other, a list for each run of them: "kidney or
+    renal" and "injur*" of "(kidney or renal) adj2 injur*". A line of a strategy ends a run,
+    unless a parenthesis is open."""
+    levels: list[tuple[list[str], int]] = [([], 0)]  # the operands read, and where the next starts
+    for found in _JOINT.finditer(query):
+        kind, (read, start) = found.lastgroup, levels[-1]
+        if kind == "opens":
+            levels.append(([], found.end()))
+        elif kind == "near":
+            levels[-1] = ([*read, query[start:found.start()]], found.end())
+        elif kind == "apart" or kind == "line" and len(levels) == 1:
+            yield [*read, query[start:found.start()]]
+            levels[-1] = ([], found.end())
+        elif kind == "closes" and len(levels) > 1:  # what it holds is part of an operand outside
+            levels.pop()
+            yield [*read, query[start:found.start()]]
+    for read, start in levels:
+        yield [*read, query[start:]]
+
+
+def _shared_out(words: list[str], operands: list[str]) -> bool:
+    """Whether a term's words, in their order, are shared out among two operands or more, those
+    in one standing there side by side."""
+    if len(operands) < 2:
+        return False
+    # By how many of the words are found, the operands the last of them can stand in.
+    reached: list[set[int]] = [{-1}, *(set() for _ in words)]
+    for start in range(len(words)):
+        for end in range(start + 1, len(words) + 1):
+            if reached[start] and end - start < len(words):
+                said = (" ".join(words[start:end]),)
+                reached[end] |= {at for at, one in enumerate(operands)
+                                 if reached[start] - {at} and _holds(one, said)}  # fmt: skip
+    return bool(reached[-1])
 
 
 def _cut_short(stem: str, term: str) -> bool:

@@ -264,11 +264,50 @@ def test_a_record_the_next_one_cuts_short_is_still_one() -> None:
         read_export((EBSCO + first).encode(), "x.ris")
 
 
+def test_a_file_in_pubmed_s_format_cut_inside_its_last_record_is_not_told() -> None:
+    """The format marks no end of a record. RIS does, and is refused there."""
+    cut = MEDLINE[:MEDLINE.index("second work") + 6]
+    assert [row.title for row in read_export(cut.encode(), "x.nbib").rows][1] == "A second"
+
+
 @pytest.mark.parametrize("name", ["ID  - 23", "ID  - 105"])
 def test_a_reference_manager_s_own_count_is_no_number_of_the_source(name: str) -> None:
     """EndNote numbers the records of a library in the tag Ovid gives a source's own number in."""
     text = f"TY  - JOUR\n{name}\nTI  - A work\nPY  - 2020\nER  - \n"
     assert _only(text).number == ""
+
+
+@pytest.mark.parametrize("line", ["ID  - Smith2020", "ID  - Smith-2020-1", "ID  - 2020-1"])
+def test_a_citation_key_is_no_number_of_the_source(line: str) -> None:
+    """A publisher's site and some reference managers write one in `ID`, and two works by one
+    author in one year have the same: later they would be called one record."""
+    assert _only(f"TY  - JOUR\n{line}\nTI  - A work\nER  - \n").number == ""
+    # Nor is a PMID the record gives elsewhere the number its source knows it by.
+    link = "UR  - https://pubmed.ncbi.nlm.nih.gov/31000002/"
+    row = _only(f"TY  - JOUR\n{line}\nTI  - A work\n{link}\nER  - \n")
+    assert (row.number, row.pmid) == ("", "31000002")
+
+
+@pytest.mark.parametrize("base", ["Medline", "PubMed", "MEDLINE"])
+def test_a_count_of_a_library_taken_from_pubmed_is_no_pmid(base: str) -> None:
+    """A reference manager keeps the database's name, and its own count in `ID`."""
+    row = _only(f"TY  - JOUR\nDB  - {base}\nID  - 23\nTI  - A work\nER  - \n")
+    assert (row.pmid, row.number) == ("", "")
+    row = _only(f"TY  - JOUR\nDB  - {base}\nAN  - 31000001\nID  - 23\nTI  - A work\nER  - \n")
+    assert (row.pmid, row.number) == ("31000001", "31000001")
+
+
+@pytest.mark.parametrize(("said", "page"), [
+    ("227-35", "227"), ("1123-1130", "1123"), ("S12-S19", "S12"), ("e12-9", "e12"),
+    ("345\N{EN DASH}350", "345"), ("xi-xiv", "xi"), ("12", "12"), ("CD001234", "CD001234"),
+    ("123-30; discussion 131-2", "123"), ("123-30, 140", "123"), ("7; author reply 8", "7"),
+    # An article's own number may hold a hyphen, and is no range: the second is the year's.
+    ("e00456-21", "e00456-21"), ("e00412-21", "e00412-21"), ("2021-0045", "2021-0045"),
+    ("345-12", "345-12"),
+])  # fmt: skip
+def test_the_first_page_of_a_range_and_an_article_s_number_whole(said: str, page: str) -> None:
+    text = f"PMID- 31000001\nTI  - A work\nPG  - {said}\n"
+    assert _only(text).first_page == page
 
 
 @pytest.mark.parametrize("tag", ["N1", "M1", "AB", "A2", "KW"])
@@ -353,8 +392,21 @@ def test_a_row_with_more_cells_than_headings_is_refused() -> None:
     """A comma no quotation mark holds moves every cell after it into the next column."""
     with pytest.raises(UnreadableExport, match="line 3 has 3 cells, and the headings name 2"):
         _csv("title,year\nA work,2020\nA work, in two parts,2020\n")
-    # Cells at the end that hold nothing move nothing.
-    assert _csv("title,year\nA work,2020,,\n")[0].year == "2020"
+    # So it does where the last column is empty, and the cell too many with it.
+    with pytest.raises(UnreadableExport, match="line 2 has 4 cells, and the headings name 3"):
+        _csv("title,year,doi\nA work, in two parts,2020,\n")
+    # A spreadsheet pads every line, the headings' too, and a line of nothing is no record.
+    assert [row.year for row in _csv("title,year,,\nA work,2020,,\n,,,,,\n")] == ["2020"]
+
+
+def test_a_column_named_number_is_the_source_s_own_in_the_nine_columns_alone() -> None:
+    """Elsewhere it is an issue's number, or a line's: works that share one are not one work."""
+    scholar = ("Authors,Title,Publication,Volume,Number,Pages,Year,Publisher\n"
+               "\"Example, A\",A work,Inv J,12,4,1-9,2020,Inv Press\n")  # fmt: skip
+    (row,) = _csv(scholar)
+    assert (row.number, row.volume, row.first_page) == ("", "12", "1")
+    assert _csv("Number,Title\n1,A work\n")[0].number == ""
+    assert _csv("Accession number,Title\nT-1,A work\n")[0].number == "T-1"
 
 
 def test_a_cell_longer_than_python_s_own_limit_is_read() -> None:

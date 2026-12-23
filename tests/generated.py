@@ -15613,17 +15613,23 @@ def _exported(dialect: str, work: dict[str, Any]) -> tuple[list[list[str]], str,
                  ["DB  - Ovid MEDLINE(R) ALL"], [f"ID  - {pmid}"],
                  [f"DO  - https://dx.doi.org/{doi}"] if doi else []]  # fmt: skip
     else:
-        # A reference manager's: its own count of the library is no source's number.
+        # A reference manager's: its own count of the library, or its key, is no source's number.
         number, pmid = "", ""
         lines = [[f"AU  - {one}" for one in authors], [f"TI  - {title}"], [f"PY  - {year}"],
-                 [f"T2  - {journal}"], [f"VL  - {volume}"], [f"SP  - {page}-999"],
-                 [f"ID  - {at}"], [f"DO  - {doi}"] if doi else []]  # fmt: skip
+                 [f"T2  - {journal}"], [f"VL  - {volume}"], [f"SP  - {_paged(page, 999)}"],
+                 [f"ID  - {work['kept_as']}"], [f"DO  - {doi}"] if doi else []]  # fmt: skip
     return [*lines, abstract], number, pmid
+
+
+def _paged(page: str, last: int) -> str:
+    """The page as the first of a range; an article's own number, with a hyphen in it, alone."""
+    return page if "-" in page else f"{page}-{last}"
 
 
 def _exported_csv(dialect: str, works: list[dict[str, Any]], headed: str) -> tuple[str, list]:
     """The works as a CSV with that separator, under the headings of the rows themselves, of
-    PubMed or of Scopus; and the rows a reader is to find."""
+    PubMed or of Scopus; and the rows a reader is to find. Under the last two a further column,
+    `Number`, holds the issue's."""
     separator = {"csv comma": ",", "csv semicolon": ";", "csv tab": "\t"}[dialect]
     names = {
         "rows": ("number", "doi", "pmid", "title", "authors", "year", "journal", "volume",
@@ -15635,12 +15641,13 @@ def _exported_csv(dialect: str, works: list[dict[str, Any]], headed: str) -> tup
     }[headed]  # fmt: skip
     written, rows = io.StringIO(), []
     writer = csv.writer(written, delimiter=separator, lineterminator="\n")
-    writer.writerow(["Citation", *(name for name in names if name)])
+    issue = [] if headed == "rows" else ["Number"]
+    writer.writerow(["Citation", *issue, *(name for name in names if name)])
     for work in works:
         whole = (f"S-{work['at']}", work["doi"], work["pmid"], work["title"],
                  "; ".join(work["authors"]), work["year"], work["journal"], work["volume"],
                  work["page"])  # fmt: skip
-        writer.writerow([f"{work['title']}{separator} PMID: {work['other']}",
+        writer.writerow([f"{work['title']}{separator} PMID: {work['other']}", *("4" for _ in issue),
                          *(said for name, said in zip(names, whole, strict=True) if name)])
         row = [said if name else "" for name, said in zip(names, whole, strict=True)]
         rows.append([row[0] or row[2], *row[1:]])
@@ -15667,7 +15674,10 @@ def search_exports(draw: st.DrawFn) -> list[dict[str, Any]]:
             "authors": draw(st.lists(st.sampled_from(_EXPORT_AUTHORS), min_size=1, max_size=3)),
             "year": str(draw(st.integers(1950, 2026))), "journal": said(2).title(),
             "volume": str(draw(st.integers(1, 400))),
-            "page": draw(st.sampled_from(("345", "e12", "S7", "CD001234"))),
+            # A range starts at the first's, and the second has an article's number.
+            "page": f"e{draw(st.integers(1, 99999)):05d}-{draw(st.integers(10, 26))}" if at == 1
+                    else draw(st.sampled_from(("345", "e12", "S7", "CD001234"))),
+            "kept_as": f"Example{draw(st.integers(1950, 2026))}" if at == 1 else str(at + 1),
             # The first has a DOI, and the second none.
             "doi": f"10.1234/{said(1)}.{draw(st.integers(1, 10**6))}" if at != 1 else "",
         })  # fmt: skip
@@ -15708,7 +15718,7 @@ def _exported_pubmed(work: dict[str, Any]) -> str:
         f"      {rest}", *([f"LID - {work['doi']} [doi]"] if work["doi"] else []),
         "LID - S0000-0000(24)00001-1 [pii]", f"AB  - {work['abstract']} (PMID: {work['other']})",
         *(f"AU  - {one}" for one in work["authors"]), f"JT  - {work['journal']}",
-        f"VI  - {work['volume']}", f"PG  - {work['page']}-99", "",
+        f"VI  - {work['volume']}", f"PG  - {_paged(work['page'], 999)}", "",
     ])  # fmt: skip
 
 

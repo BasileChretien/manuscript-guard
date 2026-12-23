@@ -315,6 +315,30 @@ def test_rows_whose_run_was_taken_away_are_said(root: Path) -> None:
     assert one.code == "search-record-edited" and "embase-1.csv" in one.message
 
 
+def test_a_run_whose_record_says_it_is_something_else_is_said_by_its_rows(root: Path) -> None:
+    assert record(root) == 0
+    for text in ("", "schema: another/1\n"):
+        write(root, RUN, text)
+        (one,) = found(root)
+        assert one.code == "search-record-edited" and "embase-1.csv" in one.message
+
+
+@pytest.mark.parametrize("listed", [True, False])
+@pytest.mark.parametrize("name", ["pubmed-export", "embase-1", "notes"])
+def test_a_file_of_the_author_s_own_in_the_folder_is_no_run(
+    root: Path, name: str, listed: bool
+) -> None:
+    """A paper may have kept its exports there before the tool had a use for the folder."""
+    if not listed:
+        (root / "literature/searches.yaml").unlink()
+    write(root, f"literature/searches/{name}.csv", "PMID,Title\n31000001,A work\n")
+    write(root, f"literature/searches/{name}.yaml", "asked: lithium\n")
+    assert codes(root, "submission") == []
+    if listed:
+        assert record(root) == 0 and codes(root, "submission") == []
+        assert (root / f"literature/searches/{name}.csv").read_text("utf-8").startswith("PMID")
+
+
 def test_a_run_copied_under_another_number_is_said(root: Path) -> None:
     """A copy keeps its seal, and would count its records twice."""
     assert record(root) == 0
@@ -475,6 +499,45 @@ def test_the_strategy_a_search_ran_with_is_the_one_that_counts(root: Path) -> No
     assert one.code == "topic-not-searched" and "embase" in one.hint
     assert record(root, on="2026-12-01") == 0
     assert topics(root) == []
+
+
+def test_the_same_files_given_in_another_order_are_the_same_run(root: Path, capsys) -> None:
+    """Filed twice, each of its records would count twice."""
+    write(root, "downloads/more.ris", ris("Lithium, a third", tag="L30"))
+    both = ("downloads/savedrecs.ris", "downloads/more.ris")
+    assert record(root, records=3, files=both) == 0
+    before = held(root)
+    assert record(root, records=3, files=both[::-1]) == 2
+    assert "recorded already, as embase-1" in capsys.readouterr().err
+    assert held(root) == before
+
+
+def _asked_for(root: Path, strategy: str) -> list[str]:
+    """The topics no search names, of a review whose one search has this strategy and whose one
+    topic is kidney injury."""
+    _is(root, REVIEW)
+    log(root, {**searches(), "searches": [{**searches()["searches"][0], "strategy": strategy}]})
+    listed = kept()
+    listed["topics"] = [{**listed["topics"][0], "name": "Kidney injury",
+                         "terms": {"en": ["kidney injury"], "fr": ["kidney injury"]}}]  # fmt: skip
+    keep(root, listed)
+    return [one.subject for one in topics(root, "submission") if one.code == "topic-not-searched"]
+
+
+@pytest.mark.parametrize("strategy", [
+    "1. exp lithium/\n2. (kidney adj2 injur*).ti,ab.\n3. 1 and 2\n",
+    "('kidney' NEAR/3 injur*):ti,ab", "TI ( injur* N3 kidney* )", "kidney W/2 injury",
+])  # fmt: skip
+def test_a_strategy_names_a_topic_by_words_it_asks_for_near_each_other(
+    root: Path, strategy: str
+) -> None:
+    """The first is the example of the page on searches: a review that wrote it was stopped."""
+    assert _asked_for(root, strategy) == []
+
+
+def test_a_topic_whose_words_a_strategy_asks_for_apart_names_the_search(root: Path) -> None:
+    assert _asked_for(root, "kidney AND injury") == ["ppi"]
+    assert _asked_for(root, "1. kidney.ti.\n2. injur*.ti.\n3. 1 adj2 2\n") == ["ppi"]
 
 
 @pytest.mark.parametrize("kind", [REVIEW, OTHER])

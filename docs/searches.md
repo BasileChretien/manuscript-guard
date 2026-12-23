@@ -47,7 +47,8 @@ each file it gave. Three formats are read:
   save it, and as a reference manager does;
 - **PubMed's own**, which PubMed calls "PubMed" under Save;
 - **CSV**, with a heading for the title: PubMed's, Scopus's, a trial register's, or one you
-  typed for a website. It is saved as UTF-8. A workbook is not read.
+  typed for a website. It is saved as UTF-8. A workbook is not read. In one you type, a source's
+  own number for a record goes under `accession number`: many files keep the issue's in `number`.
 
 The command writes three things and changes none of them later:
 
@@ -89,7 +90,9 @@ search's id, and say the same way which search found nothing:
 ```
 
 A topic is held to the strategy as it ran. Words added to the list since then count once the
-search is run again and filed.
+search is run again and filed. `kidney adj2 injur*` names the topic "kidney injury", and so does
+any other operator that asks for two words near each other. `kidney AND injury` does not: give
+that topic the search's id.
 
 A search on the list that has not been run is not reported, and neither is a strategy that is a
 poor one: ask a librarian to read it, and name them in `checked_by`. The other limits are under

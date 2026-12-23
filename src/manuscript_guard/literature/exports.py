@@ -7,14 +7,15 @@ its records").
 
 **A column holds what the file says, or nothing.** Every database writes its own dialect of
 RIS: Scopus gives the PMID in `C2`, Embase in `C5`, Cochrane in the words `PUBMED 21000001`, and
-Ovid gives a source's own number in `ID`, where EndNote writes its count of a library. So a PMID
-or a number is taken only where the file says what it is, and an empty cell is no error: two
-records are later called the same by what their rows hold, and a wrong number would join works
-that are not.
+Ovid gives a source's own number in `ID`, where EndNote writes its count of a library and a
+publisher's site a citation key. So a PMID or a number is taken only where the file says what it
+is, or where its form does, and an empty cell is no error: two records are later called the same
+by what their rows hold, and a wrong number would join works that are not.
 
 **A record is never dropped in silence.** The count of the records read is held to the count the
-source showed. So a file whose last record has no end is refused as one cut short, a line of a
-CSV with more cells than headings too, and what is in none of the formats is refused by name.
+source showed. So a RIS file whose last record has no end is refused as one cut short, a line of
+a CSV with more cells than headings too, and what is in none of the formats is refused by name.
+PubMed's format marks no end of a record, so a file of it cut inside its last one is not told.
 """
 
 from __future__ import annotations
@@ -79,14 +80,19 @@ _SAID_PMID = re.compile(
 )
 #: The tags that identify the record itself: a note or an abstract names other works too.
 _OWN = ("AN", "ID", "C3", "UR", "L2", "LK")
-_PAGES = re.compile(r"(\w+)\s*[-\N{EN DASH}]+\s*\w+$")
+_PAGES = re.compile(r"(\w+)\s*[-\N{EN DASH}]+\s*(\w+)")
+#: An article's own number that ends in its year, "e00456-21", and is no range.
+_NUMBER_AND_YEAR = re.compile(r"[Ee]\d{5}-\d\d")
 _EID = re.compile(r"[?&]eid=(2-s2\.0-\d+)")
 _EMBASE_NUMBER = re.compile(r"L\d+")
 _EBSCO_NUMBER = re.compile(r"Accession Number: ([^;\s]+)")
+#: PsycInfo's, which Ovid gives in `ID`: "2021-94000-001".
+_PSYCINFO_NUMBER = re.compile(r"\d{4}-\d{5}-\d{3}")
 _CONTROL = {code: None for code in (*range(9), *range(14, 32), *range(127, 160))}
 
 #: The headings a CSV's columns are known by, lower case, the first there is being taken: the
-#: nine columns' own names, then PubMed's, Scopus's, Web of Science's and the registers'.
+#: nine columns' own names, then PubMed's, Scopus's, Web of Science's and the registers'. The
+#: heading `number` is an issue's anywhere but among the nine (`_places`).
 _HEADINGS = {
     "number": ("number", "eid", "ut (unique wos id)", "nct number", "trialid", "accession number"),
     "doi": ("doi",),
@@ -237,8 +243,8 @@ def _number(record: Tagged, pmid: str) -> str:
     if scopus or ebsco:
         return scopus or ebsco
     named = _first(record, "ID")
-    # A bare number there is a reference manager's count, unless it is the PMID.
-    return "" if named.isdigit() and named != pmid else named
+    # Anything else there is a reference manager's count or a citation key, unless it is the PMID.
+    return named if named == pmid or _PSYCINFO_NUMBER.fullmatch(named) else ""
 
 
 def _pmid(record: Tagged) -> str:
@@ -252,7 +258,8 @@ def _pmid(record: Tagged) -> str:
     elif "embase" in bases and record.get("U2"):
         places = ("C5",)
     elif "medline" in bases and "embase" not in bases or "pubmed" in bases:
-        places = ("AN", "ID")
+        # In `ID` it is Ovid's; under another's name for the base, a library's own count.
+        places = ("AN", "ID") if "ovid" in bases else ("AN",)
     else:
         return ""
     return next((said for tag in places if _PMID.fullmatch(said := _first(record, tag))), "")
@@ -276,22 +283,26 @@ def _from_csv(text: str, name: str) -> Iterator[Row]:
             raise UnreadableExport(f"{name} is no export this reads, or has no heading for a "
                                    f"title: {_READ}")  # fmt: skip
         for cells in reader:
-            if any(one.strip() for one in cells[len(named):]):
+            if not any(one.strip() for one in cells):
+                continue
+            if len(cells) > len(named):  # a cell too many may be the empty last one of a line
                 raise UnreadableExport(
                     f"{name}: line {reader.line_num} has {len(cells)} cells, and the headings "
                     f"name {len(named)}: a text with `{separator}` in it stands in quotation "
                     "marks")  # fmt: skip
-            if any(one.strip() for one in cells):
-                yield _from_cells(cells, places)
+            yield _from_cells(cells, places)
     except csv.Error as exc:
         raise UnreadableExport(f"{name} cannot be read as CSV: {exc}") from None
 
 
 def _places(named: list[str]) -> dict[str, int]:
-    """Which cell holds each column, by the headings."""
+    """Which cell holds each column, by the headings. A column named `number` alone is an
+    issue's, or a line's: two works that share one are not one work."""
     given = [_clean(one).casefold() for one in named]
+    ours = set(COLUMNS) <= set(given)
     return {column: given.index(known[0]) for column, headings in _HEADINGS.items()
-            if (known := [one for one in headings if one in given])}  # fmt: skip
+            if (known := [one for one in headings
+                          if one in given and (one != "number" or ours)])}  # fmt: skip
 
 
 def _from_cells(cells: list[str], places: dict[str, int]) -> Row:
@@ -336,9 +347,19 @@ def _year(said: str) -> str:
 
 
 def _page(said: str) -> str:
-    """The first of a range of pages, or the page or article number as it is."""
-    found = _PAGES.match(said)
-    return found[1] if found else said
+    """The first page of what is said, "123" of "123-30; discussion 131-2", or an article's
+    number whole. A hyphen makes a range where what follows it is a later page, written short or
+    not: "2021-0045" is none."""
+    said = re.split(r"[;,]", said)[0].strip()
+    found = _PAGES.fullmatch(said)
+    if found is None or _NUMBER_AND_YEAR.fullmatch(said):
+        return said
+    first, last = re.search(r"\d+$", found[1]), re.search(r"\d+", found[2])
+    if first and last and len(last[0]) <= len(first[0]):
+        whole = first[0][:len(first[0]) - len(last[0])] + last[0]
+        if whole < first[0]:  # as many digits in each
+            return said
+    return found[1]
 
 
 __all__ = ["COLUMNS", "CSV", "PUBMED", "RIS", "Export", "Row", "UnreadableExport", "long_cells",
